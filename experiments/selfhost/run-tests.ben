@@ -1,0 +1,59 @@
+# Differential harness for the subset compiler.
+#
+# Every case is compiled twice:
+#   - by the subset compiler in ./compiler.ben, which emits asm tuples
+#   - by the C compiler via (compile form)
+# and both results are executed and compared.
+#
+# This is the gate for self-hosting: the Bender compiler is only useful
+# if it agrees with the C compiler on the subset it claims to handle.
+
+(import ./compiler :prefix "sc-")
+
+(def cases
+  [[1 1]
+   [true true]
+   [false false]
+   [nil nil]
+   [42 42]
+   ['(+ 1 2) 3]
+   ['(+ 1 (* 2 3)) 7]
+   ['(- 10 4) 6]
+   ['(* 6 7) 42]
+   ['(if true 10 20) 10]
+   ['(if false 10 20) 20]
+   ['(if nil 10 20) 20]
+   # Bender truthiness: 0 is truthy, only nil/false are falsey.
+   ['(if 0 10 20) 10]
+   ['(do 1 2 3) 3]
+   ['(let [x 5] (+ x 3)) 8]
+   ['(let [x 2 y 3] (* (+ x y) 2)) 10]
+   ['(let [x 4] (if x (+ x 1) 0)) 5]
+   ['(let [x false] (if x 10 20)) 20]
+   ['(let [x 1 y (+ x 1)] (* y y)) 4]])
+
+(print "form                          subset  c-compiler  expected  result")
+(print "---------------------------------------------------------------------")
+
+(var failures 0)
+
+(each [form expected] cases
+  (def bf (sc-compile-form-to-fn form))
+  (def cf (compile form))
+  (def bgot (bf))
+  (def cgot (cf))
+  (def ok (and (= bgot expected) (= cgot expected) (= bgot cgot)))
+  (unless ok (set failures (inc failures)))
+  (print (string/format "%-28q  %-6v  %-10v  %-8v  %s"
+                        form bgot cgot expected
+                        (if ok "ok" "FAIL"))))
+
+(print "---------------------------------------------------------------------")
+(print (string/format "%d/%d cases agree" (- (length cases) failures) (length cases)))
+
+(print)
+(print "generated assembly for (if true 10 20):")
+(print (string/format "%q" (sc-compile-form '(if true 10 20))))
+
+(unless (zero? failures)
+  (error (string failures " differential failures")))

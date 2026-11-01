@@ -1,0 +1,146 @@
+# Subset compiler: Bender forms -> asm tuples -> function.
+#
+# This is the first rung of the self-hosting ladder. It is deliberately
+# small: literals, if, do, let, and binary + - *. It emits the same
+# assembly tuple form that `(asm ...)` consumes, so it needs no C
+# changes at all.
+#
+# The point is not the subset. The point is the shape:
+#
+#   form -> (cg ...) -> @[] of instruction tuples -> (asm ...) -> function
+#
+# Everything above `asm` is Bender. Everything below is the existing VM.
+
+# Forward declaration: cg and its helpers are mutually recursive, and
+# Bender resolves globals at compile time.
+(var cg nil)
+
+(defn state []
+  @{:code @[]      # instruction tuples and label keywords, in order
+    :consts @[]    # constant pool
+    :next 0        # next free slot
+    :labels 0})    # next free label number
+
+(defn slot! [st]
+  (def s (st :next))
+  (put st :next (inc s))
+  s)
+
+(defn label! [st]
+  (def n (st :labels))
+  (put st :labels (inc n))
+  (keyword (string "L" n)))
+
+(defn emit! [st instr]
+  (array/push (st :code) instr)
+  instr)
+
+(defn cg-literal [st v]
+  (def s (slot! st))
+  (cond
+    (nil? v) (emit! st (tuple 'ldn s))
+    (= v true) (emit! st (tuple 'ldt s))
+    (= v false) (emit! st (tuple 'ldf s))
+    (number? v)
+    (if (and (= v (math/floor v)) (>= v -32768) (<= v 32767))
+      (emit! st (tuple 'ldi s v))
+      (do
+        (def i (length (st :consts)))
+        (array/push (st :consts) v)
+        (emit! st (tuple 'ldc s i))))
+    (string? v)
+    (do
+      (def i (length (st :consts)))
+      (array/push (st :consts) v)
+      (emit! st (tuple 'ldc s i)))
+    (error (string "subset: unsupported literal " v)))
+  s)
+
+(defn cg-sym [st sym env]
+  (def s (get env sym))
+  (if (nil? s)
+    (error (string "subset: unbound symbol " sym))
+    s))
+
+(defn cg-arith [st form env op]
+  (unless (= 3 (length form))
+    (error (string "subset: " op " takes exactly two arguments")))
+  (def a (cg st (form 1) env))
+  (def b (cg st (form 2) env))
+  (def d (slot! st))
+  (emit! st (tuple op d a b))
+  d)
+
+(defn cg-if [st form env]
+  (unless (= 4 (length form))
+    (error "subset: if takes condition, then, else"))
+  (def c (cg st (form 1) env))
+  (def l-else (label! st))
+  (def l-end (label! st))
+  (def d (slot! st))
+  (emit! st (tuple 'jmpno c l-else))
+  (def a (cg st (form 2) env))
+  (emit! st (tuple 'movn d a))
+  (emit! st (tuple 'jmp l-end))
+  (emit! st l-else)
+  (def b (cg st (form 3) env))
+  (emit! st (tuple 'movn d b))
+  (emit! st l-end)
+  d)
+
+(defn cg-body [st form start env]
+  (var r nil)
+  (var i start)
+  (while (< i (length form))
+    (set r (cg st (form i) env))
+    (set i (+ i 1)))
+  r)
+
+(defn cg-do [st form env]
+  (cg-body st form 1 env))
+
+(defn cg-let [st form env]
+  (def bindings (form 1))
+  (unless (even? (length bindings))
+    (error "subset: let needs an even number of binding forms"))
+  (var e env)
+  (var i 0)
+  (while (< i (length bindings))
+    (def k (bindings i))
+    (def v (bindings (+ i 1)))
+    (def s (cg st v e))
+    (set e (merge e {k s}))
+    (set i (+ i 2)))
+  (cg-body st form 2 e))
+
+(set cg
+  (fn [st form env]
+    (cond
+      (symbol? form) (cg-sym st form env)
+      (tuple? form)
+      (do
+        (def head (form 0))
+        (cond
+          (= head 'if) (cg-if st form env)
+          (= head 'do) (cg-do st form env)
+          (= head 'let) (cg-let st form env)
+          (= head '+) (cg-arith st form env 'add)
+          (= head '-) (cg-arith st form env 'sub)
+          (= head '*) (cg-arith st form env 'mul)
+          (error (string "subset: unsupported head " head))))
+      (cg-literal st form))))
+
+(defn compile-form
+  ``Compile a subset form to an assembler table.``
+  [form]
+  (def st (state))
+  (def s (cg st form @{}))
+  (emit! st (tuple 'ret s))
+  @{:bytecode (st :code)
+    :constants (st :consts)
+    :slotcount (st :next)})
+
+(defn compile-form-to-fn
+  ``Compile a subset form all the way to a callable function.``
+  [form]
+  (asm (compile-form form)))
