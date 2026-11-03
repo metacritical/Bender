@@ -73,3 +73,70 @@ No runtime change was retained from this profile.
    dispatcher's `handle-spawn` path (`proc/spawn` + `put`) rather than the
    producer side, and consider a bounded/prunable registry that preserves
    delivery for live procs only.
+
+## Fourth and fifth rejected hypotheses (continuation at bbe0563d)
+
+### Marshal internals: where the time actually is
+
+Instrumented bender_marshal phase-by-phase at 100K (reverted afterwards):
+
+| phase | batch=1 | batch=16 |
+|---|---:|---:|
+| gclock/try setup | 5.4 ms | 5.0 ms |
+| seen-table init | 5.8 ms | 5.0 ms |
+| marshal_one (payload walk) | 132.2 ms | 112.1 ms |
+| deinit/free | 8.1 ms | 7.3 ms |
+
+So setup and teardown are negligible; the payload walk itself dominates.
+
+### Pre-size the spawn marshal buffer from 64 to 256 bytes — REJECTED
+
+Measured ~3.4 buffer grows per spawn (337,543 grows for 100,000 closures),
+because a ~148-byte closure doubles 64->128->256. Pre-sizing removes them.
+
+Rotated A/B, 5 samples per cell, medians of total_ms:
+
+| case | baseline | pre-sized | delta |
+|---|---:|---:|---:|
+| 200K batch1 | 1766 | 1734 | -1.8% |
+| 200K batch16 | 1101 | 1383 | +25.6% |
+| 500K batch1 | 5440 | 5428 | -0.2% |
+| 500K batch16 | 3477 | 3424 | -1.5% |
+
+Rejected: three cells are within noise and one is a large regression. Allocating
+a 256-byte image for every spawn also inflates per-spawn memory, which plausibly
+explains the batch16 case. Reverted; default buffer size unchanged.
+
+### Distribute chained spawns across lanes — REJECTED (measurably worse)
+
+Placement was made switchable (BENDER_SPAWN_NO_AFFINITY) and measured, then
+reverted. Same workload, 200K, batch16, 11 lanes:
+
+| placement | spawn | wave | total |
+|---|---:|---:|---:|
+| affinity on (default) | 678 ms | 803 ms | **1481 ms** |
+| affinity off (round-robin) | 1183 ms | 1212 ms | **2394 ms** |
+
+Distribution is 62% SLOWER. The chain is strictly serial: spreading it adds
+closure marshal per spawn plus cross-lane message hops for every token step,
+which outweighs the extra parallelism the chain cannot use.
+
+A control confirmed the mechanism rather than contradicting it. Spawns whose
+closures capture no pid DO spread perfectly: 100,000 uncaptured spawns landed
+~9091 per lane across 11 lanes. So the affinity is working as designed; this
+particular benchmark is simply made of dependent links.
+
+## Conclusion after five experiments
+
+No producer-side micro-optimisation was retained: batch size (rejected), poll
+cadence (slower), serials pruning (segfault; it is the delivery path), buffer
+pre-sizing (noise plus a regression), and lane distribution (62% slower).
+Closure marshal is 17-36% of spawn, and the payload walk inside it dominates,
+not setup, teardown, or allocation.
+
+The remaining honest conclusion is that this benchmark is a serial chain on one
+lane by design, and its ~4x Erlang gap reflects that structure plus per-spawn
+construction cost, not a single fixable hot spot. Further work should target the
+marshal payload walk itself (e.g. avoiding re-serialising an unchanged funcdef
+per closure) with a matched before/after, or use a parallel workload to make
+lane parallelism observable at all.
