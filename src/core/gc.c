@@ -3018,6 +3018,12 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * synchronously at deinit (census_remove), so no dangling
      * registry reads. */
     bender_mark_fiber(f);
+#ifdef BENDER_EV
+    /* Pending routed spawns are C-owned, not on the producer stack. Mark
+     * only this bounded graph; scanning every C root here revisits unrelated
+     * fibers/process graphs on each actor completion and destroys scaling. */
+    bender_proc_spawn_batch_mark();
+#endif
     /* C-side VM roots: containers mutated by C code WITHOUT the bender
      * write barrier — the roots-free design's explicit pin set. The
      * profile table (PGO auto-collect runs it in every AOT binary)

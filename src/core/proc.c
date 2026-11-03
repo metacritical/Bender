@@ -383,6 +383,20 @@ static BENDER_THREAD_LOCAL BenderChannel *bender_spawn_batch_ctl = NULL;
 static BENDER_THREAD_LOCAL BenderArray *bender_spawn_batch = NULL;
 static BENDER_THREAD_LOCAL int bender_spawn_batch_flushing = 0;
 
+void bender_proc_spawn_batch_mark(void) {
+    /* At most 64 entries, each holding opaque serialized bytes rather than
+     * captured process graphs. Scoped minors do not scan generic C roots. */
+    if (NULL == bender_spawn_batch || 0 == bender_spawn_batch->count) return;
+    /* The batch array outlives the entries pushed into it: after two
+     * collections its page is old, and the minor's old-clean gate would skip
+     * traversal and let its YOUNG entries be swept. Force traversal for just
+     * this bounded root (<= 64 shallow [:spawn serial cap BUFFER] tuples). */
+    int saved_minor_phase = bender_vm.gc_minor_phase;
+    bender_vm.gc_minor_phase = 0;
+    bender_mark(bender_wrap_array(bender_spawn_batch));
+    bender_vm.gc_minor_phase = saved_minor_phase;
+}
+
 /* A TUPLE SNAPSHOT of the entries, never the live array: the array is cleared
  * as soon as the push is accepted, and a message still aliasing it would carry
  * zero entries, silently losing every spawn in the batch. */
