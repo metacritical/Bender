@@ -53,7 +53,23 @@ Erlang's spawn/1 has no such affinity and distributes across schedulers.
 The ~4x gap versus Erlang on this chain is not marshal cost and not poll
 frequency. It is single-lane placement: one scheduled reducer performs all
 construction, dispatch, delivery and registry insertion for the whole chain.
-Any real improvement must either distribute chained spawns or make the single
-lane's per-spawn bookkeeping cheaper (notably the unbounded serials table).
+## Third rejected hypothesis: remove the serials table
+
+Guarded the per-spawn `(put serials serial p)` behind a diagnostic env var.
+Removing it SEGFAULTS (exit 139) even at 200K: the table is not redundant
+bookkeeping, it is the lane's delivery path, so entries cannot simply be
+dropped. A prunable design would need proc completion to unregister and would
+have to keep pending sends resolvable across the window. Reverted.
 
 No runtime change was retained from this profile.
+
+## What would actually be worth trying
+
+1. Distribution: decide whether chained closures should stay pinned to the
+   captured PID's lane (current, message-local) or spread. This is a semantics
+   question and would change the benchmark's meaning, so it needs an explicit
+   decision, not a micro-optimisation.
+2. Per-spawn bookkeeping on the single lane, if distribution stays: profile the
+   dispatcher's `handle-spawn` path (`proc/spawn` + `put`) rather than the
+   producer side, and consider a bounded/prunable registry that preserves
+   delivery for live procs only.
