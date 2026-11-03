@@ -1,0 +1,1009 @@
+{
+  "commit": "eb5117ed4b517e61e946c5befb0b8bbe197c74a4",
+  "binary_sha256": "4cdb7f3f4e7261bb2db0c826a88ad333a8d07f74a97ac17164c1266e4aaab461",
+  "build": "make clean; make -j12; default CFLAGS=-O2 -g; native executors disabled",
+  "lanes": 11,
+  "profiling": "BENDER_NO_PROFILE=1",
+  "method": "3 fresh processes per setting, rotate batch order per replicate, original then fenced. Same original actor bodies in fenced; one extra sentinel and threaded ack channel; fence confirms construction not actor recv readiness. Record all raw samples; no concurrent heavy jobs.",
+  "runs": [
+    {
+      "n": 100000,
+      "rep": 1,
+      "batch": 1,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11928.44M  free = 1383.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.1184892499999999,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 result=100000 spawn_ms=870 wave_ms=133 total_ms=1002\n        1.11 real         1.00 user         0.26 sys\n           343015424  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               21146  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n               85000  involuntary context switches\n          9694700755  instructions retired\n          4077678475  cycles elapsed\n           341607096  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 870.0,
+        "wave_ms": 133.0,
+        "total_ms": 1002.0
+      },
+      "rss_bytes": 343015424
+    },
+    {
+      "n": 100000,
+      "rep": 1,
+      "batch": 1,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11920.44M  free = 1391.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.070151417,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 submit_ms=843.660 fence_ms=0.114 ready_wave_ms=127.090 total_ms=970.864\n        1.06 real         0.97 user         0.24 sys\n           343162880  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               21164  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n               84559  involuntary context switches\n          9644824170  instructions retired\n          3919229191  cycles elapsed\n           341754552  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 843.66,
+        "fence_ms": 0.114,
+        "ready_wave_ms": 127.09,
+        "total_ms": 970.864
+      },
+      "rss_bytes": 343162880
+    },
+    {
+      "n": 100000,
+      "rep": 1,
+      "batch": 4,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11920.44M  free = 1391.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.7302494999999998,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 result=100000 spawn_ms=456 wave_ms=161 total_ms=617\n        0.72 real         0.82 user         0.08 sys\n           368033792  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               22687  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               15529  involuntary context switches\n          8725674198  instructions retired\n          2999293113  cycles elapsed\n           366641872  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 456.0,
+        "wave_ms": 161.0,
+        "total_ms": 617.0
+      },
+      "rss_bytes": 368033792
+    },
+    {
+      "n": 100000,
+      "rep": 1,
+      "batch": 4,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11920.44M  free = 1391.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.7629272919999996,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 submit_ms=483.522 fence_ms=27.840 ready_wave_ms=139.953 total_ms=651.315\n        0.76 real         0.86 user         0.08 sys\n           366411776  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               22623  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               16535  involuntary context switches\n          8745544804  instructions retired\n          3145785085  cycles elapsed\n           365003448  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 483.522,
+        "fence_ms": 27.84,
+        "ready_wave_ms": 139.953,
+        "total_ms": 651.315
+      },
+      "rss_bytes": 366411776
+    },
+    {
+      "n": 100000,
+      "rep": 1,
+      "batch": 16,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11920.44M  free = 1391.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.7419081250000001,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 result=100000 spawn_ms=258 wave_ms=371 total_ms=630\n        0.73 real         0.85 user         0.06 sys\n           379813888  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               23410  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                7043  involuntary context switches\n          8296361144  instructions retired\n          2962375748  cycles elapsed\n           378421968  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 258.0,
+        "wave_ms": 371.0,
+        "total_ms": 630.0
+      },
+      "rss_bytes": 379813888
+    },
+    {
+      "n": 100000,
+      "rep": 1,
+      "batch": 16,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11920.44M  free = 1391.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.71150775,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 submit_ms=242.393 fence_ms=216.493 ready_wave_ms=143.273 total_ms=602.159\n        0.70 real         0.82 user         0.05 sys\n           379551744  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               23421  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                6883  involuntary context switches\n          8264889327  instructions retired\n          2871150145  cycles elapsed\n           378143416  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 242.393,
+        "fence_ms": 216.493,
+        "ready_wave_ms": 143.273,
+        "total_ms": 602.159
+      },
+      "rss_bytes": 379551744
+    },
+    {
+      "n": 100000,
+      "rep": 2,
+      "batch": 4,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11920.44M  free = 1391.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.764362083,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 result=100000 spawn_ms=485 wave_ms=169 total_ms=654\n        0.76 real         0.87 user         0.08 sys\n           368148480  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               22710  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               15804  involuntary context switches\n          8790716100  instructions retired\n          3135744569  cycles elapsed\n           366740152  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 485.0,
+        "wave_ms": 169.0,
+        "total_ms": 654.0
+      },
+      "rss_bytes": 368148480
+    },
+    {
+      "n": 100000,
+      "rep": 2,
+      "batch": 4,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11920.44M  free = 1391.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.6915329589999999,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 submit_ms=431.740 fence_ms=28.394 ready_wave_ms=126.822 total_ms=586.956\n        0.68 real         0.79 user         0.07 sys\n           366641152  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               22615  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               13953  involuntary context switches\n          8686201585  instructions retired\n          2872662808  cycles elapsed\n           365249232  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 431.74,
+        "fence_ms": 28.394,
+        "ready_wave_ms": 126.822,
+        "total_ms": 586.956
+      },
+      "rss_bytes": 366641152
+    },
+    {
+      "n": 100000,
+      "rep": 2,
+      "batch": 16,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11920.44M  free = 1391.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.790286,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 result=100000 spawn_ms=249 wave_ms=420 total_ms=668\n        0.78 real         0.87 user         0.07 sys\n           380944384  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               23493  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                7386  involuntary context switches\n          8385794755  instructions retired\n          3098541752  cycles elapsed\n           379552464  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 249.0,
+        "wave_ms": 420.0,
+        "total_ms": 668.0
+      },
+      "rss_bytes": 380944384
+    },
+    {
+      "n": 100000,
+      "rep": 2,
+      "batch": 16,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11920.44M  free = 1391.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.7912359999999996,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 submit_ms=255.527 fence_ms=250.363 ready_wave_ms=156.524 total_ms=662.414\n        0.78 real         0.87 user         0.07 sys\n           381452288  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               23510  page reclaims\n                  14  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                7224  involuntary context switches\n          8318111402  instructions retired\n          3118351335  cycles elapsed\n           380043960  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 255.527,
+        "fence_ms": 250.363,
+        "ready_wave_ms": 156.524,
+        "total_ms": 662.414
+      },
+      "rss_bytes": 381452288
+    },
+    {
+      "n": 100000,
+      "rep": 2,
+      "batch": 1,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11920.44M  free = 1391.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.0985382920000006,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 result=100000 spawn_ms=854 wave_ms=142 total_ms=996\n        1.09 real         0.99 user         0.25 sys\n           341213184  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               21034  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               85383  involuntary context switches\n          9659982216  instructions retired\n          3995408256  cycles elapsed\n           339788448  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 854.0,
+        "wave_ms": 142.0,
+        "total_ms": 996.0
+      },
+      "rss_bytes": 341213184
+    },
+    {
+      "n": 100000,
+      "rep": 2,
+      "batch": 1,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11912.44M  free = 1399.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.0501614580000016,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 submit_ms=813.622 fence_ms=0.101 ready_wave_ms=131.933 total_ms=945.656\n        1.04 real         0.95 user         0.24 sys\n           343293952  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               21158  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               87944  involuntary context switches\n          9713367572  instructions retired\n          3880366972  cycles elapsed\n           341869216  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 813.622,
+        "fence_ms": 0.101,
+        "ready_wave_ms": 131.933,
+        "total_ms": 945.656
+      },
+      "rss_bytes": 343293952
+    },
+    {
+      "n": 100000,
+      "rep": 3,
+      "batch": 16,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11896.44M  free = 1415.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.7690514159999999,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 result=100000 spawn_ms=249 wave_ms=398 total_ms=647\n        0.76 real         0.86 user         0.07 sys\n           379830272  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               23419  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                7121  involuntary context switches\n          8301152225  instructions retired\n          3019954559  cycles elapsed\n           378438352  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 249.0,
+        "wave_ms": 398.0,
+        "total_ms": 647.0
+      },
+      "rss_bytes": 379830272
+    },
+    {
+      "n": 100000,
+      "rep": 3,
+      "batch": 16,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11896.44M  free = 1415.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.7539342920000003,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 submit_ms=251.602 fence_ms=230.259 ready_wave_ms=147.604 total_ms=629.465\n        0.75 real         0.85 user         0.06 sys\n           379830272  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               23416  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                7081  involuntary context switches\n          8315458557  instructions retired\n          3013845296  cycles elapsed\n           378438352  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 251.602,
+        "fence_ms": 230.259,
+        "ready_wave_ms": 147.604,
+        "total_ms": 629.465
+      },
+      "rss_bytes": 379830272
+    },
+    {
+      "n": 100000,
+      "rep": 3,
+      "batch": 1,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11888.44M  free = 1423.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.0833488749999987,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 result=100000 spawn_ms=834 wave_ms=142 total_ms=975\n        1.07 real         0.98 user         0.23 sys\n           343277568  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               21163  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               83725  involuntary context switches\n          9624075403  instructions retired\n          3911314426  cycles elapsed\n           341869240  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 834.0,
+        "wave_ms": 142.0,
+        "total_ms": 975.0
+      },
+      "rss_bytes": 343277568
+    },
+    {
+      "n": 100000,
+      "rep": 3,
+      "batch": 1,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11888.44M  free = 1423.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.0897636249999998,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 submit_ms=839.351 fence_ms=0.109 ready_wave_ms=137.490 total_ms=976.950\n        1.08 real         0.97 user         0.27 sys\n           341082112  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               21012  page reclaims\n                  14  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n               89292  involuntary context switches\n          9749543161  instructions retired\n          4010145792  cycles elapsed\n           339657376  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 839.351,
+        "fence_ms": 0.109,
+        "ready_wave_ms": 137.49,
+        "total_ms": 976.95
+      },
+      "rss_bytes": 341082112
+    },
+    {
+      "n": 100000,
+      "rep": 3,
+      "batch": 4,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11872.44M  free = 1439.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.9198804580000015,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 result=100000 spawn_ms=618 wave_ms=184 total_ms=802\n        0.91 real         0.98 user         0.11 sys\n           368705536  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               22739  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               13936  involuntary context switches\n          8712116116  instructions retired\n          3460881107  cycles elapsed\n           367313616  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 618.0,
+        "wave_ms": 184.0,
+        "total_ms": 802.0
+      },
+      "rss_bytes": 368705536
+    },
+    {
+      "n": 100000,
+      "rep": 3,
+      "batch": 4,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11848.44M  free = 1463.56M  (encrypted)",
+      "exit": 0,
+      "wall_s": 0.8297104170000011,
+      "stdout": "procs=100000 result=100000\n",
+      "stderr": "procs=100000 submit_ms=482.876 fence_ms=28.547 ready_wave_ms=188.074 total_ms=699.497\n        0.82 real         0.90 user         0.10 sys\n           367673344  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               22693  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               16837  involuntary context switches\n          8834043244  instructions retired\n          3250161117  cycles elapsed\n           366265016  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 482.876,
+        "fence_ms": 28.547,
+        "ready_wave_ms": 188.074,
+        "total_ms": 699.497
+      },
+      "rss_bytes": 367673344
+    },
+    {
+      "n": 200000,
+      "rep": 1,
+      "batch": 1,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11784.38M  free = 1527.62M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.996026957999998,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 result=200000 spawn_ms=1470 wave_ms=318 total_ms=1788\n        1.99 real         1.73 user         0.55 sys\n           688029696  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               43055  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              180411  involuntary context switches\n         18750072131  instructions retired\n          7352122747  cycles elapsed\n           689816488  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 1470.0,
+        "wave_ms": 318.0,
+        "total_ms": 1788.0
+      },
+      "rss_bytes": 688029696
+    },
+    {
+      "n": 200000,
+      "rep": 1,
+      "batch": 1,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11776.38M  free = 1535.62M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.9284842920000003,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 submit_ms=1413.871 fence_ms=0.122 ready_wave_ms=295.912 total_ms=1709.905\n        1.92 real         1.69 user         0.49 sys\n           689881088  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               42325  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              165821  involuntary context switches\n         18462613724  instructions retired\n          6859285463  cycles elapsed\n           688636840  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 1413.871,
+        "fence_ms": 0.122,
+        "ready_wave_ms": 295.912,
+        "total_ms": 1709.905
+      },
+      "rss_bytes": 689881088
+    },
+    {
+      "n": 200000,
+      "rep": 1,
+      "batch": 4,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11776.38M  free = 1535.62M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.8315919590000007,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 result=200000 spawn_ms=1124 wave_ms=440 total_ms=1564\n        1.82 real         1.91 user         0.21 sys\n           684900352  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               50466  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               32429  involuntary context switches\n         17934251200  instructions retired\n          6975214064  cycles elapsed\n           740492224  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 1124.0,
+        "wave_ms": 440.0,
+        "total_ms": 1564.0
+      },
+      "rss_bytes": 684900352
+    },
+    {
+      "n": 200000,
+      "rep": 1,
+      "batch": 4,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11760.38M  free = 1551.62M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.6933553339999996,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 submit_ms=1083.070 fence_ms=34.795 ready_wave_ms=329.110 total_ms=1446.975\n        1.69 real         1.85 user         0.19 sys\n           745603072  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               45733  page reclaims\n                  14  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n               33290  involuntary context switches\n         17897150645  instructions retired\n          6662038940  cycles elapsed\n           744391640  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 1083.07,
+        "fence_ms": 34.795,
+        "ready_wave_ms": 329.11,
+        "total_ms": 1446.975
+      },
+      "rss_bytes": 745603072
+    },
+    {
+      "n": 200000,
+      "rep": 1,
+      "batch": 16,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11720.31M  free = 1591.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.3298781250000005,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 result=200000 spawn_ms=732 wave_ms=370 total_ms=1102\n        1.32 real         1.54 user         0.14 sys\n           758923264  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               46595  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               17949  involuntary context switches\n         16284777089  instructions retired\n          5466758174  cycles elapsed\n           757711832  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 732.0,
+        "wave_ms": 370.0,
+        "total_ms": 1102.0
+      },
+      "rss_bytes": 758923264
+    },
+    {
+      "n": 200000,
+      "rep": 1,
+      "batch": 16,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11720.31M  free = 1591.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.3189644999999999,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 submit_ms=627.658 fence_ms=118.828 ready_wave_ms=345.982 total_ms=1092.468\n        1.31 real         1.53 user         0.12 sys\n           758857728  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               46568  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               15698  involuntary context switches\n         16194396409  instructions retired\n          5357740124  cycles elapsed\n           757662704  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 627.658,
+        "fence_ms": 118.828,
+        "ready_wave_ms": 345.982,
+        "total_ms": 1092.468
+      },
+      "rss_bytes": 758857728
+    },
+    {
+      "n": 200000,
+      "rep": 2,
+      "batch": 4,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11712.31M  free = 1599.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.6380850000000002,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 result=200000 spawn_ms=1012 wave_ms=365 total_ms=1377\n        1.63 real         1.80 user         0.19 sys\n           740278272  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               45467  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               31807  involuntary context switches\n         17963609682  instructions retired\n          6533287906  cycles elapsed\n           739083248  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 1012.0,
+        "wave_ms": 365.0,
+        "total_ms": 1377.0
+      },
+      "rss_bytes": 740278272
+    },
+    {
+      "n": 200000,
+      "rep": 2,
+      "batch": 4,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11712.31M  free = 1599.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.7856684999999999,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 submit_ms=1050.329 fence_ms=107.458 ready_wave_ms=384.721 total_ms=1542.508\n        1.78 real         1.83 user         0.24 sys\n           687128576  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               58908  page reclaims\n                  14  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n               32970  involuntary context switches\n         17917947569  instructions retired\n          6822441901  cycles elapsed\n           739738584  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 1050.329,
+        "fence_ms": 107.458,
+        "ready_wave_ms": 384.721,
+        "total_ms": 1542.508
+      },
+      "rss_bytes": 687128576
+    },
+    {
+      "n": 200000,
+      "rep": 2,
+      "batch": 16,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11696.31M  free = 1615.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.3911664590000008,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 result=200000 spawn_ms=697 wave_ms=454 total_ms=1151\n        1.38 real         1.59 user         0.14 sys\n           760381440  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               46649  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               16940  involuntary context switches\n         16287513444  instructions retired\n          5619140070  cycles elapsed\n           759170008  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 697.0,
+        "wave_ms": 454.0,
+        "total_ms": 1151.0
+      },
+      "rss_bytes": 760381440
+    },
+    {
+      "n": 200000,
+      "rep": 2,
+      "batch": 16,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11696.31M  free = 1615.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.3516938750000023,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 submit_ms=670.303 fence_ms=83.778 ready_wave_ms=317.064 total_ms=1071.145\n        1.34 real         1.54 user         0.14 sys\n           759758848  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               46639  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               16790  involuntary context switches\n         16269451265  instructions retired\n          5475333545  cycles elapsed\n           758547416  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 670.303,
+        "fence_ms": 83.778,
+        "ready_wave_ms": 317.064,
+        "total_ms": 1071.145
+      },
+      "rss_bytes": 759758848
+    },
+    {
+      "n": 200000,
+      "rep": 2,
+      "batch": 1,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11696.31M  free = 1615.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 2.250514332999998,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 result=200000 spawn_ms=1498 wave_ms=508 total_ms=2006\n        2.24 real         1.76 user         0.65 sys\n           658849792  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               64118  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              189370  involuntary context switches\n         19143156406  instructions retired\n          7721159041  cycles elapsed\n           686293928  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 1498.0,
+        "wave_ms": 508.0,
+        "total_ms": 2006.0
+      },
+      "rss_bytes": 658849792
+    },
+    {
+      "n": 200000,
+      "rep": 2,
+      "batch": 1,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11696.31M  free = 1615.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 2.1409397090000013,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 submit_ms=1541.160 fence_ms=0.096 ready_wave_ms=360.567 total_ms=1901.823\n        2.13 real         1.76 user         0.63 sys\n           653197312  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               48552  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              197336  involuntary context switches\n         19024382862  instructions retired\n          7771038433  cycles elapsed\n           687211432  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 1541.16,
+        "fence_ms": 0.096,
+        "ready_wave_ms": 360.567,
+        "total_ms": 1901.823
+      },
+      "rss_bytes": 653197312
+    },
+    {
+      "n": 200000,
+      "rep": 3,
+      "batch": 16,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11664.31M  free = 1647.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.3553530410000008,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 result=200000 spawn_ms=766 wave_ms=365 total_ms=1130\n        1.35 real         1.60 user         0.12 sys\n           760791040  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               46691  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               18952  involuntary context switches\n         16148347341  instructions retired\n          5612285679  cycles elapsed\n           759579608  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 766.0,
+        "wave_ms": 365.0,
+        "total_ms": 1130.0
+      },
+      "rss_bytes": 760791040
+    },
+    {
+      "n": 200000,
+      "rep": 3,
+      "batch": 16,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11664.31M  free = 1647.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.7859742500000024,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 submit_ms=659.429 fence_ms=513.148 ready_wave_ms=357.675 total_ms=1530.252\n        1.78 real         1.88 user         0.18 sys\n           689537024  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               56119  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               18035  involuntary context switches\n         17247405302  instructions retired\n          6713725065  cycles elapsed\n           762627032  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 659.429,
+        "fence_ms": 513.148,
+        "ready_wave_ms": 357.675,
+        "total_ms": 1530.252
+      },
+      "rss_bytes": 689537024
+    },
+    {
+      "n": 200000,
+      "rep": 3,
+      "batch": 1,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11656.31M  free = 1655.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 3.3074049579999993,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 result=200000 spawn_ms=2567 wave_ms=480 total_ms=3046\n        3.30 real         1.95 user         0.68 sys\n           662306816  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               64580  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              171448  involuntary context switches\n         18833588672  instructions retired\n          8229640109  cycles elapsed\n           689963944  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 2567.0,
+        "wave_ms": 480.0,
+        "total_ms": 3046.0
+      },
+      "rss_bytes": 662306816
+    },
+    {
+      "n": 200000,
+      "rep": 3,
+      "batch": 1,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11656.31M  free = 1655.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 2.0011555419999993,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 submit_ms=1469.001 fence_ms=0.107 ready_wave_ms=306.951 total_ms=1776.059\n        1.98 real         1.72 user         0.52 sys\n           687620096  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               42182  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              179423  involuntary context switches\n         18700706110  instructions retired\n          7188126252  cycles elapsed\n           686392256  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 1469.001,
+        "fence_ms": 0.107,
+        "ready_wave_ms": 306.951,
+        "total_ms": 1776.059
+      },
+      "rss_bytes": 687620096
+    },
+    {
+      "n": 200000,
+      "rep": 3,
+      "batch": 4,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11656.31M  free = 1655.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.6013089169999972,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 result=200000 spawn_ms=976 wave_ms=341 total_ms=1317\n        1.59 real         1.77 user         0.17 sys\n           740982784  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               45457  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               29660  involuntary context switches\n         17810447622  instructions retired\n          6354377242  cycles elapsed\n           739771352  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 976.0,
+        "wave_ms": 341.0,
+        "total_ms": 1317.0
+      },
+      "rss_bytes": 740982784
+    },
+    {
+      "n": 200000,
+      "rep": 3,
+      "batch": 4,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11656.31M  free = 1655.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 1.938511708,
+      "stdout": "procs=200000 result=200000\n",
+      "stderr": "procs=200000 submit_ms=1206.495 fence_ms=40.535 ready_wave_ms=366.186 total_ms=1613.216\n        1.93 real         1.93 user         0.24 sys\n           686227456  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n               61826  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               32718  involuntary context switches\n         18094472971  instructions retired\n          6977840117  cycles elapsed\n           741032920  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 1206.495,
+        "fence_ms": 40.535,
+        "ready_wave_ms": 366.186,
+        "total_ms": 1613.216
+      },
+      "rss_bytes": 686227456
+    },
+    {
+      "n": 500000,
+      "rep": 1,
+      "batch": 1,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11656.31M  free = 1655.69M  (encrypted)",
+      "exit": 0,
+      "wall_s": 7.349499250000001,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 result=500000 spawn_ms=5593 wave_ms=1147 total_ms=6740\n        7.34 real         5.30 user         1.86 sys\n          1393901568  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              191622  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              449563  involuntary context switches\n         48460991618  instructions retired\n         22619260675  cycles elapsed\n          1586038344  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 5593.0,
+        "wave_ms": 1147.0,
+        "total_ms": 6740.0
+      },
+      "rss_bytes": 1393901568
+    },
+    {
+      "n": 500000,
+      "rep": 1,
+      "batch": 1,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 11641.88M  free = 1670.12M  (encrypted)",
+      "exit": 0,
+      "wall_s": 8.517446958000008,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 submit_ms=6440.039 fence_ms=0.142 ready_wave_ms=1127.999 total_ms=7568.180\n        8.51 real         5.43 user         2.30 sys\n          1389920256  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              242937  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              459126  involuntary context switches\n         48923007618  instructions retired\n         24328423868  cycles elapsed\n          1578174024  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 6440.039,
+        "fence_ms": 0.142,
+        "ready_wave_ms": 1127.999,
+        "total_ms": 7568.18
+      },
+      "rss_bytes": 1389920256
+    },
+    {
+      "n": 500000,
+      "rep": 1,
+      "batch": 4,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 11783.50M  free = 1528.50M  (encrypted)",
+      "exit": 0,
+      "wall_s": 5.509181791999993,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 result=500000 spawn_ms=3451 wave_ms=1278 total_ms=4729\n        5.50 real         4.82 user         1.30 sys\n          1462419456  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              257608  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              103622  involuntary context switches\n         44386933903  instructions retired\n         19627704462  cycles elapsed\n          1709082208  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 3451.0,
+        "wave_ms": 1278.0,
+        "total_ms": 4729.0
+      },
+      "rss_bytes": 1462419456
+    },
+    {
+      "n": 500000,
+      "rep": 1,
+      "batch": 4,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 12615.56M  free = 696.44M  (encrypted)",
+      "exit": 0,
+      "wall_s": 4.5388365419999985,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 submit_ms=2664.147 fence_ms=60.260 ready_wave_ms=1164.910 total_ms=3889.317\n        4.52 real         4.50 user         0.74 sys\n          1490255872  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              197791  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n               80402  involuntary context switches\n         43246493771  instructions retired\n         16880874163  cycles elapsed\n          1714275960  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 2664.147,
+        "fence_ms": 60.26,
+        "ready_wave_ms": 1164.91,
+        "total_ms": 3889.317
+      },
+      "rss_bytes": 1490255872
+    },
+    {
+      "n": 500000,
+      "rep": 1,
+      "batch": 16,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 12613.88M  free = 698.12M  (encrypted)",
+      "exit": 0,
+      "wall_s": 4.219100291999993,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 result=500000 spawn_ms=2366 wave_ms=1125 total_ms=3492\n        4.21 real         4.33 user         0.61 sys\n          1495760896  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              180401  page reclaims\n                  12  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   4  voluntary context switches\n               47659  involuntary context switches\n         41306293950  instructions retired\n         15905557008  cycles elapsed\n          1705936504  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 2366.0,
+        "wave_ms": 1125.0,
+        "total_ms": 3492.0
+      },
+      "rss_bytes": 1495760896
+    },
+    {
+      "n": 500000,
+      "rep": 1,
+      "batch": 16,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 12722.50M  free = 589.50M  (encrypted)",
+      "exit": 0,
+      "wall_s": 4.418230875000006,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 submit_ms=2505.276 fence_ms=0.562 ready_wave_ms=1235.392 total_ms=3741.230\n        4.41 real         4.37 user         0.66 sys\n          1462435840  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              205449  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   3  voluntary context switches\n               46781  involuntary context switches\n         41266399827  instructions retired\n         16303130144  cycles elapsed\n          1711457936  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 2505.276,
+        "fence_ms": 0.562,
+        "ready_wave_ms": 1235.392,
+        "total_ms": 3741.23
+      },
+      "rss_bytes": 1462435840
+    },
+    {
+      "n": 500000,
+      "rep": 2,
+      "batch": 4,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 12674.50M  free = 637.50M  (encrypted)",
+      "exit": 0,
+      "wall_s": 4.2956917919999995,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 result=500000 spawn_ms=2504 wave_ms=1130 total_ms=3634\n        4.29 real         4.38 user         0.72 sys\n          1483440128  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              174976  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n               78909  involuntary context switches\n         43033932514  instructions retired\n         16559408736  cycles elapsed\n          1710999184  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 2504.0,
+        "wave_ms": 1130.0,
+        "total_ms": 3634.0
+      },
+      "rss_bytes": 1483440128
+    },
+    {
+      "n": 500000,
+      "rep": 2,
+      "batch": 4,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 12650.69M  free = 661.31M  (encrypted)",
+      "exit": 0,
+      "wall_s": 4.472285208000002,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 submit_ms=2471.288 fence_ms=28.974 ready_wave_ms=1216.588 total_ms=3716.850\n        4.46 real         4.43 user         0.78 sys\n          1480753152  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              198066  page reclaims\n                  12  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n               82829  involuntary context switches\n         43422221857  instructions retired\n         16824252040  cycles elapsed\n          1714652792  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 2471.288,
+        "fence_ms": 28.974,
+        "ready_wave_ms": 1216.588,
+        "total_ms": 3716.85
+      },
+      "rss_bytes": 1480753152
+    },
+    {
+      "n": 500000,
+      "rep": 2,
+      "batch": 16,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 12634.69M  free = 677.31M  (encrypted)",
+      "exit": 0,
+      "wall_s": 5.164832916999998,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 result=500000 spawn_ms=2665 wave_ms=1483 total_ms=4148\n        5.15 real         4.57 user         1.17 sys\n          1286258688  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              287308  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n               58010  involuntary context switches\n         42231735469  instructions retired\n         18502537134  cycles elapsed\n          1709164176  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 2665.0,
+        "wave_ms": 1483.0,
+        "total_ms": 4148.0
+      },
+      "rss_bytes": 1286258688
+    },
+    {
+      "n": 500000,
+      "rep": 2,
+      "batch": 16,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 12672.12M  free = 639.88M  (encrypted)",
+      "exit": 0,
+      "wall_s": 4.83840941599999,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 submit_ms=2942.948 fence_ms=98.226 ready_wave_ms=1198.482 total_ms=4239.656\n        4.83 real         4.66 user         0.89 sys\n          1530150912  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              230040  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n               58701  involuntary context switches\n         42097966824  instructions retired\n         17916347029  cycles elapsed\n          1724270224  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 2942.948,
+        "fence_ms": 98.226,
+        "ready_wave_ms": 1198.482,
+        "total_ms": 4239.656
+      },
+      "rss_bytes": 1530150912
+    },
+    {
+      "n": 500000,
+      "rep": 2,
+      "batch": 1,
+      "workload": "original",
+      "swap_before": "total = 13312.00M  used = 12818.25M  free = 493.75M  (encrypted)",
+      "exit": 0,
+      "wall_s": 6.274878790999992,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 result=500000 spawn_ms=4700 wave_ms=1050 total_ms=5749\n        6.27 real         5.02 user         1.76 sys\n          1464483840  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              208564  page reclaims\n                  14  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   2  voluntary context switches\n              467819  involuntary context switches\n         48610620830  instructions retired\n         21722332624  cycles elapsed\n          1588594248  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 4700.0,
+        "wave_ms": 1050.0,
+        "total_ms": 5749.0
+      },
+      "rss_bytes": 1464483840
+    },
+    {
+      "n": 500000,
+      "rep": 2,
+      "batch": 1,
+      "workload": "fenced",
+      "swap_before": "total = 13312.00M  used = 13005.19M  free = 306.81M  (encrypted)",
+      "exit": 0,
+      "wall_s": 7.2437341669999995,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 submit_ms=5070.753 fence_ms=0.125 ready_wave_ms=1344.844 total_ms=6415.722\n        7.24 real         4.99 user         2.56 sys\n          1241956352  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              367986  page reclaims\n                   6  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   3  voluntary context switches\n              498537  involuntary context switches\n         50583695931  instructions retired\n         24404112197  cycles elapsed\n          1585382960  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 5070.753,
+        "fence_ms": 0.125,
+        "ready_wave_ms": 1344.844,
+        "total_ms": 6415.722
+      },
+      "rss_bytes": 1241956352
+    },
+    {
+      "n": 500000,
+      "rep": 3,
+      "batch": 16,
+      "workload": "original",
+      "swap_before": "total = 14336.00M  used = 13742.25M  free = 593.75M  (encrypted)",
+      "exit": 0,
+      "wall_s": 4.179693708000002,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 result=500000 spawn_ms=2321 wave_ms=1233 total_ms=3554\n        4.17 real         4.38 user         0.51 sys\n          1606369280  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              157900  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   3  voluntary context switches\n               48037  involuntary context switches\n         40795001550  instructions retired\n         15835331792  cycles elapsed\n          1712047760  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 2321.0,
+        "wave_ms": 1233.0,
+        "total_ms": 3554.0
+      },
+      "rss_bytes": 1606369280
+    },
+    {
+      "n": 500000,
+      "rep": 3,
+      "batch": 16,
+      "workload": "fenced",
+      "swap_before": "total = 14336.00M  used = 13494.19M  free = 841.81M  (encrypted)",
+      "exit": 0,
+      "wall_s": 4.1069327910000055,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 submit_ms=2276.339 fence_ms=93.033 ready_wave_ms=1092.156 total_ms=3461.528\n        4.10 real         4.29 user         0.56 sys\n          1578958848  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              174562  page reclaims\n                   2  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               47325  involuntary context switches\n         41234696228  instructions retired\n         15830465596  cycles elapsed\n          1726432912  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 2276.339,
+        "fence_ms": 93.033,
+        "ready_wave_ms": 1092.156,
+        "total_ms": 3461.528
+      },
+      "rss_bytes": 1578958848
+    },
+    {
+      "n": 500000,
+      "rep": 3,
+      "batch": 1,
+      "workload": "original",
+      "swap_before": "total = 14336.00M  used = 13302.12M  free = 1033.88M  (encrypted)",
+      "exit": 0,
+      "wall_s": 7.33871841700001,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 result=500000 spawn_ms=5311 wave_ms=1379 total_ms=6691\n        7.33 real         5.37 user         2.24 sys\n          1379008512  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              265918  page reclaims\n                  14  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n              493322  involuntary context switches\n         49385498984  instructions retired\n         24343257105  cycles elapsed\n          1588528688  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 5311.0,
+        "wave_ms": 1379.0,
+        "total_ms": 6691.0
+      },
+      "rss_bytes": 1379008512
+    },
+    {
+      "n": 500000,
+      "rep": 3,
+      "batch": 1,
+      "workload": "fenced",
+      "swap_before": "total = 14336.00M  used = 13039.75M  free = 1296.25M  (encrypted)",
+      "exit": 0,
+      "wall_s": 6.046797125000012,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 submit_ms=4679.134 fence_ms=1.537 ready_wave_ms=854.270 total_ms=5534.941\n        6.04 real         5.01 user         1.58 sys\n          1558560768  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              118756  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n              492156  involuntary context switches\n         48075884156  instructions retired\n         21264148168  cycles elapsed\n          1580680776  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 4679.134,
+        "fence_ms": 1.537,
+        "ready_wave_ms": 854.27,
+        "total_ms": 5534.941
+      },
+      "rss_bytes": 1558560768
+    },
+    {
+      "n": 500000,
+      "rep": 3,
+      "batch": 4,
+      "workload": "original",
+      "swap_before": "total = 14336.00M  used = 12943.75M  free = 1392.25M  (encrypted)",
+      "exit": 0,
+      "wall_s": 4.4491478340000015,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 result=500000 spawn_ms=2617 wave_ms=1199 total_ms=3816\n        4.44 real         4.57 user         0.66 sys\n          1653227520  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              160652  page reclaims\n                   6  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n               82886  involuntary context switches\n         43069048518  instructions retired\n         17022269656  cycles elapsed\n          1709606496  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "spawn_ms": 2617.0,
+        "wave_ms": 1199.0,
+        "total_ms": 3816.0
+      },
+      "rss_bytes": 1653227520
+    },
+    {
+      "n": 500000,
+      "rep": 3,
+      "batch": 4,
+      "workload": "fenced",
+      "swap_before": "total = 14336.00M  used = 12839.56M  free = 1496.44M  (encrypted)",
+      "exit": 0,
+      "wall_s": 4.0466009589999885,
+      "stdout": "procs=500000 result=500000\n",
+      "stderr": "procs=500000 submit_ms=2541.998 fence_ms=35.013 ready_wave_ms=816.267 total_ms=3393.278\n        4.04 real         4.48 user         0.50 sys\n          1655767040  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n              118139  page reclaims\n                  10  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n               79887  involuntary context switches\n         42667698199  instructions retired\n         16162173372  cycles elapsed\n          1712227960  peak memory footprint\n",
+      "correct": true,
+      "metrics": {
+        "submit_ms": 2541.998,
+        "fence_ms": 35.013,
+        "ready_wave_ms": 816.267,
+        "total_ms": 3393.278
+      },
+      "rss_bytes": 1655767040
+    }
+  ]
+}

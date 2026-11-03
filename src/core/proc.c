@@ -291,10 +291,11 @@ static int32_t bender_proc_find_pid_lane(BenderFunction *func) {
  * marshal is what SNAPSHOTS captured values -- so every batched closure would
  * observe a later value of anything the spawner mutates afterwards. Measured:
  * five procs closing over the spawner's loop variable returned [1 4 9 16 25]
- * instead of [0 1 4 9 16]. A semantic bug, not a performance detail. Eager
- * marshalling also forfeits marsh.c's intra-message seen_defs dedup, so the
- * funcdef is copied per proc and footprint does not improve; that trade is
- * mandatory.
+ * instead of [0 1 4 9 16]. A semantic bug, not a performance detail.
+ * Both this eager path and the unbatched path marshal each closure separately:
+ * seen_defs is reset for each bender_marshal call. Neither shares funcdefs
+ * across spawns. A deferred whole-batch marshal could deduplicate them, but
+ * its invalid capture semantics exclude it as a baseline.
  *
  * THREE flush obligations, each for a different reason:
  *
@@ -331,18 +332,17 @@ static int32_t bender_proc_find_pid_lane(BenderFunction *func) {
  *   N=200,000   spawn 1448 -> 701 ms (2.1x)  wave 320 -> 715 ms (2.2x WORSE)
  *               total 1768 -> 1416 ms (1.25x) RSS 663 -> 728 MB (+10%)
  *
- * Matched alternating runs, min of 2 by total. Total improves, but the WAVE
- * regresses more than spawn gains in steady state, and a game loop spends its
- * life in the wave, not in spawn. So: enable it for mass-spawn workloads,
- * leave it off where message throughput dominates.
+ * Historical matched alternating runs, min of 2 by total. wave.ben's spawn
+ * timer ends at producer-side spawn returns, not lane-side readiness. Its
+ * wave includes outstanding construction, first resume/mailbox setup, message
+ * passing, GC and completion. These numbers do NOT establish a steady-state
+ * messaging regression or predict a game loop's throughput.
  *
- * The likely mechanism for the wave regression (consistent with the +10% RSS
- * but NOT directly measured): the eager marshal forfeits marsh.c's
- * intra-message seen_defs dedup, so every proc gets its own funcdef copy
- * instead of sharing one, and the wave then executes N distinct bytecode
- * copies rather than one hot one. If that is confirmed, sharing the funcdef
- * across a batch while keeping per-entry eager env snapshots would get both
- * wins -- that is the next step, not a bigger batch. */
+ * The earlier explanation based on lost cross-spawn funcdef deduplication is
+ * retracted: the unbatched path also marshals each closure independently.
+ * Use the separate wave-fenced.ben and wave-warm.ben diagnostics to distinguish
+ * construction/first-use effects from repeat traversal costs. Keep batching
+ * opt-in until the relevant workloads and lifecycle paths are validated. */
 #define BENDER_LANE_CTL_CAP 4096
 
 static BENDER_THREAD_LOCAL int32_t bender_spawn_batch_max = -1;
@@ -472,12 +472,13 @@ static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
      * backpressure in the lane dispatcher, not a bigger drain frequency. */
     {
         static BENDER_THREAD_LOCAL uint32_t spawn_tick = 0;
-        /* The drain interval tracks EVENT PRODUCTION, not spawn count. With
-         * batching one message covers BENDER_SPAWN_BATCH_MAX spawns, so 16
-         * reproduces the pipe-event rate that one-per-spawn had at 4. Under
-         * :steal batching is bypassed, production stays at one per spawn, and
-         * a wider interval starves the self-pipe -- a hang, not a slowdown
-         * (suite-lane-steal.ben catches it). */
+        /* Poll and force-flush every 16 routed calls with batching enabled,
+         * every 4 otherwise (including :steal). This counts CALLS, not actual
+         * control messages. The forced flush also caps effective batches at
+         * 16 even when the configured limit is 32 or 64; lane switches and
+         * other flush triggers can shorten them further. Changing limit 1 to
+         * 2 therefore changes both batching and poll cadence. Keep the shorter
+         * :steal cadence: suite-lane-steal.ben checks that bypass path. */
         uint32_t tick_mask = (bender_spawn_batch_limit() > 1 &&
                               2 != bender_lane_policy) ? 15u : 3u;
         if (0 == (++spawn_tick & tick_mask)) {
@@ -529,9 +530,8 @@ static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
         /* try-push refused (full): fall through to the ctl path */
     }
     /* Batched path, unless disabled or bypassed (see the header comment).
-     * A limit of 1 means OFF: it must fall through to the original path
-     * entirely, not merely flush every entry, because the batch path's eager
-     * marshal is itself what costs the wave phase. */
+     * A limit of 1 means OFF: preserve the original path entirely, including
+     * its message representation and poll cadence, not a one-entry batch. */
     if (bender_spawn_batch_limit() > 1 && 2 != bender_lane_policy &&
             bender_channel_count(ctl) < BENDER_LANE_CTL_CAP) {
         if (NULL == bender_spawn_batch) {

@@ -1,0 +1,3 @@
+# Two-traversal exploration (stopped)
+
+This is a changed workload, not a replacement for wave.ben. All 27 saved samples passed their two-result assertions. The first 100K traversal took ~3.2–3.6s because actors remain live for a second token; actor lifetime/GC differ substantially. The warmed traversal still includes actor exit. The sweep was deliberately stopped during 200K exploration before expanding to 500K/1M. No failure or speedup is inferred from the missing sizes. See ../spawn-batch-fenced-eb5117ed/README.md for the less-invasive construction-fence experiment. Raw results retain every saved sample.

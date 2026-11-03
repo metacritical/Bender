@@ -27,6 +27,26 @@ Bender emits deterministic `procs/result` on stdout and phase timings on stderr,
 so PGO parity compares results rather than nondeterministic clock readings.
 See `pgo-results.md` for the three-training-run release experiment and limits.
 
+### Startup-boundary diagnostics (Bender only)
+
+`wave-fenced.ben` keeps the one-shot chain bodies but inserts a same-lane
+sentinel acknowledgment between producer spawn completion and token injection.
+It reports `submit_ms`, `fence_ms`, `ready_wave_ms` and total. The fence proves
+previous requests were constructed, not that every actor reached its first
+receive. It requires routed same-lane PIDs and rejects `:steal`.
+
+`wave-warm.ben` instead sends two sequential tokens through actors that handle
+two messages. Both results are checked (N and N+1); it reports spawn, first and
+warmed traversal separately. This changes lifetime and GC substantially; it
+is not interchangeable with the one-shot wave, nor a pure steady-state test.
+
+The original `wave.ben` spawn timer ends when producer calls return; routed
+spawn return is not an acknowledgment of worker readiness. Do not interpret
+its wave interval alone as steady-state message throughput. See
+[`spawn-batch-fenced-eb5117ed`](../results/spawn-batch-fenced-eb5117ed/README.md)
+for matched measurements, raw samples and limits. The original benchmark is
+unchanged.
+
 ### Phase-labelled variant (`wave-phased.ben`)
 
 Same chain, same actor body, same handoffs and the same deterministic

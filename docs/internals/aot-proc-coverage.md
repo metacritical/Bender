@@ -1,8 +1,9 @@
 # AOT on proc code: zero kernels, and why
 
-Measured on `bench/cross-runtime/wave.ben` at `60cfe06b`. Two separate
-conclusions: AOT does not help the spawn path at all, and the native tier
-cannot compile proc-using code at all. The second is the one that matters.
+Historical measurements on `bench/cross-runtime/wave.ben` at `60cfe06b`
+found no spawn improvement and no emitted native kernels for that program.
+Neither result implies that all proc-using programs must remain interpreted:
+a proc may call an eligible native function. See the corrected evidence below.
 
 ## AOT does not help spawn
 
@@ -56,13 +57,14 @@ All four. Not one is a type failure. Confirmed directly: a probe with
 kernel, and the zero-arity function is refused even though its return type is
 the fully proven `:long`.
 
-And the precondition is *sound*, not an oversight. A kernel receives its
-inputs through the C ABI. A zero-arity function has none to receive: its
-inputs live in its captured environment, which that ABI cannot reach.
+This establishes the current emitter's eligibility rule, not its necessity.
+Zero arity does not imply captured inputs: a function can use only constants
+or globals. Captured-environment lowering and zero-argument eligibility need
+separate analysis before calling the restriction structurally necessary.
 
-**This is structural for proc code.** `proc/spawn` takes a THUNK, so every
-proc entry closure is zero-arity by construction. No proc body can ever be a
-kernel candidate under this precondition, whatever the type signatures say.
+`proc/spawn` calls its entry with no arguments, so conventional zero-arity
+entries encounter this gate. A parameter-taking function called by the entry
+can still be eligible; proc-using code is not categorically excluded.
 
 ### CORRECTION: library signatures are NOT the fix
 
@@ -106,8 +108,7 @@ Two prerequisites that are easy to miss. The emitting side needs
 ("native executor registration refused id=1") and `build/.native-executors-mode`
 reads `disabled`.
 
-### RESOLVED: executors DO enter inside procs -- the "0 entries" was two
-### measurement bugs, not an execution gap
+### Retracted blocker: local proc entry works; routed zero counts were invalid
 
 This section previously claimed a registered executor is never entered from
 inside a proc, based on `native_entries: 0` for both `BENDER_LANES=2` and
@@ -129,18 +130,22 @@ Positive evidence that executors enter inside procs:
   `hot` -- direct proof.
 - Routed arm under `-DBENDER_NATIVE_ATTACH_DEBUG`: 64 lines of
   `native-attach: attached def name=hot len=10`, one per proc's marshalled
-  funcdef copy. Attach runs from `vm_native()` on the executing (lane) thread
-  and seeds `native_verified`/epoch, so the following dispatch trampolines;
-  attach-without-entry is not a reachable state here.
+  funcdef copy. This proves descriptor attachment, NOT executor entry:
+  `vm_native()` performs attachment in a separate branch; subsequent entry
+  still depends on reaching a permitted PC and passing revalidation. A
+  lane-local entry count or direct execution trace remains the stronger check.
 - Timing A/B of the same 4-proc x 4M-iter script, both binaries on the
   executor runtime, `BENDER_NO_PROFILE=1`: native image 0.194 s user vs plain
   VM image 0.272 s. Directionally consistent; magnitude at this scale is
   noise-dominated and makes no speedup claim.
 
-**The real defect is telemetry, not coverage: `--work-profile` under-reports
-every multithreaded run.** Until per-thread rows are summed or reported per
-lane, answer routed-path questions with attach-debug counts or timing A/Bs,
-and trust `native_entries` only for single-VM runs.
+**The demonstrated measurement defect is telemetry:** `--work-profile` omits
+lane-thread work because it snapshots main-thread counters. A multithreaded
+program need not perform native work on its lanes, so not every such program
+necessarily has omitted native entries. Until per-thread rows are summed or
+reported per lane, use lane-local entry instrumentation for routed execution
+claims. Attach-debug establishes attachment only; timing A/B is supporting
+performance evidence, not an entry counter.
 
 Note also that `bench/cross-runtime/wave.ben` cannot answer this question at
 all: all four of its functions are zero-arity thunks, so it emits zero
@@ -159,22 +164,14 @@ With everything above satisfied, the same `hot` function:
 | called from a proc body, `BENDER_LANES=2` | **0** |
 | called from a proc body, `BENDER_LANES=0` | **0** |
 
-So it is not the lane boundary -- `LANES=0` is zero too. Work inside a PROC
-runs interpreted, whether or not lanes exist, even when a validated native
-executor for that exact function is registered and demonstrably entered from
-ordinary code.
+The old interpretation of this table ("AOT accelerates non-proc code only")
+is retracted. The environment variable did not disable explicitly started
+lanes, and the counters did not observe those lanes. Local proc execution is
+positively demonstrated; direct routed entry counts remain uncollected.
+There is no measured routed-entry failure here that justifies a runtime fix.
 
-**For an AOT game compiler this is the operative finding: AOT accelerates
-non-proc code only.** It is independent of the spawn-cost work, and for a game
-loop built from procs it matters more.
-
-The mechanism question is closed by the RESOLVED section: there was no
-execution gap. What remains open is the per-thread telemetry defect.
-
-What IS settled: the original "missing library signatures" diagnosis was wrong
-on both counts. The kernel-tier blocker is ABI shape (arity), and the
-executor-tier blocker is something about executing inside a proc -- neither is
-missing metadata.
+The original missing-signatures diagnosis was also not the first refusal
+reason for wave.ben: the arity gate fires before types are considered.
 
 Scope note before anyone starts: a signature asserts a CONTRACT. Declaring a
 return type that the C implementation can violate (e.g. a cfun that returns nil

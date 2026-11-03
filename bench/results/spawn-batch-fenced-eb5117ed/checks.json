@@ -1,0 +1,430 @@
+[
+  {
+    "command": [
+      "./build/bender",
+      "test/suite-proc-spawn-return.ben"
+    ],
+    "batch": 1,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "suite-proc-spawn-return PASSED\n",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "./build/bender",
+      "test/suite-proc-spawn-return.ben"
+    ],
+    "batch": 16,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "suite-proc-spawn-return PASSED\n",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "./build/bender",
+      "test/suite-lanes.ben"
+    ],
+    "batch": 16,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "",
+    "stderr": "join after 640k-park stop in1.28746032714844e-05s\nsuite-lanes: all assertions passed\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "test/suite-lane-chan.ben"
+    ],
+    "batch": 16,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "",
+    "stderr": "Starting suite test/suite-lane-chan.ben...\nFinished suite test/suite-lane-chan.ben in 1.508 seconds - 9 of 9 tests passed (0 skipped).\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "0"
+    ],
+    "batch": 1,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=0 first_result=0 second_result=1\n",
+    "stderr": "procs=0 spawn_ms=1.086 first_wave_ms=0.063 warm_wave_ms=0.252 total_ms=1.451\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "1"
+    ],
+    "batch": 1,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=1 first_result=1 second_result=2\n",
+    "stderr": "procs=1 spawn_ms=0.853 first_wave_ms=0.060 warm_wave_ms=0.056 total_ms=1.018\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "17"
+    ],
+    "batch": 1,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=17 first_result=17 second_result=18\n",
+    "stderr": "procs=17 spawn_ms=0.877 first_wave_ms=0.161 warm_wave_ms=0.078 total_ms=1.156\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "33"
+    ],
+    "batch": 1,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=33 first_result=33 second_result=34\n",
+    "stderr": "procs=33 spawn_ms=0.928 first_wave_ms=0.104 warm_wave_ms=0.108 total_ms=1.172\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "0"
+    ],
+    "batch": 2,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=0 first_result=0 second_result=1\n",
+    "stderr": "procs=0 spawn_ms=0.586 first_wave_ms=0.069 warm_wave_ms=0.036 total_ms=0.714\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "1"
+    ],
+    "batch": 2,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=1 first_result=1 second_result=2\n",
+    "stderr": "procs=1 spawn_ms=0.448 first_wave_ms=0.037 warm_wave_ms=0.025 total_ms=0.534\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "17"
+    ],
+    "batch": 2,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=17 first_result=17 second_result=18\n",
+    "stderr": "procs=17 spawn_ms=0.529 first_wave_ms=0.070 warm_wave_ms=0.063 total_ms=0.685\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "33"
+    ],
+    "batch": 2,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=33 first_result=33 second_result=34\n",
+    "stderr": "procs=33 spawn_ms=0.515 first_wave_ms=0.068 warm_wave_ms=0.070 total_ms=0.674\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "0"
+    ],
+    "batch": 16,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=0 first_result=0 second_result=1\n",
+    "stderr": "procs=0 spawn_ms=0.434 first_wave_ms=0.054 warm_wave_ms=0.030 total_ms=0.544\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "1"
+    ],
+    "batch": 16,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=1 first_result=1 second_result=2\n",
+    "stderr": "procs=1 spawn_ms=0.413 first_wave_ms=0.086 warm_wave_ms=0.050 total_ms=0.578\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "17"
+    ],
+    "batch": 16,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=17 first_result=17 second_result=18\n",
+    "stderr": "procs=17 spawn_ms=0.455 first_wave_ms=0.054 warm_wave_ms=0.058 total_ms=0.584\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "33"
+    ],
+    "batch": 16,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=33 first_result=33 second_result=34\n",
+    "stderr": "procs=33 spawn_ms=0.564 first_wave_ms=0.069 warm_wave_ms=0.085 total_ms=0.752\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "0"
+    ],
+    "batch": 64,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=0 first_result=0 second_result=1\n",
+    "stderr": "procs=0 spawn_ms=0.411 first_wave_ms=0.061 warm_wave_ms=0.031 total_ms=0.530\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "1"
+    ],
+    "batch": 64,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=1 first_result=1 second_result=2\n",
+    "stderr": "procs=1 spawn_ms=0.426 first_wave_ms=0.082 warm_wave_ms=0.034 total_ms=0.571\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "17"
+    ],
+    "batch": 64,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=17 first_result=17 second_result=18\n",
+    "stderr": "procs=17 spawn_ms=0.483 first_wave_ms=0.067 warm_wave_ms=0.067 total_ms=0.638\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-warm.ben",
+      "33"
+    ],
+    "batch": 64,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=33 first_result=33 second_result=34\n",
+    "stderr": "procs=33 spawn_ms=0.530 first_wave_ms=0.069 warm_wave_ms=0.085 total_ms=0.710\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "0"
+    ],
+    "batch": 1,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=0 result=0\n",
+    "stderr": "procs=0 submit_ms=0.445 fence_ms=0.094 ready_wave_ms=0.032 total_ms=0.571\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "1"
+    ],
+    "batch": 1,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=1 result=1\n",
+    "stderr": "procs=1 submit_ms=0.429 fence_ms=0.091 ready_wave_ms=0.063 total_ms=0.583\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "17"
+    ],
+    "batch": 1,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=17 result=17\n",
+    "stderr": "procs=17 submit_ms=0.532 fence_ms=0.084 ready_wave_ms=0.069 total_ms=0.685\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "33"
+    ],
+    "batch": 1,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=33 result=33\n",
+    "stderr": "procs=33 submit_ms=0.646 fence_ms=0.097 ready_wave_ms=0.075 total_ms=0.818\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "0"
+    ],
+    "batch": 2,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=0 result=0\n",
+    "stderr": "procs=0 submit_ms=0.419 fence_ms=0.092 ready_wave_ms=0.030 total_ms=0.541\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "1"
+    ],
+    "batch": 2,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=1 result=1\n",
+    "stderr": "procs=1 submit_ms=0.407 fence_ms=0.123 ready_wave_ms=0.050 total_ms=0.580\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "17"
+    ],
+    "batch": 2,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=17 result=17\n",
+    "stderr": "procs=17 submit_ms=0.474 fence_ms=0.097 ready_wave_ms=0.071 total_ms=0.642\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "33"
+    ],
+    "batch": 2,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=33 result=33\n",
+    "stderr": "procs=33 submit_ms=0.533 fence_ms=0.083 ready_wave_ms=0.083 total_ms=0.699\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "0"
+    ],
+    "batch": 16,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=0 result=0\n",
+    "stderr": "procs=0 submit_ms=0.457 fence_ms=0.138 ready_wave_ms=0.037 total_ms=0.632\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "1"
+    ],
+    "batch": 16,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=1 result=1\n",
+    "stderr": "procs=1 submit_ms=0.426 fence_ms=0.140 ready_wave_ms=0.050 total_ms=0.616\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "17"
+    ],
+    "batch": 16,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=17 result=17\n",
+    "stderr": "procs=17 submit_ms=0.469 fence_ms=0.124 ready_wave_ms=0.062 total_ms=0.655\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "33"
+    ],
+    "batch": 16,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=33 result=33\n",
+    "stderr": "procs=33 submit_ms=0.524 fence_ms=0.110 ready_wave_ms=0.088 total_ms=0.722\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "0"
+    ],
+    "batch": 64,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=0 result=0\n",
+    "stderr": "procs=0 submit_ms=0.420 fence_ms=0.123 ready_wave_ms=0.040 total_ms=0.583\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "1"
+    ],
+    "batch": 64,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=1 result=1\n",
+    "stderr": "procs=1 submit_ms=0.406 fence_ms=0.123 ready_wave_ms=0.045 total_ms=0.574\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "17"
+    ],
+    "batch": 64,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=17 result=17\n",
+    "stderr": "procs=17 submit_ms=0.447 fence_ms=0.127 ready_wave_ms=0.064 total_ms=0.638\n"
+  },
+  {
+    "command": [
+      "./build/bender",
+      "bench/cross-runtime/wave-fenced.ben",
+      "33"
+    ],
+    "batch": 64,
+    "exit": 0,
+    "timeout": false,
+    "stdout": "procs=33 result=33\n",
+    "stderr": "procs=33 submit_ms=0.518 fence_ms=0.116 ready_wave_ms=0.077 total_ms=0.711\n"
+  }
+]

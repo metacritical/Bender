@@ -4,6 +4,30 @@ Read from OTP source at `/Users/pankajdoharey/Development/Projects/ML/otp`
 (read-only), not inferred from benchmarks. Companion to
 `docs/internals/proc-spawn-scaling.md`, which holds the measurements.
 
+## Current correction: batching phase boundaries
+
+The opt-in eager-marshal implementation remains off by default. Its earlier
+"2.7x messaging regression" interpretation is withdrawn: the original wave
+has no lane-readiness barrier, and its wave interval can include outstanding
+construction and first-use work. Both valid baseline and batched paths
+marshal each closure separately; alleged lost cross-spawn funcdef dedup is
+not a difference between them.
+
+Fresh matched original/fenced measurements at 100K, 200K and 500K plus bounded
+1M attempts are recorded with all samples in
+[`bench/results/spawn-batch-fenced-eb5117ed/README.md`](../../bench/results/spawn-batch-fenced-eb5117ed/README.md).
+At 100K, batch16 takes roughly 216–250ms in a same-lane construction fence
+versus ~0.1ms unbatched, while its post-fence traversal is much closer to
+baseline. This supports shifted startup work as an important contributor;
+it does not prove equal steady-state messaging or identify a GC/cache cause.
+The smaller post-fence gap and high-swap large-N variability remain limits.
+
+Configured batch32/64 is not actual32/64: a forced flush every16 routed calls
+caps bursts near16. Limit1→2 also changes poll cadence4→16. Retain these
+confounds when interpreting the historical sweep below. No runtime behavior
+change is made from this diagnosis; default enabling and pending-batch
+teardown/cancellation ownership validation remain open.
+
 ## Measured starting point
 
 Trampoline wave (`bench/cross-runtime/wave.ben`), matched alternating runs at
@@ -320,9 +344,10 @@ each entry. Then:
 - the per-MESSAGE costs still amortise -- ctl lock, queue push, self-pipe
   event, and the spawner-side drain they necessitate, ~4.3 of ~8.5 us/spawn;
 - the per-CLOSURE marshal (1.089 us) is unchanged, as it always was;
-- **the funcdef dedup is LOST**, because each closure is marshalled separately,
-  so footprint does not improve and `marsh.c`'s `seen_defs` no longer applies
-  across a batch.
+- intra-batch funcdef dedup from the **invalid deferred-marshal attempt**
+  is lost. This is NOT a new disadvantage versus unbatched spawning: both
+  valid paths call `bender_marshal` separately per closure, resetting
+  `seen_defs` each time. It cannot explain a batched-versus-baseline wave gap.
 
 Expected spawn phase is therefore roughly 8.5 -> ~4.2-4.5 us/spawn: about
 **2x, not 4.6x**, with no footprint change. Still worth doing -- it is the
@@ -341,7 +366,16 @@ Reverted rather than shipped: a 4x spawn win is not worth a runtime that
 deadlocks on one spawn followed by a wait. Tree verified after revert: wave
 correct at 200,000, `suite-lane-chan` 9/9.
 
-### The `:steal` mode-2 push: NOT a live defect, because `:steal` is inert
+### Historical `:steal` samples did not exercise overflow — not an unreachability proof
+
+**Correction:** the zero-overflow samples below cannot establish global
+unreachability or safety. The batching investigation later activated this
+path and observed failures; the current batching implementation bypasses
+`:steal`. Repair/withdrawal remains open. The categorical conclusions in the
+historical account below are superseded, not a reason to ignore the mode-2
+misuse.
+
+#### Original sample interpretation (superseded)
 
 `proc.c` pushes a closure-bearing `[:spawn serial cap entry]` tuple to the
 threaded `bender_lane_overflow` channel with mode 2 and reads the result as

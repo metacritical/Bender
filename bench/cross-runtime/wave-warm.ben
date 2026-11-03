@@ -1,0 +1,49 @@
+# Separate diagnostic, NOT a replacement for wave.ben's one-shot workload.
+# Two tokens traverse the same dependency chain, sequentially. Receipt of the
+# first proves all actors were constructed and executed before the second
+# starts; spawn_ms alone only measures producer-side spawn returns.
+#
+# Each actor handles exactly two tokens, with no per-actor readiness messages.
+# The second traversal warms code/mailboxes and changes actor lifetime/GC, so
+# compare batch settings WITHIN this workload, not directly to wave.ben.
+# Pending send resumptions may remain after the first sink receipt. Timings
+# include scheduling, GC and (on the second traversal) actor exit work; they
+# are not a pure channel-latency or long-running steady-state measurement.
+#
+# BENDER_LANES=11 BENDER_SPAWN_BATCH=16 BENDER_NO_PROFILE=1 \
+#   ./build/bender bench/cross-runtime/wave-warm.ben 100000
+
+(def n (scan-number (get (dyn :args) 1)))
+(assert (and (number? n) (>= n 0) (= n (math/floor n)) (<= n 2147483647))
+        "N must be an integer in [0, 2147483647]")
+(def done (ev/thread-chan 1))
+(def t0 (os/clock))
+(def sink (proc/spawn (fn []
+                       (ev/give done (proc/recv))
+                       (ev/give done (proc/recv))) 8))
+(var head sink)
+(var i 0)
+(while (< i n)
+  (def downstream head)
+  (set head (proc/spawn (fn []
+                          (proc/send downstream (+ 1 (proc/recv)))
+                          (proc/send downstream (+ 1 (proc/recv)))) 8))
+  (set i (+ i 1)))
+(def t1 (os/clock))
+
+(proc/send head 0)
+(def first-result (ev/take done))
+(def t2 (os/clock))
+(assert (= first-result n) "first wave result must equal process count")
+
+# Distinct input also checks that the second receive/forward actually ran.
+(def t3 (os/clock))
+(proc/send head 1)
+(def second-result (ev/take done))
+(def t4 (os/clock))
+(assert (= second-result (inc n)) "second wave result must equal N + 1")
+(printf "procs=%d first_result=%d second_result=%d" n first-result second-result)
+(eprintf "procs=%d spawn_ms=%.3f first_wave_ms=%.3f warm_wave_ms=%.3f total_ms=%.3f"
+         n (* 1000.0 (- t1 t0)) (* 1000.0 (- t2 t1))
+         (* 1000.0 (- t4 t3)) (* 1000.0 (- t4 t0)))
+(when (> (proc/lanes) 0) (proc/lanes-stop))
