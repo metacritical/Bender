@@ -106,7 +106,50 @@ Two prerequisites that are easy to miss. The emitting side needs
 ("native executor registration refused id=1") and `build/.native-executors-mode`
 reads `disabled`.
 
-### But an executor is never entered from inside a proc
+### RESOLVED: executors DO enter inside procs -- the "0 entries" was two
+### measurement bugs, not an execution gap
+
+This section previously claimed a registered executor is never entered from
+inside a proc, based on `native_entries: 0` for both `BENDER_LANES=2` and
+`BENDER_LANES=0`. Both arms were invalid and the claim is RETRACTED:
+
+1. **The counters are per-thread.** Generated rows are
+   `static BENDER_THREAD_LOCAL uint64_t nx_1_entries, ...` and
+   `bender_work_report()` (atexit) prints the MAIN thread's snapshot. A routed
+   proc executes on a LANE thread whose increments the report never reads.
+   `native_entries: 0` measured a VM that never called the function.
+2. **The `LANES=0` arm was not lane-free.** The probe calls
+   `(proc/lanes-start 2)` itself, so spawns routed regardless of the
+   environment variable. Both arms were the same routed case.
+
+Positive evidence that executors enter inside procs:
+
+- Local-spawn arm (no lanes, one VM, counters on the executing thread):
+  `native_entries: 128`, `native_ops: 89,984` for 64 procs calling a 200-iter
+  `hot` -- direct proof.
+- Routed arm under `-DBENDER_NATIVE_ATTACH_DEBUG`: 64 lines of
+  `native-attach: attached def name=hot len=10`, one per proc's marshalled
+  funcdef copy. Attach runs from `vm_native()` on the executing (lane) thread
+  and seeds `native_verified`/epoch, so the following dispatch trampolines;
+  attach-without-entry is not a reachable state here.
+- Timing A/B of the same 4-proc x 4M-iter script, both binaries on the
+  executor runtime, `BENDER_NO_PROFILE=1`: native image 0.194 s user vs plain
+  VM image 0.272 s. Directionally consistent; magnitude at this scale is
+  noise-dominated and makes no speedup claim.
+
+**The real defect is telemetry, not coverage: `--work-profile` under-reports
+every multithreaded run.** Until per-thread rows are summed or reported per
+lane, answer routed-path questions with attach-debug counts or timing A/Bs,
+and trust `native_entries` only for single-VM runs.
+
+Note also that `bench/cross-runtime/wave.ben` cannot answer this question at
+all: all four of its functions are zero-arity thunks, so it emits zero
+kernels AND zero executors (`native-lib 0 kernels`, no `native-executor`
+line). There is no native code in the wave to enter. The proc-body question
+must be asked on a program with a param-taking function, which is what the
+probes above use.
+
+### (Superseded) The original observation
 
 With everything above satisfied, the same `hot` function:
 
@@ -125,15 +168,8 @@ ordinary code.
 non-proc code only.** It is independent of the spawn-cost work, and for a game
 loop built from procs it matters more.
 
-Mechanism NOT yet established, and worth stating as open rather than guessed.
-What is known: `vm_native()` is gated on the thread-local
-`bender_vm.native_possible`, which is set at registration, so it cannot be a
-cross-thread visibility problem at `LANES=0`; and attach matches a descriptor
-by a bytecode SHAPE key (`native_shape_key` over length, slotcount, arity,
-min/max arity, flags, constants_length and words), not by name. Candidates to
-test next: the per-definition validation epoch is bumped at every resume entry
-and a proc body resumes constantly; the quantum/interrupt machinery that the
-kernel tier already cites; or a shape mismatch for the instance a proc calls.
+The mechanism question is closed by the RESOLVED section: there was no
+execution gap. What remains open is the per-thread telemetry defect.
 
 What IS settled: the original "missing library signatures" diagnosis was wrong
 on both counts. The kernel-tier blocker is ABI shape (arity), and the
