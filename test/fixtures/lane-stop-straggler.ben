@@ -1,0 +1,41 @@
+# A dispatcher that has consumed :stop but cannot finish until main releases it.
+# Run via suite-lane-stop-straggler.sh: the regression is failure to EXIT, not
+# failure to reach the marker below. No sleeps or busy loops force the timeout.
+(def parked (ev/thread-chan 1))
+(def release (ev/thread-chan 1))
+(def released (ev/thread-chan 1))
+(def real-worker (dyn :proc-lane-worker))
+(defn straggler-worker [launch]
+  (real-worker launch)
+  (when (> (launch 1) 0)
+    (ev/give parked (launch 1))
+    (ev/take release)
+    (ev/give released :released)))
+
+# lanes-start resolves the dispatcher from the ROOT fiber, not this fiber's dyns.
+(def root-env (fiber/getenv (fiber/root)))
+(def old-worker (get root-env :proc-lane-worker))
+(put root-env :proc-lane-worker straggler-worker)
+(assert (= 1 (proc/lanes-start 1)))
+(put root-env :proc-lane-worker old-worker)
+
+# The worker cannot return before release. Even if it hasn't started yet,
+# :stop is queued for real-worker, so stop must exhaust its 2s grace and detach.
+(proc/lanes-stop)
+(assert (= 0 (proc/lanes)))
+(assert (= 1 (ev/take parked)))
+
+# Keep a fresh launch alive while the detached worker finishes. Its completion
+# must retire the OLD launch's owner-loop reference, not touch the new pool's
+# TLS registry or decrement a reference in the worker VM.
+(assert (= 1 (proc/lanes-start 1)))
+(ev/give release true)
+(assert (= :released (ev/take released)))
+(def reply (ev/thread-chan 1))
+(def pid (proc/spawn (fn [] (ev/give reply :fresh-lane-ok))))
+(assert (tuple? pid) "restart must use a fresh worker lane")
+(assert (= :fresh-lane-ok (ev/take reply)))
+(proc/lanes-stop)
+(assert (= 0 (proc/lanes)))
+(print "suite-lane-stop-straggler PASSED")
+(flush)

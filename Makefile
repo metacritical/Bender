@@ -332,7 +332,12 @@ bench: $(BENDER_TARGET)
 bench-bender: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) bench/concurrency.ben
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS)
+# This fixture requires an external watchdog to verify natural clean exit.
+.PHONY: test-lane-stop
+test-lane-stop: $(BENDER_TARGET)
+	sh test/suite-lane-stop-straggler.sh
+
+test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f"; done
 

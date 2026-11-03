@@ -80,15 +80,17 @@ static volatile BenderAtomicInt bender_lane_overflow_pulled;
  * each with a completion sync. lanes-stop asks every dispatcher to
  * exit, wakes locally-parked procs (best effort), waits a bounded
  * grace per worker, joins the ones that finished and detaches
- * stragglers. A joined worker drops its launch refcount, so a script
- * that stops its lanes can reach a clean loop exit (the AOT
- * exit-hang). Straggler workers keep the process alive exactly like
- * the milestone-1 detached workers did. */
+ * stragglers. A joined worker drops its launch refcount here; a detached
+ * worker posts completion to release it when it eventually exits. Endless
+ * stragglers still keep the owner loop alive. The launch record stays owned
+ * until join or that completion callback, never merely until grace expires. */
 typedef struct BenderLaneLaunch {
     pthread_t thread;
     pthread_mutex_t lock;
     pthread_cond_t cond;
     int exited;
+    int detached; /* lock-protected: transfers launch cleanup to worker */
+    BenderVM *owner;
     BenderBuffer *buf;
     uint32_t sandbox_flags;
     int32_t lane_id;
@@ -100,6 +102,17 @@ static BENDER_THREAD_LOCAL BenderLaneLaunch **bender_lane_launches;
  * wake and finish quickly; procs in long loops hit the grace and are
  * detached instead. */
 #define BENDER_LANE_STOP_GRACE_SECONDS 2
+
+/* Runs on the launch owner after a detached worker has finished. The post
+ * has its own event reference, released by self-pipe dispatch; this releases
+ * the separate launch reference that otherwise keeps the owner loop alive. */
+static void bender_lane_detached_complete(BenderEVGenericMessage msg) {
+    BenderLaneLaunch *L = msg.argp;
+    bender_ev_dec_refcount();
+    pthread_mutex_destroy(&L->lock);
+    pthread_cond_destroy(&L->cond);
+    bender_free(L);
+}
 
 static void *bender_lane_thread_body(void *p) {
     bender_vm.is_lane_vm = 1;
@@ -115,11 +128,19 @@ static void *bender_lane_thread_body(void *p) {
     bender_go_thread_subr(args);
     pthread_mutex_lock(&L->lock);
     L->exited = 1;
+    int detached = L->detached;
+    BenderVM *owner = L->owner;
     pthread_cond_broadcast(&L->cond);
     pthread_mutex_unlock(&L->lock);
-        bender_vm.is_lane_vm = 0;
-        bender_vm.lane_id = 0;
-return NULL;
+    bender_vm.is_lane_vm = 0;
+    bender_vm.lane_id = 0;
+    if (detached) {
+        BenderEVGenericMessage done = {0};
+        done.argp = L;
+        /* Final access to L: the owner callback may free it immediately. */
+        bender_ev_post_event(owner, bender_lane_detached_complete, done);
+    }
+    return NULL;
 }
 
 /* P-lanes: with lanes active, route round-robin to a worker VM. The
@@ -897,6 +918,7 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
             L->buf = buf;
             L->sandbox_flags = (uint32_t) bender_vm.sandbox_flags;
             L->lane_id = i + 1;
+            L->owner = &bender_vm;
             pthread_mutex_init(&L->lock, NULL);
             pthread_cond_init(&L->cond, NULL);
             bender_lane_launches[i] = L;
@@ -1077,23 +1099,35 @@ BENDER_CORE_FN(cfun_proc_lanes_stop,
                 if (ETIMEDOUT == rc) break;
             }
             done = L->exited;
+            if (!done) {
+                /* Transfer cleanup while holding the completion lock. The
+                 * worker may finish immediately after unlock; neither this
+                 * record nor its synchronization objects are ours then. */
+                L->detached = 1;
+                pthread_detach(L->thread);
+            }
             pthread_mutex_unlock(&L->lock);
             if (done) {
                 pthread_join(L->thread, NULL);
                 bender_ev_dec_refcount();
-            } else {
-                pthread_detach(L->thread);
+                pthread_mutex_destroy(&L->lock);
+                pthread_cond_destroy(&L->cond);
+                bender_free(L);
             }
-            pthread_mutex_destroy(&L->lock);
-            pthread_cond_destroy(&L->cond);
-            bender_free(L);
 #else
-            /* Windows: no graceful join yet — milestone-1 detached
-             * semantics (documented). */
-            done = 1;
-            pthread_mutex_destroy(&L->lock);
-            pthread_cond_destroy(&L->cond);
-            bender_free(L);
+            /* No bounded join on Windows: use the same late-completion
+             * ownership handoff instead of freeing a live worker's record. */
+            pthread_mutex_lock(&L->lock);
+            done = L->exited;
+            if (!done) L->detached = 1;
+            pthread_detach(L->thread);
+            pthread_mutex_unlock(&L->lock);
+            if (done) {
+                bender_ev_dec_refcount();
+                pthread_mutex_destroy(&L->lock);
+                pthread_cond_destroy(&L->cond);
+                bender_free(L);
+            }
 #endif
             if (done && NULL != bender_lane_ctls && NULL != bender_lane_ctls[i]) {
                 bender_gcunroot(bender_wrap_abstract(bender_lane_ctls[i]));
