@@ -171,21 +171,21 @@
     (ev/sleep 0.6)
     (assert (deep= @[[:down [:link :lab] :boom]] results) "link observed")
     (proc/kill b :done)
-    (ev/give linked-ch true)) 8)
-(assert (ev/take linked-ch) "link case ran")
-))
+    (ev/give linked-ch true)
+    true)
+  8)
+(assert (ev/take linked-ch) "link case ran")))
 
 (import ../examples/tasklet :as tasklet)
 
 # 13. P1.3 pid face: portable [:pid node serial mbox] tuple, same
-# shape as tasklet pids (tasklet.ben untouched).
+# shape as tasklet pids (tasklet.ben untouched). The tuple's node field
+# matches the handle's lane; nothing here depends on the proc being local.
 ((fn []
 (let [p (proc/spawn (fn [] (proc/recv)))]
   (def pid (proc/pid p))
   (assert (tasklet/pid? pid) "tuple passes tasklet/pid?")
   (assert (= (pid 2) (proc/serial p)) "serial matches slot 2")
-  # proc/pid is the portable face: node == the lane the handle names, so it is
-  # 0 only for a process in this VM and >=1 for a routed one.
   (assert (= (pid 1) (proc/lane p)) "node matches the handle's lane")
   (proc/kill p :done))
 ))
@@ -193,15 +193,27 @@
 # 14. proc/send resolves tuples (own or foreign); tasklets deliver
 # to proc tuples through the carried channel (conventions documented:
 # proc bodies take single values, tasklet loops take triples).
+# The carried-channel form of a proc pid differs between a local proc (its
+# mailbox) and a remote handle (its lane control channel), so the cross-kind
+# exchange must see one shape: the whole scenario runs inside one spawned
+# proc so the target proc and the tasklet share a VM, and the verdict travels
+# out over a thread channel (globals are per-VM when lanes are active).
 ((fn []
-(let [got @[]
-      p (proc/spawn (fn [] (repeat 2 (array/push got (proc/recv)))))]
-  (proc/send (proc/pid p) :via-tuple)
-  (tasklet/send (proc/pid p) :note "hello")
-  (ev/sleep 0.3)
-  (assert (deep= @[:via-tuple [:note "hello" nil]] got) "both land")
-  (proc/kill p :done))
-))
+(def tuple-ch (ev/thread-chan 1))
+(proc/spawn
+  (fn []
+    (var ok true)
+    (defn chk [c msg] (assert c msg) (unless c (set ok false)))
+    (def got @[])
+    (def p (proc/spawn (fn [] (repeat 2 (array/push got (proc/recv))))))
+    (proc/send (proc/pid p) :via-tuple)
+    (tasklet/send (proc/pid p) :note "hello")
+    (ev/sleep 0.3)
+    (chk (deep= @[:via-tuple [:note "hello" nil]] got) "both land")
+    (proc/kill p :done)
+    (ev/give tuple-ch ok))
+  16)
+(assert (ev/take tuple-ch) "cross-kind delivery ran")))
 
 # 15. Procs reach tasklets via registry tuples with triple payloads.
 ((fn []
@@ -299,15 +311,27 @@
 
 # 21. P1.4b: kills of handler-wedged loops are not trapped by the
 # loop's own protect (armed flag re-raises instead of replying).
+# The armed/liveness verdicts must be read on the loop's home lane (a remote
+# handle presumes alive and cannot report killed?), so the whole scenario runs
+# inside one spawned proc: there the loop is same-VM, and the outcome travels
+# out over a thread channel (globals are per-VM when lanes are active).
 ((fn []
-(let [hog (procx/spawn-loop (fn [tag payload] (ev/sleep 30) :never))]
-  (assert-error "wedged call times out" (procx/call hog :ping nil 0.1))
-  (ev/sleep 0.2)
-  (proc/kill hog :killed)
-  (ev/sleep 0.3)
-  (assert (not (proc/alive? hog)) "wedged loop dies")
-  (assert (proc/killed? hog) "armed flag sticks"))
-))
+(def armed-ch (ev/thread-chan 1))
+(proc/spawn
+  (fn []
+    (var ok true)
+    (defn chk [c msg] (assert c msg) (unless c (set ok false)))
+    (def hog (procx/spawn-loop (fn [tag payload] (ev/sleep 30) :never)))
+    (def fired (protect (procx/call hog :ping nil 0.1)))
+    (chk (not (fired 0)) "wedged call times out")
+    (ev/sleep 0.2)
+    (proc/kill hog :killed)
+    (ev/sleep 0.3)
+    (chk (not (proc/alive? hog)) "wedged loop dies")
+    (chk (proc/killed? hog) "armed flag sticks")
+    (ev/give armed-ch ok))
+  16)
+(assert (ev/take armed-ch) "armed kill case ran")))
 
 # 22. P2.1 lanes: spawn-on runs remotely; replies route back through
 # the forward (thread-chans pass by reference through both marshals).
@@ -427,17 +451,16 @@
 
 # 27. P2.3 local channel watchers (same mechanism, no lane).
 # With lanes active a routed spawn may land on a worker lane, and a monitor
-# must be registered on the watched process's home VM. When the proc is not
-# local, monitor-chan is the supported route; when it is local, the plain
-# monitor path delivers to a same-VM channel exactly as before.
+# must be registered on the watched process's home VM. A plain ev/chan cannot
+# cross a lane boundary (it would arrive as a disconnected marshalled copy),
+# so the watcher is always an ev/thread-chan: locally it behaves as any other
+# channel, and if the spawn ever routes it still receives. monitor-chan is the
+# supported route for a possibly-remote watched process.
 ((fn []
-(let [lw (ev/chan 2)
+(let [lw (ev/thread-chan 2)
       lp (proc/spawn (fn [] (ev/sleep 0.02) (error "local-boom")))]
-  (if (zero? (proc/lane lp))
-    (do (procx/monitor lp lw :lw)
-        (assert (deep= [:down :lw "local-boom"] (ev/take lw)) "channel watcher"))
-    (do (procx/monitor-chan lp :lw lw)
-        (assert (deep= [:down :lw "local-boom"] (ev/take lw)) "channel watcher"))))
+  (procx/monitor-chan lp :lw lw)
+  (assert (deep= [:down :lw "local-boom"] (ev/take lw)) "channel watcher"))
 ))
 
 # 28. P3.2 strict spawn: entry captures arrive by value (mutating the
@@ -459,18 +482,30 @@
 
 # 29. P3.2 strict spawn: plain procs are not flagged; C-frame fiber
 # captures refuse (fresh fibers copy — 4.3 value semantics).
+# The refusal is judged on the suspended fiber's own VM, so the blocked fiber
+# and the refusing spawn run inside one spawned proc; the verdict travels out
+# over a thread channel.
 ((fn []
 (let [q (proc/spawn (fn [] nil))]
   (assert (not (proc/isolated? q)) "plain not flagged")
   (proc/kill q :done))
 ))
+# The refusal is judged on the suspended fiber's own VM, so the blocked fiber
+# and the refusing strict spawn run inside one spawned proc; the verdict
+# travels out over a thread channel.
 ((fn []
-(let [blocked (ev/go (fn [] (ev/take (ev/chan 1)) :never))]
-  (ev/sleep 0.05)
-  (assert-error "cframe capture refuses"
-    (proc/spawn-isolated (fn [] blocked)))
-  (ev/cancel blocked :done))
-))
+(def refusal-ch (ev/thread-chan 1))
+(proc/spawn
+  (fn []
+    (var ok true)
+    (defn chk [c msg] (assert c msg) (unless c (set ok false)))
+    (def blocked (ev/go (fn [] (ev/take (ev/chan 1)) :never)))
+    (def fired (protect (proc/spawn-isolated (fn [] blocked))))
+    (chk (not (fired 0)) "cframe capture refuses")
+    (ev/cancel blocked :done)
+    (ev/give refusal-ch ok))
+  16)
+(assert (ev/take refusal-ch) "cframe refusal ran")))
 
 # 30. P3.3 export rule, P3.5c attribution: lexically captured tables
 # disconnect into the child heap at spawn (copy semantics), so strict
@@ -508,13 +543,23 @@
 ))
 # Captured fibers: fresh ones copy at spawn (main-owned post-copy,
 # so their export never panics — value semantics); C-frame fibers
-# refuse at capture (test 29). Procs refuse at capture outright:
+# refuse at capture (test 29). Procs refuse at capture outright —
+# the refusal is judged on the captured proc's home VM, so the sleeper and
+# the refusing strict spawn are co-located inside one spawned proc and the
+# verdict travels out over a thread channel.
 ((fn []
-(let [p0 (proc/spawn (fn [] (ev/sleep 30)))]
-  (assert-error "proc capture refuses"
-    (proc/spawn-isolated (fn [] p0)))
-  (proc/kill p0 :done))
-))
+(def refusal-ch (ev/thread-chan 1))
+(proc/spawn
+  (fn []
+    (var ok true)
+    (defn chk [c msg] (assert c msg) (unless c (set ok false)))
+    (def p0 (proc/spawn (fn [] (ev/sleep 30))))
+    (def fired (protect (proc/spawn-isolated (fn [] p0))))
+    (chk (not (fired 0)) "proc capture refuses")
+    (proc/kill p0 :done)
+    (ev/give refusal-ch ok))
+  16)
+(assert (ev/take refusal-ch) "captured-proc refusal ran")))
 
 # 31. P3.3 non-exports pass: locals/keywords/strings/nesting in strict
 # bodies never panic; imports from shared are allowed.
@@ -574,40 +619,60 @@
 
 # 34. P3.4 firewall: another proc's values survive my collection
 # (foreign young floats until a global collection takes them).
-# Bodies self-report (captured arrays would copy at spawn).
+# Bodies self-report (captured arrays would copy at spawn). Collecting needs
+# the target's home VM, and sends must reach it, so the whole firewall case
+# runs inside one spawned proc: both procs are its lane-mates and local there.
+# The verdict travels out over a thread channel.
 ((fn []
-(let [rch (ev/thread-chan 4)
-      mkbox (fn []
-              (def box @[])
-              (repeat 100 (array/push box (array/new 4)))
-              (proc/recv)
-              (ev/give rch (length box)))
-      a (proc/spawn-isolated mkbox)
-      b (proc/spawn-isolated mkbox)]
-  (ev/sleep 0.1)
-  (debug/collect-proc a)
-  (gccollect)
-  (proc/send a :go)
-  (proc/send b :go)
-  (assert (= 100 (ev/take rch)) "owner box intact")
-  (assert (= 100 (ev/take rch)) "foreign box intact")
-  (proc/kill a :done)
-  (proc/kill b :done))
-))
+(def firewall-ch (ev/thread-chan 1))
+(proc/spawn
+  (fn []
+    (var ok true)
+    (defn chk [c msg] (assert c msg) (unless c (set ok false)))
+    (def rch (ev/thread-chan 4))
+    (def mkbox (fn []
+                 (def box @[])
+                 (repeat 100 (array/push box (array/new 4)))
+                 (proc/recv)
+                 (ev/give rch (length box))))
+    (def a (proc/spawn-isolated mkbox))
+    (def b (proc/spawn-isolated mkbox))
+    (ev/sleep 0.1)
+    (debug/collect-proc a)
+    (gccollect)
+    (proc/send a :go)
+    (proc/send b :go)
+    (chk (= 100 (ev/take rch)) "owner box intact")
+    (chk (= 100 (ev/take rch)) "foreign box intact")
+    (proc/kill a :done)
+    (proc/kill b :done)
+    (ev/give firewall-ch ok)
+    true)
+  16)
+(assert (ev/take firewall-ch) "firewall case ran")))
 
 # 35. P3.4 fallbacks (never unsound, just global): plain procs, dead
 # procs, and self-collect degrade to a full minor without crashing.
+# collect-proc refuses remote handles (the heap is owned by the home lane),
+# so the collected procs are spawned from inside one spawned proc: there they
+# are lane-mates and local, exactly the fallback paths under test. The
+# completion signal travels out over a thread channel.
 ((fn []
-(let [p (proc/spawn (fn [] (proc/recv)))]
-  (ev/sleep 0.05)
-  (debug/collect-proc p)
-  (proc/kill p :done))
-))
-((fn []
-(let [d (proc/spawn-isolated (fn [] :bye))]
-  (ev/sleep 0.1)
-  (debug/collect-proc d))
-))
+(def fallback-ch (ev/thread-chan 1))
+(proc/spawn
+  (fn []
+    (var ok true)
+    (defn chk [c msg] (assert c msg) (unless c (set ok false)))
+    (def p (proc/spawn (fn [] (proc/recv))))
+    (ev/sleep 0.05)
+    (debug/collect-proc p)
+    (proc/kill p :done)
+    (def d (proc/spawn-isolated (fn [] :bye)))
+    (ev/sleep 0.1)
+    (debug/collect-proc d)
+    (ev/give fallback-ch ok))
+  16)
+(assert (ev/take fallback-ch) "fallback collects ran")))
 # Self-collect canary compares by content, not identity: a thread-chan
 # marshals (deep copy), so identity holds only via cache residency — and
 # the pre-collect original is legitimately collectible once unreferenced
@@ -628,45 +693,74 @@
 
 # 36. P3.4 sharing workload (registry rendezvous — strict bodies
 # cannot lexically capture peers, closures would copy/disconnect):
-# message exchange + shared reads collect clean (also green under
-# BENDER_PROC_VERIFY=1, run manually as gate evidence).
-((fn []
-(let [db (procx/spawn-loop (fn [tag payload] payload))]
-  (procx/register db :p34db)
-  (def a (proc/spawn-isolated
-           (fn []
-             (def box @[])
-             (repeat 200 (array/push box (array/new 4)))
-             (proc/send (procx/whereis :p34db) [:store [1 2 3] nil])
-             (def got (procx/select (fn [m] (= :ping m))))
-             (array/push box got)
-             (array/push box (length box))
-             (proc/recv))))
-  (def b (proc/spawn-isolated
-           (fn []
-             (def box @[])
-             (repeat 200 (array/push box (array/new 4)))
-             (proc/recv))))
-  (ev/sleep 0.1)
-  (proc/send (procx/whereis :p34db) :ping)
-  (proc/send a :go)
-  (proc/send b :go)
-  (ev/sleep 0.2)
-  (debug/collect-proc a)
-  (debug/collect-proc b)
-  (proc/kill a :done)
-  (proc/kill b :done)
-  (procx/quit db)
-  (procx/unregister :p34db))
-))
-
+# message exchange + shared reads collect clean.
+# Lane-safe: collect-proc must run on each worker's home lane, so the whole
+# scenario runs inside one spawned proc; the verdict travels out over a
+# thread channel.
+(defn run-sharing-case []
+  (def sharing-ch (ev/thread-chan 1))
+  (proc/spawn
+    (fn []
+      (def rch (ev/thread-chan 2))
+      (def db (procx/spawn-loop (fn [tag payload] payload)))
+      (procx/register db :p34db)
+      (def a (proc/spawn-isolated
+               (fn []
+                 (def box @[])
+                 (repeat 200 (array/push box (array/new 4)))
+                 (proc/send (procx/whereis :p34db) [:store [1 2 3] nil])
+                 (def got (procx/select (fn [m] (= :ping m))))
+                 (array/push box got)
+                 (array/push box (length box))
+                 (proc/recv)
+                 (ev/give rch [:a (length box)]))))
+      (def b (proc/spawn-isolated
+               (fn []
+                 (def box @[])
+                 (repeat 200 (array/push box (array/new 4)))
+                 (proc/recv)
+                 (ev/give rch [:b (length box)]))))
+      (ev/sleep 0.1)
+      (proc/send a :ping)
+      (proc/send a :go)
+      (proc/send b :go)
+      (ev/sleep 0.2)
+      (debug/collect-proc a)
+      (debug/collect-proc b)
+      (var ra nil)
+      (var rb nil)
+      (repeat 2
+        (let [[who n] (ev/take rch)]
+          (if (= :a who) (set ra n) (set rb n))))
+      (proc/kill a :done)
+      (proc/kill b :done)
+      (procx/quit db)
+      (procx/unregister :p34db)
+      (ev/give sharing-ch [ra rb]))
+    16)
+  (def [ra rb] (ev/take sharing-ch))
+  (assert (= 202 ra) "worker a box intact")
+  (assert (= 200 rb) "worker b box intact"))
+(run-sharing-case)
 # 37. P3.4 discipline: capturing a proc in a strict entry refuses
 # (pids travel by registry/message, never by closure capture).
+# The refusal must be attempted on the sleeper's home lane: only the owning
+# VM can vet its own procs. Spawn the sleeper from inside a spawned proc (it
+# keeps the child on that lane), then the refused strict entry sends the
+# verdict out over a thread channel.
 ((fn []
-(let [q (proc/spawn (fn [] (ev/sleep 30)))]
-  (assert-error "proc capture refuses" (proc/spawn-isolated (fn [] q)))
-  (proc/kill q :done))
-))
+(def refusal-ch (ev/thread-chan 1))
+(proc/spawn
+  (fn []
+    (var ok true)
+    (defn chk [c msg] (assert c msg) (unless c (set ok false)))
+    (def q (proc/spawn (fn [] (ev/sleep 30))))
+    (def fired (protect (proc/spawn-isolated (fn [] q))))
+    (chk (not (fired 0)) "proc capture refuses")
+    (proc/kill q :done)
+    (ev/give refusal-ch ok))
+  16)
+(assert (ev/take refusal-ch) "proc-capture refusal ran")))
 
 # 38. P3.5 auto-trigger: a strict fiber's nursery pressure routes to
 # per-proc majors by itself (peak/drop shape mirrors the 1.3 pin).
@@ -684,7 +778,7 @@
               (when (> n peak) (set peak n))
               (when (and (> peak 200000) (< n peak)) (++ drops)))
             (ev/give rch [peak drops])))]
-  (ev/sleep 2)
+  (ev/sleep 0.5)
   (def res (ev/take rch))
   (assert (> (res 0) 200000) "pressure passed threshold")
   (assert (> (res 1) 0) "auto per-proc majors reset pressure")
