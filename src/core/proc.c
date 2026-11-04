@@ -1915,8 +1915,13 @@ BENDER_CORE_FN(cfun_proc_kill,
               "processes are a silent no-op. Returns `p`. "
               "Milestone 2b: a remote pid tuple forwards [:kill serial "
               "reason] to the home lane's dispatcher, which applies the "
-              "kill locally.") {
-    bender_fixarity(argc, 2);
+              "kill locally. A nil reason wedges the cancel path (the killed "
+              "fiber never terminates), so a missing reason defaults to :kill.") {
+    bender_arity(argc, 1, 2);
+    Bender reason = (argc >= 2) ? argv[1] : bender_ckeywordv("kill");
+    if (bender_checktype(reason, BENDER_NIL)) {
+        reason = bender_ckeywordv("kill");
+    }
     /* Milestone 2b: remote pid — forward to the home lane. */
     if (bender_checktype(argv[0], BENDER_TUPLE)) {
         const Bender *tup = bender_unwrap_tuple(argv[0]);
@@ -1932,7 +1937,7 @@ BENDER_CORE_FN(cfun_proc_kill,
             Bender k[3];
             k[0] = bender_ckeywordv("kill");
             k[1] = tup[2];      /* serial */
-            k[2] = argv[1];     /* reason */
+            k[2] = reason;      /* nil defaults to :kill */
             bender_channel_push(ctl, bender_wrap_tuple(bender_tuple_n(k, 3)), 0);
             return argv[0];
         }
@@ -1947,7 +1952,7 @@ BENDER_CORE_FN(cfun_proc_kill,
             Bender k[3];
             k[0] = bender_ckeywordv("kill");
             k[1] = bender_wrap_number((double) hp->serial);
-            k[2] = argv[1];
+            k[2] = reason;
             bender_channel_push(hp->ctl, bender_wrap_tuple(bender_tuple_n(k, 3)), 0);
             hp->remote_killed = 1;
             return argv[0];
@@ -1957,7 +1962,7 @@ BENDER_CORE_FN(cfun_proc_kill,
     BenderFiber *fiber = proc->fiber;
     if (NULL != fiber && bender_fiber_can_resume(fiber)) {
         proc->killed = 1;
-        bender_cancel(fiber, argv[1]);
+        bender_cancel(fiber, reason);
         /* P3.5c: retire the mailbox now (purge the victim's pendings —
          * it may be parked in recv — and go quiet so later sends drop
          * silently, Erlang parity). Both objects are listed-valid here
