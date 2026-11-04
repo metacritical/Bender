@@ -36,47 +36,67 @@
 # 3. First proc completes (via a real reaper run); re-registering the
 # same name to a NEW proc succeeds without an explicit unregister.
 ((fn []
-(def results @[])
-(def p1 (proc/spawn (fn [] :bye)))
-(def watcher (proc/spawn (fn [] (array/push results (proc/recv)))))
-(proc/register :svc-3 p1)
-(procx/monitor p1 watcher :tag3)
-(ev/sleep 0.3)
-(assert (proc/done? p1) "p1 completed (reaper ran)")
+# Lane-safe: monitor/proc/pid must be co-located (a remote handle carries
+# the lane control channel, not the watcher's mailbox), so the watched proc,
+# its monitor and the reaper run inside one spawned proc; the verdict
+# travels out over a thread channel.
+(def done-ch (ev/thread-chan 1))
+(proc/spawn
+  (fn []
+    (def downs (ev/thread-chan 1))
+    (def p1 (proc/spawn (fn [] :bye)))
+    (proc/register :svc-3 p1)
+    (procx/monitor-chan p1 :tag3 downs)
+    (ev/sleep 0.3)
+    (assert (proc/done? p1) "p1 completed (reaper ran)")
+    (assert (deep= [:down :tag3 :normal] (ev/take downs)) "tag3 down")
+    (ev/give done-ch true))
+  8)
+(assert (ev/take done-ch) "monitor case ran")
 (def p2 (proc/spawn (fn [] (ev/sleep 1.0))))
 (proc/register :svc-3 p2)
 (assert (= p2 (proc/whereis :svc-3)) "re-register to a new proc succeeds")
-(proc/kill watcher :done)
 (proc/kill p2 :done)
 ))
 
 # 4. whereis on a name whose registered proc has completed (no
 # re-register) returns nil, not a stale handle -- the most important
 # correctness property this feature has.
+# Lane-safe co-location for the monitor/reaper verdict (see test 3).
 ((fn []
-(def results @[])
-(def p (proc/spawn (fn [] :bye)))
-(def watcher (proc/spawn (fn [] (array/push results (proc/recv)))))
-(proc/register :svc-4 p)
-(procx/monitor p watcher :tag4)
-(ev/sleep 0.3)
-(assert (nil? (proc/whereis :svc-4)) "whereis nil after completion, no stale handle")
-(proc/kill watcher :done)
-))
-
+(def done-ch (ev/thread-chan 1))
+(proc/spawn
+  (fn []
+    (def downs (ev/thread-chan 1))
+    (def p (proc/spawn (fn [] :bye)))
+    (proc/register :svc-4 p)
+    (procx/monitor-chan p :tag4 downs)
+    (ev/sleep 0.3)
+    (assert (nil? (proc/whereis :svc-4)) "whereis nil after completion, no stale handle")
+    (ev/give done-ch true))
+  8)
+(assert (ev/take done-ch) "whereis cleanup ran")))
 # 5. Light stress: ~50 register+complete+whereis-triggered-cleanup
 # cycles; no crash, registry doesn't accumulate stale entries.
+# Lane-safe: monitor must run on the watched proc's home VM, so each cycle
+# co-locates register+monitor+completion inside one spawned proc.
 ((fn []
-(for i 0 50
-  (def results @[])
-  (def name (keyword (string "stress-" i)))
-  (def p (proc/spawn (fn [] :bye)))
-  (def watcher (proc/spawn (fn [] (array/push results (proc/recv)))))
-  (proc/register name p)
-  (procx/monitor p watcher name)
-  (ev/sleep 0.02)
-  (assert (nil? (proc/whereis name)) (string "stress cycle " i " cleaned up")))
-(print "stress: 50 register/complete/whereis cycles clean")
-))
+(def stress-ch (ev/thread-chan 1))
+(proc/spawn
+  (fn []
+    (var bad 0)
+    (for i 0 50
+      (def name (keyword (string "stress-" i)))
+      (def p (proc/spawn (fn [] :bye)))
+      (proc/register name p)
+      (procx/monitor-chan p name (ev/thread-chan 1))
+      (ev/sleep 0.02)
+      (unless (nil? (proc/whereis name))
+        (++ bad)
+        (eprintf "stress cycle %d not cleaned" i)))
+    (assert (= 0 bad) "50 register/complete/whereis cycles cleaned")
+    (ev/give stress-ch true))
+  8)
+(assert (ev/take stress-ch) "stress ran")))
 
 (end-suite)
