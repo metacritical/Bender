@@ -2481,6 +2481,21 @@ void bender_loop1_poll_now(void);
 
 BenderFiber *bender_loop1(void) {
     bender_expire_timeouts();
+    /* Implicit lane-pool lifetime: if the driven root fiber has completed and
+     * no script work is queued, any lanes the script started must not pin the
+     * process forever -- a program's last form is its program's end. Stop
+     * them here, BEFORE the poll below blocks in kevent on their liveness
+     * references. Only normal completion triggers this (DEAD); embedders
+     * that manage teardown explicitly are unaffected, and proc/lanes-stop
+     * remains the manual equivalent. */
+    if (NULL != bender_vm.root_exit_fiber &&
+            BENDER_STATUS_DEAD == bender_fiber_status(bender_vm.root_exit_fiber) &&
+            bender_vm.spawn.head == bender_vm.spawn.tail &&
+            0 == bender_vm.tq_count) {
+        extern void bender_proc_lanes_stop_all(void);
+        bender_proc_lanes_stop_all();
+        bender_vm.root_exit_fiber = NULL; /* one shot */
+    }
 
     /* Run scheduled fibers unless interrupts need to be handled. */
     while (bender_vm.spawn.head != bender_vm.spawn.tail) {
@@ -2599,7 +2614,21 @@ BenderFiber *bender_loop1(void) {
                 !(bender_vm.quantum &&
                   !bender_atomic_load_relaxed(&bender_vm.auto_suspend) &&
                   bender_vm.spawn.head != bender_vm.spawn.tail)) {
-            bender_loop1_impl(has_timeout, to.when);
+            /* While a driven root fiber exists, poll with a bounded deadline
+             * instead of blocking indefinitely: the root may complete while
+             * we sleep, and its death must be observable so implicitly
+             * started lanes can be stopped (a program's last form is its
+             * program's end). 50ms sampling is invisible next to any real
+             * event and only applies while the root fiber is still tracked. */
+            BenderTimestamp bound = to.when;
+            if (NULL != bender_vm.root_exit_fiber) {
+                BenderTimestamp now = ts_now();
+                BenderTimestamp horizon = ts_delta(now, 0.05);
+                if (!has_timeout || bound > horizon) bound = horizon;
+                bender_loop1_impl(1, bound);
+            } else {
+                bender_loop1_impl(has_timeout, bound);
+            }
         }
     }
 

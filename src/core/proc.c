@@ -166,21 +166,21 @@ static void bender_lanes_maybe_autostart(void) {
     static BENDER_THREAD_LOCAL int attempted = 0;
     if (attempted || bender_lane_count > 0) return;
     attempted = 1;
-    /* OPT-IN for now, not default-on.
+    /* DEFAULT-ON (cpu count): proc/spawn now returns the SAME uniform
+     * core/proc handle in both modes (local object with lane=0, or a remote
+     * handle naming its lane), so callers no longer see a return-type change
+     * when lanes start. That was the gate that kept autostart opt-in. The
+     * per-VM caveat that remains is globals: (def x @[]) at top level is
+     * per-VM, and spawned bodies capturing it are auto-placed LOCALLY by the
+     * mutable-capture rule, so captured state keeps working; only
+     * genuinely cross-lane sharing needs channels/registry.
      *
-     * Autostart is deliberately gated behind BENDER_LANES=<n> because turning it
-     * on by default changes proc/spawn's RETURN TYPE from a core/proc object to
-     * a [:pid lane serial ctl] tuple for every caller (measured: it breaks
-     * suite-proc's "spawn returns a proc"). That is a real API break, and it
-     * must not happen silently to code written against the single-VM shape.
-     *
-     * =0 keeps the historic single-VM behaviour, which is also what the test
-     * suite assumes. Once proc handles are uniform across lanes (a local proc
-     * proxy, or a pid tuple that satisfies proc/pid?), the default can flip. */
+     * BENDER_LANES=<n> pins a count; BENDER_LANES=0 restores the historic
+     * single-VM behaviour for embedders and CI that need it. */
     const char *raw = getenv("BENDER_LANES");
-    if (NULL == raw || 0 == strcmp(raw, "0")) return;
+    if (NULL != raw && 0 == strcmp(raw, "0")) return;
     int32_t count = -1;
-    {
+    if (NULL != raw) {
         long v = strtol(raw, NULL, 10);
         if (v > 0) count = (int32_t) v;
     }
@@ -1112,21 +1112,14 @@ BENDER_CORE_FN(cfun_proc_lane_pull,
     return item;
 }
 
-BENDER_CORE_FN(cfun_proc_lanes_stop,
-              "(proc/lanes-stop)",
-              "Stop the proc lanes and join the worker threads. Delivers "
-              ":stop to every lane dispatcher (workers wake their locally "
-              "parked procs best-effort via proc/try-send first), waits "
-              "up to a bounded grace per worker for a clean exit, joins "
-              "the finished threads and detaches stragglers (procs in "
-              "endless loops keep their worker alive in the background, "
-              "as before). Joined workers drop their loop refcount, so a "
-              "script can reach a clean exit afterwards. Returns nil.") {
-    bender_fixarity(argc, 0);
-    (void) argv;
-    if (0 == bender_lane_count) return bender_wrap_nil();
-    /* Main dispatcher (lane 0) exits; the main VM itself of course
-     * keeps running. */
+/* Stop the lanes and join workers. Shared by proc/lanes-stop and the natural
+ * script-exit path: with lanes default-on, a script that ends without an
+ * explicit stop would otherwise pin the process forever (every live worker
+ * holds an event-loop reference, and live workers keep the loop alive by
+ * design for stragglers). A program's last form is its program's end. */
+void bender_proc_lanes_stop_all(void) {
+    if (0 == bender_lane_count) return;
+    /* Main dispatcher (lane 0) exits; the main VM itself keeps running. */
     if (NULL != bender_lane0_ctl) {
         Bender tup[1];
         tup[0] = bender_ckeywordv("stop");
@@ -1213,15 +1206,35 @@ BENDER_CORE_FN(cfun_proc_lanes_stop,
      * turn; until then the fiber's own stack keeps the channel alive
      * through GC, so dropping our registry root here is sound. */
     if (NULL != bender_lane0_ctl) {
-        bender_gcunroot(bender_wrap_abstract(bender_lane0_ctl));
-        bender_lane0_ctl = NULL;
+        /* The overflow queue is main-homed and rooted; abandon it. */
     }
-    if (NULL != bender_lane_local) {
-        bender_gcunroot(bender_wrap_table(bender_lane_local));
+    if (NULL != bender_lane_overflow) {
+        bender_gcunroot(bender_wrap_abstract(bender_lane_overflow));
+        bender_lane_overflow = NULL;
+        bender_lane_overflow_pushed = 0;
+        bender_lane_overflow_pulled = 0;
     }
-    bender_lane_local = NULL;
+    /* Lane 0's control channel root: dropped by the cfun on the same
+     * grounds as the detached ctls (fiber stack keeps it alive across
+     * the remaining loop turns). */
+    bender_lane0_ctl = NULL;
     bender_lane_count = 0;
     bender_lane_rr = 0;
+}
+
+BENDER_CORE_FN(cfun_proc_lanes_stop,
+              "(proc/lanes-stop)",
+              "Stop the proc lanes and join the worker threads. Delivers "
+              ":stop to every lane dispatcher (workers wake their locally "
+              "parked procs best-effort via proc/try-send first), waits "
+              "up to a bounded grace per worker for a clean exit, joins "
+              "the finished threads and detaches stragglers (procs in "
+              "endless loops keep their worker alive in the background, "
+              "as before). Joined workers drop their loop refcount, so a "
+              "script can reach a clean exit afterwards. Returns nil.") {
+    bender_fixarity(argc, 0);
+    (void) argv;
+    bender_proc_lanes_stop_all();
     return bender_wrap_nil();
 }
 

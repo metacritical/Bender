@@ -64,6 +64,11 @@ extern BENDER_THREAD_LOCAL int bender_proc_mark_depth;
 /* Bounded C-owned pending spawn graph for scoped nursery collection. */
 void bender_proc_spawn_batch_mark(void);
 
+/* Stop all lanes and join workers. Shared by proc/lanes-stop and the natural
+ * script-exit path (with lanes default-on, a script that ends without an
+ * explicit stop would otherwise pin the process forever). */
+void bender_proc_lanes_stop_all(void);
+
 /* Abstract type (defined in proc.c, registered with the core). */
 extern const BenderAbstractType bender_proc_type;
 

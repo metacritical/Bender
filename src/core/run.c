@@ -152,6 +152,7 @@ int bender_dostring(BenderTable *env, const char *str, const char *sourcePath, B
 int bender_loop_fiber(BenderFiber *fiber) {
     int status;
 #ifdef BENDER_EV
+    bender_vm.root_exit_fiber = fiber;
     bender_schedule(fiber, bender_wrap_nil());
     bender_loop();
     status = bender_fiber_status(fiber);

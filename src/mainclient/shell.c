@@ -1283,6 +1283,17 @@ int main(int argc, char **argv) {
     /* Run the fiber in an event loop */
     status = bender_loop_fiber(fiber);
 
+    /* Natural script end: with lanes default-on, worker threads hold
+     * event-loop references and a live worker pins the process exit by
+     * design (stragglers keep their program alive). A script that ends
+     * without an explicit proc/lanes-stop must still terminate: the
+     * program's last form is its program's end. Stop lanes only on
+     * normal completion -- an error/exit propagates as before. */
+    if (BENDER_STATUS_DEAD == status) {
+        extern void bender_proc_lanes_stop_all(void);
+        bender_proc_lanes_stop_all();
+    }
+
     /* Deinitialize vm */
 
 #if !defined(BENDER_SIMPLE_GETLINE)

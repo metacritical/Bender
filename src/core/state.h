@@ -260,6 +260,10 @@ struct BenderVM {
      * next major's pressure budget. */
     size_t gc_major_live_blocks;
     int gc_suspend;
+    /* The fiber bender_loop_fiber is driving; the event loop uses its
+     * completion to know when an implicitly-started lane pool must stop
+     * (a program's last form is its program's end). */
+    BenderFiber *root_exit_fiber;
     int gc_mark_phase;
     /* Generational collection (Phase 2b-iii policy): minor collections run
      * while gc_minor_phase is set (see bender_collect_minor); young_bytes
