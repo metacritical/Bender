@@ -3690,7 +3690,11 @@
                                  [:pid (inc lane-id) serial ctl])
                          (entry))
                        cap))
-    (put serials serial p))
+    (put serials serial p)
+    # Same-lane fast path: a lane-mate proc/send resolves this serial through
+    # the C lane registry and pushes straight into the mailbox, instead of
+    # forwarding through this dispatcher (which doubles every lane-mate hop).
+    (proc/lane-register serial p))
   (while true
     # Milestone 2c idle pull: before parking on the control channel,
     # drain up to K tasks from the :steal overflow queue. This
