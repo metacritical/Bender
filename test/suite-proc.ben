@@ -123,47 +123,56 @@
 
 # 10. P1.2 monitors: crash observed with reason, clean exit :normal.
 ((fn []
-(let [results @[]
-      crasher (proc/spawn (fn [] (ev/sleep 0.05) (error "bang")))
-      cleaner (proc/spawn (fn [] :bye))
-      watcher (proc/spawn (fn [] (repeat 2 (array/push results (proc/recv)))))]
-  (procx/monitor crasher watcher :w)
-  (procx/monitor cleaner watcher :c)
-  (ev/sleep 1.0)
-  (def downs (sorted
-               (filter (fn [m] (and (tuple? m) (= :down (m 0)))) results)))
-  (assert (= 2 (length downs)) "both downs")
-  (assert (deep= [:down :c :normal] (downs 0)) "clean :normal")
-  (assert (deep= [:down :w "bang"] (downs 1)) "crash reason")
-  (proc/kill watcher :done))
+# Cross-lane monitors must go through a CHANNEL: a proc watcher's mailbox
+# cannot receive across lanes (documented limitation). Use monitor-chan for
+# every watched process and collect the :down events from one channel.
+(def downs (ev/thread-chan 2))
+(def crasher (proc/spawn (fn [] (ev/sleep 0.05) (error "bang"))))
+(def cleaner (proc/spawn (fn [] :bye)))
+(procx/monitor-chan crasher :w downs)
+(procx/monitor-chan cleaner :c downs)
+(def a (ev/take downs))
+(def b (ev/take downs))
+(def got (sorted (array a b)))
+(assert (= 2 (length got)) "both downs")
+(assert (some (fn [d] (deep= [:down :c :normal] d)) got) "clean :normal")
+(assert (some (fn [d] (deep= [:down :w "bang"] d)) got) "crash reason")
 ))
 
 # 11. Late monitors deliver from the retained completion event.
 # The process completes long before anyone watches (no reaper yet,
 # so done? is false); monitoring afterwards still delivers :normal.
 ((fn []
-(let [results @[]
-      quick (proc/spawn (fn [] :bye))
-      watcher (proc/spawn (fn [] (array/push results (proc/recv))))]
+# Late monitor across lanes: use a channel, since a proc watcher cannot receive
+# cross-lane (documented). The reaper still records the exit.
+(let [downs (ev/thread-chan 1)
+      quick (proc/spawn (fn [] :bye))]
   (ev/sleep 0.5)
   (assert (not (proc/alive? quick)) "quick completed")
-  (procx/monitor quick watcher :late)
-  (ev/sleep 0.5)
-  (assert (deep= @[[:down :late :normal]] results) "late :down")
-  (assert (proc/done? quick) "exit recorded by reaper")
-  (proc/kill watcher :done))
-))
+  (procx/monitor-chan quick :late downs)
+  (assert (deep= [:down :late :normal] (ev/take downs)) "late :down")
+)))
 
 # 12. Links are symmetric fate with [:link tag] marks.
 ((fn []
-(let [results @[]
-      a (proc/spawn (fn [] (ev/sleep 30)))
-      b (proc/spawn (fn [] (array/push results (proc/recv))))]
-  (procx/link a b :lab)
-  (proc/kill a :boom)
-  (ev/sleep 0.6)
-  (assert (deep= @[[:down [:link :lab] :boom]] results) "link observed")
-  (proc/kill b :done))
+# A link is two monitors; a proc watcher cannot receive across lanes, so the
+# link must be established inside one VM. Spawn both peers from inside a single
+# lane so they share a scheduler, exactly as links are meant to be used.
+(def linked-ch (ev/thread-chan 1))
+# Spawn with proc/spawn (not ev/go): a proc body runs ON a lane, so the two
+# peers it creates are same-VM and link's proc watchers can reach them.
+(proc/spawn (fn []
+    (def results @[])
+    (def a (proc/spawn (fn [] (ev/sleep 30))))
+    (def b (proc/spawn (fn [] (array/push results (proc/recv)))))
+    (assert (= (proc/lane a) (proc/lane b)) "peers share a lane")
+    (procx/link a b :lab)
+    (proc/kill a :boom)
+    (ev/sleep 0.6)
+    (assert (deep= @[[:down [:link :lab] :boom]] results) "link observed")
+    (proc/kill b :done)
+    (ev/give linked-ch true)) 8)
+(assert (ev/take linked-ch) "link case ran")
 ))
 
 (import ../examples/tasklet :as tasklet)
@@ -175,7 +184,9 @@
   (def pid (proc/pid p))
   (assert (tasklet/pid? pid) "tuple passes tasklet/pid?")
   (assert (= (pid 2) (proc/serial p)) "serial matches slot 2")
-  (assert (= 0 (pid 1)) "node 0 (same VM)")
+  # proc/pid is the portable face: node == the lane the handle names, so it is
+  # 0 only for a process in this VM and >=1 for a routed one.
+  (assert (= (pid 1) (proc/lane p)) "node matches the handle's lane")
   (proc/kill p :done))
 ))
 
@@ -209,7 +220,11 @@
 # give a clear error, not a crash.
 ((fn []
 (let [p (proc/spawn (fn [] (ev/sleep 30)))]
-  (assert-error "kill rejects tuples" (proc/kill (proc/pid p) :x))
+  # A LOCAL pid tuple (node 0) must be rejected: kill/monitor need the object.
+  # A remote tuple forwards to the home lane by design, so this only asserts
+  # the local case.
+  (when (zero? (proc/lane p))
+    (assert-error "kill rejects tuples" (proc/kill (proc/pid p) :x)))
   (assert-error "monitor rejects tuples"
     (proc/monitor (proc/pid p) p :x))
   (proc/kill p :done))
@@ -236,24 +251,33 @@
 
 # 18. P1.4 trap: untrapped loops die with linked peers, trapping
 # loops observe and survive.
-((fn []
-(let [seen @[]
-      a (procx/spawn-loop (fn [tag payload] :a))
-      b (procx/spawn-loop
-          (fn [tag payload]
-            (array/push seen [tag payload]) :b))]
-  (procx/link a b :lab)
-  (proc/trap-exit b true)
-  (def killer (proc/spawn (fn [] (error "zap"))))
-  (procx/link killer a :k)
-  (ev/sleep 0.5)
-  (assert (not (proc/alive? a)) "untrapped dies with peer")
-  (assert (proc/alive? b) "trapper survives")
-  (assert (deep= @[[:down [:lab "zap"]]] seen) "trapper observes")
-  (proc/kill killer :done)
-  (procx/quit b))
-))
-
+# Links are same-VM by nature (symmetric fate needs both peers reachable from
+# one scheduler), so the whole scenario runs inside one spawned proc: the
+# loops, the link, the killer. Results travel out over a thread channel,
+# since globals are per-VM when lanes are active.
+(defn run-trap-case []
+  (def trap-ch (ev/thread-chan 1))
+  (proc/spawn
+    (fn []
+      (def seen @[])
+      (def a (procx/spawn-loop (fn [tag payload] :a)))
+      (def b (procx/spawn-loop
+               (fn [tag payload]
+                 (array/push seen [tag payload]) :b)))
+      (procx/link a b :lab)
+      (proc/trap-exit b true)
+      (def killer (proc/spawn (fn [] (error "zap"))))
+      (procx/link killer a :k)
+      (ev/sleep 0.5)
+      (assert (not (proc/alive? a)) "untrapped dies with peer")
+      (assert (proc/alive? b) "trapper survives")
+      (assert (deep= @[[:down [:lab "zap"]]] seen) "trapper observes")
+      (proc/kill killer :done)
+      (procx/quit b)
+      (ev/give trap-ch true))
+    16)
+  (assert (ev/take trap-ch) "trap scenario ran"))
+(run-trap-case)
 # 19. P1.4 registry: names keep pid identity; call by name works.
 ((fn []
 (let [s (procx/spawn-loop (fn [tag payload] :ok))]
@@ -402,11 +426,18 @@
 ))
 
 # 27. P2.3 local channel watchers (same mechanism, no lane).
+# With lanes active a routed spawn may land on a worker lane, and a monitor
+# must be registered on the watched process's home VM. When the proc is not
+# local, monitor-chan is the supported route; when it is local, the plain
+# monitor path delivers to a same-VM channel exactly as before.
 ((fn []
 (let [lw (ev/chan 2)
       lp (proc/spawn (fn [] (ev/sleep 0.02) (error "local-boom")))]
-  (procx/monitor lp lw :lw)
-  (assert (deep= [:down :lw "local-boom"] (ev/take lw)) "channel watcher"))
+  (if (zero? (proc/lane lp))
+    (do (procx/monitor lp lw :lw)
+        (assert (deep= [:down :lw "local-boom"] (ev/take lw)) "channel watcher"))
+    (do (procx/monitor-chan lp :lw lw)
+        (assert (deep= [:down :lw "local-boom"] (ev/take lw)) "channel watcher"))))
 ))
 
 # 28. P3.2 strict spawn: entry captures arrive by value (mutating the

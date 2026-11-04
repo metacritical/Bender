@@ -89,23 +89,6 @@
           (+= i 2))
         (array/clear mons)))))
 
-(defn monitor
-  "Watch `watched` (proc object): when it completes, watcher `w`
-  (proc or channel) receives [:down tag reason]. Already-completed
-  processes deliver immediately from the recorded exit. Remote
-  watched tuples need monitor-chan (a proc watcher cannot receive
-  cross-lane — its mailbox copy would disconnect). Returns `w`."
-  [watched w tag]
-  (when (tuple? watched)
-    (if (= 0 (watched 1))
-      (error "local pid tuples need their proc object for monitor")
-      (error "cross-lane watched needs monitor-chan (proc watchers cannot receive cross-lane)")))
-  (if (proc/done? watched)
-    (deliver-down w [:down tag (proc/exit-reason watched)])
-    (do (proc/monitor watched w tag)
-      (ensure-reaper watched)))
-  w)
-
 (defn monitor-chan
   "P2.3: watch `watched` (proc object or remote pid tuple) with
   channel `ch`: `ch` receives [:down tag reason] on completion.
@@ -115,14 +98,49 @@
   # proc/pid? accepts BOTH shapes now, so it cannot decide local-vs-remote.
   # The discriminator is the node field: an object is always local, and a
   # tuple is local only when its node is 0.
-  (def is-tuple (tuple? watched))
-  (if (and is-tuple (not= 0 (watched 1)))
-    (ev/give (watched 3) [:proc-monitor (watched 2) tag ch])
+  # A handle is no longer a tuple, so the discriminator must be the lane the
+  # process lives on: proc/lane is 0 for a local process and N for a worker
+  # lane. Legacy pid tuples keep their node field.
+  (def is-remote (if (tuple? watched)
+                   (not= 0 (watched 1))
+                   (let [ln (proc/lane watched)] (and (number? ln) (not (zero? ln))))))
+  (if is-remote
+    (ev/give (proc/lane-ctl watched) [:proc-monitor (proc/serial watched) tag ch])
     (if (proc/done? watched)
       (ev/give ch [:down tag (proc/exit-reason watched)])
       (do (proc/monitor watched ch tag)
         (ensure-reaper watched))))
   ch)
+
+(defn monitor
+  "Watch `watched` (proc object): when it completes, watcher `w`
+  (proc or channel) receives [:down tag reason]. Already-completed
+  processes deliver immediately from the recorded exit. Remote
+  watched tuples need monitor-chan (a proc watcher cannot receive
+  cross-lane — its mailbox copy would disconnect). Returns `w`."
+  [watched w tag]
+  (when (and (tuple? watched) (= 0 (watched 1)))
+    (error "local pid tuples need their proc object for monitor"))
+  # Cross-lane: a proc watcher's mailbox cannot receive from another lane (the
+  # copy would disconnect), so route through a channel automatically when the
+  # caller passed one. This is a routing detail, not a caller error: the same
+  # call works whether or not lanes are active.
+  (def remotely? (if (tuple? watched)
+                   (not= 0 (watched 1))
+                   (let [ln (proc/lane watched)]
+                     (and (number? ln) (not (zero? ln))))))
+  (when remotely?
+    (if (= :core/channel (type w))
+      (monitor-chan watched tag w)
+      (error "cross-lane watched needs monitor-chan (proc watchers cannot receive cross-lane)")))
+  (unless remotely?
+    (if (proc/done? watched)
+      (deliver-down w [:down tag (proc/exit-reason watched)])
+      (do (proc/monitor watched w tag)
+        (ensure-reaper watched))))
+  w)
+
+
 
 (defn link
   "Symmetric link between two procs: when either completes, the other

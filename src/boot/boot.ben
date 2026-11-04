@@ -3738,7 +3738,7 @@
       # the exit reason, deliver [:down tag reason] to the watcher
       # channel (a threaded push marshals across VMs). Unknown
       # serial: :noproc.
-      :proc-monitor (do (if-let [p (proc/lane-lookup serial)]
+      :proc-monitor (do (if-let [p (or (get serials serial) (proc/lane-lookup serial))]
                       (do
                         (def sup (proc/sup-of p))
                         (def ch y)
@@ -3757,8 +3757,21 @@
       # [:kill serial reason] -- resolve to the LOCAL proc (serials
       # stores pid tuples; repushing would echo the op forever) and
       # apply the kill on the home lane.
-      :kill (if-let [p (proc/lane-lookup serial)]
+      :kill (if-let [p (or (get serials serial) (proc/lane-lookup serial))]
               (proc/kill p x))
+      # [:alive-query serial reply-chan] -- proc/alive? asked from another
+      # lane. Only the home lane can answer truthfully (it owns the fiber),
+      # so a remote handle sends this and waits for the boolean. A serial the
+      # lane never saw, or one that has already completed, answers false.
+      :alive-query (do
+                     # `serials` is THIS lane's own table (populated in
+                     # handle-spawn). proc/lane-lookup reads the MAIN VM's
+                     # registry, which is a different VM and always empty
+                     # here, so it cannot be used from a worker lane.
+                     (def p (get serials serial))
+                     (def alive (if p (try (proc/alive?-local p) ([_] false)) false))
+                     (def reply x)
+                     (if (and reply (not (nil? reply))) (ev/give reply alive)))
       :stop (do
               # Milestone 2a: wake locally-parked procs so the worker's
               # event loop can drain and the lane thread can be joined.
@@ -3771,6 +3784,55 @@
       nil)))
 
 (setdyn :proc-lane-worker proc/lane-worker)
+
+# Remote liveness needs a round-trip to the owning lane: only that VM owns the
+# fiber, and a blocking channel take is impossible from C (the blocking form is
+# a longjmp). A cross-lane alive? therefore cannot be answered synchronously in
+# C without blocking, so it is resolved here, where awaiting is legal.
+# Local processes (lane 0) keep the original C predicate untouched.
+(defn proc-alive-lane
+  "Cross-lane liveness: ask the owning lane whether `p` is still alive. Only
+  that VM owns the fiber, so this costs a message (like Erlang's
+  is_process_alive/1). Prefer proc/monitor for event-driven notification."
+  [p]
+  (if-let [ctl (proc/lane-ctl p)]
+    (do
+      (def reply (ev/thread-chan 1))
+      (ev/give ctl [:alive-query (proc/serial p) reply])
+      (ev/take reply))
+    false))
+
+(defn proc/alive?
+  "True when the process is known to be alive. A process on another lane is
+  asked directly -- only that VM owns its fiber -- so this can block briefly.
+  Prefer proc/monitor for event-driven death notification."
+  [p]
+  (def lane (proc/lane p))
+  (if (or (not (number? lane)) (zero? lane))
+    (proc/alive?-local p)
+    (if-let [ctl (proc/lane-ctl p)]
+      (do
+        (def reply (ev/thread-chan 1))
+        (ev/give ctl [:alive-query (proc/serial p) reply])
+        (ev/take reply))
+      false)))
+
+(defn proc/alive-lane?
+  "True when the process is known to be alive. A process on another lane is
+  asked directly -- only that VM owns its fiber -- so this can block briefly;
+  prefer proc/monitor for event-driven death notification."
+  [p]
+  (def lane (proc/lane p))
+  (if (or (not (number? lane)) (zero? lane))
+    (proc/alive?-local p)
+    (if-let [ctl (proc/lane-ctl p)]
+      (do
+        (def reply (ev/thread-chan 1))
+        (ev/give ctl [:alive-query (proc/serial p) reply])
+        (ev/take reply))
+      false)))
+
+
 
 (def load-image-dict
   ``A table used in combination with `unmarshal` to unmarshal byte sequences created

@@ -39,6 +39,16 @@ typedef struct BenderProcess {
     int killed;
     /* P3.2 strict isolation: entry was marshal-copied at spawn. */
     int isolated_heap;
+    /* REMOTE HANDLE identity. A routed (cross-lane) spawn used to return a
+     * [:pid lane serial ctl] tuple, so callers had to know which shape they
+     * got: proc/alive? answered true unconditionally, and every object-only
+     * operation panicked. spawn now always returns a core/proc abstract; a
+     * handle has fiber/mbox/sup NULL and names the process by (lane, serial)
+     * over that lane's control channel. lane 0 means "this VM", i.e. a real
+     * local object, so the same-VM path is unchanged and allocation-free. */
+    int32_t lane;              /* 0 = local VM; N = worker lane N */
+    BenderChannel *ctl;        /* the lane's control channel (NULL if local) */
+    int remote_killed;         /* local mirror: a kill was dispatched */
 } BenderProcess;
 
 /* Depth cap for transitive proc->fiber->env->proc marking inside a SCOPED

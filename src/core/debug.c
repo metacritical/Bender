@@ -549,7 +549,19 @@ BENDER_CORE_FN(cfun_debug_collect_proc,
               "non-strict/dead/running fibers. Returns nil.") {
     bender_fixarity(argc, 1);
     void *abst = bender_getabstract(argv, 0, &bender_proc_type);
-    bender_collect_process((struct BenderProcess *) abst);
+    BenderProcess *proc = (BenderProcess *) abst;
+    /* A remote handle has NO fiber on this VM: its heap is owned and swept by
+     * the worker lane. bender_collect_process would fall back to a global
+     * minor on THIS VM, which cannot see the target's fiber at all -- and the
+     * caller's own nursery pressure then re-fires the fallback forever (the
+     * documented D1 loop). Refuse instead: collect on the home lane, or let
+     * that lane's own completion-time minor do it. */
+    if (proc->lane != 0) {
+        bender_panicf("debug/collect-proc needs the process's home VM (lane %d); "
+                      "its heap is owned by that lane",
+                      (int) proc->lane);
+    }
+    bender_collect_process(proc);
     return bender_wrap_nil();
 }
 

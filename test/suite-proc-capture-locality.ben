@@ -34,8 +34,10 @@
 #   BENDER_LANES=0 BENDER_NO_PROFILE=1 ./build/bender test/suite-proc-capture-locality.ben
 #   BENDER_LANES=2 BENDER_NO_PROFILE=1 ./build/bender test/suite-proc-capture-locality.ben
 
-(defn local? [h] (= :core/proc (type h)))
-(defn routed? [h] (and (= :tuple (type h)) (= :pid (h 0)) (>= (h 1) 1)))
+# Both shapes are core/proc now, so locality is decided by the lane the handle
+# names: 0 is this VM, >=1 is a worker lane.
+(defn local? [h] (and (= :core/proc (type h)) (zero? (proc/lane h))))
+(defn routed? [h] (and (= :core/proc (type h)) (>= (proc/lane h) 1)))
 
 (var started-here false)
 (def want-lanes (not= "0" (or (os/getenv "BENDER_LANES") "")))

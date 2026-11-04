@@ -451,6 +451,25 @@ void bender_proc_spawn_batch_flush_for(void *chan) {
     bender_spawn_batch_push();
 }
 
+
+/* Allocate a remote handle: a core/proc abstract that names a process living
+ * on another lane by (lane, serial) over that lane's control channel. This is
+ * what a routed spawn returns, so spawn's return type no longer depends on
+ * whether lanes are active. fiber/mbox/sup stay NULL: nothing about the far
+ * process is local, and every predicate/GC path already null-guards them. */
+static Bender bender_proc_make_handle(int32_t lane, uint32_t serial,
+                                      BenderChannel *ctl) {
+    BenderProcess *proc = bender_abstract(&bender_proc_type,
+                                          sizeof(BenderProcess));
+    memset(proc, 0, sizeof(*proc));
+    proc->exit_reason = bender_wrap_nil();
+    proc->serial = serial;
+    proc->lane = lane;
+    proc->ctl = ctl;
+    proc->mbox_cap = 0;
+    return bender_wrap_abstract(proc);
+}
+
 static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
     bender_lanes_maybe_autostart();
     if (0 == bender_lane_count) return cfun_proc_spawn_impl(func, cap, 0);
@@ -555,12 +574,7 @@ static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
                         bender_wrap_tuple(bender_tuple_n(wup, 1)), 2);
             }
         }
-        Bender tup[4];
-        tup[0] = bender_ckeywordv("pid");
-        tup[1] = bender_wrap_number((double) (lane + 1));
-        tup[2] = bender_wrap_number((double) serial);
-        tup[3] = bender_wrap_abstract(ctl);
-        return bender_wrap_tuple(bender_tuple_n(tup, 4));
+        return bender_proc_make_handle(lane + 1, serial, ctl);
         }
         /* try-push refused (full): fall through to the ctl path */
     }
@@ -590,12 +604,7 @@ static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
         bender_spawn_batch_ctl = ctl;
         bender_array_push(bender_spawn_batch,
                           bender_wrap_tuple(bender_tuple_n(e, 4)));
-        Bender btup[4];
-        btup[0] = bender_ckeywordv("pid");
-        btup[1] = bender_wrap_number((double) (lane + 1));
-        btup[2] = bender_wrap_number((double) serial);
-        btup[3] = bender_wrap_abstract(ctl);
-        Bender bpid = bender_wrap_tuple(bender_tuple_n(btup, 4));
+        Bender bpid = bender_proc_make_handle(lane + 1, serial, ctl);
         if (bender_spawn_batch->count >= bender_spawn_batch_limit()) {
             bender_spawn_batch_push();
         }
@@ -605,15 +614,10 @@ static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
 
     /* Try-mode never parks: preserve the immediate path when accepted. */
     int needs_write = bender_channel_push(ctl, spawn_msg, 3);
-    Bender tup[4];
-    tup[0] = bender_ckeywordv("pid");
-    tup[1] = bender_wrap_number((double) (lane + 1));
-    tup[2] = bender_wrap_number((double) serial);
-    tup[3] = bender_wrap_abstract(ctl);
-    Bender pid = bender_wrap_tuple(bender_tuple_n(tup, 4));
+    Bender pid = bender_proc_make_handle(lane + 1, serial, ctl);
     if (!needs_write) return pid;
-    /* A parked C write resumes with its channel, not at this C frame.
-     * The boot wrapper retains the intended pid across its blocking give. */
+    /* A parked C write resumes with its channel, not at this C frame. The boot
+     * wrapper retains the intended handle across its blocking give. */
     Bender plan[4];
     plan[0] = bender_ckeywordv("proc-spawn-write");
     plan[1] = pid;
@@ -1022,6 +1026,54 @@ BENDER_CORE_FN(cfun_proc_lanes_policy,
     }
 }
 
+BENDER_CORE_FN(cfun_proc_make_handle,
+              "(proc/make-handle lane serial ctl)",
+              "Internal: build the uniform remote handle a routed spawn returns. "
+              "The parked-write path needs it after the control-channel write "
+              "succeeds, which is a boot-level await, so the construction is "
+              "exposed rather than threaded through the plan tuple.") {
+    bender_fixarity(argc, 3);
+    int32_t lane = (int32_t) bender_getinteger(argv, 0);
+    uint32_t serial = (uint32_t) bender_getinteger(argv, 1);
+    if (!bender_checktype(argv[2], BENDER_ABSTRACT)) {
+        bender_panic("proc/make-handle needs a control channel");
+    }
+    BenderChannel *ctl = (BenderChannel *) bender_unwrap_abstract(argv[2]);
+    return bender_proc_make_handle(lane, serial, ctl);
+}
+
+BENDER_CORE_FN(cfun_proc_lane_of,
+              "(proc/lane p)",
+              "Opt-in lane inspection: the worker lane a process handle names, "
+              "or 0 for a process that lives in this VM.") {
+    bender_fixarity(argc, 1);
+    if (bender_checktype(argv[0], BENDER_ABSTRACT) &&
+            bender_abstract_type(bender_unwrap_abstract(argv[0])) == &bender_proc_type) {
+        return bender_wrap_integer((int64_t)
+                ((BenderProcess *) bender_unwrap_abstract(argv[0]))->lane);
+    }
+    if (bender_proc_is_pid_tuple(argv[0])) {
+        return bender_unwrap_tuple(argv[0])[1];
+    }
+    return bender_wrap_integer(0);
+}
+
+BENDER_CORE_FN(cfun_proc_lane_ctl,
+              "(proc/lane-ctl p)",
+              "Internal: the control channel of the lane a handle names, or nil "
+              "for a local process. Used by the boot-level liveness query.") {
+    bender_fixarity(argc, 1);
+    if (bender_checktype(argv[0], BENDER_ABSTRACT) &&
+            bender_abstract_type(bender_unwrap_abstract(argv[0])) == &bender_proc_type) {
+        BenderChannel *c = ((BenderProcess *) bender_unwrap_abstract(argv[0]))->ctl;
+        if (NULL != c) return bender_wrap_abstract(c);
+    }
+    if (bender_proc_is_pid_tuple(argv[0])) {
+        return bender_unwrap_tuple(argv[0])[3];
+    }
+    return bender_wrap_nil();
+}
+
 BENDER_CORE_FN(cfun_proc_lanes_stats,
               "(proc/lanes-stats)",
               "Work-stealing counters: a struct {:overflow-pushed n "
@@ -1308,6 +1360,11 @@ static int bender_procat_mark(void *p, size_t size) {
     }
     if (NULL != proc->mbox) bender_mark(bender_wrap_abstract(proc->mbox));
     if (NULL != proc->sup) bender_mark(bender_wrap_abstract(proc->sup));
+    /* A remote handle holds its lane's control channel. Marking it keeps the
+     * channel alive while the handle outlives the spawner's own reference;
+     * without it the handle can outlive its routing path and a later send or
+     * liveness query dereferences a reclaimed channel. */
+    if (NULL != proc->ctl) bender_mark(bender_wrap_abstract(proc->ctl));
     if (NULL != proc->stash) bender_mark(bender_wrap_array(proc->stash));
     if (NULL != proc->monitors) bender_mark(bender_wrap_array(proc->monitors));
     bender_mark(proc->exit_reason);
@@ -1320,17 +1377,81 @@ static int bender_procat_mark(void *p, size_t size) {
 /* Marshal: NULL/NULL (refuses both directions — same-VM only, like
  * pool handles; cross-lane proxies land in P2). */
 
+/* A remote handle crosses a lane boundary as (lane, serial, ctl). The ctl is
+ * a threaded channel, which bender_marshal_abstract passes through by
+ * pointer with a refcount bump (UNSAFE mode only), so the far side gets a
+ * working channel to forward through. Local procs REFUSE to marshal: a
+ * same-VM process object contains its fiber and heap state, and the old
+ * behaviour (a proc cannot be marshalled) is asserted by suite-proc.
+ *
+ * Safe-mode marshalling must also refuse, so `(marshal handle)` behaves like
+ * `(marshal proc)` did -- the UNSAFE flag is what separates "image dump" from
+ * "cross-lane envelope". */
+static void bender_procat_marshal(void *p, BenderMarshalContext *ctx) {
+    BenderProcess *proc = (BenderProcess *) p;
+    if (proc->lane == 0 || NULL == proc->ctl) {
+        bender_panic("cannot marshal a local proc");
+    }
+    if (!(bender_marshal_flags(ctx) & BENDER_MARSHAL_UNSAFE)) {
+        bender_panic("cannot marshal a proc");
+    }
+    bender_marshal_int(ctx, proc->lane);
+    bender_marshal_int(ctx, (int32_t) proc->serial);
+    bender_marshal_bender(ctx, bender_wrap_abstract(proc->ctl));
+}
+
+static void *bender_procat_unmarshal(BenderMarshalContext *ctx) {
+    int32_t lane = bender_unmarshal_int(ctx);
+    int32_t serial = bender_unmarshal_int(ctx);
+    Bender ctlb = bender_unmarshal_bender(ctx);
+    if (lane <= 0) bender_panic("invalid proc handle lane");
+    if (!bender_checktype(ctlb, BENDER_ABSTRACT)) {
+        bender_panic("invalid proc handle channel");
+    }
+    BenderChannel *ctl = (BenderChannel *) bender_unwrap_abstract(ctlb);
+    BenderProcess *proc = bender_unmarshal_abstract(ctx, sizeof(BenderProcess));
+    memset(proc, 0, sizeof(*proc));
+    proc->exit_reason = bender_wrap_nil();
+    proc->serial = (uint32_t) serial;
+    proc->lane = lane;
+    proc->ctl = ctl;
+    return proc;
+}
+
+/* Identity for proc values: (lane, serial) names a process uniquely within a
+ * VM, and lane 0 means the local object. This is what lets a routed HANDLE
+ * compare equal to the same process seen from another lane, and keeps a local
+ * proc distinct from every handle. Without it, `=` on two abstracts is raw
+ * pointer identity, so `(= p (proc/self))` inside a spawned body would fail
+ * for every routed spawn. */
+static int bender_procat_compare(void *lhs, void *rhs) {
+    BenderProcess *a = (BenderProcess *) lhs;
+    BenderProcess *b = (BenderProcess *) rhs;
+    if (a == b) return 0;
+    if (a->lane != b->lane) return a->lane < b->lane ? -1 : 1;
+    if (a->serial != b->serial) return a->serial < b->serial ? -1 : 1;
+    return 0;
+}
+
+static int32_t bender_procat_hash(void *p, size_t len) {
+    (void) len;
+    BenderProcess *proc = (BenderProcess *) p;
+    uint32_t h = (uint32_t) proc->lane * 2654435761u;
+    h ^= proc->serial + 0x9e3779b9u + (h << 6) + (h >> 2);
+    return (int32_t) (h & 0x7FFFFFFF);
+}
+
 const BenderAbstractType bender_proc_type = {
     "core/proc",
     NULL, /* gc: the fiber marks the proc (see bender_mark fiber case) */
     bender_procat_mark,
     NULL, /* get */
     NULL, /* put */
-    NULL, /* marshal */
-    NULL, /* unmarshal */
+    bender_procat_marshal,
+    bender_procat_unmarshal,
     NULL, /* tostring */
-    NULL, /* compare */
-    NULL, /* hash */
+    bender_procat_compare,
+    bender_procat_hash,
     NULL, /* next */
     NULL, /* call */
     NULL, /* length */
@@ -1401,6 +1522,12 @@ static Bender cfun_proc_spawn_impl(BenderFunction *func, int32_t cap, int isolat
     proc->trap_exit = 0;
     proc->killed = 0;
     proc->isolated_heap = isolated;
+    /* Local proc: lane 0 means "this VM", so no handle routing applies.
+     * These MUST be initialized: bender_abstract does not zero the payload,
+     * and an uninitialized lane would make a local proc look remote. */
+    proc->lane = 0;
+    proc->ctl = NULL;
+    proc->remote_killed = 0;
     /* Parent env exists for the proto chain (parent-born, before the
      * override engages). */
     if (NULL != bender_vm.fiber && !bender_vm.fiber->env) {
@@ -1621,7 +1748,23 @@ BENDER_CORE_FN(cfun_proc_send,
     if (bender_vm.coerce_error) {
         bender_panic("cannot proc/send inside bender_call");
     }
-    /* Remote pid? Forward through the lane control channel. */
+    /* Remote handle? Forward exactly like the pid-tuple form. */
+    if (bender_checktype(argv[0], BENDER_ABSTRACT) &&
+            bender_abstract_type(bender_unwrap_abstract(argv[0])) == &bender_proc_type) {
+        BenderProcess *hp = (BenderProcess *) bender_unwrap_abstract(argv[0]);
+        if (hp->lane != 0) {
+            Bender fwd[3];
+            fwd[0] = bender_ckeywordv("proc-fwd");
+            fwd[1] = bender_wrap_number((double) hp->serial);
+            fwd[2] = argv[1];
+            Bender fwdmsg = bender_wrap_tuple(bender_tuple_n(fwd, 3));
+            if (bender_channel_push(hp->ctl, fwdmsg, 0)) {
+                bender_await();
+            }
+            return argv[0];
+        }
+    }
+    /* Remote pid tuple? Forward through the lane control channel. */
     if (bender_checktype(argv[0], BENDER_TUPLE)) {
         const Bender *tup = bender_unwrap_tuple(argv[0]);
         if (4 == bender_tuple_length(tup) &&
@@ -1660,6 +1803,18 @@ BENDER_CORE_FN(cfun_proc_try_send,
     bender_fixarity(argc, 2);
     if (bender_vm.coerce_error) {
         bender_panic("cannot proc/send inside bender_call");
+    }
+    if (bender_checktype(argv[0], BENDER_ABSTRACT) &&
+            bender_abstract_type(bender_unwrap_abstract(argv[0])) == &bender_proc_type) {
+        BenderProcess *hp = (BenderProcess *) bender_unwrap_abstract(argv[0]);
+        if (hp->lane != 0) {
+            Bender fwd[3];
+            fwd[0] = bender_ckeywordv("proc-fwd");
+            fwd[1] = bender_wrap_number((double) hp->serial);
+            fwd[2] = argv[1];
+            Bender fwdmsg = bender_wrap_tuple(bender_tuple_n(fwd, 3));
+            return bender_wrap_boolean(0 == bender_channel_push(hp->ctl, fwdmsg, 3));
+        }
     }
     if (bender_checktype(argv[0], BENDER_TUPLE)) {
         const Bender *tup = bender_unwrap_tuple(argv[0]);
@@ -1783,6 +1938,21 @@ BENDER_CORE_FN(cfun_proc_kill,
         }
         bender_panic("proc/kill: bad pid tuple");
     }
+    /* A remote handle: forward the kill and mirror it locally so
+     * proc/alive? stops claiming the process is alive afterwards. */
+    if (bender_checktype(argv[0], BENDER_ABSTRACT) &&
+            bender_abstract_type(bender_unwrap_abstract(argv[0])) == &bender_proc_type) {
+        BenderProcess *hp = (BenderProcess *) bender_unwrap_abstract(argv[0]);
+        if (hp->lane != 0) {
+            Bender k[3];
+            k[0] = bender_ckeywordv("kill");
+            k[1] = bender_wrap_number((double) hp->serial);
+            k[2] = argv[1];
+            bender_channel_push(hp->ctl, bender_wrap_tuple(bender_tuple_n(k, 3)), 0);
+            hp->remote_killed = 1;
+            return argv[0];
+        }
+    }
     BenderProcess *proc = bender_getproc(argv, 0);
     BenderFiber *fiber = proc->fiber;
     if (NULL != fiber && bender_fiber_can_resume(fiber)) {
@@ -1801,15 +1971,61 @@ BENDER_CORE_FN(cfun_proc_kill,
     }
     return argv[0];
 }
+BENDER_CORE_FN(cfun_proc_alive_fast,
+              "(proc/alive?-local p)",
+              "Raw local liveness test: true while the process fiber can still "
+              "resume. Handles only what this VM owns. proc/alive? wraps this "
+              "with the cross-lane round-trip, which cannot be done in C "
+              "because the blocking wait is a longjmp.") {
+    bender_fixarity(argc, 1);
+    if (bender_proc_is_pid_tuple(argv[0])) {
+        const Bender *tup = bender_unwrap_tuple(argv[0]);
+        int32_t node = (int32_t) bender_unwrap_number(tup[1]);
+        if (0 == node && NULL != bender_lane_local) {
+            Bender hit = bender_table_get(bender_lane_local,
+                    bender_wrap_number((double) bender_unwrap_number(tup[2])));
+            if (bender_checktype(hit, BENDER_ABSTRACT) &&
+                    bender_abstract_type(bender_unwrap_abstract(hit)) == &bender_proc_type) {
+                BenderProcess *proc = (BenderProcess *) bender_unwrap_abstract(hit);
+                return bender_wrap_boolean(NULL != proc->fiber &&
+                                          bender_fiber_can_resume(proc->fiber));
+            }
+            return bender_wrap_false();
+        }
+        return bender_wrap_true();
+    }
+    {
+        BenderProcess *proc = bender_getproc(argv, 0);
+        return bender_wrap_boolean(NULL != proc->fiber &&
+                                  bender_fiber_can_resume(proc->fiber));
+    }
+}
 
 BENDER_CORE_FN(cfun_proc_alive,
-              "(proc/alive? p)",
+              "(proc/alive?-mirror p)",
               "True while the process fiber can still resume. Accepts a local\n"
               "core/proc object or a node-0 pid tuple. A tuple naming ANOTHER\n"
               "lane cannot be inspected from here -- its fiber lives in that VM\n"
               "and there is no remote-query op -- so it reports true (it is not\n"
               "known-dead) and monitor/kill are the supported cross-lane verbs.") {
     bender_fixarity(argc, 1);
+    /* Remote handle: liveness genuinely needs a round-trip to the owning lane
+     * -- only that VM owns the fiber. It CANNOT be answered here: the wait is
+     * an await (a longjmp) and bender_call forbids blocking operations
+     * outright. So this predicate stays a local mirror (a dispatched kill or
+     * an observed completion is authoritative; otherwise the process is
+     * presumed alive), and proc/alive-lane? in boot performs the real
+     * cross-lane query where awaiting is legal. */
+    if (bender_checktype(argv[0], BENDER_ABSTRACT) &&
+            bender_abstract_type(bender_unwrap_abstract(argv[0])) == &bender_proc_type) {
+        BenderProcess *hp = (BenderProcess *) bender_unwrap_abstract(argv[0]);
+        if (hp->lane != 0) {
+            /* Presumed alive unless something local refutes it. Reporting
+             * false here would be a lie in the common case (a handle is
+             * created before the lane has even registered the process). */
+            return bender_wrap_boolean(!hp->done && !hp->remote_killed);
+        }
+    }
     if (bender_proc_is_pid_tuple(argv[0])) {
         const Bender *tup = bender_unwrap_tuple(argv[0]);
         int32_t node = (int32_t) bender_unwrap_number(tup[1]);
@@ -1867,8 +2083,19 @@ BENDER_CORE_FN(cfun_proc_pid,
 static BenderChannel *bender_proc_resolve_mbox(Bender x) {
     if (bender_checktype(x, BENDER_ABSTRACT) &&
             bender_abstract_type(bender_unwrap_abstract(x)) == &bender_proc_type) {
+        BenderProcess *proc = (BenderProcess *) bender_unwrap_abstract(x);
+        /* A remote handle has no mailbox HERE. Materializing one on this VM
+         * would create a mailbox nobody reads: the message lands in a local
+         * queue while the process waits on its home lane. send/try-send
+         * intercept handles before this point and forward instead; anything
+         * else that needs a mailbox must be called on the home lane. */
+        if (proc->lane != 0) {
+            bender_panicf("this operation needs the process's home lane "
+                          "(lane %d); its mailbox lives there",
+                          (int) proc->lane);
+        }
         /* B6: lazy mbox — home-VM access only (see ensure helper). */
-        return bender_proc_ensure_mbox((BenderProcess *) bender_unwrap_abstract(x));
+        return bender_proc_ensure_mbox(proc);
     }
     if (bender_checktype(x, BENDER_TUPLE)) {
         const Bender *tup = bender_unwrap_tuple(x);
@@ -1896,6 +2123,18 @@ BENDER_CORE_FN(cfun_proc_pid_of,
     /* A pid tuple is already the portable face: return it unchanged so
      * proc/pid is idempotent across handle shapes. */
     if (bender_proc_is_pid_tuple(argv[0])) return argv[0];
+    if (bender_checktype(argv[0], BENDER_ABSTRACT) &&
+            bender_abstract_type(bender_unwrap_abstract(argv[0])) == &bender_proc_type) {
+        BenderProcess *hp = (BenderProcess *) bender_unwrap_abstract(argv[0]);
+        if (hp->lane != 0) {
+            Bender htup[4];
+            htup[0] = bender_ckeywordv("pid");
+            htup[1] = bender_wrap_integer((int64_t) hp->lane);
+            htup[2] = bender_wrap_integer((int64_t) hp->serial);
+            htup[3] = bender_wrap_abstract(hp->ctl);
+            return bender_wrap_tuple(bender_tuple_n(htup, 4));
+        }
+    }
     BenderProcess *proc = bender_getproc(argv, 0);
     Bender tup[4];
     tup[0] = bender_ckeywordv("pid");
@@ -1913,6 +2152,11 @@ BENDER_CORE_FN(cfun_proc_serial,
               "Accepts a local core/proc or a pid tuple.") {
     bender_fixarity(argc, 1);
     if (bender_proc_is_pid_tuple(argv[0])) return bender_unwrap_tuple(argv[0])[2];
+    if (bender_checktype(argv[0], BENDER_ABSTRACT) &&
+            bender_abstract_type(bender_unwrap_abstract(argv[0])) == &bender_proc_type) {
+        BenderProcess *hp = (BenderProcess *) bender_unwrap_abstract(argv[0]);
+        if (hp->lane != 0) return bender_wrap_integer((int64_t) hp->serial);
+    }
     BenderProcess *proc = bender_getproc(argv, 0);
     return bender_wrap_integer((int64_t) proc->serial);
 }
@@ -1958,6 +2202,16 @@ BENDER_CORE_FN(cfun_proc_monitor,
      * must happen on the watched proc's home lane, where the C
      * completion hook delivers. */
     BenderProcess *watched = bender_getproc(argv, 0);
+    /* A handle names a process whose completion event is delivered on its own
+     * lane's VM. Registering locally would silently observe nothing: the
+     * supervisor hook fires there, not here. Refuse, exactly as the old tuple
+     * form did, so callers use procx/monitor-chan (which routes [:proc-monitor]
+     * to the home lane). Silent no-op is worse than a loud error. */
+    if (watched->lane != 0) {
+        bender_panicf("proc/monitor needs the watched process's home VM (lane "
+                      "%d); use monitor-chan to route cross-lane",
+                      (int) watched->lane);
+    }
     if (NULL == watched->monitors) watched->monitors = bender_array(0);
     bender_array_push(watched->monitors, argv[2]);
     bender_array_push(watched->monitors, argv[1]);
@@ -2155,6 +2409,9 @@ static const BenderRegExt proc_cfuns_ext[] = {
         BENDER_CORE_REG("proc/lanes", cfun_proc_lanes),
         BENDER_CORE_REG("proc/lanes-start", cfun_proc_lanes_start),
         BENDER_CORE_REG("proc/lanes-policy", cfun_proc_lanes_policy),
+        BENDER_CORE_REG("proc/make-handle", cfun_proc_make_handle),
+        BENDER_CORE_REG("proc/lane", cfun_proc_lane_of),
+        BENDER_CORE_REG("proc/lane-ctl", cfun_proc_lane_ctl),
         BENDER_CORE_REG("proc/lanes-stats", cfun_proc_lanes_stats),
         BENDER_CORE_REG("proc/lane-pull", cfun_proc_lane_pull),
         BENDER_CORE_REG("proc/lanes-stop", cfun_proc_lanes_stop),
@@ -2165,7 +2422,7 @@ static const BenderRegExt proc_cfuns_ext[] = {
     BENDER_CORE_REG("proc/try-send", cfun_proc_try_send),
     BENDER_CORE_REG("proc/recv", cfun_proc_recv),
     BENDER_CORE_REG("proc/kill", cfun_proc_kill),
-    BENDER_CORE_REG("proc/alive?", cfun_proc_alive),
+    BENDER_CORE_REG("proc/alive?-local", cfun_proc_alive_fast),
     BENDER_CORE_REG("proc/pid?", cfun_proc_pid),
     BENDER_CORE_REG("proc/pid", cfun_proc_pid_of),
     BENDER_CORE_REG("proc/serial", cfun_proc_serial),
