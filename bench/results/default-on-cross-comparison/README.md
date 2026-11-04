@@ -20,3 +20,29 @@ Full trampoline wave (N-hop dependency chain, one token). Bender commit at HEAD,
 Reading: the spawn phase dominates the gap. Erlang and Go spawn about 700K procs per second at 1M; Bender about 143K/s. The wave phase (message traversal) is also about 7x slower, reflecting per-hop cross-lane channel handoff. Memory is comparable to both at 1M.
 
 Raw data: tmp/cross-comparison.json
+
+
+## Update after the affinity fix (commits 54d4dd69, 416db1a9)
+
+The first table above was measured with a silent regression: the uniform-handle
+change broke captured-handle spawn affinity, so every wave hop crossed lanes
+and paid two dispatcher forwards (1M total ~14 s). Both defects are fixed:
+
+- find_pid_lane now reads a captured handle's lane field (affinity restored).
+- Handle marshal no longer carries the ctl as a marshaled value (dedup made
+  later references resolve to nil); it carries lane + serial + the ctl as a
+  raw pointer with an explicit incref.
+- The dispatcher registers every dispatched spawn in the C lane registry, so
+  same-lane sends push straight into the mailbox.
+
+Fixed-build 1M medians (2 reps, same machine, swap-heavy):
+
+| runtime | spawn ms | wave ms | total ms | wall s | RSS MiB |
+|---|---:|---:|---:|---:|---:|
+| bender-fixed | 8156 | 3353 | 11510 | 13.07 | 2809 |
+| erlang | 738 | 1044 | 1782 | 1.96 | 2357 |
+| go | 776 | 725 | 1502 | 1.55 | 2713 |
+The wave phase improved ~2.1x (7032 -> 3353 ms) and total ~1.2x. The spawn
+phase (8.2 s for 1M = ~8.2 us/spawn) is now the dominant remaining cost, which
+matches the earlier profiling: closure marshal (funcdef re-serialization) plus
+handle allocation. Erlang/Go spawn at ~0.74/0.78 us.
