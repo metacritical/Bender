@@ -94,6 +94,7 @@ typedef struct BenderLaneLaunch {
     BenderBuffer *buf;
     uint32_t sandbox_flags;
     int32_t lane_id;
+    BenderChannel *ctl; /* this lane's control channel; worker records it in TLS */
 } BenderLaneLaunch;
 
 static BENDER_THREAD_LOCAL BenderLaneLaunch **bender_lane_launches;
@@ -114,10 +115,13 @@ static void bender_lane_detached_complete(BenderEVGenericMessage msg) {
     bender_free(L);
 }
 
+static BENDER_THREAD_LOCAL BenderChannel *bender_lane_own_ctl;
+
 static void *bender_lane_thread_body(void *p) {
     bender_vm.is_lane_vm = 1;
     BenderLaneLaunch *L = p;
     bender_vm.lane_id = L->lane_id;
+    bender_lane_own_ctl = L->ctl;
     BenderEVGenericMessage args;
     memset(&args, 0, sizeof(args));
     args.tag = 0x1 /* :n — the caller never awaits us */
@@ -275,6 +279,19 @@ static int32_t bender_proc_find_pid_lane(BenderFunction *func) {
             } else {
                 continue;
             }
+            /* Affinity source 1: a captured remote HANDLE (the uniform
+             * shape proc/spawn returns). Its lane field is the home lane;
+             * placing the child there keeps the chain's hops same-lane, the
+             * same locality the pid-tuple shape gave before handles existed.
+             * Losing this was the wave regression: every hop crossed lanes
+             * and paid two dispatcher forwards (500K wave 2958 -> 6748 ms). */
+            if (bender_checktype(v, BENDER_ABSTRACT) &&
+                    bender_abstract_type(bender_unwrap_abstract(v)) == &bender_proc_type) {
+                BenderProcess *cp = (BenderProcess *) bender_unwrap_abstract(v);
+                if (cp->lane > 0 && cp->lane <= 64) return cp->lane;
+                continue;
+            }
+            /* Affinity source 2: a captured pid tuple (legacy shape). */
             if (!bender_checktype(v, BENDER_TUPLE)) continue;
             const Bender *tup = bender_unwrap_tuple(v);
             if (4 != bender_tuple_length(tup)) continue;
@@ -776,6 +793,27 @@ BENDER_CORE_FN(cfun_proc_spawn_local,
     return cfun_proc_spawn_impl(func, cap, 0);
 }
 
+static BenderProcess *bender_getproc(const Bender *argv, int32_t n);
+
+BENDER_CORE_FN(cfun_proc_lane_register,
+              "(proc/lane-register serial p)",
+              "Internal: the lane dispatcher records serial -> local proc so a "
+              "same-lane proc/send can push straight into the mailbox instead "
+              "of forwarding through the dispatcher (halves every lane-mate "
+              "hop). Only meaningful on a worker lane.") {
+    bender_fixarity(argc, 2);
+    uint32_t serial = (uint32_t) bender_getinteger(argv, 0);
+    BenderProcess *proc = bender_getproc(argv, 1);
+    if (NULL == bender_lane_local) {
+        bender_lane_local = bender_table(0);
+        bender_gcroot(bender_wrap_table(bender_lane_local));
+    }
+    bender_table_put(bender_lane_local,
+            bender_wrap_number((double) serial),
+            bender_wrap_abstract(proc));
+    return bender_wrap_nil();
+}
+
 BENDER_CORE_FN(cfun_proc_lane_lookup,
               "(proc/lane-lookup serial)",
               "Internal: the main VM's C-side serial registry, consulted "
@@ -936,6 +974,7 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
             L->buf = buf;
             L->sandbox_flags = (uint32_t) bender_vm.sandbox_flags;
             L->lane_id = i + 1;
+            L->ctl = ctl;
             L->owner = &bender_vm;
             pthread_mutex_init(&L->lock, NULL);
             pthread_cond_init(&L->cond, NULL);
@@ -1408,20 +1447,42 @@ static void bender_procat_marshal(void *p, BenderMarshalContext *ctx) {
     if (!(bender_marshal_flags(ctx) & BENDER_MARSHAL_UNSAFE)) {
         bender_panic("cannot marshal a proc");
     }
+    /* Lane, serial, and the target lane's control channel as a RAW POINTER
+     * (not a marshaled value): threaded channels are process-lifetime
+     * objects and every lane can already name every lane's ctl through its
+     * own bender_lane_ctls copy. Marshaling the channel as a VALUE instead
+     * dedups badly when several handles in one message share the same ctl
+     * (the seen table resolved later references to nil). The pointer is
+     * opaque on the wire and re-wrapped on the receiving side; the channel's
+     * refcount is bumped by the enclosing closure's threaded-abstract
+     * handling only when the channel itself is marshaled as a value, so
+     * write an explicit incref here to cover death-in-transit. */
     bender_marshal_int(ctx, proc->lane);
     bender_marshal_int(ctx, (int32_t) proc->serial);
-    bender_marshal_bender(ctx, bender_wrap_abstract(proc->ctl));
+    {
+        BenderChannel *ch = proc->ctl;
+        Bender wrapped = bender_wrap_abstract(ch);
+        bender_abstract_incref(ch);
+        bender_abstract_head(ch)->exported = 1;
+        bender_marshal_bytes(ctx, (const uint8_t *) &ch, sizeof(ch));
+    }
 }
 
 static void *bender_procat_unmarshal(BenderMarshalContext *ctx) {
     int32_t lane = bender_unmarshal_int(ctx);
     int32_t serial = bender_unmarshal_int(ctx);
-    Bender ctlb = bender_unmarshal_bender(ctx);
     if (lane <= 0) bender_panic("invalid proc handle lane");
-    if (!bender_checktype(ctlb, BENDER_ABSTRACT)) {
-        bender_panic("invalid proc handle channel");
+    /* The ctl travels as a RAW POINTER (not a marshaled value): several
+     * handles in one message share the same lane ctl, and value-marshaling
+     * it made the seen-table resolve later references to nil. Threaded
+     * channels are process-lifetime objects whose identity is stable across
+     * lanes, and the marshal side increfs + marks exported, so the pointer
+     * is valid on the receiving VM. */
+    BenderChannel *ctl = NULL;
+    bender_unmarshal_bytes(ctx, (uint8_t *) &ctl, sizeof(ctl));
+    if (NULL == ctl) {
+        bender_panicf("proc handle for lane %d carried a null ctl", (int) lane);
     }
-    BenderChannel *ctl = (BenderChannel *) bender_unwrap_abstract(ctlb);
     BenderProcess *proc = bender_unmarshal_abstract(ctx, sizeof(BenderProcess));
     memset(proc, 0, sizeof(*proc));
     proc->exit_reason = bender_wrap_nil();
@@ -1761,11 +1822,38 @@ BENDER_CORE_FN(cfun_proc_send,
     if (bender_vm.coerce_error) {
         bender_panic("cannot proc/send inside bender_call");
     }
-    /* Remote handle? Forward exactly like the pid-tuple form. */
+    /* Remote handle? Two cases. Same-lane: the sender runs on the target's
+     * home VM, so resolve the serial through the lane-local registry and
+     * push directly into the mailbox -- the dispatcher round trip would
+     * double every lane-mate hop (measured: wave total 4198 -> 6748 ms at
+     * 500K when every hop forwarded). Cross-lane: forward exactly like the
+     * pid-tuple form. */
     if (bender_checktype(argv[0], BENDER_ABSTRACT) &&
             bender_abstract_type(bender_unwrap_abstract(argv[0])) == &bender_proc_type) {
         BenderProcess *hp = (BenderProcess *) bender_unwrap_abstract(argv[0]);
         if (hp->lane != 0) {
+            if (NULL != getenv("BENDER_TRACE_PID"))
+                bender_eprintf("[send-branch] is_lane=%d lane_id=%d hp_lane=%d local=%d\n",
+                        (int) bender_vm.is_lane_vm, (int) bender_vm.lane_id,
+                        (int) hp->lane, (NULL != bender_lane_local));
+            if (bender_vm.is_lane_vm &&
+                    bender_vm.lane_id == hp->lane &&
+                    NULL != bender_lane_local) {
+                if (NULL != getenv("BENDER_TRACE_PID"))
+                    bender_eprintf("[send-fast] lane=%d serial=%u\n",
+                            (int) bender_vm.lane_id, hp->serial);
+                Bender hit = bender_table_get(bender_lane_local,
+                        bender_wrap_number((double) hp->serial));
+                if (bender_checktype(hit, BENDER_ABSTRACT) &&
+                        bender_abstract_type(bender_unwrap_abstract(hit)) == &bender_proc_type) {
+                    BenderProcess *lp = (BenderProcess *) bender_unwrap_abstract(hit);
+                    BenderChannel *mbox = bender_proc_ensure_mbox(lp);
+                    if (bender_channel_push(mbox, argv[1], 0)) {
+                        bender_await();
+                    }
+                    return argv[0];
+                }
+            }
             Bender fwd[3];
             fwd[0] = bender_ckeywordv("proc-fwd");
             fwd[1] = bender_wrap_number((double) hp->serial);
@@ -2423,6 +2511,7 @@ static const BenderRegExt proc_cfuns_ext[] = {
     BENDER_CORE_REG("proc/spawn-isolated", cfun_proc_spawn_isolated),
         BENDER_CORE_REG("proc/self-pid", cfun_proc_self_pid),
         BENDER_CORE_REG("proc/spawn-local", cfun_proc_spawn_local),
+        BENDER_CORE_REG("proc/lane-register", cfun_proc_lane_register),
         BENDER_CORE_REG("proc/lane-lookup", cfun_proc_lane_lookup),
         BENDER_CORE_REG("proc/lanes", cfun_proc_lanes),
         BENDER_CORE_REG("proc/lanes-start", cfun_proc_lanes_start),
