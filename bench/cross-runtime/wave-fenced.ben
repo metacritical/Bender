@@ -30,9 +30,9 @@
 (assert (not= :steal (proc/lanes-policy)) "fenced diagnostic does not support :steal")
 (def fence (let [final-head head]
              (proc/spawn (fn [] (ev/give ready (proc/serial final-head))) 8)))
-(assert (and (tuple? head) (tuple? fence)
-             (= (get head 1) (get fence 1))
-             (= (get head 3) (get fence 3)))
+(assert (and (proc/pid? head) (proc/pid? fence)
+             (= (proc/lane head) (proc/lane fence))
+             (= (proc/lane-ctl head) (proc/lane-ctl fence)))
         "fenced diagnostic requires routed same-lane PIDs")
 (assert (= (ev/take ready) (proc/serial head)) "wrong construction fence")
 (def t-ready (os/clock))
@@ -40,6 +40,9 @@
 (proc/send head 0)
 (def result (ev/take done))
 (def t2 (os/clock))
+# Keep this placement guard outside the measured interval. Two local handles
+# also have equal lane/ctl values, but cannot establish a worker FIFO fence.
+(assert (pos? (proc/lane head)) "fenced diagnostic requires a routed head")
 (assert (= result n) "wave result must equal process count")
 (printf "procs=%d result=%d" n result)
 (eprintf "procs=%d submit_ms=%.3f fence_ms=%.3f ready_wave_ms=%.3f total_ms=%.3f"

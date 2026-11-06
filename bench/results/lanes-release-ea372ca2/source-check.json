@@ -1,0 +1,29 @@
+{
+  "base_revision": "ea372ca2e018c9630e8edb960fd6cc60b90602f3",
+  "runtime_files_changed": [
+    "src/core/proc.c"
+  ],
+  "only_runtime_token_change": {
+    "before": "if (NULL != raw && 0 == strcmp(raw, \"0\")) return;",
+    "after": "if (NULL == raw || 0 == strcmp(raw, \"0\")) return;"
+  },
+  "verification": "After removing C block comments, old proc.c with exactly this guard replacement is byte-identical to current proc.c. No other src path changed.",
+  "sha256": {
+    "src/core/proc.c": "aa23b66e8aa6db00008b068c2aac05678ed16cab348cc01d4f7fb43991bae9ca",
+    "tools/check-lanes.py": "a55fce12ae547dfe5c858a541912c7f9851feb8b2a56eed49ec91befbcb6ec93",
+    "test/suite-proc-uniform.ben": "5800c5deaba647b48868692767ca8f5509a02a068f41e72e6f4fc44ffe433b78",
+    "test/suite-lanes.ben": "eaecb85a58b716c1a766cc1c66e0559843962f54b346d2d6fea4d7a3f6964013",
+    "test/suite-lane-chan.ben": "030dcaa62fb90aceef439a5c3ee5cfb9c6c676faebde592ec79dcf9dc4c948a9",
+    "test/suite-proc-capture-locality.ben": "a41aee48237995e6ce3ea14676a62a7cdcb9ded7a36200c4b5bf7ec19949bbfc",
+    "test/fixtures/lane-stop-straggler.ben": "73e6bf66fa1bfc89b7eeea7dc92ede3c1be32b81f9945156c26842f3bda129c8",
+    "test/lanes-1m-regression.ben": "134f9d336735b978aa6e2c3a23c9e189fc8dd6d04c3360e1afe0e1e59e2450a6",
+    "bench/cross-runtime/wave.ben": "55086e879f6f4b437d2779bc49332bd857d135e6e0691031a3a5ddcd2da07cfe",
+    "bench/cross-runtime/wave-fenced.ben": "e6b529886ba261cc30645d4ecfdf145f6ff6bbf2bc1cb82525043fa46bc8c9fd",
+    "test/helper.ben": "2608c12875e6e6b2c9a9be0ec436c740a6fda19b71656404928cdbf2b5983e8c",
+    "bench/results/lanes-release-ea372ca2/candidate-wave-fenced-measured.ben": "2e1f221eedce68b994c2f98df1bded1fb34bf202758464019337444aa8e28b79"
+  },
+  "note": "Final suite-lanes and helper comments correct stale tuple/lifetime claims after matrix start; executable test statements are unchanged.",
+  "original_wave_byte_identical_to_d230b9bb": true,
+  "saved_baseline_binary_hash_rechecked_after_benchmarks": "3fbd66c68d2774068d31576b12507a33c3d8cda5fdfc2944f89964c08aaf8aed",
+  "fenced_final_guard": "Final source adds a positive-lane assertion after t2; exact measured source preserved separately. Positive and negative controls in fenced-placement-check.json."
+}

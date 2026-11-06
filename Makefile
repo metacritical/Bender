@@ -337,6 +337,12 @@ bench-bender: $(BENDER_TARGET)
 test-lane-stop: $(BENDER_TARGET)
 	sh test/suite-lane-stop-straggler.sh
 
+# Full default/off/explicit lane matrix, with per-process watchdogs and logs.
+# Select a fresh evidence directory on each run.
+.PHONY: test-lanes-matrix
+test-lanes-matrix: $(BENDER_TARGET)
+	python3 tools/check-lanes.py --output build/lane-matrix-$$(date +%Y%m%d-%H%M%S)
+
 test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f"; done

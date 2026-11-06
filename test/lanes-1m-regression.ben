@@ -9,24 +9,46 @@
 # degrades bender_collect_process to the global minor while stuck, exactly
 # like bender_collect_fiber_minor already did.
 #
-# This gate runs the exact repro: 1M parked procs across 4 lanes
-# (~250k/lane), every env holding a cross-thread pid reference. Expect
+# This gate requests 1M recv-only procs across 4 lanes (~250k/lane).
+# Actor bodies do not capture a predecessor PID; this is a density/lifecycle
+# gate, not an exact replay of every historical cross-fiber edge pattern. Expect
 # minutes of runtime and ~3GB RAM. The default battery uses the 640k
 # section in suite-lanes.ben instead; run this for the full-threshold
 # gate:
 #   bender test/lanes-1m-regression.ben
 #
-# Passes when all 1M procs spawn and park with no crash.
+# Passes when all 1M spawn requests are constructed and the pool exits cleanly.
+# Construction fences do not prove every actor reached recv.
 
 (proc/lanes-start 4)
 (def t0 (os/clock))
+(def last-on-lane @[nil nil nil nil nil])
 (var i 0)
 (while (< i 1000000)
-  (proc/spawn (fn [] (proc/recv)))
+  (def p (proc/spawn (fn [] (proc/recv))))
+  (put last-on-lane (proc/lane p) p)
   (++ i)
   (when (zero? (mod i 250000))
     (eprint "density at" i "t=" (- (os/clock) t0))))
 (assert (= i 1000000) "1M procs spawned across 4 lanes")
-(ev/sleep 1.0)
+# A sentinel behind each lane's final request establishes construction before
+# shutdown. Capturing that handle pins the sentinel to the same dispatcher.
+(def constructed (ev/thread-chan 4))
+(for lane 1 5
+  (let [last (last-on-lane lane)]
+    (assert last "each of four lanes must contain actors")
+    (def fence (proc/spawn (fn [] (ev/give constructed
+                                   [(proc/lane last) (proc/serial last)]))))
+    (assert (= lane (proc/lane fence)) "density fence follows its actor")))
+(def acked @{})
+(repeat 4
+  (def [lane serial] (ev/take constructed))
+  (assert (<= 1 lane 4) "construction acknowledgment names a worker lane")
+  (assert (= serial (proc/serial (last-on-lane lane))) "final actor constructed")
+  (assert (not (get acked lane)) "each lane acknowledges once")
+  (put acked lane true))
+(assert (= 4 (length acked)) "all four construction fences completed")
 (eprint "lanes-1m-regression: all assertions passed")
-(os/exit 0)
+(proc/lanes-stop)
+(assert (= 0 (proc/lanes)) "1M pool stopped")
+(eprint "lanes-1m-regression: clean shutdown reached")

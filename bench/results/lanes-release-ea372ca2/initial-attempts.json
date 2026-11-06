@@ -1,0 +1,6 @@
+{
+  "archive": "initial-attempts.tar.gz",
+  "sha256": "92200b435f24dce30fc0f8dfdd332dc115ee95e3822eebb8c4b7ed1c095d612d",
+  "members": 402,
+  "verification": "Every archived member byte-compared with original before removing loose copies. Initial run had setup/sandbox/authoring failures, and is not the accepted matrix."
+}

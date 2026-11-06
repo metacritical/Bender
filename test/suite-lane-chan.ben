@@ -71,9 +71,8 @@
 (def placed (pair 0))
 (def seen (pair 1))
 
-# Placement is the observable: a local core/proc object means this VM (sharing
-# the capture), a tuple would mean a lane (and a detached copy).
-(assert (not (tuple? placed))
+# Both placements return core/proc; lane zero identifies this VM.
+(assert (and (= :core/proc (type placed)) (zero? (proc/lane placed)))
         "a proc capturing mutable state must be placed on this VM, not a lane")
 
 (ev/sleep 0.1)

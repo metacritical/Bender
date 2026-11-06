@@ -1,0 +1,10 @@
+{
+  "archive": "final-raw.tar.gz",
+  "sha256": "51b618fd102b3246b9fe0d2176d2f9c3f65fd3464d2a5ae7167ae30825a59925",
+  "trees": [
+    "matrix-final",
+    "density-final"
+  ],
+  "files": 416,
+  "all_members_byte_verified_before_removing_loose_files": true
+}

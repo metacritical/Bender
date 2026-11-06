@@ -1,0 +1,10 @@
+{
+  "argv": [
+    "make",
+    "-j12"
+  ],
+  "exit": 0,
+  "wall_s": 7.378726082853973,
+  "sha256": "01b415bedba00a1ffbb21e2ff4d22b559d8f958b329d86bd8f1c7d1067b5ccde",
+  "policy": "only unset-env autostart reverted; handles and lifecycle retained"
+}

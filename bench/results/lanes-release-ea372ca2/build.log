@@ -1,0 +1,226 @@
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/abstract.boot.o -c src/core/abstract.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/array.boot.o -c src/core/array.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/asm.boot.o -c src/core/asm.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/buffer.boot.o -c src/core/buffer.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/bytecode.boot.o -c src/core/bytecode.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/capi.boot.o -c src/core/capi.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/cfuns.boot.o -c src/core/cfuns.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/compile.boot.o -c src/core/compile.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/corelib.boot.o -c src/core/corelib.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/debug.boot.o -c src/core/debug.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/emit.boot.o -c src/core/emit.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/ev.boot.o -c src/core/ev.c
+src/core/abstract.c:265:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  265 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/ev.c:107:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  107 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:66:34: note: previous definition is here
+   66 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+1 warning generated.
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/ffi.boot.o -c src/core/ffi.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/fiber.boot.o -c src/core/fiber.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/filewatch.boot.o -c src/core/filewatch.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/gc.boot.o -c src/core/gc.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/inttypes.boot.o -c src/core/inttypes.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/io.boot.o -c src/core/io.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/marsh.boot.o -c src/core/marsh.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/math.boot.o -c src/core/math.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/net.boot.o -c src/core/net.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/os.boot.o -c src/core/os.c
+src/core/ev.c:5933:18: warning: unused variable 'root' [-Wunused-variable]
+ 5933 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ev.c:1145:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1145 | static void flag_chanpendcc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/parse.boot.o -c src/core/parse.c
+_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+src/core/gc.c:1062:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+ 1062 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/peg.boot.o -c src/core/peg.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/pp.boot.o -c src/core/pp.c
+1 warning generated.
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/proc.boot.o -c src/core/proc.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/regalloc.boot.o -c src/core/regalloc.c
+src/core/os.c:1431:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1431 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/run.boot.o -c src/core/run.c
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/specials.boot.o -c src/core/specials.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/state.boot.o -c src/core/state.c
+3 warnings generated.
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/string.boot.o -c src/core/string.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/strtod.boot.o -c src/core/strtod.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/struct.boot.o -c src/core/struct.c
+1 warning generated.
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/symcache.boot.o -c src/core/symcache.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/table.boot.o -c src/core/table.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/tuple.boot.o -c src/core/tuple.c
+src/core/specials.c:326:36: warning: unused variable 'vv' [-Wunused-variable]
+  326 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/util.boot.o -c src/core/util.c
+1 warning generated.
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/value.boot.o -c src/core/value.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/vector.boot.o -c src/core/vector.c
+src/core/proc.c:1464:16: warning: unused variable 'wrapped' [-Wunused-variable]
+ 1464 |         Bender wrapped = bender_wrap_abstract(ch);
+      |                ^~~~~~~
+src/core/proc.c:1533:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1533 | };
+      | ^
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/vm.boot.o -c src/core/vm.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/wrap.boot.o -c src/core/wrap.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/array_test.boot.o -c src/boot/array_test.c
+src/core/proc.c:2110:1: warning: unused variable 'cfun_proc_alive_sourceline_' [-Wunused-const-variable]
+ 2110 | BENDER_CORE_FN(cfun_proc_alive,
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2111 |               "(proc/alive?-mirror p)",
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2112 |               "True while the process fiber can still resume. Accepts a local\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2113 |               "core/proc object or a node-0 pid tuple. A tuple naming ANOTHER\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2114 |               "lane cannot be inspected from here -- its fiber lives in that VM\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2115 |               "and there is no remote-query op -- so it reports true (it is not\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2116 |               "known-dead) and monitor/kill are the supported cross-lane verbs.") {
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/util.h:179:24: note: expanded from macro 'BENDER_CORE_FN'
+  179 | #define BENDER_CORE_FN BENDER_FN
+      |                        ^
+src/include/bender.h:2558:19: note: expanded from macro 'BENDER_FN'
+ 2558 | #define BENDER_FN BENDER_FN_SD
+      |                   ^
+src/include/bender.h:2537:26: note: expanded from macro 'BENDER_FN_SD'
+ 2537 |     static const int32_t CNAME##_sourceline_ = __LINE__; \
+      |                          ^~~~~~~~~~~~~~~~~~~
+<scratch space>:37:1: note: expanded from here
+   37 | cfun_proc_alive_sourceline_
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/proc.c:2110:1: warning: unused variable 'cfun_proc_alive_docstring_' [-Wunused-const-variable]
+ 2110 | BENDER_CORE_FN(cfun_proc_alive,
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2111 |               "(proc/alive?-mirror p)",
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2112 |               "True while the process fiber can still resume. Accepts a local\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2113 |               "core/proc object or a node-0 pid tuple. A tuple naming ANOTHER\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2114 |               "lane cannot be inspected from here -- its fiber lives in that VM\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2115 |               "and there is no remote-query op -- so it reports true (it is not\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2116 |               "known-dead) and monitor/kill are the supported cross-lane verbs.") {
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/util.h:179:24: note: expanded from macro 'BENDER_CORE_FN'
+  179 | #define BENDER_CORE_FN BENDER_FN
+      |                        ^
+src/include/bender.h:2558:19: note: expanded from macro 'BENDER_FN'
+ 2558 | #define BENDER_FN BENDER_FN_SD
+      |                   ^
+src/include/bender.h:2538:23: note: expanded from macro 'BENDER_FN_SD'
+ 2538 |     static const char CNAME##_docstring_[] = USAGE "\n\n" DOCSTRING; \
+      |                       ^~~~~~~~~~~~~~~~~~
+<scratch space>:39:1: note: expanded from here
+   39 | cfun_proc_alive_docstring_
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/boot.boot.o -c src/boot/boot.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/buffer_test.boot.o -c src/boot/buffer_test.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/number_test.boot.o -c src/boot/number_test.c
+1 warning generated.
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/system_test.boot.o -c src/boot/system_test.c
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/table_test.boot.o -c src/boot/table_test.c
+cp src/mainclient/shell.c build/c/shell.c
+src/core/vm.c:2189:9: warning: excess elements in array initializer [-Wexcess-initializers]
+ 2189 |         &&label_unknown_op
+      |         ^~~~~~~~~~~~~~~~~~
+cc -O2 -g -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -c build/c/shell.c -o build/shell.o
+4 warnings generated.
+1 warning generated.
+cc -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"ea372ca2\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/bender_boot build/core/abstract.boot.o build/core/array.boot.o build/core/asm.boot.o build/core/buffer.boot.o build/core/bytecode.boot.o build/core/capi.boot.o build/core/cfuns.boot.o build/core/compile.boot.o build/core/corelib.boot.o build/core/debug.boot.o build/core/emit.boot.o build/core/ev.boot.o build/core/ffi.boot.o build/core/fiber.boot.o build/core/filewatch.boot.o build/core/gc.boot.o build/core/inttypes.boot.o build/core/io.boot.o build/core/marsh.boot.o build/core/math.boot.o build/core/net.boot.o build/core/os.boot.o build/core/parse.boot.o build/core/peg.boot.o build/core/pp.boot.o build/core/proc.boot.o build/core/regalloc.boot.o build/core/run.boot.o build/core/specials.boot.o build/core/state.boot.o build/core/string.boot.o build/core/strtod.boot.o build/core/struct.boot.o build/core/symcache.boot.o build/core/table.boot.o build/core/tuple.boot.o build/core/util.boot.o build/core/value.boot.o build/core/vector.boot.o build/core/vm.boot.o build/core/wrap.boot.o build/boot/array_test.boot.o build/boot/boot.boot.o build/boot/buffer_test.boot.o build/boot/number_test.boot.o build/boot/system_test.boot.o build/boot/table_test.boot.o -lm -lpthread -ldl
+build/bender_boot . BENDER_PATH '/usr/local/lib/bender' > build/c/bender.c
+total bytecode instructions created: 26380
+total function definitions optimized: 1176
+total optimization loops executed: 2152
+cksum build/c/bender.c
+891502223 4908324 build/c/bender.c
+cc -O2 -g -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -c build/c/bender.c -o build/bender.o
+src/core/ev.c:107:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  107 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:66:34: note: previous definition is here
+   66 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+src/core/ev.c:5933:18: warning: unused variable 'root' [-Wunused-variable]
+ 5933 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+src/core/os.c:1431:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1431 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+src/core/proc.c:1464:16: warning: unused variable 'wrapped' [-Wunused-variable]
+ 1464 |         Bender wrapped = bender_wrap_abstract(ch);
+      |                ^~~~~~~
+src/core/proc.c:1533:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1533 | };
+      | ^
+src/core/specials.c:326:36: warning: unused variable 'vv' [-Wunused-variable]
+  326 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+src/core/vm.c:2189:9: warning: excess elements in array initializer [-Wexcess-initializers]
+ 2189 |         &&label_unknown_op
+      |         ^~~~~~~~~~~~~~~~~~
+src/core/abstract.c:265:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  265 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/ev.c:1145:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1145 | static void flag_chanpend_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+src/core/gc.c:1062:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+ 1062 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/proc.c:2110:1: warning: unused variable 'cfun_proc_alive_sourceline_' [-Wunused-const-variable]
+ 2110 | BENDER_CORE_FN(cfun_proc_alive,
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2111 |               "(proc/alive?-mirror p)",
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2112 |               "True while the process fiber can still resume. Accepts a local\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2113 |               "core/proc object or a node-0 pid tuple. A tuple naming ANOTHER\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2114 |               "lane cannot be inspected from here -- its fiber lives in that VM\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2115 |               "and there is no remote-query op -- so it reports true (it is not\n"
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ 2116 |               "known-dead) and monitor/kill are the supported cross-lane verbs.") {
+      |               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/util.h:185:24: note: expanded from macro 'BENDER_CORE_FN'
+  185 | #define BENDER_CORE_FN BENDER_FN_S
+      |                        ^
+src/include/bender.h:2521:26: note: expanded from macro 'BENDER_FN_S'
+ 2521 |     static const int32_t CNAME##_sourceline_ = __LINE__; \
+      |                          ^~~~~~~~~~~~~~~~~~~
+<scratch space>:62:1: note: expanded from here
+   62 | cfun_proc_alive_sourceline_
+      | ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+12 warnings generated.
+cc -rdynamic -O2 -g -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -o build/bender build/bender.o build/shell.o -lm -lpthread -ldl
+ar rcs build/libbender.a build/bender.o build/shell.o
+cc -rdynamic -O2 -g -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -Wl,-install_name,libbender.1.42.dylib -shared -o build/libbender.dylib build/bender.o build/shell.o -lm -lpthread -ldl
+./build/bender tools/patch-header.ben src/include/bender.h src/conf/benderconf.h build/bender.h

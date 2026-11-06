@@ -1,0 +1,8 @@
+{
+  "binary": "tmp/batch-experiments/bender-baseline",
+  "reported_version": "1.43.0-dev-d230b9bb",
+  "sha256": "3fbd66c68d2774068d31576b12507a33c3d8cda5fdfc2944f89964c08aaf8aed",
+  "fenced_source_revision": "d230b9bb",
+  "fenced_source_sha256": "daee0ef4b90c77a0376b27cdb6bfea0fed5576e1e7aa35c005f4e6cf523f85c4",
+  "note": "Saved default -O2 binary, older tuple handles; forced 11 lanes. Includes pre-late-completion and pre-pending-batch-GC fixes. Not an isolated default-flip comparison."
+}

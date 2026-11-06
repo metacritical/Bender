@@ -1,0 +1,12 @@
+{
+  "argv": [
+    "make",
+    "-B",
+    "-j12"
+  ],
+  "exit": 0,
+  "wall_s": 9.35021545784548,
+  "env": "BENDER_* and JANET_* unset",
+  "revision": "ea372ca2e018c9630e8edb960fd6cc60b90602f3",
+  "sha256": "331719a2039b01b778b1fad3415de5c357f6ae82be6eb42a420317b8ba8efd1a"
+}

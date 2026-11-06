@@ -7,9 +7,8 @@
 #
 # Two source facts this depends on:
 #  * (type x) returns the abstract TYPE NAME (corelib.c:606-611); the local
-#    proc type is "core/proc" (proc.c:1030), a routed handle is :tuple.
-#    proc/pid? is true for BOTH shapes (proc.c:1554-1566), so it is not
-#    used as a placement predicate.
+#    proc type is "core/proc" for both placements. proc/lane identifies
+#    the target lane; proc/pid? alone is not a placement predicate.
 #  * A top-level `def` is a module-level binding resolved by GLOBAL LOOKUP,
 #    not a lexical capture - a closure reading one captures nothing mutable
 #    and ROUTES (verified on the baseline: def -> tuple node=1, factory
@@ -25,8 +24,7 @@
 #    safe only because the actor is local; putting a plain channel in a
 #    ROUTED closure would be the documented home-lane hazard and is out of
 #    scope here. The one routed control (case 5) uses a threaded channel.
-#    Placement is judged from (type h) alone. The pid tuple's node field is
-#    used only in the routed? check, and node 0 == "this VM" is asserted
+#    Placement is judged from the uniform handle's lane. Lane 0 is asserted
 #    solely in this test's root/main-fiber context, never for arbitrary
 #    child fibers.
 #

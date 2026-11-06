@@ -1,0 +1,32 @@
+{
+  "binary_sha256": "01b415bedba00a1ffbb21e2ff4d22b559d8f958b329d86bd8f1c7d1067b5ccde",
+  "source_sha256": "e6b529886ba261cc30645d4ecfdf145f6ff6bbf2bc1cb82525043fa46bc8c9fd",
+  "runs": [
+    {
+      "lanes": "2",
+      "expected_exit": 0,
+      "exit": 0,
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "1000"
+      ],
+      "stdout": "procs=1000 result=1000\n",
+      "stderr": "procs=1000 submit_ms=5.904 fence_ms=0.111 ready_wave_ms=0.665 total_ms=6.680\n",
+      "wall_s": 0.013670290820300579
+    },
+    {
+      "lanes": "0",
+      "expected_exit": 1,
+      "exit": 1,
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "1000"
+      ],
+      "stdout": "",
+      "stderr": "error: fenced diagnostic requires a routed head\n  in thunk [bench/cross-runtime/wave-fenced.ben] (tail call) on line 45, column 1\n",
+      "wall_s": 0.01549483323469758
+    }
+  ]
+}

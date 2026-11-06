@@ -1,0 +1,1142 @@
+{
+  "repo": "../../..",
+  "output_dir": "bench/results/lanes-release-ea372ca2/waves",
+  "sizes": [
+    100000
+  ],
+  "repeats": 1,
+  "timeout_s": 90,
+  "env": {
+    "BENDER_NO_PROFILE": "1"
+  },
+  "env_unset": [
+    "BENDER_LANES",
+    "BENDER_LANE_FASTPOST",
+    "BENDER_NATIVE_EXECUTORS",
+    "BENDER_PROFILE",
+    "BENDER_PROFILE_OUT",
+    "BENDER_SPAWN_BATCH",
+    "BENDER_SPAWN_FLUSH_INTERVAL",
+    "BENDER_SPAWN_POLL",
+    "JANET_PROFILE",
+    "JANET_PROFILE_OUT"
+  ],
+  "variants": [
+    {
+      "name": "saved-batch1-original-r1-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch1-fenced-r1-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch1-original-r1-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "default-batch1-fenced-r1-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "saved-batch16-original-r1-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-fenced-r1-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch16-original-r1-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch16-fenced-r1-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch1-original-r2-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "default-batch1-fenced-r2-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "saved-batch16-original-r2-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-fenced-r2-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch16-original-r2-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch16-fenced-r2-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "saved-batch1-original-r2-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch1-fenced-r2-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-original-r3-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-fenced-r3-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch16-original-r3-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch16-fenced-r3-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "saved-batch1-original-r3-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch1-fenced-r3-n100000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch1-original-r3-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "default-batch1-fenced-r3-n100000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        100000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "saved-batch1-original-r1-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch1-fenced-r1-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch1-original-r1-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "default-batch1-fenced-r1-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "saved-batch16-original-r1-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-fenced-r1-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch16-original-r1-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch16-fenced-r1-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch1-original-r2-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "default-batch1-fenced-r2-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "saved-batch16-original-r2-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-fenced-r2-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch16-original-r2-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch16-fenced-r2-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "saved-batch1-original-r2-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch1-fenced-r2-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-original-r3-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-fenced-r3-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch16-original-r3-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch16-fenced-r3-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "saved-batch1-original-r3-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch1-fenced-r3-n500000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch1-original-r3-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "default-batch1-fenced-r3-n500000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        500000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "saved-batch1-original-r1-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch1-fenced-r1-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch1-original-r1-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "default-batch1-fenced-r1-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "saved-batch16-original-r1-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-fenced-r1-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch16-original-r1-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch16-fenced-r1-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch1-original-r2-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "default-batch1-fenced-r2-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "saved-batch16-original-r2-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-fenced-r2-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch16-original-r2-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch16-fenced-r2-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "saved-batch1-original-r2-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch1-fenced-r2-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-original-r3-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch16-fenced-r3-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch16-original-r3-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "default-batch16-fenced-r3-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "16"
+      }
+    },
+    {
+      "name": "saved-batch1-original-r3-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "saved-batch1-fenced-r3-n1000000",
+      "argv": [
+        "./tmp/batch-experiments/bender-baseline",
+        "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1",
+        "BENDER_LANES": "11"
+      }
+    },
+    {
+      "name": "default-batch1-original-r3-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    },
+    {
+      "name": "default-batch1-fenced-r3-n1000000",
+      "argv": [
+        "./build/bender",
+        "bench/cross-runtime/wave-fenced.ben",
+        "{n}"
+      ],
+      "sizes": [
+        1000000
+      ],
+      "repeats": 1,
+      "env": {
+        "BENDER_SPAWN_BATCH": "1"
+      }
+    }
+  ]
+}

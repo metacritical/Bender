@@ -1,0 +1,28 @@
+{
+  "argv": [
+    "build/ctl-refcount-probe"
+  ],
+  "compile_argv": [
+    "cc",
+    "-O2",
+    "-Ibuild",
+    "-Isrc/include",
+    "bench/results/lanes-release-ea372ca2/ctl-refcount-probe.c",
+    "build/libbender.a",
+    "-lm",
+    "-lpthread",
+    "-ldl",
+    "-o",
+    "build/ctl-refcount-probe"
+  ],
+  "exit": 1,
+  "stdout": "before=4 after_channel=4 after_handle=5 channel_delta=0 handle_delta=1\nafter_raw=1005 raw_delta=1000\nnative_raw_copy_calls=1001\n",
+  "stderr": "error: handle envelopes must balance ctl refs\n  in thunk [ctl-refcount-probe] on line 28, column 1\n",
+  "wall_s": 0.6542721660807729,
+  "sha256": "ce1c9cf982938c2db4b492bb3271db0d3f23541c094a955d7254a83a4cbbb84b",
+  "library_sha256": "740ab609c22c5a851973742fca1befa71266f10796a146cda263007529cb1d89",
+  "env": {
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_LANES": "0"
+  }
+}

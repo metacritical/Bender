@@ -3,6 +3,10 @@
 Repo: `/Users/pankajdoharey/Development/Projects/bender` (branch `ttfx-mixed-regions`).
 HEAD at handoff: `d605333e`. Tracked tree clean at time of writing.
 
+This is a historical handoff. For the current uniform-handle contract, completed
+test matrix, benchmark comparison and decision to keep lanes opt-in because of
+ctl ownership, see [the lane release decision](lanes-release-decision.md).
+
 ---
 
 # 1. What is DONE (verified, committed, with evidence)

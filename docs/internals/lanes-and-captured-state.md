@@ -50,37 +50,35 @@ check. The unmarshal path therefore marks a plain channel as a detached copy
 A same-thread marshal round-trip on the main VM stays legal (suite-ev marshals a
 channel and drains it); only a copy received on a worker lane is detached.
 
-## 2. Turning lanes on
+## 2. Selecting lanes
 
-Lanes only activate once `proc/lanes-start` runs. That is opt-in, and there is a
-second, lazy route:
+Current release verification and deferred hazards are recorded in
+[`lanes-release-decision.md`](lanes-release-decision.md). Measurements elsewhere
+in this document are historical snapshots, not a fresh certification.
+
+The lazy default remains single-VM: the default-on candidate passed short-run
+checks but failed the ctl reference-ownership release gate. Uniform handles and
+the shutdown/affinity/registry fixes are retained. Enable workers explicitly:
 
 ```bender
-(proc/lanes-start 4)          ;; explicit
+(proc/lanes-start 4)          ;; explicitly start four workers
 ```
 
 ```sh
-BENDER_LANES=4 ./my-program    # lazy: started on the first routed proc/spawn
-BENDER_LANES=0 ./my-program    # keep the historic single-VM behaviour
+BENDER_LANES=4 ./my-program    # lazy, pinned worker count
+BENDER_LANES=0 ./my-program    # disable lazy autostart (explicit start still works)
 ```
 
-### Why `BENDER_LANES` is opt-in and NOT the default
+`proc/spawn` returns a uniform `core/proc` handle in both modes. Use
+`proc/lane` for placement: lane zero denotes the calling VM's local process;
+a positive lane identifies a routed handle. `proc/pid` retains the portable
+PID-tuple view. Uniform shape does not make home-VM-only operations remote.
 
-Enabling lanes changes `proc/spawn`'s **return type**: with lanes off you get a
-`core/proc` object, with lanes on you get a `[:pid lane serial ctl]` tuple.
-Code that calls `proc/pid`, `proc/alive?` or `proc/recv` on the handle behaves
-differently depending on which shape it got. Turning that on by default breaks
-`test/suite-proc.ben`'s own `"spawn returns a proc"` assertion — a real API
-break, not a test detail.
-
-The default can flip once proc handles are uniform across lanes (a local proxy
-for remote pids, or a tuple that satisfies `proc/pid?`). Until then, opt in
-deliberately.
-
-Autostart is hooked into the first routed spawn, **not** into `boot.ben`:
-`boot.ben` also runs during image generation, where starting lanes hangs the
-build (`bender_boot` was observed stuck in the lane join). Spawning never happens
-during image generation, so the lazy hook is safe by construction.
+Autostart is hooked into the first routed spawn, **not** into `boot.ben`,
+which also runs during image generation. With workers enabled, scripts may stop explicitly with
+`proc/lanes-stop`; natural root completion also stops the pool. That policy is
+not a guarantee to drain unfinished remote work. Captured mutable containers
+force local placement; top-level mutable globals remain per VM.
 
 ## 3. Measured cost of the switch
 

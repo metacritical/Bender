@@ -1,0 +1,56 @@
+{
+  "matrix": {
+    "cases": 408,
+    "passed": 408,
+    "failures": []
+  },
+  "cases_per_mode": {
+    "default": 136,
+    "0": 136,
+    "2": 136
+  },
+  "matrix_wall_s_sum": 839.2244542972185,
+  "matrix_default_policy": "off",
+  "binary_sha256": "01b415bedba00a1ffbb21e2ff4d22b559d8f958b329d86bd8f1c7d1067b5ccde",
+  "density_and_exit": [
+    {
+      "mode": "default",
+      "name": "density",
+      "argv": [
+        "./build/bender",
+        "test/lanes-1m-regression.ben"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 18.82628666702658,
+      "log": "bench/results/lanes-release-ea372ca2/density-final/default-density.log",
+      "environment": {
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/build/lane-checks/density-final/default-aot",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/build/lane-checks/density-final/default-cache"
+      },
+      "marker_ok": true,
+      "ok": true
+    },
+    {
+      "mode": "default",
+      "name": "implicit-exit",
+      "argv": [
+        "./build/bender",
+        "-e",
+        "(def ready (ev/thread-chan 1)) (def p (proc/spawn (fn [] (ev/give ready :ready)))) (assert (= :ready (ev/take ready))) (assert (= 0 (proc/lanes))) (assert (= :core/proc (type p))) (assert (= (zero? (proc/lanes)) (zero? (proc/lane p)))) (print :implicit-exit-ok)"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.006745166145265102,
+      "log": "bench/results/lanes-release-ea372ca2/density-final/default-implicit-exit.log",
+      "environment": {
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/build/lane-checks/density-final/default-aot",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/build/lane-checks/density-final/default-cache"
+      },
+      "marker_ok": true,
+      "ok": true
+    }
+  ],
+  "raw_archive": "final-raw.tar.gz",
+  "optional_configuration_skip": "suite-shared.ben requires BENDER_SHARED_STACKS=1; not enabled in this audit"
+}

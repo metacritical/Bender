@@ -1,0 +1,12 @@
+{
+  "archive": "candidate-raw.tar.gz",
+  "sha256": "d651fac636009b784a4c4a29b08a7dbd6047748eb5e9f8787f01132e188d578b",
+  "trees": [
+    "matrix-verified",
+    "exit-controls-corrected",
+    "density-verified",
+    "waves"
+  ],
+  "files": 641,
+  "all_members_byte_verified_before_removing_loose_files": true
+}

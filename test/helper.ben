@@ -82,10 +82,9 @@
   (eprint "Starting suite " suite-name "..."))
 
 (defn end-suite []
-  # Lane worker threads keep the event loop alive (a straggler pins normal
-  # process exit by design), so a suite that started lanes must stop them or
-  # the process never exits. Doing it here keeps every suite correct whether
-  # lanes came from BENDER_LANES or from proc/lanes-start in the test body.
+  # Exercise explicit pool shutdown before reporting success, whether lanes
+  # came from BENDER_LANES or proc/lanes-start. Implicit root-completion shutdown
+  # is checked separately by tools/check-lanes.py's parked-actor control.
   (when (> (proc/lanes) 0) (proc/lanes-stop))
   (def delta (- (os/clock) start-time))
   (eprinf "Finished suite %s in %.3f seconds - " suite-name delta)

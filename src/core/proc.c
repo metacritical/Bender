@@ -155,7 +155,7 @@ static void *bender_lane_thread_body(void *p) {
 static int32_t bender_os_cpu_count(void);
 static int32_t bender_lanes_start_impl(int32_t count, int affinity);
 
-/* Lazily start the multi-core runtime the first time a proc is spawned.
+/* Opt-in lazy multi-core startup the first time a routed proc is spawned.
  *
  * The lane machinery only activates once lanes exist, so without this a plain
  * proc/spawn loop silently uses one core forever while Go and Erlang start
@@ -163,26 +163,20 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity);
  * because boot.ben also runs during image generation, where spawning lanes
  * hangs the build (observed: bender_boot stuck in the lane join).
  *
- * Opt out with BENDER_LANES=0; pin a count with BENDER_LANES=<n>. Each VM
+ * Opt in with BENDER_LANES=<n>; unset or 0 keeps one VM. Each VM
  * autostarts once; a failed start leaves lanes at 0 rather than erroring, so a
  * sandboxed embedder that forbids threads keeps working single-threaded. */
 static void bender_lanes_maybe_autostart(void) {
     static BENDER_THREAD_LOCAL int attempted = 0;
     if (attempted || bender_lane_count > 0) return;
     attempted = 1;
-    /* DEFAULT-ON (cpu count): proc/spawn now returns the SAME uniform
-     * core/proc handle in both modes (local object with lane=0, or a remote
-     * handle naming its lane), so callers no longer see a return-type change
-     * when lanes start. That was the gate that kept autostart opt-in. The
-     * per-VM caveat that remains is globals: (def x @[]) at top level is
-     * per-VM, and spawned bodies capturing it are auto-placed LOCALLY by the
-     * mutable-capture rule, so captured state keeps working; only
-     * genuinely cross-lane sharing needs channels/registry.
-     *
-     * BENDER_LANES=<n> pins a count; BENDER_LANES=0 restores the historic
-     * single-VM behaviour for embedders and CI that need it. */
+    /* Uniform core/proc handles are retained, but autostart remains opt-in.
+     * The default-on release audit passed short-run correctness and shutdown
+     * gates; unsafe handle copies still accumulate ctl reference claims.
+     * See docs/internals/lanes-release-decision.md before enabling a default.
+     * Explicit BENDER_LANES=<n> and proc/lanes-start remain available. */
     const char *raw = getenv("BENDER_LANES");
-    if (NULL != raw && 0 == strcmp(raw, "0")) return;
+    if (NULL == raw || 0 == strcmp(raw, "0")) return;
     int32_t count = -1;
     if (NULL != raw) {
         long v = strtol(raw, NULL, 10);

@@ -1,0 +1,29 @@
+{
+  "argv": [
+    "build/ctl-refcount-probe"
+  ],
+  "compile_argv": [
+    "cc",
+    "-O2",
+    "-Ibuild",
+    "-Isrc/include",
+    "bench/results/lanes-release-ea372ca2/ctl-refcount-probe.c",
+    "build/libbender.a",
+    "-lm",
+    "-lpthread",
+    "-ldl",
+    "-o",
+    "build/ctl-refcount-probe"
+  ],
+  "exit": 1,
+  "stdout": "before=4 after_channel=4 after_handle=5 channel_delta=0 handle_delta=1\nafter_raw=1005 raw_delta=1000\nnative_raw_copy_calls=1001\n",
+  "stderr": "error: unsafe handle copies must balance ctl refs\n  in thunk [ctl-refcount-probe] on line 28, column 1\n",
+  "wall_s": 0.8880223333835602,
+  "sha256": "727325ce81ead68c19a5abe5d7772ae006c111c523b92c83b0729b2b656bc873",
+  "library_sha256": "64d4a741d8603f606419b715bec9d11616d449b88c437f72de0516e1947ecd28",
+  "source_sha256": "7aed99f9db6b4f7135a236e110330df7d5694c4ec9498c579430088582a99c37",
+  "env": {
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_LANES": "0"
+  }
+}

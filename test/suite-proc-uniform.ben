@@ -1,0 +1,42 @@
+# Uniform handles must preserve identity, shared ctl references and affinity.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(proc/lanes-start 2)
+(def reply (ev/thread-chan 4))
+(def a (proc/spawn (fn [] (ev/give reply (proc/recv)))))
+(def b (let [peer a]
+         (proc/spawn (fn [] (ev/give reply [(proc/serial peer) (proc/recv)])))))
+(assert (= :core/proc (type a)) "spawn returns uniform handle")
+(assert (= :core/proc (type b)) "captured-peer spawn returns uniform handle")
+(assert (= (proc/lane a) (proc/lane b)) "captured handle preserves affinity")
+(assert (= (proc/lane-ctl a) (proc/lane-ctl b)) "affinity shares dispatcher")
+# Two distinct handles sharing a ctl used to decode the second ctl as nil.
+# Public image marshal must refuse process-local routing pointers; threaded
+# envelopes use the runtime's unsafe in-process marshal instead.
+(assert-error "safe marshal refuses remote handles" (marshal [a b]))
+(def transport (ev/thread-chan 1))
+(ev/give transport [a b])
+(def pair (ev/take transport))
+(each [original restored] [[a (pair 0)] [b (pair 1)]]
+  (assert (= :core/proc (type restored)) "marshal preserves handle type")
+  (assert (= (proc/lane original) (proc/lane restored)) "marshal preserves lane")
+  (assert (= (proc/serial original) (proc/serial restored)) "marshal preserves serial")
+  (assert (= (proc/lane-ctl original) (proc/lane-ctl restored)) "marshal preserves ctl"))
+(gccollect)
+(proc/send (pair 0) :first)
+(proc/send (pair 1) :second)
+(def replies [(ev/take reply) (ev/take reply)])
+(assert (some (fn [x] (= :first x)) replies) "first restored handle delivers")
+(assert (some (fn [x] (deep= [(proc/serial a) :second] x)) replies)
+        "second restored handle delivers with captured peer identity")
+# Force an actual cross-VM marshal of several shared-ctl handles as well.
+(def forwarded (let [handles pair]
+                 (proc/spawn (fn []
+                   (ev/give reply [(proc/serial (handles 0))
+                                   (proc/serial (handles 1))
+                                   (= (proc/lane-ctl (handles 0))
+                                      (proc/lane-ctl (handles 1)))])))))
+(assert (pos? (proc/lane forwarded)) "immutable handle tuple routes")
+(assert (deep= [(proc/serial a) (proc/serial b) true] (ev/take reply))
+        "cross-lane marshal preserves both ctl references")
+(end-suite)

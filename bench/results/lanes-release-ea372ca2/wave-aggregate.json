@@ -1,0 +1,1130 @@
+[
+  {
+    "n": 100000,
+    "batch": 1,
+    "wave": "fenced",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          711.395,
+          698.05,
+          712.409
+        ],
+        "median": 711.395,
+        "min": 698.05,
+        "max": 712.409
+      },
+      "fence_ms": {
+        "samples": [
+          0.107,
+          0.106,
+          0.106
+        ],
+        "median": 0.106,
+        "min": 0.106,
+        "max": 0.107
+      },
+      "ready_wave_ms": {
+        "samples": [
+          69.308,
+          66.263,
+          74.573
+        ],
+        "median": 69.308,
+        "min": 66.263,
+        "max": 74.573
+      },
+      "total_ms": {
+        "samples": [
+          780.81,
+          764.419,
+          787.088
+        ],
+        "median": 780.81,
+        "min": 764.419,
+        "max": 787.088
+      }
+    },
+    "wall_s_median": 0.882355,
+    "failures": []
+  },
+  {
+    "n": 100000,
+    "batch": 1,
+    "wave": "fenced",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          757.845,
+          767.191,
+          753.467
+        ],
+        "median": 757.845,
+        "min": 753.467,
+        "max": 767.191
+      },
+      "fence_ms": {
+        "samples": [
+          0.113,
+          0.112,
+          0.108
+        ],
+        "median": 0.112,
+        "min": 0.108,
+        "max": 0.113
+      },
+      "ready_wave_ms": {
+        "samples": [
+          140.81,
+          136.983,
+          131.243
+        ],
+        "median": 136.983,
+        "min": 131.243,
+        "max": 140.81
+      },
+      "total_ms": {
+        "samples": [
+          898.768,
+          904.286,
+          884.818
+        ],
+        "median": 898.768,
+        "min": 884.818,
+        "max": 904.286
+      }
+    },
+    "wall_s_median": 0.986419,
+    "failures": []
+  },
+  {
+    "n": 100000,
+    "batch": 1,
+    "wave": "original",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          732,
+          707,
+          706
+        ],
+        "median": 707,
+        "min": 706,
+        "max": 732
+      },
+      "wave_ms": {
+        "samples": [
+          68,
+          73,
+          66
+        ],
+        "median": 68,
+        "min": 66,
+        "max": 73
+      },
+      "total_ms": {
+        "samples": [
+          800,
+          779,
+          771
+        ],
+        "median": 779,
+        "min": 771,
+        "max": 800
+      }
+    },
+    "wall_s_median": 0.87875,
+    "failures": []
+  },
+  {
+    "n": 100000,
+    "batch": 1,
+    "wave": "original",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          801,
+          808,
+          786
+        ],
+        "median": 801,
+        "min": 786,
+        "max": 808
+      },
+      "wave_ms": {
+        "samples": [
+          148,
+          135,
+          124
+        ],
+        "median": 135,
+        "min": 124,
+        "max": 148
+      },
+      "total_ms": {
+        "samples": [
+          950,
+          943,
+          909
+        ],
+        "median": 943,
+        "min": 909,
+        "max": 950
+      }
+    },
+    "wall_s_median": 1.041848,
+    "failures": []
+  },
+  {
+    "n": 100000,
+    "batch": 16,
+    "wave": "fenced",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          234.419,
+          235.208,
+          265.85
+        ],
+        "median": 235.208,
+        "min": 234.419,
+        "max": 265.85
+      },
+      "fence_ms": {
+        "samples": [
+          185.985,
+          182.005,
+          178.625
+        ],
+        "median": 182.005,
+        "min": 178.625,
+        "max": 185.985
+      },
+      "ready_wave_ms": {
+        "samples": [
+          78.942,
+          82.79,
+          82.596
+        ],
+        "median": 82.596,
+        "min": 78.942,
+        "max": 82.79
+      },
+      "total_ms": {
+        "samples": [
+          499.346,
+          500.003,
+          527.071
+        ],
+        "median": 500.003,
+        "min": 499.346,
+        "max": 527.071
+      }
+    },
+    "wall_s_median": 0.611889,
+    "failures": []
+  },
+  {
+    "n": 100000,
+    "batch": 16,
+    "wave": "fenced",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          236.193,
+          238.177,
+          238.696
+        ],
+        "median": 238.177,
+        "min": 236.193,
+        "max": 238.696
+      },
+      "fence_ms": {
+        "samples": [
+          182.397,
+          176.415,
+          198.147
+        ],
+        "median": 182.397,
+        "min": 176.415,
+        "max": 198.147
+      },
+      "ready_wave_ms": {
+        "samples": [
+          138.401,
+          132.942,
+          138.539
+        ],
+        "median": 138.401,
+        "min": 132.942,
+        "max": 138.539
+      },
+      "total_ms": {
+        "samples": [
+          556.991,
+          547.534,
+          575.382
+        ],
+        "median": 556.991,
+        "min": 547.534,
+        "max": 575.382
+      }
+    },
+    "wall_s_median": 0.649896,
+    "failures": []
+  },
+  {
+    "n": 100000,
+    "batch": 16,
+    "wave": "original",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          232,
+          230,
+          230
+        ],
+        "median": 230,
+        "min": 230,
+        "max": 232
+      },
+      "wave_ms": {
+        "samples": [
+          247,
+          235,
+          243
+        ],
+        "median": 243,
+        "min": 235,
+        "max": 247
+      },
+      "total_ms": {
+        "samples": [
+          479,
+          465,
+          473
+        ],
+        "median": 473,
+        "min": 465,
+        "max": 479
+      }
+    },
+    "wall_s_median": 0.577232,
+    "failures": []
+  },
+  {
+    "n": 100000,
+    "batch": 16,
+    "wave": "original",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          233,
+          234,
+          234
+        ],
+        "median": 234,
+        "min": 233,
+        "max": 234
+      },
+      "wave_ms": {
+        "samples": [
+          353,
+          323,
+          317
+        ],
+        "median": 323,
+        "min": 317,
+        "max": 353
+      },
+      "total_ms": {
+        "samples": [
+          587,
+          557,
+          551
+        ],
+        "median": 557,
+        "min": 551,
+        "max": 587
+      }
+    },
+    "wall_s_median": 0.654359,
+    "failures": []
+  },
+  {
+    "n": 500000,
+    "batch": 1,
+    "wave": "fenced",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          3782.538,
+          3805.872,
+          3730.12
+        ],
+        "median": 3782.538,
+        "min": 3730.12,
+        "max": 3805.872
+      },
+      "fence_ms": {
+        "samples": [
+          0.112,
+          0.151,
+          0.117
+        ],
+        "median": 0.117,
+        "min": 0.112,
+        "max": 0.151
+      },
+      "ready_wave_ms": {
+        "samples": [
+          454.441,
+          411.501,
+          424.497
+        ],
+        "median": 424.497,
+        "min": 411.501,
+        "max": 454.441
+      },
+      "total_ms": {
+        "samples": [
+          4237.091,
+          4217.524,
+          4154.734
+        ],
+        "median": 4217.524,
+        "min": 4154.734,
+        "max": 4237.091
+      }
+    },
+    "wall_s_median": 4.738277,
+    "failures": []
+  },
+  {
+    "n": 500000,
+    "batch": 1,
+    "wave": "fenced",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          3945.362,
+          3984.458,
+          3951.907
+        ],
+        "median": 3951.907,
+        "min": 3945.362,
+        "max": 3984.458
+      },
+      "fence_ms": {
+        "samples": [
+          0.109,
+          0.13,
+          0.118
+        ],
+        "median": 0.118,
+        "min": 0.109,
+        "max": 0.13
+      },
+      "ready_wave_ms": {
+        "samples": [
+          758.557,
+          747.705,
+          764.227
+        ],
+        "median": 758.557,
+        "min": 747.705,
+        "max": 764.227
+      },
+      "total_ms": {
+        "samples": [
+          4704.028,
+          4732.293,
+          4716.252
+        ],
+        "median": 4716.252,
+        "min": 4704.028,
+        "max": 4732.293
+      }
+    },
+    "wall_s_median": 5.167434,
+    "failures": []
+  },
+  {
+    "n": 500000,
+    "batch": 1,
+    "wave": "original",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          3866,
+          3800,
+          3806
+        ],
+        "median": 3806,
+        "min": 3800,
+        "max": 3866
+      },
+      "wave_ms": {
+        "samples": [
+          441,
+          404,
+          617
+        ],
+        "median": 441,
+        "min": 404,
+        "max": 617
+      },
+      "total_ms": {
+        "samples": [
+          4306,
+          4205,
+          4422
+        ],
+        "median": 4306,
+        "min": 4205,
+        "max": 4422
+      }
+    },
+    "wall_s_median": 4.800859,
+    "failures": []
+  },
+  {
+    "n": 500000,
+    "batch": 1,
+    "wave": "original",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          4209,
+          4154,
+          4197
+        ],
+        "median": 4197,
+        "min": 4154,
+        "max": 4209
+      },
+      "wave_ms": {
+        "samples": [
+          782,
+          726,
+          695
+        ],
+        "median": 726,
+        "min": 695,
+        "max": 782
+      },
+      "total_ms": {
+        "samples": [
+          4991,
+          4881,
+          4892
+        ],
+        "median": 4892,
+        "min": 4881,
+        "max": 4991
+      }
+    },
+    "wall_s_median": 5.387208,
+    "failures": []
+  },
+  {
+    "n": 500000,
+    "batch": 16,
+    "wave": "fenced",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          2512.761,
+          2522.142,
+          2564.435
+        ],
+        "median": 2522.142,
+        "min": 2512.761,
+        "max": 2564.435
+      },
+      "fence_ms": {
+        "samples": [
+          55.679,
+          77.708,
+          45.931
+        ],
+        "median": 55.679,
+        "min": 45.931,
+        "max": 77.708
+      },
+      "ready_wave_ms": {
+        "samples": [
+          449.083,
+          687.204,
+          517.061
+        ],
+        "median": 517.061,
+        "min": 449.083,
+        "max": 687.204
+      },
+      "total_ms": {
+        "samples": [
+          3017.523,
+          3287.054,
+          3127.427
+        ],
+        "median": 3127.427,
+        "min": 3017.523,
+        "max": 3287.054
+      }
+    },
+    "wall_s_median": 3.707121,
+    "failures": []
+  },
+  {
+    "n": 500000,
+    "batch": 16,
+    "wave": "fenced",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          2104.309,
+          2039.993,
+          2056.122
+        ],
+        "median": 2056.122,
+        "min": 2039.993,
+        "max": 2104.309
+      },
+      "fence_ms": {
+        "samples": [
+          769.756,
+          834.939,
+          742.714
+        ],
+        "median": 769.756,
+        "min": 742.714,
+        "max": 834.939
+      },
+      "ready_wave_ms": {
+        "samples": [
+          851.896,
+          836.295,
+          732.925
+        ],
+        "median": 836.295,
+        "min": 732.925,
+        "max": 851.896
+      },
+      "total_ms": {
+        "samples": [
+          3725.961,
+          3711.227,
+          3531.761
+        ],
+        "median": 3711.227,
+        "min": 3531.761,
+        "max": 3725.961
+      }
+    },
+    "wall_s_median": 4.225678,
+    "failures": []
+  },
+  {
+    "n": 500000,
+    "batch": 16,
+    "wave": "original",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          2505,
+          2502,
+          2518
+        ],
+        "median": 2505,
+        "min": 2502,
+        "max": 2518
+      },
+      "wave_ms": {
+        "samples": [
+          527,
+          567,
+          616
+        ],
+        "median": 567,
+        "min": 527,
+        "max": 616
+      },
+      "total_ms": {
+        "samples": [
+          3032,
+          3069,
+          3134
+        ],
+        "median": 3069,
+        "min": 3032,
+        "max": 3134
+      }
+    },
+    "wall_s_median": 3.702792,
+    "failures": []
+  },
+  {
+    "n": 500000,
+    "batch": 16,
+    "wave": "original",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          2134,
+          2238,
+          2161
+        ],
+        "median": 2161,
+        "min": 2134,
+        "max": 2238
+      },
+      "wave_ms": {
+        "samples": [
+          1005,
+          1051,
+          995
+        ],
+        "median": 1005,
+        "min": 995,
+        "max": 1051
+      },
+      "total_ms": {
+        "samples": [
+          3140,
+          3289,
+          3156
+        ],
+        "median": 3156,
+        "min": 3140,
+        "max": 3289
+      }
+    },
+    "wall_s_median": 3.704458,
+    "failures": []
+  },
+  {
+    "n": 1000000,
+    "batch": 1,
+    "wave": "fenced",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          7379.503,
+          7252.046,
+          7265.877
+        ],
+        "median": 7265.877,
+        "min": 7252.046,
+        "max": 7379.503
+      },
+      "fence_ms": {
+        "samples": [
+          0.112,
+          0.115,
+          0.136
+        ],
+        "median": 0.115,
+        "min": 0.112,
+        "max": 0.136
+      },
+      "ready_wave_ms": {
+        "samples": [
+          1593.979,
+          1468.245,
+          1326.081
+        ],
+        "median": 1468.245,
+        "min": 1326.081,
+        "max": 1593.979
+      },
+      "total_ms": {
+        "samples": [
+          8973.594,
+          8720.406,
+          8592.094
+        ],
+        "median": 8720.406,
+        "min": 8592.094,
+        "max": 8973.594
+      }
+    },
+    "wall_s_median": 9.899929,
+    "failures": []
+  },
+  {
+    "n": 1000000,
+    "batch": 1,
+    "wave": "fenced",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          8328.817,
+          8430.535,
+          7885.69
+        ],
+        "median": 8328.817,
+        "min": 7885.69,
+        "max": 8430.535
+      },
+      "fence_ms": {
+        "samples": [
+          0.17,
+          0.138,
+          0.123
+        ],
+        "median": 0.138,
+        "min": 0.123,
+        "max": 0.17
+      },
+      "ready_wave_ms": {
+        "samples": [
+          1998.868,
+          2255.756,
+          1654.875
+        ],
+        "median": 1998.868,
+        "min": 1654.875,
+        "max": 2255.756
+      },
+      "total_ms": {
+        "samples": [
+          10327.855,
+          10686.429,
+          9540.688
+        ],
+        "median": 10327.855,
+        "min": 9540.688,
+        "max": 10686.429
+      }
+    },
+    "wall_s_median": 11.721069,
+    "failures": []
+  },
+  {
+    "n": 1000000,
+    "batch": 1,
+    "wave": "original",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          7461,
+          7414,
+          7288
+        ],
+        "median": 7414,
+        "min": 7288,
+        "max": 7461
+      },
+      "wave_ms": {
+        "samples": [
+          1622,
+          1497,
+          958
+        ],
+        "median": 1497,
+        "min": 958,
+        "max": 1622
+      },
+      "total_ms": {
+        "samples": [
+          9083,
+          8911,
+          8245
+        ],
+        "median": 8911,
+        "min": 8245,
+        "max": 9083
+      }
+    },
+    "wall_s_median": 10.080134,
+    "failures": []
+  },
+  {
+    "n": 1000000,
+    "batch": 1,
+    "wave": "original",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          9084,
+          9102,
+          8284
+        ],
+        "median": 9084,
+        "min": 8284,
+        "max": 9102
+      },
+      "wave_ms": {
+        "samples": [
+          2549,
+          2189,
+          1540
+        ],
+        "median": 2189,
+        "min": 1540,
+        "max": 2549
+      },
+      "total_ms": {
+        "samples": [
+          11632,
+          11291,
+          9824
+        ],
+        "median": 11291,
+        "min": 9824,
+        "max": 11632
+      }
+    },
+    "wall_s_median": 12.771362,
+    "failures": []
+  },
+  {
+    "n": 1000000,
+    "batch": 16,
+    "wave": "fenced",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          6675.179,
+          6225.923,
+          7091.982
+        ],
+        "median": 6675.179,
+        "min": 6225.923,
+        "max": 7091.982
+      },
+      "fence_ms": {
+        "samples": [
+          2106.853,
+          1639.91,
+          77.97
+        ],
+        "median": 1639.91,
+        "min": 77.97,
+        "max": 2106.853
+      },
+      "ready_wave_ms": {
+        "samples": [
+          927.153,
+          1051.781,
+          764.207
+        ],
+        "median": 927.153,
+        "min": 764.207,
+        "max": 1051.781
+      },
+      "total_ms": {
+        "samples": [
+          9709.185,
+          8917.614,
+          7934.159
+        ],
+        "median": 8917.614,
+        "min": 7934.159,
+        "max": 9709.185
+      }
+    },
+    "wall_s_median": 10.258676,
+    "failures": []
+  },
+  {
+    "n": 1000000,
+    "batch": 16,
+    "wave": "fenced",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "submit_ms": {
+        "samples": [
+          3935.7,
+          3810.979,
+          3854.262
+        ],
+        "median": 3854.262,
+        "min": 3810.979,
+        "max": 3935.7
+      },
+      "fence_ms": {
+        "samples": [
+          90.746,
+          77.793,
+          82.67
+        ],
+        "median": 82.67,
+        "min": 77.793,
+        "max": 90.746
+      },
+      "ready_wave_ms": {
+        "samples": [
+          2324.141,
+          2486.954,
+          2460.169
+        ],
+        "median": 2460.169,
+        "min": 2324.141,
+        "max": 2486.954
+      },
+      "total_ms": {
+        "samples": [
+          6350.587,
+          6375.726,
+          6397.101
+        ],
+        "median": 6375.726,
+        "min": 6350.587,
+        "max": 6397.101
+      }
+    },
+    "wall_s_median": 7.869766,
+    "failures": []
+  },
+  {
+    "n": 1000000,
+    "batch": 16,
+    "wave": "original",
+    "arm": "default",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          6267,
+          6033,
+          7045
+        ],
+        "median": 6267,
+        "min": 6033,
+        "max": 7045
+      },
+      "wave_ms": {
+        "samples": [
+          3348,
+          2550,
+          3328
+        ],
+        "median": 3328,
+        "min": 2550,
+        "max": 3348
+      },
+      "total_ms": {
+        "samples": [
+          9615,
+          8584,
+          10373
+        ],
+        "median": 9615,
+        "min": 8584,
+        "max": 10373
+      }
+    },
+    "wall_s_median": 10.695444,
+    "failures": []
+  },
+  {
+    "n": 1000000,
+    "batch": 16,
+    "wave": "original",
+    "arm": "saved",
+    "passed": 3,
+    "attempted": 3,
+    "metrics": {
+      "spawn_ms": {
+        "samples": [
+          4314,
+          4096,
+          4226
+        ],
+        "median": 4226,
+        "min": 4096,
+        "max": 4314
+      },
+      "wave_ms": {
+        "samples": [
+          2328,
+          2443,
+          2468
+        ],
+        "median": 2443,
+        "min": 2328,
+        "max": 2468
+      },
+      "total_ms": {
+        "samples": [
+          6642,
+          6539,
+          6693
+        ],
+        "median": 6642,
+        "min": 6539,
+        "max": 6693
+      }
+    },
+    "wall_s_median": 8.445551,
+    "failures": []
+  }
+]

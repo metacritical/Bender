@@ -1,0 +1,48 @@
+# Construction-fenced sibling of wave.ben, not a cross-runtime replacement.
+# Original one-shot actor bodies/caps are unchanged. After enqueueing the
+# chain, a sentinel captures the final head PID and follows its lane. FIFO
+# control dispatch means its reply follows construction of the whole chain.
+# We assert head/sentinel share lane AND control channel; no :steal support.
+# This proves construction + sentinel execution, NOT all actors parked at
+# recv, nor completion of lazy mailbox/stack setup. The fence adds a channel,
+# a process and a scheduling handoff. Total includes that diagnostic overhead.
+#
+# BENDER_LANES=11 BENDER_SPAWN_BATCH=16 BENDER_NO_PROFILE=1 \
+#   ./build/bender bench/cross-runtime/wave-fenced.ben 100000
+
+(def n (scan-number (get (dyn :args) 1)))
+(assert (and (number? n) (>= n 0) (= n (math/floor n)) (<= n 2147483647))
+        "N must be an integer in [0, 2147483647]")
+(def done (ev/thread-chan 1))
+(def ready (ev/thread-chan 1))
+(def t0 (os/clock))
+(def sink (proc/spawn (fn [] (ev/give done (proc/recv))) 8))
+(var head sink)
+(var i 0)
+(while (< i n)
+  (def downstream head)
+  (set head (proc/spawn (fn [] (proc/send downstream (+ 1 (proc/recv)))) 8))
+  (set i (+ i 1)))
+(def t1 (os/clock))
+
+# Lexical alias is essential: referencing a top-level binding alone does
+# not necessarily place a PID in the closure's captured environment.
+(assert (not= :steal (proc/lanes-policy)) "fenced diagnostic does not support :steal")
+(def fence (let [final-head head]
+             (proc/spawn (fn [] (ev/give ready (proc/serial final-head))) 8)))
+(assert (and (tuple? head) (tuple? fence)
+             (= (get head 1) (get fence 1))
+             (= (get head 3) (get fence 3)))
+        "fenced diagnostic requires routed same-lane PIDs")
+(assert (= (ev/take ready) (proc/serial head)) "wrong construction fence")
+(def t-ready (os/clock))
+
+(proc/send head 0)
+(def result (ev/take done))
+(def t2 (os/clock))
+(assert (= result n) "wave result must equal process count")
+(printf "procs=%d result=%d" n result)
+(eprintf "procs=%d submit_ms=%.3f fence_ms=%.3f ready_wave_ms=%.3f total_ms=%.3f"
+         n (* 1000.0 (- t1 t0)) (* 1000.0 (- t-ready t1))
+         (* 1000.0 (- t2 t-ready)) (* 1000.0 (- t2 t0)))
+(when (> (proc/lanes) 0) (proc/lanes-stop))

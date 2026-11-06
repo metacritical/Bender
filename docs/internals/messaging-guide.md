@@ -417,9 +417,10 @@ anticipation of cross-node routing.
 ## 11. First-class procs: `core/proc` + lanes
 
 **Read `docs/internals/lanes-and-captured-state.md` before crossing lanes.** A
-proc spawned onto a lane receives a marshalled COPY of its closure, so captured
-mutable state (arrays, plain `ev/chan`) is detached: writes from the worker are
-invisible to the spawner. Lanes are opt-in via `proc/lanes-start` or
+proc spawned onto a lane receives a marshalled copy of its closure. Lexically
+captured mutable containers force local placement; top-level mutable globals
+remain per VM. See the current default and release limits in
+`docs/internals/lanes-release-decision.md`. Select lanes via `proc/lanes-start` or
 `BENDER_LANES=<n>`, and use `ev/thread-chan` (not `ev/chan`) to return results.
 
 One GC object per process (mailbox fiber + supervisor channel +
