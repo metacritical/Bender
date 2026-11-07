@@ -2845,9 +2845,20 @@ static Bender bender_proc_op3(const char *op, double serial, Bender arg) {
 static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, Bender msg, int try_mode) {
     BenderChannel *dest = NULL;
     Bender payload = msg;
+    /* A local object is its own authority: deliver unless its fiber has
+     * finished. Consulting the directory here would be wrong once lanes-stop
+     * has swept this lane's slots while the lane is still waking its procs
+     * (a straggler past the join grace): those wakeups must still land. */
+    if (NULL != local) {
+        if (NULL != local->fiber && !bender_fiber_can_resume(local->fiber)) return 1;
+        dest = bender_proc_ensure_mbox(local);
+        if (try_mode) return 0 == bender_channel_push(dest, payload, 3);
+        if (bender_channel_push(dest, payload, 0)) bender_await();
+        return 1;
+    }
     int32_t lane = bender_pid_lane(pid);
     if (lane < 0) return 1;
-    if (NULL == local && lane == bender_self_lane()) local = bender_lane_registry_get(pid);
+    if (lane == bender_self_lane()) local = bender_lane_registry_get(pid);
     if (NULL != local) {
         dest = bender_proc_ensure_mbox(local);
     } else {
