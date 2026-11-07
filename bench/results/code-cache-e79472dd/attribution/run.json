@@ -1,0 +1,34 @@
+{
+  "arms": {
+    "CC-off": {
+      "BENDER_CODE_CACHE": "0"
+    },
+    "CC-on": {}
+  },
+  "binary": "tmp/attr-98569d95/bender",
+  "binary_sha256": "b120cec16d2825e8b42aa2f9926757547c92f71242fde5a4ede25e2fe43672fe",
+  "cpu_count": 12,
+  "env": {
+    "BENDER_LANES": "11",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_SPAWN_BATCH": "unset"
+  },
+  "finished": "2026-11-07T18:05:04+0530",
+  "n": 1000000,
+  "reps": 3,
+  "sources": {
+    "fenced": {
+      "path": "bench/cross-runtime/wave-fenced.ben",
+      "sha256": "e6b529886ba261cc30645d4ecfdf145f6ff6bbf2bc1cb82525043fa46bc8c9fd"
+    },
+    "probe": {
+      "path": "/Users/pankajdoharey/Development/Projects/janet/bench/results/code-cache-e79472dd/attribution/wave-probe.ben",
+      "sha256": "20484584247308168e8799ba9f56c3732ba7e9d3318aa4290f6b8a6fdf0b24a0"
+    },
+    "timed": {
+      "path": "bench/cross-runtime/wave.ben",
+      "sha256": "55086e879f6f4b437d2779bc49332bd857d135e6e0691031a3a5ddcd2da07cfe"
+    }
+  },
+  "started": "2026-11-07T18:01:38+0530"
+}

@@ -1,0 +1,1018 @@
+{
+  "fenced/CC-off": {
+    "external_wall_ms": {
+      "max": 11430.6,
+      "median": 11213.9,
+      "min": 10624.1,
+      "n": 3
+    },
+    "failed": 0,
+    "flagged": 0,
+    "metrics": {
+      "fence_ms": {
+        "max": 0.113,
+        "median": 0.111,
+        "min": 0.111,
+        "n": 3
+      },
+      "procs": {
+        "max": 1000000.0,
+        "median": 1000000.0,
+        "min": 1000000.0,
+        "n": 3
+      },
+      "ready_wave_ms": {
+        "max": 1570.591,
+        "median": 1470.909,
+        "min": 1254.833,
+        "n": 3
+      },
+      "submit_ms": {
+        "max": 7678.377,
+        "median": 7579.01,
+        "min": 7391.698,
+        "n": 3
+      },
+      "total_ms": {
+        "max": 9149.714,
+        "median": 9149.397,
+        "min": 8646.642,
+        "n": 3
+      }
+    },
+    "trials": 3,
+    "used": 3
+  },
+  "fenced/CC-on": {
+    "external_wall_ms": {
+      "max": 12254.0,
+      "median": 10832.2,
+      "min": 10785.8,
+      "n": 3
+    },
+    "failed": 0,
+    "flagged": 0,
+    "metrics": {
+      "fence_ms": {
+        "max": 0.16,
+        "median": 0.129,
+        "min": 0.108,
+        "n": 3
+      },
+      "procs": {
+        "max": 1000000.0,
+        "median": 1000000.0,
+        "min": 1000000.0,
+        "n": 3
+      },
+      "ready_wave_ms": {
+        "max": 1026.359,
+        "median": 632.443,
+        "min": 630.747,
+        "n": 3
+      },
+      "submit_ms": {
+        "max": 8961.528,
+        "median": 8339.695,
+        "min": 8301.118,
+        "n": 3
+      },
+      "total_ms": {
+        "max": 9988.047,
+        "median": 8972.246,
+        "min": 8931.994,
+        "n": 3
+      }
+    },
+    "trials": 3,
+    "used": 3
+  },
+  "probe/CC-off": {
+    "end": {
+      "main_gminor_ms": {
+        "max": 0.3,
+        "median": 0.3,
+        "min": 0.3,
+        "n": 3
+      },
+      "main_gminors": {
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0,
+        "n": 3
+      },
+      "main_major_ms": {
+        "max": 86.1,
+        "median": 83.5,
+        "min": 81.2,
+        "n": 3
+      },
+      "main_majors": {
+        "max": 53.0,
+        "median": 53.0,
+        "min": 53.0,
+        "n": 3
+      },
+      "main_polls": {
+        "max": 250112.0,
+        "median": 250078.0,
+        "min": 250067.0,
+        "n": 3
+      },
+      "main_tasks": {
+        "max": 30223.0,
+        "median": 30223.0,
+        "min": 30221.0,
+        "n": 3
+      },
+      "snap_us": {
+        "max": 41.0,
+        "median": 37.9,
+        "min": 13.1,
+        "n": 3
+      },
+      "spawn_parked": {
+        "max": 16.0,
+        "median": 15.0,
+        "min": 14.0,
+        "n": 3
+      },
+      "t_ms": {
+        "max": 10680.4,
+        "median": 9194.1,
+        "min": 8527.2,
+        "n": 3
+      },
+      "w_backlog": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_global": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_ms_global": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_ms_nothing": {
+        "max": 343.9,
+        "median": 217.8,
+        "min": 33.9,
+        "n": 3
+      },
+      "w_cm_ms_work": {
+        "max": 304.3,
+        "median": 251.5,
+        "min": 232.9,
+        "n": 3
+      },
+      "w_cm_nothing": {
+        "max": 922745.0,
+        "median": 922702.0,
+        "min": 922687.0,
+        "n": 3
+      },
+      "w_cm_work": {
+        "max": 77314.0,
+        "median": 77299.0,
+        "min": 77256.0,
+        "n": 3
+      },
+      "w_done": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 1000001.0,
+        "n": 3
+      },
+      "w_gminor_ms": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_gminors": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_inbox": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_live": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_major_ms": {
+        "max": 688.9,
+        "median": 648.9,
+        "min": 638.2,
+        "n": 3
+      },
+      "w_majors": {
+        "max": 4.0,
+        "median": 4.0,
+        "min": 4.0,
+        "n": 3
+      },
+      "w_polls": {
+        "max": 119040.0,
+        "median": 116474.0,
+        "min": 113176.0,
+        "n": 3
+      },
+      "w_routed_in": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 1000001.0,
+        "n": 3
+      },
+      "w_runq": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_runq_max": {
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0,
+        "n": 3
+      },
+      "w_spawned": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 1000001.0,
+        "n": 3
+      },
+      "w_tasks": {
+        "max": 3000026.0,
+        "median": 3000026.0,
+        "min": 3000026.0,
+        "n": 3
+      },
+      "w_wakes": {
+        "max": 3000026.0,
+        "median": 3000026.0,
+        "min": 3000026.0,
+        "n": 3
+      }
+    },
+    "external_wall_ms": {
+      "max": 12892.1,
+      "median": 11731.5,
+      "min": 10591.8,
+      "n": 3
+    },
+    "failed": 0,
+    "flagged": 0,
+    "metrics": {
+      "post_t1_ms": {
+        "max": 0.1,
+        "median": 0.1,
+        "min": 0.1,
+        "n": 3
+      },
+      "procs": {
+        "max": 1000000.0,
+        "median": 1000000.0,
+        "min": 1000000.0,
+        "n": 3
+      },
+      "result": {
+        "max": 1000000.0,
+        "median": 1000000.0,
+        "min": 1000000.0,
+        "n": 3
+      },
+      "snap_ms": {
+        "max": 0.19,
+        "median": 0.19,
+        "min": 0.17,
+        "n": 3
+      },
+      "spawn_ms": {
+        "max": 7273.0,
+        "median": 7124.0,
+        "min": 7085.0,
+        "n": 3
+      },
+      "total_ms": {
+        "max": 10680.0,
+        "median": 9194.0,
+        "min": 8527.0,
+        "n": 3
+      },
+      "wave_ms": {
+        "max": 3556.0,
+        "median": 1921.0,
+        "min": 1443.0,
+        "n": 3
+      }
+    },
+    "spawn-end": {
+      "main_gminor_ms": {
+        "max": 0.3,
+        "median": 0.3,
+        "min": 0.3,
+        "n": 3
+      },
+      "main_gminors": {
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0,
+        "n": 3
+      },
+      "main_major_ms": {
+        "max": 86.1,
+        "median": 83.5,
+        "min": 81.2,
+        "n": 3
+      },
+      "main_majors": {
+        "max": 53.0,
+        "median": 53.0,
+        "min": 53.0,
+        "n": 3
+      },
+      "main_polls": {
+        "max": 250042.0,
+        "median": 250040.0,
+        "min": 250038.0,
+        "n": 3
+      },
+      "main_tasks": {
+        "max": 30217.0,
+        "median": 30217.0,
+        "min": 30215.0,
+        "n": 3
+      },
+      "snap_us": {
+        "max": 12.2,
+        "median": 10.0,
+        "min": 9.1,
+        "n": 3
+      },
+      "spawn_parked": {
+        "max": 16.0,
+        "median": 15.0,
+        "min": 14.0,
+        "n": 3
+      },
+      "t_ms": {
+        "max": 7273.2,
+        "median": 7124.3,
+        "min": 7084.6,
+        "n": 3
+      },
+      "w_backlog": {
+        "max": 611.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_global": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_ms_global": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_ms_nothing": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_ms_work": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_nothing": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_work": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_done": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_gminor_ms": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_gminors": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_inbox": {
+        "max": 611.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_live": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 999390.0,
+        "n": 3
+      },
+      "w_major_ms": {
+        "max": 688.9,
+        "median": 648.9,
+        "min": 638.2,
+        "n": 3
+      },
+      "w_majors": {
+        "max": 4.0,
+        "median": 4.0,
+        "min": 4.0,
+        "n": 3
+      },
+      "w_polls": {
+        "max": 119039.0,
+        "median": 116473.0,
+        "min": 113175.0,
+        "n": 3
+      },
+      "w_routed_in": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 1000001.0,
+        "n": 3
+      },
+      "w_runq": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_runq_max": {
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0,
+        "n": 3
+      },
+      "w_spawned": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 999390.0,
+        "n": 3
+      },
+      "w_tasks": {
+        "max": 2000024.0,
+        "median": 2000024.0,
+        "min": 1998801.0,
+        "n": 3
+      },
+      "w_wakes": {
+        "max": 2000024.0,
+        "median": 2000024.0,
+        "min": 1998802.0,
+        "n": 3
+      }
+    },
+    "trials": 3,
+    "used": 3
+  },
+  "probe/CC-on": {
+    "end": {
+      "main_gminor_ms": {
+        "max": 0.7,
+        "median": 0.7,
+        "min": 0.7,
+        "n": 3
+      },
+      "main_gminors": {
+        "max": 2.0,
+        "median": 2.0,
+        "min": 2.0,
+        "n": 3
+      },
+      "main_major_ms": {
+        "max": 77.3,
+        "median": 73.9,
+        "min": 73.7,
+        "n": 3
+      },
+      "main_majors": {
+        "max": 39.0,
+        "median": 39.0,
+        "min": 39.0,
+        "n": 3
+      },
+      "main_polls": {
+        "max": 250106.0,
+        "median": 250095.0,
+        "min": 250088.0,
+        "n": 3
+      },
+      "main_tasks": {
+        "max": 30229.0,
+        "median": 30223.0,
+        "min": 30220.0,
+        "n": 3
+      },
+      "snap_us": {
+        "max": 16.0,
+        "median": 13.1,
+        "min": 12.9,
+        "n": 3
+      },
+      "spawn_parked": {
+        "max": 27.0,
+        "median": 17.0,
+        "min": 15.0,
+        "n": 3
+      },
+      "t_ms": {
+        "max": 9324.4,
+        "median": 9216.1,
+        "min": 8940.3,
+        "n": 3
+      },
+      "w_backlog": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_global": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_ms_global": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_ms_nothing": {
+        "max": 33.6,
+        "median": 33.6,
+        "min": 31.6,
+        "n": 3
+      },
+      "w_cm_ms_work": {
+        "max": 34.7,
+        "median": 33.3,
+        "min": 32.5,
+        "n": 3
+      },
+      "w_cm_nothing": {
+        "max": 922957.0,
+        "median": 922914.0,
+        "min": 922803.0,
+        "n": 3
+      },
+      "w_cm_work": {
+        "max": 77198.0,
+        "median": 77087.0,
+        "min": 77044.0,
+        "n": 3
+      },
+      "w_done": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 1000001.0,
+        "n": 3
+      },
+      "w_gminor_ms": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_gminors": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_inbox": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_live": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_major_ms": {
+        "max": 2383.5,
+        "median": 2340.2,
+        "min": 2235.1,
+        "n": 3
+      },
+      "w_majors": {
+        "max": 5.0,
+        "median": 5.0,
+        "min": 5.0,
+        "n": 3
+      },
+      "w_polls": {
+        "max": 166331.0,
+        "median": 165385.0,
+        "min": 156174.0,
+        "n": 3
+      },
+      "w_routed_in": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 1000001.0,
+        "n": 3
+      },
+      "w_runq": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_runq_max": {
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0,
+        "n": 3
+      },
+      "w_spawned": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 1000001.0,
+        "n": 3
+      },
+      "w_tasks": {
+        "max": 3000026.0,
+        "median": 3000026.0,
+        "min": 3000026.0,
+        "n": 3
+      },
+      "w_wakes": {
+        "max": 3000026.0,
+        "median": 3000026.0,
+        "min": 3000026.0,
+        "n": 3
+      }
+    },
+    "external_wall_ms": {
+      "max": 11318.7,
+      "median": 11206.2,
+      "min": 10832.1,
+      "n": 3
+    },
+    "failed": 0,
+    "flagged": 0,
+    "metrics": {
+      "post_t1_ms": {
+        "max": 0.1,
+        "median": 0.1,
+        "min": 0.1,
+        "n": 3
+      },
+      "procs": {
+        "max": 1000000.0,
+        "median": 1000000.0,
+        "min": 1000000.0,
+        "n": 3
+      },
+      "result": {
+        "max": 1000000.0,
+        "median": 1000000.0,
+        "min": 1000000.0,
+        "n": 3
+      },
+      "snap_ms": {
+        "max": 0.18,
+        "median": 0.16,
+        "min": 0.16,
+        "n": 3
+      },
+      "spawn_ms": {
+        "max": 8612.0,
+        "median": 8547.0,
+        "min": 8295.0,
+        "n": 3
+      },
+      "total_ms": {
+        "max": 9324.0,
+        "median": 9216.0,
+        "min": 8940.0,
+        "n": 3
+      },
+      "wave_ms": {
+        "max": 713.0,
+        "median": 669.0,
+        "min": 645.0,
+        "n": 3
+      }
+    },
+    "spawn-end": {
+      "main_gminor_ms": {
+        "max": 0.7,
+        "median": 0.7,
+        "min": 0.7,
+        "n": 3
+      },
+      "main_gminors": {
+        "max": 2.0,
+        "median": 2.0,
+        "min": 2.0,
+        "n": 3
+      },
+      "main_major_ms": {
+        "max": 77.3,
+        "median": 73.9,
+        "min": 73.7,
+        "n": 3
+      },
+      "main_majors": {
+        "max": 39.0,
+        "median": 39.0,
+        "min": 39.0,
+        "n": 3
+      },
+      "main_polls": {
+        "max": 250092.0,
+        "median": 250081.0,
+        "min": 250075.0,
+        "n": 3
+      },
+      "main_tasks": {
+        "max": 30223.0,
+        "median": 30217.0,
+        "min": 30214.0,
+        "n": 3
+      },
+      "snap_us": {
+        "max": 10.0,
+        "median": 10.0,
+        "min": 10.0,
+        "n": 3
+      },
+      "spawn_parked": {
+        "max": 27.0,
+        "median": 17.0,
+        "min": 15.0,
+        "n": 3
+      },
+      "t_ms": {
+        "max": 8611.6,
+        "median": 8547.0,
+        "min": 8295.1,
+        "n": 3
+      },
+      "w_backlog": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_global": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_ms_global": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_ms_nothing": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_ms_work": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_nothing": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_cm_work": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_done": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_gminor_ms": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_gminors": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_inbox": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_live": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 1000001.0,
+        "n": 3
+      },
+      "w_major_ms": {
+        "max": 2383.5,
+        "median": 2340.2,
+        "min": 2235.1,
+        "n": 3
+      },
+      "w_majors": {
+        "max": 5.0,
+        "median": 5.0,
+        "min": 5.0,
+        "n": 3
+      },
+      "w_polls": {
+        "max": 166330.0,
+        "median": 165384.0,
+        "min": 156173.0,
+        "n": 3
+      },
+      "w_routed_in": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 1000001.0,
+        "n": 3
+      },
+      "w_runq": {
+        "max": 0.0,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "w_runq_max": {
+        "max": 1.0,
+        "median": 1.0,
+        "min": 1.0,
+        "n": 3
+      },
+      "w_spawned": {
+        "max": 1000001.0,
+        "median": 1000001.0,
+        "min": 1000001.0,
+        "n": 3
+      },
+      "w_tasks": {
+        "max": 2000024.0,
+        "median": 2000024.0,
+        "min": 2000024.0,
+        "n": 3
+      },
+      "w_wakes": {
+        "max": 2000024.0,
+        "median": 2000024.0,
+        "min": 2000024.0,
+        "n": 3
+      }
+    },
+    "trials": 3,
+    "used": 3
+  },
+  "timed/CC-off": {
+    "external_wall_ms": {
+      "max": 13029.7,
+      "median": 11111.2,
+      "min": 10986.7,
+      "n": 3
+    },
+    "failed": 0,
+    "flagged": 0,
+    "metrics": {
+      "procs": {
+        "max": 1000000.0,
+        "median": 1000000.0,
+        "min": 1000000.0,
+        "n": 3
+      },
+      "result": {
+        "max": 1000000.0,
+        "median": 1000000.0,
+        "min": 1000000.0,
+        "n": 3
+      },
+      "spawn_ms": {
+        "max": 7611.0,
+        "median": 7529.0,
+        "min": 7489.0,
+        "n": 3
+      },
+      "total_ms": {
+        "max": 9140.0,
+        "median": 9023.0,
+        "min": 9021.0,
+        "n": 3
+      },
+      "wave_ms": {
+        "max": 1652.0,
+        "median": 1492.0,
+        "min": 1412.0,
+        "n": 3
+      }
+    },
+    "trials": 3,
+    "used": 3
+  },
+  "timed/CC-on": {
+    "external_wall_ms": {
+      "max": 13180.5,
+      "median": 11183.2,
+      "min": 10763.2,
+      "n": 3
+    },
+    "failed": 0,
+    "flagged": 0,
+    "metrics": {
+      "procs": {
+        "max": 1000000.0,
+        "median": 1000000.0,
+        "min": 1000000.0,
+        "n": 3
+      },
+      "result": {
+        "max": 1000000.0,
+        "median": 1000000.0,
+        "min": 1000000.0,
+        "n": 3
+      },
+      "spawn_ms": {
+        "max": 9316.0,
+        "median": 8237.0,
+        "min": 8219.0,
+        "n": 3
+      },
+      "total_ms": {
+        "max": 10499.0,
+        "median": 8980.0,
+        "min": 8849.0,
+        "n": 3
+      },
+      "wave_ms": {
+        "max": 1184.0,
+        "median": 743.0,
+        "min": 631.0,
+        "n": 3
+      }
+    },
+    "trials": 3,
+    "used": 3
+  }
+}
