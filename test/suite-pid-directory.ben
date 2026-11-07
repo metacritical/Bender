@@ -127,4 +127,29 @@
 (repeat 64 (ev/take leak))
 
 (proc/lanes-stop)
+
+# --- a lane still waking its procs after lanes-stop's grace -------------------
+# lanes-stop sweeps the directory once the join grace (2 s) has passed. A lane
+# whose dispatcher was busy past it must still wake its parked procs (their
+# pids are swept, but the lane holds the objects), or the lane never exits
+# and neither does the program. Runs in a child with a hard time limit.
+(def straggler (string "/tmp/bender-pid-straggler-" (os/getpid) ".ben"))
+(spit straggler ```
+(proc/lanes-start 1)
+(def ready (ev/thread-chan 1))
+(def parked (seq [_ :range [0 200]] (proc/spawn (fn [] (proc/recv)))))
+(proc/spawn (fn [] (def _ (parked 0)) (ev/give ready true) (os/sleep 3)))
+(ev/take ready)
+(proc/lanes-stop)
+(print "stopped")
+```)
+(def t-child (os/clock))
+(def child-code (os/execute ["/bin/sh" "-c"
+                             (string "env -u BENDER_LANES perl -e 'alarm 30; exec @ARGV' "
+                                     (dyn :executable) " " straggler " > /dev/null 2>&1")] :p))
+(def child-secs (- (os/clock) t-child))
+(os/rm straggler)
+(assert (= 0 child-code) (string "a straggler lane still wakes its procs and exits (code "
+                                 child-code " after " child-secs " s)"))
+
 (end-suite)
