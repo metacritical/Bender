@@ -1,0 +1,133 @@
+# suite-defproc.ben — defproc: named actor behaviours spawned by calling them
+#
+# Gates:
+#   * (name args...) returns a handle; a chain wave built with it is correct
+#   * name* runs the behaviour directly, without a process
+#   * a handle argument gives affinity; a mutable argument forces local
+#   * &opt, & rest, &keys and destructuring patterns forward correctly
+#   * the :mailbox option sets the mailbox capacity
+#   * bad parameter lists and options fail at compile time
+#   * many spawns of one defproc on one lane travel as code-cache REFs
+# Lanes are started explicitly; the suite also runs under BENDER_LANES=0/2.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(proc/lanes-start 2)
+
+# --- 1. handles, a chain wave, and the direct behaviour ---------------------
+(defproc stage
+  "One hop of the trampoline wave."
+  [downstream]
+  (proc/send downstream (+ 1 (proc/recv))))
+
+(def done (ev/thread-chan 1))
+(def sink (proc/spawn (fn [] (ev/give done (proc/recv))) 8))
+(var head sink)
+(repeat 200
+  (def downstream head)
+  (set head (stage downstream)))
+(assert (= :core/proc (type head)) "defproc returns a process handle")
+(proc/send head 0)
+(assert (= 200 (ev/take done)) "defproc chain wave result")
+
+(defproc doubler [out x] (ev/give out (* 2 x)))
+(def direct (ev/thread-chan 1))
+(doubler* direct 21)
+(assert (= 42 (ev/take direct)) "name* runs the behaviour without spawning")
+(doubler direct 4)
+(assert (= 8 (ev/take direct)) "name spawns the behaviour")
+(assert (string/find "defproc" (get (dyn 'stage*) :doc)) "behaviour has a docstring")
+(assert (string/find "One hop" (get (dyn 'stage) :doc)) "constructor keeps the user docstring")
+
+# --- 2. placement: handle affinity, mutable arguments stay local ------------
+(def anchor (proc/spawn (fn [] (proc/recv))))
+(def pinned (stage anchor))
+(assert (pos? (proc/lane anchor)) "anchor runs on a worker lane")
+(assert (= (proc/lane anchor) (proc/lane pinned)) "handle argument gives lane affinity")
+(proc/send pinned 1)
+
+(defproc collect [log] (array/push log :ran))
+(def shared-log @[])
+(def local-proc (collect shared-log))
+(assert (= 0 (proc/lane local-proc)) "mutable argument forces local placement")
+(ev/sleep 0)
+(ev/sleep 0)
+(assert (deep= @[:ran] shared-log) "local process shares the caller's array")
+
+# --- 3. &opt, & rest, &keys and destructuring forward correctly -------------
+(def out (ev/thread-chan 16))
+(defproc args-of [ch a &opt b & more] (ev/give ch [a b more]))
+(args-of out 1)
+(assert (deep= [1 nil []] (ev/take out)) "&opt absent and empty rest")
+(args-of out 1 2 3 4)
+(assert (deep= [1 2 [3 4]] (ev/take out)) "&opt present and rest tuple")
+
+(defproc keyed [ch &keys {:x x :y y}] (ev/give ch [x y]))
+(keyed out :x 1 :y 2)
+(assert (deep= [1 2] (ev/take out)) "&keys destructuring forwards")
+(defproc keyed-sym [ch &keys opts] (ev/give ch (get opts :z)))
+(keyed-sym out :z :zed)
+(assert (= :zed (ev/take out)) "&keys symbol forwards")
+
+(defproc pattern [ch [a b] {:c c}] (ev/give ch (+ a b c)))
+(pattern out [3 4] {:c 5})
+(assert (= 12 (ev/take out)) "destructuring patterns bind inside name*")
+
+# --- 4. :mailbox sets the capacity ------------------------------------------
+# The array argument keeps the proc local; the gate holds it before its first
+# recv, so try-send observes the raw mailbox capacity.
+(defproc boxed "Capacity-1 mailbox." {:mailbox 1} [gate log] (ev/take gate) (array/push log (proc/recv)))
+(defproc unboxed [gate log] (ev/take gate) (array/push log (proc/recv)))
+(def gate1 (ev/chan 1))
+(def gate2 (ev/chan 1))
+(def log1 @[])
+(def log2 @[])
+(def b1 (boxed gate1 log1))
+(def b2 (unboxed gate2 log2))
+(assert (proc/try-send b1 :a) ":mailbox 1 takes one message")
+(assert (not (proc/try-send b1 :b)) ":mailbox 1 refuses a second")
+(assert (proc/try-send b2 :a) "default mailbox takes one message")
+(assert (proc/try-send b2 :b) "default mailbox takes a second")
+(ev/give gate1 true)
+(ev/give gate2 true)
+(ev/sleep 0.01)
+(assert (deep= @[:a] log1) "capacity-1 proc received its message")
+(assert (deep= @[:a] log2) "default proc received its first message")
+
+# --- 5. bad parameter lists and options are compile-time errors -------------
+(defn expansion-error
+  "The message a defproc form raises at expansion, or nil."
+  [form]
+  (def [ok err] (protect (eval form)))
+  (if ok nil (string err)))
+
+(assert (string/find "bad parameter" (expansion-error '(defproc bad1 [1] nil)))
+        "a literal parameter is rejected")
+(assert (string/find "unsupported parameter marker"
+                     (expansion-error '(defproc bad2 [&named x] nil)))
+        "an unsupported marker is rejected")
+(assert (string/find "need a parameter" (expansion-error '(defproc bad3 [x &] nil)))
+        "a dangling & is rejected")
+(assert (string/find "unknown option"
+                     (expansion-error '(defproc bad4 {:bogus 1} [x] nil)))
+        "an unknown option is rejected")
+(assert (string/find "expected a [parameter"
+                     (expansion-error '(defproc bad5 (x) nil)))
+        "a parenthesized parameter list is rejected")
+
+# --- 6. many spawns of one defproc on one lane are code-cache REFs ----------
+(def ping-n 2000)
+(def ping-out (ev/thread-chan 1))
+(def ping-sink (proc/spawn (fn []
+                             (var acc 0)
+                             (repeat ping-n (+= acc (proc/recv)))
+                             (ev/give ping-out acc))))
+(defproc ping [to k] (proc/send to k))
+(def before ((proc/code-cache-stats) :refs))
+(for k 0 ping-n (ping ping-sink k))
+(assert (= (/ (* ping-n (- ping-n 1)) 2) (ev/take ping-out)) "defproc burst result")
+(when (not= "0" (os/getenv "BENDER_CODE_CACHE"))
+  (assert (> (- ((proc/code-cache-stats) :refs) before) (- ping-n 100))
+          "defproc spawns travel as code-cache REFs"))
+
+(end-suite)
