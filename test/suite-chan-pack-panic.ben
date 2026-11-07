@@ -1,0 +1,33 @@
+# suite-chan-pack-panic.ben -- a marshal panic inside a channel push
+#
+# A threaded channel marshals each pushed value under its lock. A value that
+# cannot be marshalled panics there; the push must release the lock (and its
+# in-flight claim) before the panic propagates, or every later push to the
+# channel deadlocks. Lane control channels go through the same path, so this
+# also wedged a lane after one failed routed spawn.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def ch (ev/thread-chan 4))
+(def unmarshallable (proc/spawn-local (fn [] (proc/recv))))
+(assert-error "a local proc cannot be pushed through a thread channel"
+              (ev/give ch unmarshallable))
+(def done (ev/thread-chan 1))
+(ev/go (fn [] (ev/give ch :after) (ev/give done :pushed)))
+(assert (= :pushed (try (ev/with-deadline 2 (ev/take done)) ([e] e)))
+        "the channel still accepts pushes after a failed marshal")
+(assert (= :after (ev/take ch)) "and delivers them")
+(proc/send unmarshallable :bye)
+
+# The same through a lane: one failed routed spawn must not wedge its lane.
+(proc/lanes-start 1)
+(def me (proc/spawn-local (fn [] (proc/recv))))
+(assert-error "a routed closure capturing a local proc fails to marshal"
+              (proc/spawn (fn [] (proc/send me 1))))
+(def lane-ok (ev/thread-chan 1))
+(proc/spawn (fn [] (ev/give lane-ok :lane-alive)))
+(assert (= :lane-alive (try (ev/with-deadline 3 (ev/take lane-ok)) ([e] e)))
+        "the lane still takes spawns after a failed routed spawn")
+(proc/send me :bye)
+(proc/lanes-stop)
+(end-suite)
