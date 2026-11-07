@@ -1,0 +1,83 @@
+# suite-pid-lane0.ben -- worker lanes reach main-VM (lane 0) procs (P1 review H1)
+#
+# A main-VM proc's pid tuple names lane 0. Locality is "the tuple names THIS
+# VM's lane", not "node is 0": from a worker lane, kill and monitor of such a
+# tuple route to lane 0's dispatcher, as they did before P1 (when the tuple
+# said node 1). Also covered: proc/monitor of a handle on its own home lane
+# (NIT), and a foreign tuple never resolving to an unrelated local proc (L3).
+(import ./helper :prefix "" :exit true)
+(import ../examples/proc :as procx)
+(start-suite)
+
+(proc/lanes-start 2)
+(def out (ev/thread-chan 8))
+
+# --- kill a lane-0 proc from a worker ----------------------------------------
+(def victim-ready (ev/thread-chan 1))
+(def victim (proc/spawn-local (fn [] (ev/give victim-ready (proc/self-pid)) (proc/recv) :survived)))
+(def victim-pid (ev/take victim-ready))
+(assert (= 0 (proc/lane victim-pid)) "a main-VM proc's tuple names lane 0")
+(defn killer [target]
+  (proc/spawn (fn []
+                (def r (protect (proc/kill target :from-worker)))
+                (ev/give out [:killer (proc/lane (proc/self-pid)) (r 0)]))))
+(killer victim-pid)
+(def [_ killer-lane killed-ok] (ev/take out))
+(assert (pos? killer-lane) "the killer runs on a worker lane")
+(assert killed-ok "a worker may kill a lane-0 proc through its tuple")
+(def dead-by (+ (os/clock) 5))
+(while (and (proc/alive? victim) (< (os/clock) dead-by)) (ev/sleep 0.01))
+(assert (not (proc/alive? victim)) "the lane-0 proc was killed")
+
+# --- monitor a lane-0 proc from a worker -------------------------------------
+(def watched-ready (ev/thread-chan 1))
+(def watched (proc/spawn-local (fn [] (ev/give watched-ready (proc/self-pid)) (proc/recv) :done)))
+(def watched-pid (ev/take watched-ready))
+(def downs (ev/thread-chan 4))
+(defn watcher [target ch]
+  (proc/spawn (fn []
+                (def r (protect (procx/monitor-chan target :lane0 ch)))
+                (ev/give out [:watcher (r 0) (r 1)]))))
+(watcher watched-pid downs)
+(def [_ mon-ok mon-err] (ev/take out))
+(assert mon-ok (string "a worker may monitor a lane-0 proc through its tuple (" mon-err ")"))
+(ev/sleep 0.05)
+(proc/send watched :finish)
+(assert (deep= [:down :lane0 :normal] (try (ev/with-deadline 5 (ev/take downs)) ([e] e)))
+        "the worker's monitor sees the lane-0 proc finish")
+
+# --- proc/monitor of a handle on its own home lane ----------------------------
+(def home-downs (ev/thread-chan 2))
+(def anchor (proc/spawn (fn [] (proc/recv))))
+(defn on-lane [a ch]
+  (proc/spawn (fn []
+                (def peer (proc/spawn (fn [] (proc/recv) :peer-done)))
+                (def back (protect (do (procx/monitor-chan a :anchor ch) :ok)))
+                (ev/give out [:home (back 0) (back 1)]))))
+(on-lane anchor home-downs)
+(def [_ home-ok home-err] (ev/take out))
+(assert home-ok (string "monitor-chan of a handle on its own lane works (" home-err ")"))
+(proc/send anchor :bye)
+(assert (deep= [:down :anchor :normal] (try (ev/with-deadline 5 (ev/take home-downs)) ([e] e)))
+        "the own-lane handle's monitor fires")
+(def direct (ev/thread-chan 1))
+(defn mon-direct [a]
+  (proc/spawn (fn []
+                (def r (protect (proc/monitor a (ev/thread-chan 1) :t)))
+                (ev/give direct (r 0)))))
+(def anchor2 (proc/spawn (fn [] (proc/recv))))
+(mon-direct anchor2)
+(assert (ev/take direct) "proc/monitor accepts a handle on its own home lane")
+(proc/send anchor2 :bye)
+
+# --- a foreign tuple never resolves to an unrelated local proc ----------------
+(def mine (proc/spawn-local (fn [] (proc/recv))))
+(def mine-pid (proc/pid mine))
+(def forged [:pid 0 (proc/serial mine) (ev/chan 1)])
+(assert-error "a tuple whose chan is not ours does not resolve to a local proc"
+              (proc/stash forged))
+(assert (= :core/proc (type (do (proc/stash mine-pid) mine))) "our own tuple still resolves")
+(proc/send mine :bye)
+
+(proc/lanes-stop)
+(end-suite)
