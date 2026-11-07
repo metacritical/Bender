@@ -21,5 +21,69 @@
 (assert (= r-before (reg0)) "proc/pid and lane-register on a dead proc do not re-root it")
 (assert (not (proc/alive? dead-tuple)) "the dead proc's tuple reads dead")
 
+# --- deregistration whatever the cause of death --------------------------------
+(def base (live))
+(def errs (seq [_ :range [0 100]] (proc/spawn (fn [] (error "boom")))))
+(def kills (seq [_ :range [0 100]] (proc/spawn (fn [] (proc/recv)))))
+(each k kills (proc/kill k :shot))
+(def by (+ (os/clock) 10))
+(while (and (> (live) base) (< (os/clock) by)) (ev/sleep 0.01))
+(assert (= base (live)) (string "errored and killed procs free their pids (" (live) " vs " base ")"))
+(assert (not (find proc/alive? errs)) "errored procs read dead")
+(assert (not (find proc/alive? kills)) "killed procs read dead")
+
+# --- M3: a spawner-side marshal failure frees the reserved pid ----------------
+# A top-level def is a funcdef constant, not an upvalue: the mutable-capture
+# scan does not see it, so the closure is routed and its marshal panics on
+# the local proc object.
+(def me (proc/spawn-local (fn [] (proc/recv))))
+(def m3-before (live))
+(def [m3-ok m3-err] (protect (proc/spawn (fn [] (proc/send me 1)))))
+(def m3-after (live))
+(assert (not m3-ok) (string "a closure capturing a local proc cannot cross lanes (" m3-err ")"))
+(assert (= m3-before m3-after) (string "the failed routed spawn leaves no reserved pid ("
+                                       m3-after " vs " m3-before ")"))
+(proc/send me :bye)
+
+# --- L6: a spawn the lane cannot build frees its pid; the lane survives -------
+(def anchor (proc/spawn (fn [] (proc/recv))))
+(ev/give (proc/lane-ctl anchor) [:spawn (* 2 16777216) 8 :not-a-function])
+(def l6 (ev/thread-chan 1))
+(defn near [a] (proc/spawn (fn [] (def _ a) (ev/give l6 :lane-alive))))
+(near anchor)
+(assert (= :lane-alive (try (ev/with-deadline 3 (ev/take l6)) ([e] e)))
+        "the lane dispatcher survives a spawn it cannot build")
+(proc/send anchor :bye)
+
+# --- M3: a canceled parked spawn write frees the reserved pid ------------------
+# Hold one lane busy so its 4096-entry ctl fills; the spawning fiber then
+# parks in the boot wrapper's give. Cancel it there.
+(def hold (ev/thread-chan 1))
+(def blocker (proc/spawn (fn [] (ev/give hold :holding) (os/sleep 3))))
+(ev/take hold)
+(def base2 (live))
+(var spawned 0)
+(defn burst [b]
+  (ev/go (fn []
+           (repeat 6000
+             (proc/spawn (fn [] (def _ b) nil))
+             (++ spawned)))))
+(def bf (burst blocker))
+(var last-count -1)
+(def park-by (+ (os/clock) 2.5))
+(while (and (< (os/clock) park-by) (not= last-count spawned))
+  (set last-count spawned)
+  (ev/sleep 0.1))
+(def parked-at spawned)
+(ev/cancel bf :stop)
+(def drain-by (+ (os/clock) 20))
+(while (and (> (live) (- base2 1)) (< (os/clock) drain-by))
+  (gccollect) # the canceled write's uncommitted reservation guard frees its pid
+  (ev/sleep 0.05))
+(assert (and (> parked-at 4000) (< parked-at 6000))
+        (string "the burst parked on the held lane's full ctl (after " parked-at " spawns)"))
+(assert (= (- base2 1) (live)) (string "the canceled parked spawn left no reserved pid ("
+                                        (live) " vs " (- base2 1) ")"))
+
 (proc/lanes-stop)
 (end-suite)
