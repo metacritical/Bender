@@ -1,0 +1,51 @@
+# bench/cross-runtime/wave-defproc.ben
+#
+# wave.ben written with `defproc`: the same trampoline chain of N processes,
+# each receiving a value, adding 1 and forwarding it to the next; the last
+# reports the final value, which MUST equal N. Only the spelling of the actor
+# differs: the behaviour is named once and spawned by calling it,
+#
+#     (defproc stage [downstream] (proc/send downstream (+ 1 (proc/recv))))
+#     (set head (stage downstream))
+#
+# instead of an inline (proc/spawn (fn [] ...) 8). The `downstream` argument is
+# still captured as its own upvalue, so handle affinity is unchanged. wave.ben
+# stays the baseline; compare the two to see what the defproc call layer costs.
+# Same output format: one stdout line, timings on stderr.
+#
+# Run: BENDER_LANES=11 ./build/bender bench/cross-runtime/wave-defproc.ben <n>
+
+(def n (scan-number (get (dyn :args) 1)))
+(def done (ev/thread-chan 1))
+
+(defproc stage
+  "One hop: receive a value, forward value + 1 downstream."
+  {:mailbox 8}
+  [downstream]
+  (proc/send downstream (+ 1 (proc/recv))))
+
+# --- spawn: chain proc i -> proc i+1, sink at the end -----------------------
+(def t0 (os/clock))
+(def sink (proc/spawn (fn [] (ev/give done (proc/recv))) 8))
+(var head sink)
+(var i 0)
+(while (< i n)
+  (def downstream head)
+  (set head (stage downstream))
+  (set i (+ i 1)))
+(def t1 (os/clock))
+
+# --- wave: push one value through the whole chain ---------------------------
+(proc/send head 0)
+(def result (ev/take done))
+(def t2 (os/clock))
+
+(assert (= result n) "wave result must equal process count")
+(printf "procs=%d result=%d" n result)
+(eprintf "procs=%d result=%d spawn_ms=%.0f wave_ms=%.0f total_ms=%.0f"
+        n result
+        (* 1000.0 (- t1 t0))
+        (* 1000.0 (- t2 t1))
+        (* 1000.0 (- t2 t0)))
+
+(when (> (proc/lanes) 0) (proc/lanes-stop))
