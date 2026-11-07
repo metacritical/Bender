@@ -160,7 +160,8 @@ struct BenderCodeCache {
     int32_t lane_id;       /* 1..N */
     /* Written once before the ctl reaches any other thread. */
     BenderVM *producer_vm;
-    /* Producer side: read and written only on the producer thread. */
+    /* Producer side: read and written only on the producer thread, except
+     * producer_live, which foreign pops read (see may_pop). */
     volatile BenderAtomicInt producer_live; /* 0 once lanes-stop retired it */
     BenderFuncDef **pdefs; /* id -> def; marked by global collections */
     int32_t *pbytes;       /* id -> DEFINE body bytes (stats only) */
@@ -361,6 +362,14 @@ int bender_code_cache_emit(BenderCodeCache *cc, BenderFuncDef *def,
     return 1;
 }
 
+/* M1: only the lane's own worker, or the live pool owner (whose table can
+ * resolve every id it assigned), may take from a cached ctl. Anyone else
+ * would decode REFs it cannot resolve. */
+int bender_code_cache_may_pop(BenderCodeCache *cc) {
+    if (NULL != bender_lane_own_ctl && bender_lane_own_ctl == cc->chan) return 1;
+    return bender_cc_is_producer(cc);
+}
+
 void bender_code_cache_note_define(BenderCodeCache *cc, int32_t id, int32_t bytes) {
     if (NULL != cc->pbytes && id >= 0 && id < cc->pcount) cc->pbytes[id] = bytes;
 }
@@ -435,7 +444,7 @@ BENDER_NO_RETURN void bender_code_cache_fatal(BenderCodeCache *cc, int32_t gen,
 }
 
 static void bender_cc_producer_retire(BenderCodeCache *cc) {
-    /* Not live first: from here on pack and resolve ignore it. */
+    /* Not live first: from here on pack, resolve and may_pop ignore it. */
     bender_atomic_store_release(&cc->producer_live, 0);
     bender_free(cc->pdefs);
     bender_free(cc->pbytes);

@@ -93,6 +93,9 @@ BENDER_NO_RETURN void bender_code_cache_fatal(BenderCodeCache *cc, int32_t gen,
         int32_t id, const char *why);
 /* Lifetime: the channel owns the struct and frees it at deinit. */
 int bender_code_cache_pack_enabled(BenderCodeCache *cc);
+/* 1 when this VM may take from the cached ctl: its own lane, or the live pool
+ * owner. Anyone else would decode REFs it cannot resolve. */
+int bender_code_cache_may_pop(BenderCodeCache *cc);
 void bender_code_cache_free(BenderCodeCache *cc);
 /* GC: mark every funcdef this VM's producer/consumer tables pin. */
 void bender_proc_code_cache_mark(void);

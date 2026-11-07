@@ -1947,9 +1947,25 @@ static int bender_channel_pop_with_lock(BenderChannel *channel, Bender *item, in
     return 1;
 }
 
+/* Code cache: a worker-lane ctl carries REF records only its own lane (or the
+ * live pool owner) can resolve. Any other taker -- e.g. (ev/take
+ * (proc/lane-ctl p)) from another thread -- would hit an unresolvable REF
+ * under the lock, which aborts. Refuse it here, before locking or parking,
+ * with an ordinary catchable error. Every reader path (take, try-take,
+ * select) goes through this check before bender_channel_pop_with_lock. */
+static void bender_chan_check_cached_reader(BenderChannel *channel) {
+    if (NULL != channel->code_cache &&
+            !bender_code_cache_may_pop(channel->code_cache)) {
+        bender_panic("cannot take from a lane control channel: it carries "
+                     "code-cache records only its own lane (or the pool "
+                     "owner) can decode");
+    }
+}
+
 int bender_channel_pop(BenderChannel *channel, Bender *item, int is_choice) {
     /* Step 4.1 home-lane pin (see push). */
     if (bender_chan_foreign_lane(channel)) bender_chan_foreign_lane_panic(channel);
+    bender_chan_check_cached_reader(channel);
     bender_chan_lock(channel);
     return bender_channel_pop_with_lock(channel, item, is_choice);
 }
@@ -2080,6 +2096,14 @@ BENDER_CORE_FN(cfun_channel_choice,
 
     if (bender_vm.coerce_error) {
         bender_panic("cannot select from channel inside bender_call");
+    }
+
+    /* Refuse foreign readers of cached lane ctls before touching any lock
+     * (see bender_chan_check_cached_reader). */
+    for (int32_t i = 0; i < argc; i++) {
+        if (!(bender_indexed_view(argv[i], &data, &len) && len == 2)) {
+            bender_chan_check_cached_reader(bender_getchannel(argv, i));
+        }
     }
 
     /* Check channels for immediate reads and writes. Avoid awating to event loop
