@@ -615,6 +615,7 @@ Every phase:
 | **P0 observe + repair** | Per-lane stats in `proc/lanes-stats`: occupancy, runq length, inbox depth, wakes, polls. Cache the `getenv("BENDER_TRACE_PID")` calls on the send/lookup path (proc.c:984-1099, 2160-2167). Fairness tick in `bender_loop1` (poll every 61 tasks). Fix `:steal` (mode 3, try-pop, no double path) or refuse to enable it | (1) **new** timer-under-ping-pong: two procs ping-pong while `(ev/sleep 0.01)` must finish within 100 ms; *expected to fail before*. (2) `suite-lane-steal`: body count == spawn count, `overflow-pushed > 0`, stolen proc answers a send | wave unchanged ±5%; lanes-comms same-lane ping-pong ≤ before | low | `BENDER_SCHED_FAIRTICK=0`; `:steal` stays opt-in |
 | **P1 pid directory + deregistration** | §7 pid and sharded directory. Handles drop `ctl`. Compare/hash on pid. One serial namespace. O(1) deregistration in the completion hook. Named-registry eager removal | (1) the lanes-release ctl-refcount probe: 1,000 handle copies → 0 extra claims after 2 GCs. (2) a lane-local and a routed spawn colliding on a serial are both reachable. (3) spawn 200K short-lived procs on a lane, then 2 majors: registry count == live, RSS flat. (4) `(= h h')` and `hash` stable across lanes | wave ≤ +5%; footprint ≤ before | medium: identity change touches every handle path | Compile-time `BENDER_PID_DIRECTORY`. Identity can't be toggled at runtime, so keep the old path for one release |
 | **P2 mailbox + C inbox + runq** | Roadmap items: dedicated mailbox (embedded, no mutex same-lane, MPSC cross-lane, no gcroot on park) and a C-level dispatcher (inbox drained by `schedule()`, no Bender `serials`). §5 runq with `runnext` and quantum inheritance. `recv` fast path. EVFILT_USER/eventfd wake with the `sleeping` flag | (1) FIFO-order wake of 250K parked procs: per-wake time flat (fails before, from linear `bender_gcunroot` gc.c:3562). (2) yields/recv == 0 when the mailbox is non-empty. (3) zero pipe writes for cross-lane sends to a busy lane (counter). (4) per-sender FIFO across lanes | wave ≤ 0.6 µs/hop post-construction (from ~1.5); lanes-comms cross-lane ≤ 2× same-lane; ring and agents-lanes throughput ≥ before | medium-high: GC rooting of parked fibers moves from `vm.roots` to proc → slot | `BENDER_MBOX=channel` keeps the threaded-channel mailbox; `BENDER_WAKE=pipe`; `BENDER_SCHED_RUNNEXT=0` |
+| **P3a/P3b lazy GC attachment** (§16) | P3a: completion minor only for attached procs. P3b: defer per-proc filing, move GC fields to a lazily allocated `BenderFiberGC`, count unattached allocation toward global young bytes | §16.7 | completion-minor CPU ↓; fiber slab class ↓ | medium | `BENDER_GC_LAZY_ATTACH=0` |
 | **P3 2 KB + pools** | Lazy sup (late monitor from `exit_reason`). No env table or cross-pid `setdyn` (dispatcher now C). Fiber ≤ 368 B (cold ext). Embedded mailbox sizing. §4 pools, batch refill, trim, eager stack release on DEAD. Stack shrink at GC | (1) `proc-footprint parked` ≤ 2,048 B marginal at 300K (fails before: 2,847). (2) suite-proc test 11 (late monitor) still passes with lazy sup. (3) reuse: stale `BenderTask` with old `sched_id` never runs; a stale handle to a recycled slot reads dead; a registry name never resolves to a recycled proc. (4) pool hit rate > 90% in spawn-exit-scaling | spawn µs/spawn ≤ before; wave ≤ before; footprint ≤ 2,048 B | medium: reset completeness is the hazard | `BENDER_PROC_POOL=0`; `BENDER_SUP_EAGER=1` |
 | **P4 steal G-specs** | §6 Chase-Lev pending deque, lazy materialization, affinity flag, global def store (coordinate with the code-cache owner), spin-then-park, sysmon (stats only) | (1) **new** imbalance test: all spawns routed to lane 1 with 1 ms CPU bodies → every lane's occupancy > 0 and wall time ≤ 1.5× ideal (fails before). (2) a thief resolves a REF from the global store without the fatal miss. (3) a stolen proc is reachable via its original handle | agents-lanes skewed variant ≥ 3× before on 11 lanes; wave unchanged (affine specs not stolen); idle CPU < 2% with 11 parked lanes | medium | `BENDER_STEAL=0`; `BENDER_SPIN_US=0` |
 | **P5 preemption** | §10 charging plus the `preempt_requested` flag set by sysmon | (1) a marshal-heavy G next to a ping-pong pair: ping-pong p99 latency < 2 ms (fails before). (2) a native loop without polls is preempted within 20 ms | wave and ring overhead ≤ 2% | low | `BENDER_PREEMPT_CHARGE=0`, `BENDER_SYSMON=0` |
@@ -633,6 +634,10 @@ Every phase:
 3. **P2 bundles "dedicated mailbox" and "C-level dispatcher".** Neither is
    useful without the other once the scheduler drains the inbox.
 4. P3 needs P1 (deregistration) and P2 (no Bender `serials`, embedded mailbox).
+   Inside P3, **lazy GC attachment (§16) goes first** as P3a/P3b, because it
+   shrinks the fiber struct that the pools then recycle. P3b must follow P2's
+   removal of `vm.roots` parking, because it moves small procs' garbage onto
+   global minors.
 5. P4 needs P1 (handles survive a steal) and P2 (inbox and wake handle).
 6. P0 and P5 are independent. P0 should land first; its stats gate every later
    phase.
@@ -724,3 +729,328 @@ The user made these choices after reviewing the design:
    or warn on long C calls in P5.
 6. **Footprint:** target ~1.1 KB per live parked proc first, then measure
    before considering folding the fiber into the proc.
+
+---
+
+## 16. Evaluation: lazy per-proc GC attachment (user proposal for P3)
+
+**Proposal.** A new proc allocates with no per-proc GC bookkeeping. Crossing a
+threshold "attaches" it: ownership tracking plus scoped minors and majors. When
+an unattached proc dies, its memory is either bulk-freed or handed to the lane
+GC.
+
+**Short verdict.**
+
+* **Feasible, and about half of it already exists.** The hybrid shy cursor
+  (`35befbb2`) already defers the *pages*: a fiber gets private pages only after
+  allocating 4 KiB.
+* The rest, deferring the *bookkeeping* (per-proc lists, nursery and counter
+  fields, the completion minor), is a sound and moderate change. That is
+  **Option C** below.
+* **Bulk region free without tracing is not sound for ordinary procs.** Too many
+  stores into foreign objects bypass the write barrier. Unattached procs must
+  hand their garbage to the lane GC instead.
+* **The win is mostly CPU at proc death**, plus a modest **~130-320 B** of
+  memory per proc. It is not a large memory win.
+
+### 16.1 What "attached" costs today
+
+**Per allocation.** Every birth goes through `bender_slab_alloc`
+(gc.c:1626-1802) and `bender_gcalloc` (gc.c:2632-2741). The per-proc part is:
+
+* choose `req` (`gc_alloc_ctx` or `bender_vm.fiber`);
+* read `req->gc_owner`;
+* add to `gc_nursery_bytes` and `gc_total_bytes`;
+* make the cursor choice (`constructing`, `page_shy`, own `nursery_cur[class]`);
+* file the object on `eff->heap_lists[kind]` rather than a global list, which is
+  the same one pointer prepend.
+
+Those are a handful of predictable instructions. **Deferring them saves
+almost no per-allocation CPU.**
+
+**Per proc, memory.** The GC fields in `BenderFiber` (bender.h:1081-1145):
+
+| field | bytes |
+|---|---:|
+| `gc_owner` (+ pad) | 8 |
+| `nursery_cur[8]` | 64 |
+| `gc_nursery_bytes`, `gc_minor_blocks`, `gc_total_bytes` | 24 |
+| `heap_strict` (+ pad) | 8 |
+| `heap_lists[3]` | 24 |
+| `census_idx` | 8 |
+| **total** | **136** |
+
+On top of that:
+
+* a census array slot: 8 B, amortized ~12 B (`bender_census_add`, gc.c:2313);
+* no private pages for a proc under 4 KiB (the hybrid cursor);
+* xfb entries only on cross-owner table or array stores (`bender_gc_barrier`,
+  gc.c:2431-2630).
+
+Object headers (16 B × ~18 objects/proc) are inherent and not attachment state.
+So of the **2,847 B** live footprint, **≈ 150 B (~5%) is GC attachment state.**
+The rest is the fiber's other fields (~264 B), slab class rounding of the fiber
+(400 B → 512 class), the 256 B value stack, the proc abstract (144 → 192), the
+sup channel (240 → 256), the mailbox (~240 B malloc + rings), tuples, closures,
+env tables and page slack (§3.2).
+
+Moving the 136 B into a lazily allocated `BenderFiberGC` takes the fiber from
+400 B (512 class) to ~264 B (384 class): **−128 B per proc**. Combined with the
+§3.3 cold-field split it reaches ~168 B (192 class): **−320 B per proc in
+total**, with ~128-192 B of that due to lazy GC attachment.
+
+**Per proc, CPU.** Every proc completion runs `bender_collect_fiber_minor`
+(ev.c:2565; gc.c:3069-3222). For a small proc:
+
+* **`bender_proc_minor_has_candidates`** (gc.c:3045) walks the proc's lists.
+  Objects on shy pages read owner 0 and objects on shared construction pages
+  read the *first* constructing claimer's owner (gc.c:1734-1765), so the walk
+  usually finds nothing. It then runs **`bender_proc_minor_clear_stamps`**,
+  which is a second walk plus `bender_sweep_drain_pending`.
+* **When candidates exist,** for example the first claimer of a construction
+  page, it runs a full scoped minor:
+  * marking: `bender_mark_fiber`, `top_dyns`, `profile_table`, the named
+    registry, `bender_ev_mark_shallow`, and the xfb bucket;
+  * an owner-filtered sweep of the proc's lists.
+
+That is **one collection per death**. The recorded sizes:
+
+* 29-135 marks each on the routed wave (proc-spawn-scaling.md:224-230);
+* 4,148 of 4,151 samples in `bender_collect_fiber_minor` for the lane-off
+  placement (phase4-comparison.md:255-259).
+
+Only a P0 probe can say how large this share of the 1.5 µs/hop wave is.
+
+**Strict procs** are different by construction: they keep private pages
+(exempt from the hybrid cursor, gc.c:1690-1696, 1720-1725) and pay the
+export-rule barrier. **They must stay attached from birth.**
+
+**Conclusion for §16.1:** the win is mostly CPU, from skipping the per-death
+scoped collection and its list walks. The secondary memory win comes from
+shrinking the fiber into a smaller slab class.
+
+### 16.2 The escape problem
+
+Bulk free at death without tracing is sound only if *no* object of the proc is
+reachable from outside it. Escape vectors, with what records each one today:
+
+| vector | shared or copied? | recorded? |
+|---|---|---|
+| sup event `[:ok fiber task-id]` (`make_supervisor_event`, ev.c:859-869) | shares: fiber → `last_value` graph | no barrier (C tuple build at completion) |
+| monitor reaper `(fiber/last-value fib)` (boot.ben `:proc-monitor`) | shares | no |
+| `fiber/current` stored anywhere | shares (fibers are always global, but they reach the stack and `last_value`) | only if stored into a table or array |
+| closure or value stored into a lane-shared table or array (mutable capture → local placement; captured `var` boxes) | shares | **barrier**, but only if the container page has an owner: `own_o == 0` returns early (gc.c:2520-2521) |
+| named registry `proc/register` | shares (proc handle) | **no barrier** (marked as a C root instead; gc.c:3137-3144) |
+| plain `ev/chan` between same-VM fibers | **shares by reference** (no pack: `bender_chan_needs_pack` is only for threaded or isolated, ev.c:~1045) | no (C queue) |
+| `ev/ichan`, `ev/thread-chan`, proc mailboxes (threaded) | **copy** (marshal) | n/a |
+| resume values (`bender_schedule(other, v)` from a plain-channel handoff) | shares | no (ev queue is a C root) |
+| dynamic bindings via `:proc-inherit-env` / isolated `proto` chain (`cfun_proc_spawn_impl`) | shares the spawner env | barrier on puts into it |
+| exit/error value → `exit_reason`, stack traces | shares | no |
+
+The barrier is called only from table, array, value and profile stores (call
+sites in array.c ×4, table.c ×9, value.c ×3, ev.c ×3). The VM's upvalue stores,
+C queues and C registries are deliberately unbarriered: they form the
+"roots-free design's explicit pin set", marked as C roots (gc.c:3123-3169).
+
+**So no existing mechanism proves "nothing escaped" for an ordinary proc.**
+
+* **Strict procs come closest.** The export rule panics on strict→shared table
+  and array stores (gc.c:2511-2514) and on strict values pushed into
+  non-copying channels (`bender_channel_push_with_lock`, ev.c:~1659-1700). Even
+  so, `last_value` and the exit reason still escape through the completion
+  path.
+* **A per-region escape bit would need a hook at every unbarriered C sink**
+  (ev queue, channel rings, registries, sup events, `exit_reason`, upvalues).
+  That is an audit of the whole C surface, in the subsystem whose bug history is
+  precisely missed edges. See known-issues-fiber-child-minor.md (fixed
+  `b4a28cb1`): a cross-owner edge was recorded under the wrong bucket, and a
+  completion minor swept live parent data.
+
+**The fallback is the design.** An unattached proc's objects are filed on the
+lane's **global** lists from the start, on owner-0 (shy or host) pages. Death
+does nothing GC-specific; the next global minor reclaims whatever is
+unreachable. This matches what happens today to any object a dead fiber still
+had on its lists: they are spliced to `sweep_pending` and drained into the
+globals at fiber free (gc.c:793-812). "Merging an escaped region at death" then
+costs nothing, because there is no region to merge. The price is that death
+garbage waits for a global minor instead of being freed at completion.
+
+**Hazard to verify in P3a (not proven).** `bender_gc_barrier` records nothing
+when the container's page reads owner 0 (gc.c:2520-2521). The scoped sweep is
+safe only while the storing fiber can still reach that container from its own
+roots. One transient path breaks that:
+
+1. An attached proc takes a shared-page table `T` off a plain `ev/chan`.
+2. It stores a young own object into `T`.
+3. It drops `T`.
+4. It runs a scoped minor, which would sweep the object while `T`'s other
+   holder still references it.
+
+Lazy attachment *reduces* this exposure, because fewer procs run scoped minors.
+The test list below adds this case regardless.
+
+### 16.3 Region shape
+
+| option | fit with slab + hybrid cursor | verdict |
+|---|---|---|
+| **A** per-proc bump chunk carved from shared pages | Slab pages are single-size-class: `class_index` per page, slot recycling by page class, `bender_slab_page_for` + magic, the minor skip on page age and dirty bits, barrier page ownership (gc.c:1213-1300, 2391-2412). A variable-size bump chunk needs a **new page kind** that every one of those paths must understand. It also needs either a no-trace free (unsound, §16.2) or per-object liveness inside chunks, which is a second allocator. Sub-page chunks do avoid the 4 KiB minimum that sank per-proc arenas | **Reject** |
+| **B** today's slab plus a "first object" marker, death sweeps the proc's contiguous run | There is no contiguous run. A proc's objects spread over up to 8 class pages, interleaved with other procs' objects on shy and construction pages. The proc's own list (`heap_lists`) is already the exact set B would try to reconstruct | **Reject** (adds nothing over lists) |
+| **C** keep lists, but create them only at attach; unattached procs file globally | **Matches the existing design.** The hybrid cursor's own soundness argument carries over unchanged: a scoped sweep only frees blocks on the sweeping fiber's own lists *and* owner-pure pages. Objects born before attach sit on global lists on owner-0 pages, so no scoped sweep can ever free them early; sparing is always safe. Cached funcdefs are already pinned shared (`bender_gc_pin_funcdef_shared`, gc.c:1607-1624) | **Adopt** |
+
+**Option C, concretely:**
+
+* **New struct.** `BenderFiberGC { gc_owner; nursery_cur[8]; gc_nursery_bytes;
+  gc_minor_blocks; heap_lists[3] }` is allocated (pooled) at attach.
+  `BenderFiber` keeps `gc_total_bytes`, `heap_strict`, `census_idx` and a
+  `BenderFiberGC *gcx` pointer.
+* **Attach trigger.** `gc_total_bytes >= BENDER_SLAB_PAGE_SIZE`, which is the
+  hybrid promotion point, so attach and private pages happen on one event. Also
+  attach at birth for `heap_strict`. Spawning children or stack growth are not
+  GC-relevant triggers.
+* **Unattached allocation:**
+  * pages: the shy cursor, as today;
+  * filing: global lists, i.e. `eff = NULL` for filing in `bender_gcalloc`;
+  * accounting: **count it in `bender_vm.gc_young_bytes`**. Today proc fibers
+    are excluded (gc.c:1789-1800), so without this change global minors would
+    never be triggered by proc churn and death garbage would wait for a major.
+* **Construction.** `gc_alloc_ctx` births of an unattached child also file
+  globally. That changes what A3 of `test/c/test-gc-proc-minor-no-candidates.c`
+  pins, and the test must be updated deliberately rather than worked around.
+* **Completion.** Skip `bender_collect_fiber_minor` when `gcx == NULL`
+  (ev.c:2565).
+* **Attached procs** behave exactly as today.
+
+### 16.4 Interaction with other phases
+
+* **Pools (P3):**
+  * Unattached G structs need no GC-field reset beyond `gcx == NULL`.
+  * An attached proc's `BenderFiberGC` returns to its own pool at fiber free,
+    after the `heap_lists` splice.
+  * Invariant 3 (§13), a fresh `gc_owner` on reuse, moves into `gcx`
+    allocation.
+* **Lazy `:down` (P3):** removes the largest unbarriered escape (sup event →
+  fiber → `last_value`). It does not make region free sound, because
+  `exit_reason` and plain channels remain.
+* **Migration (P6):**
+  * An unattached proc has no owner id, xfb bucket or private pages to
+    re-establish on the destination. Marshal-copy is unchanged; the destination
+    simply starts unattached.
+  * Not simpler in the deep sense: copy is still needed for keyword interning
+    and funcdefs (§8).
+* **Code cache:**
+  * Defs are installed on the lane in the dispatcher's context and pinned
+    shared at install. Under C they are never filed on an unattached proc's
+    lists, because unattached filing is global anyway.
+  * Rule to keep under any shape: **def installation never allocates under a
+    proc's `gc_alloc_ctx`.** Option A would have had to enforce this
+    explicitly.
+* **Global minors (P2 dependency):**
+  * Moving small procs' death garbage onto global minors is cheap only after P2
+    stops rooting every parked fiber in `vm.roots` (ev.c:1897, 1758). Today a
+    global minor walks all parked fibers (gc.c:2686-2730).
+  * The trigger is proportional to the live set (vm.c:365-366), so the cost is
+    amortized. Still, **measure P3b only after P2.**
+
+### 16.5 Precedent
+
+* **Erlang:**
+  * A per-process heap is freed wholesale at death **because every message and
+    spawn argument is copied.** Shared data is off-heap: refcounted binaries,
+    the literal area.
+  * Heap fragments (m-bufs) hold messages that couldn't be placed directly and
+    are merged at the next GC.
+  * Carries over: bulk free requires total copy semantics. Bender has it only
+    for strict procs and threaded or isolated channels, not for plain `ev/chan`
+    or mutable captures. "Merge later at GC" is exactly Option C's
+    global-lists fallback.
+* **Go escape analysis:**
+  * Compile-time proof sends allocations to the stack, freed wholesale at
+    return; everything else goes to the GC heap.
+  * Carries over as a future compiler or AOT item: allocation sites proven not
+    to escape the proc could bump-allocate into a proc region freed at death,
+    with everything else on the lane GC. Not a runtime mechanism.
+* **MLKit and Cyclone regions:**
+  * Sound because region lifetimes are statically inferred (MLKit) or checked
+    by types (Cyclone).
+  * MLKit later combined regions with a tracing GC because pure regions leak.
+  * Carries over: a dynamic language gets regions only with a GC fallback for
+    escapes. That is again Option C, plus a possible later
+    escape-analysis-fed region for proven-local sites.
+
+### 16.6 Verdict
+
+* **Feasible: Option C (deferred bookkeeping + global filing until 4 KiB), in
+  two steps:**
+  * **P3a:** skip the completion minor for procs below the threshold; a
+    one-condition change at ev.c:2565, measurable alone;
+  * **P3b:** global filing for unattached procs, global young accounting, and
+    the `BenderFiberGC` split.
+* **Not feasible:** a no-trace region free for ordinary procs (§16.2), and the
+  A/B region shapes (§16.3).
+* **Expected gains (estimates, P0 probe required):**
+  * **Memory:** −128 B per proc from the fiber slab class (512 → 384); −320 B
+    with the §3.3 cold split. About 5-11% of 2,847 B, or a quarter of the
+    ~1.1 KB target budget.
+  * **CPU:** removes one scoped collection (or two list walks) per death of a
+    small proc. Expect **~0.1-0.5 µs per death**, i.e. up to a third of the
+    wave's 1.5 µs/hop, where every hop is also a death.
+  * Spawn CPU is essentially unchanged (filing and owner init are trivial).
+* **Costs:**
+  * more global-minor work: amortized, proportional trigger;
+  * delayed reclamation of small procs' garbage until the next global minor;
+  * possible RSS growth if global young accounting is wrong.
+* **Risks:**
+  * **medium**, because this is the subsystem with the UAF history;
+  * the change only ever *removes* scoped freeing (sparing is safe), so the
+    early-free risk concentrates at the **attach transition** and in any code
+    that assumes `heap_lists` exists;
+  * the main non-UAF risk is **accounting:** a missed `gc_young_bytes` increment
+    shows up as memory growth, not a crash.
+* **Placement:** first in P3 (P3a, then P3b), after P0's GC probe stats and
+  after P2 (no `vm.roots` parking).
+
+### 16.7 Tests, benchmarks, kill switch
+
+**Tests (failing before → passing after):**
+
+1. **Completion-minor count.** 200K procs that allocate < 4 KiB and exit:
+   `work_gc_fiber_minor` (or a new `proc/lanes-stats :completion-minors`) is 0
+   after, ≈200K before.
+2. **Attach transition.** A proc allocates 3.9 KiB and stores a fresh table
+   into a captured array. It then allocates past 4 KiB (attaches), runs 3
+   scoped minors, and exits. The stored table is intact after 2 global
+   collections. *Guard: must pass before and after.*
+3. **Escape vectors (one per row of §16.2).** The proc allocates a value, lets
+   it escape (sup event or late monitor, `fiber/current` stored in a shared
+   table, `proc/register`, a plain `ev/chan` to another local fiber, a resume
+   value, `:proc-inherit-env` `setdyn`, an error value). After death plus 3
+   global minors and a major, the value reads intact. *Guard.*
+4. **The owner-0 container hazard (§16.2).** Attached proc, shared-page `T`
+   taken from a plain `ev/chan`, store, drop, scoped minor, read `T` from its
+   other holder. **If it fails before P3, it is a separate bug to fix first.**
+5. **Fiber size.** `sizeof(BenderFiber)` ≤ 368 (384 class) with
+   `BenderFiberGC` split out. `proc-footprint parked` marginal drops ≥ 120 B.
+6. **No unbounded growth.** `bench/spawn-exit-scaling.ben`, 1M short procs:
+   peak RSS ≤ before + 10% (proves the global young accounting).
+7. **Existing gates under `BENDER_GC_VERIFY=1` and an ASAN build:**
+   `suite-process-heaps` (:108 and :139), `suite-gc-minor`, `suite-gc-stress`,
+   `suite-gc-slab-pages`, `suite-fiber-capture`, `suite-proc`,
+   `test/c/test-gc-proc-minor-no-candidates.c` (A3 updated deliberately for
+   global construction filing), `suite-gc-proc-minor-no-candidates.sh`.
+
+**Benchmarks:**
+
+* wave and wave-fenced at 100K/500K/1M;
+* `bench/spawn-exit-scaling.ben` and `bench/spawn-only-chain.ben` (spawn curve
+  must stay ≤ `N^1.11`);
+* `bench/agents-lanes.ben`;
+* `bench/proc-footprint.ben parked`;
+* GC attribution by collection kind and collecting fiber
+  (`tools/gc-spawn-probe.patch`), not totals (§14).
+
+**Kill switch:**
+
+* `BENDER_GC_LAZY_ATTACH=0` attaches at birth, i.e. today's behavior.
+* `BENDER_GC_LAZY_ATTACH=minor-only` enables only P3a.
+* The threshold is tunable with `BENDER_GC_ATTACH_BYTES`, which defaults to the
+  slab page size.
