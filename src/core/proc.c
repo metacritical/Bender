@@ -929,7 +929,7 @@ static void *bender_lane_thread_body(void *p) {
         BenderEVGenericMessage done = {0};
         done.argp = L;
         /* Final access to L: the owner callback may free it immediately. */
-        bender_ev_post_event(owner, bender_lane_detached_complete, done);
+        bender_ev_post_internal(owner, bender_lane_detached_complete, done);
     }
     return NULL;
 }
@@ -1471,6 +1471,13 @@ static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
                               2 != bender_lane_policy) ? 15u : 3u;
         if (0 == (++spawn_tick & tick_mask)) {
             bender_spawn_batch_push();
+            /* P2 wake: lane wakeups are now in-memory queue posts with no
+             * capacity limit, so this drain no longer guards the pipe. It is
+             * kept on purpose: it also paces a spawn burst, and without it
+             * the spawner outruns the lanes' first DEFINE acks under load
+             * (suite-lane-code-cache "DEFINE only until the lane
+             * acknowledges" failed 3/40 under 8x parallel load, 0/40 with
+             * it). Removing it is a separate, measured change. */
             bender_loop1_poll_now();
         }
     }
@@ -2275,7 +2282,13 @@ BENDER_CORE_FN(cfun_proc_lanes_stats,
               "(spawns and deliveries not yet taken by its dispatcher)\n"
               "* :routed-in -- routed spawns sent to that lane (from any VM); "
               "when the lane spawns nothing locally, :routed-in - "
-              ":procs-spawned is its construction backlog\n\n"
+              ":procs-spawned is its construction backlog\n"
+              "* :pipe-writes -- events written into that lane's self-pipe "
+              "(one write() each); :event-posts -- events queued on its "
+              "in-memory event queue instead; :wake-signals -- wakeups "
+              "(EVFILT_USER / eventfd) sent because the lane was asleep in "
+              "its poller. A busy lane takes posts with no syscall. "
+              "BENDER_P2_WAKE=0 sends every event through the pipe\n\n"
               "Top level, :pid-live is the number of live pids in the "
               "process-global pid directory (every proc on every VM).\n\n"
               "Lane 0 also aggregates VMs that are not lanes (ev/thread "

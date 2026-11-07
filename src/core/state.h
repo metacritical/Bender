@@ -408,6 +408,12 @@ struct BenderVM {
     BenderHandle selfpipe[2];
     struct pollfd *fds;
 #endif
+#ifndef BENDER_WINDOWS
+    /* P2 wake (ev.c): in-memory MPSC event queue for internal cross-VM
+     * posts, and the eventfd that wakes an epoll VM asleep in the poller. */
+    void *p2_evq;
+    int p2_wakefd;
+#endif
 #endif
 
 };

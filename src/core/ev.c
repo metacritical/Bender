@@ -54,6 +54,7 @@
 #ifdef BENDER_EV_EPOLL
 #include <sys/epoll.h>
 #include <sys/timerfd.h>
+#include <sys/eventfd.h>
 #endif
 #ifdef BENDER_EV_KQUEUE
 #include <sys/event.h>
@@ -1567,7 +1568,7 @@ static void bender_thread_chan_cb(BenderEVGenericMessage msg) {
                 msg.argi = (int32_t) reader.sched_id;
                 msg.argp = channel;
                 msg.argj = x;
-                bender_ev_post_event(vm, bender_thread_chan_cb, msg);
+                bender_ev_post_internal(vm, bender_thread_chan_cb, msg);
                 sent = 1;
                 break;
             }
@@ -1589,7 +1590,7 @@ static void bender_thread_chan_cb(BenderEVGenericMessage msg) {
                 msg.argi = (int32_t) writer.sched_id;
                 msg.argp = channel;
                 msg.argj = bender_wrap_nil();
-                bender_ev_post_event(vm, bender_thread_chan_cb, msg);
+                bender_ev_post_internal(vm, bender_thread_chan_cb, msg);
                 break;
             }
         }
@@ -1648,7 +1649,7 @@ static void bender_chan_inflight_release(BenderChannel *channel) {
         BenderEVGenericMessage msg;
         memset(&msg, 0, sizeof(msg));
         msg.argp = (void *) channel;
-        bender_ev_post_event((BenderVM *) head->home_vm,
+        bender_ev_post_internal((BenderVM *) head->home_vm,
                 bender_abstract_home_teardown_cb, msg);
     }
 }
@@ -1840,7 +1841,7 @@ static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int m
                 msg.argp = channel;
                 msg.argj = x;
                 if (vm) {
-                    bender_ev_post_event(vm, bender_thread_chan_cb, msg);
+                    bender_ev_post_internal(vm, bender_thread_chan_cb, msg);
                 } else {
                     /* If no vm to send to, we must clean up (unpack) the packed payload to avoid leak */
                     bender_chan_unpack(channel, &x, 1);
@@ -1980,7 +1981,7 @@ static int bender_channel_pop_with_lock(BenderChannel *channel, Bender *item, in
                 msg.argp = channel;
                 msg.argj = bender_wrap_nil();
                 if (vm) {
-                    bender_ev_post_event(vm, bender_thread_chan_cb, msg);
+                    bender_ev_post_internal(vm, bender_thread_chan_cb, msg);
                 }
             }
         }
@@ -2340,7 +2341,7 @@ BENDER_CORE_FN(cfun_channel_close,
                 msg.argi = (int32_t) writer.sched_id;
                 msg.argj = bender_wrap_nil();
                 if (vm) {
-                    bender_ev_post_event(vm, bender_thread_chan_cb, msg);
+                    bender_ev_post_internal(vm, bender_thread_chan_cb, msg);
                 }
             } else if (bender_chan_is_threaded(channel)) {
                 /* Same-VM entry riding a threaded channel: root was
@@ -2378,7 +2379,7 @@ BENDER_CORE_FN(cfun_channel_close,
                 msg.argi = (int32_t) reader.sched_id;
                 msg.argj = bender_wrap_nil();
                 if (vm) {
-                    bender_ev_post_event(vm, bender_thread_chan_cb, msg);
+                    bender_ev_post_internal(vm, bender_thread_chan_cb, msg);
                 }
             } else if (bender_chan_is_threaded(channel)) {
                 /* Same-VM entry riding a threaded channel: root was
@@ -2902,6 +2903,158 @@ static void bender_ev_cleanup_selfpipe(void) {
     close(bender_vm.selfpipe[1]);
 }
 
+/*
+ * P2 wake: in-memory event queue (gmp-scheduler-design.md section 9).
+ *
+ * The self-pipe is both a queue and a wakeup: every post is one 48-byte
+ * write(), even when the target VM is running and would see the event at its
+ * next poll, and the pipe holds only ~341 events on macOS. Internal posts
+ * (bender_ev_post_internal) instead push a node onto the target's MPSC queue
+ * (Vyukov intrusive list: producers exchange the tail, the owning VM pops)
+ * and signal the target only when it is asleep in the poller:
+ *
+ *   consumer: sleeping = 1 (seq-cst); if the queue is non-empty, sleeping =
+ *             0 and poll with a zero deadline; else block. After the wait,
+ *             sleeping = 0 and drain the queue.
+ *   producer: push (seq-cst exchange); if sleeping reads 1 and this poster
+ *             wins the exchange to 0, send one wake (EVFILT_USER / eventfd).
+ *
+ * The two seq-cst pairs (store sleeping, load tail) / (exchange tail, load
+ * sleeping) guarantee at least one side sees the other, so a post is never
+ * stranded. A busy VM costs zero syscalls. Signal handlers and the public
+ * bender_ev_post_event keep the pipe (malloc is not async-signal-safe), as do
+ * thread-pool completions; ordering among internal posts from one thread is
+ * kept because they all take the queue. BENDER_P2_WAKE=0 (read once) sends
+ * every event through the pipe again.
+ */
+typedef struct BenderEvqNode {
+    struct BenderEvqNode *next;
+    BenderSelfPipeEvent ev;
+} BenderEvqNode;
+
+typedef struct {
+    BenderEvqNode *tail;   /* producers: atomic exchange */
+    BenderEvqNode *head;   /* owning VM only */
+    BenderEvqNode stub;
+    int sleeping;          /* owner is (about to be) blocked in the poller */
+} BenderEvq;
+
+static volatile int bender_p2_wake_flag = -1;
+int bender_p2_wake_on(void) {
+    int v = bender_p2_wake_flag;
+    if (v < 0) {
+        const char *e = getenv("BENDER_P2_WAKE");
+        v = (NULL != e && 0 == strcmp(e, "0")) ? 0 : 1;
+        bender_p2_wake_flag = v;
+    }
+    return v;
+}
+
+static int bender_p2_slot_of(BenderVM *vm) {
+    int l = vm->lane_id;
+    return (l < 0 || l >= BENDER_LANE_PROBE_SLOTS) ? 0 : l;
+}
+
+static void bender_evq_push_node(BenderEvq *q, BenderEvqNode *n) {
+    __atomic_store_n(&n->next, NULL, __ATOMIC_RELAXED);
+    BenderEvqNode *prev = __atomic_exchange_n(&q->tail, n, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&prev->next, n, __ATOMIC_RELEASE);
+}
+
+/* Owner only. NULL when empty, or while a producer is between its exchange
+ * and its link store (bender_evq_nonempty still reports that as non-empty,
+ * so the owner never sleeps on it). */
+static BenderEvqNode *bender_evq_pop(BenderEvq *q) {
+    BenderEvqNode *head = q->head;
+    BenderEvqNode *next = __atomic_load_n(&head->next, __ATOMIC_ACQUIRE);
+    if (head == &q->stub) {
+        if (NULL == next) return NULL;
+        q->head = next;
+        head = next;
+        next = __atomic_load_n(&next->next, __ATOMIC_ACQUIRE);
+    }
+    if (NULL != next) {
+        q->head = next;
+        return head;
+    }
+    if (__atomic_load_n(&q->tail, __ATOMIC_ACQUIRE) != head) return NULL;
+    bender_evq_push_node(q, &q->stub);
+    next = __atomic_load_n(&head->next, __ATOMIC_ACQUIRE);
+    if (NULL != next) {
+        q->head = next;
+        return head;
+    }
+    return NULL;
+}
+
+static int bender_evq_nonempty(BenderEvq *q) {
+    BenderEvqNode *head = q->head;
+    if (NULL != __atomic_load_n(&head->next, __ATOMIC_SEQ_CST)) return 1;
+    return __atomic_load_n(&q->tail, __ATOMIC_SEQ_CST) != head;
+}
+
+static void bender_evq_init(void) {
+    bender_vm.p2_wakefd = -1;
+    BenderEvq *q = bender_malloc(sizeof(BenderEvq));
+    if (NULL == q) {
+        BENDER_OUT_OF_MEMORY;
+    }
+    q->stub.next = NULL;
+    q->head = &q->stub;
+    q->tail = &q->stub;
+    q->sleeping = 0;
+    bender_vm.p2_evq = q;
+}
+
+/* VM teardown: queued events die with the VM, exactly like unread pipe
+ * bytes did (their callbacks are not run). */
+static void bender_evq_deinit(void) {
+    BenderEvq *q = bender_vm.p2_evq;
+    if (NULL == q) return;
+    bender_vm.p2_evq = NULL;
+    BenderEvqNode *n;
+    while (NULL != (n = bender_evq_pop(q))) bender_free(n);
+    bender_free(q);
+}
+
+/* Owner: about to wait. Returns 1 when the wait may block (sleeping is
+ * set), 0 when events are already queued (poll with a zero deadline). */
+static int bender_evq_sleep_begin(void) {
+    BenderEvq *q = bender_vm.p2_evq;
+    if (NULL == q) return 1;
+    __atomic_store_n(&q->sleeping, 1, __ATOMIC_SEQ_CST);
+    if (bender_evq_nonempty(q)) {
+        __atomic_store_n(&q->sleeping, 0, __ATOMIC_SEQ_CST);
+        return 0;
+    }
+    return 1;
+}
+
+static void bender_evq_sleep_end(void) {
+    BenderEvq *q = bender_vm.p2_evq;
+    if (NULL != q) __atomic_store_n(&q->sleeping, 0, __ATOMIC_SEQ_CST);
+}
+
+/* Owner: run queued events, bounded per poll so a callback that keeps
+ * posting to this VM cannot spin the loop here (the rest stay queued and the
+ * next wait sees a non-empty queue). */
+static void bender_evq_drain(void) {
+    BenderEvq *q = bender_vm.p2_evq;
+    if (NULL == q) return;
+    for (int i = 0; i < 4096; i++) {
+        BenderEvqNode *n = bender_evq_pop(q);
+        if (NULL == n) break;
+        BenderSelfPipeEvent ev = n->ev;
+        bender_free(n);
+        if (NULL != ev.cb) {
+            ev.cb(ev.msg);
+        }
+        bender_ev_dec_refcount();
+    }
+}
+
+static void bender_evq_signal(BenderVM *vm);
+
 #endif
 
 #ifdef BENDER_WINDOWS
@@ -3059,12 +3212,24 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
     }
     bender_vm.timer_enabled = has_timeout;
 
-    /* Poll for events */
+    /* Poll for events. P2 wake: a zero-deadline sample never sets the
+     * sleeping flag; a blocking wait sets it and re-checks the queue. */
     struct epoll_event events[BENDER_EPOLL_MAX_EVENTS];
     int ready;
+    int may_block = !(has_timeout && timeout <= ts_now());
+    int wait_ms = -1;
+    if (may_block) {
+        if (!bender_evq_sleep_begin()) {
+            may_block = 0;
+            wait_ms = 0;
+        }
+    } else {
+        wait_ms = 0;
+    }
     do {
-        ready = epoll_wait(bender_vm.epoll, events, BENDER_EPOLL_MAX_EVENTS, -1);
+        ready = epoll_wait(bender_vm.epoll, events, BENDER_EPOLL_MAX_EVENTS, wait_ms);
     } while (ready == -1 && errno == EINTR);
+    if (may_block) bender_evq_sleep_end();
     if (ready == -1) {
         BENDER_EXIT("failed to poll events");
     }
@@ -3074,6 +3239,10 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
         void *p = events[i].data.ptr;
         if (&bender_vm.timerfd == p) {
             /* Timer expired, ignore */;
+        } else if (&bender_vm.p2_wakefd == p) {
+            /* P2 wake: reset the eventfd; the queue drains below. */
+            uint64_t wv;
+            while (read(bender_vm.p2_wakefd, &wv, sizeof(wv)) == -1 && errno == EINTR);
         } else if (bender_vm.selfpipe == p) {
             /* Self-pipe handling */
             bender_ev_handle_selfpipe();
@@ -3109,11 +3278,24 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
             bender_stream_checktoclose(stream);
         }
     }
+    bender_evq_drain();
+}
+
+static void bender_evq_signal(BenderVM *vm) {
+    if (vm->p2_wakefd < 0) {
+        BenderEVGenericMessage m;
+        memset(&m, 0, sizeof(m));
+        bender_ev_post_event(vm, NULL, m);
+        return;
+    }
+    uint64_t one = 1;
+    while (write(vm->p2_wakefd, &one, sizeof(one)) == -1 && errno == EINTR);
 }
 
 void bender_ev_init(void) {
     bender_ev_init_common();
     bender_ev_setup_selfpipe();
+    bender_evq_init();
     bender_vm.epoll = epoll_create1(EPOLL_CLOEXEC);
     bender_vm.timerfd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
     bender_vm.timer_enabled = 0;
@@ -3125,6 +3307,16 @@ void bender_ev_init(void) {
     ev.events = EPOLLIN | EPOLLET;
     ev.data.ptr = bender_vm.selfpipe;
     if (-1 == epoll_ctl(bender_vm.epoll, EPOLL_CTL_ADD, bender_vm.selfpipe[0], &ev)) goto error;
+    /* P2 wake handle. Without one, wakes fall back to a pipe event. */
+    bender_vm.p2_wakefd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (bender_vm.p2_wakefd >= 0) {
+        ev.events = EPOLLIN | EPOLLET;
+        ev.data.ptr = &bender_vm.p2_wakefd;
+        if (-1 == epoll_ctl(bender_vm.epoll, EPOLL_CTL_ADD, bender_vm.p2_wakefd, &ev)) {
+            close(bender_vm.p2_wakefd);
+            bender_vm.p2_wakefd = -1;
+        }
+    }
     return;
 error:
     BENDER_EXIT("failed to initialize event loop");
@@ -3134,6 +3326,9 @@ void bender_ev_deinit(void) {
     bender_ev_deinit_common();
     close(bender_vm.epoll);
     close(bender_vm.timerfd);
+    if (bender_vm.p2_wakefd >= 0) close(bender_vm.p2_wakefd);
+    bender_vm.p2_wakefd = -1;
+    bender_evq_deinit();
     bender_ev_cleanup_selfpipe();
     bender_vm.epoll = 0;
 }
@@ -3253,8 +3448,21 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
     int status;
     struct timespec ts;
     struct kevent events[BENDER_KQUEUE_MAX_EVENTS];
+    /* P2 wake: only a wait that can block sets the sleeping flag; queued
+     * events turn it into a zero-deadline sample. */
+    int may_block = !(has_timeout && timeout <= ts_now());
+    int zero_wait = 0;
+    if (may_block && !bender_evq_sleep_begin()) {
+        may_block = 0;
+        zero_wait = 1;
+    }
     do {
-        if (bender_vm.timer_enabled || has_timeout) {
+        if (zero_wait) {
+            ts.tv_sec = 0;
+            ts.tv_nsec = 0;
+            status = kevent(bender_vm.kq, NULL, 0, events,
+                            BENDER_KQUEUE_MAX_EVENTS, &ts);
+        } else if (bender_vm.timer_enabled || has_timeout) {
             timestamp2timespec(&ts, BENDER_KQUEUE_INTERVAL(timeout));
             status = kevent(bender_vm.kq, NULL, 0, events,
                             BENDER_KQUEUE_MAX_EVENTS, &ts);
@@ -3263,6 +3471,7 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
                             BENDER_KQUEUE_MAX_EVENTS, NULL);
         }
     } while (status == -1 && errno == EINTR);
+    if (may_block) bender_evq_sleep_end();
     if (status == -1) {
         BENDER_EXIT("failed to poll events");
     }
@@ -3273,6 +3482,12 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
     /* Step state machines */
     for (int i = 0; i < status; i++) {
         void *p = (void *) events[i].udata;
+#ifdef EVFILT_USER
+        if (EVFILT_USER == events[i].filter) {
+            /* P2 wake (EV_CLEAR resets it); the queue drains below. */
+            continue;
+        }
+#endif
         if (bender_vm.selfpipe == p) {
             /* Self-pipe handling */
             bender_ev_handle_selfpipe();
@@ -3300,12 +3515,34 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
             bender_stream_checktoclose(stream);
         }
     }
+    bender_evq_drain();
+}
+
+#define BENDER_EVQ_IDENT 0x42454e44 /* 'BEND' */
+static void bender_evq_signal(BenderVM *vm) {
+#ifdef EVFILT_USER
+    if (vm->p2_wakefd >= 0) {
+        struct kevent kev;
+        EV_SETx(&kev, BENDER_EVQ_IDENT, EVFILT_USER, 0, NOTE_TRIGGER, 0, NULL);
+        int st;
+        do {
+            st = kevent(vm->kq, &kev, 1, NULL, 0, NULL);
+        } while (st == -1 && errno == EINTR);
+        if (st != -1) return;
+    }
+#endif
+    BenderEVGenericMessage m;
+    memset(&m, 0, sizeof(m));
+    bender_ev_post_event(vm, NULL, m);
 }
 
 void bender_ev_init(void) {
     bender_ev_init_common();
-    /* TODO - replace selfpipe with EVFILT_USER (or other events) */
+    /* The self-pipe stays for signal handlers, the public post API and
+     * thread-pool completions; internal posts use the P2 queue + EVFILT_USER
+     * wake (bender_ev_post_internal). */
     bender_ev_setup_selfpipe();
+    bender_evq_init();
     bender_vm.kq = kqueue();
     bender_vm.timer_enabled = 0;
     if (bender_vm.kq == -1) goto error;
@@ -3316,6 +3553,15 @@ void bender_ev_init(void) {
         status = kevent(bender_vm.kq, &event, 1, NULL, 0, NULL);
     } while (status == -1 && errno != EINTR);
     if (status == -1) goto error;
+#ifdef EVFILT_USER
+    /* P2 wake handle; p2_wakefd >= 0 marks it registered (kqueue needs no
+     * extra descriptor). Without it wakes fall back to a pipe event. */
+    EV_SETx(&event, BENDER_EVQ_IDENT, EVFILT_USER, EV_ADD | EV_CLEAR, 0, 0, &bender_vm.p2_evq);
+    do {
+        status = kevent(bender_vm.kq, &event, 1, NULL, 0, NULL);
+    } while (status == -1 && errno == EINTR);
+    bender_vm.p2_wakefd = (status == -1) ? -1 : 1;
+#endif
     return;
 error:
     BENDER_EXIT("failed to initialize event loop");
@@ -3324,6 +3570,8 @@ error:
 void bender_ev_deinit(void) {
     bender_ev_deinit_common();
     close(bender_vm.kq);
+    bender_vm.p2_wakefd = -1;
+    bender_evq_deinit();
     bender_ev_cleanup_selfpipe();
     bender_vm.kq = 0;
 }
@@ -3401,16 +3649,26 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
         }
     }
 
-    /* Poll for events */
+    /* Poll for events. P2 wake: wakes arrive as a pipe event here (there is
+     * no separate wake handle), so only the sleeping flag is kept. */
     int ready;
+    int may_block = !(has_timeout && timeout <= ts_now());
+    int zero_wait = 0;
+    if (may_block && !bender_evq_sleep_begin()) {
+        may_block = 0;
+        zero_wait = 1;
+    }
     do {
         int to = -1;
-        if (has_timeout) {
+        if (zero_wait) {
+            to = 0;
+        } else if (has_timeout) {
             BenderTimestamp now = ts_now();
             to = now > timeout ? 0 : (int)(timeout - now);
         }
         ready = poll(bender_vm.fds, bender_vm.stream_count + 1, to);
     } while (ready == -1 && errno == EINTR);
+    if (may_block) bender_evq_sleep_end();
     if (ready == -1) {
         BENDER_EXIT("failed to poll events");
     }
@@ -3459,12 +3717,20 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
         }
         bender_stream_checktoclose(stream);
     }
+    bender_evq_drain();
+}
+
+static void bender_evq_signal(BenderVM *vm) {
+    BenderEVGenericMessage m;
+    memset(&m, 0, sizeof(m));
+    bender_ev_post_event(vm, NULL, m);
 }
 
 void bender_ev_init(void) {
     bender_ev_init_common();
     bender_vm.fds = NULL;
     bender_ev_setup_selfpipe();
+    bender_evq_init();
     bender_vm.fds = bender_malloc(sizeof(struct pollfd));
     if (NULL == bender_vm.fds) {
         BENDER_OUT_OF_MEMORY;
@@ -3480,6 +3746,7 @@ void bender_ev_init(void) {
 
 void bender_ev_deinit(void) {
     bender_ev_deinit_common();
+    bender_evq_deinit();
     bender_ev_cleanup_selfpipe();
     bender_free(bender_vm.fds);
     bender_free(bender_vm.streams);
@@ -3500,7 +3767,7 @@ uint64_t bender_p2_pipe_writes[BENDER_LANE_PROBE_SLOTS];
 uint64_t bender_p2_wake_signals[BENDER_LANE_PROBE_SLOTS];
 uint64_t bender_p2_event_posts[BENDER_LANE_PROBE_SLOTS];
 
-static int bender_p2_slot(BenderVM *vm) {
+static int bender_p2_slot_of_any(BenderVM *vm) {
     int l = vm->lane_id;
     return (l < 0 || l >= BENDER_LANE_PROBE_SLOTS) ? 0 : l;
 }
@@ -3521,7 +3788,7 @@ void bender_ev_post_event(BenderVM *vm, BenderCallback cb, BenderEVGenericMessag
     vm = vm ? vm : &bender_vm;
     bender_atomic_inc(&vm->listener_count);
     /* Relaxed add: no allocation, no lock, safe in a signal handler. */
-    __atomic_add_fetch(&bender_p2_pipe_writes[bender_p2_slot(vm)], 1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&bender_p2_pipe_writes[bender_p2_slot_of_any(vm)], 1, __ATOMIC_RELAXED);
 #ifdef BENDER_WINDOWS
     BenderHandle iocp = vm->iocp;
     BenderSelfPipeEvent *event = bender_malloc(sizeof(BenderSelfPipeEvent));
@@ -3602,6 +3869,40 @@ void bender_ev_post_event(BenderVM *vm, BenderCallback cb, BenderEVGenericMessag
         }
     }
     bender_assert(tries > 0, "failed to write event to self-pipe");
+#endif
+}
+
+/* P2 wake: post an event from inside the runtime (never from a signal
+ * handler: this allocates). Queues it on the target VM's in-memory event
+ * queue and wakes the target only if it is asleep in its poller; see the
+ * design note above bender_evq_push_node. Falls back to the self-pipe when
+ * BENDER_P2_WAKE=0, on Windows, or before the target's queue exists. */
+void bender_ev_post_internal(BenderVM *vm, BenderCallback cb, BenderEVGenericMessage msg) {
+    vm = vm ? vm : &bender_vm;
+#ifdef BENDER_WINDOWS
+    bender_ev_post_event(vm, cb, msg);
+#else
+    BenderEvq *q = (BenderEvq *) vm->p2_evq;
+    if (NULL == q || !bender_p2_wake_on()) {
+        bender_ev_post_event(vm, cb, msg);
+        return;
+    }
+    BenderEvqNode *n = bender_malloc(sizeof(BenderEvqNode));
+    if (NULL == n) {
+        BENDER_OUT_OF_MEMORY;
+    }
+    memset(n, 0, sizeof(*n));
+    n->ev.msg = msg;
+    n->ev.cb = cb;
+    int slot = bender_p2_slot_of(vm);
+    bender_atomic_inc(&vm->listener_count);
+    __atomic_add_fetch(&bender_p2_event_posts[slot], 1, __ATOMIC_RELAXED);
+    bender_evq_push_node(q, n);
+    if (vm != &bender_vm && __atomic_load_n(&q->sleeping, __ATOMIC_SEQ_CST) &&
+            __atomic_exchange_n(&q->sleeping, 0, __ATOMIC_SEQ_CST)) {
+        __atomic_add_fetch(&bender_p2_wake_signals[slot], 1, __ATOMIC_RELAXED);
+        bender_evq_signal(vm);
+    }
 #endif
 }
 
@@ -5010,7 +5311,7 @@ static DWORD WINAPI bender_thread_new_worker(LPVOID ptr) {
     BenderEVGenericMessage msg;
     memset(&msg, 0, sizeof(msg));
     msg.argp = comp;
-    bender_ev_post_event(owner, bender_thread_new_complete, msg);
+    bender_ev_post_internal(owner, bender_thread_new_complete, msg);
     return 0;
 }
 #else
@@ -5021,7 +5322,7 @@ static void *bender_thread_new_worker(void *ptr) {
     BenderEVGenericMessage msg;
     memset(&msg, 0, sizeof(msg));
     msg.argp = comp;
-    bender_ev_post_event(owner, bender_thread_new_complete, msg);
+    bender_ev_post_internal(owner, bender_thread_new_complete, msg);
     return NULL;
 }
 #endif
@@ -5692,7 +5993,7 @@ static void *bender_pool_worker(void *ptr) {
                 msg.argp = pool;
                 /* No refcount here (thread-local counters): pool/stop
                  * inc'd on the owner; the callback decs there. */
-                bender_ev_post_event(pool->owner, bender_pool_all_exited, msg);
+                bender_ev_post_internal(pool->owner, bender_pool_all_exited, msg);
             }
             bender_deinit();
 #ifdef BENDER_WINDOWS
@@ -5766,7 +6067,7 @@ static void *bender_pool_worker(void *ptr) {
         /* No refcount here: the matching inc ran on the owner at
          * dispatch (refcounts are thread-local; worker-inc/owner-dec
          * would strand the worker's counter and wedge its next loop). */
-        bender_ev_post_event(owner, bender_pool_complete, msg);
+        bender_ev_post_internal(owner, bender_pool_complete, msg);
         /* Hand the capacity token back now that the task is complete. */
         bender_channel_push(pool->tokens, bender_wrap_nil(), 2);
     }

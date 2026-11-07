@@ -323,4 +323,11 @@ void bender_lib_filewatch(BenderTable *env);
 void bender_lib_ffi(BenderTable *env);
 #endif
 
+#ifdef BENDER_EV
+/* P2 wake (ev.c): runtime-internal cross-VM post (never from a signal
+ * handler). Queued in memory; wakes the target only when it is asleep. */
+void bender_ev_post_internal(BenderVM *vm, BenderCallback cb, BenderEVGenericMessage msg);
+int bender_p2_wake_on(void);
+#endif
+
 #endif

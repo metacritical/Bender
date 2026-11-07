@@ -395,7 +395,7 @@ int32_t bender_abstract_decref_maybe_free(void *abst) {
             BenderEVGenericMessage msg;
             memset(&msg, 0, sizeof(msg));
             msg.argp = abst;
-            bender_ev_post_event(target, bender_abstract_home_teardown_cb, msg);
+            bender_ev_post_internal(target, bender_abstract_home_teardown_cb, msg);
             abstract_home_drop();
             return result;
         }

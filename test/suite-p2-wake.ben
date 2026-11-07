@@ -19,7 +19,7 @@
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
-(def wake-on (not= "0" (os/getenv "BENDER_P2_WAKE")))
+(var wake-on (not= "0" (os/getenv "BENDER_P2_WAKE")))
 (def busy 1.0)
 (def n 2000)
 (proc/lanes-start 2)
