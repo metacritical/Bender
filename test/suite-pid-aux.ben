@@ -1,0 +1,52 @@
+# suite-pid-aux.ben -- procs on VMs that are not lanes, and dead-pool tuples
+#
+# P1 review M1: an ev/thread VM is neither a lane nor the pool owner. Its
+# procs must not look like lane-0 (main VM) procs: their pid tuple carries
+# their own mailbox, so a send through it is delivered (before the fix it
+# carried main's lane-0 ctl and the main dispatcher dropped it).
+# P1 review L2: a tuple from a stopped pool carries that pool's dead ctl; a
+# send through it must be dropped as a send to a dead proc, never parked on
+# the dead channel (which used to wedge the sender after 4096 sends).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(proc/lanes-start 2)
+
+# --- an ev/thread VM's proc is reached through its own tuple ------------------
+(def tuple-ch (ev/thread-chan 1))
+(def got-ch (ev/thread-chan 1))
+(ev/thread
+  (fn []
+    (def p (proc/spawn (fn []
+                         (ev/give tuple-ch [(proc/self-pid) (proc/self-lane)])
+                         (ev/give got-ch (proc/recv)))))
+    nil)
+  nil :n)
+(def [aux-pid aux-lane] (ev/take tuple-ch))
+(assert (= 65 aux-lane) "an ev/thread VM routes as the unroutable lane 65")
+(assert (= 65 (proc/lane aux-pid)) "its proc's tuple names lane 65, not lane 0")
+(proc/send aux-pid :hello-aux)
+(assert (= :hello-aux (try (ev/with-deadline 3 (ev/take got-ch)) ([e] e)))
+        "a send through an ev/thread proc's tuple is delivered")
+(ev/sleep 0.05)
+(assert (not (proc/alive? aux-pid)) "it reads dead once it finished")
+
+# --- a tuple from a stopped pool is dead, and never wedges the sender ----------
+(def old-ch (ev/thread-chan 1))
+(proc/spawn (fn [] (ev/give old-ch (proc/self-pid)) (proc/recv)))
+(def old-pid (ev/take old-ch))
+(proc/lanes-stop)
+(gccollect)
+(gccollect)
+(proc/lanes-start 2)
+(assert (not (proc/alive? old-pid)) "a stopped pool's tuple reads dead")
+(def sent-ch (ev/thread-chan 1))
+(ev/go (fn []
+         (repeat 5000 (proc/send old-pid :into-the-void))
+         (ev/give sent-ch :all-sent)))
+(assert (= :all-sent (try (ev/with-deadline 5 (ev/take sent-ch)) ([e] e)))
+        "5000 sends through a dead pool's tuple are dropped, not parked")
+(assert (proc/try-send old-pid :x) "try-send to a dead pool's tuple reports dropped-as-dead")
+
+(proc/lanes-stop)
+(end-suite)
