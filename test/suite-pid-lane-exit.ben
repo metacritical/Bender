@@ -1,0 +1,42 @@
+# suite-pid-lane-exit.ben -- late cross-lane monitors of procs already gone
+#
+# A routed proc leaves its lane's registry at death. A [:proc-monitor] that
+# arrives later is answered from the directory slot it left behind, while the
+# slot has not been reused: :normal, :error or :killed (P1 review L1; the
+# error VALUE itself is not kept). Once the slot is reused: :noproc.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(proc/lanes-start 1)
+(defn late-down [p tag]
+  (def ch (ev/thread-chan 1))
+  (ev/give (proc/lane-ctl p) [:proc-monitor (proc/serial p) tag ch])
+  (try (ev/with-deadline 3 (ev/take ch)) ([e] [:timeout e])))
+(defn wait-dead [p]
+  (def by (+ (os/clock) 5))
+  (while (and (proc/alive? p) (< (os/clock) by)) (ev/sleep 0.01)))
+
+(def normal (proc/spawn (fn [] :done)))
+(wait-dead normal)
+(assert (deep= [:down :n :normal] (late-down normal :n)) "a normal exit answers :normal")
+
+(def errored (proc/spawn (fn [] (error "boom"))))
+(wait-dead errored)
+(assert (deep= [:down :e :error] (late-down errored :e)) "an error exit answers :error")
+
+(def killed (proc/spawn (fn [] (proc/recv))))
+(ev/sleep 0.05)
+(proc/kill killed :shot)
+(wait-dead killed)
+(assert (deep= [:down :k :killed] (late-down killed :k)) "a killed proc answers :killed")
+
+# Reuse: the next spawn on the lane takes the freed slot (LIFO).
+(def gone (proc/spawn (fn [] :done)))
+(wait-dead gone)
+(def taker (proc/spawn (fn [] (proc/recv))))
+(assert (= (% (proc/serial gone) 16777216) (% (proc/serial taker) 16777216)) "the slot was reused")
+(assert (deep= [:down :g :noproc] (late-down gone :g)) "after reuse the old pid answers :noproc")
+(proc/send taker :bye)
+
+(proc/lanes-stop)
+(end-suite)
