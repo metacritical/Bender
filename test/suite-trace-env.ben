@@ -1,0 +1,69 @@
+# suite-trace-env.ben -- diagnostic env switches on the proc hot paths
+#
+# BENDER_TRACE_PID (proc/send, proc/lane-lookup, proc/self-pid) and
+# BENDER_PROC_ENV_TRACE (proc/spawn) are read once, on first use
+# (gmp-scheduler-design.md section 11, P0: no getenv per send/spawn).
+#   * set at process start, the trace output appears;
+#   * unset, nothing is traced;
+#   * os/setenv after the first use does not change the switch.
+# Each case runs a child interpreter with an explicit environment, so the
+# suite behaves the same under BENDER_LANES unset/0/2.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def exe (dyn :executable))
+(def dir (string "/tmp/bender-trace-env-" (os/getpid)))
+(os/mkdir dir)
+(def child (string dir "/child.ben"))
+# Sends to a routed handle (TRACE_PID's [send-branch]) and plain spawns
+# (PROC_ENV_TRACE), then flips both switches off mid-run and repeats.
+(spit child ```
+(proc/lanes-start 2)
+(def out (ev/thread-chan 4))
+(defn round []
+  (def p (proc/spawn (fn [] (ev/give out (proc/recv)))))
+  (proc/send p :ping)
+  (ev/take out))
+(round)
+(eprint "=== switches-unset ===")
+(os/setenv "BENDER_TRACE_PID" nil)
+(os/setenv "BENDER_PROC_ENV_TRACE" nil)
+(round)
+(print "child-ok")
+(proc/lanes-stop)
+```)
+
+(defn run-child [env-prefix tag]
+  (def err (string dir "/" tag ".err"))
+  (def outf (string dir "/" tag ".out"))
+  (def cmd (string "env -u BENDER_LANES -u BENDER_TRACE_PID -u BENDER_PROC_ENV_TRACE "
+                   env-prefix " " exe " " child " > " outf " 2> " err))
+  (def code (os/execute ["/bin/sh" "-c" cmd] :p))
+  {:code code :out (slurp outf) :err (slurp err)})
+
+(defn split-at-marker [s]
+  (def i (string/find "=== switches-unset ===" s))
+  (assert i "child reached the mid-run marker")
+  [(string/slice s 0 i) (string/slice s i)])
+
+# --- set at process start: trace output appears ----------------------------
+(def on (run-child "BENDER_TRACE_PID=1 BENDER_PROC_ENV_TRACE=1" "on"))
+(assert (= 0 (on :code)) "traced child exits 0")
+(assert (string/find "child-ok" (on :out)) "traced child ran")
+(def [on-before on-after] (split-at-marker (on :err)))
+(assert (string/find "[send-branch]" on-before) "TRACE_PID traces a routed send")
+(assert (string/find "[BENDER_PROC_ENV_TRACE]" on-before) "PROC_ENV_TRACE traces a spawn")
+
+# --- read once: os/setenv after first use changes nothing ------------------
+(assert (string/find "[send-branch]" on-after) "TRACE_PID stays on after os/setenv nil")
+(assert (string/find "[BENDER_PROC_ENV_TRACE]" on-after) "PROC_ENV_TRACE stays on after os/setenv nil")
+
+# --- unset: nothing is traced ----------------------------------------------
+(def off (run-child "" "off"))
+(assert (= 0 (off :code)) "untraced child exits 0")
+(assert (string/find "child-ok" (off :out)) "untraced child ran")
+(assert (nil? (string/find "[send-branch]" (off :err))) "no TRACE_PID output when unset")
+(assert (nil? (string/find "[BENDER_PROC_ENV_TRACE]" (off :err))) "no PROC_ENV_TRACE output when unset")
+
+(os/execute ["/bin/rm" "-rf" dir] :p)
+(end-suite)
