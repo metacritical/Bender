@@ -1,0 +1,29 @@
+# suite-lane-stop-wake.ben -- lanes-stop wakes every parked proc of a lane
+#
+# A proc spawned BY a proc on a worker lane stays on that lane and is never
+# registered for routing (nobody outside can name it). lanes-stop used to wake
+# only registered procs (before P1: the dispatcher's `serials`), so such a
+# child parked in recv kept its lane -- and so the program -- alive forever.
+# Runs in a child interpreter under a hard time limit.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def script (string "/tmp/bender-lane-stop-wake-" (os/getpid) ".ben"))
+(spit script ```
+(proc/lanes-start 2)
+(def ok (ev/thread-chan 1))
+(proc/spawn (fn []
+              (repeat 50 (proc/spawn (fn [] (proc/recv))))
+              (ev/give ok true)))
+(ev/take ok)
+(proc/lanes-stop)
+(print "stopped")
+```)
+(defn run [env-prefix]
+  (os/execute ["/bin/sh" "-c"
+               (string "env -u BENDER_LANES " env-prefix " perl -e 'alarm 20; exec @ARGV' "
+                       (dyn :executable) " " script " > /dev/null 2>&1")] :p))
+(assert (= 0 (run "")) "a lane's unregistered parked children are woken at stop (no pool env)")
+(assert (= 0 (run "BENDER_LANES=2")) "the same with BENDER_LANES=2")
+(os/rm script)
+(end-suite)

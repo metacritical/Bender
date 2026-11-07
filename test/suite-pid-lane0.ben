@@ -51,7 +51,6 @@
 (def anchor (proc/spawn (fn [] (proc/recv))))
 (defn on-lane [a ch]
   (proc/spawn (fn []
-                (def peer (proc/spawn (fn [] (proc/recv) :peer-done)))
                 (def back (protect (do (procx/monitor-chan a :anchor ch) :ok)))
                 (ev/give out [:home (back 0) (back 1)]))))
 (on-lane anchor home-downs)
