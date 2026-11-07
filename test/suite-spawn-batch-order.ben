@@ -1,0 +1,37 @@
+# suite-spawn-batch-order.ben -- a batched spawn is never overtaken (P1 review M4)
+#
+# With BENDER_SPAWN_BATCH > 1 a routed spawn's [:spawn] waits in the
+# spawner's batch while its handle is already returned. If that handle
+# reaches another lane first (inside a message), a send, kill or monitor from
+# there could arrive at the target lane before the [:spawn] and be dropped.
+# Any push to a cross-VM channel now flushes the pending batch first.
+# Runs in a child interpreter so BENDER_SPAWN_BATCH applies from startup.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def script (string "/tmp/bender-spawn-batch-order-" (os/getpid) ".ben"))
+(spit script ```
+(proc/lanes-start 2)
+(def out (ev/thread-chan 4))
+(def ready (ev/thread-chan 1))
+# q lands on lane 1 and waits for a handle to send to.
+(def q (proc/spawn (fn [] (ev/give ready true) (proc/send (proc/recv) :hello))))
+(ev/take ready)
+# p is routed to lane 2 (round-robin); its [:spawn] is still in the batch.
+(def p (proc/spawn (fn [] (ev/give out (proc/recv)))))
+(assert (not= (proc/lane p) (proc/lane q)) "p and q are on different lanes")
+(proc/send q p)
+(def got (try (ev/with-deadline 3 (ev/take out)) ([e] :lost)))
+(print got)
+(proc/lanes-stop)
+```)
+(def outf (string script ".out"))
+(def code (os/execute ["/bin/sh" "-c"
+                       (string "env -u BENDER_LANES BENDER_SPAWN_BATCH=8 perl -e 'alarm 20; exec @ARGV' "
+                               (dyn :executable) " " script " > " outf " 2>&1")] :p))
+(def text (slurp outf))
+(os/rm script)
+(os/rm outf)
+(assert (= 0 code) (string "the child ran (" code "): " text))
+(assert (string/find ":hello" (string ":" text)) (string "a send through a handle that left before its batch flushed is delivered (" (string/trim text) ")"))
+(end-suite)
