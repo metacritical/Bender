@@ -1,0 +1,80 @@
+# wave-stall-probe.ben -- wave-probe.ben with the scoped-minor probes (task 8:
+# locating the ~800 ms spawn stall). Default step 20000.
+#
+# Same actor bodies, spawn loop and wave as wave.ben. Differences, all on the
+# main VM:
+#   * every `step` spawns (default 100000) the loop takes one snapshot of
+#     proc/lanes-stats; the time spent inside those calls is summed into
+#     snap_ms (it IS inside spawn_ms here, as is the per-iteration step test);
+#   * one snapshot right after t1 (end of the spawn phase) plus
+#     proc/code-cache-stats, and one after the wave. wave_ms starts after
+#     those (t1b), so post_t1_ms is outside both phases.
+# The benchmark timings come from the unmodified wave.ben; this variant is
+# only for attribution (the README compares its timings with the timed runs).
+#
+#   bender wave-stall-probe.ben <n> [step]
+# Emits `probe <label> k=v ...` lines and `cache <label> <jdn>` on stderr.
+
+(def n (scan-number (get (dyn :args) 1)))
+(def step (scan-number (or (get (dyn :args) 2) "20000")))
+(def done (ev/thread-chan 1))
+
+(var snap-ms 0)
+(defn sum-workers [lanes k] (sum (map |(get $ k 0) (slice lanes 1))))
+(defn snap [tag t0]
+  (def ta (os/clock))
+  (def st (proc/lanes-stats))
+  (def tb (os/clock))
+  (+= snap-ms (* 1000 (- tb ta)))
+  (def lanes (st :lanes))
+  (def m (get lanes 0))
+  (def w |(sum-workers lanes $))
+  (def wmax |(max ;(map (fn [l] (get l $ 0)) (slice lanes 1))))
+  (eprintf (string "probe %s t_ms=%.1f spawn_parked=%d "
+                   "main_sm=%d main_sm_ms=%.1f main_smo=%d main_smo_ms=%.1f main_sm_max_ms=%.1f "
+                   "main_gminors=%d main_gminor_ms=%.1f main_majors=%d main_major_ms=%.1f "
+                   "w_sm=%d w_sm_ms=%.1f w_smo=%d w_smo_ms=%.1f w_sm_max_ms=%.1f w_pc=%d w_pc_ms=%.1f "
+                   "w_gminors=%d w_gminor_ms=%.1f w_majors=%d w_major_ms=%.1f w_major_max_ms=%.1f "
+                   "w_spawned=%d w_backlog=%d w_cm=%d w_cm_ms=%.1f")
+           tag (* 1000 (- ta t0)) (st :spawn-parked)
+           (m :scoped-minors) (m :scoped-minor-ms) (m :scoped-minors-other) (m :scoped-minor-ms-other) (m :scoped-minor-max-ms)
+           (m :global-minors) (m :global-minor-ms) (m :majors) (m :major-ms)
+           (w :scoped-minors) (w :scoped-minor-ms) (w :scoped-minors-other) (w :scoped-minor-ms-other) (wmax :scoped-minor-max-ms)
+           (w :proc-collects) (w :proc-collect-ms)
+           (w :global-minors) (w :global-minor-ms) (w :majors) (w :major-ms) (wmax :major-max-ms)
+           (w :procs-spawned) (- (w :routed-in) (w :procs-spawned))
+           (w :completion-minors) (+ (w :cm-ms-nothing) (w :cm-ms-work) (w :cm-ms-global))))
+
+# --- spawn: chain proc i -> proc i+1, sink at the end -----------------------
+(def t0 (os/clock))
+(def sink (proc/spawn (fn [] (ev/give done (proc/recv))) 8))
+(var head sink)
+(var i 0)
+(while (< i n)
+  (def downstream head)
+  (set head (proc/spawn (fn [] (proc/send downstream (+ 1 (proc/recv)))) 8))
+  (set i (+ i 1))
+  (when (= 0 (% i step)) (snap (string "spawn-" i) t0)))
+(def t1 (os/clock))
+(snap "spawn-end" t0)
+(eprintf "cache spawn-end %j" (proc/code-cache-stats))
+(def t1b (os/clock))
+
+# --- wave: push one value through the whole chain ---------------------------
+(proc/send head 0)
+(def result (ev/take done))
+(def t2 (os/clock))
+(snap "end" t0)
+(eprintf "cache end %j" (proc/code-cache-stats))
+
+(assert (= result n) "wave result must equal process count")
+(printf "procs=%d result=%d" n result)
+(eprintf "procs=%d result=%d spawn_ms=%.0f wave_ms=%.0f total_ms=%.0f post_t1_ms=%.1f snap_ms=%.2f"
+        n result
+        (* 1000.0 (- t1 t0))
+        (* 1000.0 (- t2 t1b))
+        (* 1000.0 (- t2 t0))
+        (* 1000.0 (- t1b t1))
+        snap-ms)
+
+(when (> (proc/lanes) 0) (proc/lanes-stop))
