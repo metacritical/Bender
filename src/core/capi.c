@@ -629,6 +629,21 @@ BenderAtomicInt bender_atomic_load(BenderAtomicInt volatile *x) {
 #endif
 }
 
+/* Release store: everything the caller wrote before it is visible to a
+ * thread that later reads the value with bender_atomic_load (acquire). */
+void bender_atomic_store_release(BenderAtomicInt volatile *x, BenderAtomicInt v) {
+#ifdef _MSC_VER
+    (void) _InterlockedExchange(x, v); /* full barrier */
+#elif defined(BENDER_PLAN9)
+    /* Single-writer callers only: no native ordered store here. */
+    (void) aincl((void *)x, v - agetl((void *)x));
+#elif defined(BENDER_USE_STDATOMIC)
+    atomic_store_explicit(x, v, memory_order_release);
+#else
+    __atomic_store_n(x, v, __ATOMIC_RELEASE);
+#endif
+}
+
 BenderAtomicInt bender_atomic_load_relaxed(BenderAtomicInt volatile *x) {
 #ifdef _MSC_VER
     return _InterlockedOr(x, 0);

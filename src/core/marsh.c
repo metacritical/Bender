@@ -292,6 +292,9 @@ static void marshal_one_def(MarshalState *st, BenderFuncDef *def, int flags) {
             pushbyte(st, LB_FUNCDEF_CACHE_REF);
             pushint(st, gen);
             pushint(st, id);
+            /* Fingerprint checked against the installed def on decode. */
+            pushint(st, def->environments_length);
+            pushint(st, def->bytecode_length);
             return;
         }
         if (1 == kind) {
@@ -1012,17 +1015,25 @@ static const uint8_t *unmarshal_one_def(
         int32_t gen = readnat(st, &data);
         int32_t id = readnat(st, &data);
         int gen_ok = bender_code_cache_check_gen(st->cc, gen);
+        /* Every failure below is a broken protocol invariant, decoded with
+         * the channel lock held (so it cannot unwind): outside a discard it
+         * aborts loudly rather than run unknown code. */
         if (!gen_ok && !st->cc_cleanup) {
-            bender_panicf("code cache generation mismatch (payload %d, funcdef id %d)", gen, id);
+            bender_code_cache_fatal(st->cc, gen, id, "generation mismatch");
         }
         if (lead == LB_FUNCDEF_CACHE_REF) {
+            int32_t envs = readnat(st, &data);
+            int32_t bclen = readnat(st, &data);
             BenderFuncDef *def = gen_ok ? bender_code_cache_resolve(st->cc, id) : NULL;
             if (NULL == def) {
                 /* A discarded payload is decoded only to drop its claims;
-                 * the closure is never run. Anywhere else a miss is a broken
-                 * protocol invariant, and the channel lock is held, so it
-                 * cannot unwind: fail loudly rather than run wrong code. */
-                if (!st->cc_cleanup) bender_code_cache_fatal_miss(st->cc, gen, id);
+                 * the closure is never run. */
+                if (!st->cc_cleanup) bender_code_cache_fatal(st->cc, gen, id, "REF miss");
+                def = unmarshal_placeholder_def();
+            } else if (def->environments_length != envs || def->bytecode_length != bclen) {
+                if (!st->cc_cleanup) {
+                    bender_code_cache_fatal(st->cc, gen, id, "REF fingerprint mismatch");
+                }
                 def = unmarshal_placeholder_def();
             }
             bender_v_push(st->lookup_defs, def);
@@ -1366,12 +1377,15 @@ static const uint8_t *unmarshal_one_fiber(
             data = unmarshal_one_env(st, data, &env, flags + 1);
         }
 
-        /* Error checking */
+        /* Error checking. A code-cache placeholder (an unresolvable REF in a
+         * discarded payload, never run) has no frame layout to check; the
+         * decode only exists to drop the payload's claims. */
+        int placeholder = st->cc_cleanup && NULL == def->bytecode;
         int32_t expected_framesize = def->slotcount;
-        if (expected_framesize != stacktop - stack) {
+        if (!placeholder && expected_framesize != stacktop - stack) {
             bender_panic("fiber stackframe size mismatch");
         }
-        if (pcdiff >= def->bytecode_length) {
+        if (!placeholder && pcdiff >= def->bytecode_length) {
             bender_panic("fiber stackframe has invalid pc");
         }
         if ((int32_t)(prevframe + BENDER_FRAME_SIZE) > stack) {
@@ -1384,7 +1398,7 @@ static const uint8_t *unmarshal_one_fiber(
 
         /* Set frame */
         framep->env = env;
-        framep->pc = def->bytecode + pcdiff;
+        framep->pc = placeholder ? NULL : def->bytecode + pcdiff;
         framep->prevframe = prevframe;
         framep->flags = frameflags;
         framep->func = func;

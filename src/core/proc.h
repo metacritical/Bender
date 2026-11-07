@@ -89,7 +89,8 @@ BenderFuncDef *bender_code_cache_resolve(BenderCodeCache *cc, int32_t id);
 int bender_code_cache_is_consumer(BenderCodeCache *cc);
 void bender_code_cache_register(BenderCodeCache *cc, int32_t id, BenderFuncDef *def);
 void bender_code_cache_note_redefine(void);
-BENDER_NO_RETURN void bender_code_cache_fatal_miss(BenderCodeCache *cc, int32_t gen, int32_t id);
+BENDER_NO_RETURN void bender_code_cache_fatal(BenderCodeCache *cc, int32_t gen,
+        int32_t id, const char *why);
 /* Lifetime: the channel owns the struct and frees it at deinit. */
 int bender_code_cache_pack_enabled(BenderCodeCache *cc);
 void bender_code_cache_free(BenderCodeCache *cc);

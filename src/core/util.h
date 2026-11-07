@@ -66,6 +66,8 @@
 
 /* Utils */
 uint32_t bender_hash_mix(uint32_t input, uint32_t more);
+/* Ordered store pairing with bender_atomic_load's acquire (capi.c). */
+void bender_atomic_store_release(BenderAtomicInt volatile *x, BenderAtomicInt v);
 
 #define bender_maphash(cap, hash) ((uint32_t)(hash) & (cap - 1))
 
