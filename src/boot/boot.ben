@@ -3860,12 +3860,11 @@
                             (if (= :core/channel (type ch))
                               (ev/give ch [:down tag reason])
                               (proc/send ch [:down tag reason])))))
-                      # Already gone from the registry: a proc that ended
-                      # normally and whose slot is not reused yet still
-                      # reports :normal (late monitors), anything else
-                      # :noproc.
-                      (ev/give y [:down x (if (= :normal (proc/lane-exit serial))
-                                            :normal :noproc)])))
+                      # Already gone from the registry: while its slot is not
+                      # reused, the directory still says how it ended --
+                      # :normal, :error or :killed (not the error value) --
+                      # else :noproc.
+                      (ev/give y [:down x (or (proc/lane-exit serial) :noproc)])))
       # [:kill serial reason] -- apply the kill to the LOCAL proc.
       :kill (if-let [p (proc/lane-lookup serial)]
               (proc/kill p x))

@@ -1566,14 +1566,15 @@ void bender_proc_retire(BenderProcess *proc, int normal_exit) {
         proc->registered = 0;
         bender_lane_registry_sync_probe();
     }
-    bender_pid_free(proc->pid, normal_exit ? BENDER_PID_EXIT_NORMAL : BENDER_PID_EXIT_ERROR);
+    bender_pid_free(proc->pid, normal_exit ? BENDER_PID_EXIT_NORMAL
+                    : (proc->killed ? BENDER_PID_EXIT_KILLED : BENDER_PID_EXIT_ERROR));
 }
 
 BENDER_CORE_FN(cfun_proc_lane_exit,
               "(proc/lane-exit serial)",
               "Internal: how a dead proc of THIS lane ended, while its "
-              "directory slot is not reused yet: :normal or :error, else "
-              "nil. Lets the lane dispatcher answer a late [:proc-monitor] "
+              "directory slot is not reused yet: :normal, :error or :killed "
+              "(the error value itself is not kept), else nil. Lets the lane dispatcher answer a late [:proc-monitor] "
               "for a proc that already left the lane registry.") {
     bender_fixarity(argc, 1);
     if (!bender_checktype(argv[0], BENDER_NUMBER)) return bender_wrap_nil();
@@ -1582,6 +1583,7 @@ BENDER_CORE_FN(cfun_proc_lane_exit,
     switch (bender_pid_exit_kind(pid)) {
         case BENDER_PID_EXIT_NORMAL: return bender_ckeywordv("normal");
         case BENDER_PID_EXIT_ERROR: return bender_ckeywordv("error");
+        case BENDER_PID_EXIT_KILLED: return bender_ckeywordv("killed");
         default: return bender_wrap_nil();
     }
 }
