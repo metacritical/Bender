@@ -1,0 +1,130 @@
+# suite-pid-directory.ben -- P1 directory pids (gmp-scheduler-design.md §7, P1)
+#
+# A pid is origin lane | slot | generation, backed by a process-global
+# directory. `proc/serial` and the printed `<pid L.N>` show L = lane and
+# N = generation * 2^24 + slot, which is never reused. Covered here:
+#   * one identity: a proc's handle equals (proc/self) on its lane, with the
+#     same hash and printed form on every VM;
+#   * pid tuples number lanes like proc/lane;
+#   * deregistration at death: after 100K procs complete, the per-lane
+#     registry and the directory are back at their baseline (no scan);
+#   * a dead pid is dropped, and a reused slot (same slot, new generation)
+#     never receives a message meant for the old pid; a forged generation is
+#     rejected;
+#   * a handle from a stopped pool cannot address a proc of the next pool,
+#     and proc/alive? on it answers false at once.
+# Lanes are started explicitly, so the suite also runs under BENDER_LANES=0/2.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def slot-span 16777216) # 2^24
+(defn slot-of [serial] (% serial slot-span))
+(defn wait-until [pred &opt secs]
+  (def deadline (+ (os/clock) (or secs 10)))
+  (while (and (not (pred)) (< (os/clock) deadline)) (ev/sleep 0.01))
+  (pred))
+(defn worker-stat [k] (sum (map |(get $ k 0) (slice ((proc/lanes-stats) :lanes) 1))))
+
+(proc/lanes-start 2)
+
+# --- one identity across VMs ---------------------------------------------------
+(def back (ev/thread-chan 4))
+(def h (proc/spawn (fn []
+                     (def mine (proc/recv))
+                     (ev/give back [(= mine (proc/self)) (hash mine) (hash (proc/self))
+                                    (string (proc/self)) (proc/lane (proc/self-pid))
+                                    (get (proc/self-pid) 2)])
+                     (proc/recv))))
+(proc/send h h)
+(def [same h1 h2 printed sp-lane sp-serial] (ev/take back))
+(assert same "a proc's own handle equals (proc/self) on its lane")
+(assert (= h1 h2 (hash h)) "the handle hashes the same on every VM")
+(assert (= printed (string h)) "the printed form agrees across VMs")
+(assert (pos? (proc/lane h)) "routed to a worker lane")
+(assert (= sp-lane (proc/lane h)) "self-pid numbers lanes like proc/lane")
+(assert (= sp-serial (proc/serial h)) "self-pid carries the handle's serial")
+(assert (= (string/format "<pid %d.%d>" (proc/lane h) (proc/serial h)) (string h))
+        "printed <pid L.N> is lane and serial")
+(def local-sp (do (def c (ev/thread-chan 1))
+                  (proc/spawn-local (fn [] (ev/give c (proc/self-pid)) (proc/recv)))
+                  (ev/take c)))
+(assert (= 0 (proc/lane local-sp)) "a main-VM proc's self-pid is lane 0")
+(proc/send h :bye)
+
+# --- deregistration at death ---------------------------------------------------
+(assert (all |(number? ($ :registered)) ((proc/lanes-stats) :lanes)) "each lane reports :registered")
+(assert (number? ((proc/lanes-stats) :pid-live)) "the directory reports :pid-live")
+(def reg0 (worker-stat :registered))
+(def live0 ((proc/lanes-stats) :pid-live))
+(def N 100000)
+# The procs report nothing (100K posts would overflow this VM's self-pipe):
+# completion is read from the lanes' :procs-done probes.
+(def done0 (worker-stat :procs-done))
+(repeat N (proc/spawn (fn [] nil) 4))
+(assert (wait-until |(>= (worker-stat :procs-done) (+ done0 N)) 60) "all procs completed")
+(assert (wait-until |(= reg0 (worker-stat :registered)))
+        (string "lane registries return to baseline after " N " procs ("
+                (worker-stat :registered) " vs " reg0 ")"))
+(assert (wait-until |(= live0 ((proc/lanes-stats) :pid-live)))
+        (string "the directory returns to baseline (" ((proc/lanes-stats) :pid-live)
+                " vs " live0 ")"))
+
+# --- a dead pid is dropped and never reaches a reused slot ---------------------
+(def got (ev/thread-chan 1024))
+(def d (proc/spawn (fn [] :done)))
+(assert (wait-until |(not (proc/alive? d))) "a finished proc reads dead")
+(assert (string/has-suffix? " dead>" (string d)) "a dead handle prints as dead")
+# Fresh procs on d's lane (affinity: they capture d) reuse its freed slot.
+(defn near [anchor] (proc/spawn (fn [] (def _ anchor) (ev/give got [:got (proc/recv)]))))
+(def fresh (seq [_ :range [0 64]] (near d)))
+(assert (all |(= (proc/lane d) (proc/lane $)) fresh) "fresh procs share d's lane")
+(def reused (find |(= (slot-of (proc/serial $)) (slot-of (proc/serial d))) fresh))
+(assert reused "a fresh proc reuses the dead proc's slot")
+(assert (not= (proc/serial reused) (proc/serial d)) "with a new generation")
+(assert (not= reused d) "and a different identity")
+(proc/send d :to-the-dead)
+(proc/send (proc/pid d) :to-the-dead-tuple)
+(ev/sleep 0.2)
+(assert (= 0 (ev/count got)) "a send to a dead pid reaches nobody")
+# A forged generation for a LIVE slot is rejected as well.
+(def forged [:pid (proc/lane reused) (+ (proc/serial reused) slot-span) (proc/lane-ctl reused)])
+(proc/send forged :forged)
+(ev/sleep 0.1)
+(assert (= 0 (ev/count got)) "a generation mismatch is rejected")
+(assert (not (proc/alive? forged)) "a forged generation reads dead")
+(proc/send reused :real)
+(assert (= [:got :real] (ev/take got)) "the live proc in the reused slot still receives")
+(each p fresh (proc/send p :bye))
+(repeat 63 (ev/take got))
+
+# --- stale handles across a pool restart ---------------------------------------
+(def leak (ev/thread-chan 1024))
+(def stale (proc/spawn (fn [] (ev/give leak [:old (proc/recv)]))))
+(def stale-lane (proc/lane stale))
+(def stale-serial (proc/serial stale))
+(proc/lanes-stop)
+(proc/lanes-start 2)
+# lanes-stop wakes parked procs with :lane-stop, so the stale proc may have
+# reported that much on its way out; only messages after this point count.
+(ev/sleep 0.1)
+(while (pos? (ev/count leak))
+  (assert (= :old (first (ev/take leak))) "only the stopped pool's proc reported"))
+(def alive-ch (ev/thread-chan 1))
+(ev/go (fn [] (ev/give alive-ch (proc/alive? stale))))
+(def stale-alive (try (ev/with-deadline 2 (ev/take alive-ch)) ([_] :timeout)))
+(assert (= false stale-alive) (string "proc/alive? on an old-pool handle is false at once ("
+                                      stale-alive ")"))
+(defn near2 [anchor] (proc/spawn (fn [] (def _ anchor) (ev/give leak [:new (proc/recv)]))))
+(def next-gen (seq [_ :range [0 64]] (near2 stale)))
+(assert (all |(= stale-lane (proc/lane $)) next-gen) "the new pool reuses the old lane")
+(assert (find |(= (slot-of (proc/serial $)) (slot-of stale-serial)) next-gen)
+        "a new-pool proc sits in the old proc's slot")
+(assert (all |(not= stale $) next-gen) "no new-pool proc equals the stale handle")
+(proc/send stale :from-the-past)
+(ev/sleep 0.2)
+(assert (= 0 (ev/count leak)) "an old-pool handle addresses nobody in the new pool")
+(each p next-gen (proc/send p :bye))
+(repeat 64 (ev/take leak))
+
+(proc/lanes-stop)
+(end-suite)
