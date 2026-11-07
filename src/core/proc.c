@@ -83,13 +83,17 @@ static volatile int bender_proc_share_trace_slot = -1;
  *
  * Shards: one per lane id (0 = the main VM, 1..64 = workers), each guarded
  * by its own mutex for allocation and free. Readers (send, alive?, printing)
- * take no lock: they load the slot's generation and lane with acquire
- * ordering. Slots live in chunks of 2^14 that are allocated on first use and
+ * take no lock: they load the slot word (generation + lane) with one acquire
+ * load. Slots live in chunks of 2^14 that are allocated on first use and
  * published with release ordering, and never freed, so a reader can never see
  * a slot disappear. A routed spawn allocates from the TARGET lane's shard
  * (the spawner takes that shard's lock), so in P1 a pid's origin lane is also
  * where it runs; P4 stealing will move `lane` while the pid stays fixed. */
-#define BENDER_PID_SHARDS 65
+#define BENDER_PID_SHARDS 66
+/* Shard/lane 65 belongs to VMs that are neither a lane nor the pool owner
+ * (ev/thread workers): their procs are reachable only on their own VM (by
+ * object, or through a pid tuple carrying their mailbox), never routed. */
+#define BENDER_PID_AUX_LANE 65
 #define BENDER_PID_SLOT_BITS 24
 #define BENDER_PID_CHUNK_BITS 14
 #define BENDER_PID_CHUNK (1u << BENDER_PID_CHUNK_BITS)
@@ -97,36 +101,42 @@ static volatile int bender_proc_share_trace_slot = -1;
 #define BENDER_PID_GEN_LIMIT ((1u << 29) - 1u)
 #define BENDER_PID_SERIAL_SPAN 16777216.0 /* 2^24 */
 
-typedef struct {
-    uint32_t gen;   /* generation this slot serves; 0 = never allocated */
-    int16_t lane;   /* lane the proc lives on; -1 = free */
-    /* While free: how the previous generation ended (BENDER_PID_EXIT_*), so
-     * a late cross-lane monitor can still be answered :normal until the slot
-     * is reused (P3's lazy :down, in its smallest form). */
-    uint16_t flags;
-} BenderPidSlot;
+/* One slot is ONE 64-bit word, read with a single acquire load, so a reader
+ * never sees a generation from one write and a lane from another (P4 will
+ * move `lane` while the proc lives):
+ *
+ *     bits  0..31  generation this slot serves (0 = never allocated)
+ *     bits 32..47  lane the proc lives on (0xFFFF = free)
+ *     bits 48..63  while free: how the previous generation ended
+ *                  (BENDER_PID_EXIT_*), for late cross-lane monitors */
+typedef uint64_t BenderPidSlot;
+#define BENDER_PID_LANE_FREE 0xFFFFu
+#define BENDER_PID_W(gen, lane, flags) \
+    ((uint64_t) (uint32_t) (gen) | ((uint64_t) (uint16_t) (lane) << 32) | ((uint64_t) (uint16_t) (flags) << 48))
+#define BENDER_PID_W_GEN(w) ((uint32_t) ((w) & 0xFFFFFFFFu))
+#define BENDER_PID_W_LANE(w) ((uint32_t) (((w) >> 32) & 0xFFFFu))
+#define BENDER_PID_W_FLAGS(w) ((uint16_t) ((w) >> 48))
 
 #define BENDER_PID_EXIT_UNKNOWN 0
 #define BENDER_PID_EXIT_NORMAL 1
 #define BENDER_PID_EXIT_ERROR 2
+#define BENDER_PID_EXIT_KILLED 3
 
 typedef struct {
     pthread_mutex_t lock;
     BenderPidSlot *chunks[BENDER_PID_NCHUNKS];
-    uint32_t fresh;     /* next never-used slot index */
+    uint32_t fresh;     /* next never-used slot index (high-water mark) */
     uint32_t *free;     /* LIFO stack of freed slot indices */
     uint32_t nfree, capfree;
-    int64_t live;       /* allocated slots (diagnostic) */
+    int64_t live;       /* allocated slots */
+    uint32_t force_gen; /* debug hook: generation for the next allocation */
 } BenderPidShard;
 
-static BenderPidShard bender_pid_shards[BENDER_PID_SHARDS];
-static pthread_once_t bender_pid_once = PTHREAD_ONCE_INIT;
-
-static void bender_pid_init_once(void) {
-    for (int i = 0; i < BENDER_PID_SHARDS; i++) {
-        pthread_mutex_init(&bender_pid_shards[i].lock, NULL);
-    }
-}
+/* Statically initialized (GNU range designator), so no path ever locks an
+ * uninitialized mutex. */
+static BenderPidShard bender_pid_shards[BENDER_PID_SHARDS] = {
+    [0 ... BENDER_PID_SHARDS - 1] = { .lock = PTHREAD_MUTEX_INITIALIZER }
+};
 
 #define BENDER_PID_MAKE(origin, slot, gen) \
     (((uint64_t) (uint8_t) (origin) << 56) | ((uint64_t) (slot) << 32) | (uint64_t) (gen))
@@ -158,7 +168,6 @@ static BenderPidSlot *bender_pid_slot_ref(BenderPidShard *sh, uint32_t slot) {
 /* Allocate a pid in `origin`'s shard for a proc living on `lane`. Panics only
  * when all 2^24 slots of the shard are live. */
 static uint64_t bender_pid_alloc(int32_t origin, int32_t lane) {
-    pthread_once(&bender_pid_once, bender_pid_init_once);
     if (origin < 0 || origin >= BENDER_PID_SHARDS) origin = 0;
     BenderPidShard *sh = &bender_pid_shards[origin];
     pthread_mutex_lock(&sh->lock);
@@ -173,51 +182,57 @@ static uint64_t bender_pid_alloc(int32_t origin, int32_t lane) {
         slot = sh->fresh++;
         uint32_t c = slot >> BENDER_PID_CHUNK_BITS;
         if (NULL == sh->chunks[c]) {
-            BenderPidSlot *chunk = calloc(BENDER_PID_CHUNK, sizeof(BenderPidSlot));
+            BenderPidSlot *chunk = malloc(BENDER_PID_CHUNK * sizeof(BenderPidSlot));
             if (NULL == chunk) {
                 pthread_mutex_unlock(&sh->lock);
                 BENDER_OUT_OF_MEMORY;
             }
-            for (uint32_t i = 0; i < BENDER_PID_CHUNK; i++) chunk[i].lane = (int16_t) -1;
+            for (uint32_t i = 0; i < BENDER_PID_CHUNK; i++) {
+                chunk[i] = BENDER_PID_W(0, BENDER_PID_LANE_FREE, 0);
+            }
             __atomic_store_n(&sh->chunks[c], chunk, __ATOMIC_RELEASE);
         }
     }
     BenderPidSlot *s = &sh->chunks[slot >> BENDER_PID_CHUNK_BITS][slot & (BENDER_PID_CHUNK - 1)];
     /* A fresh slot starts at generation 1; a freed slot already carries its
      * next generation (bender_pid_free_locked). */
-    uint32_t gen = (0 == s->gen) ? 1u : s->gen;
-    __atomic_store_n(&s->flags, (uint16_t) 0, __ATOMIC_RELAXED);
-    __atomic_store_n(&s->lane, (int16_t) lane, __ATOMIC_RELAXED);
-    __atomic_store_n(&s->gen, gen, __ATOMIC_RELEASE);
+    uint32_t gen = BENDER_PID_W_GEN(*s);
+    if (0 == gen) gen = 1u;
+    if (0 != sh->force_gen) {
+        gen = sh->force_gen;
+        sh->force_gen = 0;
+    }
+    __atomic_store_n(s, BENDER_PID_W(gen, lane, 0), __ATOMIC_RELEASE);
     sh->live++;
     pthread_mutex_unlock(&sh->lock);
     return BENDER_PID_MAKE(origin, slot, gen);
 }
 
-/* Lane of a live pid, or -1 when it is dead (or never existed). */
+/* Lane of a live pid, or -1 when it is dead (or never existed). One acquire
+ * load of the slot word. */
 static int32_t bender_pid_lane(uint64_t pid) {
     if (0 == pid) return -1;
     int32_t origin = BENDER_PID_ORIGIN(pid);
     if (origin >= BENDER_PID_SHARDS) return -1;
     BenderPidSlot *s = bender_pid_slot_ref(&bender_pid_shards[origin], BENDER_PID_SLOT(pid));
     if (NULL == s) return -1;
-    if (__atomic_load_n(&s->gen, __ATOMIC_ACQUIRE) != BENDER_PID_GEN(pid)) return -1;
-    return (int32_t) __atomic_load_n(&s->lane, __ATOMIC_ACQUIRE);
+    BenderPidSlot w = __atomic_load_n(s, __ATOMIC_ACQUIRE);
+    if (BENDER_PID_W_GEN(w) != BENDER_PID_GEN(pid)) return -1;
+    uint32_t lane = BENDER_PID_W_LANE(w);
+    return (BENDER_PID_LANE_FREE == lane) ? -1 : (int32_t) lane;
 }
 
-/* Free a pid's slot (shard lock held). Idempotent: a pid whose slot already
- * serves another generation is left alone, so a late death after a pool
- * sweep cannot free a reused slot. */
+/* Free a slot (shard lock held, slot live). */
 static void bender_pid_free_locked(BenderPidShard *sh, BenderPidSlot *s, uint32_t slot,
                                    uint16_t exit_kind) {
-    uint32_t next = s->gen + 1;
-    __atomic_store_n(&s->flags, exit_kind, __ATOMIC_RELAXED);
-    __atomic_store_n(&s->lane, (int16_t) -1, __ATOMIC_RELAXED);
+    uint32_t next = BENDER_PID_W_GEN(*s) + 1;
     if (next > BENDER_PID_GEN_LIMIT) {
-        /* Retired: serials stay unique for the life of the process. */
-        __atomic_store_n(&s->gen, BENDER_PID_GEN_LIMIT + 1u, __ATOMIC_RELEASE);
+        /* Retired, never reused: serials stay unique for the life of the
+         * process. gen LIMIT+1 matches no pid. */
+        __atomic_store_n(s, BENDER_PID_W(BENDER_PID_GEN_LIMIT + 1u, BENDER_PID_LANE_FREE, exit_kind),
+                         __ATOMIC_RELEASE);
     } else {
-        __atomic_store_n(&s->gen, next, __ATOMIC_RELEASE);
+        __atomic_store_n(s, BENDER_PID_W(next, BENDER_PID_LANE_FREE, exit_kind), __ATOMIC_RELEASE);
         if (sh->nfree == sh->capfree) {
             uint32_t ncap = sh->capfree ? sh->capfree * 2 : 1024;
             uint32_t *nf = realloc(sh->free, ncap * sizeof(uint32_t));
@@ -230,6 +245,9 @@ static void bender_pid_free_locked(BenderPidShard *sh, BenderPidSlot *s, uint32_
     sh->live--;
 }
 
+/* Free a pid's slot. Idempotent: a pid whose slot already serves another
+ * generation is left alone, so a late death after a pool sweep cannot free a
+ * reused slot. */
 static void bender_pid_free(uint64_t pid, uint16_t exit_kind) {
     if (0 == pid) return;
     int32_t origin = BENDER_PID_ORIGIN(pid);
@@ -238,7 +256,8 @@ static void bender_pid_free(uint64_t pid, uint16_t exit_kind) {
     uint32_t slot = BENDER_PID_SLOT(pid);
     pthread_mutex_lock(&sh->lock);
     BenderPidSlot *s = bender_pid_slot_ref(sh, slot);
-    if (NULL != s && s->gen == BENDER_PID_GEN(pid) && s->lane >= 0) {
+    if (NULL != s && BENDER_PID_W_GEN(*s) == BENDER_PID_GEN(pid) &&
+            BENDER_PID_LANE_FREE != BENDER_PID_W_LANE(*s)) {
         bender_pid_free_locked(sh, s, slot, exit_kind);
     }
     pthread_mutex_unlock(&sh->lock);
@@ -250,34 +269,41 @@ static uint16_t bender_pid_exit_kind(uint64_t pid) {
     if (0 == pid) return BENDER_PID_EXIT_UNKNOWN;
     int32_t origin = BENDER_PID_ORIGIN(pid);
     if (origin >= BENDER_PID_SHARDS) return BENDER_PID_EXIT_UNKNOWN;
-    BenderPidShard *sh = &bender_pid_shards[origin];
-    uint32_t slot = BENDER_PID_SLOT(pid);
-    uint16_t kind = BENDER_PID_EXIT_UNKNOWN;
-    pthread_mutex_lock(&sh->lock);
-    BenderPidSlot *s = bender_pid_slot_ref(sh, slot);
-    if (NULL != s && s->lane < 0 && s->gen == BENDER_PID_GEN(pid) + 1u) kind = s->flags;
-    pthread_mutex_unlock(&sh->lock);
-    return kind;
+    BenderPidSlot *s = bender_pid_slot_ref(&bender_pid_shards[origin], BENDER_PID_SLOT(pid));
+    if (NULL == s) return BENDER_PID_EXIT_UNKNOWN;
+    BenderPidSlot w = __atomic_load_n(s, __ATOMIC_ACQUIRE);
+    uint32_t gen = BENDER_PID_W_GEN(w);
+    int next_gen = (gen == BENDER_PID_GEN(pid) + 1u) ||
+                   (BENDER_PID_GEN(pid) == BENDER_PID_GEN_LIMIT && gen == BENDER_PID_GEN_LIMIT + 1u);
+    if (BENDER_PID_LANE_FREE == BENDER_PID_W_LANE(w) && next_gen) return BENDER_PID_W_FLAGS(w);
+    return BENDER_PID_EXIT_UNKNOWN;
 }
 
 /* lanes-stop: every proc living on a worker lane is gone with its VM, so its
  * slot is freed (generation bumped). A handle from this pool can then never
- * address a proc of the next one. O(allocated slots), once per stop. */
-static void bender_pid_sweep_worker_lanes(void) {
-    pthread_once(&bender_pid_once, bender_pid_init_once);
-    for (int i = 0; i < BENDER_PID_SHARDS; i++) {
+ * address a proc of the next one. Only shards 1..64 hold worker-lane pids
+ * (a pid's shard is the lane it was created for), and the walk of a shard
+ * stops as soon as its live count reaches 0, so the cost is bounded by the
+ * high-water mark of shards that still hold live procs, and an idle shard
+ * costs nothing. Returns the number of slots freed. */
+static int64_t bender_pid_sweep_worker_lanes(void) {
+    int64_t freed = 0;
+    for (int i = 1; i <= 64; i++) {
         BenderPidShard *sh = &bender_pid_shards[i];
         pthread_mutex_lock(&sh->lock);
-        for (uint32_t slot = 0; slot < sh->fresh; slot++) {
+        for (uint32_t slot = 0; slot < sh->fresh && sh->live > 0; slot++) {
             BenderPidSlot *s = &sh->chunks[slot >> BENDER_PID_CHUNK_BITS][slot & (BENDER_PID_CHUNK - 1)];
-            if (s->lane >= 1) bender_pid_free_locked(sh, s, slot, BENDER_PID_EXIT_UNKNOWN);
+            if (BENDER_PID_LANE_FREE != BENDER_PID_W_LANE(*s)) {
+                bender_pid_free_locked(sh, s, slot, BENDER_PID_EXIT_UNKNOWN);
+                freed++;
+            }
         }
         pthread_mutex_unlock(&sh->lock);
     }
+    return freed;
 }
 
 static double bender_pid_live_total(void) {
-    pthread_once(&bender_pid_once, bender_pid_init_once);
     int64_t n = 0;
     for (int i = 0; i < BENDER_PID_SHARDS; i++) {
         pthread_mutex_lock(&bender_pid_shards[i].lock);
@@ -287,9 +313,22 @@ static double bender_pid_live_total(void) {
     return (double) n;
 }
 
+/* Debug hook (proc/debug-pid-force-gen): the next pid allocated from `shard`
+ * gets generation `gen`, so tests can reach the retirement limit. */
+static void bender_pid_debug_force_gen(int32_t shard, uint32_t gen) {
+    if (shard < 0 || shard >= BENDER_PID_SHARDS) return;
+    pthread_mutex_lock(&bender_pid_shards[shard].lock);
+    bender_pid_shards[shard].force_gen = gen;
+    pthread_mutex_unlock(&bender_pid_shards[shard].lock);
+}
+
 /* Every lane's control channel, by lane id (0 = the pool owner's lane-0
  * ctl), for routing by pid from any VM. Written by the pool owner at
- * lanes-start and lanes-stop only. */
+ * lanes-start and lanes-stop only. Lane ctls are marked exported when they
+ * are published here, so they are pinned until process exit (abstract.c:
+ * exported threaded abstracts are quarantined, never freed): a sender that
+ * loaded a pointer just before lanes-stop cleared it still holds a valid
+ * channel, and a ctl pointer is never reused for another channel. */
 static BenderChannel *bender_pid_lane_ctl[BENDER_PID_SHARDS];
 
 static BenderChannel *bender_pid_ctl_for(int32_t lane) {
@@ -1585,6 +1624,20 @@ BENDER_CORE_FN(cfun_proc_lane_spawn,
     Bender p = cfun_proc_spawn_impl_pid(func, cap, 0, pid);
     bender_lane_registry_put((BenderProcess *) bender_unwrap_abstract(p));
     return p;
+}
+
+BENDER_CORE_FN(cfun_proc_debug_pid_force_gen,
+              "(proc/debug-pid-force-gen gen)",
+              "Debug hook: the next proc spawned on this VM gets pid "
+              "generation `gen` (1 .. 2^29-1). Lets tests reach the "
+              "generation limit, where a slot is retired instead of reused.") {
+    bender_fixarity(argc, 1);
+    double g = bender_getnumber(argv, 0);
+    if (!(g >= 1) || g > (double) BENDER_PID_GEN_LIMIT || g != floor(g)) {
+        bender_panic("generation must be an integer in 1 .. 2^29-1");
+    }
+    bender_pid_debug_force_gen(bender_vm.lane_id, (uint32_t) g);
+    return bender_wrap_nil();
 }
 
 BENDER_CORE_FN(cfun_proc_lane_registered,
@@ -3448,6 +3501,7 @@ static const BenderRegExt proc_cfuns_ext[] = {
     BENDER_CORE_REG("proc/lane-spawn", cfun_proc_lane_spawn),
     BENDER_CORE_REG("proc/lane-registered", cfun_proc_lane_registered),
     BENDER_CORE_REG("proc/lane-exit", cfun_proc_lane_exit),
+    BENDER_CORE_REG("proc/debug-pid-force-gen", cfun_proc_debug_pid_force_gen),
         BENDER_CORE_REG("proc/lanes", cfun_proc_lanes),
         BENDER_CORE_REG("proc/lanes-start", cfun_proc_lanes_start),
         BENDER_CORE_REG("proc/lanes-policy", cfun_proc_lanes_policy),
