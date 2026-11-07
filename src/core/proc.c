@@ -148,7 +148,7 @@ struct BenderCodeCache {
     BenderVM *producer_vm;
     /* Producer side: read and written only on the producer thread. */
     volatile BenderAtomicInt producer_live; /* 0 once lanes-stop retired it */
-    BenderFuncDef **pdefs; /* id -> def; GC-pinned by bender_proc_code_cache_mark */
+    BenderFuncDef **pdefs; /* id -> def; marked by global collections */
     int32_t *pbytes;       /* id -> DEFINE body bytes (stats only) */
     int32_t *phash;        /* def* -> id+1, open addressing; 0 = empty */
     int32_t pcount;        /* next id; ids are monotonic and never reused */
@@ -234,6 +234,9 @@ int bender_code_cache_emit(BenderCodeCache *cc, BenderFuncDef *def,
     cc->pbytes[i] = 0;
     cc->phash[h] = i + 1;
     *id = i;
+    /* Pinned against scoped sweeps for as long as the id is live; the
+     * table is marked by global collections (gc.c). */
+    bender_gc_pin_funcdef_shared(def);
     bender_cc_defines += 1;
     return 1;
 }
@@ -286,6 +289,9 @@ void bender_code_cache_register(BenderCodeCache *cc, int32_t id, BenderFuncDef *
     if (NULL != bender_cc_cdefs[id]) return;
     bender_cc_cdefs[id] = def;
     if (id >= bender_cc_ccount) bender_cc_ccount = id + 1;
+    /* Same pinning as the producer: scoped sweeps on this lane can no longer
+     * free any part of the installed graph. */
+    bender_gc_pin_funcdef_shared(def);
     /* Publish only after the def is installed in this VM's table. The
      * ordered store pairs with the producer's acquire load in emit. */
     bender_atomic_store_release(&cc->acks[id], 1);
@@ -330,9 +336,11 @@ void bender_code_cache_free(BenderCodeCache *cc) {
     bender_free(cc);
 }
 
-/* Funcdefs are not first-class values, and scoped (fiber) minors do not scan
- * vm.roots, so the tables are pinned by this hook from every collector:
- * mark_roots (global minor + major), fiber minors and per-proc majors. */
+/* Funcdefs are not first-class values, so the tables are marked by this hook
+ * from global collections (bender_mark_roots: global minor and major). Scoped
+ * collections skip it: every cached graph was pinned shared when it was
+ * pinned/installed (bender_gc_pin_funcdef_shared), so owner-filtered sweeps
+ * cannot free it. */
 void bender_proc_code_cache_mark(void) {
     for (int32_t k = 0; k < bender_cc_nproducers; k++) {
         BenderCodeCache *cc = bender_cc_producers[k];

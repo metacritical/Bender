@@ -150,5 +150,8 @@ void bender_gc_mark_fiber_shallow(BenderFiber *fiber);
 /* Mark a funcdef pinned only by C state (the P-lanes code cache tables,
  * proc.c). Call only from inside a collection's mark phase. */
 void bender_gc_mark_funcdef_root(BenderFuncDef *def);
+/* Pin an immutable funcdef graph against every owner-filtered (scoped) sweep
+ * by marking its slab pages shared. See gc.c. */
+void bender_gc_pin_funcdef_shared(BenderFuncDef *def);
 
 #endif

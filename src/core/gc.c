@@ -1542,6 +1542,87 @@ static uint32_t bender_slab_obj_owner(void *ptr) {
     return page->owner;
 }
 
+/* P-lanes code cache pinning (proc.c). A cached funcdef graph is immutable:
+ * the producer refuses to cache any def that reaches mutable state, and the
+ * lane installs exactly what the producer vetted. Instead of re-marking the
+ * cache tables from every scoped collection (a fiber minor runs per actor, and
+ * the tables can hold 64 lanes x 4096 graphs), the graph is pinned once, at
+ * pin/install time, by flipping every slab page it occupies to MIXED. A mixed
+ * page reads owner 0 (bender_slab_obj_owner), and owner-filtered sweeps --
+ * fiber minors, per-proc majors, death reaping -- skip owner-0 blocks
+ * regardless of marks, so no scoped sweep can free any part of the graph. The
+ * tables are then marked only by global collections (bender_mark_roots).
+ * owner=K -> mixed is the one-way transition this collector already makes on
+ * cross-owner slot reuse (see the xfb bucket note above); its only cost is
+ * that other blocks on those pages wait for a global collection. Malloc-large
+ * blocks have no page and already read old/owner 0. */
+static void bender_gc_pin_obj_shared(void *obj) {
+    BenderSlabPage *page = bender_slab_page_for(obj);
+    if (NULL != page) page->mixed = 1;
+}
+
+static void bender_gc_pin_def_shared(BenderFuncDef *def, int depth);
+
+static void bender_gc_pin_value_shared(Bender x, int depth) {
+    if (depth > 512) return;
+    switch (bender_type(x)) {
+        default:
+            return;
+        case BENDER_STRING:
+        case BENDER_SYMBOL:
+        case BENDER_KEYWORD:
+            bender_gc_pin_obj_shared(bender_string_head(bender_unwrap_string(x)));
+            return;
+        case BENDER_TUPLE: {
+            const Bender *t = bender_unwrap_tuple(x);
+            bender_gc_pin_obj_shared(bender_tuple_head(t));
+            for (int32_t i = 0; i < bender_tuple_length(t); i++)
+                bender_gc_pin_value_shared(t[i], depth + 1);
+            return;
+        }
+        case BENDER_STRUCT: {
+            const BenderKV *st = bender_unwrap_struct(x);
+            while (NULL != st) {
+                bender_gc_pin_obj_shared(bender_struct_head(st));
+                for (int32_t i = 0; i < bender_struct_capacity(st); i++) {
+                    bender_gc_pin_value_shared(st[i].key, depth + 1);
+                    bender_gc_pin_value_shared(st[i].value, depth + 1);
+                }
+                st = bender_struct_proto(st);
+            }
+            return;
+        }
+        case BENDER_FUNCTION: {
+            BenderFunction *f = bender_unwrap_function(x);
+            bender_gc_pin_obj_shared(f);
+            if (NULL != f->def) bender_gc_pin_def_shared(f->def, depth + 1);
+            return;
+        }
+        case BENDER_ABSTRACT:
+            bender_gc_pin_obj_shared(bender_abstract_head(bender_unwrap_abstract(x)));
+            return;
+    }
+}
+
+static void bender_gc_pin_def_shared(BenderFuncDef *def, int depth) {
+    if (NULL == def || depth > 512) return;
+    bender_gc_pin_obj_shared(def);
+    if (def->name) bender_gc_pin_obj_shared(bender_string_head(def->name));
+    if (def->source) bender_gc_pin_obj_shared(bender_string_head(def->source));
+    for (int32_t i = 0; i < def->constants_length; i++)
+        bender_gc_pin_value_shared(def->constants[i], depth + 1);
+    if (def->symbolmap) {
+        for (uint32_t i = 0; i < (uint32_t) def->symbolmap_length; i++)
+            bender_gc_pin_obj_shared(bender_string_head(def->symbolmap[i].symbol));
+    }
+    for (int32_t i = 0; i < def->defs_length; i++)
+        bender_gc_pin_def_shared(def->defs[i], depth + 1);
+}
+
+void bender_gc_pin_funcdef_shared(BenderFuncDef *def) {
+    bender_gc_pin_def_shared(def, 0);
+}
+
 static void *bender_slab_alloc(int class_index) {
     BenderSlabState *ss = bender_slab_state();
     size_t slot = bender_slab_classes[class_index];
@@ -2710,7 +2791,9 @@ static void bender_mark_roots(void) {
         bender_mark_fiber(bender_vm.root_fiber);
     }
 #ifdef BENDER_EV
-    /* Per-lane code cache tables pin their funcdefs (proc.c). */
+    /* Per-lane code cache tables (proc.c). Global collections only: scoped
+     * sweeps cannot free the graphs (pinned shared, see
+     * bender_gc_pin_funcdef_shared). */
     bender_proc_code_cache_mark();
 #endif
     /* Mark values held in C structs by live compilations (Phase 2a). */
@@ -3032,8 +3115,10 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * only this bounded graph; scanning every C root here revisits unrelated
      * fibers/process graphs on each actor completion and destroys scaling. */
     bender_proc_spawn_batch_mark();
-    /* Code-cache funcdefs live in C tables (not values, not vm.roots). */
-    bender_proc_code_cache_mark();
+    /* Code-cache funcdefs are NOT marked here: their pages are pinned
+     * shared at pin/install time (bender_gc_pin_funcdef_shared), so this
+     * owner-filtered sweep cannot free them; global collections mark the
+     * tables. */
 #endif
     /* C-side VM roots: containers mutated by C code WITHOUT the bender
      * write barrier — the roots-free design's explicit pin set. The
@@ -3163,9 +3248,6 @@ static void bender_mark_proc_shared(uint32_t owner_id) {
         bender_mark(bender_vm.roots[i]);
     for (i = 0; i < bender_vm.shadow_count; i++)
         bender_mark(bender_vm.shadow_roots[i]);
-#ifdef BENDER_EV
-    bender_proc_code_cache_mark();
-#endif
     /* Remembered cross-owner containers (holes route through here —
      * keep + traverse, never trust). Erlang-parity messaging fix:
      * same bender_xfb_mark_owned indexed lookup as the fiber minor
