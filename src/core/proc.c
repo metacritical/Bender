@@ -49,6 +49,7 @@ struct BenderProcess;
 static int32_t bender_proc_value_lane(BenderProcess *proc);
 static uint64_t bender_proc_tuple_pid(const Bender *tup);
 static uint64_t bender_proc_target_pid(Bender x, BenderProcess **local);
+static int bender_proc_is_handle(Bender x);
 static Bender cfun_proc_spawn_impl_pid(BenderFunction *func, int32_t cap, int isolated,
                                        uint64_t pid);
 #define cfun_proc_spawn_impl(func, cap, isolated) cfun_proc_spawn_impl_pid((func), (cap), (isolated), 0)
@@ -1268,6 +1269,137 @@ static Bender bender_proc_make_handle(int32_t lane, uint64_t pid) {
     return bender_wrap_abstract(proc);
 }
 
+/* A reservation guard rides in a [:proc-spawn-write ...] plan: the boot
+ * wrapper commits it once its parked control-channel write went through. If
+ * the write is canceled the guard is never committed, and when it is
+ * collected it frees the reserved pid (P1 review M3). Wrapping the give in a
+ * try instead would nest a fiber and change the parked fiber's status. */
+typedef struct {
+    uint64_t pid;
+    int committed;
+} BenderSpawnGuard;
+
+static int bender_spawn_guard_gc(void *p, size_t size) {
+    (void) size;
+    BenderSpawnGuard *g = (BenderSpawnGuard *) p;
+    if (!g->committed) bender_pid_free(g->pid, BENDER_PID_EXIT_UNKNOWN);
+    return 0;
+}
+
+static const BenderAbstractType bender_spawn_guard_type = {
+    "core/spawn-reservation",
+    bender_spawn_guard_gc,
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+};
+
+/* The part of a routed spawn that can panic after its pid is reserved: the
+ * closure marshal (eager for batches, inside the try-push otherwise). Run
+ * under bender_try by bender_proc_spawn_routed, which frees the reservation
+ * on a panic (P1 review M3). */
+static Bender bender_proc_spawn_routed_send(BenderFunction *func, int32_t cap, int32_t lane,
+                                            BenderChannel *ctl, uint64_t rpid, double serial) {
+    /* L5: the message carries the reserved pid's origin lane as well, so the
+     * lane rebuilds the FULL pid instead of assuming origin == its own id. */
+    Bender msg[5];
+    msg[0] = bender_ckeywordv("spawn");
+    msg[1] = bender_wrap_number(serial);
+    msg[2] = bender_wrap_number(cap);
+    msg[3] = bender_wrap_function(func);
+    msg[4] = bender_wrap_integer(BENDER_PID_ORIGIN(rpid));
+    Bender spawn_msg = bender_wrap_tuple(bender_tuple_n(msg, 5));
+    /* UNREACHABLE since P0.6: proc/lanes-policy refuses :steal, so policy 2
+     * is never set. Kept for P4, which must first fix what
+     * gmp-scheduler-design.md section 6.1 lists here: the mode-2 push
+     * (use mode 3; today an accepted push also falls through to the ctl
+     * path), the blocking pop in proc/lane-pull, and stolen handles that
+     * keep naming this lane.
+     *
+     * Milestone 2c: :steal policy offloads to the overflow queue when
+     * the target ctl is at high water (3/4 capacity). The task runs
+     * wherever a lane pulls it; the spawner's pid tuple keeps the
+     * spawn-time lane (documented: sends via that tuple may hit
+     * :noproc for pulled procs -- communicate via closures or the
+     * proc's own self-pid). Try-mode never blocks the spawner. */
+    if (2 == bender_lane_policy && NULL != bender_lane_overflow &&
+            bender_channel_count(ctl) >= 1) {
+        int pr = bender_channel_push(bender_lane_overflow, spawn_msg, 2);
+        /* Try-mode convention: 0 = refused (queue full), nonzero =
+         * enqueued. (Mode 0 is the opposite: 0 = delivered now,
+         * nonzero = the caller must await the parked push.) */
+        if (pr != 0) {
+        bender_atomic_inc(&bender_lane_overflow_pushed);
+        /* Wakeup: a dispatcher that just parked on an empty ctl will
+         * not see the overflow push (pull happens before parking).
+         * Nudge the next lane to drain the queue; it keeps pulling
+         * until the overflow is empty. */
+        if (bender_lane_count > 0) {
+            BenderChannel *wake = bender_lane_ctls[
+                    (bender_lane_rr + 1) % bender_lane_count];
+            if (NULL != wake) {
+                Bender wup[1];
+                wup[0] = bender_ckeywordv("pull");
+                (void) bender_channel_push(wake,
+                        bender_wrap_tuple(bender_tuple_n(wup, 1)), 2);
+            }
+        }
+        return bender_proc_make_handle(lane + 1, rpid);
+        }
+        /* try-push refused (full): fall through to the ctl path */
+    }
+    /* Batched path, unless disabled or bypassed (see the header comment).
+     * A limit of 1 means OFF: preserve the original path entirely, including
+     * its message representation and poll cadence, not a one-entry batch. */
+    if (bender_spawn_batch_limit() > 1 && 2 != bender_lane_policy &&
+            bender_channel_count(ctl) < BENDER_LANE_CTL_CAP) {
+        if (NULL == bender_spawn_batch) {
+            bender_spawn_batch = bender_array(bender_spawn_batch_limit());
+            bender_gcroot(bender_wrap_array(bender_spawn_batch));
+        }
+        if (NULL != bender_spawn_batch_ctl && ctl != bender_spawn_batch_ctl) {
+            bender_spawn_batch_push();
+        }
+        /* EAGER marshal: snapshot the closure HERE, where the spawn happens.
+         * Deferring it to flush time would let the closure observe later
+         * values of the spawner's mutable captures. */
+        BenderBuffer *ebuf = bender_buffer(64);
+        bender_marshal(ebuf, bender_wrap_function(func), NULL,
+                       BENDER_MARSHAL_UNSAFE);
+        Bender e[5];
+        e[0] = bender_ckeywordv("spawn");
+        e[1] = bender_wrap_number(serial);
+        e[2] = bender_wrap_number(cap);
+        e[3] = bender_wrap_buffer(ebuf);
+        e[4] = bender_wrap_integer(BENDER_PID_ORIGIN(rpid));
+        bender_spawn_batch_ctl = ctl;
+        bender_array_push(bender_spawn_batch,
+                          bender_wrap_tuple(bender_tuple_n(e, 5)));
+        Bender bpid = bender_proc_make_handle(lane + 1, rpid);
+        if (bender_spawn_batch->count >= bender_spawn_batch_limit()) {
+            bender_spawn_batch_push();
+        }
+        return bpid;
+    }
+    bender_spawn_batch_push();
+
+    /* Try-mode never parks: preserve the immediate path when accepted. */
+    int needs_write = bender_channel_push(ctl, spawn_msg, 3);
+    Bender pid = bender_proc_make_handle(lane + 1, rpid);
+    if (!needs_write) return pid;
+    bender_atomic_inc(&bender_lane_spawn_parked);
+    /* A parked C write resumes with its channel, not at this C frame. The boot
+     * wrapper retains the intended handle across its blocking give. */
+    BenderSpawnGuard *guard = bender_abstract(&bender_spawn_guard_type, sizeof(BenderSpawnGuard));
+    guard->pid = rpid;
+    guard->committed = 0;
+    Bender plan[5];
+    plan[0] = bender_ckeywordv("proc-spawn-write");
+    plan[1] = pid;
+    plan[2] = bender_wrap_abstract(ctl);
+    plan[3] = spawn_msg;
+    plan[4] = bender_wrap_abstract(guard);
+    return bender_wrap_tuple(bender_tuple_n(plan, 5));
+}
+
 static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
     bender_lanes_maybe_autostart();
     if (0 == bender_lane_count) return cfun_proc_spawn_impl(func, cap, 0);
@@ -1342,98 +1474,22 @@ static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
             bender_loop1_poll_now();
         }
     }
-    Bender msg[4];
-    msg[0] = bender_ckeywordv("spawn");
-    msg[1] = bender_wrap_number(serial);
-    msg[2] = bender_wrap_number(cap);
-    msg[3] = bender_wrap_function(func);
-    Bender spawn_msg = bender_wrap_tuple(bender_tuple_n(msg, 4));
-    /* UNREACHABLE since P0.6: proc/lanes-policy refuses :steal, so policy 2
-     * is never set. Kept for P4, which must first fix what
-     * gmp-scheduler-design.md section 6.1 lists here: the mode-2 push
-     * (use mode 3; today an accepted push also falls through to the ctl
-     * path), the blocking pop in proc/lane-pull, and stolen handles that
-     * keep naming this lane.
-     *
-     * Milestone 2c: :steal policy offloads to the overflow queue when
-     * the target ctl is at high water (3/4 capacity). The task runs
-     * wherever a lane pulls it; the spawner's pid tuple keeps the
-     * spawn-time lane (documented: sends via that tuple may hit
-     * :noproc for pulled procs -- communicate via closures or the
-     * proc's own self-pid). Try-mode never blocks the spawner. */
-    if (2 == bender_lane_policy && NULL != bender_lane_overflow &&
-            bender_channel_count(ctl) >= 1) {
-        int pr = bender_channel_push(bender_lane_overflow, spawn_msg, 2);
-        /* Try-mode convention: 0 = refused (queue full), nonzero =
-         * enqueued. (Mode 0 is the opposite: 0 = delivered now,
-         * nonzero = the caller must await the parked push.) */
-        if (pr != 0) {
-        bender_atomic_inc(&bender_lane_overflow_pushed);
-        /* Wakeup: a dispatcher that just parked on an empty ctl will
-         * not see the overflow push (pull happens before parking).
-         * Nudge the next lane to drain the queue; it keeps pulling
-         * until the overflow is empty. */
-        if (bender_lane_count > 0) {
-            BenderChannel *wake = bender_lane_ctls[
-                    (bender_lane_rr + 1) % bender_lane_count];
-            if (NULL != wake) {
-                Bender wup[1];
-                wup[0] = bender_ckeywordv("pull");
-                (void) bender_channel_push(wake,
-                        bender_wrap_tuple(bender_tuple_n(wup, 1)), 2);
-            }
+    /* M3: a marshal panic below (a closure capturing a local proc, say)
+     * must not leak the reservation. */
+    Bender routed_result = bender_wrap_nil();
+    {
+        BenderTryState rts;
+        BenderSignal rsig = bender_try(&rts);
+        if (!rsig) {
+            routed_result = bender_proc_spawn_routed_send(func, cap, lane, ctl, rpid, serial);
+            bender_restore(&rts);
+        } else {
+            bender_restore(&rts);
+            bender_pid_free(rpid, BENDER_PID_EXIT_UNKNOWN);
+            bender_panicv(rts.payload);
         }
-        return bender_proc_make_handle(lane + 1, rpid);
-        }
-        /* try-push refused (full): fall through to the ctl path */
     }
-    /* Batched path, unless disabled or bypassed (see the header comment).
-     * A limit of 1 means OFF: preserve the original path entirely, including
-     * its message representation and poll cadence, not a one-entry batch. */
-    if (bender_spawn_batch_limit() > 1 && 2 != bender_lane_policy &&
-            bender_channel_count(ctl) < BENDER_LANE_CTL_CAP) {
-        if (NULL == bender_spawn_batch) {
-            bender_spawn_batch = bender_array(bender_spawn_batch_limit());
-            bender_gcroot(bender_wrap_array(bender_spawn_batch));
-        }
-        if (NULL != bender_spawn_batch_ctl && ctl != bender_spawn_batch_ctl) {
-            bender_spawn_batch_push();
-        }
-        /* EAGER marshal: snapshot the closure HERE, where the spawn happens.
-         * Deferring it to flush time would let the closure observe later
-         * values of the spawner's mutable captures. */
-        BenderBuffer *ebuf = bender_buffer(64);
-        bender_marshal(ebuf, bender_wrap_function(func), NULL,
-                       BENDER_MARSHAL_UNSAFE);
-        Bender e[4];
-        e[0] = bender_ckeywordv("spawn");
-        e[1] = bender_wrap_number(serial);
-        e[2] = bender_wrap_number(cap);
-        e[3] = bender_wrap_buffer(ebuf);
-        bender_spawn_batch_ctl = ctl;
-        bender_array_push(bender_spawn_batch,
-                          bender_wrap_tuple(bender_tuple_n(e, 4)));
-        Bender bpid = bender_proc_make_handle(lane + 1, rpid);
-        if (bender_spawn_batch->count >= bender_spawn_batch_limit()) {
-            bender_spawn_batch_push();
-        }
-        return bpid;
-    }
-    bender_spawn_batch_push();
-
-    /* Try-mode never parks: preserve the immediate path when accepted. */
-    int needs_write = bender_channel_push(ctl, spawn_msg, 3);
-    Bender pid = bender_proc_make_handle(lane + 1, rpid);
-    if (!needs_write) return pid;
-    bender_atomic_inc(&bender_lane_spawn_parked);
-    /* A parked C write resumes with its channel, not at this C frame. The boot
-     * wrapper retains the intended handle across its blocking give. */
-    Bender plan[4];
-    plan[0] = bender_ckeywordv("proc-spawn-write");
-    plan[1] = pid;
-    plan[2] = bender_wrap_abstract(ctl);
-    plan[3] = spawn_msg;
-    return bender_wrap_tuple(bender_tuple_n(plan, 4));
+    return routed_result;
 }
 
 /* Worker-local: spawn-serial -> local proc abstract. */
@@ -1671,24 +1727,55 @@ BENDER_CORE_FN(cfun_proc_lane_lookup,
     return (NULL == proc) ? bender_wrap_nil() : bender_wrap_abstract(proc);
 }
 
+static Bender bender_lane_unmarshal_entry_value(Bender buf);
+
 BENDER_CORE_FN(cfun_proc_lane_spawn,
-              "(proc/lane-spawn serial cap entry)",
+              "(proc/lane-spawn serial cap entry &opt origin)",
               "Internal: the lane dispatcher builds a routed spawn here, "
               "under the pid the spawner reserved in this lane's shard "
-              "(named by `serial`), and registers it so any VM can address "
-              "it. Returns the local proc.") {
-    bender_fixarity(argc, 3);
-    BenderFunction *func = bender_getfunction(argv, 2);
-    int32_t cap = bender_checktype(argv[1], BENDER_NUMBER)
-        ? (int32_t) bender_unwrap_number(argv[1]) : 64;
+              "(named by `origin` and `serial`), and registers it so any VM "
+              "can address it. `entry` is the closure, or the buffer a "
+              "batched spawn marshalled it into. Returns the local proc, or "
+              "nil when the spawn cannot be built: then the reservation is "
+              "freed and the failure reported on stderr, and the dispatcher "
+              "carries on (P1 review L6). Errors are caught in C, never with "
+              "a Bender try: a nested fiber would own the new proc's memory "
+              "and free it when it finishes.") {
+    bender_arity(argc, 3, 4);
+    /* L5: the spawner sends the reserved pid's origin; default to this lane
+     * for an old-shape message. */
+    int32_t origin = (argc > 3 && bender_checktype(argv[3], BENDER_NUMBER))
+        ? (int32_t) bender_unwrap_number(argv[3]) : bender_vm.lane_id;
     uint64_t pid = bender_checktype(argv[0], BENDER_NUMBER)
-        ? bender_pid_from_serial(bender_vm.lane_id, bender_unwrap_number(argv[0])) : 0;
+        ? bender_pid_from_serial(origin, bender_unwrap_number(argv[0])) : 0;
     /* A reserved pid that is no longer live (its pool was stopped) is not
      * reused: the proc gets a fresh one and no old handle can reach it. */
     if (0 != pid && bender_pid_lane(pid) != bender_vm.lane_id) pid = 0;
-    Bender p = cfun_proc_spawn_impl_pid(func, cap, 0, pid);
-    bender_lane_registry_put((BenderProcess *) bender_unwrap_abstract(p));
-    return p;
+    int32_t cap = bender_checktype(argv[1], BENDER_NUMBER)
+        ? (int32_t) bender_unwrap_number(argv[1]) : 64;
+    Bender entry = argv[2];
+    Bender result = bender_wrap_nil();
+    BenderTryState ts;
+    BenderSignal sig = bender_try(&ts);
+    if (!sig) {
+        if (bender_checktype(entry, BENDER_BUFFER)) entry = bender_lane_unmarshal_entry_value(entry);
+        if (!bender_checktype(entry, BENDER_FUNCTION)) {
+            bender_panicf("entry must be a function, got %v", entry);
+        }
+        result = cfun_proc_spawn_impl_pid(bender_unwrap_function(entry), cap, 0, pid);
+        bender_lane_registry_put((BenderProcess *) bender_unwrap_abstract(result));
+        bender_restore(&ts);
+    } else {
+        bender_restore(&ts);
+        /* spawn_impl frees the pid itself when construction fails; anything
+         * earlier (unmarshal, a bad entry) leaves the reservation to free. */
+        if (0 != pid && bender_pid_lane(pid) == bender_vm.lane_id) {
+            bender_pid_free(pid, BENDER_PID_EXIT_UNKNOWN);
+        }
+        bender_eprintf("lane %d: routed spawn failed: %v\n", (int) bender_vm.lane_id, ts.payload);
+        result = bender_wrap_nil();
+    }
+    return result;
 }
 
 BENDER_CORE_FN(cfun_proc_debug_pid_force_gen,
@@ -1735,6 +1822,17 @@ BENDER_CORE_FN(cfun_proc_lane_locals,
         }
     }
     return bender_wrap_array(out);
+}
+
+BENDER_CORE_FN(cfun_proc_spawn_commit,
+              "(proc/spawn-commit guard)",
+              "Internal: the boot proc/spawn wrapper's parked control-channel "
+              "write went through; keep the reserved pid. An uncommitted "
+              "guard frees it when collected (a canceled write).") {
+    bender_fixarity(argc, 1);
+    BenderSpawnGuard *g = (BenderSpawnGuard *) bender_getabstract(argv, 0, &bender_spawn_guard_type);
+    g->committed = 1;
+    return bender_wrap_nil();
 }
 
 BENDER_CORE_FN(cfun_proc_lane_registered,
@@ -3615,6 +3713,11 @@ BENDER_CORE_FN(cfun_proc_killed,
     return bender_wrap_boolean(proc->killed);
 }
 
+static Bender bender_lane_unmarshal_entry_value(Bender b) {
+    BenderBuffer *buf = bender_unwrap_buffer(b);
+    return bender_unmarshal(buf->data, buf->count, BENDER_MARSHAL_UNSAFE, NULL, NULL);
+}
+
 BENDER_CORE_FN(cfun_proc_unmarshal_entry,
               "(proc/lane-unmarshal-entry buffer)",
               "INTERNAL lane-dispatcher protocol. Unmarshal one batched spawn "
@@ -3646,6 +3749,7 @@ static const BenderRegExt proc_cfuns_ext[] = {
     BENDER_CORE_REG("proc/lane-spawn", cfun_proc_lane_spawn),
     BENDER_CORE_REG("proc/lane-registered", cfun_proc_lane_registered),
     BENDER_CORE_REG("proc/lane-exit", cfun_proc_lane_exit),
+    BENDER_CORE_REG("proc/spawn-commit", cfun_proc_spawn_commit),
     BENDER_CORE_REG("proc/lane-locals", cfun_proc_lane_locals),
     BENDER_CORE_REG("proc/self-lane", cfun_proc_self_lane),
     BENDER_CORE_REG("proc/debug-pid-force-gen", cfun_proc_debug_pid_force_gen),

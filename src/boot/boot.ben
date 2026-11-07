@@ -3661,6 +3661,9 @@
   (if (and (tuple? prepared) (= :proc-spawn-write (get prepared 0)))
     (do (def pid (get prepared 1))
         (ev/give (get prepared 2) (get prepared 3))
+        # Delivered: keep the reservation. A canceled give never gets here,
+        # and the uncommitted guard frees the reserved pid when collected.
+        (proc/spawn-commit (get prepared 4))
         pid)
     prepared))
 
@@ -3786,11 +3789,13 @@
   (when aff (proc/lane-pin lane-id))
   (var overflow nil)
   (defn handle-spawn [msg]
-    # [:spawn serial cap entry] -- runs on THIS lane wherever the task came
-    # from (ctl or the :steal overflow queue). C builds the proc under the
-    # pid the spawner reserved and registers it.
-    (def [op serial x y] msg)
-    (proc/lane-spawn serial (if (number? x) x 64) y))
+    # [:spawn serial cap entry origin] -- runs on THIS lane wherever the task
+    # came from (ctl or the :steal overflow queue). C builds the proc under
+    # the pid the spawner reserved (origin | serial) and registers it. A
+    # spawn that cannot be built frees its reservation and is reported by C
+    # (never a try here: the nested fiber would own the new proc's memory).
+    (def [op serial x y origin] msg)
+    (proc/lane-spawn serial (if (number? x) x 64) y origin))
   (while true
     # Milestone 2c idle pull: before parking on the control channel,
     # drain up to K tasks from the :steal overflow queue. This
@@ -3803,7 +3808,8 @@
         (if task
           (do (handle-spawn task) (++ k))
           (set going false))))
-    (def [op serial x y] (ev/take ctl))
+    (def msg (ev/take ctl))
+    (def [op serial x y] msg)
     (case op
       # [:overflow queue] -- milestone 2c: the global steal queue,
       # delivered here before any spawn traffic.
@@ -3816,15 +3822,17 @@
               (while going
                 (def task (proc/lane-pull overflow))
                 (if task (handle-spawn task) (set going false))))
-      :spawn (handle-spawn [op serial x y])
+      :spawn (handle-spawn msg)
       # [:spawn-batch 0 0 entries] -- several spawns in one control message, in
       # spawn order. Each entry is [:spawn serial cap BUFFER]: the spawner
       # marshals the closure EAGERLY, at spawn time, because the marshal is
       # what snapshots captured values and deferring it would let a closure see
       # later values of the spawner's mutable captures. So unmarshal here.
+      # The marshalled entry BUFFER goes straight to C, which unmarshals it
+      # under its own error guard.
       :spawn-batch (each entry y
-                     (def [eop eserial ecap ebuf] entry)
-                     (handle-spawn [eop eserial ecap (proc/lane-unmarshal-entry ebuf)]))
+                     (def [eop eserial ecap ebuf eorigin] entry)
+                     (handle-spawn [eop eserial ecap ebuf eorigin]))
       # [:deliver serial payload] -- legacy name of :proc-fwd.
       :deliver (if-let [p (proc/lane-lookup serial)] (proc/send p x))
       # [:proc-fwd serial msg] -- a send addressed to a proc of this lane.
