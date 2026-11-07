@@ -45,10 +45,13 @@
 (assert (= sp-serial (proc/serial h)) "self-pid carries the handle's serial")
 (assert (= (string/format "<pid %d.%d>" (proc/lane h) (proc/serial h)) (string h))
         "printed <pid L.N> is lane and serial")
-(def local-sp (do (def c (ev/thread-chan 1))
-                  (proc/spawn-local (fn [] (ev/give c (proc/self-pid)) (proc/recv)))
-                  (ev/take c)))
+(def local-c (ev/thread-chan 1))
+(def local-p (proc/spawn-local (fn [] (ev/give local-c (proc/self-pid)) (proc/recv))))
+(def local-sp (ev/take local-c))
 (assert (= 0 (proc/lane local-sp)) "a main-VM proc's self-pid is lane 0")
+# Release it: lanes-stop wakes worker-lane procs only, so a main-VM proc left
+# parked in recv would keep this program running.
+(proc/send local-p :bye)
 (proc/send h :bye)
 
 # --- deregistration at death ---------------------------------------------------
