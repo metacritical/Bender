@@ -1,0 +1,160 @@
+# suite-lane-code-cache.ben — per-lane funcdef code cache for cross-lane spawn
+#
+# The pool owner ships each funcdef to a worker lane once (DEFINE) and then
+# names it by id (REF); captured values are still marshalled on every spawn.
+# Gates:
+#   * many same-def spawns: correct results, refs > 0, one install per lane
+#   * nested closures inside the actor and a closure captured as a value
+#   * distinct defs beyond the per-lane cap: correct, fallbacks counted
+#   * ctl backpressure: a burst > 4096 spawns pinned to one lane
+#   * lanes-stop / lanes-start: new generation, same def ships again
+#   * BENDER_CODE_CACHE=0 (subprocess): correct results, no REFs
+#   * cache records are rejected outside a lane control channel
+# Lanes are started explicitly; the suite also runs under BENDER_LANES=0/2.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(var cache-on (not= "0" (os/getenv "BENDER_CODE_CACHE")))
+
+(proc/lanes-start 2)
+(def s0 (proc/code-cache-stats))
+(assert (= cache-on (s0 :enabled)) "kill switch state is reported")
+(assert (= (if cache-on 2 0) (s0 :lanes)) "one cache per worker lane")
+(assert (= 4096 (s0 :cap)) "per-lane cap is reported")
+(assert (= 0 (s0 :refs) (s0 :defines) (s0 :registered)) "counters reset at lanes-start")
+
+(defn stats-delta
+  "Counter growth between two code-cache-stats snapshots."
+  [before after]
+  (tabseq [k :in [:defines :refs :fallbacks :registered :bytes-saved]]
+    k (- (after k) (before k))))
+
+(defn collector
+  "A proc on a worker lane that sums n messages and gives the sum to out."
+  [n out]
+  (proc/spawn (fn []
+                (var acc 0)
+                (repeat n (+= acc (proc/recv)))
+                (ev/give out acc))))
+
+# --- 1. many spawns of the SAME def, round-robin over both lanes ------------
+(defn same-def-burst
+  "Spawn n copies of one closure; each gives k*k. Returns the sum."
+  [n]
+  (def out (ev/thread-chan n))
+  (for k 0 n
+    (proc/spawn (fn [] (ev/give out (* k k)))))
+  (var acc 0)
+  (repeat n (+= acc (ev/take out)))
+  acc)
+
+(def b1 (proc/code-cache-stats))
+(assert (= 332833500 (same-def-burst 1000)) "same-def burst result")
+(def d1 (stats-delta b1 (proc/code-cache-stats)))
+(if cache-on
+  (do
+    (assert (> (d1 :refs) 900) "same-def spawns travel as REFs")
+    (assert (= 2 (d1 :registered)) "one install per lane for one distinct def")
+    (assert (< (d1 :defines) 100) "DEFINE only until the lane acknowledges")
+    (assert (> (d1 :bytes-saved) 0) "REFs save body bytes"))
+  (assert (= 0 (d1 :refs)) "no REFs with the cache off"))
+
+# --- 2. nested closures inside the actor + a closure captured as a value ----
+(defn nested-burst
+  "Each actor maps an inner closure that calls a captured closure value."
+  [n]
+  (def out (ev/thread-chan n))
+  (let [triple (fn [x] (* 3 x))]
+    (for k 0 n
+      (proc/spawn (fn []
+                    (ev/give out (sum (map (fn [y] (triple (+ y k))) [1 2 3])))))))
+  (var acc 0)
+  (repeat n (+= acc (ev/take out)))
+  acc)
+
+(def b2 (proc/code-cache-stats))
+(assert (= 11925 (nested-burst 50)) "nested and captured closures run correctly")
+(def d2a (stats-delta b2 (proc/code-cache-stats)))
+# Every reply arrived, so every lane has installed and acknowledged the actor
+# def, its inner (fn [y]) sub-def, the captured triple and the core functions
+# the body names as constants. A second run must ship none of them again.
+(def b2b (proc/code-cache-stats))
+(assert (= 11925 (nested-burst 50)) "repeat run reuses the installed defs")
+(def d2 (stats-delta b2b (proc/code-cache-stats)))
+(when cache-on
+  (assert (>= (d2a :registered) 6) "actor, sub-def and captured def installed per lane")
+  (assert (= 0 (d2 :registered)) "nothing is installed twice")
+  (assert (= 0 (d2 :defines)) "acknowledged defs are never re-sent")
+  # one REF for the actor def and one for the captured closure, per spawn
+  (assert (= 100 (d2 :refs)) "actor and captured defs travel as REFs"))
+
+# --- 3. ctl backpressure: > 4096 same-def spawns pinned to one lane ---------
+(def bp-n 10000)
+(def bp-out (ev/thread-chan 1))
+(def b3 (proc/code-cache-stats))
+(def bp-sink (collector bp-n bp-out))
+(for k 0 bp-n
+  # capturing the sink handle pins every spawn to the sink's lane
+  (proc/spawn (fn [] (proc/send bp-sink k))))
+(assert (= (/ (* bp-n (- bp-n 1)) 2) (ev/take bp-out)) "pinned burst past ctl cap")
+(def d3 (stats-delta b3 (proc/code-cache-stats)))
+(when cache-on
+  (assert (> (d3 :refs) 9000) "pinned burst travels as REFs")
+  # The collector's and the pinned actor's defs (plus any core functions
+  # they name as constants) install once, not once per spawn.
+  (assert (< (d3 :registered) 8) "installs do not scale with spawns"))
+
+# --- 4. distinct defs beyond the cap fall back to plain marshal --------------
+(def cap-n 4200)
+(def cap-out (ev/thread-chan 1))
+(def cap-sink (collector cap-n cap-out))
+(def makers (seq [i :range [0 cap-n]]
+              (eval ~(fn [h] (fn [] (proc/send h ,i))))))
+(def b4 (proc/code-cache-stats))
+(each m makers (proc/spawn (m cap-sink)))
+(assert (= (/ (* cap-n (- cap-n 1)) 2) (ev/take cap-out)) "beyond-cap defs run correctly")
+(def d4 (stats-delta b4 (proc/code-cache-stats)))
+(when cache-on
+  (assert (> (d4 :fallbacks) 0) "defs past the cap are counted as fallbacks")
+  (assert (<= (d4 :registered) 4096) "no lane installs more than the cap"))
+
+# --- 5. lanes-stop / lanes-start: new generation, same def again ------------
+(def gen1 ((proc/code-cache-stats) :generation))
+(proc/lanes-stop)
+(assert (= 0 (proc/lanes)) "pool stopped")
+(proc/lanes-start 2)
+(def s5 (proc/code-cache-stats))
+(assert (> (s5 :generation) gen1) "lanes-start bumps the generation")
+(assert (= 0 (s5 :registered) (s5 :refs)) "new pool starts empty")
+(assert (= 332833500 (same-def-burst 1000)) "same def after restart")
+(def d5 (stats-delta s5 (proc/code-cache-stats)))
+(when cache-on
+  (assert (= 2 (d5 :registered)) "the def ships to the new lanes again")
+  (assert (> (d5 :refs) 900) "and is REFed in the new generation"))
+
+# --- 6. kill switch: BENDER_CODE_CACHE=0 in a child process -----------------
+(def child-code
+  ``(proc/lanes-start 2)
+    (def out (ev/thread-chan 600))
+    (for k 0 600 (proc/spawn (fn [] (ev/give out (* 2 k)))))
+    (var acc 0)
+    (repeat 600 (+= acc (ev/take out)))
+    (assert (= 359400 acc) "cache-off result")
+    (def s (proc/code-cache-stats))
+    (assert (= false (s :enabled)) "cache-off is reported")
+    (assert (= 0 (s :refs) (s :defines) (s :registered)) "cache-off sends no REFs")
+    (proc/lanes-stop)``)
+(def child-env (merge (os/environ) {"BENDER_CODE_CACHE" "0"}))
+(assert (= 0 (os/execute [(dyn *executable*) "-e" child-code] :ep child-env))
+        "BENDER_CODE_CACHE=0 child passes")
+
+# --- 7. cache records are rejected outside a lane control channel -----------
+# A REF can only be decoded against the lane table it names; anywhere else it
+# must be a loud error, never a guess. [LB_FUNCTION 0-envs <record> gen id]
+(each lead [233 234]
+  (def [ok err] (protect (unmarshal (buffer/from-bytes 215 0 lead 1 0))))
+  (assert (not ok) "cache record outside a channel is an error")
+  (assert (string/find "code-cache funcdef record" (string err))
+          "error names the code cache"))
+
+(end-suite)
