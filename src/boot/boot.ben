@@ -3874,8 +3874,13 @@
               # Best effort: try-send never blocks the dispatcher, and
               # procs in long loops keep the lane alive (the join's
               # grace detaches it instead).
-              (each p (proc/lane-registered)
-                (proc/try-send p :lane-stop))
+              # Every live proc of this VM, not only registered ones: a
+              # child spawned by a lane proc is never registered. Worker
+              # lanes only: the main VM (lane 0) outlives its pool, and its
+              # procs must not receive :lane-stop as data.
+              (when (pos? lane-id)
+                (each p (proc/lane-locals)
+                  (proc/try-send p :lane-stop)))
               (break))
       nil)))
 

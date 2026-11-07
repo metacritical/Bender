@@ -1711,6 +1711,27 @@ BENDER_CORE_FN(cfun_proc_self_lane,
     return bender_wrap_integer(bender_self_lane());
 }
 
+BENDER_CORE_FN(cfun_proc_lane_locals,
+              "(proc/lane-locals)",
+              "Internal: an array of every proc still alive on THIS VM "
+              "(registered or not), taken from the scheduler's live tasks. "
+              "The lane dispatcher wakes them all at :stop: a child spawned "
+              "by a proc on the lane is never registered, and left parked it "
+              "would keep the lane alive forever.") {
+    bender_fixarity(argc, 0);
+    (void) argv;
+    BenderArray *out = bender_array(0);
+    for (int32_t i = 0; i < bender_vm.active_tasks.capacity; i++) {
+        Bender k = bender_vm.active_tasks.data[i].key;
+        if (!bender_checktype(k, BENDER_FIBER)) continue;
+        BenderFiber *f = bender_unwrap_fiber(k);
+        if (NULL != f->proc && 0 == f->proc->lane && bender_fiber_can_resume(f)) {
+            bender_array_push(out, bender_wrap_abstract(f->proc));
+        }
+    }
+    return bender_wrap_array(out);
+}
+
 BENDER_CORE_FN(cfun_proc_lane_registered,
               "(proc/lane-registered)",
               "Internal: an array of the live procs in this VM's lane "
@@ -3619,6 +3640,7 @@ static const BenderRegExt proc_cfuns_ext[] = {
     BENDER_CORE_REG("proc/lane-spawn", cfun_proc_lane_spawn),
     BENDER_CORE_REG("proc/lane-registered", cfun_proc_lane_registered),
     BENDER_CORE_REG("proc/lane-exit", cfun_proc_lane_exit),
+    BENDER_CORE_REG("proc/lane-locals", cfun_proc_lane_locals),
     BENDER_CORE_REG("proc/self-lane", cfun_proc_self_lane),
     BENDER_CORE_REG("proc/debug-pid-force-gen", cfun_proc_debug_pid_force_gen),
         BENDER_CORE_REG("proc/lanes", cfun_proc_lanes),
