@@ -1,0 +1,25 @@
+# suite-pid-registry.ben -- lane registry and directory bookkeeping (P1 review)
+#
+# The per-VM lane registry holds live procs only, and every pid's slot is
+# freed when its proc dies, whatever the cause. Measured on lane 0 (this VM)
+# via (proc/lanes-stats): :registered and the global :pid-live.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(proc/lanes-start 2)
+(defn reg0 [] ((get ((proc/lanes-stats) :lanes) 0) :registered))
+(defn live [] ((proc/lanes-stats) :pid-live))
+(defn settle [] (ev/sleep 0.05))
+
+# --- M2: a finished proc is never (re-)registered ------------------------------
+(def dead (proc/spawn-local (fn [] nil)))
+(settle)
+(assert (not (proc/alive? dead)) "the proc finished")
+(def r-before (reg0))
+(def dead-tuple (proc/pid dead))
+(proc/lane-register 0 dead)
+(assert (= r-before (reg0)) "proc/pid and lane-register on a dead proc do not re-root it")
+(assert (not (proc/alive? dead-tuple)) "the dead proc's tuple reads dead")
+
+(proc/lanes-stop)
+(end-suite)
