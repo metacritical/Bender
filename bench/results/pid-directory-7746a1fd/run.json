@@ -1,0 +1,27 @@
+{
+  "binaries": {
+    "P1": {
+      "path": "tmp/p1-bin-7746a1fd/bender",
+      "sha256": "03ba30d1d31331554788afbe1a00b69d9658caf5eef3b35a9208cefbc69d32d1"
+    },
+    "pre-P1": {
+      "path": "tmp/pre-p1-bin/bender",
+      "sha256": "11a07dbc26a2e308947222fd2b52bbbe425ad1fd1e5245a893018e061f583da8"
+    }
+  },
+  "density": {
+    "path": "test/lanes-1m-regression.ben",
+    "sha256": "134f9d336735b978aa6e2c3a23c9e189fc8dd6d04c3360e1afe0e1e59e2450a6"
+  },
+  "finished": "2026-11-07T22:39:39+0530",
+  "started": "2026-11-07T22:38:05+0530",
+  "wave": {
+    "env": {
+      "BENDER_LANES": "11",
+      "BENDER_NO_PROFILE": "1"
+    },
+    "n": 1000000,
+    "path": "bench/cross-runtime/wave.ben",
+    "sha256": "55086e879f6f4b437d2779bc49332bd857d135e6e0691031a3a5ddcd2da07cfe"
+  }
+}

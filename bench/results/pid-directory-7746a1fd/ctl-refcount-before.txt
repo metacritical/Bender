@@ -1,0 +1,6 @@
+error: unsafe handle copies must balance ctl refs
+  in thunk [ctl-refcount-probe] on line 28, column 1
+before=4 after_channel=4 after_handle=5 channel_delta=0 handle_delta=1
+after_raw=1005 raw_delta=1000
+native_raw_copy_calls=1001
+exit 1

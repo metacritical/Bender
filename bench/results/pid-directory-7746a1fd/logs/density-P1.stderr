@@ -1,0 +1,6 @@
+density at250000t=1.3155529499054
+density at500000t=2.694748878479
+density at750000t=4.16880083084106
+density at1000000t=5.50885581970215
+lanes-1m-regression: all assertions passed
+lanes-1m-regression: clean shutdown reached

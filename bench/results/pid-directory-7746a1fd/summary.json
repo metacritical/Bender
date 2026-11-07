@@ -1,0 +1,38 @@
+{
+  "P1": {
+    "spawn_ms": {
+      "max": 7222.0,
+      "median": 6262.0,
+      "min": 6178.0
+    },
+    "total_ms": {
+      "max": 8550.0,
+      "median": 7357.0,
+      "min": 7270.0
+    },
+    "used": 3,
+    "wave_ms": {
+      "max": 1328.0,
+      "median": 1095.0,
+      "min": 1092.0
+    }
+  },
+  "pre-P1": {
+    "spawn_ms": {
+      "max": 9488.0,
+      "median": 8647.0,
+      "min": 8420.0
+    },
+    "total_ms": {
+      "max": 10176.0,
+      "median": 9351.0,
+      "min": 9322.0
+    },
+    "used": 3,
+    "wave_ms": {
+      "max": 902.0,
+      "median": 703.0,
+      "min": 689.0
+    }
+  }
+}

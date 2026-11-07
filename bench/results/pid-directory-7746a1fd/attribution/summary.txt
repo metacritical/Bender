@@ -1,0 +1,4 @@
+P1 n=1000000 load1=5.80 spawn_ms=6433 wave_ms=1176 total_ms=7609 w_cm_ms_nothing=114.6 w_cm_ms_work=197.3 w_majors=4 w_major_ms=489.2 
+pre-P1 n=1000000 load1=5.41 spawn_ms=9151 wave_ms=789 total_ms=9940 w_cm_ms_nothing=64.2 w_cm_ms_work=37.9 w_majors=5 w_major_ms=2881.5 
+P1 n=500000 load1=4.97 spawn_ms=3126 wave_ms=321 total_ms=3447 w_cm_ms_nothing=21.4 w_cm_ms_work=43.7 w_majors=4 w_major_ms=483.1 
+pre-P1 n=500000 load1=4.81 spawn_ms=3366 wave_ms=372 total_ms=3738 w_cm_ms_nothing=22.4 w_cm_ms_work=69.2 w_majors=4 w_major_ms=474.9 

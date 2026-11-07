@@ -1,0 +1,2 @@
+pre-P1 load1=3.78 lanes-1m-regression: clean shutdown reached  17.69 real 49.41 user 7.32 sys  2327560192 maximum resident set size  2403535032 peak memory footprint 
+P1 load1=4.64 lanes-1m-regression: clean shutdown reached  16.30 real 47.51 user 5.50 sys  2199830528 maximum resident set size  2307180584 peak memory footprint 
