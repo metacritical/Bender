@@ -1,0 +1,45 @@
+# suite-gc-major-log.ben -- BENDER_GC_MAJOR_LOG diagnostic
+#
+# With BENDER_GC_MAJOR_LOG set at process start, every major collection
+# prints one [gc-major] line carrying the trigger inputs (next_collection,
+# interval, live_prev, threshold), the block counts around the collection and
+# a slab page census (total / mixed / owner-0 pages, pages flipped by
+# code-cache pinning). Without it nothing is printed.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def exe (dyn :executable))
+(def dir (string "/tmp/bender-gc-major-log-" (os/getpid)))
+(os/mkdir dir)
+(def child (string dir "/child.ben"))
+(spit child "(gccollect)\n(gccollect)\n(print :child-ok)\n")
+
+(defn run-child [env-prefix tag]
+  (def err (string dir "/" tag ".err"))
+  (def outf (string dir "/" tag ".out"))
+  (def cmd (string "env -u BENDER_GC_MAJOR_LOG " env-prefix " " exe " " child
+                   " > " outf " 2> " err))
+  {:code (os/execute ["/bin/sh" "-c" cmd] :p) :out (slurp outf) :err (slurp err)})
+
+(def on (run-child "BENDER_GC_MAJOR_LOG=1" "on"))
+(assert (= 0 (on :code)) "logged child exits 0")
+(assert (string/find "child-ok" (on :out)) "logged child ran")
+(def lines (filter |(string/has-prefix? "[gc-major]" $) (string/split "\n" (on :err))))
+(assert (>= (length lines) 2) "one line per major (two gccollect calls)")
+(each k ["lane=" "dur_ms=" "next_collection=" "interval=" "live_prev=" "threshold="
+         "blocks_before=" "blocks_after=" "threshold_after=" "pages_before="
+         "mixed_before=" "owner0_before=" "pin_flipped=" "page_bytes="]
+  (assert (string/find k (first lines)) (string "major log carries " k)))
+(def kv (fn [line k] (scan-number (get (peg/match ~(* (thru ,k) (<- (some (set "0123456789-")))) line) 0))))
+(def l2 (get lines 1))
+(assert (= (kv l2 "threshold=") (+ (kv l2 "interval=") (* 1024 (kv l2 "live_prev="))))
+        "threshold = interval + live_prev * 1024 (the maybe_collect trigger)")
+(assert (= (kv l2 "live_prev=") (kv (first lines) "blocks_after="))
+        "live_prev is the block count the previous major left")
+
+(def off (run-child "" "off"))
+(assert (= 0 (off :code)) "unlogged child exits 0")
+(assert (nil? (string/find "[gc-major]" (off :err))) "no major log when unset")
+
+(os/execute ["/bin/rm" "-rf" dir] :p)
+(end-suite)
