@@ -1904,6 +1904,11 @@ BENDER_CORE_FN(cfun_proc_lanes_start,
 
 /* The actual lane startup, shared by proc/lanes-start and the lazy autostart.
  * `count`/`affinity` are already resolved by the caller. */
+/* M5: the lane-id -> ctl table and the directory's worker shards are process
+ * global, so only one VM may own a running pool at a time. Taken (CAS) when
+ * a pool starts, released when it stops. */
+static volatile int bender_pool_owner_taken = 0;
+
 static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
     /* Resolve the boot-level dispatcher via the root dyn table
      * (boot.ben stores it: (setdyn :proc-lane-worker ...)). The
@@ -1924,6 +1929,15 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
         if (!bender_checktype(w, BENDER_FUNCTION))
             bender_panic("proc/lane-worker not registered (boot mismatch)");
         worker = (BenderFunction *) bender_unwrap_function(w);
+    }
+    {
+        int expected = 0;
+        if (!__atomic_compare_exchange_n(&bender_pool_owner_taken, &expected, 1, 0,
+                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            bender_panic("a lane pool is already running in another VM of this "
+                         "process; stop it there (proc/lanes-stop) before starting "
+                         "another");
+        }
     }
     bender_lane_ctls = bender_calloc(1, sizeof(BenderChannel *) * count);
     if (NULL == bender_lane_ctls) BENDER_OUT_OF_MEMORY;
@@ -2013,6 +2027,7 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
                 bender_free(L);
                 /* Leave no live producer behind a failed start. */
                 bender_cc_pool_stop();
+                __atomic_store_n(&bender_pool_owner_taken, 0, __ATOMIC_RELEASE);
                 bender_panic("failed to spawn worker lane thread");
             }
             /* Same contract as bender_ev_threaded_call: hold the loop
@@ -2489,6 +2504,7 @@ void bender_proc_lanes_stop_all(void) {
      * from this pool reads dead forever and cannot address a proc of the
      * next pool, even one that reuses its slot. */
     bender_pid_sweep_worker_lanes();
+    __atomic_store_n(&bender_pool_owner_taken, 0, __ATOMIC_RELEASE);
 }
 
 BENDER_CORE_FN(cfun_proc_lanes_stop,
