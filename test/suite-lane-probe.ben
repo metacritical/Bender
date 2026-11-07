@@ -105,4 +105,29 @@
 (assert (< (s5 :procs-spawned) (s5 :routed-in)) "construction lags routed spawns while blocked")
 (ev/take blocker-out)
 
+# --- scoped (allocation-driven) minors ----------------------------------------
+# A live proc that churns well past the 256 KiB scoped-minor threshold runs
+# fiber minors of its own (counted per proc fiber); the root fiber churning on
+# this VM counts as "other" on lane 0. Neither is a completion minor.
+(def churn-out (ev/thread-chan 1))
+(proc/spawn (fn []
+              (var held nil)
+              (for j 0 200000 (set held @[j j j]))
+              (ev/give churn-out (length held))))
+(ev/take churn-out)
+(var root-keep nil)
+(for j 0 200000 (set root-keep @[j j j]))
+(def s6 ((proc/lanes-stats) :lanes))
+(def workers6 (slice s6 1))
+(assert (pos? (total workers6 :scoped-minors)) "a churning proc's scoped minors are counted on its lane")
+(assert (pos? (total workers6 :scoped-minor-ms)) "proc scoped minors are timed")
+(assert (pos? ((get s6 0) :scoped-minors-other)) "the root fiber's scoped minors count as other on lane 0")
+(each l s6
+  (assert (all |(>= (l $) 0) [:scoped-minor-ms-other :scoped-minor-max-ms :proc-collects
+                              :proc-collect-ms :global-minor-max-ms :major-max-ms])
+          (string "lane " (l :lane) ": scoped/max fields present")))
+(assert (<= (* 1 (apply max (map |($ :scoped-minor-max-ms) workers6)))
+            (+ 0.001 (total workers6 :scoped-minor-ms) (total workers6 :scoped-minor-ms-other)))
+        "the longest scoped minor fits in the total")
+
 (end-suite)
