@@ -36,6 +36,14 @@
 #include "compile.h"
 #endif
 
+/* Debug switches on per-collection paths, read once (bender_env_flag_once). */
+static volatile int bender_root_trace_slot = -1;
+static volatile int bender_proc_verify_slot = -1;
+static volatile int bender_gc_verify_slot = -1;
+#define BENDER_ROOT_TRACE_ON() bender_env_flag_once(&bender_root_trace_slot, "BENDER_ROOT_TRACE")
+#define BENDER_PROC_VERIFY_ON() bender_env_flag_once(&bender_proc_verify_slot, "BENDER_PROC_VERIFY")
+#define BENDER_GC_VERIFY_ON() bender_env_flag_once(&bender_gc_verify_slot, "BENDER_GC_VERIFY")
+
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
@@ -912,7 +920,7 @@ static int bender_check_liveref(Bender x) {
         case BENDER_BUFFER:
         case BENDER_FIBER: {
             int r = bender_gc_reachable(bender_unwrap_pointer(x));
-            if (getenv("BENDER_ROOT_TRACE"))
+            if (BENDER_ROOT_TRACE_ON())
                 fprintf(stderr, "[LIVEREF] fib=%p flags=%x ep=%d cur=%d live=%d\n",
                         bender_unwrap_pointer(x),
                         bender_gc_header(bender_unwrap_pointer(x))->flags,
@@ -3260,7 +3268,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
     } else {
         bender_sweep_heaps_owned(f);
     }
-    if (getenv("BENDER_ROOT_TRACE")) {
+    if (BENDER_ROOT_TRACE_ON()) {
         static long cfmi = 0;
         if (++cfmi <= 12 || 0 == cfmi % 2000)
             fprintf(stderr, "[CFM2] n=%ld fiber=%p owner=%u nurs=%d xfb=%d\n",
@@ -3457,7 +3465,7 @@ void bender_collect_process(BenderProcess *proc) {
     if (NULL != proc->monitors) bender_mark(bender_wrap_array(proc->monitors));
     bender_mark(proc->exit_reason);
     bender_vm.gc_mark_phase = 0;
-    if (NULL != getenv("BENDER_PROC_VERIFY")) {
+    if (BENDER_PROC_VERIFY_ON()) {
         /* Gather P-owned young unmarked candidates (bounded sample).
          * P3.5b Slice A: candidates live in per-fiber lists too. */
         BenderGCObject *cands[BENDER_PROC_VERIFY_MAXCAND];
@@ -3571,7 +3579,7 @@ static void bender_collect_minor_body(void) {
     bender_vm.gc_minor_phase = 1;
     bender_mark_roots();
     bender_vm.gc_mark_phase = 0;
-    if (getenv("BENDER_GC_VERIFY")) {
+    if (BENDER_GC_VERIFY_ON()) {
         if (bender_gc_verify_minor()) {
             fprintf(stderr, "gc-verify: minor mark incomplete, aborting\n");
             abort();
