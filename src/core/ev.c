@@ -1717,9 +1717,28 @@ static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int m
             }
         }
     }
-    if (bender_chan_pack(channel, &x)) {
-        bender_chan_unlock(channel);
-        bender_panicf("failed to pack value for channel: %v", x);
+    /* The pack marshals under the channel lock. A value that cannot be
+     * marshalled (a local proc, a C pointer abstract...) panics there, and a
+     * longjmp past this frame used to leave the lock held and the in-flight
+     * claim taken: the next push to the channel -- for a lane ctl, every
+     * later spawn or send to that lane -- deadlocked. Release both first. */
+    {
+        BenderTryState pack_ts;
+        BenderSignal pack_sig = bender_try(&pack_ts);
+        if (!pack_sig) {
+            int pack_failed = bender_chan_pack(channel, &x);
+            bender_restore(&pack_ts);
+            if (pack_failed) {
+                bender_chan_unlock(channel);
+                BENDER_CHAN_INFLIGHT_DROP(channel);
+                bender_panicf("failed to pack value for channel: %v", x);
+            }
+        } else {
+            bender_restore(&pack_ts);
+            bender_chan_unlock(channel);
+            BENDER_CHAN_INFLIGHT_DROP(channel);
+            bender_panicv(pack_ts.payload);
+        }
     }
     int is_threaded = bender_chan_is_threaded(channel);
     if (is_threaded) {
