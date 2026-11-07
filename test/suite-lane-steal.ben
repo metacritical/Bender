@@ -1,67 +1,52 @@
-# The :steal lane policy, which no other suite exercises.
+# The :steal lane policy is refused until the pid directory exists.
 #
-# WHY THIS EXISTS. The :steal path offloads a spawn to the shared overflow
-# queue with bender_channel_push(..., 2) and reads the result as the try-push
-# convention "0 = refused, nonzero = enqueued" (src/core/proc.c). Mode 2 is
-# NOT the try-push: it is choice-write (BENDER_CP_MODE_CHOICE_WRITE, select
-# semantics) whose pushes ignore their return value, while MODE 3 is the
-# try-push that reports a full queue without buffering and unpacks the marshal
-# buffer on refusal. Using mode 2 there is the same misuse that crashed a
-# spawn-batching prototype: the receiving lane's unmarshalled copy pointed into
-# a dead marshal buffer, and the next collection to walk it died in
-# bender_mark_fiber on a garbage abstract type pointer.
-#
-# The overflow path is entered whenever the target ctl has ANY queued message
-# (`bender_channel_count(ctl) >= 1`), so sustained spawning under :steal routes
-# nearly every spawn through it. :steal is not the default policy, which is why
-# this was never covered.
-#
-# MEASURED RESULT: the mode-2 push is NOT currently reachable, so this is a
-# regression guard rather than a bug reproducer. The overflow path is gated on
-# `bender_channel_count(ctl) >= 1`, and the lane dispatcher sits parked on
-# (ev/take ctl), so a push hands off directly to the parked reader and the
-# queue count never rises above zero. Measured :overflow-pushed 0 at 20000
-# procs / 4 lanes, 5000 / 4 lanes, and 3000 / 1 lane with deliberately busy
-# proc bodies. So :steal never actually steals: it behaves as round-robin.
-#
-# This suite therefore pins TWO things. It covers a policy that had no
-# coverage at all, and it prints the overflow counters so that if anyone makes
-# the path live, the mode-2 misuse above becomes visible here instead of
-# surfacing as a premature free in a collector walk.
-#
-# N is held at 20000 on purpose: at 100000 with 4 lanes this aborts with
-# "failed to write event to self-pipe", which is the documented self-pipe
-# ceiling in docs/internals/proc-spawn-backpressure.md ("50000 and 80000
-# complete, 100000 aborts"), not a fault of this policy.
-
+# gmp-scheduler-design.md section 6.1 lists what is broken in the :steal
+# overflow path (bender_proc_spawn_routed, proc.c):
+#   1. the overflow push uses mode 2 (choice-write), whose return is non-zero
+#      only past the queue limit, so an accepted push fell through to the ctl
+#      path as well (the spawn ran twice) and :overflow-pushed stayed 0;
+#   2. proc/lane-pull pops in blocking mode (is_choice 0), leaving a stale
+#      pending reader on the overflow queue when it is empty;
+#   3. the handle of a stolen proc still names the spawn-time lane, and the
+#      thief registers the serial only locally, so sends through it are
+#      silently dropped.
+# 1 and 2 are local fixes, but 3 needs location-independent pids: the pid
+# directory of P1, which P4 (G-spec stealing) builds on. Until then
+# (section 6.2, last bullet) the policy refuses to enable, with an error that
+# names the reason, and placement stays :round-robin.
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
-(def N 20000)
+(def msg "work stealing requires the pid directory, see gmp-scheduler-design.md P4")
 
-(proc/lanes-start 4)
-(assert (= :steal (proc/lanes-policy :steal)) "steal policy selected")
+# Refused with lanes running...
+(proc/lanes-start 2)
+(def [ok err] (protect (proc/lanes-policy :steal)))
+(assert (not ok) ":steal is refused")
+(assert (and (string? err) (string/find msg err))
+        (string ":steal names the missing pid directory (got " (describe err) ")"))
+(assert (= :round-robin (proc/lanes-policy)) "placement stays :round-robin")
 
-(def done (ev/thread-chan 1024))
+# ...and the other policies still round-trip.
+(assert (= :least-loaded (proc/lanes-policy :least-loaded)) ":least-loaded accepted")
+(assert (= :round-robin (proc/lanes-policy :round-robin)) "back to :round-robin")
 
-(var i 0)
-(while (< i N)
-  (proc/spawn (fn [] (ev/give done :ok)) 8)
-  (set i (+ i 1)))
-
-# Collect every result. A premature free of a spawn payload loses procs, so a
-# short count is a real failure rather than a timing artifact.
-(var got 0)
-(while (< got N)
-  (ev/take done)
-  (set got (+ got 1)))
-
-(assert (= N got) "every :steal-routed proc ran and reported")
-
-# Recorded, not asserted: a nonzero push count means the overflow path went
-# live and the mode-2 vs mode-3 question above now needs answering.
+# Routed spawns run exactly once and nothing reaches the overflow queue.
+(def N 2000)
+(def done (ev/thread-chan 256))
+(for i 0 N (proc/spawn (fn [] (ev/give done i)) 8))
+(var sum 0)
+(repeat N (+= sum (ev/take done)))
+(assert (= sum (/ (* N (- N 1)) 2)) "every routed proc ran once")
+(ev/sleep 0.05)
+(assert (= 0 (ev/count done)) "no proc ran twice")
 (def stats (proc/lanes-stats))
-(printf "steal-overflow stats: %j" stats)
-
+(assert (= 0 (stats :overflow-pushed) (stats :overflow-pulled)) "the overflow queue is unused")
 (proc/lanes-stop)
+
+# Refused without lanes too (same error, not the old "requires lanes").
+(def [ok2 err2] (protect (proc/lanes-policy :steal)))
+(assert (not ok2) ":steal is refused without lanes")
+(assert (and (string? err2) (string/find msg err2)) "same reason without lanes")
+
 (end-suite)
