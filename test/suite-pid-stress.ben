@@ -1,44 +1,69 @@
 # suite-pid-stress.ben -- sends racing deaths across lanes
 #
-# 400 targets spread over 4 lanes each take 5 messages and exit; 400 senders
-# each fire at 20 random targets (8000 sends for 2000 receives), so most
-# sends race the target's death or arrive after it. Every send must be
-# delivered or dropped -- no crash, no hang -- and once all procs are gone
-# the directory and the lane registries are back at their baseline.
+# 400 targets spread over 4 lanes each take 5 messages and exit, and 100
+# victims park forever until the main VM kills them mid-traffic. 400
+# senders, also spread over the lanes, each fire at 20 random procs from
+# both groups (8000 sends), so most sends race a target's completion or a
+# victim's kill, or arrive after it. Every send must be delivered or
+# dropped -- no crash, no hang -- and once all procs are gone the directory
+# and the lane registries are back at their baseline. The pool is started
+# explicitly, so the suite runs the same under BENDER_LANES=0/2 and the
+# default.
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
 (proc/lanes-start 4)
+(assert (= 4 (proc/lanes)) "a 4-lane pool is running")
 (math/seedrandom 7)
 (def live |((proc/lanes-stats) :pid-live))
 (def worker-reg |(sum (map |(get $ :registered 0) (slice ((proc/lanes-stats) :lanes) 1))))
 (def base-live (live))
 (def base-reg (worker-reg))
+(def by (+ (os/clock) 60))
 (def done (ev/thread-chan 1024))
+(defn next-done [] (try (ev/with-deadline 1 (ev/take done)) ([_] nil)))
+
 (def targets (seq [_ :range [0 400]]
-               (proc/spawn (fn [] (repeat 5 (proc/recv)) (ev/give done :t)))))
+               (proc/spawn (fn []
+                             (repeat 5 (proc/recv))
+                             (ev/give done :t)))))
+(def victims (seq [_ :range [0 100]]
+               (proc/spawn (fn [] (forever (proc/recv))))))
+(def lanes-of |(sorted (distinct (map proc/lane $))))
+(assert (deep= @[1 2 3 4] (lanes-of targets)) "targets live on all four worker lanes")
+(assert (deep= @[1 2 3 4] (lanes-of victims)) "victims live on all four worker lanes")
+
+(def pool [;targets ;victims])
+(defn pick [] (pool (math/floor (* (length pool) (math/random)))))
+# A closure captures its whole enclosing frame, and a frame holding a
+# mutable value (seq's result array) pins the spawn to this VM. A function
+# parameter keeps the captured frame down to the immutable picks tuple.
 (defn sender [picks]
   (proc/spawn (fn []
                 (each t picks (proc/send t :msg))
                 (ev/give done :s))))
-(for _ 0 400
-  (sender (tuple ;(seq [_ :range [0 20]] (targets (math/floor (* 400 (math/random))))))))
-# Senders all finish; targets finish only if they got 5 messages, so release
-# the rest explicitly.
+(def senders (seq [_ :range [0 400]] (sender (tuple ;(seq [_ :range [0 20]] (pick))))))
+(assert (deep= @[1 2 3 4] (lanes-of senders)) "senders run on all four worker lanes")
+# Kill the victims from the main VM while the senders are still firing.
+(each v victims (proc/kill v :stress))
+
 (var senders-done 0)
 (var targets-done 0)
-(def by (+ (os/clock) 30))
 (while (and (< senders-done 400) (< (os/clock) by))
-  (def m (try (ev/with-deadline 1 (ev/take done)) ([_] nil)))
-  (case m :s (++ senders-done) :t (++ targets-done)))
+  (case (next-done) :s (++ senders-done) :t (++ targets-done)))
 (assert (= 400 senders-done) (string "all senders finished (" senders-done "/400)"))
-(each t targets (repeat 5 (proc/send t :release)))
+# Targets that drew fewer than 5 messages are still parked; top them up. A
+# target that already finished drops these.
+(each t targets (repeat 5 (proc/send t :top-up)))
 (while (and (< targets-done 400) (< (os/clock) by))
-  (def m (try (ev/with-deadline 1 (ev/take done)) ([_] nil)))
-  (when (= :t m) (++ targets-done)))
+  (when (= :t (next-done)) (++ targets-done)))
 (assert (= 400 targets-done) (string "all targets finished (" targets-done "/400)"))
-(while (and (> (live) base-live) (< (os/clock) by)) (ev/sleep 0.01))
+(while (and (find proc/alive? victims) (< (os/clock) by)) (ev/sleep 0.01))
+(assert (not (find proc/alive? victims)) "every killed victim is dead")
+(while (and (or (> (live) base-live) (> (worker-reg) base-reg)) (< (os/clock) by))
+  (ev/sleep 0.01))
 (assert (= base-live (live)) (string "the directory is back at baseline (" (live) " vs " base-live ")"))
-(assert (= base-reg (worker-reg)) "the lane registries are back at baseline")
+(assert (= base-reg (worker-reg)) (string "the lane registries are back at baseline ("
+                                          (worker-reg) " vs " base-reg ")"))
 (proc/lanes-stop)
 (end-suite)
