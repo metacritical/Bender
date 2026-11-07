@@ -174,6 +174,14 @@ typedef struct BenderLaneProbe {
     double cm_ns_nothing, cm_ns_work, cm_ns_global;
     /* Global collections on this lane's VM (fallbacks included). */
     double gminor, gminor_ns, major, major_ns;
+    /* Scheduler occupancy (ev.c, proc.c). */
+    double procs_spawned;   /* procs created on this VM (cfun_proc_spawn_impl) */
+    double procs_done;      /* proc fibers that completed in bender_loop1 */
+    double tasks_run;       /* fibers resumed by bender_loop1 */
+    double runq_now;        /* spawn-queue depth left after the last pop */
+    double runq_max;        /* largest such depth since lanes-start */
+    double polls;           /* event polls issued by the scheduler */
+    double wakes;           /* fibers made runnable (bender_schedule*) */
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global

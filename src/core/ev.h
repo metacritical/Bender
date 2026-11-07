@@ -29,6 +29,7 @@ void bender_ev_chanpends_deinit(BenderFiber *fiber);
 /* GC mark hook: fibers pin the channels they are parked behind. */
 void bender_ev_chanpends_mark(BenderFiber *fiber);
 void bender_channel_set_proc_alive(BenderChannel *channel, int alive);
+int32_t bender_channel_count_locked(BenderChannel *channel);
 /* P-lanes: the ev/thread worker subroutine, reused by proc/lanes-start to
  * launch resident lane VMs (same share-nothing thread body). */
 BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args);

@@ -77,6 +77,10 @@ static volatile BenderAtomicInt bender_lane_overflow_pushed;
 static volatile BenderAtomicInt bender_lane_overflow_pulled;
 /* Routed spawns that parked on a full ctl (:proc-spawn-write). */
 static volatile BenderAtomicInt bender_lane_spawn_parked;
+/* P0 occupancy probe: routed spawns sent to each worker lane (index =
+ * lane - 1) by ANY non-lane VM, so the count stays right when several
+ * producers route. Reset at lanes-start (no worker runs yet). */
+static volatile BenderAtomicInt bender_lane_routed[64];
 
 /* Milestone 2a: pool-style join. Workers launch on JOINABLE pthreads,
  * each with a completion sync. lanes-stop asks every dispatcher to
@@ -961,6 +965,7 @@ static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
         : (bender_lane_rr % bender_lane_count);
     if (preferred <= 0) bender_lane_rr++;
     BenderChannel *ctl = bender_lane_ctls[lane];
+    bender_atomic_inc(&bender_lane_routed[lane]);
     uint32_t serial = bender_proc_next_serial();
     /* Bulk fan-out flow control.
      *
@@ -1364,6 +1369,7 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
     /* P0 per-lane probes restart with the pool (worker slots are written by
      * their own threads once they run; none run yet). */
     memset(bender_lane_probes, 0, sizeof(bender_lane_probes));
+    memset((void *) bender_lane_routed, 0, sizeof(bender_lane_routed));
     for (int32_t i = 0; i < count; i++) {
         /* Threaded control channel: marshals every boundary. */
         BenderChannel *ctl = bender_channel_make_threaded_c(4096);
@@ -1568,7 +1574,22 @@ BENDER_CORE_FN(cfun_proc_lane_ctl,
  * threads without synchronization, so counters may be a step behind. */
 static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
-    BenderKV *kv = bender_struct_begin(12);
+    BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
+        : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
+    BenderKV *kv = bender_struct_begin(22);
+    bender_struct_put(kv, bender_ckeywordv("live-procs"),
+            bender_wrap_number(pr->procs_spawned - pr->procs_done));
+    bender_struct_put(kv, bender_ckeywordv("procs-spawned"), bender_wrap_number(pr->procs_spawned));
+    bender_struct_put(kv, bender_ckeywordv("procs-done"), bender_wrap_number(pr->procs_done));
+    bender_struct_put(kv, bender_ckeywordv("tasks-run"), bender_wrap_number(pr->tasks_run));
+    bender_struct_put(kv, bender_ckeywordv("runq"), bender_wrap_number(pr->runq_now));
+    bender_struct_put(kv, bender_ckeywordv("runq-max"), bender_wrap_number(pr->runq_max));
+    bender_struct_put(kv, bender_ckeywordv("polls"), bender_wrap_number(pr->polls));
+    bender_struct_put(kv, bender_ckeywordv("wakes"), bender_wrap_number(pr->wakes));
+    bender_struct_put(kv, bender_ckeywordv("inbox"),
+            bender_wrap_number(NULL == inbox ? 0.0 : (double) bender_channel_count_locked(inbox)));
+    bender_struct_put(kv, bender_ckeywordv("routed-in"),
+            bender_wrap_number(0 == lane ? 0.0 : (double) bender_atomic_load(&bender_lane_routed[lane - 1])));
     bender_struct_put(kv, bender_ckeywordv("lane"), bender_wrap_number((double) lane));
     bender_struct_put(kv, bender_ckeywordv("completion-minors"),
             bender_wrap_number(pr->cm_nothing + pr->cm_work + pr->cm_global));
@@ -1602,7 +1623,20 @@ BENDER_CORE_FN(cfun_proc_lanes_stats,
               "filtered sweep) and :cm-global (degraded to a global minor), "
               "with total times :cm-ms-nothing :cm-ms-work :cm-ms-global\n"
               "* :global-minors / :global-minor-ms and :majors / :major-ms -- "
-              "global collections on that lane's VM (fallbacks included)\n\n"
+              "global collections on that lane's VM (fallbacks included)\n"
+              "* :live-procs (= :procs-spawned - :procs-done) -- procs created "
+              "on that lane and not yet completed\n"
+              "* :tasks-run -- fibers the lane's scheduler resumed; :runq and "
+              ":runq-max -- run-queue depth left after the latest pop and the "
+              "largest seen; :polls -- event polls; :wakes -- fibers made "
+              "runnable\n"
+              "* :inbox -- items queued on the lane's control channel now "
+              "(spawns and deliveries not yet taken by its dispatcher)\n"
+              "* :routed-in -- routed spawns sent to that lane (from any VM); "
+              "when the lane spawns nothing locally, :routed-in - "
+              ":procs-spawned is its construction backlog\n\n"
+              "Lane 0 also aggregates VMs that are not lanes (ev/thread "
+              "workers). "
               "Worker values are unsynchronized snapshots. All counters reset "
               "at lanes-start.") {
     bender_fixarity(argc, 0);
@@ -2356,6 +2390,9 @@ static Bender cfun_proc_spawn_impl(BenderFunction *func, int32_t cap, int isolat
             bender_panicv(tstate.payload);
         }
     }
+    /* P0 occupancy probe: counted only once construction succeeded, so a
+     * panicking spawn never shows up as a live proc. */
+    bender_lane_probe_self()->procs_spawned += 1;
     bender_schedule(fiber, bender_wrap_nil());
     bender_gcunroot(proc_j);
     return proc_j;

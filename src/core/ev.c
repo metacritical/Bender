@@ -740,6 +740,7 @@ static void bender_schedule_general(BenderFiber *fiber, Bender value, BenderSign
         bender_table_put(&bender_vm.active_tasks, task_element, bender_wrap_true());
     }
     BenderTask t = { fiber, value, sig, ++fiber->sched_id };
+    bender_lane_probe_self()->wakes += 1;
     if (sig == BENDER_SIGNAL_ERROR) fiber->gc.flags |= BENDER_FIBER_EV_GCFLAG_CANCELED;
     if (soon) {
         bender_assert(!bender_q_push_head(&bender_vm.spawn, &t, sizeof(t)), "schedule queue overflow");
@@ -1327,6 +1328,15 @@ int bender_channel_cancel_reader(BenderChannel *channel, BenderFiber *fiber, Ben
 BENDER_API int32_t bender_channel_count(void *chan) {
     BenderChannel *channel = chan;
     return bender_q_count(&channel->items);
+}
+
+/* Item count read under the channel lock: safe from a thread that does not
+ * own the channel (another lane may be pushing or resizing the queue). */
+int32_t bender_channel_count_locked(BenderChannel *channel) {
+    bender_chan_lock(channel);
+    int32_t count = bender_q_count(&channel->items);
+    bender_chan_unlock(channel);
+    return count;
 }
 
 static int bender_chanat_gc(void *p, size_t s) {
@@ -2554,10 +2564,18 @@ BenderFiber *bender_loop1(void) {
         if (bender_atomic_load_relaxed(&bender_vm.auto_suspend)) break;
         BenderTask task = {NULL, bender_wrap_nil(), BENDER_SIGNAL_OK, 0};
         bender_q_pop(&bender_vm.spawn, &task, sizeof(task));
+        {
+            /* P0 occupancy probe: depth left behind by this pop. */
+            BenderLaneProbe *rq = bender_lane_probe_self();
+            double depth = (double) bender_q_count(&bender_vm.spawn);
+            rq->runq_now = depth;
+            if (depth > rq->runq_max) rq->runq_max = depth;
+        }
         if (task.fiber->gc.flags & BENDER_FIBER_EV_GCFLAG_SUSPENDED) bender_ev_dec_refcount();
         task.fiber->gc.flags &= ~(BENDER_FIBER_EV_GCFLAG_CANCELED | BENDER_FIBER_EV_GCFLAG_SUSPENDED);
         if (task.expected_sched_id != task.fiber->sched_id) continue;
         Bender res;
+        bender_lane_probe_self()->tasks_run += 1;
         /* M4b-2 quantum driver: budget is granted per resume inside
          * bender_continue_no_check (covers loop-scheduled and direct
          * runs alike), so every run below starts full. Off = existing
@@ -2577,6 +2595,7 @@ BenderFiber *bender_loop1(void) {
              * fibers hold no self-pendings (recv is own-mailbox only),
              * so no purge is needed — only the flag. All objects are
              * listed-valid here (mid-mutator, pre-sweep). */
+            if (NULL != task.fiber->proc) bender_lane_probe_self()->procs_done += 1;
             if (NULL != task.fiber->proc && NULL != task.fiber->proc->mbox) {
                 bender_channel_set_proc_alive(task.fiber->proc->mbox, 0);
             }
@@ -2689,8 +2708,10 @@ BenderFiber *bender_loop1(void) {
                 BenderTimestamp now = ts_now();
                 BenderTimestamp horizon = ts_delta(now, 0.05);
                 if (!has_timeout || bound > horizon) bound = horizon;
+                bender_lane_probe_self()->polls += 1;
                 bender_loop1_impl(1, bound);
             } else {
+                bender_lane_probe_self()->polls += 1;
                 bender_loop1_impl(has_timeout, bound);
             }
         }
@@ -2713,6 +2734,7 @@ void bender_loop1_poll_now(void) {
      * drain, so the count can sit at zero while events still wait, and the
      * pipe then fills and the poster aborts. A zero-deadline poll is one
      * syscall and cannot sleep, so calling it unconditionally is safe. */
+    bender_lane_probe_self()->polls += 1;
     bender_loop1_impl(1, ts_now());
 }
 
