@@ -704,3 +704,23 @@ Every phase:
    the ev thread-pool offload or they stall their lane.
 6. **2 KB vs below 1 KB.** ~1.1 KB is reachable without structural surgery.
    Going under ~400 B needs the fiber folded into the proc.
+
+### Resolved decisions
+
+The user made these choices after reviewing the design:
+
+1. **Stealing:** unstarted spawns are stolen cheaply. Live procs move only by
+   cooperative marshal-copy (P6), and only portable procs parked in `recv`.
+   P6 is research and stays off by default.
+2. **Pid identity:** use directory pids (origin lane | slot | generation).
+   `proc/lane` becomes a hint, and legacy `[:pid ...]` tuples are deprecated.
+   This also removes the handle ctl refcount leak.
+3. **Lazy `:down`:** the event is synthesized from `exit_reason` and no longer
+   carries the dead proc's fiber.
+4. **Affine spawns:** these are captured-handle chains. They are stealable
+   only when the victim lane's backlog exceeds 4096.
+5. **Blocking calls:** M/P decoupling stays deferred. Long blocking C/FFI
+   calls must use the ev thread-pool offload. Document this rule, and charge
+   or warn on long C calls in P5.
+6. **Footprint:** target ~1.1 KB per live parked proc first, then measure
+   before considering folding the fiber into the proc.
