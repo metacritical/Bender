@@ -48,6 +48,7 @@ static int bender_proc_is_pid_tuple(Bender x);
 struct BenderProcess;
 static int32_t bender_proc_value_lane(BenderProcess *proc);
 static uint64_t bender_proc_tuple_pid(const Bender *tup);
+static uint64_t bender_proc_target_pid(Bender x, BenderProcess **local);
 static Bender cfun_proc_spawn_impl_pid(BenderFunction *func, int32_t cap, int isolated,
                                        uint64_t pid);
 #define cfun_proc_spawn_impl(func, cap, isolated) cfun_proc_spawn_impl_pid((func), (cap), (isolated), 0)
@@ -1640,6 +1641,17 @@ BENDER_CORE_FN(cfun_proc_debug_pid_force_gen,
     return bender_wrap_nil();
 }
 
+BENDER_CORE_FN(cfun_proc_self_lane,
+              "(proc/self-lane)",
+              "The lane this VM routes as: 0 for the main VM (the lane pool's "
+              "owner), 1..N on a worker lane, 65 on a VM that is neither "
+              "(an ev/thread worker). A pid tuple names a proc on THIS VM "
+              "exactly when its lane equals this.") {
+    bender_fixarity(argc, 0);
+    (void) argv;
+    return bender_wrap_integer(bender_self_lane());
+}
+
 BENDER_CORE_FN(cfun_proc_lane_registered,
               "(proc/lane-registered)",
               "Internal: an array of the live procs in this VM's lane "
@@ -2331,13 +2343,24 @@ static BenderProcess *bender_getproc(const Bender *argv, int32_t n) {
     if (bender_proc_is_pid_tuple(x)) {
         const Bender *tup = bender_unwrap_tuple(x);
         int32_t node = (int32_t) bender_unwrap_number(tup[1]);
-        if (0 != node && node != bender_self_lane()) {
+        if (node != bender_self_lane()) {
             bender_panicf("this operation needs a local process, but the pid "
                          "names lane %d (objects live in that VM; use "
                          "proc/send or proc/monitor to interact with it)",
                          (int) node);
         }
-        BenderProcess *hit = bender_lane_registry_get(bender_proc_tuple_pid(tup));
+        /* Only one of OUR tuples resolves (L3): its chan must be the proc's
+         * own mailbox or the lane's ctl, so a foreign tuple that happens to
+         * carry a matching serial never reaches an unrelated proc. */
+        BenderProcess *hit = NULL;
+        (void) bender_proc_target_pid(x, &hit);
+        if (NULL == hit) {
+            uint64_t pid = bender_proc_tuple_pid(tup);
+            void *chan = bender_checktype(tup[3], BENDER_ABSTRACT) ? bender_unwrap_abstract(tup[3]) : NULL;
+            if (0 != pid && (NULL == chan || chan == (void *) bender_pid_ctl_for(node))) {
+                hit = bender_lane_registry_get(pid);
+            }
+        }
         if (NULL != hit) return hit;
         bender_panic("pid does not name a live local process");
     }
@@ -3066,21 +3089,32 @@ BENDER_CORE_FN(cfun_proc_kill,
     if (bender_checktype(reason, BENDER_NIL)) {
         reason = bender_ckeywordv("kill");
     }
-    /* Remote pid (a handle, or a tuple naming a worker lane): directory
-     * first; a dead pid is a no-op, a live one is killed here when it lives
-     * here, else [:kill serial reason] goes to its lane's dispatcher. A
-     * local (node 0) tuple is refused: kill needs the object. */
+    /* Locality is "the target lives on THIS VM's lane", not "node is 0":
+     * a worker may kill a lane-0 proc through its tuple (P1 review H1).
+     * Handles and our tuples go through the directory: a dead pid is a
+     * no-op, a live one on this lane is killed here (a same-VM tuple is
+     * refused, as kill needs the object), anything else becomes
+     * [:kill serial reason] on its lane's ctl. A foreign tuple keeps the
+     * legacy behaviour: node 0 is refused, another node forwards the op
+     * through its carried channel. */
     {
         BenderProcess *local = NULL;
         uint64_t pid = bender_proc_target_pid(argv[0], &local);
         int is_tuple = bender_checktype(argv[0], BENDER_TUPLE);
-        if (is_tuple) {
-            if (!bender_proc_is_pid_tuple(argv[0])) bender_panic("proc/kill: bad pid tuple");
-            if (0 == (int64_t) bender_unwrap_number(bender_unwrap_tuple(argv[0])[1])) {
+        if (is_tuple && !bender_proc_is_pid_tuple(argv[0])) bender_panic("proc/kill: bad pid tuple");
+        if (is_tuple && 0 == pid) {
+            const Bender *tup = bender_unwrap_tuple(argv[0]);
+            if (0 == (int64_t) bender_unwrap_number(tup[1]) || !bender_checktype(tup[3], BENDER_ABSTRACT)) {
                 bender_panic("proc/kill needs a process object, not a local pid tuple");
             }
+            bender_channel_push((BenderChannel *) bender_unwrap_abstract(tup[3]),
+                                bender_proc_op3("kill", bender_unwrap_number(tup[2]), reason), 0);
+            return argv[0];
         }
-        if (NULL == local && (0 != pid || is_tuple)) {
+        if (is_tuple && (NULL != local || bender_pid_lane(pid) == bender_self_lane())) {
+            bender_panic("proc/kill needs a process object, not a local pid tuple");
+        }
+        if (NULL == local && 0 != pid) {
             if (bender_proc_is_handle(argv[0])) {
                 ((BenderProcess *) bender_unwrap_abstract(argv[0]))->remote_killed = 1;
             }
@@ -3293,6 +3327,11 @@ BENDER_CORE_FN(cfun_proc_monitor,
         bender_panic("proc/monitor needs a process object, not a pid tuple");
     }
     BenderProcess *watched = bender_getproc(argv, 0);
+    if (0 != watched->lane && watched->lane == bender_self_lane()) {
+        BenderProcess *obj = bender_lane_registry_get(watched->pid);
+        if (NULL == obj) bender_panic("proc/monitor: the watched process is not alive on this lane");
+        watched = obj;
+    }
     /* A handle names a process whose completion event is delivered on its own
      * lane's VM. Registering locally would silently observe nothing: the
      * supervisor hook fires there, not here. Refuse, exactly as the old tuple
@@ -3501,6 +3540,7 @@ static const BenderRegExt proc_cfuns_ext[] = {
     BENDER_CORE_REG("proc/lane-spawn", cfun_proc_lane_spawn),
     BENDER_CORE_REG("proc/lane-registered", cfun_proc_lane_registered),
     BENDER_CORE_REG("proc/lane-exit", cfun_proc_lane_exit),
+    BENDER_CORE_REG("proc/self-lane", cfun_proc_self_lane),
     BENDER_CORE_REG("proc/debug-pid-force-gen", cfun_proc_debug_pid_force_gen),
         BENDER_CORE_REG("proc/lanes", cfun_proc_lanes),
         BENDER_CORE_REG("proc/lanes-start", cfun_proc_lanes_start),

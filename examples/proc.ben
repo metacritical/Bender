@@ -101,15 +101,20 @@
   # A handle is no longer a tuple, so the discriminator must be the lane the
   # process lives on: proc/lane is 0 for a local process and N for a worker
   # lane. Legacy pid tuples keep their node field.
+  # A tuple is local exactly when it names THIS VM's lane (proc/self-lane):
+  # a worker watching a main-VM proc's tuple (lane 0) routes remotely.
   (def is-remote (if (tuple? watched)
-                   (not= 0 (watched 1))
+                   (not= (proc/self-lane) (watched 1))
                    (let [ln (proc/lane watched)] (and (number? ln) (not (zero? ln))))))
   (if is-remote
     (ev/give (proc/lane-ctl watched) [:proc-monitor (proc/serial watched) tag ch])
-    (if (proc/done? watched)
-      (ev/give ch [:down tag (proc/exit-reason watched)])
-      (do (proc/monitor watched ch tag)
-        (ensure-reaper watched))))
+    # A local tuple resolves to its object (the monitor list lives there).
+    (if-let [obj (if (tuple? watched) (proc/lane-lookup (watched 2)) watched)]
+      (if (proc/done? obj)
+        (ev/give ch [:down tag (proc/exit-reason obj)])
+        (do (proc/monitor obj ch tag)
+          (ensure-reaper obj)))
+      (ev/give ch [:down tag :noproc])))
   ch)
 
 (defn monitor
@@ -119,14 +124,14 @@
   watched tuples need monitor-chan (a proc watcher cannot receive
   cross-lane — its mailbox copy would disconnect). Returns `w`."
   [watched w tag]
-  (when (and (tuple? watched) (= 0 (watched 1)))
+  (when (and (tuple? watched) (= (proc/self-lane) (watched 1)))
     (error "local pid tuples need their proc object for monitor"))
   # Cross-lane: a proc watcher's mailbox cannot receive from another lane (the
   # copy would disconnect), so route through a channel automatically when the
   # caller passed one. This is a routing detail, not a caller error: the same
   # call works whether or not lanes are active.
   (def remotely? (if (tuple? watched)
-                   (not= 0 (watched 1))
+                   (not= (proc/self-lane) (watched 1))
                    (let [ln (proc/lane watched)]
                      (and (number? ln) (not (zero? ln))))))
   (when remotely?
