@@ -1,0 +1,52 @@
+{
+  "started": "2026-11-07T14:07:10+0530",
+  "binaries": {
+    "CC-on": {
+      "path": "tmp/cc-bench/bender-cc",
+      "sha256": "25729ca2cc1c89a4260df1451caa0f62b44cb54904430dc7d99383d99156459d"
+    },
+    "CC-off": {
+      "path": "tmp/cc-bench/bender-cc",
+      "sha256": "25729ca2cc1c89a4260df1451caa0f62b44cb54904430dc7d99383d99156459d"
+    },
+    "BASE": {
+      "path": "tmp/batch-experiments/bender-baseline",
+      "sha256": "3fbd66c68d2774068d31576b12507a33c3d8cda5fdfc2944f89964c08aaf8aed"
+    }
+  },
+  "sources": {
+    "wave": {
+      "*": {
+        "path": "bench/cross-runtime/wave.ben",
+        "sha256": "55086e879f6f4b437d2779bc49332bd857d135e6e0691031a3a5ddcd2da07cfe"
+      }
+    },
+    "wave-fenced": {
+      "*": {
+        "path": "bench/cross-runtime/wave-fenced.ben",
+        "sha256": "e6b529886ba261cc30645d4ecfdf145f6ff6bbf2bc1cb82525043fa46bc8c9fd"
+      },
+      "BASE": {
+        "path": "bench/results/lanes-release-ea372ca2/baseline-wave-fenced.ben",
+        "sha256": "daee0ef4b90c77a0376b27cdb6bfea0fed5576e1e7aa35c005f4e6cf523f85c4"
+      }
+    },
+    "wave-defproc": {
+      "*": {
+        "path": "bench/cross-runtime/wave-defproc.ben",
+        "sha256": "890f73dc1e80da36ff76ebe9b6fd81c61a081198bd3fc7a4db4c41d42c169a08"
+      }
+    }
+  },
+  "sizes": [
+    100000,
+    500000,
+    1000000
+  ],
+  "reps": 3,
+  "timeout_s": 600,
+  "load_threshold": 6.0,
+  "load_wait_s": 300,
+  "cpu_count": 12,
+  "finished": "2026-11-07T14:14:03+0530"
+}

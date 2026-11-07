@@ -1,0 +1,72 @@
+  1 r1 wave         CC-on  n= 100000 load= 2.51 ok=True wall=1.40s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 655.0, 'wave_ms': 70.0, 'total_ms': 725.0}
+  2 r1 wave         CC-off n= 100000 load= 2.71 ok=True wall=0.89s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 708.0, 'wave_ms': 73.0, 'total_ms': 781.0}
+  3 r1 wave         BASE   n= 100000 load= 2.71 ok=True wall=1.08s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 840.0, 'wave_ms': 135.0, 'total_ms': 975.0}
+  4 r1 wave-fenced  CC-on  n= 100000 load= 2.71 ok=True wall=0.80s {'procs': 100000.0, 'submit_ms': 620.849, 'fence_ms': 0.131, 'ready_wave_ms': 65.764, 'total_ms': 686.744}
+  5 r1 wave-fenced  CC-off n= 100000 load= 2.71 ok=True wall=0.92s {'procs': 100000.0, 'submit_ms': 739.799, 'fence_ms': 0.117, 'ready_wave_ms': 69.868, 'total_ms': 809.784}
+  6 r1 wave-fenced  BASE   n= 100000 load= 2.71 ok=True wall=1.01s {'procs': 100000.0, 'submit_ms': 787.791, 'fence_ms': 0.124, 'ready_wave_ms': 135.483, 'total_ms': 923.398}
+  7 r1 wave-defproc CC-on  n= 100000 load= 2.89 ok=True wall=0.71s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 558.0, 'wave_ms': 66.0, 'total_ms': 624.0}
+  8 r1 wave-defproc CC-off n= 100000 load= 2.89 ok=True wall=1.00s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 819.0, 'wave_ms': 67.0, 'total_ms': 886.0}
+  9 r1 wave         CC-on  n= 500000 load= 2.89 ok=True wall=4.10s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 3261.0, 'wave_ms': 433.0, 'total_ms': 3694.0}
+ 10 r1 wave         CC-off n= 500000 load= 2.90 ok=True wall=5.06s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 3882.0, 'wave_ms': 679.0, 'total_ms': 4561.0}
+ 11 r1 wave         BASE   n= 500000 load= 2.83 ok=True wall=6.29s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 4498.0, 'wave_ms': 1163.0, 'total_ms': 5661.0}
+ 12 r1 wave-fenced  CC-on  n= 500000 load= 2.68 ok=True wall=4.41s {'procs': 500000.0, 'submit_ms': 3476.368, 'fence_ms': 0.131, 'ready_wave_ms': 484.03, 'total_ms': 3960.529}
+ 13 r1 wave-fenced  CC-off n= 500000 load= 2.79 ok=True wall=4.95s {'procs': 500000.0, 'submit_ms': 3933.564, 'fence_ms': 0.197, 'ready_wave_ms': 500.897, 'total_ms': 4434.658}
+ 14 r1 wave-fenced  BASE   n= 500000 load= 2.80 ok=True wall=5.70s {'procs': 500000.0, 'submit_ms': 4437.187, 'fence_ms': 0.139, 'ready_wave_ms': 818.9, 'total_ms': 5256.226}
+ 15 r1 wave-defproc CC-on  n= 500000 load= 2.74 ok=True wall=4.30s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 3383.0, 'wave_ms': 426.0, 'total_ms': 3809.0}
+ 16 r1 wave-defproc CC-off n= 500000 load= 2.68 ok=True wall=6.02s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 4765.0, 'wave_ms': 553.0, 'total_ms': 5318.0}
+ 17 r1 wave         CC-on  n=1000000 load= 2.79 ok=True wall=10.99s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 9289.0, 'wave_ms': 771.0, 'total_ms': 10060.0}
+ 18 r1 wave         CC-off n=1000000 load= 3.34 ok=True wall=10.23s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 7559.0, 'wave_ms': 1312.0, 'total_ms': 8871.0}
+ 19 r1 wave         BASE   n=1000000 load= 4.09 ok=True wall=12.35s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 9318.0, 'wave_ms': 1727.0, 'total_ms': 11045.0}
+ 20 r1 wave-fenced  CC-on  n=1000000 load= 4.18 ok=True wall=10.87s {'procs': 1000000.0, 'submit_ms': 9424.461, 'fence_ms': 0.174, 'ready_wave_ms': 719.43, 'total_ms': 10144.065}
+ 21 r1 wave-fenced  CC-off n=1000000 load= 4.15 ok=True wall=10.75s {'procs': 1000000.0, 'submit_ms': 7753.911, 'fence_ms': 0.115, 'ready_wave_ms': 1641.149, 'total_ms': 9395.175}
+ 22 r1 wave-fenced  BASE   n=1000000 load= 4.14 ok=True wall=11.47s {'procs': 1000000.0, 'submit_ms': 8456.452, 'fence_ms': 0.13, 'ready_wave_ms': 1660.697, 'total_ms': 10117.279}
+ 23 r1 wave-defproc CC-on  n=1000000 load= 4.12 ok=True wall=12.13s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 9293.0, 'wave_ms': 1507.0, 'total_ms': 10800.0}
+ 24 r1 wave-defproc CC-off n=1000000 load= 4.58 ok=True wall=15.37s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 12305.0, 'wave_ms': 1606.0, 'total_ms': 13912.0}
+ 25 r2 wave-fenced  CC-off n= 500000 load= 4.82 ok=True wall=4.59s {'procs': 500000.0, 'submit_ms': 3683.445, 'fence_ms': 0.124, 'ready_wave_ms': 415.931, 'total_ms': 4099.5}
+ 26 r2 wave-fenced  BASE   n= 500000 load= 4.68 ok=True wall=5.38s {'procs': 500000.0, 'submit_ms': 4149.197, 'fence_ms': 0.114, 'ready_wave_ms': 752.354, 'total_ms': 4901.665}
+ 27 r2 wave-fenced  CC-on  n= 500000 load= 4.54 ok=True wall=4.07s {'procs': 500000.0, 'submit_ms': 3207.437, 'fence_ms': 0.137, 'ready_wave_ms': 411.166, 'total_ms': 3618.74}
+ 28 r2 wave-defproc CC-off n= 500000 load= 4.82 ok=True wall=5.76s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 4607.0, 'wave_ms': 493.0, 'total_ms': 5101.0}
+ 29 r2 wave-defproc CC-on  n= 500000 load= 4.75 ok=True wall=4.15s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 3312.0, 'wave_ms': 391.0, 'total_ms': 3702.0}
+ 30 r2 wave         CC-off n= 500000 load= 4.61 ok=True wall=4.67s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 3754.0, 'wave_ms': 421.0, 'total_ms': 4175.0}
+ 31 r2 wave         BASE   n= 500000 load= 4.64 ok=True wall=5.44s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 4303.0, 'wave_ms': 682.0, 'total_ms': 4985.0}
+ 32 r2 wave         CC-on  n= 500000 load= 4.51 ok=True wall=4.17s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 3290.0, 'wave_ms': 441.0, 'total_ms': 3731.0}
+ 33 r2 wave-fenced  CC-off n=1000000 load= 4.31 ok=True wall=10.18s {'procs': 1000000.0, 'submit_ms': 7594.771, 'fence_ms': 0.153, 'ready_wave_ms': 1351.096, 'total_ms': 8946.02}
+ 34 r2 wave-fenced  BASE   n=1000000 load= 4.10 ok=True wall=11.24s {'procs': 1000000.0, 'submit_ms': 8338.39, 'fence_ms': 0.13, 'ready_wave_ms': 1878.418, 'total_ms': 10216.938}
+ 35 r2 wave-fenced  CC-on  n=1000000 load= 4.09 ok=True wall=10.71s {'procs': 1000000.0, 'submit_ms': 9228.806, 'fence_ms': 0.165, 'ready_wave_ms': 756.852, 'total_ms': 9985.823}
+ 36 r2 wave-defproc CC-off n=1000000 load= 4.51 ok=True wall=13.88s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 11447.0, 'wave_ms': 1086.0, 'total_ms': 12533.0}
+ 37 r2 wave-defproc CC-on  n=1000000 load= 4.53 ok=True wall=10.51s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 8349.0, 'wave_ms': 1042.0, 'total_ms': 9391.0}
+ 38 r2 wave         CC-off n=1000000 load= 5.01 ok=True wall=10.44s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 7546.0, 'wave_ms': 1573.0, 'total_ms': 9119.0}
+ 39 r2 wave         BASE   n=1000000 load= 5.17 ok=True wall=12.48s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 9190.0, 'wave_ms': 1915.0, 'total_ms': 11105.0}
+ 40 r2 wave         CC-on  n=1000000 load= 4.89 ok=True wall=13.01s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 11310.0, 'wave_ms': 873.0, 'total_ms': 12183.0}
+ 41 r2 wave-fenced  CC-off n= 100000 load= 4.77 ok=True wall=0.89s {'procs': 100000.0, 'submit_ms': 708.525, 'fence_ms': 0.107, 'ready_wave_ms': 72.322, 'total_ms': 780.954}
+ 42 r2 wave-fenced  BASE   n= 100000 load= 4.77 ok=True wall=1.00s {'procs': 100000.0, 'submit_ms': 773.538, 'fence_ms': 0.115, 'ready_wave_ms': 135.515, 'total_ms': 909.168}
+ 43 r2 wave-fenced  CC-on  n= 100000 load= 4.77 ok=True wall=0.79s {'procs': 100000.0, 'submit_ms': 628.183, 'fence_ms': 0.123, 'ready_wave_ms': 70.433, 'total_ms': 698.739}
+ 44 r2 wave-defproc CC-off n= 100000 load= 4.95 ok=True wall=1.03s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 829.0, 'wave_ms': 78.0, 'total_ms': 907.0}
+ 45 r2 wave-defproc CC-on  n= 100000 load= 4.95 ok=True wall=0.78s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 616.0, 'wave_ms': 72.0, 'total_ms': 688.0}
+ 46 r2 wave         CC-off n= 100000 load= 4.95 ok=True wall=0.89s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 732.0, 'wave_ms': 62.0, 'total_ms': 794.0}
+ 47 r2 wave         BASE   n= 100000 load= 4.95 ok=True wall=1.03s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 811.0, 'wave_ms': 128.0, 'total_ms': 938.0}
+ 48 r2 wave         CC-on  n= 100000 load= 4.95 ok=True wall=0.83s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 672.0, 'wave_ms': 74.0, 'total_ms': 746.0}
+ 49 r3 wave-defproc CC-on  n=1000000 load= 5.35 ok=True wall=9.69s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 8019.0, 'wave_ms': 826.0, 'total_ms': 8845.0}
+ 50 r3 wave-defproc CC-off n=1000000 load= 5.30 ok=True wall=12.00s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 10078.0, 'wave_ms': 888.0, 'total_ms': 10967.0}
+ 51 r3 wave         BASE   n=1000000 load= 4.95 ok=True wall=12.34s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 8622.0, 'wave_ms': 2245.0, 'total_ms': 10867.0}
+ 52 r3 wave         CC-on  n=1000000 load= 4.66 ok=True wall=9.89s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 8454.0, 'wave_ms': 680.0, 'total_ms': 9134.0}
+ 53 r3 wave         CC-off n=1000000 load= 4.40 ok=True wall=10.17s {'procs': 1000000.0, 'result': 1000000.0, 'spawn_ms': 7486.0, 'wave_ms': 1510.0, 'total_ms': 8996.0}
+ 54 r3 wave-fenced  BASE   n=1000000 load= 4.26 ok=True wall=11.43s {'procs': 1000000.0, 'submit_ms': 8252.688, 'fence_ms': 0.127, 'ready_wave_ms': 2084.772, 'total_ms': 10337.587}
+ 55 r3 wave-fenced  CC-on  n=1000000 load= 4.15 ok=True wall=9.97s {'procs': 1000000.0, 'submit_ms': 8642.615, 'fence_ms': 0.115, 'ready_wave_ms': 650.79, 'total_ms': 9293.52}
+ 56 r3 wave-fenced  CC-off n=1000000 load= 3.90 ok=True wall=10.73s {'procs': 1000000.0, 'submit_ms': 7659.103, 'fence_ms': 0.243, 'ready_wave_ms': 1484.621, 'total_ms': 9143.967}
+ 57 r3 wave-defproc CC-on  n= 100000 load= 4.14 ok=True wall=0.76s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 603.0, 'wave_ms': 64.0, 'total_ms': 667.0}
+ 58 r3 wave-defproc CC-off n= 100000 load= 4.14 ok=True wall=1.03s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 830.0, 'wave_ms': 82.0, 'total_ms': 912.0}
+ 59 r3 wave         BASE   n= 100000 load= 4.14 ok=True wall=1.02s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 798.0, 'wave_ms': 125.0, 'total_ms': 923.0}
+ 60 r3 wave         CC-on  n= 100000 load= 4.14 ok=True wall=0.79s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 643.0, 'wave_ms': 65.0, 'total_ms': 708.0}
+ 61 r3 wave         CC-off n= 100000 load= 4.21 ok=True wall=0.90s {'procs': 100000.0, 'result': 100000.0, 'spawn_ms': 724.0, 'wave_ms': 67.0, 'total_ms': 791.0}
+ 62 r3 wave-fenced  BASE   n= 100000 load= 4.21 ok=True wall=1.00s {'procs': 100000.0, 'submit_ms': 782.197, 'fence_ms': 0.114, 'ready_wave_ms': 126.727, 'total_ms': 909.038}
+ 63 r3 wave-fenced  CC-on  n= 100000 load= 4.21 ok=True wall=0.83s {'procs': 100000.0, 'submit_ms': 665.942, 'fence_ms': 0.124, 'ready_wave_ms': 72.203, 'total_ms': 738.269}
+ 64 r3 wave-fenced  CC-off n= 100000 load= 4.21 ok=True wall=0.92s {'procs': 100000.0, 'submit_ms': 738.503, 'fence_ms': 0.113, 'ready_wave_ms': 76.04, 'total_ms': 814.656}
+ 65 r3 wave-defproc CC-on  n= 500000 load= 4.21 ok=True wall=4.23s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 3323.0, 'wave_ms': 418.0, 'total_ms': 3741.0}
+ 66 r3 wave-defproc CC-off n= 500000 load= 4.11 ok=True wall=5.98s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 4869.0, 'wave_ms': 467.0, 'total_ms': 5336.0}
+ 67 r3 wave         BASE   n= 500000 load= 4.34 ok=True wall=5.34s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 4165.0, 'wave_ms': 712.0, 'total_ms': 4877.0}
+ 68 r3 wave         CC-on  n= 500000 load= 4.23 ok=True wall=4.07s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 3229.0, 'wave_ms': 408.0, 'total_ms': 3637.0}
+ 69 r3 wave         CC-off n= 500000 load= 4.05 ok=True wall=4.68s {'procs': 500000.0, 'result': 500000.0, 'spawn_ms': 3788.0, 'wave_ms': 374.0, 'total_ms': 4162.0}
+ 70 r3 wave-fenced  BASE   n= 500000 load= 3.89 ok=True wall=5.51s {'procs': 500000.0, 'submit_ms': 4283.59, 'fence_ms': 0.127, 'ready_wave_ms': 782.677, 'total_ms': 5066.394}
+ 71 r3 wave-fenced  CC-on  n= 500000 load= 3.90 ok=True wall=4.16s {'procs': 500000.0, 'submit_ms': 3272.192, 'fence_ms': 0.114, 'ready_wave_ms': 419.491, 'total_ms': 3691.797}
+ 72 r3 wave-fenced  CC-off n= 500000 load= 3.75 ok=True wall=5.22s {'procs': 500000.0, 'submit_ms': 4029.763, 'fence_ms': 0.203, 'ready_wave_ms': 658.559, 'total_ms': 4688.525}

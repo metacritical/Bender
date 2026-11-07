@@ -1,0 +1,791 @@
+[
+  {
+    "workload": "wave",
+    "n": 100000,
+    "arm": "BASE",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 811.0,
+        "min": 798.0,
+        "max": 840.0
+      },
+      "total_ms": {
+        "median": 938.0,
+        "min": 923.0,
+        "max": 975.0
+      },
+      "wave_ms": {
+        "median": 128.0,
+        "min": 125.0,
+        "max": 135.0
+      },
+      "external_wall_ms": {
+        "median": 1031.0,
+        "min": 1016.0,
+        "max": 1083.0
+      }
+    }
+  },
+  {
+    "workload": "wave",
+    "n": 100000,
+    "arm": "CC-off",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 724.0,
+        "min": 708.0,
+        "max": 732.0
+      },
+      "total_ms": {
+        "median": 791.0,
+        "min": 781.0,
+        "max": 794.0
+      },
+      "wave_ms": {
+        "median": 67.0,
+        "min": 62.0,
+        "max": 73.0
+      },
+      "external_wall_ms": {
+        "median": 893.0,
+        "min": 892.0,
+        "max": 895.0
+      }
+    }
+  },
+  {
+    "workload": "wave",
+    "n": 100000,
+    "arm": "CC-on",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 655.0,
+        "min": 643.0,
+        "max": 672.0
+      },
+      "total_ms": {
+        "median": 725.0,
+        "min": 708.0,
+        "max": 746.0
+      },
+      "wave_ms": {
+        "median": 70.0,
+        "min": 65.0,
+        "max": 74.0
+      },
+      "external_wall_ms": {
+        "median": 835.0,
+        "min": 793.0,
+        "max": 1404.0
+      }
+    }
+  },
+  {
+    "workload": "wave",
+    "n": 500000,
+    "arm": "BASE",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 4303.0,
+        "min": 4165.0,
+        "max": 4498.0
+      },
+      "total_ms": {
+        "median": 4985.0,
+        "min": 4877.0,
+        "max": 5661.0
+      },
+      "wave_ms": {
+        "median": 712.0,
+        "min": 682.0,
+        "max": 1163.0
+      },
+      "external_wall_ms": {
+        "median": 5441.0,
+        "min": 5341.0,
+        "max": 6290.0
+      }
+    }
+  },
+  {
+    "workload": "wave",
+    "n": 500000,
+    "arm": "CC-off",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 3788.0,
+        "min": 3754.0,
+        "max": 3882.0
+      },
+      "total_ms": {
+        "median": 4175.0,
+        "min": 4162.0,
+        "max": 4561.0
+      },
+      "wave_ms": {
+        "median": 421.0,
+        "min": 374.0,
+        "max": 679.0
+      },
+      "external_wall_ms": {
+        "median": 4676.0,
+        "min": 4667.0,
+        "max": 5058.0
+      }
+    }
+  },
+  {
+    "workload": "wave",
+    "n": 500000,
+    "arm": "CC-on",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 3261.0,
+        "min": 3229.0,
+        "max": 3290.0
+      },
+      "total_ms": {
+        "median": 3694.0,
+        "min": 3637.0,
+        "max": 3731.0
+      },
+      "wave_ms": {
+        "median": 433.0,
+        "min": 408.0,
+        "max": 441.0
+      },
+      "external_wall_ms": {
+        "median": 4101.0,
+        "min": 4074.0,
+        "max": 4170.0
+      }
+    }
+  },
+  {
+    "workload": "wave",
+    "n": 1000000,
+    "arm": "BASE",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 9190.0,
+        "min": 8622.0,
+        "max": 9318.0
+      },
+      "total_ms": {
+        "median": 11045.0,
+        "min": 10867.0,
+        "max": 11105.0
+      },
+      "wave_ms": {
+        "median": 1915.0,
+        "min": 1727.0,
+        "max": 2245.0
+      },
+      "external_wall_ms": {
+        "median": 12352.0,
+        "min": 12335.0,
+        "max": 12485.0
+      }
+    }
+  },
+  {
+    "workload": "wave",
+    "n": 1000000,
+    "arm": "CC-off",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 7546.0,
+        "min": 7486.0,
+        "max": 7559.0
+      },
+      "total_ms": {
+        "median": 8996.0,
+        "min": 8871.0,
+        "max": 9119.0
+      },
+      "wave_ms": {
+        "median": 1510.0,
+        "min": 1312.0,
+        "max": 1573.0
+      },
+      "external_wall_ms": {
+        "median": 10227.0,
+        "min": 10169.0,
+        "max": 10441.0
+      }
+    }
+  },
+  {
+    "workload": "wave",
+    "n": 1000000,
+    "arm": "CC-on",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 9289.0,
+        "min": 8454.0,
+        "max": 11310.0
+      },
+      "total_ms": {
+        "median": 10060.0,
+        "min": 9134.0,
+        "max": 12183.0
+      },
+      "wave_ms": {
+        "median": 771.0,
+        "min": 680.0,
+        "max": 873.0
+      },
+      "external_wall_ms": {
+        "median": 10995.0,
+        "min": 9889.0,
+        "max": 13009.0
+      }
+    }
+  },
+  {
+    "workload": "wave-defproc",
+    "n": 100000,
+    "arm": "CC-off",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 829.0,
+        "min": 819.0,
+        "max": 830.0
+      },
+      "total_ms": {
+        "median": 907.0,
+        "min": 886.0,
+        "max": 912.0
+      },
+      "wave_ms": {
+        "median": 78.0,
+        "min": 67.0,
+        "max": 82.0
+      },
+      "external_wall_ms": {
+        "median": 1027.0,
+        "min": 998.0,
+        "max": 1031.0
+      }
+    }
+  },
+  {
+    "workload": "wave-defproc",
+    "n": 100000,
+    "arm": "CC-on",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 603.0,
+        "min": 558.0,
+        "max": 616.0
+      },
+      "total_ms": {
+        "median": 667.0,
+        "min": 624.0,
+        "max": 688.0
+      },
+      "wave_ms": {
+        "median": 66.0,
+        "min": 64.0,
+        "max": 72.0
+      },
+      "external_wall_ms": {
+        "median": 762.0,
+        "min": 712.0,
+        "max": 779.0
+      }
+    }
+  },
+  {
+    "workload": "wave-defproc",
+    "n": 500000,
+    "arm": "CC-off",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 4765.0,
+        "min": 4607.0,
+        "max": 4869.0
+      },
+      "total_ms": {
+        "median": 5318.0,
+        "min": 5101.0,
+        "max": 5336.0
+      },
+      "wave_ms": {
+        "median": 493.0,
+        "min": 467.0,
+        "max": 553.0
+      },
+      "external_wall_ms": {
+        "median": 5980.0,
+        "min": 5759.0,
+        "max": 6024.0
+      }
+    }
+  },
+  {
+    "workload": "wave-defproc",
+    "n": 500000,
+    "arm": "CC-on",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 3323.0,
+        "min": 3312.0,
+        "max": 3383.0
+      },
+      "total_ms": {
+        "median": 3741.0,
+        "min": 3702.0,
+        "max": 3809.0
+      },
+      "wave_ms": {
+        "median": 418.0,
+        "min": 391.0,
+        "max": 426.0
+      },
+      "external_wall_ms": {
+        "median": 4232.0,
+        "min": 4150.0,
+        "max": 4304.0
+      }
+    }
+  },
+  {
+    "workload": "wave-defproc",
+    "n": 1000000,
+    "arm": "CC-off",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 11447.0,
+        "min": 10078.0,
+        "max": 12305.0
+      },
+      "total_ms": {
+        "median": 12533.0,
+        "min": 10967.0,
+        "max": 13912.0
+      },
+      "wave_ms": {
+        "median": 1086.0,
+        "min": 888.0,
+        "max": 1606.0
+      },
+      "external_wall_ms": {
+        "median": 13883.0,
+        "min": 12004.0,
+        "max": 15371.0
+      }
+    }
+  },
+  {
+    "workload": "wave-defproc",
+    "n": 1000000,
+    "arm": "CC-on",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "spawn_ms": {
+        "median": 8349.0,
+        "min": 8019.0,
+        "max": 9293.0
+      },
+      "total_ms": {
+        "median": 9391.0,
+        "min": 8845.0,
+        "max": 10800.0
+      },
+      "wave_ms": {
+        "median": 1042.0,
+        "min": 826.0,
+        "max": 1507.0
+      },
+      "external_wall_ms": {
+        "median": 10510.0,
+        "min": 9690.0,
+        "max": 12132.0
+      }
+    }
+  },
+  {
+    "workload": "wave-fenced",
+    "n": 100000,
+    "arm": "BASE",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "fence_ms": {
+        "median": 0.115,
+        "min": 0.114,
+        "max": 0.124
+      },
+      "ready_wave_ms": {
+        "median": 135.483,
+        "min": 126.727,
+        "max": 135.515
+      },
+      "submit_ms": {
+        "median": 782.197,
+        "min": 773.538,
+        "max": 787.791
+      },
+      "total_ms": {
+        "median": 909.168,
+        "min": 909.038,
+        "max": 923.398
+      },
+      "external_wall_ms": {
+        "median": 1000.9999999999999,
+        "min": 996.0,
+        "max": 1014.0
+      }
+    }
+  },
+  {
+    "workload": "wave-fenced",
+    "n": 100000,
+    "arm": "CC-off",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "fence_ms": {
+        "median": 0.113,
+        "min": 0.107,
+        "max": 0.117
+      },
+      "ready_wave_ms": {
+        "median": 72.322,
+        "min": 69.868,
+        "max": 76.04
+      },
+      "submit_ms": {
+        "median": 738.503,
+        "min": 708.525,
+        "max": 739.799
+      },
+      "total_ms": {
+        "median": 809.784,
+        "min": 780.954,
+        "max": 814.656
+      },
+      "external_wall_ms": {
+        "median": 917.0,
+        "min": 885.0,
+        "max": 921.0
+      }
+    }
+  },
+  {
+    "workload": "wave-fenced",
+    "n": 100000,
+    "arm": "CC-on",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "fence_ms": {
+        "median": 0.124,
+        "min": 0.123,
+        "max": 0.131
+      },
+      "ready_wave_ms": {
+        "median": 70.433,
+        "min": 65.764,
+        "max": 72.203
+      },
+      "submit_ms": {
+        "median": 628.183,
+        "min": 620.849,
+        "max": 665.942
+      },
+      "total_ms": {
+        "median": 698.739,
+        "min": 686.744,
+        "max": 738.269
+      },
+      "external_wall_ms": {
+        "median": 797.0,
+        "min": 786.0,
+        "max": 828.0
+      }
+    }
+  },
+  {
+    "workload": "wave-fenced",
+    "n": 500000,
+    "arm": "BASE",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "fence_ms": {
+        "median": 0.127,
+        "min": 0.114,
+        "max": 0.139
+      },
+      "ready_wave_ms": {
+        "median": 782.677,
+        "min": 752.354,
+        "max": 818.9
+      },
+      "submit_ms": {
+        "median": 4283.59,
+        "min": 4149.197,
+        "max": 4437.187
+      },
+      "total_ms": {
+        "median": 5066.394,
+        "min": 4901.665,
+        "max": 5256.226
+      },
+      "external_wall_ms": {
+        "median": 5507.0,
+        "min": 5377.0,
+        "max": 5699.0
+      }
+    }
+  },
+  {
+    "workload": "wave-fenced",
+    "n": 500000,
+    "arm": "CC-off",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "fence_ms": {
+        "median": 0.197,
+        "min": 0.124,
+        "max": 0.203
+      },
+      "ready_wave_ms": {
+        "median": 500.897,
+        "min": 415.931,
+        "max": 658.559
+      },
+      "submit_ms": {
+        "median": 3933.564,
+        "min": 3683.445,
+        "max": 4029.763
+      },
+      "total_ms": {
+        "median": 4434.658,
+        "min": 4099.5,
+        "max": 4688.525
+      },
+      "external_wall_ms": {
+        "median": 4946.0,
+        "min": 4594.0,
+        "max": 5225.0
+      }
+    }
+  },
+  {
+    "workload": "wave-fenced",
+    "n": 500000,
+    "arm": "CC-on",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "fence_ms": {
+        "median": 0.131,
+        "min": 0.114,
+        "max": 0.137
+      },
+      "ready_wave_ms": {
+        "median": 419.491,
+        "min": 411.166,
+        "max": 484.03
+      },
+      "submit_ms": {
+        "median": 3272.192,
+        "min": 3207.437,
+        "max": 3476.368
+      },
+      "total_ms": {
+        "median": 3691.797,
+        "min": 3618.74,
+        "max": 3960.529
+      },
+      "external_wall_ms": {
+        "median": 4156.0,
+        "min": 4070.9999999999995,
+        "max": 4405.0
+      }
+    }
+  },
+  {
+    "workload": "wave-fenced",
+    "n": 1000000,
+    "arm": "BASE",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "fence_ms": {
+        "median": 0.13,
+        "min": 0.127,
+        "max": 0.13
+      },
+      "ready_wave_ms": {
+        "median": 1878.418,
+        "min": 1660.697,
+        "max": 2084.772
+      },
+      "submit_ms": {
+        "median": 8338.39,
+        "min": 8252.688,
+        "max": 8456.452
+      },
+      "total_ms": {
+        "median": 10216.938,
+        "min": 10117.279,
+        "max": 10337.587
+      },
+      "external_wall_ms": {
+        "median": 11433.0,
+        "min": 11240.0,
+        "max": 11470.0
+      }
+    }
+  },
+  {
+    "workload": "wave-fenced",
+    "n": 1000000,
+    "arm": "CC-off",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "fence_ms": {
+        "median": 0.153,
+        "min": 0.115,
+        "max": 0.243
+      },
+      "ready_wave_ms": {
+        "median": 1484.621,
+        "min": 1351.096,
+        "max": 1641.149
+      },
+      "submit_ms": {
+        "median": 7659.103,
+        "min": 7594.771,
+        "max": 7753.911
+      },
+      "total_ms": {
+        "median": 9143.967,
+        "min": 8946.02,
+        "max": 9395.175
+      },
+      "external_wall_ms": {
+        "median": 10731.0,
+        "min": 10179.0,
+        "max": 10748.0
+      }
+    }
+  },
+  {
+    "workload": "wave-fenced",
+    "n": 1000000,
+    "arm": "CC-on",
+    "trials": 3,
+    "passed": 3,
+    "flagged": 0,
+    "used": 3,
+    "phases": {
+      "fence_ms": {
+        "median": 0.165,
+        "min": 0.115,
+        "max": 0.174
+      },
+      "ready_wave_ms": {
+        "median": 719.43,
+        "min": 650.79,
+        "max": 756.852
+      },
+      "submit_ms": {
+        "median": 9228.806,
+        "min": 8642.615,
+        "max": 9424.461
+      },
+      "total_ms": {
+        "median": 9985.823,
+        "min": 9293.52,
+        "max": 10144.065
+      },
+      "external_wall_ms": {
+        "median": 10706.0,
+        "min": 9974.0,
+        "max": 10874.0
+      }
+    }
+  }
+]

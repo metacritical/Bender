@@ -1,0 +1,3 @@
+procs=1000000 result=1000000 spawn_ms=7657 wave_ms=693 total_ms=8350
+code-cache-stats {:refs 2000028 :defines 5 :generation 1 :redefines 2 :bytes-saved 239003346 :lanes 0 :cached 3 :enabled true :registered 3 :per-lane () :fallbacks 0 :rejected 0 :cap 4096 :uncacheable 0}
+lanes-stats {:overflow-pulled 0 :overflow-pushed 0 :spawn-parked 16}
