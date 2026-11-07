@@ -1513,9 +1513,17 @@ static int32_t bender_self_lane(void) {
  * address (routed spawns at construction, any other proc once it hands out
  * a pid tuple). P1: entries leave at death (bender_proc_retire), so the
  * table holds live procs only; nothing ever scans it. */
-static void bender_lane_registry_sync_probe(void) {
-    bender_lane_probe_self()->registered =
-        (NULL == bender_lane_local) ? 0.0 : (double) bender_lane_local->count;
+/* :registered per lane-probe slot, as atomic +1/-1 deltas: slot 0 also
+ * aggregates VMs that are not lanes (ev/thread workers), so it must show the
+ * SUM of their registries rather than whichever VM wrote last. Worker slots
+ * restart at lanes-start (their VMs are new); slot 0 keeps its running total
+ * across pools, since the main VM's registry outlives them. */
+static int64_t bender_registered_by_slot[BENDER_LANE_PROBE_SLOTS];
+
+static void bender_lane_registry_count(int64_t delta) {
+    int32_t slot = bender_vm.lane_id;
+    if (slot < 0 || slot >= BENDER_LANE_PROBE_SLOTS) slot = 0;
+    __atomic_add_fetch(&bender_registered_by_slot[slot], delta, __ATOMIC_RELAXED);
 }
 
 static void bender_lane_registry_put(BenderProcess *proc) {
@@ -1535,7 +1543,7 @@ static void bender_lane_registry_put(BenderProcess *proc) {
     bender_table_put(bender_lane_local, bender_wrap_number(bender_pid_serial(proc->pid)),
                      bender_wrap_abstract(proc));
     proc->registered = 1;
-    bender_lane_registry_sync_probe();
+    bender_lane_registry_count(1);
 }
 
 /* The live local proc registered under `pid`, or NULL. */
@@ -1564,7 +1572,7 @@ void bender_proc_retire(BenderProcess *proc, int normal_exit) {
     if (proc->registered && NULL != bender_lane_local) {
         bender_table_remove(bender_lane_local, bender_wrap_number(bender_pid_serial(proc->pid)));
         proc->registered = 0;
-        bender_lane_registry_sync_probe();
+        bender_lane_registry_count(-1);
     }
     bender_pid_free(proc->pid, normal_exit ? BENDER_PID_EXIT_NORMAL
                     : (proc->killed ? BENDER_PID_EXIT_KILLED : BENDER_PID_EXIT_ERROR));
@@ -1957,7 +1965,9 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
      * their own threads once they run; none run yet). */
     memset(bender_lane_probes, 0, sizeof(bender_lane_probes));
     memset((void *) bender_lane_routed, 0, sizeof(bender_lane_routed));
-    bender_lane_registry_sync_probe(); /* this VM's registry outlives pools */
+    for (int32_t i = 1; i < BENDER_LANE_PROBE_SLOTS; i++) {
+        __atomic_store_n(&bender_registered_by_slot[i], 0, __ATOMIC_RELAXED);
+    }
     for (int32_t i = 0; i < count; i++) {
         /* Threaded control channel: marshals every boundary. */
         BenderChannel *ctl = bender_channel_make_threaded_c(4096);
@@ -2185,7 +2195,8 @@ static Bender bender_lane_probe_value(int32_t lane) {
     bender_struct_put(kv, bender_ckeywordv("polls"), bender_wrap_number(pr->polls));
     bender_struct_put(kv, bender_ckeywordv("wakes"), bender_wrap_number(pr->wakes));
     bender_struct_put(kv, bender_ckeywordv("fair-ticks"), bender_wrap_number(pr->fair_ticks));
-    bender_struct_put(kv, bender_ckeywordv("registered"), bender_wrap_number(pr->registered));
+    bender_struct_put(kv, bender_ckeywordv("registered"), bender_wrap_number((double)
+            __atomic_load_n(&bender_registered_by_slot[lane], __ATOMIC_RELAXED)));
     bender_struct_put(kv, bender_ckeywordv("scoped-minors"), bender_wrap_number(pr->sm_proc));
     bender_struct_put(kv, bender_ckeywordv("scoped-minor-ms"), bender_wrap_number(pr->sm_proc_ns / 1e6));
     bender_struct_put(kv, bender_ckeywordv("scoped-minors-other"), bender_wrap_number(pr->sm_other));
