@@ -1,0 +1,40 @@
+# suite-pid-generation.ben -- the pid directory's generation limit
+#
+# serial = generation * 2^24 + slot is exact as a double while generation
+# < 2^29. A slot whose proc dies at generation 2^29 - 1 is retired, not
+# reused, so no serial is ever handed out twice. The debug hook
+# proc/debug-pid-force-gen gives the next spawn on this VM a chosen
+# generation, so the limit can be reached without 2^29 deaths.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def span 16777216)
+(def limit (- (math/pow 2 29) 1))
+(defn slot-of [serial] (% serial span))
+
+(proc/debug-pid-force-gen limit)
+(def last-gen (proc/spawn-local (fn [] nil)))
+(def serial (proc/serial last-gen))
+(assert (= serial (+ (* limit span) (slot-of serial))) "the forced generation is the limit")
+(assert (= (string/format "<pid 0.%.0f" serial) (string/slice (string last-gen) 0 (length (string/format "<pid 0.%.0f" serial))))
+        "the printed serial is exact at the limit")
+(ev/sleep 0.01)
+(assert (not (proc/alive? last-gen)) "the limit-generation proc finished")
+# LIFO reuse would hand its slot to the very next spawn; a retired slot must
+# never come back.
+(def later (seq [_ :range [0 32]] (proc/spawn-local (fn [] nil))))
+(assert (not (find |(= (slot-of (proc/serial $)) (slot-of serial)) later))
+        "a slot that reached the generation limit is retired, not reused")
+(assert (all |(not= (proc/serial $) serial) later) "no serial is handed out twice")
+
+# Below the limit a freed slot IS reused, with the next generation.
+(proc/debug-pid-force-gen 7)
+(def g7 (proc/spawn-local (fn [] nil)))
+(ev/sleep 0.01)
+(def next1 (proc/spawn-local (fn [] (proc/recv))))
+(assert (= (slot-of (proc/serial g7)) (slot-of (proc/serial next1))) "a freed slot is reused")
+(assert (= (+ (proc/serial g7) span) (proc/serial next1)) "with the next generation")
+(proc/send next1 :done)
+
+(assert-error "the hook refuses generations past the limit" (proc/debug-pid-force-gen (+ limit 1)))
+(end-suite)
