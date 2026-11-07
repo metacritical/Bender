@@ -136,9 +136,23 @@ static BENDER_THREAD_LOCAL BenderChannel *bender_lane_own_ctl;
  * refused try-push and repack, write_pending, stop/drain -- can produce a
  * miss. Until the ack lands the producer simply keeps sending DEFINE
  * (idempotent on the lane: the body is parsed, not re-verified, and the
- * installed def is reused). */
+ * installed def is reused).
+ *
+ * ONLY IMMUTABLE DEFS ARE CACHED. A REF makes every proc on a lane share one
+ * installed def, constants included, whereas a plain marshal gives each spawn
+ * a fresh snapshot of them. Placement only looks at captures, so a def whose
+ * constants reach a table (say `(def cfg @{...})` referenced by a top-level
+ * defn) would otherwise freeze or accumulate state per lane. The first time
+ * the producer meets a def it scans it (constants, sub-defs, function
+ * constants and their defs); anything mutable -- array, table, buffer, fiber,
+ * non-threaded abstract, a function constant that closes over envs -- or a
+ * graph past the scan bound marks the def permanently uncacheable (negative
+ * set) and it keeps marshalling plainly. */
 #define BENDER_CODE_CACHE_CAP 4096
 #define BENDER_CODE_CACHE_HASH (2 * BENDER_CODE_CACHE_CAP)
+#define BENDER_CC_SCAN_BUDGET 4096
+#define BENDER_CC_SCAN_DEPTH 64
+#define BENDER_CC_NEG_HASH 8192
 
 struct BenderCodeCache {
     BenderChannel *chan;   /* the worker ctl this cache serves (identity only) */
@@ -152,6 +166,8 @@ struct BenderCodeCache {
     int32_t *pbytes;       /* id -> DEFINE body bytes (stats only) */
     int32_t *phash;        /* def* -> id+1, open addressing; 0 = empty */
     int32_t pcount;        /* next id; ids are monotonic and never reused */
+    BenderFuncDef **nset;  /* defs found uncacheable; open addressing */
+    int32_t ncount;
     /* Shared: stored (with release ordering) by the consumer after it
      * installs id, read (acquire) by the producer to choose DEFINE vs REF. */
     volatile BenderAtomicInt acks[BENDER_CODE_CACHE_CAP];
@@ -171,6 +187,9 @@ static BENDER_THREAD_LOCAL double bender_cc_defines = 0;
 static BENDER_THREAD_LOCAL double bender_cc_refs = 0;
 static BENDER_THREAD_LOCAL double bender_cc_fallbacks = 0;
 static BENDER_THREAD_LOCAL double bender_cc_bytes_saved = 0;
+static BENDER_THREAD_LOCAL double bender_cc_uncacheable = 0;
+static BENDER_THREAD_LOCAL double bender_cc_rejected = 0;
+static BENDER_THREAD_LOCAL double bender_cc_cached = 0;
 /* Consumer state: the worker VM's installed defs for its own ctl. */
 static BENDER_THREAD_LOCAL BenderCodeCache *bender_cc_consumer = NULL;
 static BENDER_THREAD_LOCAL int32_t bender_cc_consumer_gen = 0;
@@ -195,6 +214,95 @@ static int bender_cc_is_producer(BenderCodeCache *cc) {
 
 int bender_code_cache_pack_enabled(BenderCodeCache *cc) {
     return NULL != cc && bender_cc_is_producer(cc);
+}
+
+/* ---- immutability scan (see "ONLY IMMUTABLE DEFS ARE CACHED") ---------- */
+static int bender_cc_def_ok(BenderFuncDef *def, int depth, int32_t *budget);
+
+static int bender_cc_value_ok(Bender x, int depth, int32_t *budget) {
+    if (depth > BENDER_CC_SCAN_DEPTH || --(*budget) < 0) return 0;
+    switch (bender_type(x)) {
+        case BENDER_NIL:
+        case BENDER_BOOLEAN:
+        case BENDER_NUMBER:
+        case BENDER_STRING:
+        case BENDER_SYMBOL:
+        case BENDER_KEYWORD:
+        case BENDER_CFUNCTION:
+        case BENDER_POINTER:
+            return 1;
+        case BENDER_TUPLE: {
+            const Bender *t = bender_unwrap_tuple(x);
+            for (int32_t i = 0; i < bender_tuple_length(t); i++)
+                if (!bender_cc_value_ok(t[i], depth + 1, budget)) return 0;
+            return 1;
+        }
+        case BENDER_STRUCT: {
+            const BenderKV *st = bender_unwrap_struct(x);
+            for (; NULL != st; st = bender_struct_proto(st)) {
+                for (int32_t i = 0; i < bender_struct_capacity(st); i++) {
+                    if (bender_checktype(st[i].key, BENDER_NIL)) continue;
+                    if (!bender_cc_value_ok(st[i].key, depth + 1, budget) ||
+                            !bender_cc_value_ok(st[i].value, depth + 1, budget)) return 0;
+                }
+            }
+            return 1;
+        }
+        case BENDER_FUNCTION: {
+            BenderFunction *f = bender_unwrap_function(x);
+            /* A constant closure's envs travel inside the def: shared state. */
+            if (NULL == f->def || f->def->environments_length > 0) return 0;
+            return bender_cc_def_ok(f->def, depth + 1, budget);
+        }
+        case BENDER_ABSTRACT: {
+            /* Threaded abstracts cross by pointer either way (same object
+             * whether cached or not). A core/proc marshals as a handle naming
+             * (lane, serial, ctl): an identity value, the same shared handle
+             * a single VM would give every proc. Anything else deep-copies
+             * per spawn, so it may carry state. */
+            void *a = bender_unwrap_abstract(x);
+            if (bender_abstract_type(a) == &bender_proc_type) return 1;
+            return BENDER_MEMORY_THREADED_ABSTRACT ==
+                   (bender_abstract_head(a)->gc.flags & BENDER_MEM_TYPEBITS);
+        }
+        default:
+            /* array, table, buffer, fiber */
+            return 0;
+    }
+}
+
+static int bender_cc_def_ok(BenderFuncDef *def, int depth, int32_t *budget) {
+    if (depth > BENDER_CC_SCAN_DEPTH || --(*budget) < 0) return 0;
+    for (int32_t i = 0; i < def->constants_length; i++)
+        if (!bender_cc_value_ok(def->constants[i], depth + 1, budget)) return 0;
+    for (int32_t i = 0; i < def->defs_length; i++)
+        if (!bender_cc_def_ok(def->defs[i], depth + 1, budget)) return 0;
+    return 1;
+}
+
+/* Negative set: pointer identity only. A false hit (a freed def's address
+ * reused by a new def) merely costs caching for that def, never
+ * correctness, so negatives need no pinning. When full, defs are rescanned. */
+static int bender_cc_neg_has(BenderCodeCache *cc, BenderFuncDef *def) {
+    if (NULL == cc->nset) return 0;
+    uint32_t h = bender_cc_hash(def) & (BENDER_CC_NEG_HASH - 1);
+    while (NULL != cc->nset[h]) {
+        if (cc->nset[h] == def) return 1;
+        h = (h + 1) & (BENDER_CC_NEG_HASH - 1);
+    }
+    return 0;
+}
+
+static void bender_cc_neg_add(BenderCodeCache *cc, BenderFuncDef *def) {
+    if (NULL == cc->nset) {
+        cc->nset = bender_calloc(BENDER_CC_NEG_HASH, sizeof(BenderFuncDef *));
+        if (NULL == cc->nset) return;
+    }
+    if (cc->ncount >= BENDER_CC_NEG_HASH / 2) return;
+    uint32_t h = bender_cc_hash(def) & (BENDER_CC_NEG_HASH - 1);
+    while (NULL != cc->nset[h]) h = (h + 1) & (BENDER_CC_NEG_HASH - 1);
+    cc->nset[h] = def;
+    cc->ncount++;
 }
 
 int bender_code_cache_emit(BenderCodeCache *cc, BenderFuncDef *def,
@@ -229,6 +337,17 @@ int bender_code_cache_emit(BenderCodeCache *cc, BenderFuncDef *def,
         bender_cc_fallbacks += 1;
         return 0;
     }
+    if (bender_cc_neg_has(cc, def)) {
+        bender_cc_uncacheable += 1;
+        return 0;
+    }
+    int32_t budget = BENDER_CC_SCAN_BUDGET;
+    if (!bender_cc_def_ok(def, 0, &budget)) {
+        bender_cc_neg_add(cc, def);
+        bender_cc_rejected += 1;
+        bender_cc_uncacheable += 1;
+        return 0;
+    }
     int32_t i = cc->pcount++;
     cc->pdefs[i] = def;
     cc->pbytes[i] = 0;
@@ -237,6 +356,7 @@ int bender_code_cache_emit(BenderCodeCache *cc, BenderFuncDef *def,
     /* Pinned against scoped sweeps for as long as the id is live; the
      * table is marked by global collections (gc.c). */
     bender_gc_pin_funcdef_shared(def);
+    bender_cc_cached += 1;
     bender_cc_defines += 1;
     return 1;
 }
@@ -320,10 +440,13 @@ static void bender_cc_producer_retire(BenderCodeCache *cc) {
     bender_free(cc->pdefs);
     bender_free(cc->pbytes);
     bender_free(cc->phash);
+    bender_free(cc->nset);
     cc->pdefs = NULL;
     cc->pbytes = NULL;
     cc->phash = NULL;
+    cc->nset = NULL;
     cc->pcount = 0;
+    cc->ncount = 0;
 }
 
 void bender_code_cache_free(BenderCodeCache *cc) {
@@ -333,6 +456,7 @@ void bender_code_cache_free(BenderCodeCache *cc) {
     bender_free(cc->pdefs);
     bender_free(cc->pbytes);
     bender_free(cc->phash);
+    bender_free(cc->nset);
     bender_free(cc);
 }
 
@@ -388,6 +512,9 @@ static void bender_cc_pool_start(int32_t count) {
     bender_cc_refs = 0;
     bender_cc_fallbacks = 0;
     bender_cc_bytes_saved = 0;
+    bender_cc_uncacheable = 0;
+    bender_cc_rejected = 0;
+    bender_cc_cached = 0;
     bender_cc_registered = 0;
     bender_cc_redefines = 0;
     if (!bender_cc_enabled || !gen_ok || count <= 0) return;
@@ -1466,14 +1593,41 @@ BENDER_CORE_FN(cfun_proc_code_cache_stats,
               "* :registered -- defs installed (verified once) by worker "
               "lanes\n"
               "* :redefines -- repeated DEFINEs a lane parsed but did not "
-              "re-verify or re-install\n\n"
-              "Producer counters (:defines :refs :fallbacks :bytes-saved) "
-              "count this VM's pushes; all counters reset at lanes-start. "
-              "Only spawns and deliveries the pool owner pushes onto worker-"
-              "lane control channels use the cache.") {
+              "re-verify or re-install\n"
+              "* :cached -- distinct (lane, def) pairs holding an id\n"
+              "* :per-lane -- tuple of those counts, one per worker lane "
+              "(each at most :cap)\n"
+              "* :rejected -- distinct (lane, def) pairs refused because "
+              "mutable state (array, table, buffer, fiber, non-threaded "
+              "abstract, a closure constant with envs) is reachable from "
+              "their constants, or the graph exceeded the scan bound\n"
+              "* :uncacheable -- emissions marshalled plainly for that "
+              "reason\n\n"
+              "Only immutable defs are cached: a lane shares one installed "
+              "def among all procs spawned from it, so a def whose constants "
+              "could change keeps the plain per-spawn snapshot instead. "
+              "Producer counters (:defines :refs :fallbacks :bytes-saved "
+              ":cached :rejected :uncacheable) count this VM's pushes; all "
+              "counters reset at lanes-start. Only spawns and deliveries the "
+              "pool owner pushes onto worker-lane control channels use the "
+              "cache.") {
     bender_fixarity(argc, 0);
     (void) argv;
-    BenderKV *kv = bender_struct_begin(10);
+    /* Build the tuple before the struct: no allocation while kv is open. */
+    Bender *per = bender_tuple_begin(bender_cc_nproducers);
+    for (int32_t k = 0; k < bender_cc_nproducers; k++) {
+        BenderCodeCache *cc = bender_cc_producers[k];
+        per[k] = bender_wrap_number(NULL == cc ? 0.0 : (double) cc->pcount);
+    }
+    Bender per_lane = bender_wrap_tuple(bender_tuple_end(per));
+    BenderKV *kv = bender_struct_begin(14);
+    bender_struct_put(kv, bender_ckeywordv("per-lane"), per_lane);
+    bender_struct_put(kv, bender_ckeywordv("cached"),
+            bender_wrap_number(bender_cc_cached));
+    bender_struct_put(kv, bender_ckeywordv("rejected"),
+            bender_wrap_number(bender_cc_rejected));
+    bender_struct_put(kv, bender_ckeywordv("uncacheable"),
+            bender_wrap_number(bender_cc_uncacheable));
     bender_struct_put(kv, bender_ckeywordv("enabled"),
             bender_cc_enabled < 0 ? bender_wrap_nil()
                                   : bender_wrap_boolean(bender_cc_enabled));
