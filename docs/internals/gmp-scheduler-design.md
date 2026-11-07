@@ -426,6 +426,16 @@ still counts down, and a receiver that loops on a full mailbox hits the budget.
 
 ## 7. Location-independent pids
 
+> **Implemented (P1).** The directory, handle identity by pid, O(1)
+> deregistration in the completion hook, the pool-restart sweep and the
+> deprecated tuple numbering are in place (proc.c "pid directory",
+> `bender_proc_retire`; tests in `test/suite-pid-directory.ben`). Deviations
+> from the sketch below: shards are mutex-guarded (allocation and free)
+> rather than an owner free stack plus an MPSC return stack; a routed spawn
+> allocates from the target lane's shard; the slot keeps the previous
+> generation's exit kind while free (late monitors). Not done: named-registry
+> eager removal at death.
+
 Today handle identity is `(lane, serial)`:
 
 * `bender_procat_compare` / `bender_procat_hash` (proc.c:1826-1841) use both.

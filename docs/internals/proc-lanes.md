@@ -31,7 +31,7 @@ collector, its own event loop). The properties that fall out:
                    :affinity true})   # full form (struct or table accepted)
 (proc/lanes-stop)            # release lane 0; see lifecycle below
 (proc/spawn-local thunk)     # bypass routing: spawn on the calling VM
-(proc/self-pid)              # portable pid tuple [:pid node serial ctl]
+(proc/self-pid)              # deprecated pid tuple [:pid lane serial ctl]
 ```
 
 After `lanes-start`, plain `proc/spawn` routes new processes round-robin across
@@ -54,13 +54,18 @@ Three layers:
 2. **Lane registry (C, proc.c).** Thread-local state on the main VM:
    `bender_lane_ctls[N]` (one threaded control channel per worker),
    `bender_lane0_ctl` (the main VM's inbound channel), the round-robin counter,
-   and a C-side serial registry. All fields are `BENDER_THREAD_LOCAL`.
+   and a per-VM lane registry of live procs (serial -> proc). These are
+   `BENDER_THREAD_LOCAL`. Process-global since P1: the pid directory and the
+   lane-id -> ctl table (`bender_pid_lane_ctl`), see "Cross-lane process
+   identity" below.
 3. **Residency (boot.ben).** Each lane runs `proc/lane-worker` — a resident
    dispatcher looping on its control channel:
-   * `[:spawn serial cap entry]` → VM-local `proc/spawn`, register serial→proc
-   * `[:deliver serial payload]` → lookup serial, `proc/send` into local mbox
-   * `[:proc-fwd serial msg]` → same as deliver (proc/send's remote convention)
-   * `[:stop]` → exit the dispatcher (lane 0 only, milestone 1)
+   * `[:spawn serial cap entry]` → `proc/lane-spawn`: build the proc under the
+     pid the spawner reserved, register it
+   * `[:proc-fwd serial msg]` (legacy name `:deliver`) → `proc/lane-lookup`,
+     `proc/send` into the local mbox; an unregistered serial is a dead proc,
+     dropped
+   * `[:stop]` → wake registered procs, exit the dispatcher
 
 ### Launch protocol
 
@@ -78,23 +83,45 @@ destructures the tuple.
 
 ### Cross-lane process identity
 
-A `proc` abstract refuses marshal, so cross-lane handles are **pid tuples**
-`[:pid node serial ctl]`:
+Since P1 (`docs/internals/gmp-scheduler-design.md` §7) every proc has a
+**directory pid**: `origin_lane:8 | slot:24 | generation:32`, allocated from
+the process-global pid directory (proc.c, "pid directory"). The directory has
+one shard per lane id (0 = main VM, 1..64 = workers), each a mutex-guarded
+slot table; a slot holds the generation it serves and the proc's lane.
+Readers (send, `proc/alive?`, printing) take no lock.
 
-* Worker spawns store the cross-pid into the child's env (`:proc-cross-pid`)
-  so `proc/self-pid` returns a routable handle from anywhere.
-* Main-VM procs synthesize it lazily in `proc/self-pid` (node 1 = "a lane
-  ctl", the lane-0 channel) and register in the C-side registry — deliveries
-  to main-VM procs consult `(proc/lane-lookup serial)` as a fallback.
-* `proc/send` on a nonzero-node tuple pushes `[:proc-fwd serial msg]` over
-  the carried channel (the pre-existing remote-node convention). The receiving
-  lane's dispatcher resolves the serial and gives to the local mbox.
-* The tuple's channel marshals by reference (threaded abstracts), so pids
-  travel inside closures and messages freely.
-
-Serial space: one counter per spawner VM. Routed spawns allocate on the main
-VM; lane-internal spawns allocate on the lane's own counter. The dispatcher's
-registry keys on the SPAWNER's serial, so no collision arises.
+* **Handles carry only `(lane, pid)`.** `proc/spawn` returns a `core/proc`
+  handle; compare, hash and marshal use the pid. A handle no longer carries
+  (or increfs) its lane's ctl: any VM finds a lane's ctl by lane id in
+  `bender_pid_lane_ctl`. This removed the ctl reference-claim leak of the
+  lanes NO-GO (1,000 unsafe handle copies: +1000 claims before, +0 after).
+* **Routed spawns** reserve the pid in the TARGET lane's shard, so the
+  handle exists before the lane builds the proc; the lane builds it under that
+  pid (`proc/lane-spawn`).
+* **Send by pid:** directory first. A dead pid (slot generation moved on) is
+  dropped silently. A live one is delivered directly when it lives on the
+  sender's VM (lane registry), else `[:proc-fwd serial msg]` goes to its
+  lane's ctl. `proc/alive?` is a directory read on every VM.
+* **Deregistration is O(1) at death** (ev.c completion hook,
+  `bender_proc_retire`): the proc leaves its VM's lane registry and its slot's
+  generation is bumped. No registry is scanned or pruned, ever (the amortized
+  sweep of proc-spawn-scaling.md:87-99 was a 5x regression). The dispatcher's
+  old `serials` table is gone.
+* **Pool restarts:** `lanes-stop` frees every slot whose proc lived on a worker
+  lane, so a handle from pool N reads dead and cannot address a proc of pool
+  N+1, even one in the same slot.
+* **Serial** = generation x 2^24 + slot, exact as a double and never handed
+  out twice (a slot is retired at generation 2^29 - 1). It is the N of
+  `<pid L.N>` and the serial in pid tuples and dispatcher ops.
+* **Pid tuples are deprecated.** `proc/self-pid` and `proc/pid` return
+  `[:pid lane serial chan]` with the same lane/serial as `proc/lane` and
+  `proc/serial` (before P1 `proc/self-pid` said lane + 1). `proc/send` routes
+  a tuple by pid when its chan is the lane's ctl or the proc's own mailbox;
+  any other tuple (tasklets, `examples/proc-lane.ben`) keeps the
+  carried-channel behaviour.
+* A late cross-lane monitor on a proc that already left its lane's registry
+  answers `:normal` while its slot is not reused and it ended normally,
+  else `:noproc`.
 
 ### Routing and the TLS trap
 

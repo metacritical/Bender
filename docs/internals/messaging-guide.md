@@ -423,19 +423,37 @@ remain per VM. See the current default and release limits in
 `docs/internals/lanes-release-decision.md`. Select lanes via `proc/lanes-start` or
 `BENDER_LANES=<n>`, and use `ev/thread-chan` (not `ev/chan`) to return results.
 
-One GC object per process (mailbox fiber + supervisor channel +
-serial). Same-lane basics, M:N lanes via `examples/proc-lane.ben`
-(control thread-chans; placement pools), strict isolated heaps for
-density + per-proc collection.
+One GC object per process (mailbox fiber + supervisor channel), named by
+a **directory pid** (P1, `docs/internals/gmp-scheduler-design.md` §7):
+origin lane | slot | generation, backed by a process-global directory that
+records each live proc's lane. Same-lane basics, M:N lanes via
+`examples/proc-lane.ben` (control thread-chans; placement pools), strict
+isolated heaps for density + per-proc collection.
 
 ```bender
 (def p (proc/spawn (fn [] (pp (proc/recv)))))
-(proc/pid p)           # => (:pid 0 1 <core/channel ...>)
-(proc/send p :hi)      # by object or pid tuple — same delivery
-(proc/send pid :hi)    # tasklet <-> proc interop rides the channel
-# remote: (:pid lane serial ctl), forwarded; dead remotes silent no-op
+(proc/send p :hi)      # a proc or a handle: routed by pid on any lane
+(= p (proc/whereis :x))  # handles compare and hash by pid, on every VM
+(proc/alive? p)        # a directory read: never blocks, even cross-lane
 (proc/spawn-isolated (fn [] ...))  # marshal-copied entry, own heap
 ```
+
+* **Handles are the identity.** `proc/spawn` returns a `core/proc` handle;
+  pass it in messages to any lane. A proc's handle equals `(proc/self)`
+  inside it, with the same hash and printed form everywhere.
+* **Dead pids are dropped.** A send to a proc that has finished is a silent
+  no-op (Erlang parity). The directory knows at once, on every VM, and a
+  slot's next occupant has a new generation, so an old handle never reaches
+  it. Handles from a stopped lane pool read dead in the next pool.
+* **Pid tuples are deprecated.** `proc/pid` and `proc/self-pid` still return
+  `[:pid lane serial chan]` (the tasklet shape), with lane and serial exactly
+  as `proc/lane` and `proc/serial` report them (before P1, `proc/self-pid`
+  said lane + 1). `proc/send` still accepts them and routes them by pid; chan
+  is the lane's control channel or the proc's mailbox and is read only by
+  legacy consumers (tasklets, `examples/proc-lane.ben`). New code should pass
+  handles.
+* `proc/lane` of a proc object you hold locally is 0 ("this VM"); of a handle
+  or tuple, the worker lane it names.
 
 ## 11b. Named behaviours: `defproc`
 
@@ -495,23 +513,27 @@ VM:
 
 ```bender
 (def p (proc/spawn-local (fn [] (proc/recv))))
-(print p)                 # <pid 0.1>          (lane 0 = the main VM)
-p                         # REPL: <core/proc <pid 0.1>>
+(print p)                 # <pid 0.16777216>   (lane 0 = the main VM)
+p                         # REPL: <core/proc <pid 0.16777216>>
 (def h (proc/spawn (fn [] (print (proc/self)) (proc/recv))))
-(print h)                 # <pid 2.7>   ...and the proc itself prints <pid 2.7>
-(proc/lane h) (proc/serial h)   # 2 7
+(print h)                 # <pid 1.16777216> ...and the proc itself prints the same
+(proc/lane h) (proc/serial h)   # 1 16777216
 ```
 
 `print`, `string` and `%s` give the bare form. `pp`, `describe`, `%q`, `%p` and
-REPL echo wrap it in the type name (`<core/proc <pid 2.7>>`), as they do for
+REPL echo wrap it in the type name (`<core/proc <pid 1.16777216>>`), as they do for
 every abstract with a printer (`core/s64`, `core/shared`, ...).
 
-LANE is the process's home lane: 1..N for a worker, 0 for the main VM. SERIAL
-is the serial in the spawner's handle (`proc/serial`). A routed proc printing
-`(proc/self)` on its lane shows the same `<pid L.N>` its spawner's handle
-shows. A local proc that has finished prints `<pid 0.N dead>`; a remote handle
-cannot know that cheaply and never shows it. Printing is display only:
-equality, hashing and marshalling of pids are unchanged.
+LANE is the process's lane: 1..N for a worker, 0 for the main VM (the pid's
+origin lane, which in P1 is also where it runs). SERIAL is `proc/serial`:
+the pid's generation x 2^24 + slot. A slot is reused after its proc dies, but
+with the next generation, and a slot is retired before its generation could
+make a serial repeat, so a printed pid names one process for the life of the
+program. A routed proc printing `(proc/self)` on its lane shows the same
+`<pid L.N>` its spawner's handle shows. A finished proc prints
+`<pid L.N dead>`, whether it is a local object or a handle (the directory
+knows; before P1 a handle never printed dead). Printing is display only:
+equality, hashing and marshalling use the 64-bit pid.
 
 ## 12. Futures and promises: `examples/future.ben`
 
