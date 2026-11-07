@@ -1886,8 +1886,14 @@ static BENDER_NO_RETURN void bender_chan_foreign_lane_panic(BenderChannel *chann
 }
 
 int bender_channel_push(BenderChannel *channel, Bender x, int mode) {
-    /* ORDERING: nothing may overtake a pending spawn batch to the same lane. */
-    bender_proc_spawn_batch_flush_for((void *) channel);
+    /* ORDERING: nothing may overtake a pending spawn batch. A push to the
+     * batch's own lane ctl must follow it, and so must any push that can
+     * carry a handle to another VM (P1 review M4): a lane that received the
+     * handle could otherwise send, kill or monitor before the [:spawn]
+     * arrives, and the op would be dropped. So every threaded push flushes
+     * (NULL = any pending batch); a VM-local channel push flushes only for
+     * the batch ctl itself. */
+    bender_proc_spawn_batch_flush_for(bender_chan_is_threaded(channel) ? NULL : (void *) channel);
     /* Step 4.1 home-lane pin: isolated channels are lock-free, so a
      * foreign thread would race silently — refuse loudly instead
      * (use ev/thread-chan across threads). One predictable branch on

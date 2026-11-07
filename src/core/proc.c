@@ -3140,8 +3140,12 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
         dest = aux_mbox;
     } else {
         /* Not resolvable here: a routed spawn whose construction is still
-         * queued on its lane ctl resolves there, in FIFO order behind the
-         * :spawn, exactly as before P1. */
+         * queued on its lane ctl resolves there, behind its [:spawn]. That
+         * order holds when the [:spawn] was pushed first: always without
+         * batching, and with BENDER_SPAWN_BATCH > 1 because every threaded
+         * push -- including the one that carried this handle to us --
+         * flushes the spawner's pending batch first (ev.c
+         * bender_channel_push). */
         dest = bender_pid_ctl_for(lane);
         if (NULL == dest) return 1;
         payload = bender_proc_op3("proc-fwd", bender_pid_serial(pid), msg);
