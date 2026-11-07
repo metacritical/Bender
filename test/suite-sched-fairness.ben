@@ -1,0 +1,79 @@
+# suite-sched-fairness.ben -- a same-lane ping-pong must not starve its lane
+#
+# gmp-scheduler-design.md section 5.1 / 11 (P0 fairness tick). bender_loop1
+# polled for events only when its run queue emptied or a quantum expired,
+# and the quantum refills on every resume. Two procs that ping-pong on one
+# lane keep that queue non-empty forever, so the lane's timers never expired
+# and its control channel (cross-lane messages, spawns) was never read.
+#
+# Here a driver on a worker lane spawns, all on its own lane:
+#   * a pinger/ponger pair that ping-pongs continuously for `busy` seconds;
+#   * a timer proc that sleeps 0.05 s;
+# and then answers one cross-lane message from this VM itself.
+# Both the timer and the cross-lane round trip must finish within `bound`
+# while the pair is still running. Before the fairness tick both took about
+# `busy` seconds (they waited for the pair to stop), so the test fails
+# instead of hanging.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def busy 1.5)
+(def bound 0.5)
+(proc/lanes-start 2)
+
+(def echo-ch (ev/thread-chan 4))
+(def timer-ch (ev/thread-chan 4))
+(def pair-ch (ev/thread-chan 4))
+
+# The driver is a routed spawn (a worker lane); every proc it spawns stays on
+# its lane (OTP placement, proc.c bender_proc_spawn_routed). It is also the
+# echo: after starting the others it answers one message from this VM.
+(def driver
+  (proc/spawn
+    (fn []
+      # Lane-local procs have no portable pid and a local handle cannot be
+      # marshalled into a message, so the pair finds each other through a
+      # shared box (same-VM spawns share captured state).
+      (def box @[nil])
+      (def ponger (proc/spawn (fn []
+                                (var n 0)
+                                (forever
+                                  (def m (proc/recv))
+                                  (if (= m :bye) (break))
+                                  (proc/send (box 0) m)
+                                  (++ n))
+                                (ev/give pair-ch n))))
+      (put box 0 (proc/spawn (fn []
+                               (def deadline (+ (os/clock) busy))
+                               (while (< (os/clock) deadline)
+                                 (proc/send ponger 1)
+                                 (proc/recv))
+                               (proc/send ponger :bye))))
+      (proc/spawn (fn []
+                    (def t0 (os/clock))
+                    (ev/sleep 0.05)
+                    (ev/give timer-ch (- (os/clock) t0))))
+      (ev/give echo-ch :ready)
+      (proc/recv)
+      (ev/give echo-ch (os/clock)))))
+
+(ev/take echo-ch)
+# Let the pair get going before the cross-lane send.
+(ev/sleep 0.1)
+(def t-send (os/clock))
+(proc/send driver :hi)
+(def echo-latency (- (ev/take echo-ch) t-send))
+(def timer-elapsed (ev/take timer-ch))
+(def rounds (ev/take pair-ch))
+
+(assert (pos? (proc/lane driver)) "the driver runs on a worker lane")
+(assert (> rounds 1000) (string "the pair really ping-ponged (" rounds " rounds)"))
+(assert (< timer-elapsed bound)
+        (string/format "a 50 ms timer fires within %.0f ms under ping-pong (took %.0f ms)"
+                       (* 1000 bound) (* 1000 timer-elapsed)))
+(assert (< echo-latency bound)
+        (string/format "a cross-lane message is serviced within %.0f ms under ping-pong (took %.0f ms)"
+                       (* 1000 bound) (* 1000 echo-latency)))
+
+(proc/lanes-stop)
+(end-suite)
