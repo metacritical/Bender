@@ -1,0 +1,6 @@
+pre-P1 n=100000 load1=15.32 max_rss_bytes=275185664 n=100000 registered= pid_live= spawn_all_ms=660
+pre-P1 n=200000 load1=15.32 max_rss_bytes=490078208 n=200000 registered= pid_live= spawn_all_ms=1399
+pre-P1 n=400000 load1=15.13 max_rss_bytes=1045626880 n=400000 registered= pid_live= spawn_all_ms=2661
+HEAD n=100000 load1=15.13 max_rss_bytes=34766848 n=100000 registered=1 pid_live=1 spawn_all_ms=500
+HEAD n=200000 load1=15.13 max_rss_bytes=36880384 n=200000 registered=1 pid_live=1 spawn_all_ms=989
+HEAD n=400000 load1=21.05 max_rss_bytes=34488320 n=400000 registered=1 pid_live=1 spawn_all_ms=1964
