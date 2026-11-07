@@ -3,14 +3,18 @@
 #   bender rss-flat.ben <n>
 # Spawns n short-lived routed procs onto ONE worker lane (affinity), waits
 # until all have completed (lanes-stats :procs-done), runs 2 major
-# collections on this VM, then reports the lane registry count and the live
-# pid count. Peak RSS is measured outside (/usr/bin/time -l): it must stay
-# flat as n grows, because dead procs keep no registry entry or slot.
+# collections on the worker lane (a proc placed there by the same affinity)
+# and 2 on this VM, then reports the lane registry count, the live pid count
+# and how many majors the lane recorded. Peak RSS is measured outside
+# (/usr/bin/time -l): it must stay flat as n grows, because dead procs keep
+# no registry entry or slot.
 (def n (scan-number (get (dyn :args) 1)))
 (proc/lanes-start 1)
 (def anchor (proc/spawn (fn [] (proc/recv))))
+# `a` is a parameter so the closure captures it; a top-level def would
+# compile to a constant and give the spawn no affinity.
 (defn near [a] (proc/spawn (fn [] (def _ a) nil) 4))
-(def worker-done |(get (get ((proc/lanes-stats) :lanes) 1) :procs-done 0))
+(def lane1 |(get (get ((proc/lanes-stats) :lanes) 1) $ 0))
 (def t0 (os/clock))
 (var i 0)
 (while (< i n)
@@ -18,13 +22,21 @@
   (++ i)
   # keep the backlog bounded so the run measures retention, not queueing
   (when (zero? (% i 50000))
-    (while (< (worker-done) (- i 10000)) (ev/sleep 0.005))))
-(while (< (worker-done) n) (ev/sleep 0.01))
+    (while (< (lane1 :procs-done) (- i 10000)) (ev/sleep 0.005))))
+(while (< (lane1 :procs-done) n) (ev/sleep 0.01))
+(def spawn-ms (* 1000 (- (os/clock) t0)))
+# The registry lives on the lane, so the majors that matter run there.
+(def gc-done (ev/thread-chan 1))
+(defn collect-near [a]
+  (proc/spawn (fn [] (def _ a) (gccollect) (gccollect) (ev/give gc-done true))))
+(def majors0 (lane1 :majors))
+(collect-near anchor)
+(ev/take gc-done)
 (gccollect)
 (gccollect)
 (def st (proc/lanes-stats))
-(eprintf "n=%d registered=%s pid_live=%s spawn_all_ms=%.0f"
+(eprintf "n=%d registered=%s pid_live=%s lane_majors=%s spawn_all_ms=%.0f"
          n (string ((get (st :lanes) 1) :registered)) (string (st :pid-live))
-         (* 1000 (- (os/clock) t0)))
+         (string (- (lane1 :majors) majors0)) spawn-ms)
 (proc/send anchor :bye)
 (proc/lanes-stop)

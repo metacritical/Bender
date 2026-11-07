@@ -1,6 +1,17 @@
+# run 1 -- earlier script (gccollect on the main VM only); HEAD was a
+# mid-review build. load1 15-21: RSS valid, spawn_all_ms NOT valid.
 pre-P1 n=100000 load1=15.32 max_rss_bytes=275185664 n=100000 registered= pid_live= spawn_all_ms=660
 pre-P1 n=200000 load1=15.32 max_rss_bytes=490078208 n=200000 registered= pid_live= spawn_all_ms=1399
 pre-P1 n=400000 load1=15.13 max_rss_bytes=1045626880 n=400000 registered= pid_live= spawn_all_ms=2661
 HEAD n=100000 load1=15.13 max_rss_bytes=34766848 n=100000 registered=1 pid_live=1 spawn_all_ms=500
 HEAD n=200000 load1=15.13 max_rss_bytes=36880384 n=200000 registered=1 pid_live=1 spawn_all_ms=989
 HEAD n=400000 load1=21.05 max_rss_bytes=34488320 n=400000 registered=1 pid_live=1 spawn_all_ms=1964
+# run 2 -- current script (2 majors on the worker lane, then 2 on main);
+# pre-P1 = 21641f8a, HEAD = 63cb638b (C identical to e461c393). load1 4.6-5.0.
+# One sample per row: spawn_all_ms is indicative only.
+pre-P1 n=100000 load1=5.02 max_rss_bytes=273956864 n=100000 registered= pid_live= lane_majors=2 spawn_all_ms=671
+pre-P1 n=200000 load1=5.02 max_rss_bytes=523370496 n=200000 registered= pid_live= lane_majors=2 spawn_all_ms=1344
+pre-P1 n=400000 load1=5.02 max_rss_bytes=950796288 n=400000 registered= pid_live= lane_majors=2 spawn_all_ms=2594
+HEAD n=100000 load1=4.85 max_rss_bytes=38158336 n=100000 registered=1 pid_live=1 lane_majors=2 spawn_all_ms=581
+HEAD n=200000 load1=4.85 max_rss_bytes=36651008 n=200000 registered=1 pid_live=1 lane_majors=2 spawn_all_ms=1136
+HEAD n=400000 load1=4.63 max_rss_bytes=33669120 n=400000 registered=1 pid_live=1 lane_majors=2 spawn_all_ms=1976
