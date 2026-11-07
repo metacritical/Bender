@@ -120,7 +120,10 @@ still marshalled fresh on every spawn (the marshal remains the snapshot).
 **Wire format** (`src/core/marsh.c`, lead bytes after `LB_ARRAY_WEAK`):
 
     LB_FUNCDEF_CACHE_DEFINE (233)  gen id <ordinary funcdef body>
-    LB_FUNCDEF_CACHE_REF    (234)  gen id
+    LB_FUNCDEF_CACHE_REF    (234)  gen id environments_length bytecode_length
+
+The REF's two trailing fields are a fingerprint, checked against the
+installed def on decode.
 
 Both are emitted from the one funcdef choke point, `marshal_one_def`. That
 covers top-level defs, nested sub-defs, closures captured as values and core
@@ -137,25 +140,63 @@ outside a lane control channel").
 **Scope.** `bender_lanes_start_impl` attaches a `BenderCodeCache` to each
 WORKER ctl (`BenderChannel.code_cache`). Lane 0's ctl gets none: the main VM is
 both its producer and its consumer there, and routed spawns never target it.
-Packing uses the cache only when the pushing VM is the pool owner
-(`cc->producer == &bender_vm`). Worker-to-worker pushes onto a ctl, and every
-push after `lanes-stop`, marshal plainly. Batching (`BENDER_SPAWN_BATCH>1`),
-overflow/steal and every other channel are untouched.
+Packing uses the cache only when the pushing VM is the live pool owner
+(`cc->producer_vm == &bender_vm`, written once before the ctl is published,
+and the atomic `cc->producer_live`). Worker-to-worker pushes onto a ctl, and
+every push after `lanes-stop`, marshal plainly. Batching
+(`BENDER_SPAWN_BATCH>1`), overflow/steal and every other channel are
+untouched.
+
+**Only immutable defs are cached.** A REF makes every proc on a lane share
+ONE installed def, constants included, whereas a plain marshal hands every
+spawn a fresh snapshot of them. Placement inspects only captures, never
+constants. So `(def cfg @{:v 1}) (defn job [] (cfg :v))` routes `job` to a
+lane with `cfg` as a constant of its def. Cached naively, a lane that already
+acknowledged the def would keep answering 1 after `(put cfg :v 2)`, and
+`(defn job [] (put cfg :n (inc (cfg :n))))` would count up across procs. With
+the plain marshal, every proc counts from its own snapshot.
+
+The first time the producer meets a def, `bender_code_cache_emit` therefore
+scans it: constants, through tuples and structs; sub-defs; and function
+constants and their defs. These are rejected:
+* an array, table, buffer or fiber;
+* a non-threaded abstract (it deep-copies per spawn, so it may carry state);
+* a function constant with environments (its captured slots are shared state);
+* any graph past the scan bound (4096 nodes, depth 64).
+
+Threaded abstracts are allowed, because they cross by pointer either way, and
+so are `core/proc` handles, which are identity values. A rejected def goes into
+a per-lane negative set and keeps marshalling plainly on every spawn
+(`:rejected` per distinct def, `:uncacheable` per emission). The negative set
+needs no pinning: a false hit after address reuse only costs caching. A pure
+core function named inside a rejected def (e.g. `inc`) is still cached on its
+own.
 
 **Producer state** (pool owner, per lane, `proc.c`): `def* -> id`
 open-addressing hash plus an `id -> def` table. Ids are monotonic per
 (lane, generation) and never reused. The cap is 4096 defs per lane, with no
-eviction. Past the cap, new defs marshal plainly and count as `:fallbacks`.
-Funcdefs are not first-class values, and scoped fiber minors do not scan
-`vm.roots`. So `bender_proc_code_cache_mark` pins the tables from every
-collector: `bender_mark_roots` (global minor and major), `bender_collect_fiber_minor`
-(next to the batch mark) and `bender_mark_proc_shared` (per-proc majors), via
-`bender_gc_mark_funcdef_root`. A mapped def can therefore never be freed and
-have its address reused while its id is live.
+eviction. Past the cap, new defs marshal plainly and count as `:fallbacks`;
+`:per-lane` reports each lane's count.
+
+**Rooting.** Funcdefs are not first-class values, so the cache pins them. When
+the producer assigns an id, and again when the lane installs a def,
+`bender_gc_pin_funcdef_shared` (gc.c) flips every slab page the immutable
+graph occupies to MIXED. That covers the def, its constants, strings,
+sub-defs and function constants. A mixed page reads owner 0. Every
+owner-filtered (scoped) sweep skips owner-0 blocks regardless of marks: fiber
+minors, per-proc majors and death reaping. So no scoped collection can free any
+part of a cached graph, and the scoped collectors no longer walk the tables at
+all. Only global collections (`bender_mark_roots`: global minor and major) mark
+them, via `bender_gc_mark_funcdef_root`. owner=K → mixed is the one-way
+transition the collector already makes on cross-owner slot reuse. Its only cost
+is that other blocks on those pages wait for a global collection (pages stay
+mixed after `lanes-stop`). A mapped def can therefore never be freed and have
+its address reused while its id is live.
 
 **Commit rule: REF only after the lane acknowledges.** This is stricter than
-"commit once enqueued". The worker installs a DEFINE and only then bumps
-`cc->acks[id]`. The producer emits REF only when it reads that ack (acquire).
+"commit once enqueued". The worker installs a DEFINE and only then stores
+`cc->acks[id] = 1` with release ordering (`bender_atomic_store_release`). The
+producer emits REF only after reading that ack with an acquire load.
 Until then it keeps sending DEFINE; a repeated DEFINE is parsed but neither
 re-verified nor re-installed (`:redefines`). The rule closes every reorder
 path by construction, because a REF is created only after its DEFINE was
@@ -178,36 +219,64 @@ unpacked on the lane:
   placeholder def, only to drop its abstract claims. The cache struct is freed
   after the drain.
 
-**Consumer state** (worker VM TLS): `id -> def`, pinned by the same hook. It
-binds when `bender_lane_own_ctl == cc->chan`; only a lane's own worker pops its
-ctl. DEFINE installs once (verified once) and is never installed from a
-cleanup decode, because DECREF decoding nils threaded abstracts in constants.
-`bender_verify` never runs for a REF. A REF miss on the lane is a broken
-protocol invariant. It happens under the ctl lock, so it cannot unwind: it
-aborts with a message naming the id, generation and lane, and never runs other
-code. Testing it would need forged acks, so the suite covers only the
-outside-a-channel rejection.
+**Consumer state** (worker VM TLS): `id -> def`, pinned the same way. It
+binds when `bender_lane_own_ctl == cc->chan`. DEFINE installs once (verified
+once) and is never installed from a cleanup decode, because DECREF decoding nils
+threaded abstracts in constants. `bender_verify` never runs for a REF; the
+REF's fingerprint (environments and bytecode length) is checked instead.
+
+A REF miss, a fingerprint mismatch or a generation mismatch on the lane is a
+broken protocol invariant. It is decoded under the ctl lock, so it cannot
+unwind: it aborts with a message naming the id, generation and lane, and never
+runs other code. Testing it would need forged acks, so the suite covers the
+outside-a-channel rejection instead. In a cleanup decode the same failures
+decode against a never-executed placeholder def. Fiber frames whose function is
+a placeholder skip frame validation and get no pc, since the decode only drops
+claims.
+
+**Foreign takers are refused.** Anyone can reach a worker ctl as a value, via
+`(proc/lane-ctl p)` or element 3 of a legacy pid tuple. Taking from it on any
+VM other than its lane or the live pool owner would decode REFs that VM cannot
+resolve. `bender_channel_pop` (take, try-take, `proc/lane-pull`) and
+`ev/select`/`ev/rselect` (every read clause) check `bender_code_cache_may_pop`
+before locking or parking, and raise an ordinary catchable error ("cannot take
+from a lane control channel ..."). Every reader path goes through one of those
+two entry points before `bender_channel_pop_with_lock`.
 
 **Lifetime / generations.** Every `lanes-start` takes a fresh process-wide
-generation. The generation is on the wire; a mismatch is a hard error
-(`bender_panicf`), or a placeholder in cleanup decode. `lanes-stop` unpins and
-frees every producer table (`producer = NULL`). A straggler ctl keeps its
-producer-less cache until channel deinit. The consumer table dies with the
-worker VM (`bender_cc_consumer_clear` after `bender_go_thread_subr`), and the
-generation check guards a reused cache address.
+positive generation, and the generation is on the wire. When the int32 space
+is exhausted, new pools run uncached. `pool_start` first retires any producer
+a failed earlier start left live, and a failed thread launch retires before it
+panics. `lanes-stop` retires every producer table (`producer_live = 0`, arrays
+freed) right after pushing `:stop`, before the join loop, while every ctl is
+still rooted. A straggler ctl keeps its producer-less cache until channel
+deinit. The consumer table dies with the worker VM (`bender_cc_consumer_clear`
+after `bender_go_thread_subr`), and the generation check guards a reused cache
+address.
 
-**Shared constants.** On a lane, every proc spawned from one cached def shares
-that def's constants, exactly as procs spawned from one closure on a single VM
-already do. A mutable constant (a table spliced in by a macro, say) is
-therefore shared lane-wide, not copied per spawn. Captured upvalues are still
-copied per spawn, and mutable captures still force local placement.
+**Constants are not shared state.** Because only immutable defs are cached
+(above), sharing one installed def among every proc on a lane is
+unobservable: nothing reachable from its constants can change. That is NOT
+the single-VM rule, where every proc spawned from one closure shares its
+constants, mutable ones included. Captured upvalues are still copied per
+spawn, mutable captures still force local placement, and defs whose constants
+reach mutable state keep the plain per-spawn snapshot.
 
 **Knobs.** `BENDER_CODE_CACHE=0` disables it (read once, at the first
 lanes-start). `(proc/code-cache-stats)` returns `:enabled :generation :lanes
-:cap :defines :refs :fallbacks :bytes-saved :registered :redefines`, all reset
-at lanes-start. Cost: one hash probe and one atomic load per emitted def on the
-producer, and a pinned-table walk per collection (bounded by the cap). Tests:
-`test/suite-lane-code-cache.ben`.
+:cap :defines :refs :fallbacks :bytes-saved :registered :redefines :cached
+:per-lane :rejected :uncacheable`, all reset at lanes-start. `(proc/lanes-stats)
+:spawn-parked` counts routed spawns that found the ctl full and parked
+(repack path).
+
+Cost:
+* on the producer, one hash probe and one acquire load per emitted def, plus
+  one bounded scan and pin walk the first time each def meets each lane;
+* on the lane, one pin walk per install;
+* a table walk only in global collections.
+
+The shared ack array is `4096 × sizeof(BenderAtomicInt)`, i.e. 16 KB per lane
+with 32-bit atomics. Tests: `test/suite-lane-code-cache.ben`.
 
 ## Lifecycle (milestone 1)
 
