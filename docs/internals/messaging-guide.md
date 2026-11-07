@@ -433,14 +433,21 @@ isolated heaps for density + per-proc collection.
 ```bender
 (def p (proc/spawn (fn [] (pp (proc/recv)))))
 (proc/send p :hi)      # a proc or a handle: routed by pid on any lane
-(= p (proc/whereis :x))  # handles compare and hash by pid, on every VM
+(= p (proc/self))      # inside p: true -- handles compare and hash by pid
 (proc/alive? p)        # a directory read: never blocks, even cross-lane
 (proc/spawn-isolated (fn [] ...))  # marshal-copied entry, own heap
 ```
 
-* **Handles are the identity.** `proc/spawn` returns a `core/proc` handle;
-  pass it in messages to any lane. A proc's handle equals `(proc/self)`
-  inside it, with the same hash and printed form everywhere.
+* **Handles are the identity.** A proc's handle equals `(proc/self)` inside
+  it, with the same hash and printed form everywhere.
+* **What can cross a lane.** A *handle* to a proc on a worker lane (what a
+  routed `proc/spawn` returns) marshals to any lane. A *local proc object*
+  (from `proc/spawn-local`, from a spawn without lanes, or `(proc/self)` of a
+  main-VM proc) refuses to marshal, as before P1: to let another lane reach
+  it, send its pid tuple (`(proc/self-pid)`), which routes by pid -- send,
+  kill and monitor all work from worker lanes.
+* **The named registry is per VM.** `proc/register` / `proc/whereis` look up
+  names on the calling VM only; they do not span lanes.
 * **Dead pids are dropped.** A send to a proc that has finished is a silent
   no-op (Erlang parity). The directory knows at once, on every VM, and a
   slot's next occupant has a new generation, so an old handle never reaches
@@ -448,10 +455,12 @@ isolated heaps for density + per-proc collection.
 * **Pid tuples are deprecated.** `proc/pid` and `proc/self-pid` still return
   `[:pid lane serial chan]` (the tasklet shape), with lane and serial exactly
   as `proc/lane` and `proc/serial` report them (before P1, `proc/self-pid`
-  said lane + 1). `proc/send` still accepts them and routes them by pid; chan
-  is the lane's control channel or the proc's mailbox and is read only by
-  legacy consumers (tasklets, `examples/proc-lane.ben`). New code should pass
-  handles.
+  said lane + 1). `proc/send`, `proc/kill` and `monitor-chan` still accept
+  them and route them by pid when the tuple is ours: its chan is the lane's
+  control channel (of the running pool or a stopped one) or, for a proc on a
+  VM that is not a lane (an ev/thread worker, lane 65), the proc's mailbox.
+  Any other tuple (tasklets, `examples/proc-lane.ben`) keeps the old
+  carried-channel behaviour. New code should pass handles.
 * `proc/lane` of a proc object you hold locally is 0 ("this VM"); of a handle
   or tuple, the worker lane it names.
 

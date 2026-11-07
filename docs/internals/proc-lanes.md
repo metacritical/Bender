@@ -86,9 +86,14 @@ destructures the tuple.
 Since P1 (`docs/internals/gmp-scheduler-design.md` §7) every proc has a
 **directory pid**: `origin_lane:8 | slot:24 | generation:32`, allocated from
 the process-global pid directory (proc.c, "pid directory"). The directory has
-one shard per lane id (0 = main VM, 1..64 = workers), each a mutex-guarded
-slot table; a slot holds the generation it serves and the proc's lane.
-Readers (send, `proc/alive?`, printing) take no lock.
+one shard per lane id (0 = main VM, 1..64 = workers, 65 = VMs that are
+neither, i.e. ev/thread workers, whose procs are never routed), each a
+statically initialized, mutex-guarded slot table. A slot is one 64-bit word
+{generation, lane, exit kind}; readers (send, `proc/alive?`, printing) take
+no lock and read it with one acquire load. One lane pool runs per process
+(a second concurrent `lanes-start` from another VM is refused). There is no
+rollback flag (no `BENDER_PID_DIRECTORY`): the identity change is structural
+and accepted as such.
 
 * **Handles carry only `(lane, pid)`.** `proc/spawn` returns a `core/proc`
   handle; compare, hash and marshal use the pid. A handle no longer carries
@@ -101,7 +106,10 @@ Readers (send, `proc/alive?`, printing) take no lock.
 * **Send by pid:** directory first. A dead pid (slot generation moved on) is
   dropped silently. A live one is delivered directly when it lives on the
   sender's VM (lane registry), else `[:proc-fwd serial msg]` goes to its
-  lane's ctl. `proc/alive?` is a directory read on every VM.
+  lane's ctl, where it queues behind the proc's own `[:spawn]`: every
+  cross-VM push first flushes a pending spawn batch, so a handle can never
+  arrive anywhere ahead of its spawn. `proc/alive?` is a directory read on
+  every VM.
 * **Deregistration is O(1) at death** (ev.c completion hook,
   `bender_proc_retire`): the proc leaves its VM's lane registry and its slot's
   generation is bumped. No registry is scanned or pruned, ever (the amortized
@@ -115,13 +123,21 @@ Readers (send, `proc/alive?`, printing) take no lock.
   `<pid L.N>` and the serial in pid tuples and dispatcher ops.
 * **Pid tuples are deprecated.** `proc/self-pid` and `proc/pid` return
   `[:pid lane serial chan]` with the same lane/serial as `proc/lane` and
-  `proc/serial` (before P1 `proc/self-pid` said lane + 1). `proc/send` routes
-  a tuple by pid when its chan is the lane's ctl or the proc's own mailbox;
-  any other tuple (tasklets, `examples/proc-lane.ben`) keeps the
-  carried-channel behaviour.
+  `proc/serial` (before P1 `proc/self-pid` said lane + 1). A tuple's chan is
+  its lane's ctl while a pool runs; a `proc/pid` tuple of a local proc, and
+  any tuple of an ev/thread VM's proc (lane 65), carries the proc's mailbox
+  instead. `proc/send`, `proc/kill` and `monitor-chan` route a tuple by pid
+  when it is ours -- its chan is a lane ctl (current or retired by a stopped
+  pool) or the mailbox of the live proc it names -- and locality is "the
+  tuple's lane is this VM's lane" (`proc/self-lane`), so worker lanes reach
+  lane-0 procs. Any other tuple (tasklets, `examples/proc-lane.ben`) keeps
+  the carried-channel behaviour.
 * A late cross-lane monitor on a proc that already left its lane's registry
-  answers `:normal` while its slot is not reused and it ended normally,
-  else `:noproc`.
+  answers from its freed slot while the slot is not reused: `:normal`,
+  `:error` or `:killed` (the error value itself is not kept); else
+  `:noproc`.
+* `lanes-stop` wakes every live proc of a worker lane (`proc/lane-locals`),
+  registered or not.
 
 ### Routing and the TLS trap
 
