@@ -182,6 +182,7 @@ typedef struct BenderLaneProbe {
     double runq_max;        /* largest such depth since lanes-start */
     double polls;           /* event polls issued by the scheduler */
     double wakes;           /* fibers made runnable (bender_schedule*) */
+    double fair_ticks;      /* fairness polls with tasks still queued */
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global

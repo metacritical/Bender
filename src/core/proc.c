@@ -1587,7 +1587,7 @@ static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
     BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
         : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
-    BenderKV *kv = bender_struct_begin(22);
+    BenderKV *kv = bender_struct_begin(23);
     bender_struct_put(kv, bender_ckeywordv("live-procs"),
             bender_wrap_number(pr->procs_spawned - pr->procs_done));
     bender_struct_put(kv, bender_ckeywordv("procs-spawned"), bender_wrap_number(pr->procs_spawned));
@@ -1597,6 +1597,7 @@ static Bender bender_lane_probe_value(int32_t lane) {
     bender_struct_put(kv, bender_ckeywordv("runq-max"), bender_wrap_number(pr->runq_max));
     bender_struct_put(kv, bender_ckeywordv("polls"), bender_wrap_number(pr->polls));
     bender_struct_put(kv, bender_ckeywordv("wakes"), bender_wrap_number(pr->wakes));
+    bender_struct_put(kv, bender_ckeywordv("fair-ticks"), bender_wrap_number(pr->fair_ticks));
     bender_struct_put(kv, bender_ckeywordv("inbox"),
             bender_wrap_number(NULL == inbox ? 0.0 : (double) bender_channel_count_locked(inbox)));
     bender_struct_put(kv, bender_ckeywordv("routed-in"),
@@ -1640,7 +1641,9 @@ BENDER_CORE_FN(cfun_proc_lanes_stats,
               "* :tasks-run -- fibers the lane's scheduler resumed; :runq and "
               ":runq-max -- run-queue depth left after the latest pop and the "
               "largest seen; :polls -- event polls; :wakes -- fibers made "
-              "runnable\n"
+              "runnable; :fair-ticks -- fairness polls taken while tasks were "
+              "still queued (checked every 61 tasks, at most one per ms; "
+              "BENDER_SCHED_FAIRTICK=0 turns them off)\n"
               "* :inbox -- items queued on the lane's control channel now "
               "(spawns and deliveries not yet taken by its dispatcher)\n"
               "* :routed-in -- routed spawns sent to that lane (from any VM); "

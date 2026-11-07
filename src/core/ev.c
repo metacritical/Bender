@@ -2540,6 +2540,42 @@ static void bender_expire_timeouts(void) {
  * self-pipe while they work. */
 void bender_loop1_poll_now(void);
 
+/* P0 fairness tick (gmp-scheduler-design.md section 5, step 1; Go's
+ * schedtick % 61). The loop below polls only once its run queue empties or a
+ * quantum expires, and the quantum refills on every resume, so two procs
+ * ping-ponging on one lane kept the queue non-empty forever: the lane's
+ * timers never expired and its control channel (cross-lane sends, spawns)
+ * was never read (test/suite-sched-fairness.ben).
+ *
+ * Every BENDER_SCHED_FAIRTICK_EVERY tasks the loop now reads the monotonic
+ * clock, and if no poll ran for BENDER_SCHED_FAIR_NS it expires timers and
+ * polls with a zero deadline even though tasks are queued; whatever became
+ * ready queues behind them. The time gate matters: a zero-deadline kevent
+ * measured ~12 us here, so polling on every 61st task halved same-lane
+ * ping-pong throughput (3.5M -> 1.7M round trips in 1.5 s), while the gate
+ * bounds the cost to one poll per millisecond of continuous running.
+ * BENDER_SCHED_FAIRTICK=0 (read once) restores the old behaviour; another
+ * positive value sets the task period (diagnostics). */
+#define BENDER_SCHED_FAIRTICK_EVERY 61
+#define BENDER_SCHED_FAIR_NS 1000000ull
+static BENDER_THREAD_LOCAL uint32_t bender_sched_tick = 0;
+static BENDER_THREAD_LOCAL uint64_t bender_sched_last_poll_ns = 0;
+static volatile int32_t bender_sched_fairtick_period = -1;
+/* 0 = off; otherwise check every that many tasks. Read once. */
+static uint32_t bender_sched_fairtick(void) {
+    int32_t v = bender_sched_fairtick_period;
+    if (v < 0) {
+        const char *e = getenv("BENDER_SCHED_FAIRTICK");
+        v = BENDER_SCHED_FAIRTICK_EVERY;
+        if (NULL != e) {
+            long n = strtol(e, NULL, 10);
+            v = (n <= 0) ? 0 : (n > 1000000 ? 1000000 : (int32_t) n);
+        }
+        bender_sched_fairtick_period = v;
+    }
+    return (uint32_t) v;
+}
+
 BenderFiber *bender_loop1(void) {
     bender_expire_timeouts();
     /* Implicit lane-pool lifetime: if the driven root fiber has completed and
@@ -2562,6 +2598,14 @@ BenderFiber *bender_loop1(void) {
     while (bender_vm.spawn.head != bender_vm.spawn.tail) {
         /* Don't run until all interrupts have been marked as handled by calling bender_interpreter_interrupt_handled */
         if (bender_atomic_load_relaxed(&bender_vm.auto_suspend)) break;
+        uint32_t fair_period = bender_sched_fairtick();
+        if (0 != fair_period && ++bender_sched_tick >= fair_period) {
+            bender_sched_tick = 0;
+            if (bender_probe_now_ns() - bender_sched_last_poll_ns >= BENDER_SCHED_FAIR_NS) {
+                bender_lane_probe_self()->fair_ticks += 1;
+                bender_loop1_poll_now(); /* stamps bender_sched_last_poll_ns */
+            }
+        }
         BenderTask task = {NULL, bender_wrap_nil(), BENDER_SIGNAL_OK, 0};
         bender_q_pop(&bender_vm.spawn, &task, sizeof(task));
         {
@@ -2714,6 +2758,7 @@ BenderFiber *bender_loop1(void) {
                 bender_lane_probe_self()->polls += 1;
                 bender_loop1_impl(has_timeout, bound);
             }
+            bender_sched_last_poll_ns = bender_probe_now_ns();
         }
     }
 
@@ -2736,6 +2781,7 @@ void bender_loop1_poll_now(void) {
      * syscall and cannot sleep, so calling it unconditionally is safe. */
     bender_lane_probe_self()->polls += 1;
     bender_loop1_impl(1, ts_now());
+    bender_sched_last_poll_ns = bender_probe_now_ns();
 }
 
 /* Same as bender_interpreter_interrupt, but will also
