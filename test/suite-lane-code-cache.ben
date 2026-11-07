@@ -26,7 +26,8 @@
 (defn stats-delta
   "Counter growth between two code-cache-stats snapshots."
   [before after]
-  (tabseq [k :in [:defines :refs :fallbacks :registered :bytes-saved]]
+  (tabseq [k :in [:defines :refs :fallbacks :registered :bytes-saved
+                  :rejected :uncacheable :redefines]]
     k (- (after k) (before k))))
 
 (defn collector
@@ -85,24 +86,34 @@
   (assert (>= (d2a :registered) 6) "actor, sub-def and captured def installed per lane")
   (assert (= 0 (d2 :registered)) "nothing is installed twice")
   (assert (= 0 (d2 :defines)) "acknowledged defs are never re-sent")
-  # one REF for the actor def and one for the captured closure, per spawn
-  (assert (= 100 (d2 :refs)) "actor and captured defs travel as REFs"))
+  # at least the actor def and the captured closure's def, per spawn
+  (assert (>= (d2 :refs) 100) "actor and captured defs travel as REFs"))
 
 # --- 3. ctl backpressure: > 4096 same-def spawns pinned to one lane ---------
+# A blocker on the sink's lane holds that worker thread (os/sleep, not
+# ev/sleep), so the burst is guaranteed to fill the 4096-slot ctl: spawns park
+# on the :proc-spawn-write path, refused try-pushes are discarded on the
+# producer, and the lane meets thousands of DEFINEs before its first ack.
 (def bp-n 10000)
 (def bp-out (ev/thread-chan 1))
 (def b3 (proc/code-cache-stats))
+(def parked0 ((proc/lanes-stats) :spawn-parked))
 (def bp-sink (collector bp-n bp-out))
-(for k 0 bp-n
+(proc/spawn (fn [] (proc/send bp-sink 0) (os/sleep 0.3)))
+(for k 1 bp-n
   # capturing the sink handle pins every spawn to the sink's lane
   (proc/spawn (fn [] (proc/send bp-sink k))))
 (assert (= (/ (* bp-n (- bp-n 1)) 2) (ev/take bp-out)) "pinned burst past ctl cap")
 (def d3 (stats-delta b3 (proc/code-cache-stats)))
+(assert (> ((proc/lanes-stats) :spawn-parked) parked0)
+        "the burst parked on a full ctl and repacked")
 (when cache-on
-  (assert (> (d3 :refs) 9000) "pinned burst travels as REFs")
-  # The collector's and the pinned actor's defs (plus any core functions
+  (assert (> (d3 :refs) 1000) "pinned burst travels as REFs once acked")
+  (assert (> (d3 :redefines) 0)
+          "DEFINEs queued before the ack are parsed, not reinstalled")
+  # The collector's and the pinned actors' defs (plus any core functions
   # they name as constants) install once, not once per spawn.
-  (assert (< (d3 :registered) 8) "installs do not scale with spawns"))
+  (assert (< (d3 :registered) 10) "installs do not scale with spawns"))
 
 # --- 4. distinct defs beyond the cap fall back to plain marshal --------------
 (def cap-n 4200)
@@ -114,9 +125,11 @@
 (each m makers (proc/spawn (m cap-sink)))
 (assert (= (/ (* cap-n (- cap-n 1)) 2) (ev/take cap-out)) "beyond-cap defs run correctly")
 (def d4 (stats-delta b4 (proc/code-cache-stats)))
+(def s4 (proc/code-cache-stats))
 (when cache-on
   (assert (> (d4 :fallbacks) 0) "defs past the cap are counted as fallbacks")
-  (assert (<= (d4 :registered) 4096) "no lane installs more than the cap"))
+  (assert (all (fn [c] (<= c 4096)) (s4 :per-lane)) "no lane caches more than the cap")
+  (assert (some (fn [c] (= c 4096)) (s4 :per-lane)) "the pinned lane reached the cap"))
 
 # --- 5. lanes-stop / lanes-start: new generation, same def again ------------
 (def gen1 ((proc/code-cache-stats) :generation))
@@ -156,5 +169,106 @@
   (assert (not ok) "cache record outside a channel is an error")
   (assert (string/find "code-cache funcdef record" (string err))
           "error names the code cache"))
+
+# --- 8. defs whose constants reach mutable state are never cached -----------
+# A top-level table referenced from a top-level defn is a CONSTANT of the
+# spawned def, not a capture, so placement still routes it to a lane. Caching
+# it would share (and freeze) one copy per lane; the per-spawn snapshot must
+# survive instead.
+(def cfg @{:v 1})
+(defn cfg-job [out] (ev/give out (get cfg :v)))
+(defn cfg-burst
+  "Spawn n procs that each report cfg's :v. Returns the distinct values."
+  [n]
+  (def out (ev/thread-chan n))
+  (repeat n (proc/spawn (fn [] (cfg-job out))))
+  (distinct (seq [_ :range [0 n]] (ev/take out))))
+(def b8 (proc/code-cache-stats))
+(assert (deep= @[1] (cfg-burst 40)) "scenario A: first snapshot")
+(put cfg :v 2)
+(assert (deep= @[2] (cfg-burst 40)) "scenario A: mutation between spawns is observed")
+(def counter @{:n 0})
+(defn bump [] (put counter :n (inc (get counter :n))) (get counter :n))
+(def bump-out (ev/thread-chan 60))
+(repeat 60 (proc/spawn (fn [] (ev/give bump-out (bump)))))
+(assert (deep= @[1] (distinct (seq [_ :range [0 60]] (ev/take bump-out))))
+        "scenario B: every proc counts from its own snapshot")
+(def d8 (stats-delta b8 (proc/code-cache-stats)))
+(when cache-on
+  (assert (> (d8 :rejected) 0) "mutable-constant defs are rejected")
+  # The spawned closure and the defn naming the table go plain every time;
+  # a pure core fn inside them (inc) may still be cached, correctly.
+  (assert (>= (d8 :uncacheable) 140) "and marshal plainly on every spawn"))
+# ...while a pure helper named as a constant keeps the cache.
+(defn pure-sq [x] (* x x))
+(def pure-out (ev/thread-chan 200))
+(def b8b (proc/code-cache-stats))
+(for k 0 200 (proc/spawn (fn [] (ev/give pure-out (pure-sq k)))))
+(assert (= 2646700 (sum (seq [_ :range [0 200]] (ev/take pure-out)))) "pure helper result")
+(def d8b (stats-delta b8b (proc/code-cache-stats)))
+(when cache-on
+  (assert (> (d8b :refs) 100) "a pure def is still cached")
+  (assert (= 0 (d8b :rejected)) "and is not rejected"))
+
+# --- 9. foreign takers of a cached lane ctl get an error, not an abort ------
+# (With the cache off a foreign take is legal and would simply park.)
+(when cache-on
+  (def probe (proc/spawn (fn [] (proc/recv))))
+  (def lane-ctl (proc/lane-ctl probe))
+  (def foreign-out (ev/thread-chan 4))
+  (ev/thread (fn []
+               (each op [:take :select]
+                 (def [ok err] (protect (if (= op :take)
+                                          (ev/take lane-ctl)
+                                          (ev/select lane-ctl))))
+                 (ev/give foreign-out [op ok (string err)]))))
+  (repeat 2
+    (def [op ok msg] (ev/take foreign-out))
+    (assert (not ok) (string "foreign " op " of a cached ctl is refused"))
+    (assert (string/find "lane control channel" msg)
+            (string "foreign " op " error names the ctl")))
+  (proc/send probe :done)
+  (assert (= 332833500 (same-def-burst 1000)) "the process survives a refused foreign take"))
+
+# --- 10. GC pressure: collections between install and REF, and a dropped def
+(defn gc-on-lanes
+  "Run full collections on every worker lane and wait for them."
+  []
+  (def gc-out (ev/thread-chan 8))
+  (repeat 4 (proc/spawn (fn [] (gccollect) (gccollect) (ev/give gc-out true))))
+  (repeat 4 (ev/take gc-out)))
+(assert (= 332833500 (same-def-burst 1000)) "burst before lane collections")
+(gc-on-lanes)
+(gc-on-lanes)
+(def b10 (proc/code-cache-stats))
+(assert (= 332833500 (same-def-burst 1000)) "REFs after lane collections")
+(when cache-on
+  (assert (= 0 ((stats-delta b10 (proc/code-cache-stats)) :registered))
+          "installed defs survive lane collections"))
+# Drop the only user reference to an eval'd def, collect on the producer, and
+# spawn a NEW eval'd def that may reuse its address: it must run its own code.
+(defn eval-run
+  "Spawn n closures made by a freshly eval'd maker scaling by m; sum results."
+  [m n]
+  (var maker (eval ~(fn [out k] (fn [] (ev/give out (* ,m k))))))
+  (def out (ev/thread-chan n))
+  (for k 0 n (proc/spawn (maker out k)))
+  (set maker nil)
+  (sum (seq [_ :range [0 n]] (ev/take out))))
+(for m 1 13
+  (gccollect)
+  (assert (= (* m 4950) (eval-run m 100)) "a new def never runs stale cached code"))
+
+# --- 11. a closure sent with proc/send rides the cache too ------------------
+(def runner-out (ev/thread-chan 100))
+(def runner (proc/spawn (fn []
+                          (repeat 100 (ev/give runner-out ((proc/recv)))))))
+(def b11 (proc/code-cache-stats))
+(for k 0 100 (proc/send runner (fn [] (+ k 1000))))
+(assert (= 104950 (sum (seq [_ :range [0 100]] (ev/take runner-out))))
+        "sent closures run correctly")
+(when cache-on
+  (assert (> ((stats-delta b11 (proc/code-cache-stats)) :refs) 50)
+          "sent closures travel as REFs"))
 
 (end-suite)
