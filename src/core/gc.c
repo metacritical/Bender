@@ -3546,8 +3546,35 @@ void bender_collect_minor(void) {
     uint64_t t0 = bender_probe_now_ns();
     bender_collect_minor_body();
     BenderLaneProbe *pr = bender_lane_probe_self();
+    double ns = (double) (bender_probe_now_ns() - t0);
     pr->gminor += 1;
-    pr->gminor_ns += (double) (bender_probe_now_ns() - t0);
+    pr->gminor_ns += ns;
+    if (ns > pr->gminor_max_ns) pr->gminor_max_ns = ns;
+}
+
+void bender_collect_fiber_minor_probed(BenderFiber *f) {
+    int is_proc = (NULL != f->proc);
+    uint64_t t0 = bender_probe_now_ns();
+    bender_collect_fiber_minor(f);
+    double ns = (double) (bender_probe_now_ns() - t0);
+    BenderLaneProbe *pr = bender_lane_probe_self();
+    if (is_proc) {
+        pr->sm_proc += 1;
+        pr->sm_proc_ns += ns;
+    } else {
+        pr->sm_other += 1;
+        pr->sm_other_ns += ns;
+    }
+    if (ns > pr->sm_max_ns) pr->sm_max_ns = ns;
+}
+
+void bender_collect_process_probed(struct BenderProcess *proc) {
+    uint64_t t0 = bender_probe_now_ns();
+    bender_collect_process(proc);
+    double ns = (double) (bender_probe_now_ns() - t0);
+    BenderLaneProbe *pr = bender_lane_probe_self();
+    pr->pc += 1;
+    pr->pc_ns += ns;
 }
 
 void bender_collect(void) {
@@ -3558,8 +3585,10 @@ void bender_collect(void) {
     uint64_t t0 = bender_probe_now_ns();
     bender_collect_body();
     BenderLaneProbe *pr = bender_lane_probe_self();
+    double ns = (double) (bender_probe_now_ns() - t0);
     pr->major += 1;
-    pr->major_ns += (double) (bender_probe_now_ns() - t0);
+    pr->major_ns += ns;
+    if (ns > pr->major_max_ns) pr->major_max_ns = ns;
 }
 
 static void bender_collect_minor_body(void) {

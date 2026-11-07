@@ -1599,7 +1599,7 @@ static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
     BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
         : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
-    BenderKV *kv = bender_struct_begin(23);
+    BenderKV *kv = bender_struct_begin(32);
     bender_struct_put(kv, bender_ckeywordv("live-procs"),
             bender_wrap_number(pr->procs_spawned - pr->procs_done));
     bender_struct_put(kv, bender_ckeywordv("procs-spawned"), bender_wrap_number(pr->procs_spawned));
@@ -1610,6 +1610,15 @@ static Bender bender_lane_probe_value(int32_t lane) {
     bender_struct_put(kv, bender_ckeywordv("polls"), bender_wrap_number(pr->polls));
     bender_struct_put(kv, bender_ckeywordv("wakes"), bender_wrap_number(pr->wakes));
     bender_struct_put(kv, bender_ckeywordv("fair-ticks"), bender_wrap_number(pr->fair_ticks));
+    bender_struct_put(kv, bender_ckeywordv("scoped-minors"), bender_wrap_number(pr->sm_proc));
+    bender_struct_put(kv, bender_ckeywordv("scoped-minor-ms"), bender_wrap_number(pr->sm_proc_ns / 1e6));
+    bender_struct_put(kv, bender_ckeywordv("scoped-minors-other"), bender_wrap_number(pr->sm_other));
+    bender_struct_put(kv, bender_ckeywordv("scoped-minor-ms-other"), bender_wrap_number(pr->sm_other_ns / 1e6));
+    bender_struct_put(kv, bender_ckeywordv("scoped-minor-max-ms"), bender_wrap_number(pr->sm_max_ns / 1e6));
+    bender_struct_put(kv, bender_ckeywordv("proc-collects"), bender_wrap_number(pr->pc));
+    bender_struct_put(kv, bender_ckeywordv("proc-collect-ms"), bender_wrap_number(pr->pc_ns / 1e6));
+    bender_struct_put(kv, bender_ckeywordv("global-minor-max-ms"), bender_wrap_number(pr->gminor_max_ns / 1e6));
+    bender_struct_put(kv, bender_ckeywordv("major-max-ms"), bender_wrap_number(pr->major_max_ns / 1e6));
     bender_struct_put(kv, bender_ckeywordv("inbox"),
             bender_wrap_number(NULL == inbox ? 0.0 : (double) bender_channel_count_locked(inbox)));
     bender_struct_put(kv, bender_ckeywordv("routed-in"),
@@ -1656,6 +1665,15 @@ BENDER_CORE_FN(cfun_proc_lanes_stats,
               "runnable; :fair-ticks -- fairness polls taken while tasks were "
               "still queued (checked every 61 tasks, at most one per ms; "
               "BENDER_SCHED_FAIRTICK=0 turns them off)\n"
+              "* :scoped-minors / :scoped-minor-ms -- allocation-driven fiber "
+              "minors of proc fibers; :scoped-minors-other / "
+              ":scoped-minor-ms-other -- the same for non-proc fibers (lane "
+              "dispatcher, root fiber, ev tasks); :scoped-minor-max-ms -- "
+              "longest single one; :proc-collects / :proc-collect-ms -- "
+              "strict per-process collects. A scoped minor that degrades to "
+              "a global minor counts in both families\n"
+              "* :global-minor-max-ms and :major-max-ms -- longest single "
+              "global minor and major\n"
               "* :inbox -- items queued on the lane's control channel now "
               "(spawns and deliveries not yet taken by its dispatcher)\n"
               "* :routed-in -- routed spawns sent to that lane (from any VM); "

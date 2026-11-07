@@ -359,8 +359,8 @@ static void bender_site_dump(void) {
             if (!(mcf_->heap_strict && NULL != mcf_->proc)) { \
                 fth_ += (size_t) mcf_->gc_minor_blocks * BENDER_FIBER_MINOR_SCALE; } \
             if (mcf_->gc_nursery_bytes >= fth_) { \
-                if (mcf_->heap_strict && NULL != mcf_->proc) bender_collect_process(mcf_->proc); \
-                else bender_collect_fiber_minor(mcf_); \
+                if (mcf_->heap_strict && NULL != mcf_->proc) bender_collect_process_probed(mcf_->proc); \
+                else bender_collect_fiber_minor_probed(mcf_); \
                 mcf_scoped_ = 1; } } \
         if (!mcf_scoped_ && BENDER_UNLIKELY(bender_vm.gc_young_bytes >= bender_vm.gc_minor_threshold \
                 + (size_t) bender_vm.block_count * BENDER_FIBER_MINOR_SCALE)) bender_collect_minor(); } } while (0)

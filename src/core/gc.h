@@ -183,6 +183,15 @@ typedef struct BenderLaneProbe {
     double polls;           /* event polls issued by the scheduler */
     double wakes;           /* fibers made runnable (bender_schedule*) */
     double fair_ticks;      /* fairness polls with tasks still queued */
+    /* Allocation-driven scoped collections (vm.c maybe_collect), which the
+     * completion-minor and global counters above do not see: fiber minors
+     * of proc fibers, fiber minors of non-proc fibers (the lane dispatcher,
+     * the root fiber, ev tasks), and strict per-process collects. A scoped
+     * minor that degrades to a global minor is counted here AND in gminor.
+     * *_max_ns is the longest single collection of that kind. */
+    double sm_proc, sm_proc_ns, sm_other, sm_other_ns, sm_max_ns;
+    double pc, pc_ns;
+    double gminor_max_ns, major_max_ns;
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global
@@ -190,5 +199,8 @@ extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 extern BENDER_THREAD_LOCAL int bender_fiber_minor_last_kind;
 uint64_t bender_probe_now_ns(void);
 BenderLaneProbe *bender_lane_probe_self(void);
+/* maybe_collect's scoped collections, counted and timed in the lane probe. */
+void bender_collect_fiber_minor_probed(BenderFiber *f);
+void bender_collect_process_probed(struct BenderProcess *proc);
 
 #endif
