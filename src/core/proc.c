@@ -3372,7 +3372,9 @@ BENDER_CORE_FN(cfun_proc_kill,
             /* P3.5c hook, now real: if the victim is parked in recv on
              * its own mailbox, cancel the pending and land the kill
              * immediately (a parked fiber has no next resume). */
-            bender_channel_cancel_reader(proc->mbox, fiber, argv[1]);
+            /* `reason`, never argv[1]: with one argument argv[1] is past
+             * the end of the argument array. */
+            bender_channel_cancel_reader(proc->mbox, fiber, reason);
         }
     }
     return argv[0];
