@@ -488,6 +488,31 @@ once; after that a spawn sends only an id plus the captured arguments
 (`(proc/code-cache-stats)` shows `:refs` climbing).
 `bench/cross-runtime/wave-defproc.ben` is `wave.ben` written this way.
 
+## 11c. Printed pids: `<pid LANE.SERIAL>`
+
+A `core/proc` prints Erlang-style, naming the process the same way from every
+VM:
+
+```bender
+(def p (proc/spawn-local (fn [] (proc/recv))))
+(print p)                 # <pid 0.1>          (lane 0 = the main VM)
+p                         # REPL: <core/proc <pid 0.1>>
+(def h (proc/spawn (fn [] (print (proc/self)) (proc/recv))))
+(print h)                 # <pid 2.7>   ...and the proc itself prints <pid 2.7>
+(proc/lane h) (proc/serial h)   # 2 7
+```
+
+`print`, `string` and `%s` give the bare form. `pp`, `describe`, `%q`, `%p` and
+REPL echo wrap it in the type name (`<core/proc <pid 2.7>>`), as they do for
+every abstract with a printer (`core/s64`, `core/shared`, ...).
+
+LANE is the process's home lane: 1..N for a worker, 0 for the main VM. SERIAL
+is the serial in the spawner's handle (`proc/serial`). A routed proc printing
+`(proc/self)` on its lane shows the same `<pid L.N>` its spawner's handle
+shows. A local proc that has finished prints `<pid 0.N dead>`; a remote handle
+cannot know that cheaply and never shows it. Printing is display only:
+equality, hashing and marshalling of pids are unchanged.
+
 ## 12. Futures and promises: `examples/future.ben`
 
 `(future & body)` runs on the shared pool and returns immediately;

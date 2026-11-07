@@ -2049,6 +2049,47 @@ static int32_t bender_procat_hash(void *p, size_t len) {
     return (int32_t) (h & 0x7FFFFFFF);
 }
 
+/* Erlang-style printed form: <pid LANE.SERIAL>, naming the process the same
+ * way from every VM. A routed HANDLE carries (lane, serial) itself: the
+ * worker lane 1..N and the DISPATCH serial the spawner minted. A LOCAL object
+ * (lane field 0) lives on the VM printing it, so its lane is that VM's lane id
+ * (0 on the main VM). A routed spawn's local object has a second, lane-local
+ * serial from spawn_impl; the dispatcher's wrapper records the dispatch
+ * serial in the proc's own env as :proc-cross-pid [:pid node serial ctl]
+ * before the body runs, so printing prefers it. That makes (proc/self) inside
+ * a routed proc print exactly like the handle its spawner holds. Only the
+ * proc's own env table is consulted (a raw get, never the proto chain, so a
+ * child never borrows its parent's pid). A local proc whose fiber has
+ * finished prints a " dead" suffix; a handle cannot know cheaply and never
+ * does. Display only: compare, hash and marshal are unchanged. */
+static void bender_procat_tostring(void *p, BenderBuffer *buffer) {
+    BenderProcess *proc = (BenderProcess *) p;
+    int32_t lane = proc->lane;
+    uint32_t serial = proc->serial;
+    int dead = 0;
+    if (0 == lane) {
+        lane = bender_vm.lane_id;
+        BenderFiber *f = proc->fiber;
+        if (NULL != f) {
+            if (NULL != f->env) {
+                Bender cached = bender_table_rawget(f->env,
+                        bender_ckeywordv("proc-cross-pid"));
+                if (bender_checktype(cached, BENDER_TUPLE)) {
+                    const Bender *t = bender_unwrap_tuple(cached);
+                    if (4 == bender_tuple_length(t) &&
+                            bender_checktype(t[2], BENDER_NUMBER)) {
+                        serial = (uint32_t) bender_unwrap_number(t[2]);
+                    }
+                }
+            }
+            BenderFiberStatus st = bender_fiber_status(f);
+            dead = (BENDER_STATUS_DEAD == st || BENDER_STATUS_ERROR == st);
+        }
+    }
+    bender_formatb(buffer, "<pid %d.%u%s>", (int) lane, (unsigned) serial,
+                   dead ? " dead" : "");
+}
+
 const BenderAbstractType bender_proc_type = {
     "core/proc",
     NULL, /* gc: the fiber marks the proc (see bender_mark fiber case) */
@@ -2057,7 +2098,7 @@ const BenderAbstractType bender_proc_type = {
     NULL, /* put */
     bender_procat_marshal,
     bender_procat_unmarshal,
-    NULL, /* tostring */
+    bender_procat_tostring,
     bender_procat_compare,
     bender_procat_hash,
     NULL, /* next */
