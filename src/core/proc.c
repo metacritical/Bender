@@ -1017,7 +1017,14 @@ static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
     msg[2] = bender_wrap_number(cap);
     msg[3] = bender_wrap_function(func);
     Bender spawn_msg = bender_wrap_tuple(bender_tuple_n(msg, 4));
-    /* Milestone 2c: :steal policy offloads to the overflow queue when
+    /* UNREACHABLE since P0.6: proc/lanes-policy refuses :steal, so policy 2
+     * is never set. Kept for P4, which must first fix what
+     * gmp-scheduler-design.md section 6.1 lists here: the mode-2 push
+     * (use mode 3; today an accepted push also falls through to the ctl
+     * path), the blocking pop in proc/lane-pull, and stolen handles that
+     * keep naming this lane.
+     *
+     * Milestone 2c: :steal policy offloads to the overflow queue when
      * the target ctl is at high water (3/4 capacity). The task runs
      * wherever a lane pulls it; the spawner's pid tuple keeps the
      * spawn-time lane (documented: sends via that tuple may hit
@@ -1499,12 +1506,12 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
 BENDER_CORE_FN(cfun_proc_lanes_policy,
               "(proc/lanes-policy &opt policy)",
               "Get or set the spawn placement policy: :round-robin "
-              "(default -- predictable, optimal for uniform fan-out), "
-              ":steal (spawns overflow to a global queue when the "
-              "target lane's control channel is at high water; idle "
-              "lanes pull from it before parking), or :least-loaded "
-              "(reserved; currently behaves as round-robin). Returns "
-              "the effective policy keyword.") {
+              "(default -- predictable, optimal for uniform fan-out) or "
+              ":least-loaded (reserved; currently behaves as "
+              "round-robin). :steal is refused with an error until "
+              "work stealing lands with the pid directory (see "
+              "docs/internals/gmp-scheduler-design.md, P1 and P4). "
+              "Returns the effective policy keyword.") {
     bender_arity(argc, 0, 1);
     if (argc == 1) {
         Bender kw = argv[0];
@@ -1513,9 +1520,14 @@ BENDER_CORE_FN(cfun_proc_lanes_policy,
         const uint8_t *kn = bender_unwrap_keyword(kw);
         int32_t klen = bender_length(kw);
         if (5 == klen && 0 == memcmp(kn, "steal", 5)) {
-            bender_lane_policy = 2;
-            if (0 == bender_lane_count)
-                bender_panic(":steal requires lanes (proc/lanes-start)");
+            /* P0.6: refused until handles survive a steal. A stolen proc's
+             * handle names its spawn-time lane and the thief registers the
+             * serial only locally, so sends through the handle are dropped
+             * (gmp-scheduler-design.md section 6.1 item 3). Fixing that needs
+             * location-independent pids (P1), on which P4 builds stealing.
+             * The overflow path below stays unreachable until then. */
+            bender_panic("work stealing requires the pid directory, see "
+                         "gmp-scheduler-design.md P4");
         } else if (11 == klen && 0 == memcmp(kn, "round-robin", 11)) {
             bender_lane_policy = 0;
         } else if (12 == klen && 0 == memcmp(kn, "least-loaded", 12)) {

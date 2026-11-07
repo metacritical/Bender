@@ -72,8 +72,9 @@
 (proc/lanes-start lanes)
 (proc/lanes-stop)
 
+# :steal is refused until the pid directory lands (P0.6; see
+# test/suite-lane-steal.ben), so only :round-robin runs. Re-add the :steal
+# rows when P4 enables stealing.
 (report "uniform" :round-robin false (run-phase :round-robin false))
-(report "uniform" :steal      false (run-phase :steal false))
 (report "skewed " :round-robin true  (run-phase :round-robin true))
-(report "skewed " :steal      true  (run-phase :steal true))
 (print "agents-1vN: lanes=" lanes " tasks=" W " msgs/task=" K)
