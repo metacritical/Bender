@@ -889,6 +889,29 @@ roots. One transient path breaks that:
 Lazy attachment *reduces* this exposure, because fewer procs run scoped minors.
 The test list below adds this case regardless.
 
+> **Confirmed and fixed (P0).** `test/suite-gc-owner0-barrier.ben` (§16.7
+> test 4) reproduced it on the unfixed collector. Both T variants failed: T
+> born on a shy page (owner 0), and T pinned shared with `debug/pin-page`,
+> which is the code-cache pinning transition. The attached consumer's scoped
+> minor freed all 1,000 stored values while the holder still referenced T,
+> and the holder then read corrupted entries.
+>
+> The test had to run in a child process with `BENDER_NO_PROFILE=1`. In
+> process, two scoped-minor roots reached the holder and hid the bug:
+>
+> * the PGO profile table, whose function keys reach stack envs;
+> * a parked reader of a channel the consumer can reach.
+>
+> The fix is in `bender_gc_barrier`. A store of a **young** value on an owned
+> page into a container on an owner-0 page now records the container in the
+> **value owner's** xfb bucket, with immediate repeats skipped. The owner's
+> scoped minor and per-proc major then mark the container. The main xfb array
+> is untouched, since global collections mark from real roots, and buckets
+> still reset at every major.
+>
+> Cost: one bucket entry per distinct consecutive shared container that a
+> fiber stores its own young values into, between majors.
+
 ### 16.3 Region shape
 
 | option | fit with slab + hybrid cursor | verdict |

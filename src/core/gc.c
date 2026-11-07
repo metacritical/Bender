@@ -1325,6 +1325,7 @@ typedef struct {
  * their own, see the BenderSlabState.xfb_buckets comment -- safe to
  * drop entirely at either point, same as xfb_count=0 is). */
 static void bender_xfb_bucket_append(BenderSlabState *ss, uint32_t owner, Bender cobj);
+static void bender_xfb_bucket_append_once(BenderSlabState *ss, uint32_t owner, Bender cobj);
 
 static void bender_xfb_buckets_free(BenderSlabState *ss) {
     if (NULL == ss->xfb_buckets) return;
@@ -2516,9 +2517,15 @@ void bender_gc_barrier(void *obj, Bender value) {
     BenderSlabPage *page = bender_slab_page_for(obj);
     if (NULL == page) return;
     if (page->age >= BENDER_SLAB_OLD_AGE) page->dirty = 1;
-    /* Cross-fiber edge below; same-owner (and shared) stores skip it. */
+    /* Cross-fiber edge below; same-owner stores skip it. A SHARED container
+     * (owner 0: mixed, unowned or shy page) is not skipped any more: no
+     * scoped sweep frees the container itself, but the young VALUE stored
+     * into it is still owned by one fiber, whose scoped minor marks only its
+     * own roots. If that fiber drops the container while another holder
+     * keeps it, the value is unmarked and freed under the holder (the
+     * gmp-scheduler-design.md §16.2 hazard, test/suite-gc-owner0-barrier.ben).
+     * So that edge is recorded below, under the value's owner. */
     uint32_t own_o = page->mixed ? 0 : page->owner;
-    if (0 == own_o) return;
     void *vptr = NULL;
     Bender cobj = bender_wrap_nil();
     switch (bender_gc_type((BenderGCObject *) obj)) {
@@ -2572,6 +2579,18 @@ void bender_gc_barrier(void *obj, Bender value) {
     if (NULL == pv) return;
     uint32_t own_v = pv->mixed ? 0 : pv->owner;
     if (0 == own_v || own_v == own_o) return;
+    if (0 == own_o) {
+        /* Shared container, owned value. Only a YOUNG value can be freed by
+         * its owner's scoped sweep (minors skip old pages); strict values
+         * never reach a shared container (the export rule above panics).
+         * Record the container in the value owner's bucket only -- the main
+         * xfb array is not needed, global collections mark from real roots
+         * -- and skip an immediate repeat, so a loop of stores into one
+         * container costs one entry. Buckets reset at every major. */
+        if (pv->age >= BENDER_SLAB_OLD_AGE) return;
+        bender_xfb_bucket_append_once(bender_slab_state(), own_v, cobj);
+        return;
+    }
     /* P3.3 cross-strict sharing: both bits set but different owners
      * (two strict heaps, or strict + claimed-strict page) — refuse
      * (message-passing keeps heaps disjoint). Reuses this path's
@@ -3012,6 +3031,21 @@ static void bender_xfb_bucket_append(BenderSlabState *ss, uint32_t owner, Bender
         node->cap = ncap;
     }
     node->data[node->count++] = cobj;
+}
+
+/* Append unless cobj is already this owner's most recent entry (repeated
+ * stores into one container record one edge). */
+static void bender_xfb_bucket_append_once(BenderSlabState *ss, uint32_t owner, Bender cobj) {
+    if (NULL != ss->xfb_buckets) {
+        struct BenderXfbBucketNode *node = ss->xfb_buckets[owner % BENDER_XFB_NBUCKETS];
+        while (NULL != node && node->owner != owner) node = node->next;
+        if (NULL != node && node->count > 0 &&
+                bender_unwrap_pointer(node->data[node->count - 1]) ==
+                bender_unwrap_pointer(cobj)) {
+            return;
+        }
+    }
+    bender_xfb_bucket_append(ss, owner, cobj);
 }
 
 /* Erlang-parity messaging fix: mark exactly this owner's bucket --
