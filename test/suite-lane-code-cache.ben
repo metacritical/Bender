@@ -260,15 +260,22 @@
   (assert (= (* m 4950) (eval-run m 100)) "a new def never runs stale cached code"))
 
 # --- 11. a closure sent with proc/send rides the cache too ------------------
-(def runner-out (ev/thread-chan 100))
+(def runner-out (ev/thread-chan 101))
 (def runner (proc/spawn (fn []
-                          (repeat 100 (ev/give runner-out ((proc/recv)))))))
+                          (repeat 101 (ev/give runner-out ((proc/recv)))))))
+(defn sent-closure [k] (fn [] (+ k 1000)))
+# One round trip first: once its reply is back, the lane has installed and
+# acknowledged the closure's def, so the burst below is REFs regardless of
+# how fast the lane drains (a slow lane, e.g. under ASAN, otherwise sees the
+# whole burst before its first ack and every record stays a DEFINE).
+(proc/send runner (sent-closure 0))
+(assert (= 1000 (ev/take runner-out)) "first sent closure runs")
 (def b11 (proc/code-cache-stats))
-(for k 0 100 (proc/send runner (fn [] (+ k 1000))))
+(for k 0 100 (proc/send runner (sent-closure k)))
 (assert (= 104950 (sum (seq [_ :range [0 100]] (ev/take runner-out))))
         "sent closures run correctly")
 (when cache-on
-  (assert (> ((stats-delta b11 (proc/code-cache-stats)) :refs) 50)
-          "sent closures travel as REFs"))
+  (assert (>= ((stats-delta b11 (proc/code-cache-stats)) :refs) 100)
+          "sent closures travel as REFs once acknowledged"))
 
 (end-suite)
