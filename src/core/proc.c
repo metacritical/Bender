@@ -48,6 +48,17 @@ static int bender_proc_is_pid_tuple(Bender x);
 static Bender cfun_proc_spawn_impl(BenderFunction *func, int32_t cap, int isolated);
 static uint32_t bender_proc_next_serial(void);
 
+/* Diagnostic switches, read once on first use (bender_env_flag_once). */
+static volatile int bender_trace_pid_slot = -1;
+static volatile int bender_proc_env_trace_slot = -1;
+static volatile int bender_proc_share_trace_slot = -1;
+#define BENDER_TRACE_PID_ON() \
+    bender_env_flag_once(&bender_trace_pid_slot, "BENDER_TRACE_PID")
+#define BENDER_PROC_ENV_TRACE_ON() \
+    bender_env_flag_once(&bender_proc_env_trace_slot, "BENDER_PROC_ENV_TRACE")
+#define BENDER_PROC_SHARE_TRACE_ON() \
+    bender_env_flag_once(&bender_proc_share_trace_slot, "BENDER_PROC_SHARE_TRACE")
+
 /* ===== P-lanes: VM-per-core proc parallelism =====
  * N resident OS threads, each a full share-nothing VM (the ev/thread
  * body), each running a proc lane: a dispatcher that owns local procs
@@ -947,7 +958,7 @@ static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
      * BENDER_PROC_SHARE_TRACE=1 reports the decision for each spawn, since the
      * placement is otherwise invisible. */
     if (bender_proc_find_mutable_capture(func) >= 0) {
-        if (NULL != getenv("BENDER_PROC_SHARE_TRACE")) {
+        if (BENDER_PROC_SHARE_TRACE_ON()) {
             fprintf(stderr, "[proc-spawn] shared capture -> local placement "
                             "(a lane would marshal the closure and detach it)\n");
         }
@@ -1157,7 +1168,7 @@ BENDER_CORE_FN(cfun_proc_self_pid,
         bender_panic("proc/self-pid outside a process");
     }
     BenderProcess *me_proc = me->proc;
-    if (NULL != getenv("BENDER_TRACE_PID")) {
+    if (BENDER_TRACE_PID_ON()) {
         bender_eprintf("[pid] env=%d lane_local=%p\n",
                 (NULL != me_proc->fiber && NULL != me_proc->fiber->env) ? 1 : 0,
                 (void *) bender_lane_local);
@@ -1166,7 +1177,7 @@ BENDER_CORE_FN(cfun_proc_self_pid,
         Bender cached = bender_table_get(me_proc->fiber->env,
                 bender_ckeywordv("proc-cross-pid"));
         if (!bender_checktype(cached, BENDER_NIL)) {
-            if (NULL != getenv("BENDER_TRACE_PID")) {
+            if (BENDER_TRACE_PID_ON()) {
                 bender_eprintf("[pid] CACHE-HIT registering serial=%u\n",
                         me_proc->serial);
             }
@@ -1178,7 +1189,7 @@ BENDER_CORE_FN(cfun_proc_self_pid,
                 bender_lane_local = bender_table(0);
                 bender_gcroot(bender_wrap_table(bender_lane_local));
             }
-            if (NULL != getenv("BENDER_TRACE_PID"))
+            if (BENDER_TRACE_PID_ON())
                 bender_eprintf("[put] table=%p serial=%u\n",
                         (void *) bender_lane_local, me_proc->serial);
             bender_table_put(bender_lane_local,
@@ -1266,13 +1277,13 @@ BENDER_CORE_FN(cfun_proc_lane_lookup,
     bender_fixarity(argc, 1);
     uint32_t serial = (uint32_t) bender_getinteger(argv, 0);
     if (NULL == bender_lane_local) {
-        if (NULL != getenv("BENDER_TRACE_PID"))
+        if (BENDER_TRACE_PID_ON())
             bender_eprintf("[lookup] table NULL serial=%u\n", serial);
         return bender_wrap_nil();
     }
     Bender found = bender_table_get(bender_lane_local,
             bender_wrap_number((double) serial));
-    if (NULL != getenv("BENDER_TRACE_PID"))
+    if (BENDER_TRACE_PID_ON())
         bender_eprintf("[lookup] table=%p serial=%u found=%p\n",
                 (void *) bender_lane_local, serial,
                 bender_checktype(found, BENDER_NIL) ? NULL
@@ -2365,7 +2376,7 @@ static Bender cfun_proc_spawn_impl(BenderFunction *func, int32_t cap, int isolat
                             bender_table_put(fiber->env, bender_ckeywordv("err"), v_err);
                         }
                     }
-                    if (NULL != getenv("BENDER_PROC_ENV_TRACE")) {
+                    if (BENDER_PROC_ENV_TRACE_ON()) {
                         fprintf(stderr, "[BENDER_PROC_ENV_TRACE] proc/spawn: narrow "
                                 "env (out/err only, no proto-chain to spawner). "
                                 "(dyn :key) for any other spawner binding now "
@@ -2486,14 +2497,14 @@ BENDER_CORE_FN(cfun_proc_send,
             bender_abstract_type(bender_unwrap_abstract(argv[0])) == &bender_proc_type) {
         BenderProcess *hp = (BenderProcess *) bender_unwrap_abstract(argv[0]);
         if (hp->lane != 0) {
-            if (NULL != getenv("BENDER_TRACE_PID"))
+            if (BENDER_TRACE_PID_ON())
                 bender_eprintf("[send-branch] is_lane=%d lane_id=%d hp_lane=%d local=%d\n",
                         (int) bender_vm.is_lane_vm, (int) bender_vm.lane_id,
                         (int) hp->lane, (NULL != bender_lane_local));
             if (bender_vm.is_lane_vm &&
                     bender_vm.lane_id == hp->lane &&
                     NULL != bender_lane_local) {
-                if (NULL != getenv("BENDER_TRACE_PID"))
+                if (BENDER_TRACE_PID_ON())
                     bender_eprintf("[send-fast] lane=%d serial=%u\n",
                             (int) bender_vm.lane_id, hp->serial);
                 Bender hit = bender_table_get(bender_lane_local,

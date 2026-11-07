@@ -82,6 +82,20 @@ void bender_atomic_store_release(BenderAtomicInt volatile *x, BenderAtomicInt v)
 /* Compare a stored key with a lookup key. Most types are equal only when bitwise identical, so
  * bender_equals only runs for zero (since 0.0 and -0.0 are equal), strings, tuples, structs and abstract
  * types. NaN is never stored as a key, so we skip it. */
+/* Presence test of an environment switch, read once on first use: getenv
+ * scans environ on every call, which is real cost on per-message, per-spawn
+ * or per-collection paths. Set such switches at process start; changing them
+ * later with os/setenv has no effect. Racing first reads from several
+ * threads all store the same value, so the int slot needs no lock. */
+static inline int bender_env_flag_once(volatile int *slot, const char *name) {
+    int v = *slot;
+    if (v < 0) {
+        v = (NULL != getenv(name)) ? 1 : 0;
+        *slot = v;
+    }
+    return v;
+}
+
 static inline int bender_key_equals(Bender stored, Bender key) {
     if (bender_bitwise_same(stored, key)) return 1;
     switch (bender_type(key)) {
