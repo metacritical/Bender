@@ -1,0 +1,57 @@
+# suite-lane-probe.ben — P0 per-lane probes in proc/lanes-stats :lanes
+#
+# Gates (gmp-scheduler-design.md §11 P0, §16.1):
+#   * one probe struct per lane (0 = this VM, then each worker)
+#   * completion minors counted per lane and split by outcome
+#     (nothing / work / global), with times
+#   * global collections counted per lane
+#   * all probes reset at lanes-start
+# Lanes are started explicitly; the suite also runs under BENDER_LANES=0/2.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn total [lanes k] (sum (map |($ k) lanes)))
+
+(proc/lanes-start 2)
+(def s0 ((proc/lanes-stats) :lanes))
+(assert (= 3 (length s0)) "one probe per lane: main plus two workers")
+(assert (deep= @[0 1 2] (map |($ :lane) s0)) "probes are ordered by lane")
+(assert (= 0 (total s0 :completion-minors)) "probes start at zero")
+
+# --- completion minors by outcome --------------------------------------------
+# Even procs allocate past the 4 KiB attach threshold (scoped work at death);
+# odd ones allocate almost nothing (no reclaimable young blocks).
+(def n 200)
+(def out (ev/thread-chan n))
+(for i 0 n
+  (proc/spawn (fn []
+                (def junk (seq [j :range [0 (if (even? i) 2000 1)]] @[j]))
+                (ev/give out (length junk)))))
+(repeat n (ev/take out))
+(ev/sleep 0.05)
+(def s1 ((proc/lanes-stats) :lanes))
+(def workers (slice s1 1))
+(each l s1
+  (assert (= (l :completion-minors) (+ (l :cm-nothing) (l :cm-work) (l :cm-global)))
+          (string "lane " (l :lane) ": outcomes add up"))
+  (assert (all |(>= ($ l) 0) [:cm-ms-nothing :cm-ms-work :cm-ms-global
+                              :global-minor-ms :major-ms])
+          (string "lane " (l :lane) ": times are non-negative")))
+(assert (>= (total workers :completion-minors) n) "every routed proc's death is counted on its lane")
+(assert (pos? (total workers :cm-work)) "attached procs' completion minors do scoped work")
+(assert (pos? (total workers :cm-nothing)) "tiny procs' completion minors find nothing")
+(assert (pos? (total workers :cm-ms-work)) "scoped work is timed")
+
+# --- global collections ------------------------------------------------------
+(def majors-before ((get s1 0) :majors))
+(gccollect)
+(assert (> ((get ((proc/lanes-stats) :lanes) 0) :majors) majors-before)
+        "a major on this VM is counted on lane 0")
+
+# --- reset at lanes-start ------------------------------------------------------
+(proc/lanes-stop)
+(proc/lanes-start 2)
+(def s2 ((proc/lanes-stats) :lanes))
+(assert (= 0 (total s2 :completion-minors) (total s2 :majors)) "probes reset at lanes-start")
+
+(end-suite)

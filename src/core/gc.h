@@ -160,4 +160,26 @@ int bender_gc_page_info(void *obj, uint32_t *owner, int *mixed, int *old);
  * code-cache pinning does for a cached funcdef graph. */
 void bender_gc_pin_obj_shared_for_test(void *obj);
 
+/* P0 per-lane GC probe (gmp-scheduler-design.md §16.1). One slot per lane id
+ * (0 = main VM, 1..64 workers); each slot is written only by its own lane's
+ * thread and read, as an approximate snapshot, by proc/lanes-stats. Zeroed
+ * at lanes-start. */
+#define BENDER_LANE_PROBE_SLOTS 65
+typedef struct BenderLaneProbe {
+    /* Completion minors (one per fiber death in bender_loop1), by outcome:
+     * nothing = proc fiber with no reclaimable young blocks (list walks
+     * only); work = a scoped mark + owner-filtered sweep; global = degraded
+     * to a global minor (unowned fiber or stuck remembered set). */
+    double cm_nothing, cm_work, cm_global;
+    double cm_ns_nothing, cm_ns_work, cm_ns_global;
+    /* Global collections on this lane's VM (fallbacks included). */
+    double gminor, gminor_ns, major, major_ns;
+} BenderLaneProbe;
+extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
+/* Last bender_collect_fiber_minor outcome on this thread: 0 = global
+ * fallback, 1 = nothing to reclaim, 2 = scoped work. */
+extern BENDER_THREAD_LOCAL int bender_fiber_minor_last_kind;
+uint64_t bender_probe_now_ns(void);
+BenderLaneProbe *bender_lane_probe_self(void);
+
 #endif

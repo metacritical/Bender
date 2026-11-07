@@ -1361,6 +1361,9 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
      * ctl gets none -- the main VM is both its producer and its consumer and
      * routed spawns never target it -- nor does the :steal overflow queue. */
     bender_cc_pool_start(count);
+    /* P0 per-lane probes restart with the pool (worker slots are written by
+     * their own threads once they run; none run yet). */
+    memset(bender_lane_probes, 0, sizeof(bender_lane_probes));
     for (int32_t i = 0; i < count; i++) {
         /* Threaded control channel: marshals every boundary. */
         BenderChannel *ctl = bender_channel_make_threaded_c(4096);
@@ -1560,18 +1563,57 @@ BENDER_CORE_FN(cfun_proc_lane_ctl,
     return bender_wrap_nil();
 }
 
+/* One lane's probe slot as a struct (see BenderLaneProbe in gc.h). Times are
+ * reported in milliseconds. A snapshot: worker slots are written by their own
+ * threads without synchronization, so counters may be a step behind. */
+static Bender bender_lane_probe_value(int32_t lane) {
+    const BenderLaneProbe *pr = &bender_lane_probes[lane];
+    BenderKV *kv = bender_struct_begin(12);
+    bender_struct_put(kv, bender_ckeywordv("lane"), bender_wrap_number((double) lane));
+    bender_struct_put(kv, bender_ckeywordv("completion-minors"),
+            bender_wrap_number(pr->cm_nothing + pr->cm_work + pr->cm_global));
+    bender_struct_put(kv, bender_ckeywordv("cm-nothing"), bender_wrap_number(pr->cm_nothing));
+    bender_struct_put(kv, bender_ckeywordv("cm-work"), bender_wrap_number(pr->cm_work));
+    bender_struct_put(kv, bender_ckeywordv("cm-global"), bender_wrap_number(pr->cm_global));
+    bender_struct_put(kv, bender_ckeywordv("cm-ms-nothing"), bender_wrap_number(pr->cm_ns_nothing / 1e6));
+    bender_struct_put(kv, bender_ckeywordv("cm-ms-work"), bender_wrap_number(pr->cm_ns_work / 1e6));
+    bender_struct_put(kv, bender_ckeywordv("cm-ms-global"), bender_wrap_number(pr->cm_ns_global / 1e6));
+    bender_struct_put(kv, bender_ckeywordv("global-minors"), bender_wrap_number(pr->gminor));
+    bender_struct_put(kv, bender_ckeywordv("global-minor-ms"), bender_wrap_number(pr->gminor_ns / 1e6));
+    bender_struct_put(kv, bender_ckeywordv("majors"), bender_wrap_number(pr->major));
+    bender_struct_put(kv, bender_ckeywordv("major-ms"), bender_wrap_number(pr->major_ns / 1e6));
+    return bender_wrap_struct(bender_struct_end(kv));
+}
+
 BENDER_CORE_FN(cfun_proc_lanes_stats,
               "(proc/lanes-stats)",
               "Lane counters: a struct {:overflow-pushed n "
-              ":overflow-pulled n :spawn-parked n}. Pushes count :steal-policy "
-              "spawns offloaded to the overflow queue; pulls count tasks "
-              "lanes took from it; :spawn-parked counts routed spawns whose "
-              "try-push found the target control channel full and that "
-              "waited on it (the :proc-spawn-write path, which repacks the "
-              "spawn message). All reset at lanes-start.") {
+              ":overflow-pulled n :spawn-parked n :lanes [...]}. Pushes count "
+              ":steal-policy spawns offloaded to the overflow queue; pulls "
+              "count tasks lanes took from it; :spawn-parked counts routed "
+              "spawns whose try-push found the target control channel full "
+              "and that waited on it (the :proc-spawn-write path, which "
+              "repacks the spawn message).\n\n"
+              ":lanes is a tuple with one struct per lane (0 = this VM, then "
+              "each worker), holding that lane's GC probe:\n\n"
+              "* :completion-minors -- collections run at fiber completion, "
+              "split by outcome: :cm-nothing (a proc with no reclaimable young "
+              "blocks: list walks only), :cm-work (scoped mark + owner-"
+              "filtered sweep) and :cm-global (degraded to a global minor), "
+              "with total times :cm-ms-nothing :cm-ms-work :cm-ms-global\n"
+              "* :global-minors / :global-minor-ms and :majors / :major-ms -- "
+              "global collections on that lane's VM (fallbacks included)\n\n"
+              "Worker values are unsynchronized snapshots. All counters reset "
+              "at lanes-start.") {
     bender_fixarity(argc, 0);
     (void) argv;
-    BenderKV *kv = bender_struct_begin(3);
+    int32_t nlanes = bender_lane_count + 1;
+    if (nlanes > BENDER_LANE_PROBE_SLOTS) nlanes = BENDER_LANE_PROBE_SLOTS;
+    Bender *lanes = bender_tuple_begin(nlanes);
+    for (int32_t i = 0; i < nlanes; i++) lanes[i] = bender_lane_probe_value(i);
+    Bender lanes_v = bender_wrap_tuple(bender_tuple_end(lanes));
+    BenderKV *kv = bender_struct_begin(4);
+    bender_struct_put(kv, bender_ckeywordv("lanes"), lanes_v);
     bender_struct_put(kv, bender_ckeywordv("spawn-parked"),
             bender_wrap_number((double) bender_atomic_load(
                     &bender_lane_spawn_parked)));
@@ -1581,7 +1623,7 @@ BENDER_CORE_FN(cfun_proc_lanes_stats,
     bender_struct_put(kv, bender_ckeywordv("overflow-pulled"),
             bender_wrap_number((double) bender_atomic_load(
                     &bender_lane_overflow_pulled)));
-    return bender_wrap_struct(kv);
+    return bender_wrap_struct(bender_struct_end(kv));
 }
 
 BENDER_CORE_FN(cfun_proc_code_cache_stats,

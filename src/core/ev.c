@@ -2586,7 +2586,20 @@ BenderFiber *bender_loop1(void) {
              * O(own), at the completion boundary where the stack is
              * final and consistent. Parked-forever fibers are the only
              * deferred case (bounded by their real working set). */
-            bender_collect_fiber_minor(task.fiber);
+            {
+                /* P0 probe: count and time this completion minor by outcome
+                 * (proc/lanes-stats :lanes). Single writer: this lane. */
+                uint64_t cm_t0 = bender_probe_now_ns();
+                bender_fiber_minor_last_kind = 0;
+                bender_collect_fiber_minor(task.fiber);
+                double cm_ns = (double) (bender_probe_now_ns() - cm_t0);
+                BenderLaneProbe *pr = bender_lane_probe_self();
+                switch (bender_fiber_minor_last_kind) {
+                    case 1: pr->cm_nothing += 1; pr->cm_ns_nothing += cm_ns; break;
+                    case 2: pr->cm_work += 1; pr->cm_ns_work += cm_ns; break;
+                    default: pr->cm_global += 1; pr->cm_ns_global += cm_ns; break;
+                }
+            }
         }
         void *sv = task.fiber->supervisor_channel;
         int is_suspended = sig == BENDER_SIGNAL_EVENT || sig == BENDER_SIGNAL_YIELD || sig == BENDER_SIGNAL_INTERRUPT;

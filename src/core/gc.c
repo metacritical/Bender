@@ -3122,12 +3122,14 @@ void bender_collect_fiber_minor(BenderFiber *f) {
     if (NULL == f || 0 == f->gc_owner) {
         /* D1 (plain-fiber form): the global minor never clears the
          * caller's gc_nursery_bytes. */
+        bender_fiber_minor_last_kind = 0;
         bender_collect_minor();
         bender_fiber_minor_reset(f);
         return;
     }
     ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL != ss && ss->xfb_stuck) {
+        bender_fiber_minor_last_kind = 0;
         bender_collect_minor();
         bender_fiber_minor_reset(f);
         return;
@@ -3136,10 +3138,12 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * eligible objects. Leave epochs, visit cycles and incoming edges alone;
      * any later collection that can reclaim objects performs its full mark. */
     if (NULL != f->proc && !bender_proc_minor_has_candidates(f)) {
+        bender_fiber_minor_last_kind = 1;
         bender_proc_minor_clear_stamps(f);
         bender_fiber_minor_reset(f);
         return;
     }
+    bender_fiber_minor_last_kind = 2;
     BENDER_GC_WORK_TICK(work_gc_fiber_minor);
     bender_gc_epoch_next();
     depth = BENDER_RECURSION_GUARD;
@@ -3503,8 +3507,54 @@ void bender_collect_process(BenderProcess *proc) {
  * then sweep young dead blocks only. Weak-ref dropping waits for majors
  * (conservative: weak-held young objects float until then). Afterwards
  * young pages age (cap old) and dirty flags clear. */
+static void bender_collect_minor_body(void);
+static void bender_collect_body(void);
+
+/* ---- P0 per-lane GC probe (see gc.h) ---------------------------------- */
+BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
+BENDER_THREAD_LOCAL int bender_fiber_minor_last_kind = 0;
+
+uint64_t bender_probe_now_ns(void) {
+#ifdef BENDER_WINDOWS
+    LARGE_INTEGER freq, count;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&count);
+    return (uint64_t) ((double) count.QuadPart * 1e9 / (double) freq.QuadPart);
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t) ts.tv_sec * 1000000000ull + (uint64_t) ts.tv_nsec;
+#endif
+}
+
+BenderLaneProbe *bender_lane_probe_self(void) {
+    int32_t lane = bender_vm.lane_id;
+    if (lane < 0 || lane >= BENDER_LANE_PROBE_SLOTS) lane = 0;
+    return &bender_lane_probes[lane];
+}
+
 void bender_collect_minor(void) {
     if (bender_vm.gc_suspend) return;
+    uint64_t t0 = bender_probe_now_ns();
+    bender_collect_minor_body();
+    BenderLaneProbe *pr = bender_lane_probe_self();
+    pr->gminor += 1;
+    pr->gminor_ns += (double) (bender_probe_now_ns() - t0);
+}
+
+void bender_collect(void) {
+    if (bender_vm.gc_suspend) {
+        bender_collect_body(); /* keeps its own suspend handling */
+        return;
+    }
+    uint64_t t0 = bender_probe_now_ns();
+    bender_collect_body();
+    BenderLaneProbe *pr = bender_lane_probe_self();
+    pr->major += 1;
+    pr->major_ns += (double) (bender_probe_now_ns() - t0);
+}
+
+static void bender_collect_minor_body(void) {
     BENDER_GC_WORK_TICK(work_gc_minor);
 #ifdef BENDER_GC_COUNT
     g_n_minor++;
@@ -3556,7 +3606,7 @@ void bender_collect_minor(void) {
 }
 
 /* Run garbage collection */
-void bender_collect(void) {
+static void bender_collect_body(void) {
 #ifdef BENDER_GC_COUNT
     fprintf(stderr, "gc-count: minor=%ld major=%ld owned=%ld proc=%ld\n",
             g_n_minor, g_n_major, g_n_owned, g_n_proc);
