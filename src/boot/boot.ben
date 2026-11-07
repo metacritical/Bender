@@ -3664,6 +3664,113 @@
         pid)
     prepared))
 
+(defmacro defproc
+  ``Define a named process behaviour and its spawning constructor:
+
+      (defproc name [params...] body...)
+      (defproc name "doc" {:mailbox n} [params...] body...)
+
+  Expands (in the enclosing scope) to two functions:
+
+  * `name*` -- the behaviour itself. `(name* args...)` runs `body` in the
+    calling fiber and spawns nothing, so the body can be called and tested
+    directly.
+  * `name` -- the constructor. `(name args...)` spawns a process running
+    `(name* args...)` and returns its handle, exactly as `proc/spawn` does.
+
+  The spawned closure captures each argument as its own upvalue, so the
+  usual `proc/spawn` placement rules see the real arguments: a process-handle
+  argument pins the child to that handle's lane (affinity), a mutable
+  argument (array, table, buffer, struct, fiber) forces local placement, and
+  any other argument is copied to the target lane. A `&` rest parameter is
+  captured as ONE tuple, and `&keys` as one tuple of key/value pairs, so
+  handles inside them give no affinity. Every spawn of one `defproc` shares a
+  single wrapper funcdef, which the per-lane code cache ships to each lane
+  once.
+
+  Parameters may be symbols, destructuring patterns (destructured inside
+  `name*`), `&opt`, `&` and `&keys`. Option `:mailbox` sets the mailbox
+  capacity; without it `proc/spawn`'s default applies.``
+  [name & more]
+  (unless (symbol? name)
+    (errorf "defproc: name must be a symbol, got %q" name))
+  (var rest more)
+  (var doc nil)
+  (var opts nil)
+  (when (string? (get rest 0))
+    (set doc (get rest 0))
+    (set rest (slice rest 1)))
+  (when (dictionary? (get rest 0))
+    (set opts (get rest 0))
+    (set rest (slice rest 1)))
+  (def params (get rest 0))
+  (unless (and (tuple? params) (= :brackets (tuple/type params)))
+    (errorf "defproc %s: expected a [parameter ...] vector, got %q" name params))
+  (def body (slice rest 1))
+  (eachk k (or opts {})
+    (unless (= k :mailbox)
+      (errorf "defproc %s: unknown option %q (supported: :mailbox)" name k)))
+  (def cap (get opts :mailbox))
+  (def impl (symbol name "*"))
+  (def wparams @[])
+  (def fwd @[])
+  (def prebind @[])
+  (var mode :pos)
+  (var need-one false)
+  (each p params
+    (cond
+      (= p '&opt)
+      (do
+        (unless (= mode :pos)
+          (errorf "defproc %s: &opt must come before & and &keys" name))
+        (set mode :opt)
+        (array/push wparams p))
+      (or (= p '&) (= p '&keys))
+      (do
+        (when (or (= mode :rest) (= mode :keys))
+          (errorf "defproc %s: only one of & and &keys, used once" name))
+        (set mode (if (= p '&) :rest :keys))
+        (set need-one true)
+        (array/push wparams p))
+      (and (symbol? p) (string/has-prefix? "&" p))
+      (errorf "defproc %s: unsupported parameter marker %s (supported: &opt, &, &keys)"
+              name p)
+      (or (symbol? p)
+          (and (tuple? p) (= :brackets (tuple/type p)))
+          (array? p)
+          (dictionary? p))
+      (do
+        (when (and (or (= mode :rest) (= mode :keys)) (not need-one))
+          (errorf "defproc %s: only one parameter may follow & or &keys" name))
+        (set need-one false)
+        # A pattern binds inside name*; the wrapper captures the raw value.
+        (def arg (if (symbol? p) p (gensym)))
+        (array/push wparams arg)
+        (case mode
+          :rest (array/push fwd ~(splice ,arg))
+          :keys (let [kv (gensym)]
+                  # Forward as an immutable tuple (a captured struct would
+                  # read as mutable state and force local placement).
+                  (array/push prebind ~(def ,kv (,tuple ;(,kvs ,arg))))
+                  (array/push fwd ~(splice ,kv)))
+          (array/push fwd arg)))
+      (errorf "defproc %s: bad parameter %q (expected a symbol or a destructuring pattern)"
+              name p)))
+  (when need-one
+    (errorf "defproc %s: & and &keys need a parameter after them" name))
+  (def spawn-args (if (nil? cap) [] [cap]))
+  (def impl-doc (string "Behaviour of the `" name "` process (defproc). Runs the "
+                        "body in the calling fiber without spawning; `(" name
+                        " ...)` spawns it as a process."))
+  (def ctor-doc (string (or doc (string "Spawn a `" name "` process."))
+                        "\n\nSpawns a process running `(" impl " ...)` and "
+                        "returns its handle (defproc)."))
+  ~(upscope
+     (defn ,impl ,impl-doc ,params ,;body)
+     (defn ,name ,ctor-doc ,(tuple/brackets ;wparams)
+       ,;prebind
+       (,proc/spawn (fn ,name [] (,impl ,;fwd)) ,;spawn-args))))
+
 (defn proc/lane-worker
   "Resident dispatcher for one proc lane. Takes one launch tuple
   [ctl lane-id aff]: `ctl` is the lane's threaded control channel;

@@ -437,6 +437,57 @@ density + per-proc collection.
 (proc/spawn-isolated (fn [] ...))  # marshal-copied entry, own heap
 ```
 
+## 11b. Named behaviours: `defproc`
+
+Name an actor's behaviour once, then spawn it by calling it with data, the way
+an Erlang module function or a Clojure constructor reads:
+
+```bender
+(defproc stage
+  "One hop of a chain: add 1 and pass it on."
+  [downstream]
+  (proc/send downstream (+ 1 (proc/recv))))
+
+(set head (stage downstream))      # spawns a process, returns its handle
+(proc/send head 0)
+```
+
+`defproc` defines two functions in the enclosing scope:
+
+| form | does |
+|---|---|
+| `(stage downstream)` | spawns a process running the body, returns its `core/proc` handle (same as `proc/spawn`) |
+| `(stage* downstream)` | runs the body in the calling fiber, no process: call it directly to test the behaviour |
+
+Syntax: `(defproc name "doc"? {:mailbox n}? [params...] body...)`. Parameters
+may be symbols, destructuring patterns (destructured inside `name*`), `&opt`,
+`&` and `&keys`. `:mailbox` sets the mailbox capacity; without it,
+`proc/spawn`'s default applies. A bad parameter list or unknown option is a
+compile-time error. `proc/spawn` itself is unchanged: `(proc/spawn f 8)` still
+means capacity 8.
+
+**Placement follows the arguments**, because the spawned closure captures
+each argument as its own upvalue and `proc/spawn` inspects those upvalues:
+
+* a **process-handle argument gives affinity**: `(stage downstream)` runs on
+  `downstream`'s lane, so a chain stays on one lane;
+* a **mutable argument** (array, table, buffer, struct, fiber) forces **local
+  placement** (lane 0), because a lane would get a detached copy;
+* **every other argument is copied** to the target lane when the spawn
+  crosses lanes, as for any closure capture.
+
+A `&` rest parameter is captured as ONE tuple, and `&keys` as one tuple of
+key/value pairs. A handle inside them therefore gives no affinity, and a
+mutable value inside them is copied rather than forcing local placement. Pass
+anything placement should see as a positional parameter.
+
+**Code cache.** Every spawn of one `defproc` shares one wrapper funcdef. When
+lanes are running, the per-lane code cache (`docs/internals/proc-lanes.md`,
+"Code cache") ships that funcdef, and the `name*` body it calls, to each lane
+once; after that a spawn sends only an id plus the captured arguments
+(`(proc/code-cache-stats)` shows `:refs` climbing).
+`bench/cross-runtime/wave-defproc.ben` is `wave.ben` written this way.
+
 ## 12. Futures and promises: `examples/future.ben`
 
 `(future & body)` runs on the shared pool and returns immediately;
