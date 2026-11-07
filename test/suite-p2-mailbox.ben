@@ -1,0 +1,132 @@
+# suite-p2-mailbox.ben -- the dedicated proc mailbox (P2 step 1)
+#
+# gmp-scheduler-design.md section 3.3 and P2. A proc's mailbox was a
+# threaded channel: every same-VM proc/send took its mutex (and an
+# in-flight refcount) and marshalled anything that was not an immediate,
+# then the receiver unmarshalled it again. The dedicated mailbox takes no
+# lock for same-VM delivery and shares values that need no copy (immediates;
+# strings, symbols and keywords that no scoped collection can free), while
+# everything mutable is still copied, so proc isolation is unchanged.
+#
+# The first block fails before P2: :mbox-locked-sends counts the channel
+# locks. The rest pins the semantics the mailbox must keep: FIFO, copy
+# isolation, capacity (try-send refusal and blocking send), kill while
+# parked, drop on death, and the marshal error
+# for a local proc in a message. All procs are spawn-local: the suite runs
+# the same under BENDER_LANES unset, 0 and 2.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(var mailbox-on (not= "0" (os/getenv "BENDER_P2_MAILBOX")))
+(defn stat [k] (get-in (proc/lanes-stats) [:lanes 0 k] 0))
+(def done (ev/chan 16))
+
+# --- 1. same-VM delivery takes no lock ---------------------------------------
+(def n 1000)
+(def summer (proc/spawn-local (fn []
+                                (var acc 0)
+                                (var kws 0)
+                                (repeat (* 2 n)
+                                  (def m (proc/recv))
+                                  (if (number? m) (+= acc m) (++ kws)))
+                                (ev/give done [acc kws]))))
+(def locked0 (stat :mbox-locked-sends))
+(def shared0 (stat :mbox-shared))
+(for i 0 n
+  (proc/send summer i)
+  (proc/send summer :ok))
+(def [acc kws] (ev/take done))
+(assert (= acc (/ (* n (- n 1)) 2)) "every number arrived")
+(assert (= kws n) "every keyword arrived")
+(when mailbox-on
+  (assert (= 0 (- (stat :mbox-locked-sends) locked0))
+          (string "same-VM sends take no channel lock (got "
+                  (- (stat :mbox-locked-sends) locked0) " for " (* 2 n) " sends)")))
+(assert (>= (- (stat :mbox-shared) shared0) n) "immediates are shared, not copied")
+
+# --- 2. mutable values are still copied --------------------------------------
+(def box-ch (ev/chan 4))
+(def copier (proc/spawn-local (fn []
+                                (ev/take box-ch)
+                                (def got (proc/recv))
+                                (ev/give done (get got 0)))))
+(def marsh0 (stat :mbox-marshals))
+(def arr @[1 2 3])
+(proc/send copier arr)
+(put arr 0 99)
+(ev/give box-ch :go)
+(assert (= 1 (ev/take done)) "the receiver sees the array as it was sent")
+(assert (pos? (- (stat :mbox-marshals) marsh0)) "an array message is marshal-copied")
+
+# A copy delivered straight to a parked receiver is isolated too.
+(def parked-copier (proc/spawn-local (fn []
+                                       (def got (proc/recv))
+                                       (put got 1 :mine)
+                                       (ev/give done got))))
+(ev/sleep 0)
+(def arr2 @[:a :b])
+(proc/send parked-copier arr2)
+(def got2 (ev/take done))
+(assert (= :mine (got2 1)) "the parked receiver owns its copy")
+(assert (= :b (arr2 1)) "the sender's array is untouched")
+
+# --- 3. FIFO -------------------------------------------------------------------
+(def fifo (proc/spawn-local (fn []
+                              (var ok true)
+                              (for i 0 2000
+                                (unless (= i (proc/recv)) (set ok false)))
+                              (ev/give done ok))))
+(for i 0 2000 (proc/send fifo i))
+(assert (ev/take done) "2000 messages arrive in send order")
+
+# --- 4. capacity: try-send refuses at the limit -----------------------------
+(def gate (ev/chan 1))
+(def slow (proc/spawn-local (fn []
+                              (ev/take gate)
+                              (def got @[])
+                              (repeat 4 (array/push got (proc/recv)))
+                              (ev/give done got))
+                            4))
+(def tries (seq [i :range [0 5]] (proc/try-send slow i)))
+(assert (deep= tries @[true true true true false])
+        (string/format "try-send fills a 4-slot mailbox, then refuses (%q)" tries))
+(ev/give gate :go)
+(assert (deep= @[0 1 2 3] (ev/take done)) "the buffered messages arrive in order")
+
+# --- 5. blocking send at capacity resumes when the receiver reads -----------
+(def gate2 (ev/chan 1))
+(def slow2 (proc/spawn-local (fn []
+                               (ev/take gate2)
+                               (def got @[])
+                               (repeat 10 (array/push got (proc/recv)))
+                               (ev/give done got))
+                             2))
+(def sender (proc/spawn-local (fn []
+                                (for i 0 10 (proc/send slow2 i))
+                                (ev/give done :sent))))
+(ev/sleep 0.01)
+(ev/give gate2 :go)
+(def first-done (ev/take done))
+(def second-done (ev/take done))
+(def results (if (= :sent first-done) second-done first-done))
+(assert (deep= @[0 1 2 3 4 5 6 7 8 9] results)
+        (string/format "a blocked sender resumes and every message arrives in order (%q)" results))
+
+# --- 6. kill while parked in recv; sends to the dead proc are dropped -------
+(def victim (proc/spawn-local (fn [] (proc/recv) (ev/give done :woke))))
+(ev/sleep 0)
+(proc/kill victim :bye)
+(ev/sleep 0.01)
+(assert (not (proc/alive? victim)) "a proc killed while parked in recv dies")
+(assert (= victim (proc/send victim :late)) "a send to a dead proc returns the target")
+(assert (proc/try-send victim :late) "try-send to a dead proc reports true (dropped)")
+(assert (= 0 (ev/count done)) "the dead proc never ran again")
+
+# --- 7. a local proc in a message is still refused ---------------------------
+(def other (proc/spawn-local (fn [] (proc/recv))))
+(def err (try (proc/send other other) ([e] e)))
+(assert (and (string? err) (string/find "cannot marshal a local proc" (string err)))
+        (string/format "sending a local proc object is refused (%q)" err))
+(proc/send other :free)
+
+(end-suite)

@@ -194,6 +194,9 @@ typedef struct BenderLaneProbe {
     double gminor_max_ns, major_max_ns;
     /* P1: live procs in this VM's lane registry (proc.c). */
     double registered;
+    /* P2 mailbox (proc.c): same-VM proc/send deliveries that took a channel
+     * lock, that marshal-copied the message, and that shared it uncopied. */
+    double mb_locked, mb_marshal, mb_shared;
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global

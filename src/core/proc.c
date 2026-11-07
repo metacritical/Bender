@@ -2192,7 +2192,10 @@ static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
     BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
         : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
-    BenderKV *kv = bender_struct_begin(36);
+    BenderKV *kv = bender_struct_begin(39);
+    bender_struct_put(kv, bender_ckeywordv("mbox-locked-sends"), bender_wrap_number(pr->mb_locked));
+    bender_struct_put(kv, bender_ckeywordv("mbox-marshals"), bender_wrap_number(pr->mb_marshal));
+    bender_struct_put(kv, bender_ckeywordv("mbox-shared"), bender_wrap_number(pr->mb_shared));
     bender_struct_put(kv, bender_ckeywordv("pipe-writes"), bender_wrap_number((double)
             __atomic_load_n(&bender_p2_pipe_writes[lane], __ATOMIC_RELAXED)));
     bender_struct_put(kv, bender_ckeywordv("wake-signals"), bender_wrap_number((double)
@@ -3163,6 +3166,25 @@ static Bender bender_proc_op3(const char *op, double serial, Bender arg) {
  * target's queue refused the message. Blocking mode may suspend the caller
  * (bender_await does not return here). A dead pid "succeeds": the message is
  * dropped, exactly like a send to a process that has exited. */
+/* P2 probe: a same-VM delivery through the threaded-channel mailbox takes
+ * its lock, and marshals anything that is not an immediate. */
+static void bender_mb_count_channel(Bender msg) {
+    BenderLaneProbe *pr = bender_lane_probe_self();
+    pr->mb_locked += 1;
+    switch (bender_type(msg)) {
+        case BENDER_NIL:
+        case BENDER_NUMBER:
+        case BENDER_POINTER:
+        case BENDER_BOOLEAN:
+        case BENDER_CFUNCTION:
+            pr->mb_shared += 1;
+            break;
+        default:
+            pr->mb_marshal += 1;
+            break;
+    }
+}
+
 static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChannel *aux_mbox,
                                 Bender msg, int try_mode) {
     BenderChannel *dest = NULL;
@@ -3174,6 +3196,7 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
     if (NULL != local) {
         if (NULL != local->fiber && !bender_fiber_can_resume(local->fiber)) return 1;
         dest = bender_proc_ensure_mbox(local);
+        bender_mb_count_channel(payload);
         if (try_mode) return 0 == bender_channel_push(dest, payload, 3);
         if (bender_channel_push(dest, payload, 0)) bender_await();
         return 1;
@@ -3183,6 +3206,7 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
     if (lane == bender_self_lane()) local = bender_lane_registry_get(pid);
     if (NULL != local) {
         dest = bender_proc_ensure_mbox(local);
+        bender_mb_count_channel(payload);
     } else if (BENDER_PID_AUX_LANE == lane) {
         /* Unroutable: only the tuple's carried mailbox reaches it. */
         if (NULL == aux_mbox) return 1;
