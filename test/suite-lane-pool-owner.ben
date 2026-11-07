@@ -1,0 +1,44 @@
+# suite-lane-pool-owner.ben -- one lane pool per process (P1 review M5)
+#
+# The lane-id -> ctl table and the pid directory's worker shards are process
+# global. A second pool started from another VM used to overwrite the table,
+# and its stop then cleared the entries and swept every worker shard,
+# killing the first pool's procs from the directory's point of view. A second
+# concurrent pool is now refused with a clear error, and the first pool keeps
+# working.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(proc/lanes-start 2)
+(def h (proc/spawn (fn [] (proc/recv) (proc/recv))))
+(def verdict (ev/thread-chan 1))
+# A thread VM must register the boot dispatcher itself to start lanes at all.
+(ev/thread (fn []
+             (setdyn :proc-lane-worker proc/lane-worker)
+             (def [ok err] (protect (proc/lanes-start 1)))
+             (when ok (proc/lanes-stop))
+             (ev/give verdict [ok (string err)]))
+           nil :n)
+(def [second-ok second-err] (ev/take verdict))
+(assert (not second-ok) "a second concurrent pool from another VM is refused")
+(assert (string/find "already running" second-err) (string "with a clear error (" second-err ")"))
+(assert (proc/alive? h) "the first pool's procs are still alive")
+(def back (ev/thread-chan 1))
+(proc/send h :one)
+(defn near [a] (proc/spawn (fn [] (def _ a) (ev/give back :still-routing))))
+(near h)
+(assert (= :still-routing (try (ev/with-deadline 3 (ev/take back)) ([e] e)))
+        "the first pool still routes spawns")
+(proc/send h :two)
+(proc/lanes-stop)
+# Once the first pool stopped, another VM may start one.
+(def verdict2 (ev/thread-chan 1))
+(ev/thread (fn []
+             (setdyn :proc-lane-worker proc/lane-worker)
+             (def [ok err] (protect (proc/lanes-start 1)))
+             (when ok (proc/lanes-stop))
+             (ev/give verdict2 [ok (string err)]))
+           nil :n)
+(def [third-ok third-err] (ev/take verdict2))
+(assert third-ok (string "after a stop, another VM may start a pool (" third-err ")"))
+(end-suite)
