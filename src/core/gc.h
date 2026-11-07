@@ -147,4 +147,8 @@ void bender_strict_debug_envs(BenderFunction *copy);
  * recurse into the fiber's frames/stack/env. */
 void bender_gc_mark_fiber_shallow(BenderFiber *fiber);
 
+/* Mark a funcdef pinned only by C state (the P-lanes code cache tables,
+ * proc.c). Call only from inside a collection's mark phase. */
+void bender_gc_mark_funcdef_root(BenderFuncDef *def);
+
 #endif

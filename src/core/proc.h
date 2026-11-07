@@ -64,6 +64,38 @@ extern BENDER_THREAD_LOCAL int bender_proc_mark_depth;
 /* Bounded C-owned pending spawn graph for scoped nursery collection. */
 void bender_proc_spawn_batch_mark(void);
 
+/* Per-lane funcdef code cache (see docs/internals/proc-lanes.md, "Code
+ * cache"). One BenderCodeCache hangs off each worker-lane control channel.
+ * The marshal side reads it through a one-shot TLS hand-off that
+ * bender_chan_pack / bender_chan_unpack set right before bender_marshal /
+ * bender_unmarshal; both consume (and clear) it at entry, so nested marshals
+ * and every other caller stay byte-identical to the uncached format. */
+typedef struct BenderCodeCache BenderCodeCache;
+extern BENDER_THREAD_LOCAL BenderCodeCache *bender_marshal_cc_next;
+extern BENDER_THREAD_LOCAL BenderCodeCache *bender_unmarshal_cc_next;
+extern BENDER_THREAD_LOCAL int bender_unmarshal_cc_cleanup;
+/* Producer: 0 = emit the plain body (no cache / cap reached), 1 = DEFINE,
+ * 2 = REF. Sets *gen and *id for 1 and 2. */
+int bender_code_cache_emit(BenderCodeCache *cc, BenderFuncDef *def,
+                           int32_t *gen, int32_t *id);
+void bender_code_cache_note_define(BenderCodeCache *cc, int32_t id, int32_t bytes);
+/* Decoder side (any VM). check_gen: 0 when the wire generation is stale. */
+int bender_code_cache_check_gen(BenderCodeCache *cc, int32_t gen);
+/* Registered def for a REF/DEFINE id on this VM, or NULL. On the consumer it
+ * reads the worker table; on the producer (cleanup decode of a refused push)
+ * it reads the producer's own rooted id table. */
+BenderFuncDef *bender_code_cache_resolve(BenderCodeCache *cc, int32_t id);
+/* Consumer only: 1 when this VM is the cache's worker (binds on first use). */
+int bender_code_cache_is_consumer(BenderCodeCache *cc);
+void bender_code_cache_register(BenderCodeCache *cc, int32_t id, BenderFuncDef *def);
+void bender_code_cache_note_redefine(void);
+BENDER_NO_RETURN void bender_code_cache_fatal_miss(BenderCodeCache *cc, int32_t gen, int32_t id);
+/* Lifetime: the channel owns the struct and frees it at deinit. */
+int bender_code_cache_pack_enabled(BenderCodeCache *cc);
+void bender_code_cache_free(BenderCodeCache *cc);
+/* GC: mark every funcdef this VM's producer/consumer tables pin. */
+void bender_proc_code_cache_mark(void);
+
 /* Stop all lanes and join workers. Shared by proc/lanes-stop and the natural
  * script-exit path (with lanes default-on, a script that ends without an
  * explicit stop would otherwise pin the process forever). */

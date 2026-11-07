@@ -35,6 +35,9 @@ BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args);
 /* P-lanes: C-level threaded channel constructor (the struct is
  * private to ev.c). */
 BenderChannel *bender_channel_make_threaded_c(int32_t limit);
+/* P-lanes code cache: attach a worker ctl's cache (proc.c owns the type). */
+struct BenderCodeCache;
+void bender_channel_set_code_cache(BenderChannel *channel, struct BenderCodeCache *cc);
 int bender_channel_proc_alive(BenderChannel *channel);
 
 #endif

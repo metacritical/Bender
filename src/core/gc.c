@@ -516,6 +516,11 @@ static void bender_mark_funcdef(BenderFuncDef *def) {
 
 }
 
+/* Pin a funcdef held only in C state (the per-lane code cache tables). */
+void bender_gc_mark_funcdef_root(BenderFuncDef *def) {
+    bender_mark_funcdef(def);
+}
+
 static void bender_mark_function(BenderFunction *func) {
     int32_t i;
     int32_t numenvs;
@@ -2704,6 +2709,10 @@ static void bender_mark_roots(void) {
     if (bender_vm.root_fiber != NULL) { /* Can be NULL if bender_collect called outside of interpreter loop */
         bender_mark_fiber(bender_vm.root_fiber);
     }
+#ifdef BENDER_EV
+    /* Per-lane code cache tables pin their funcdefs (proc.c). */
+    bender_proc_code_cache_mark();
+#endif
     /* Mark values held in C structs by live compilations (Phase 2a). */
     for (BenderCompiler *comp = bender_vm.compiler_stack; comp; comp = comp->compiler_next) {
         bender_mark_compiler(comp);
@@ -3023,6 +3032,8 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * only this bounded graph; scanning every C root here revisits unrelated
      * fibers/process graphs on each actor completion and destroys scaling. */
     bender_proc_spawn_batch_mark();
+    /* Code-cache funcdefs live in C tables (not values, not vm.roots). */
+    bender_proc_code_cache_mark();
 #endif
     /* C-side VM roots: containers mutated by C code WITHOUT the bender
      * write barrier — the roots-free design's explicit pin set. The
@@ -3152,6 +3163,9 @@ static void bender_mark_proc_shared(uint32_t owner_id) {
         bender_mark(bender_vm.roots[i]);
     for (i = 0; i < bender_vm.shadow_count; i++)
         bender_mark(bender_vm.shadow_roots[i]);
+#ifdef BENDER_EV
+    bender_proc_code_cache_mark();
+#endif
     /* Remembered cross-owner containers (holes route through here —
      * keep + traverse, never trust). Erlang-parity messaging fix:
      * same bender_xfb_mark_owned indexed lookup as the fiber minor

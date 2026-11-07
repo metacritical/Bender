@@ -268,6 +268,10 @@ struct BenderChannel {
      * a silent race; push/pop refuse it loudly instead. Plain and
      * threaded channels leave this NULL (legacy behavior unchanged). */
     BenderVM *owner;
+    /* Per-lane funcdef code cache: set only on worker-lane control channels
+     * by proc/lanes-start (proc.c); NULL everywhere else, which keeps every
+     * other channel's marshal format unchanged. Freed at deinit. */
+    BenderCodeCache *code_cache;
 #ifdef BENDER_WINDOWS
     CRITICAL_SECTION lock;
 #else
@@ -1051,6 +1055,12 @@ static int bender_chan_pack(BenderChannel *chan, Bender *x) {
                 BENDER_OUT_OF_MEMORY;
             }
             bender_buffer_init(buf, 10);
+            /* Code cache hand-off: consumed by this bender_marshal call
+             * only, and only when this VM is the cache's producer. */
+            if (NULL != chan->code_cache &&
+                    bender_code_cache_pack_enabled(chan->code_cache)) {
+                bender_marshal_cc_next = chan->code_cache;
+            }
             bender_marshal(buf, *x, NULL, BENDER_MARSHAL_UNSAFE);
             *x = bender_wrap_buffer(buf);
             return 0;
@@ -1072,6 +1082,12 @@ static int bender_chan_unpack(BenderChannel *chan, Bender *x, int is_cleanup) {
         case BENDER_BUFFER: {
             BenderBuffer *buf = bender_unwrap_buffer(*x);
             int flags = is_cleanup ? (BENDER_MARSHAL_UNSAFE | BENDER_MARSHAL_DECREF) : BENDER_MARSHAL_UNSAFE;
+            /* Any VM may decode a cached payload (the lane, or the producer
+             * discarding a refused push); the decoder resolves roles. */
+            if (NULL != chan->code_cache) {
+                bender_unmarshal_cc_next = chan->code_cache;
+                bender_unmarshal_cc_cleanup = is_cleanup;
+            }
             *x = bender_unmarshal(buf->data, buf->count, flags, NULL, NULL);
             bender_buffer_deinit(buf);
             bender_free(buf);
@@ -1106,6 +1122,7 @@ static void bender_chan_init(BenderChannel *chan, int32_t limit, int threaded, i
      * loud "use ev/thread-chan" panic isolated channels already give.
      * Threaded channels stay unpinned: they take the lock and copy. */
     chan->detached_copy = 0;
+    chan->code_cache = NULL;
     chan->owner = (isolated || (!threaded)) ? &bender_vm : NULL;
     bender_q_init(&chan->items);
     bender_q_init(&chan->read_pending);
@@ -1237,6 +1254,12 @@ static void bender_chan_deinit(BenderChannel *chan) {
             bender_chan_unpack(chan, &item, 1);
         }
         bender_q_deinit(&chan->items);
+        /* After the drain: discarded cached payloads still decode against
+         * it. Nothing else can reach the channel any more. */
+        if (NULL != chan->code_cache) {
+            bender_code_cache_free(chan->code_cache);
+            chan->code_cache = NULL;
+        }
     } else {
         bender_chan_deinit_q(&chan->read_pending);
         bender_chan_deinit_q(&chan->write_pending);
@@ -2191,6 +2214,10 @@ BENDER_CORE_FN(cfun_channel_new,
     BenderChannel *channel = bender_abstract(&bender_channel_type, sizeof(BenderChannel));
     bender_chan_init(channel, limit, 0, 0);
     return bender_wrap_abstract(channel);
+}
+
+void bender_channel_set_code_cache(BenderChannel *channel, BenderCodeCache *cc) {
+    channel->code_cache = cc;
 }
 
 BenderChannel *bender_channel_make_threaded_c(int32_t limit) {

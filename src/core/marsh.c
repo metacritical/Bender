@@ -28,7 +28,14 @@
 #include "gc.h"
 #include "fiber.h"
 #include "util.h"
+#include "proc.h"
 #endif
+
+/* Per-lane code cache hand-off (see proc.h). Defined here so every build
+ * links them; only BENDER_EV builds ever set them. */
+BENDER_THREAD_LOCAL BenderCodeCache *bender_marshal_cc_next = NULL;
+BENDER_THREAD_LOCAL BenderCodeCache *bender_unmarshal_cc_next = NULL;
+BENDER_THREAD_LOCAL int bender_unmarshal_cc_cleanup = 0;
 
 typedef struct {
     BenderBuffer *buf;
@@ -38,6 +45,7 @@ typedef struct {
     BenderFuncDef **seen_defs;
     int32_t nextid;
     int maybe_cycles;
+    BenderCodeCache *cc; /* non-NULL only for a worker-lane ctl pack */
 } MarshalState;
 
 /* Lead bytes in marshaling protocol */
@@ -77,6 +85,12 @@ enum {
     LB_TABLE_WEAKV_PROTO, /* 230 */
     LB_TABLE_WEAKKV_PROTO, /* 231 */
     LB_ARRAY_WEAK, /* 232 */
+    /* Per-lane code cache (worker-lane control channels only; never
+     * produced without a cache context and rejected outside one):
+     *   DEFINE gen id <funcdef body>  -- install def as `id` on the lane
+     *   REF    gen id                 -- the def the lane installed as `id` */
+    LB_FUNCDEF_CACHE_DEFINE, /* 233 */
+    LB_FUNCDEF_CACHE_REF, /* 234 */
 } LeadBytes;
 
 /* Helper to look inside an entry in an environment */
@@ -256,6 +270,8 @@ static void bender_marshal_u32s(MarshalState *st, const uint32_t *u32s, int32_t 
     }
 }
 
+static void marshal_def_body(MarshalState *st, BenderFuncDef *def, int flags);
+
 /* Marshal a function def */
 static void marshal_one_def(MarshalState *st, BenderFuncDef *def, int flags) {
     MARSH_STACKCHECK;
@@ -268,7 +284,33 @@ static void marshal_one_def(MarshalState *st, BenderFuncDef *def, int flags) {
     }
     /* Add to lookup */
     bender_v_push(st->seen_defs, def);
+#ifdef BENDER_EV
+    if (NULL != st->cc) {
+        int32_t gen = 0, id = 0;
+        int kind = bender_code_cache_emit(st->cc, def, &gen, &id);
+        if (2 == kind) {
+            pushbyte(st, LB_FUNCDEF_CACHE_REF);
+            pushint(st, gen);
+            pushint(st, id);
+            return;
+        }
+        if (1 == kind) {
+            pushbyte(st, LB_FUNCDEF_CACHE_DEFINE);
+            pushint(st, gen);
+            pushint(st, id);
+            int32_t before = st->buf->count;
+            marshal_def_body(st, def, flags);
+            bender_code_cache_note_define(st->cc, id, st->buf->count - before);
+            return;
+        }
+        /* 0: cap reached -- plain body, counted as a fallback. */
+    }
+#endif
+    marshal_def_body(st, def, flags);
+}
 
+/* The self-describing funcdef record shared by the plain and DEFINE forms. */
+static void marshal_def_body(MarshalState *st, BenderFuncDef *def, int flags) {
     pushint(st, def->flags);
     pushint(st, def->slotcount);
     pushint(st, def->arity);
@@ -707,6 +749,9 @@ void bender_marshal(
     st.seen_envs = NULL;
     st.rreg = rreg;
     st.maybe_cycles = !(flags & BENDER_MARSHAL_NO_CYCLES);
+    /* One-shot: consume the hand-off so nested marshals stay plain. */
+    st.cc = bender_marshal_cc_next;
+    bender_marshal_cc_next = NULL;
     /* Phase 2a root discipline: suspend collections for the whole
      * operation. The marshal state (output buffer, seen tables, id
      * vectors) lives in C/struct scratch the collector cannot see; a
@@ -751,6 +796,8 @@ typedef struct {
     BenderFuncDef **lookup_defs;
     const uint8_t *start;
     const uint8_t *end;
+    BenderCodeCache *cc; /* non-NULL only for a worker-lane ctl unpack */
+    int cc_cleanup;      /* DECREF/discard decode: never register */
 } UnmarshalState;
 
 #define MARSH_EOS(st, data) do { \
@@ -924,6 +971,23 @@ static const uint8_t *bender_unmarshal_u32s(UnmarshalState *st, const uint8_t *d
     return data;
 }
 
+static const uint8_t *unmarshal_def_body(
+    UnmarshalState *st,
+    const uint8_t *data,
+    BenderFuncDef **out,
+    int flags,
+    int verify);
+
+/* A def that is never executed: stands in for an unresolvable REF while a
+ * discarded (cleanup) payload is decoded only to drop its claims. */
+static BenderFuncDef *unmarshal_placeholder_def(void) {
+    BenderFuncDef *def = bender_gcalloc(BENDER_MEMORY_FUNCDEF, sizeof(BenderFuncDef));
+    /* Zero everything after the GC header (which leads the struct). */
+    memset((char *) def + sizeof(BenderGCObject), 0,
+           sizeof(BenderFuncDef) - sizeof(BenderGCObject));
+    return def;
+}
+
 /* Unmarshal a funcdef */
 static const uint8_t *unmarshal_one_def(
     UnmarshalState *st,
@@ -937,7 +1001,65 @@ static const uint8_t *unmarshal_one_def(
         if (index < 0 || index >= bender_v_count(st->lookup_defs))
             bender_panicf("invalid funcdef reference %d", index);
         *out = st->lookup_defs[index];
-    } else {
+        return data;
+    }
+    if (*data == LB_FUNCDEF_CACHE_DEFINE || *data == LB_FUNCDEF_CACHE_REF) {
+#ifdef BENDER_EV
+        uint8_t lead = *data++;
+        if (NULL == st->cc) {
+            bender_panic("code-cache funcdef record outside a lane control channel");
+        }
+        int32_t gen = readnat(st, &data);
+        int32_t id = readnat(st, &data);
+        int gen_ok = bender_code_cache_check_gen(st->cc, gen);
+        if (!gen_ok && !st->cc_cleanup) {
+            bender_panicf("code cache generation mismatch (payload %d, funcdef id %d)", gen, id);
+        }
+        if (lead == LB_FUNCDEF_CACHE_REF) {
+            BenderFuncDef *def = gen_ok ? bender_code_cache_resolve(st->cc, id) : NULL;
+            if (NULL == def) {
+                /* A discarded payload is decoded only to drop its claims;
+                 * the closure is never run. Anywhere else a miss is a broken
+                 * protocol invariant, and the channel lock is held, so it
+                 * cannot unwind: fail loudly rather than run wrong code. */
+                if (!st->cc_cleanup) bender_code_cache_fatal_miss(st->cc, gen, id);
+                def = unmarshal_placeholder_def();
+            }
+            bender_v_push(st->lookup_defs, def);
+            *out = def;
+            return data;
+        }
+        /* DEFINE: register once, verify once. A repeat (the producer has not
+         * yet seen the lane's ack) parses the body but keeps the installed
+         * def, so every proc on the lane shares one prototype. */
+        int consumer = gen_ok && !st->cc_cleanup && bender_code_cache_is_consumer(st->cc);
+        BenderFuncDef *existing = consumer ? bender_code_cache_resolve(st->cc, id) : NULL;
+        int32_t slot = bender_v_count(st->lookup_defs);
+        BenderFuncDef *def = NULL;
+        data = unmarshal_def_body(st, data, &def, flags, NULL == existing);
+        if (NULL != existing) {
+            st->lookup_defs[slot] = existing;
+            bender_code_cache_note_redefine();
+            *out = existing;
+        } else {
+            if (consumer) bender_code_cache_register(st->cc, id, def);
+            *out = def;
+        }
+        return data;
+#else
+        bender_panic("code-cache funcdef record outside a lane control channel");
+#endif
+    }
+    return unmarshal_def_body(st, data, out, flags, 1);
+}
+
+static const uint8_t *unmarshal_def_body(
+    UnmarshalState *st,
+    const uint8_t *data,
+    BenderFuncDef **out,
+    int flags,
+    int verify) {
+    {
         /* Initialize with values that will not break garbage collection
          * if unmarshalling fails. */
         BenderFuncDef *def = bender_gcalloc(BENDER_MEMORY_FUNCDEF, sizeof(BenderFuncDef));
@@ -1097,9 +1219,10 @@ static const uint8_t *unmarshal_one_def(
             data = bender_unmarshal_u32s(st, data, def->closure_bitset, n);
         }
 
-        /* Validate */
+        /* Validate (skipped only for a repeated code-cache DEFINE whose
+         * body is discarded in favour of the already-verified def) */
         int status;
-        if ((status = bender_verify(def))) {
+        if (verify && (status = bender_verify(def))) {
             bender_panicf("funcdef has invalid bytecode: %d", status);
         }
 
@@ -1765,6 +1888,11 @@ Bender bender_unmarshal(
     st.lookup_envs = NULL;
     st.lookup = NULL;
     st.reg = reg;
+    /* One-shot: consume the hand-off so nested unmarshals stay plain. */
+    st.cc = bender_unmarshal_cc_next;
+    st.cc_cleanup = bender_unmarshal_cc_cleanup;
+    bender_unmarshal_cc_next = NULL;
+    bender_unmarshal_cc_cleanup = 0;
     Bender out = bender_wrap_nil();
     /* Phase 2a root discipline: suspend collections for the whole
      * operation. The lookup vectors hold raw FuncDef/FuncEnv pointers and

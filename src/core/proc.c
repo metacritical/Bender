@@ -117,6 +117,276 @@ static void bender_lane_detached_complete(BenderEVGenericMessage msg) {
 
 static BENDER_THREAD_LOCAL BenderChannel *bender_lane_own_ctl;
 
+/* ===== Per-lane funcdef code cache (Erlang code-area analog) =====
+ * A cross-lane spawn used to marshal the whole funcdef (bytecode, constants,
+ * source map, sub-defs) on every spawn, and the worker re-allocated and
+ * re-verified it, although only the captured values differ between spawns of
+ * one closure. Each worker-lane ctl now carries a BenderCodeCache: the pool
+ * owner ships a funcdef to that lane once (DEFINE gen id body) and afterwards
+ * names it (REF gen id). Wire format and full invariants:
+ * docs/internals/proc-lanes.md, "Code cache".
+ *
+ * COMMIT RULE (stricter than "committed once enqueued"): the producer emits
+ * REF only for ids the CONSUMER has acknowledged, i.e. after the worker VM has
+ * unpacked, verified and installed the DEFINE (acks[] below). A REF can
+ * therefore never be created before its DEFINE was unpacked on the lane, so
+ * no delivery reordering -- pending-reader handoff, stale-reader push_head,
+ * refused try-push and repack, write_pending, stop/drain -- can produce a
+ * miss. Until the ack lands the producer simply keeps sending DEFINE
+ * (idempotent on the lane: the body is parsed, not re-verified, and the
+ * installed def is reused). */
+#define BENDER_CODE_CACHE_CAP 4096
+#define BENDER_CODE_CACHE_HASH (2 * BENDER_CODE_CACHE_CAP)
+
+struct BenderCodeCache {
+    BenderChannel *chan;   /* the worker ctl this cache serves (identity only) */
+    int32_t generation;    /* pool generation, unique per lanes-start */
+    int32_t lane_id;       /* 1..N */
+    /* Producer side: read and written only on the producer thread. */
+    BenderVM *producer;    /* NULL once lanes-stop retired the producer */
+    BenderFuncDef **pdefs; /* id -> def; GC-pinned by bender_proc_code_cache_mark */
+    int32_t *pbytes;       /* id -> DEFINE body bytes (stats only) */
+    int32_t *phash;        /* def* -> id+1, open addressing; 0 = empty */
+    int32_t pcount;        /* next id; ids are monotonic and never reused */
+    /* Shared: incremented once by the consumer after installing id, read
+     * (acquire) by the producer to decide DEFINE vs REF. */
+    volatile BenderAtomicInt acks[BENDER_CODE_CACHE_CAP];
+};
+
+/* Kill switch BENDER_CODE_CACHE=0, read once at the first lanes-start. */
+static int bender_cc_enabled = -1;
+static volatile BenderAtomicInt bender_cc_generation_counter = 0;
+/* Consumer-side counters (bumped by worker VMs). */
+static volatile BenderAtomicInt bender_cc_registered = 0;
+static volatile BenderAtomicInt bender_cc_redefines = 0;
+/* Producer state: the pool owner's caches, one per worker lane. */
+static BENDER_THREAD_LOCAL BenderCodeCache **bender_cc_producers = NULL;
+static BENDER_THREAD_LOCAL int32_t bender_cc_nproducers = 0;
+static BENDER_THREAD_LOCAL int32_t bender_cc_generation = 0;
+static BENDER_THREAD_LOCAL double bender_cc_defines = 0;
+static BENDER_THREAD_LOCAL double bender_cc_refs = 0;
+static BENDER_THREAD_LOCAL double bender_cc_fallbacks = 0;
+static BENDER_THREAD_LOCAL double bender_cc_bytes_saved = 0;
+/* Consumer state: the worker VM's installed defs for its own ctl. */
+static BENDER_THREAD_LOCAL BenderCodeCache *bender_cc_consumer = NULL;
+static BENDER_THREAD_LOCAL int32_t bender_cc_consumer_gen = 0;
+static BENDER_THREAD_LOCAL BenderFuncDef **bender_cc_cdefs = NULL;
+static BENDER_THREAD_LOCAL int32_t bender_cc_ccount = 0;
+
+static uint32_t bender_cc_hash(const BenderFuncDef *def) {
+    uint64_t x = (uint64_t)(uintptr_t) def;
+    x ^= x >> 33;
+    x *= 0xff51afd7ed558ccdULL;
+    x ^= x >> 33;
+    return (uint32_t) x;
+}
+
+int bender_code_cache_pack_enabled(BenderCodeCache *cc) {
+    return NULL != cc && cc->producer == &bender_vm;
+}
+
+int bender_code_cache_emit(BenderCodeCache *cc, BenderFuncDef *def,
+                           int32_t *gen, int32_t *id) {
+    if (cc->producer != &bender_vm) return 0;
+    if (NULL == cc->phash) {
+        cc->pdefs = bender_calloc(BENDER_CODE_CACHE_CAP, sizeof(BenderFuncDef *));
+        cc->pbytes = bender_calloc(BENDER_CODE_CACHE_CAP, sizeof(int32_t));
+        cc->phash = bender_calloc(BENDER_CODE_CACHE_HASH, sizeof(int32_t));
+        if (NULL == cc->pdefs || NULL == cc->pbytes || NULL == cc->phash) {
+            BENDER_OUT_OF_MEMORY;
+        }
+    }
+    *gen = cc->generation;
+    uint32_t h = bender_cc_hash(def) & (BENDER_CODE_CACHE_HASH - 1);
+    while (cc->phash[h]) {
+        int32_t i = cc->phash[h] - 1;
+        if (cc->pdefs[i] == def) {
+            *id = i;
+            if (bender_atomic_load(&cc->acks[i])) {
+                bender_cc_refs += 1;
+                bender_cc_bytes_saved += cc->pbytes[i];
+                return 2;
+            }
+            bender_cc_defines += 1;
+            return 1;
+        }
+        h = (h + 1) & (BENDER_CODE_CACHE_HASH - 1);
+    }
+    if (cc->pcount >= BENDER_CODE_CACHE_CAP) {
+        /* Full: no eviction (ids are never reused), plain marshal instead. */
+        bender_cc_fallbacks += 1;
+        return 0;
+    }
+    int32_t i = cc->pcount++;
+    cc->pdefs[i] = def;
+    cc->pbytes[i] = 0;
+    cc->phash[h] = i + 1;
+    *id = i;
+    bender_cc_defines += 1;
+    return 1;
+}
+
+void bender_code_cache_note_define(BenderCodeCache *cc, int32_t id, int32_t bytes) {
+    if (NULL != cc->pbytes && id >= 0 && id < cc->pcount) cc->pbytes[id] = bytes;
+}
+
+int bender_code_cache_check_gen(BenderCodeCache *cc, int32_t gen) {
+    return gen == cc->generation;
+}
+
+static int bender_cc_bound(BenderCodeCache *cc) {
+    return bender_cc_consumer == cc && bender_cc_consumer_gen == cc->generation &&
+           NULL != bender_cc_cdefs;
+}
+
+int bender_code_cache_is_consumer(BenderCodeCache *cc) {
+    if (bender_cc_bound(cc)) return 1;
+    /* Only the lane's own worker VM installs: lanes pop nothing but their
+     * own ctl, and a worker keeps one ctl for its whole life. */
+    if (NULL == bender_lane_own_ctl || bender_lane_own_ctl != cc->chan) return 0;
+    if (NULL == bender_cc_cdefs) {
+        bender_cc_cdefs = bender_calloc(BENDER_CODE_CACHE_CAP, sizeof(BenderFuncDef *));
+        if (NULL == bender_cc_cdefs) BENDER_OUT_OF_MEMORY;
+    } else {
+        memset(bender_cc_cdefs, 0, BENDER_CODE_CACHE_CAP * sizeof(BenderFuncDef *));
+    }
+    bender_cc_ccount = 0;
+    bender_cc_consumer = cc;
+    bender_cc_consumer_gen = cc->generation;
+    return 1;
+}
+
+BenderFuncDef *bender_code_cache_resolve(BenderCodeCache *cc, int32_t id) {
+    if (id < 0 || id >= BENDER_CODE_CACHE_CAP) return NULL;
+    if (bender_cc_bound(cc)) {
+        return id < bender_cc_ccount ? bender_cc_cdefs[id] : NULL;
+    }
+    /* The producer decoding its own refused/discarded payload: its table
+     * is the authority for the ids it assigned, and those defs are pinned. */
+    if (cc->producer == &bender_vm && NULL != cc->pdefs && id < cc->pcount) {
+        return cc->pdefs[id];
+    }
+    return NULL;
+}
+
+void bender_code_cache_register(BenderCodeCache *cc, int32_t id, BenderFuncDef *def) {
+    if (id < 0 || id >= BENDER_CODE_CACHE_CAP || !bender_cc_bound(cc)) return;
+    if (NULL != bender_cc_cdefs[id]) return;
+    bender_cc_cdefs[id] = def;
+    if (id >= bender_cc_ccount) bender_cc_ccount = id + 1;
+    /* Publish only after the def is installed in this VM's table. */
+    bender_atomic_inc(&cc->acks[id]);
+    bender_atomic_inc(&bender_cc_registered);
+}
+
+void bender_code_cache_note_redefine(void) {
+    bender_atomic_inc(&bender_cc_redefines);
+}
+
+BENDER_NO_RETURN void bender_code_cache_fatal_miss(BenderCodeCache *cc, int32_t gen, int32_t id) {
+    fprintf(stderr,
+            "bender: code cache REF miss: funcdef id %d (payload generation %d, "
+            "cache generation %d, lane %d) is not installed on this VM. The "
+            "producer only names acknowledged ids, so this is a broken protocol "
+            "invariant; aborting rather than running unknown code.\n",
+            (int) id, (int) gen, (int) cc->generation, (int) cc->lane_id);
+    fflush(stderr);
+    abort();
+}
+
+static void bender_cc_producer_retire(BenderCodeCache *cc) {
+    bender_free(cc->pdefs);
+    bender_free(cc->pbytes);
+    bender_free(cc->phash);
+    cc->pdefs = NULL;
+    cc->pbytes = NULL;
+    cc->phash = NULL;
+    cc->pcount = 0;
+    cc->producer = NULL;
+}
+
+void bender_code_cache_free(BenderCodeCache *cc) {
+    if (NULL == cc) return;
+    /* Channel deinit: no VM holds the channel any more. A producer that is
+     * still attached would mean an unretired pool; drop its arrays anyway. */
+    bender_free(cc->pdefs);
+    bender_free(cc->pbytes);
+    bender_free(cc->phash);
+    bender_free(cc);
+}
+
+/* Funcdefs are not first-class values, and scoped (fiber) minors do not scan
+ * vm.roots, so the tables are pinned by this hook from every collector:
+ * mark_roots (global minor + major), fiber minors and per-proc majors. */
+void bender_proc_code_cache_mark(void) {
+    for (int32_t k = 0; k < bender_cc_nproducers; k++) {
+        BenderCodeCache *cc = bender_cc_producers[k];
+        if (NULL == cc || NULL == cc->pdefs || cc->producer != &bender_vm) continue;
+        for (int32_t i = 0; i < cc->pcount; i++) {
+            if (NULL != cc->pdefs[i]) bender_gc_mark_funcdef_root(cc->pdefs[i]);
+        }
+    }
+    if (NULL != bender_cc_cdefs) {
+        for (int32_t i = 0; i < bender_cc_ccount; i++) {
+            if (NULL != bender_cc_cdefs[i]) bender_gc_mark_funcdef_root(bender_cc_cdefs[i]);
+        }
+    }
+}
+
+/* Worker thread exit: the VM (and every installed def) is gone. */
+static void bender_cc_consumer_clear(void) {
+    bender_free(bender_cc_cdefs);
+    bender_cc_cdefs = NULL;
+    bender_cc_ccount = 0;
+    bender_cc_consumer = NULL;
+    bender_cc_consumer_gen = 0;
+}
+
+/* lanes-start: new generation, fresh producer tables and counters. */
+static void bender_cc_pool_start(int32_t count) {
+    if (bender_cc_enabled < 0) {
+        const char *e = getenv("BENDER_CODE_CACHE");
+        bender_cc_enabled = (NULL != e && 0 == strcmp(e, "0")) ? 0 : 1;
+    }
+    bender_cc_generation = (int32_t) bender_atomic_inc(&bender_cc_generation_counter);
+    bender_cc_defines = 0;
+    bender_cc_refs = 0;
+    bender_cc_fallbacks = 0;
+    bender_cc_bytes_saved = 0;
+    bender_cc_registered = 0;
+    bender_cc_redefines = 0;
+    bender_cc_nproducers = 0;
+    bender_cc_producers = NULL;
+    if (!bender_cc_enabled || count <= 0) return;
+    bender_cc_producers = bender_calloc((size_t) count, sizeof(BenderCodeCache *));
+    if (NULL == bender_cc_producers) BENDER_OUT_OF_MEMORY;
+    bender_cc_nproducers = count;
+}
+
+static void bender_cc_attach(int32_t index, BenderChannel *ctl) {
+    if (NULL == bender_cc_producers || index >= bender_cc_nproducers) return;
+    BenderCodeCache *cc = bender_calloc(1, sizeof(BenderCodeCache));
+    if (NULL == cc) BENDER_OUT_OF_MEMORY;
+    cc->chan = ctl;
+    cc->generation = bender_cc_generation;
+    cc->lane_id = index + 1;
+    cc->producer = &bender_vm;
+    bender_channel_set_code_cache(ctl, cc);
+    bender_cc_producers[index] = cc;
+}
+
+/* lanes-stop: unpin and drop every producer table. A straggler ctl keeps its
+ * (now producer-less) cache until the channel itself is freed; later pushes
+ * to it marshal plainly. */
+static void bender_cc_pool_stop(void) {
+    for (int32_t k = 0; k < bender_cc_nproducers; k++) {
+        if (NULL != bender_cc_producers[k]) bender_cc_producer_retire(bender_cc_producers[k]);
+    }
+    bender_free(bender_cc_producers);
+    bender_cc_producers = NULL;
+    bender_cc_nproducers = 0;
+}
+
 static void *bender_lane_thread_body(void *p) {
     bender_vm.is_lane_vm = 1;
     BenderLaneLaunch *L = p;
@@ -130,6 +400,8 @@ static void *bender_lane_thread_body(void *p) {
     args.argp = L->buf;
     args.fiber = NULL;
     bender_go_thread_subr(args);
+    /* The worker VM is gone: so is every def its code cache installed. */
+    bender_cc_consumer_clear();
     pthread_mutex_lock(&L->lock);
     L->exited = 1;
     int detached = L->detached;
@@ -325,9 +597,11 @@ static int32_t bender_proc_find_pid_lane(BenderFunction *func) {
  * five procs closing over the spawner's loop variable returned [1 4 9 16 25]
  * instead of [0 1 4 9 16]. A semantic bug, not a performance detail.
  * Both this eager path and the unbatched path marshal each closure separately:
- * seen_defs is reset for each bender_marshal call. Neither shares funcdefs
- * across spawns. A deferred whole-batch marshal could deduplicate them, but
- * its invalid capture semantics exclude it as a baseline.
+ * seen_defs is reset for each bender_marshal call. The batch path still shares
+ * no funcdefs across spawns; the unbatched path now does, through the per-lane
+ * code cache on the ctl ("Per-lane funcdef code cache" above), which the eager
+ * batch marshal deliberately bypasses. A deferred whole-batch marshal could
+ * deduplicate them, but its invalid capture semantics exclude it.
  *
  * THREE flush obligations, each for a different reason:
  *
@@ -912,11 +1186,16 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
         bender_lane_ctls = NULL;
         BENDER_OUT_OF_MEMORY;
     }
+    /* Code cache: new pool generation; one cache per WORKER ctl. Lane 0's
+     * ctl gets none -- the main VM is both its producer and its consumer and
+     * routed spawns never target it -- nor does the :steal overflow queue. */
+    bender_cc_pool_start(count);
     for (int32_t i = 0; i < count; i++) {
         /* Threaded control channel: marshals every boundary. */
         BenderChannel *ctl = bender_channel_make_threaded_c(4096);
         bender_gcroot(bender_wrap_abstract(ctl));
         bender_lane_ctls[i] = ctl;
+        bender_cc_attach(i, ctl);
         if (affinity) {
             /* Pin to core i (cores 0..N-1); main VM keeps the last
              * core unpinned for its own loop when count < cpu-count. */
@@ -1125,6 +1404,56 @@ BENDER_CORE_FN(cfun_proc_lanes_stats,
     return bender_wrap_struct(kv);
 }
 
+BENDER_CORE_FN(cfun_proc_code_cache_stats,
+              "(proc/code-cache-stats)",
+              "Per-lane funcdef code cache counters for the pool this VM "
+              "owns, as a struct:\n\n"
+              "* :enabled -- false when BENDER_CODE_CACHE=0 (read once, at "
+              "the first lanes-start; nil before any pool started)\n"
+              "* :generation -- pool generation (bumps on every lanes-start)\n"
+              "* :lanes -- worker ctls carrying a cache in the current pool\n"
+              "* :cap -- distinct funcdefs cached per lane (no eviction)\n"
+              "* :defines -- DEFINE records sent (full def + id); a def can "
+              "be re-sent until its lane acknowledges it\n"
+              "* :refs -- REF records sent (id only) instead of a full def\n"
+              "* :fallbacks -- defs marshalled plainly because a lane's "
+              "cache was full\n"
+              "* :bytes-saved -- funcdef body bytes the REFs did not send\n"
+              "* :registered -- defs installed (verified once) by worker "
+              "lanes\n"
+              "* :redefines -- repeated DEFINEs a lane parsed but did not "
+              "re-verify or re-install\n\n"
+              "Producer counters (:defines :refs :fallbacks :bytes-saved) "
+              "count this VM's pushes; all counters reset at lanes-start. "
+              "Only spawns and deliveries the pool owner pushes onto worker-"
+              "lane control channels use the cache.") {
+    bender_fixarity(argc, 0);
+    (void) argv;
+    BenderKV *kv = bender_struct_begin(10);
+    bender_struct_put(kv, bender_ckeywordv("enabled"),
+            bender_cc_enabled < 0 ? bender_wrap_nil()
+                                  : bender_wrap_boolean(bender_cc_enabled));
+    bender_struct_put(kv, bender_ckeywordv("generation"),
+            bender_wrap_number((double) bender_cc_generation));
+    bender_struct_put(kv, bender_ckeywordv("lanes"),
+            bender_wrap_number((double) bender_cc_nproducers));
+    bender_struct_put(kv, bender_ckeywordv("cap"),
+            bender_wrap_number((double) BENDER_CODE_CACHE_CAP));
+    bender_struct_put(kv, bender_ckeywordv("defines"),
+            bender_wrap_number(bender_cc_defines));
+    bender_struct_put(kv, bender_ckeywordv("refs"),
+            bender_wrap_number(bender_cc_refs));
+    bender_struct_put(kv, bender_ckeywordv("fallbacks"),
+            bender_wrap_number(bender_cc_fallbacks));
+    bender_struct_put(kv, bender_ckeywordv("bytes-saved"),
+            bender_wrap_number(bender_cc_bytes_saved));
+    bender_struct_put(kv, bender_ckeywordv("registered"),
+            bender_wrap_number((double) bender_atomic_load(&bender_cc_registered)));
+    bender_struct_put(kv, bender_ckeywordv("redefines"),
+            bender_wrap_number((double) bender_atomic_load(&bender_cc_redefines)));
+    return bender_wrap_struct(bender_struct_end(kv));
+}
+
 BENDER_CORE_FN(cfun_proc_lane_pull,
               "(proc/lane-pull queue)",
               "Internal: try-pop one task from the given overflow "
@@ -1229,6 +1558,8 @@ void bender_proc_lanes_stop_all(void) {
         bender_free(bender_lane_launches);
         bender_lane_launches = NULL;
     }
+    /* Code cache: unpin and drop the producer tables of this generation. */
+    bender_cc_pool_stop();
     /* Free the worker-ctl array; surviving (straggler) entries keep
      * their roots and their channels alive. */
     if (NULL != bender_lane_ctls) {
@@ -2514,6 +2845,7 @@ static const BenderRegExt proc_cfuns_ext[] = {
         BENDER_CORE_REG("proc/lane", cfun_proc_lane_of),
         BENDER_CORE_REG("proc/lane-ctl", cfun_proc_lane_ctl),
         BENDER_CORE_REG("proc/lanes-stats", cfun_proc_lanes_stats),
+        BENDER_CORE_REG("proc/code-cache-stats", cfun_proc_code_cache_stats),
         BENDER_CORE_REG("proc/lane-pull", cfun_proc_lane_pull),
         BENDER_CORE_REG("proc/lanes-stop", cfun_proc_lanes_stop),
         BENDER_CORE_REG("proc/lane-pin", cfun_proc_lane_pin),
