@@ -85,5 +85,14 @@
 (assert (= (- base2 1) (live)) (string "the canceled parked spawn left no reserved pid ("
                                         (live) " vs " (- base2 1) ")"))
 
+# --- proc/kill with one argument (no out-of-bounds reason) --------------------
+(import ../examples/proc :as procx)
+(def k1-downs (ev/chan 2))
+(def k1 (proc/spawn-local (fn [] (proc/recv))))
+(ev/sleep 0.01)
+(procx/monitor-chan k1 :k1 k1-downs)
+(proc/kill k1)
+(assert (deep= [:down :k1 :kill] (ev/take k1-downs)) "a one-argument kill of a parked proc reports :kill")
+
 (proc/lanes-stop)
 (end-suite)
