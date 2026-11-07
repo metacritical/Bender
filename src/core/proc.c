@@ -1964,6 +1964,7 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
     /* P0 per-lane probes restart with the pool (worker slots are written by
      * their own threads once they run; none run yet). */
     memset(bender_lane_probes, 0, sizeof(bender_lane_probes));
+    bender_p2_wake_counters_reset();
     memset((void *) bender_lane_routed, 0, sizeof(bender_lane_routed));
     for (int32_t i = 1; i < BENDER_LANE_PROBE_SLOTS; i++) {
         __atomic_store_n(&bender_registered_by_slot[i], 0, __ATOMIC_RELAXED);
@@ -2184,7 +2185,13 @@ static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
     BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
         : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
-    BenderKV *kv = bender_struct_begin(33);
+    BenderKV *kv = bender_struct_begin(36);
+    bender_struct_put(kv, bender_ckeywordv("pipe-writes"), bender_wrap_number((double)
+            __atomic_load_n(&bender_p2_pipe_writes[lane], __ATOMIC_RELAXED)));
+    bender_struct_put(kv, bender_ckeywordv("wake-signals"), bender_wrap_number((double)
+            __atomic_load_n(&bender_p2_wake_signals[lane], __ATOMIC_RELAXED)));
+    bender_struct_put(kv, bender_ckeywordv("event-posts"), bender_wrap_number((double)
+            __atomic_load_n(&bender_p2_event_posts[lane], __ATOMIC_RELAXED)));
     bender_struct_put(kv, bender_ckeywordv("live-procs"),
             bender_wrap_number(pr->procs_spawned - pr->procs_done));
     bender_struct_put(kv, bender_ckeywordv("procs-spawned"), bender_wrap_number(pr->procs_spawned));

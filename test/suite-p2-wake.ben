@@ -1,0 +1,97 @@
+# suite-p2-wake.ben -- cross-lane posts to a busy lane cost no syscall
+#
+# gmp-scheduler-design.md section 9 and P2 test (3). Every cross-VM event
+# (a threaded-channel wakeup, an abstract teardown, ...) used to be one
+# 48-byte write() into the target VM's self-pipe, even when the target was
+# running and would have found the event on its next poll anyway. The pipe
+# also capped how many events could be in flight (~341 on macOS).
+#
+# P2 queues internal events in memory and signals the target (EVFILT_USER /
+# eventfd) only when it is asleep in the poller. Here a driver on a worker
+# lane keeps that lane busy with a same-lane ping-pong pair while this VM
+# sends it `n` messages. The lane must take every one of them with zero
+# self-pipe writes and zero wake signals, and still receive all of them.
+# Then, with the lane idle (asleep in kevent/epoll), one more message must
+# wake it promptly through a wake signal.
+#
+# BENDER_P2_WAKE=0 restores the pipe for every event (A/B switch); the test
+# skips its zero-syscall assertions under it.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def wake-on (not= "0" (os/getenv "BENDER_P2_WAKE")))
+(def busy 1.0)
+(def n 2000)
+(proc/lanes-start 2)
+
+(def ready-ch (ev/thread-chan 4))
+(def got-ch (ev/thread-chan 4))
+(def pair-ch (ev/thread-chan 4))
+
+(def driver
+  (proc/spawn
+    (fn []
+      (def box @[nil])
+      (def ponger (proc/spawn (fn []
+                                (var k 0)
+                                (forever
+                                  (def m (proc/recv))
+                                  (if (= m :bye) (break))
+                                  (proc/send (box 0) m)
+                                  (++ k))
+                                (ev/give pair-ch k))))
+      (put box 0 (proc/spawn (fn []
+                               (def deadline (+ (os/clock) busy))
+                               (while (< (os/clock) deadline)
+                                 (proc/send ponger 1)
+                                 (proc/recv))
+                               (proc/send ponger :bye))))
+      (ev/give ready-ch :ready)
+      (var got 0)
+      (repeat n (proc/recv) (++ got))
+      (ev/give got-ch got)
+      # Idle phase: one more message, arriving while the lane sleeps.
+      (proc/recv)
+      (ev/give got-ch (os/clock)))))
+
+(def lane (proc/lane driver))
+(assert (pos? lane) "the driver runs on a worker lane")
+(defn lane-stat [k] (get-in (proc/lanes-stats) [:lanes lane k] 0))
+
+(ev/take ready-ch)
+(ev/sleep 0.1)
+(def pipe0 (lane-stat :pipe-writes))
+(def wake0 (lane-stat :wake-signals))
+(def t0 (os/clock))
+(repeat n (proc/send driver :m))
+(def send-ms (* 1000 (- (os/clock) t0)))
+(def pipe1 (lane-stat :pipe-writes))
+(def wake1 (lane-stat :wake-signals))
+(def got (ev/take got-ch))
+(def rounds (ev/take pair-ch))
+
+(assert (= n got) (string "the busy lane received every message (" got "/" n ")"))
+(assert (> rounds 1000) (string "the pair really kept the lane busy (" rounds " rounds)"))
+(assert (< send-ms (* 1000 busy))
+        (string/format "the sends finished while the lane was busy (%.0f ms)" send-ms))
+(when wake-on
+  (assert (= 0 (- pipe1 pipe0))
+          (string "no self-pipe writes for cross-lane sends to a busy lane (got "
+                  (- pipe1 pipe0) " for " n " sends)"))
+  (assert (= 0 (- wake1 wake0))
+          (string "no wake signals while the lane is busy (got " (- wake1 wake0) ")")))
+
+# Idle lane: let it fall asleep, then one send must wake it.
+(ev/sleep 0.2)
+(def wake2 (lane-stat :wake-signals))
+(def t-send (os/clock))
+(proc/send driver :late)
+(def latency (- (ev/take got-ch) t-send))
+(assert (< latency 0.25)
+        (string/format "an idle lane wakes for a message promptly (%.1f ms)" (* 1000 latency)))
+(when wake-on
+  (assert (pos? (- (lane-stat :wake-signals) wake2))
+          "the idle lane was woken by a wake signal, not the pipe"))
+
+(proc/lanes-stop)
+(end-suite)

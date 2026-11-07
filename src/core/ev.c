@@ -3493,6 +3493,26 @@ void bender_ev_deinit(void) {
  * End poll implementation
  */
 
+/* P2 wake counters (proc/lanes-stats :pipe-writes :wake-signals
+ * :event-posts), per TARGET lane slot: whoever posts counts against the VM
+ * that will run the event. Process-global and atomic (any thread posts). */
+uint64_t bender_p2_pipe_writes[BENDER_LANE_PROBE_SLOTS];
+uint64_t bender_p2_wake_signals[BENDER_LANE_PROBE_SLOTS];
+uint64_t bender_p2_event_posts[BENDER_LANE_PROBE_SLOTS];
+
+static int bender_p2_slot(BenderVM *vm) {
+    int l = vm->lane_id;
+    return (l < 0 || l >= BENDER_LANE_PROBE_SLOTS) ? 0 : l;
+}
+
+void bender_p2_wake_counters_reset(void) {
+    for (int i = 0; i < BENDER_LANE_PROBE_SLOTS; i++) {
+        __atomic_store_n(&bender_p2_pipe_writes[i], 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&bender_p2_wake_signals[i], 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&bender_p2_event_posts[i], 0, __ATOMIC_RELAXED);
+    }
+}
+
 /*
  * Generic Callback system. Post a function pointer + data to the event loop (from another
  * thread or even a signal handler). Allows posting events from another thread or signal handler.
@@ -3500,6 +3520,8 @@ void bender_ev_deinit(void) {
 void bender_ev_post_event(BenderVM *vm, BenderCallback cb, BenderEVGenericMessage msg) {
     vm = vm ? vm : &bender_vm;
     bender_atomic_inc(&vm->listener_count);
+    /* Relaxed add: no allocation, no lock, safe in a signal handler. */
+    __atomic_add_fetch(&bender_p2_pipe_writes[bender_p2_slot(vm)], 1, __ATOMIC_RELAXED);
 #ifdef BENDER_WINDOWS
     BenderHandle iocp = vm->iocp;
     BenderSelfPipeEvent *event = bender_malloc(sizeof(BenderSelfPipeEvent));

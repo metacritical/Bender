@@ -119,6 +119,12 @@ void bender_proc_mark_thread_vm(void);
 /* A VM exits with this proc still alive on it: free its pid. */
 void bender_proc_vm_exit_retire(BenderProcess *proc);
 
+/* P2 wake counters (ev.c), per TARGET lane slot 0..64, atomic. */
+extern uint64_t bender_p2_pipe_writes[65];
+extern uint64_t bender_p2_wake_signals[65];
+extern uint64_t bender_p2_event_posts[65];
+void bender_p2_wake_counters_reset(void);
+
 /* Abstract type (defined in proc.c, registered with the core). */
 extern const BenderAbstractType bender_proc_type;
 
