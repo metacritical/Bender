@@ -137,19 +137,38 @@
 (spit straggler ```
 (proc/lanes-start 1)
 (def ready (ev/thread-chan 1))
+(def report (ev/thread-chan 1))
 (def parked (seq [_ :range [0 200]] (proc/spawn (fn [] (proc/recv)))))
-(proc/spawn (fn [] (def _ (parked 0)) (ev/give ready true) (os/sleep 3)))
-(ev/take ready)
+# Capture the handle through a PARAMETER (a top-level def would be a funcdef
+# constant, which the affinity scan does not see). After the grace has
+# passed, the busy proc -- still running on the lane -- reports whether the
+# parked proc's pid already reads dead: that proves the sweep ran while the
+# lane was alive, which is exactly the straggler case.
+(defn busy-near [a]
+  (proc/spawn (fn []
+                (ev/give ready (proc/lane (proc/self-pid)))
+                (os/sleep 3)
+                (ev/give report (proc/alive? a)))))
+(busy-near (parked 0))
+(def busy-lane (ev/take ready))
 (proc/lanes-stop)
-(print "stopped")
+(def alive-after-sweep (try (ev/with-deadline 10 (ev/take report)) ([_] :no-report)))
+(printf "busy-lane=%d parked-lane=%d alive-after-sweep=%v" busy-lane (proc/lane (parked 0)) alive-after-sweep)
 ```)
 (def t-child (os/clock))
+(def child-out (string straggler ".out"))
 (def child-code (os/execute ["/bin/sh" "-c"
                              (string "env -u BENDER_LANES perl -e 'alarm 30; exec @ARGV' "
-                                     (dyn :executable) " " straggler " > /dev/null 2>&1")] :p))
+                                     (dyn :executable) " " straggler " > " child-out " 2>/dev/null")] :p))
 (def child-secs (- (os/clock) t-child))
+(def child-text (slurp child-out))
+(os/rm child-out)
 (os/rm straggler)
 (assert (= 0 child-code) (string "a straggler lane still wakes its procs and exits (code "
                                  child-code " after " child-secs " s)"))
+(assert (string/find "busy-lane=1 parked-lane=1" child-text)
+        (string "the busy proc shares the parked procs' lane (" (string/trim child-text) ")"))
+(assert (string/find "alive-after-sweep=false" child-text)
+        (string "the sweep ran while the lane was still alive (" (string/trim child-text) ")"))
 
 (end-suite)
