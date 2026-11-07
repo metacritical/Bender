@@ -1624,6 +1624,21 @@ void bender_gc_pin_funcdef_shared(BenderFuncDef *def) {
     bender_gc_pin_def_shared(def, 0);
 }
 
+int bender_gc_page_info(void *obj, uint32_t *owner, int *mixed, int *old) {
+    BenderSlabPage *page = bender_slab_page_for(obj);
+    if (NULL == page) return 0;
+    *owner = page->owner;
+    *mixed = page->mixed ? 1 : 0;
+    *old = page->age >= BENDER_SLAB_OLD_AGE;
+    return 1;
+}
+
+/* Test hook for the pinned-page variant of the owner-0 barrier test: make a
+ * heap value's page shared exactly as code-cache pinning does. */
+void bender_gc_pin_obj_shared_for_test(void *obj) {
+    bender_gc_pin_obj_shared(obj);
+}
+
 static void *bender_slab_alloc(int class_index) {
     BenderSlabState *ss = bender_slab_state();
     size_t slot = bender_slab_classes[class_index];

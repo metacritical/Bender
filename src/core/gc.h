@@ -153,5 +153,11 @@ void bender_gc_mark_funcdef_root(BenderFuncDef *def);
 /* Pin an immutable funcdef graph against every owner-filtered (scoped) sweep
  * by marking its slab pages shared. See gc.c. */
 void bender_gc_pin_funcdef_shared(BenderFuncDef *def);
+/* Introspection (debug/page-info): 1 and the page's owner/mixed/old bits when
+ * obj lives on a slab page, 0 otherwise (malloc-large or foreign). */
+int bender_gc_page_info(void *obj, uint32_t *owner, int *mixed, int *old);
+/* Test hook (debug/pin-page): mark obj's slab page shared, exactly as
+ * code-cache pinning does for a cached funcdef graph. */
+void bender_gc_pin_obj_shared_for_test(void *obj);
 
 #endif

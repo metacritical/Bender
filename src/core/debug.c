@@ -538,6 +538,73 @@ BENDER_CORE_FN(cfun_debug_collect_fiber,
     return bender_wrap_nil();
 }
 
+BENDER_CORE_FN(cfun_debug_page_info,
+              "(debug/page-info x)",
+              "GC introspection: the slab page holding heap value `x` as "
+              "{:slab true :owner id :mixed bool :old bool :sweep-owner id}, "
+              "or {:slab false} for immediates and malloc-large blocks. "
+              ":sweep-owner is what owner-filtered (scoped) sweeps and the "
+              "write barrier see: 0 for mixed or unowned pages.") {
+    bender_fixarity(argc, 1);
+    void *obj = NULL;
+    Bender x = argv[0];
+    switch (bender_type(x)) {
+        case BENDER_ARRAY: obj = bender_unwrap_array(x); break;
+        case BENDER_TABLE: obj = bender_unwrap_table(x); break;
+        case BENDER_BUFFER: obj = bender_unwrap_buffer(x); break;
+        case BENDER_TUPLE: obj = (void *) bender_tuple_head(bender_unwrap_tuple(x)); break;
+        case BENDER_STRUCT: obj = (void *) bender_struct_head(bender_unwrap_struct(x)); break;
+        case BENDER_FUNCTION: obj = bender_unwrap_function(x); break;
+        case BENDER_FIBER: obj = bender_unwrap_fiber(x); break;
+        case BENDER_STRING:
+        case BENDER_SYMBOL:
+        case BENDER_KEYWORD:
+            obj = (void *) bender_string_head(bender_unwrap_string(x));
+            break;
+        case BENDER_ABSTRACT: obj = bender_abstract_head(bender_unwrap_abstract(x)); break;
+        default: break;
+    }
+    uint32_t owner = 0;
+    int mixed = 0, old = 0;
+    int slab = (NULL != obj) && bender_gc_page_info(obj, &owner, &mixed, &old);
+    BenderKV *kv = bender_struct_begin(5);
+    bender_struct_put(kv, bender_ckeywordv("slab"), bender_wrap_boolean(slab));
+    if (slab) {
+        bender_struct_put(kv, bender_ckeywordv("owner"), bender_wrap_number((double) owner));
+        bender_struct_put(kv, bender_ckeywordv("mixed"), bender_wrap_boolean(mixed));
+        bender_struct_put(kv, bender_ckeywordv("old"), bender_wrap_boolean(old));
+        bender_struct_put(kv, bender_ckeywordv("sweep-owner"),
+                bender_wrap_number(mixed ? 0.0 : (double) owner));
+    }
+    return bender_wrap_struct(bender_struct_end(kv));
+}
+
+BENDER_CORE_FN(cfun_debug_block_count,
+              "(debug/block-count)",
+              "GC introspection: the number of live heap blocks this VM "
+              "accounts for (decreases when any collection frees blocks). "
+              "Used by tests to prove a scoped collection actually swept.") {
+    bender_fixarity(argc, 0);
+    (void) argv;
+    return bender_wrap_number((double) bender_vm.block_count);
+}
+
+BENDER_CORE_FN(cfun_debug_pin_page,
+              "(debug/pin-page x)",
+              "GC test hook: mark the slab page holding heap table or array "
+              "`x` shared (mixed, owner 0), exactly as the per-lane code "
+              "cache pins a cached funcdef graph's pages. Afterwards scoped "
+              "sweeps skip the page and the write barrier records nothing "
+              "for stores into its containers. Returns `x`.") {
+    bender_fixarity(argc, 1);
+    void *obj = NULL;
+    if (bender_checktype(argv[0], BENDER_TABLE)) obj = bender_unwrap_table(argv[0]);
+    else if (bender_checktype(argv[0], BENDER_ARRAY)) obj = bender_unwrap_array(argv[0]);
+    else bender_panic("debug/pin-page expects a table or array");
+    bender_gc_pin_obj_shared_for_test(obj);
+    return argv[0];
+}
+
 BENDER_CORE_FN(cfun_debug_collect_proc,
               "(debug/collect-proc p)",
               "P3.4: run a per-proc major for strict process `p` (frees "
@@ -586,6 +653,9 @@ void bender_lib_debug(BenderTable *env) {
         BENDER_CORE_REG("debug/fiber-nursery", cfun_debug_fiber_nursery),
         BENDER_CORE_REG("debug/collect-fiber", cfun_debug_collect_fiber),
         BENDER_CORE_REG("debug/collect-proc", cfun_debug_collect_proc),
+        BENDER_CORE_REG("debug/page-info", cfun_debug_page_info),
+        BENDER_CORE_REG("debug/pin-page", cfun_debug_pin_page),
+        BENDER_CORE_REG("debug/block-count", cfun_debug_block_count),
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, debug_cfuns);

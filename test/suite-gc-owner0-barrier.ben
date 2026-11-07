@@ -1,0 +1,112 @@
+# suite-gc-owner0-barrier.ben — gmp-scheduler-design.md §16.7 test 4
+#
+# bender_gc_barrier used to record nothing when the CONTAINER's page reads
+# owner 0 (mixed or unowned). Hazard under test: an attached fiber (private
+# pages) takes a shared-page table T off a plain ev/chan, stores its own young
+# objects into T, drops T and runs a scoped minor, while another fiber still
+# holds T. Before the fix that minor freed the stored objects (live, reachable
+# from the holder): a use-after-free.
+#
+# The scenario runs in a child process with BENDER_NO_PROFILE=1: the PGO
+# profile table is a scoped-minor root whose function keys can reach the
+# holder's stack and hide the bug, which made in-process versions pass
+# vacuously. The child asserts its own preconditions with debug/page-info.
+#
+# Variants: T born on a small fiber (shy-cursor page, owner 0), and T born on
+# an owned page then pinned shared with debug/pin-page (exactly what
+# code-cache pinning does to cached-def pages).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def child-code ``
+(defn tiny-maker [ch] (ev/give ch @{}))
+(defn own-page-fresh [make]
+  (def me (debug/fiber-owner))
+  (var x (make))
+  (var tries 0)
+  (while (and (< tries 100000) (not= me ((debug/page-info x) :sweep-owner)))
+    (set x (make))
+    (++ tries))
+  x)
+(defn fill [inbox]
+  # Take T and store into it in THIS frame, so nothing on the consumer's
+  # stack holds T once it returns.
+  (def t (ev/take inbox))
+  (def infos @[])
+  (for i 0 1000
+    (def v @[:young i])
+    (when (= i 0) (array/push infos (debug/page-info v)))
+    (put t i v))
+  (get infos 0))
+(defn make-consumer [inbox done]
+  (fn []
+    # A large LIVE warm-up of the values' size class: it attaches the fiber
+    # (past 4 KiB) and drains recycled slots of dead fibers' pages, so the
+    # stored values land on fresh pages this fiber owns, and the scoped minor
+    # below has almost nothing else to free (its freed count isolates them).
+    (def junk (seq [i :range [0 20000]] @[i]))
+    (def vinfo (fill inbox))
+    (def b0 (debug/block-count))
+    (debug/collect-fiber (fiber/current))
+    (def b1 (debug/block-count))
+    (ev/give done [(- b0 b1) (debug/fiber-owner) vinfo (length junk)])))
+(defn make-holder [mode inbox result]
+  (fn []
+    (def t (if (= mode :pinned)
+             (let [x (own-page-fresh (fn [] @{}))]
+               (unless (pos? ((debug/page-info x) :sweep-owner)) (error "T not owned before pin"))
+               (debug/pin-page x))
+             (let [ch (ev/chan 1)] (ev/go tiny-maker ch) (ev/take ch))))
+    (def tinfo (debug/page-info t))
+    (ev/give inbox t)
+    (ev/sleep 0.05)
+    (repeat 20000 @[:churn 0 0 0])
+    (gccollect)
+    (var bad 0)
+    (for i 0 1000 (unless (deep= @[:young i] (get t i)) (++ bad)))
+    (ev/give result [bad tinfo])))
+(defn run [mode]
+  # The driver waits on timers, not on a channel the consumer can reach (a
+  # parked reader of such a channel would make its stack a scoped root).
+  (def inbox (ev/chan 1))
+  (def done (ev/chan 1))
+  (def result (ev/chan 1))
+  (ev/go (make-holder mode inbox result))
+  (ev/go (make-consumer inbox done))
+  (while (zero? (ev/count done)) (ev/sleep 0.001))
+  (def [freed owner vinfo junk-len] (ev/take done))
+  (while (zero? (ev/count result)) (ev/sleep 0.001))
+  (def [bad tinfo] (ev/take result))
+  {:mode mode :freed freed :corrupted bad :t-sweep-owner (tinfo :sweep-owner)
+   :v-sweep-owner (vinfo :sweep-owner) :v-old (vinfo :old) :consumer owner
+   :junk junk-len})
+(print (string/format "%j" (run (keyword (get (dyn :args) 1)))))
+``)
+
+# One fresh process per run: slots recycled from an earlier run's dead
+# fibers would put the stored values on mixed pages (precondition failure).
+(def child-env (merge (os/environ) {"BENDER_NO_PROFILE" "1"}))
+(def script (string "/tmp/bender-owner0-" (os/getpid) ".ben"))
+(spit script child-code)
+(defn run-child [mode]
+  (def out-file (string "/tmp/bender-owner0-" (os/getpid) "-" mode ".out"))
+  (def f (file/open out-file :w))
+  (def status (os/execute [(dyn *executable*) script mode] :ep (merge child-env {:out f})))
+  (file/close f)
+  (assert (= 0 status) (string mode " child exits cleanly"))
+  (def r (parse (string/trim (slurp out-file))))
+  (os/rm out-file)
+  r)
+(def results (map run-child ["shy" "pinned" "shy" "pinned"]))
+(os/rm script)
+(each r results
+  (def lbl (string (r :mode) " variant"))
+  (assert (= 0 (r :t-sweep-owner)) (string lbl ": T sits on an owner-0 page"))
+  (assert (and (pos? (r :consumer)) (= (r :consumer) (r :v-sweep-owner)) (not (r :v-old)))
+          (string lbl ": stored values are young on the consumer's own page"))
+  (assert (= 20000 (r :junk)) (string lbl ": consumer is attached (past 4 KiB)"))
+  (assert (< (r :freed) 500)
+          (string lbl ": the consumer's scoped minor keeps values T still references"))
+  (assert (= 0 (r :corrupted)) (string lbl ": T's holder reads every stored value intact")))
+
+(end-suite)
