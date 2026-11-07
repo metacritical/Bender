@@ -1,0 +1,33 @@
+# suite-pid-registered-agg.ben -- lane 0's :registered sums every VM it covers
+#
+# Lane 0's probe slot also aggregates VMs that are not lanes (ev/thread
+# workers). Each VM's registry changes are applied as +1/-1 deltas, so the
+# slot shows the sum instead of whichever VM wrote last (P1 review NIT).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(proc/lanes-start 1)
+(defn reg0 [] ((get ((proc/lanes-stats) :lanes) 0) :registered))
+(def base (reg0))
+(def keep @[])
+(def ready (ev/thread-chan 4))
+(repeat 3 (array/push keep (proc/spawn-local (fn [] (ev/give ready (proc/self-pid)) (proc/recv)))))
+(repeat 3 (ev/take ready))
+(assert (= (+ base 3) (reg0)) "three main-VM procs registered")
+(def aux-ready (ev/thread-chan 2))
+(def aux-done (ev/thread-chan 1))
+(ev/thread (fn []
+             (repeat 2 (proc/spawn (fn [] (ev/give aux-ready (proc/self-pid)) (proc/recv))))
+             nil)
+           nil :n)
+(def aux-pids @[(ev/take aux-ready) (ev/take aux-ready)])
+(ev/sleep 0.05)
+(assert (= (+ base 5) (reg0)) (string "lane 0 sums the main VM and the ev/thread VM ("
+                                      (reg0) " vs " (+ base 5) ")"))
+(each p keep (proc/send p :bye))
+(each p aux-pids (proc/send p :bye))
+(def by (+ (os/clock) 5))
+(while (and (not= base (reg0)) (< (os/clock) by)) (ev/sleep 0.01))
+(assert (= base (reg0)) "and drops back as they all finish")
+(proc/lanes-stop)
+(end-suite)
