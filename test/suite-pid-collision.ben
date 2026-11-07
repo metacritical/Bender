@@ -1,0 +1,44 @@
+# suite-pid-collision.ben -- lane-local and routed spawns never share a serial
+#
+# P1 gate (2). Before the pid directory, a routed spawn's handle carried a
+# serial from the SPAWNER's counter while procs spawned on the lane took
+# serials from the LANE's counter, and both landed in one lane registry: a
+# lane-local child handing out its pid tuple could overwrite a routed proc's
+# entry, so messages went to the wrong proc. Every proc now has one directory
+# pid. Here 40 routed procs and 40 lane-local children on the same lane must
+# each receive exactly their own message.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(proc/lanes-start 1)
+(def out (ev/thread-chan 256))
+(def kids (ev/thread-chan 64))
+(def routed (seq [i :range [0 40]]
+              (proc/spawn (fn [] (ev/give out [:routed i (proc/recv)])))))
+# One routed parent spawns 40 children ON the lane; each hands out its tuple.
+(proc/spawn (fn []
+              (for j 0 40
+                (proc/spawn (fn []
+                              (ev/give kids [j (proc/self-pid)])
+                              (ev/give out [:child j (proc/recv)]))))))
+(def child-pids @{})
+(repeat 40 (when-let [[j pid] (try (ev/with-deadline 3 (ev/take kids)) ([_] nil))]
+             (put child-pids j pid)))
+(assert (= 40 (length child-pids)) (string "every lane-local child handed out its tuple ("
+                                           (length child-pids) "/40)"))
+(def serials (array/concat (map proc/serial routed) (map |(get $ 2) (values child-pids))))
+(assert (= 80 (length (distinct serials))) "80 procs on one lane have 80 distinct serials")
+(for i 0 40 (proc/send (routed i) [:for-routed i]))
+(for j 0 40 (proc/send (child-pids j) [:for-child j]))
+(def got @{})
+(var timeouts 0)
+(repeat 80
+  (def m (try (ev/with-deadline 3 (ev/take out)) ([_] nil)))
+  (if m (put got [(m 0) (m 1)] (m 2)) (++ timeouts)))
+(assert (= 0 timeouts) (string "every proc received a message (" timeouts " missing)"))
+(assert (all (fn [i] (deep= [:for-routed i] (got [:routed i]))) (range 40))
+        "each routed proc received its own message")
+(assert (all (fn [j] (deep= [:for-child j] (got [:child j]))) (range 40))
+        "each lane-local child received its own message")
+(proc/lanes-stop)
+(end-suite)
