@@ -1464,6 +1464,10 @@ static void bender_lane_registry_sync_probe(void) {
 
 static void bender_lane_registry_put(BenderProcess *proc) {
     if (proc->registered || 0 == proc->pid || 0 != proc->lane) return;
+    /* M2: a finished (retired) proc is never registered again: proc/pid or
+     * proc/lane-register on it would otherwise re-root it forever, since
+     * the death that removes entries has already happened. */
+    if (proc->retired || (NULL != proc->fiber && !bender_fiber_can_resume(proc->fiber))) return;
     if (NULL == bender_lane_local) {
         bender_lane_local = bender_table(0);
         /* Allocated under the calling fiber's ctx: root it, or the fiber's
@@ -1500,6 +1504,7 @@ void bender_proc_vm_exit_retire(BenderProcess *proc) {
 
 void bender_proc_retire(BenderProcess *proc, int normal_exit) {
     if (NULL == proc || 0 == proc->pid) return;
+    proc->retired = 1;
     if (proc->registered && NULL != bender_lane_local) {
         bender_table_remove(bender_lane_local, bender_wrap_number(bender_pid_serial(proc->pid)));
         proc->registered = 0;
@@ -2716,6 +2721,7 @@ static Bender cfun_proc_spawn_impl_pid(BenderFunction *func, int32_t cap, int is
      * death by bender_proc_retire. */
     proc->pid = (0 != pid) ? pid : bender_pid_alloc(bender_self_lane(), bender_self_lane());
     proc->registered = 0;
+    proc->retired = 0;
     proc->done = 0;
     proc->exit_reason = bender_wrap_nil();
     proc->trap_exit = 0;

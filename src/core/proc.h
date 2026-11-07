@@ -53,6 +53,7 @@ typedef struct BenderProcess {
      * allocation-free. */
     int32_t lane;              /* 0 = local VM; N = worker lane N */
     int registered;            /* local object: present in this VM's lane registry */
+    int retired;               /* local object: died (bender_proc_retire); never re-registered */
     int remote_killed;         /* local mirror: a kill was dispatched */
 } BenderProcess;
 
