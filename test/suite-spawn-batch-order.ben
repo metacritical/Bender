@@ -28,10 +28,10 @@
 (def outf (string script ".out"))
 (def code (os/execute ["/bin/sh" "-c"
                        (string "env -u BENDER_LANES BENDER_SPAWN_BATCH=8 perl -e 'alarm 20; exec @ARGV' "
-                               (dyn :executable) " " script " > " outf " 2>&1")] :p))
+                               (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
 (def text (slurp outf))
 (os/rm script)
 (os/rm outf)
 (assert (= 0 code) (string "the child ran (" code "): " text))
-(assert (string/find ":hello" (string ":" text)) (string "a send through a handle that left before its batch flushed is delivered (" (string/trim text) ")"))
+(assert (= "hello" (string/trim text)) (string "a send through a handle that left before its batch flushed is delivered (" (string/trim text) ")"))
 (end-suite)
