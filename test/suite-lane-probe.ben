@@ -53,5 +53,56 @@
 (proc/lanes-start 2)
 (def s2 ((proc/lanes-stats) :lanes))
 (assert (= 0 (total s2 :completion-minors) (total s2 :majors)) "probes reset at lanes-start")
+(assert (= 0 (total s2 :routed-in) (total (slice s2 1) :procs-spawned)) "occupancy resets at lanes-start")
+
+# --- occupancy: live procs, run queue, inbox, routed backlog ------------------
+# Park k procs on one lane. Each closure captures the anchor handle as an
+# UPVALUE (a function parameter, not a top-level binding, which would be a
+# def constant the affinity scan never sees), so affinity pins them.
+(def k 50)
+(def anchor (proc/spawn (fn [] (proc/recv))))
+(def lane (proc/lane anchor))
+(def ready (ev/thread-chan k))
+(defn park-near [a] (proc/spawn (fn [] (ev/give ready (proc/serial a)) (proc/recv))))
+(def parked (seq [_ :range [0 k]] (park-near anchor)))
+(assert (all |(= lane (proc/lane $)) parked) "affinity pinned the parked procs")
+(repeat k (ev/take ready))
+(def s3 (get ((proc/lanes-stats) :lanes) lane))
+(assert (= (+ k 1) (s3 :routed-in)) "routed spawns to the lane are counted")
+(assert (>= (s3 :live-procs) (+ k 1)) "parked procs are live on their lane")
+(assert (pos? (s3 :tasks-run)) "the lane's scheduler ran tasks")
+(assert (pos? (s3 :wakes)) "the lane counted wakeups")
+(assert (pos? (s3 :polls)) "the lane polled for events")
+(assert (>= (s3 :runq-max) 0) "run-queue depth is reported")
+(assert (= 0 (s3 :inbox)) "a drained lane has an empty inbox")
+(each p parked (proc/send p :done))
+(proc/send anchor :done)
+(defn lane-stat [l] (get ((proc/lanes-stats) :lanes) l))
+(def deadline (+ (os/clock) 5))
+(while (and (< ((lane-stat lane) :procs-done) (+ k 1)) (< (os/clock) deadline))
+  (ev/sleep 0.01))
+(def s4 (lane-stat lane))
+(assert (>= (s4 :procs-done) (+ k 1)) "completed procs are counted")
+(assert (< (s4 :live-procs) (s3 :live-procs)) "live procs drop as procs complete")
+# A burst against a blocked lane leaves a visible inbox backlog. The blocker
+# captures the sink handle, so affinity puts it on the sink's lane, where its
+# os/sleep holds the worker thread while the burst queues on that ctl.
+(def sink (proc/spawn (fn [] (repeat 301 (proc/recv)))))
+(def burst-lane (proc/lane sink))
+(def blocker-in (ev/thread-chan 1))
+(def blocker-out (ev/thread-chan 1))
+(defn block-near [to]
+  (proc/spawn (fn [] (proc/send to 0) (ev/give blocker-in :asleep)
+                (os/sleep 0.3) (ev/give blocker-out :ok))))
+(assert (= burst-lane (proc/lane (block-near sink))) "blocker shares the sink's lane")
+# Burst only once the blocker holds the worker thread, so nothing drains.
+(ev/take blocker-in)
+(defn send-near [to i] (proc/spawn (fn [] (proc/send to i))))
+(for i 0 300 (send-near sink i))
+(def s5 (get ((proc/lanes-stats) :lanes) burst-lane))
+(assert (pos? (s5 :inbox)) "spawns queue in a blocked lane's inbox")
+(assert (>= (s5 :routed-in) 302) "the backlog's spawns are counted as routed in")
+(assert (< (s5 :procs-spawned) (s5 :routed-in)) "construction lags routed spawns while blocked")
+(ev/take blocker-out)
 
 (end-suite)
