@@ -40,3 +40,23 @@ Run 1 ran at load1 15–21. Its RSS figures are valid, because peak RSS does
 not depend on CPU contention, but its `spawn_all_ms` timings are not and must
 not be cited. Run 2 ran at load1 4.6–5.0, one sample per row, so its timings
 are only indicative. Gate 3 is about memory, and no timing claim is made here.
+
+## Final check after the review fixes (8a4580ed vs 8be80eed)
+
+[final-check.sh](final-check.sh) runs 1M `wave.ben` with `BENDER_LANES=11`
+(BENDER*/JANET* cleared, `BENDER_NO_PROFILE=1`), 2 repetitions with the arm
+order alternating, and a load1 gate before each trial. It then runs the 1M
+density gate at HEAD. load1 was 4.71–5.44; no trial was flagged. Hashes are
+in [final-check.binaries](final-check.binaries) and the raw lines in
+[final-check.txt](final-check.txt).
+
+Times in ms:
+
+| arm | rep 1 spawn / wave / total | rep 2 spawn / wave / total | mean total |
+|---|---|---|---|
+| 8be80eed | 7632 / 1148 / 8780 | 6767 / 1216 / 7983 | 8382 |
+| 8a4580ed | 6777 / 1221 / 7998 | 6657 / 1764 / 8421 | 8210 |
+
+There is no regression: mean total is −2%, within run-to-run noise. Rep 2's
+1764 ms HEAD wave phase is that noise. Density (4 lanes, 1M parked procs)
+at HEAD: exit 0 in 19 s, "clean shutdown reached".

@@ -1,0 +1,5 @@
+wave rep=1 arm=pre load1=5.44 procs=1000000 result=1000000 spawn_ms=7632 wave_ms=1148 total_ms=8780
+wave rep=1 arm=head load1=5.07 procs=1000000 result=1000000 spawn_ms=6777 wave_ms=1221 total_ms=7998
+wave rep=2 arm=head load1=4.75 procs=1000000 result=1000000 spawn_ms=6657 wave_ms=1764 total_ms=8421
+wave rep=2 arm=pre load1=5.03 procs=1000000 result=1000000 spawn_ms=6767 wave_ms=1216 total_ms=7983
+density arm=head load1=4.71 exit=0 secs=19 lanes-1m-regression: clean shutdown reached
