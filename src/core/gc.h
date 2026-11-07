@@ -192,6 +192,8 @@ typedef struct BenderLaneProbe {
     double sm_proc, sm_proc_ns, sm_other, sm_other_ns, sm_max_ns;
     double pc, pc_ns;
     double gminor_max_ns, major_max_ns;
+    /* P1: live procs in this VM's lane registry (proc.c). */
+    double registered;
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global

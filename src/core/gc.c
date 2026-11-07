@@ -3628,7 +3628,7 @@ void bender_collect(void) {
         BenderFiber *f = bender_vm.fiber;
         if (NULL != f) {
             who = (NULL != f->proc) ? "proc" : "non-proc";
-            if (NULL != f->proc) who_serial = f->proc->serial;
+            if (NULL != f->proc) who_serial = (uint32_t) ((f->proc->pid >> 32) & 0xFFFFFFu);
         }
         spawned0 = bender_lane_probe_self()->procs_spawned;
     }
@@ -3645,7 +3645,7 @@ void bender_collect(void) {
         size_t threshold0 = interval0 + live0 * 1024;
         size_t threshold1 = bender_vm.gc_interval + bender_vm.gc_major_live_blocks * 1024;
         fprintf(stderr,
-                "[gc-major] lane=%d n=%.0f dur_ms=%.1f who=%s serial=%u "
+                "[gc-major] lane=%d n=%.0f dur_ms=%.1f who=%s slot=%u "
                 "procs_spawned=%.0f procs_since_last=%.0f "
                 "next_collection=%zu interval=%zu live_prev=%zu threshold=%zu overshoot=%zd "
                 "blocks_before=%zu blocks_after=%zu interval_after=%zu threshold_after=%zu "

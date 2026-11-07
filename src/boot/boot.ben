@@ -3651,7 +3651,7 @@
 
 (defn proc/spawn
   "Spawn a zero-argument process with mailbox capacity (default 16).
-  Returns a local proc or a routed [:pid lane serial ctl] handle. Mutable
+  Returns a local proc or a handle to a proc on a worker lane. Mutable
   captures keep their existing local placement. Routed backpressure waits
   for the control-channel write before returning the saved PID."
   [entry &opt capacity]
@@ -3775,33 +3775,22 @@
   "Resident dispatcher for one proc lane. Takes one launch tuple
   [ctl lane-id aff]: `ctl` is the lane's threaded control channel;
   `lane-id` is 0 for the main VM, 1..N for workers; `aff` requests
-  best-effort core pinning. Messages:
-  [:spawn serial cap entry] -> VM-local spawn, registered under serial
-  [:deliver serial payload] -> proc/send into the local proc's mailbox
-  [:stop]                   -> exit the lane"
+  best-effort core pinning. Procs are named by serial (proc/serial); the
+  lane registry behind proc/lane-lookup holds live procs only (P1: entries
+  leave at death, nothing here tracks them). Messages:
+  [:spawn serial cap entry] -> build the routed spawn under its reserved pid
+  [:proc-fwd serial msg]    -> proc/send into the local proc's mailbox
+  [:stop]                   -> wake registered procs, exit the lane"
   [launch]
   (def [ctl lane-id aff] launch)
   (when aff (proc/lane-pin lane-id))
-  (def serials @{})
   (var overflow nil)
   (defn handle-spawn [msg]
-    # [:spawn serial cap entry] -- runs on THIS lane wherever the
-    # task came from (ctl or the :steal overflow queue).
+    # [:spawn serial cap entry] -- runs on THIS lane wherever the task came
+    # from (ctl or the :steal overflow queue). C builds the proc under the
+    # pid the spawner reserved and registers it.
     (def [op serial x y] msg)
-    (def entry y)
-    (def cap (if (number? x) x 64))
-    # node = lane-id + 1 (0 is reserved for the main VM;
-    # handles and the cached cross-pid must agree).
-    (def p (proc/spawn (fn []
-                         (setdyn :proc-cross-pid
-                                 [:pid (inc lane-id) serial ctl])
-                         (entry))
-                       cap))
-    (put serials serial p)
-    # Same-lane fast path: a lane-mate proc/send resolves this serial through
-    # the C lane registry and pushes straight into the mailbox, instead of
-    # forwarding through this dispatcher (which doubles every lane-mate hop).
-    (proc/lane-register serial p))
+    (proc/lane-spawn serial (if (number? x) x 64) y))
   (while true
     # Milestone 2c idle pull: before parking on the control channel,
     # drain up to K tasks from the :steal overflow queue. This
@@ -3836,12 +3825,11 @@
       :spawn-batch (each entry y
                      (def [eop eserial ecap ebuf] entry)
                      (handle-spawn [eop eserial ecap (proc/lane-unmarshal-entry ebuf)]))
-      :deliver (if-let [p (or (get serials serial) (proc/lane-lookup serial))]
-                 (proc/send p x))
-      # [:proc-fwd serial msg] -- resolve to the LOCAL proc first
-      # (dual-key lane registry); the serials tuple would re-forward.
-      :proc-fwd (if-let [p (or (proc/lane-lookup serial) (get serials serial))]
-                  (proc/send p x))  # [:proc-fwd serial msg] -- 3-tuple
+      # [:deliver serial payload] -- legacy name of :proc-fwd.
+      :deliver (if-let [p (proc/lane-lookup serial)] (proc/send p x))
+      # [:proc-fwd serial msg] -- a send addressed to a proc of this lane.
+      # A serial that is no longer registered names a dead proc: dropped.
+      :proc-fwd (if-let [p (proc/lane-lookup serial)] (proc/send p x))
       # [:proc-monitor serial tag watcher] -- P2.3 remote monitor
       # registration (procx/monitor-chan). Host the reaper on the
       # watched proc's home lane: take the local sup, derive the
@@ -3849,7 +3837,7 @@
       # the exit reason, deliver [:down tag reason] to the watcher
       # channel (a threaded push marshals across VMs). Unknown
       # serial: :noproc.
-      :proc-monitor (do (if-let [p (or (get serials serial) (proc/lane-lookup serial))]
+      :proc-monitor (do (if-let [p (proc/lane-lookup serial)]
                       (do
                         (def sup (proc/sup-of p))
                         (def ch y)
@@ -3864,22 +3852,19 @@
                             (if (= :core/channel (type ch))
                               (ev/give ch [:down tag reason])
                               (proc/send ch [:down tag reason])))))
-                      (ev/give y [:down x :noproc])))
-      # [:kill serial reason] -- resolve to the LOCAL proc (serials
-      # stores pid tuples; repushing would echo the op forever) and
-      # apply the kill on the home lane.
-      :kill (if-let [p (or (get serials serial) (proc/lane-lookup serial))]
+                      # Already gone from the registry: a proc that ended
+                      # normally and whose slot is not reused yet still
+                      # reports :normal (late monitors), anything else
+                      # :noproc.
+                      (ev/give y [:down x (if (= :normal (proc/lane-exit serial))
+                                            :normal :noproc)])))
+      # [:kill serial reason] -- apply the kill to the LOCAL proc.
+      :kill (if-let [p (proc/lane-lookup serial)]
               (proc/kill p x))
-      # [:alive-query serial reply-chan] -- proc/alive? asked from another
-      # lane. Only the home lane can answer truthfully (it owns the fiber),
-      # so a remote handle sends this and waits for the boolean. A serial the
-      # lane never saw, or one that has already completed, answers false.
+      # [:alive-query serial reply-chan] -- legacy: liveness is a directory
+      # read now (proc/alive?), but an old caller still gets an answer.
       :alive-query (do
-                     # `serials` is THIS lane's own table (populated in
-                     # handle-spawn). proc/lane-lookup reads the MAIN VM's
-                     # registry, which is a different VM and always empty
-                     # here, so it cannot be used from a worker lane.
-                     (def p (get serials serial))
+                     (def p (proc/lane-lookup serial))
                      (def alive (if p (try (proc/alive?-local p) ([_] false)) false))
                      (def reply x)
                      (if (and reply (not (nil? reply))) (ev/give reply alive)))
@@ -3889,59 +3874,34 @@
               # Best effort: try-send never blocks the dispatcher, and
               # procs in long loops keep the lane alive (the join's
               # grace detaches it instead).
-              (each p (values serials)
+              (each p (proc/lane-registered)
                 (proc/try-send p :lane-stop))
               (break))
       nil)))
 
 (setdyn :proc-lane-worker proc/lane-worker)
 
-# Remote liveness needs a round-trip to the owning lane: only that VM owns the
-# fiber, and a blocking channel take is impossible from C (the blocking form is
-# a longjmp). A cross-lane alive? therefore cannot be answered synchronously in
-# C without blocking, so it is resolved here, where awaiting is legal.
-# Local processes (lane 0) keep the original C predicate untouched.
+# Liveness is a directory read (P1): the pid's slot generation moves on when
+# the proc dies, on whatever lane it ran, so every VM answers locally and
+# without a round trip. proc-alive-lane and proc/alive-lane? remain as the
+# historical names of the same predicate.
 (defn proc-alive-lane
-  "Cross-lane liveness: ask the owning lane whether `p` is still alive. Only
-  that VM owns the fiber, so this costs a message (like Erlang's
-  is_process_alive/1). Prefer proc/monitor for event-driven notification."
+  "Liveness of `p` from any lane; same as proc/alive?."
   [p]
-  (if-let [ctl (proc/lane-ctl p)]
-    (do
-      (def reply (ev/thread-chan 1))
-      (ev/give ctl [:alive-query (proc/serial p) reply])
-      (ev/take reply))
-    false))
+  (proc/alive?-local p))
 
 (defn proc/alive?
-  "True when the process is known to be alive. A process on another lane is
-  asked directly -- only that VM owns its fiber -- so this can block briefly.
-  Prefer proc/monitor for event-driven death notification."
+  "True while the process is alive. Works the same for a local proc, a
+  handle to a proc on another lane, or a pid tuple: the pid directory says
+  whether the pid is live, so this never blocks. Prefer proc/monitor for
+  event-driven death notification."
   [p]
-  (def lane (proc/lane p))
-  (if (or (not (number? lane)) (zero? lane))
-    (proc/alive?-local p)
-    (if-let [ctl (proc/lane-ctl p)]
-      (do
-        (def reply (ev/thread-chan 1))
-        (ev/give ctl [:alive-query (proc/serial p) reply])
-        (ev/take reply))
-      false)))
+  (proc/alive?-local p))
 
 (defn proc/alive-lane?
-  "True when the process is known to be alive. A process on another lane is
-  asked directly -- only that VM owns its fiber -- so this can block briefly;
-  prefer proc/monitor for event-driven death notification."
+  "Same as proc/alive?."
   [p]
-  (def lane (proc/lane p))
-  (if (or (not (number? lane)) (zero? lane))
-    (proc/alive?-local p)
-    (if-let [ctl (proc/lane-ctl p)]
-      (do
-        (def reply (ev/thread-chan 1))
-        (ev/give ctl [:alive-query (proc/serial p) reply])
-        (ev/take reply))
-      false)))
+  (proc/alive?-local p))
 
 
 

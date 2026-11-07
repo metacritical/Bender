@@ -46,12 +46,19 @@
 (assert (= (string "<pid 0." (proc/serial local-p) ">") (string local-p))
         "local proc prints <pid 0.N> with its serial")
 (assert (pos? (proc/lane a)) "routed handle lives on a worker lane")
-(assert (= (string "<pid " (proc/lane a) "." (proc/serial a) ">") (string a))
-        "routed handle prints <pid L.N> with its lane and serial")
+# P1: `a` has finished by now, and a handle knows it (the pid directory), so it
+# prints dead like a finished local proc; before P1 a handle never printed dead.
+(def a-dead-by (+ (os/clock) 5))
+(while (and (proc/alive? a) (< (os/clock) a-dead-by)) (ev/sleep 0.01))
+(assert (= (string "<pid " (proc/lane a) "." (proc/serial a) " dead>") (string a))
+        "a finished routed proc's handle prints <pid L.N dead>")
 (def printed (ev/thread-chan 1))
 (def self-printer (proc/spawn (fn [] (ev/give printed (string (proc/self))) (proc/recv))))
 (assert (= (string self-printer) (ev/take printed))
         "(proc/self) inside a routed proc prints like its spawner's handle")
+(assert (= (string "<pid " (proc/lane self-printer) "." (proc/serial self-printer) ">")
+           (string self-printer))
+        "a live routed handle prints <pid L.N> with its lane and serial")
 (each x [a local-p]
   (assert (string/find (string x) (string/format "%p" x)) "%p contains the printed pid")
   (assert (string/find (string x) (string/format "%q" x)) "%q contains the printed pid")

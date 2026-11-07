@@ -25,7 +25,10 @@ typedef struct BenderProcess {
     BenderChannel *sup;  /* plain completion channel (embeds fiber) */
     int32_t mbox_cap;   /* capacity for the lazy mbox allocation */
     BenderFiber *fiber;  /* the process fiber (ev/go-scheduled) */
-    uint32_t serial;    /* pid serial (never 0) */
+    /* P1 directory pid: origin lane | slot | generation (proc.c, "pid
+     * directory"). The identity of a local proc AND of every handle to it:
+     * compare/hash/marshal use only this. Never 0 once spawned. */
+    uint64_t pid;
     int done;           /* completion observed (quit/kill fast path) */
     /* P1.2: selective-recv stash (Bender-scanned) + monitor list
      * (flat [tag watcher] pairs, Bender-pumped via reapers) +
@@ -43,11 +46,13 @@ typedef struct BenderProcess {
      * [:pid lane serial ctl] tuple, so callers had to know which shape they
      * got: proc/alive? answered true unconditionally, and every object-only
      * operation panicked. spawn now always returns a core/proc abstract; a
-     * handle has fiber/mbox/sup NULL and names the process by (lane, serial)
-     * over that lane's control channel. lane 0 means "this VM", i.e. a real
-     * local object, so the same-VM path is unchanged and allocation-free. */
+     * handle has fiber/mbox/sup NULL and names the process by its pid; the
+     * directory gives its lane, whose control channel any VM finds by lane
+     * id, so a handle carries no channel pointer (P1). lane 0 means "this
+     * VM", i.e. a real local object, so the same-VM path is unchanged and
+     * allocation-free. */
     int32_t lane;              /* 0 = local VM; N = worker lane N */
-    BenderChannel *ctl;        /* the lane's control channel (NULL if local) */
+    int registered;            /* local object: present in this VM's lane registry */
     int remote_killed;         /* local mirror: a kill was dispatched */
 } BenderProcess;
 
@@ -104,6 +109,10 @@ void bender_proc_code_cache_mark(void);
  * script-exit path (with lanes default-on, a script that ends without an
  * explicit stop would otherwise pin the process forever). */
 void bender_proc_lanes_stop_all(void);
+
+/* P1: a proc fiber completed (ev.c completion hook). O(1): drops the proc
+ * from this VM's lane registry and frees its directory slot. */
+void bender_proc_retire(BenderProcess *proc, int normal_exit);
 
 /* Abstract type (defined in proc.c, registered with the core). */
 extern const BenderAbstractType bender_proc_type;

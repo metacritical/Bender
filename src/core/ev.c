@@ -2640,6 +2640,13 @@ BenderFiber *bender_loop1(void) {
              * so no purge is needed — only the flag. All objects are
              * listed-valid here (mid-mutator, pre-sweep). */
             if (NULL != task.fiber->proc) bender_lane_probe_self()->procs_done += 1;
+            /* P1: O(1) deregistration at death -- leave this VM's lane
+             * registry and free the directory slot (generation bump), so
+             * every handle to this proc, on any VM, reads dead from now on.
+             * Event-driven, never a scan (proc-spawn-scaling.md:87-99). */
+            if (NULL != task.fiber->proc) {
+                bender_proc_retire(task.fiber->proc, sig == BENDER_SIGNAL_OK);
+            }
             if (NULL != task.fiber->proc && NULL != task.fiber->proc->mbox) {
                 bender_channel_set_proc_alive(task.fiber->proc->mbox, 0);
             }
