@@ -925,6 +925,14 @@ void bender_ev_deinit_common(void) {
     bender_q_deinit(&bender_vm.spawn);
     bender_free(bender_vm.tq);
     bender_table_deinit(&bender_vm.threaded_abstracts);
+    /* P1 M1: procs still alive on this VM die with it -- free their pids so
+     * no handle or tuple reads them alive forever. */
+    for (int32_t i = 0; i < bender_vm.active_tasks.capacity; i++) {
+        Bender k = bender_vm.active_tasks.data[i].key;
+        if (bender_checktype(k, BENDER_FIBER) && NULL != bender_unwrap_fiber(k)->proc) {
+            bender_proc_vm_exit_retire(bender_unwrap_fiber(k)->proc);
+        }
+    }
     bender_table_deinit(&bender_vm.active_tasks);
     bender_table_deinit(&bender_vm.signal_handlers);
 #ifndef BENDER_WINDOWS
@@ -4395,6 +4403,7 @@ BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args) {
     args.tag = 0;
     args.argp = NULL;
     bender_init();
+    bender_proc_mark_thread_vm(); /* P1 M1: not the main VM (lanes refine this) */
     bender_vm.sandbox_flags = (uint32_t) args.argi;
     BenderTryState tstate;
     BenderSignal signal = bender_try(&tstate);

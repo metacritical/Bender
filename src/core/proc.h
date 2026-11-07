@@ -113,6 +113,10 @@ void bender_proc_lanes_stop_all(void);
 /* P1: a proc fiber completed (ev.c completion hook). O(1): drops the proc
  * from this VM's lane registry and frees its directory slot. */
 void bender_proc_retire(BenderProcess *proc, int normal_exit);
+/* M1: called by ev/thread VM startup (ev.c bender_go_thread_subr). */
+void bender_proc_mark_thread_vm(void);
+/* A VM exits with this proc still alive on it: free its pid. */
+void bender_proc_vm_exit_retire(BenderProcess *proc);
 
 /* Abstract type (defined in proc.c, registered with the core). */
 extern const BenderAbstractType bender_proc_type;

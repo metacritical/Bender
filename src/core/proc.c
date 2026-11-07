@@ -337,6 +337,57 @@ static BenderChannel *bender_pid_ctl_for(int32_t lane) {
     return __atomic_load_n(&bender_pid_lane_ctl[lane], __ATOMIC_ACQUIRE);
 }
 
+/* Ctls of stopped pools (P1 review L2). A pid tuple carrying one is ours
+ * even though its chan is no longer any lane's ctl: it is routed by pid
+ * (a worker-lane pid is dead after the stop sweep; a lane-0 proc still
+ * lives and is reached through the current pool) instead of being pushed
+ * into a channel nobody reads. Pinned ctls are never freed, so a pointer in
+ * this set can never alias a newer channel. Bounded by pool starts x lanes. */
+static pthread_mutex_t bender_pid_retired_lock = PTHREAD_MUTEX_INITIALIZER;
+static void **bender_pid_retired_ctls;
+static size_t bender_pid_retired_count, bender_pid_retired_cap;
+
+static void bender_pid_retire_ctl(BenderChannel *ctl) {
+    if (NULL == ctl) return;
+    pthread_mutex_lock(&bender_pid_retired_lock);
+    if (bender_pid_retired_count == bender_pid_retired_cap) {
+        size_t ncap = bender_pid_retired_cap ? bender_pid_retired_cap * 2 : 32;
+        void **n = realloc(bender_pid_retired_ctls, ncap * sizeof(void *));
+        if (NULL == n) {
+            pthread_mutex_unlock(&bender_pid_retired_lock);
+            BENDER_OUT_OF_MEMORY;
+        }
+        bender_pid_retired_ctls = n;
+        bender_pid_retired_cap = ncap;
+    }
+    bender_pid_retired_ctls[bender_pid_retired_count++] = (void *) ctl;
+    pthread_mutex_unlock(&bender_pid_retired_lock);
+}
+
+static int bender_pid_is_retired_ctl(void *chan) {
+    int hit = 0;
+    pthread_mutex_lock(&bender_pid_retired_lock);
+    for (size_t i = 0; i < bender_pid_retired_count && !hit; i++) {
+        hit = (bender_pid_retired_ctls[i] == chan);
+    }
+    pthread_mutex_unlock(&bender_pid_retired_lock);
+    return hit;
+}
+
+/* Publish a lane's ctl for routing by lane id, pinned for process life. */
+static void bender_pid_publish_ctl(int32_t lane, BenderChannel *ctl) {
+    bender_abstract_head(ctl)->exported = 1;
+    __atomic_store_n(&bender_pid_lane_ctl[lane], ctl, __ATOMIC_RELEASE);
+}
+
+/* M1: a VM started by ev/thread (or a lane, before it knows its id) marks
+ * itself here; it is neither a lane nor the main VM, so its procs live in the
+ * unroutable aux shard. */
+static BENDER_THREAD_LOCAL int bender_proc_aux_vm = 0;
+void bender_proc_mark_thread_vm(void) {
+    bender_proc_aux_vm = 1;
+}
+
 /* ===== P-lanes: VM-per-core proc parallelism =====
  * N resident OS threads, each a full share-nothing VM (the ev/thread
  * body), each running a proc lane: a dispatcher that owns local procs
@@ -1392,15 +1443,14 @@ BENDER_THREAD_LOCAL int bender_proc_mark_depth = 0;
 
 static BENDER_THREAD_LOCAL BenderTable *bender_lane_local;
 
-/* The lane this VM routes as: a worker lane's id; 0 for the pool owner (or
- * any VM while no pool runs); -1 for other VMs (ev/thread workers), which
- * own no lane and reach lane-0 procs through the lane-0 ctl like everyone
- * else. */
+/* The lane this VM routes as, and the shard its own spawns use: a worker
+ * lane's id; 0 for the main VM; BENDER_PID_AUX_LANE (65) for any other VM
+ * (an ev/thread worker). Lane 65 has no ctl: such procs are reached on their
+ * own VM, or through a pid tuple carrying their mailbox, never routed. */
 static int32_t bender_self_lane(void) {
     if (bender_vm.is_lane_vm && bender_vm.lane_id > 0) return bender_vm.lane_id;
-    BenderChannel *l0 = bender_pid_ctl_for(0);
-    if (NULL == l0 || l0 == bender_lane0_ctl) return 0;
-    return -1;
+    if (bender_proc_aux_vm) return BENDER_PID_AUX_LANE;
+    return 0;
 }
 
 /* Per-VM lane registry: serial -> local proc, for procs other VMs can
@@ -1440,6 +1490,14 @@ static BenderProcess *bender_lane_registry_get(uint64_t pid) {
     return (proc->pid == pid) ? proc : NULL;
 }
 
+/* A VM is exiting with procs still alive on it (parked forever, or never
+ * resumed): their pids die with it. Called from ev deinit for every fiber
+ * still in active_tasks. */
+void bender_proc_vm_exit_retire(BenderProcess *proc) {
+    if (NULL == proc || 0 == proc->pid || 0 != proc->lane) return;
+    bender_pid_free(proc->pid, BENDER_PID_EXIT_UNKNOWN);
+}
+
 void bender_proc_retire(BenderProcess *proc, int normal_exit) {
     if (NULL == proc || 0 == proc->pid) return;
     if (proc->registered && NULL != bender_lane_local) {
@@ -1459,7 +1517,6 @@ BENDER_CORE_FN(cfun_proc_lane_exit,
     bender_fixarity(argc, 1);
     if (!bender_checktype(argv[0], BENDER_NUMBER)) return bender_wrap_nil();
     int32_t self = bender_self_lane();
-    if (self < 0) self = 0;
     uint64_t pid = bender_pid_from_serial(self, bender_unwrap_number(argv[0]));
     switch (bender_pid_exit_kind(pid)) {
         case BENDER_PID_EXIT_NORMAL: return bender_ckeywordv("normal");
@@ -1476,7 +1533,10 @@ BENDER_CORE_FN(cfun_proc_lane_exit,
 static BenderChannel *bender_proc_ensure_mbox(BenderProcess *proc);
 static Bender bender_proc_local_tuple(BenderProcess *proc, int want_ctl) {
     int32_t lane = BENDER_PID_ORIGIN(proc->pid);
-    BenderChannel *chan = want_ctl ? bender_pid_ctl_for(lane) : NULL;
+    /* The lane ctl only when it really is this VM's lane (M1): an ev/thread
+     * VM's proc (lane 65) carries its mailbox, never the main VM's ctl. */
+    BenderChannel *chan = (want_ctl && lane == bender_self_lane() && BENDER_PID_AUX_LANE != lane)
+        ? bender_pid_ctl_for(lane) : NULL;
     if (NULL == chan) chan = bender_proc_ensure_mbox(proc);
     bender_lane_registry_put(proc);
     Bender tup[4];
@@ -1589,7 +1649,6 @@ BENDER_CORE_FN(cfun_proc_lane_register,
 static BenderProcess *bender_lane_lookup_serial(Bender serial) {
     if (!bender_checktype(serial, BENDER_NUMBER)) return NULL;
     int32_t self = bender_self_lane();
-    if (self < 0) self = 0;
     uint64_t pid = bender_pid_from_serial(self, bender_unwrap_number(serial));
     return bender_lane_registry_get(pid);
 }
@@ -1637,7 +1696,7 @@ BENDER_CORE_FN(cfun_proc_debug_pid_force_gen,
     if (!(g >= 1) || g > (double) BENDER_PID_GEN_LIMIT || g != floor(g)) {
         bender_panic("generation must be an integer in 1 .. 2^29-1");
     }
-    bender_pid_debug_force_gen(bender_vm.lane_id, (uint32_t) g);
+    bender_pid_debug_force_gen(bender_self_lane(), (uint32_t) g);
     return bender_wrap_nil();
 }
 
@@ -1765,7 +1824,7 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
         bender_gcroot(bender_wrap_abstract(ctl));
         bender_lane_ctls[i] = ctl;
         /* P1: any VM routes to lane i+1 by lane id through this table. */
-        __atomic_store_n(&bender_pid_lane_ctl[i + 1], ctl, __ATOMIC_RELEASE);
+        bender_pid_publish_ctl(i + 1, ctl);
         bender_cc_attach(i, ctl);
         if (affinity) {
             /* Pin to core i (cores 0..N-1); main VM keeps the last
@@ -1862,7 +1921,7 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
      * every proc everywhere has a routable pid. */
     bender_lane0_ctl = bender_channel_make_threaded_c(4096);
     bender_gcroot(bender_wrap_abstract(bender_lane0_ctl));
-    __atomic_store_n(&bender_pid_lane_ctl[0], bender_lane0_ctl, __ATOMIC_RELEASE);
+    bender_pid_publish_ctl(0, bender_lane0_ctl);
     {
         Bender tup[3];
         tup[0] = bender_wrap_abstract(bender_lane0_ctl);
@@ -2193,6 +2252,7 @@ void bender_proc_lanes_stop_all(void) {
     /* P1: stop routing to this pool's lanes first: a send by pid from now
      * on finds no ctl and is dropped, as for any proc of a stopped lane. */
     for (int32_t i = 0; i <= bender_lane_count && i < BENDER_PID_SHARDS; i++) {
+        bender_pid_retire_ctl(bender_pid_ctl_for(i));
         __atomic_store_n(&bender_pid_lane_ctl[i], NULL, __ATOMIC_RELEASE);
     }
     /* Main dispatcher (lane 0) exits; the main VM itself keeps running. */
@@ -2633,7 +2693,7 @@ static Bender cfun_proc_spawn_impl_pid(BenderFunction *func, int32_t cap, int is
     /* P1: a fresh directory pid on this VM's lane, unless a routed spawn
      * already reserved one in this lane's shard (proc/lane-spawn). Freed at
      * death by bender_proc_retire. */
-    proc->pid = (0 != pid) ? pid : bender_pid_alloc(bender_vm.lane_id, bender_vm.lane_id);
+    proc->pid = (0 != pid) ? pid : bender_pid_alloc(bender_self_lane(), bender_self_lane());
     proc->registered = 0;
     proc->done = 0;
     proc->exit_reason = bender_wrap_nil();
@@ -2894,6 +2954,10 @@ static uint64_t bender_proc_target_pid(Bender x, BenderProcess **local) {
         void *chan = bender_unwrap_abstract(tup[3]);
         int32_t node = BENDER_PID_ORIGIN(pid);
         if (chan == (void *) bender_pid_ctl_for(node)) return pid;
+        if (bender_pid_is_retired_ctl(chan)) return pid;
+        /* An aux-lane (ev/thread VM) pid is never routed: its tuple's chan
+         * is the proc's own mailbox, used directly by bender_proc_send_pid. */
+        if (BENDER_PID_AUX_LANE == node) return pid;
         if (node == bender_self_lane()) {
             BenderProcess *p = bender_lane_registry_get(pid);
             if (NULL != p && chan == (void *) p->mbox) {
@@ -2904,6 +2968,13 @@ static uint64_t bender_proc_target_pid(Bender x, BenderProcess **local) {
         return 0;
     }
     return 0;
+}
+
+/* The channel a pid tuple carries, or NULL (not a tuple, or nil chan). */
+static BenderChannel *bender_proc_tuple_chan(Bender x) {
+    if (!bender_proc_is_pid_tuple(x)) return NULL;
+    const Bender *tup = bender_unwrap_tuple(x);
+    return bender_checktype(tup[3], BENDER_ABSTRACT) ? (BenderChannel *) bender_unwrap_abstract(tup[3]) : NULL;
 }
 
 static Bender bender_proc_op3(const char *op, double serial, Bender arg) {
@@ -2918,7 +2989,8 @@ static Bender bender_proc_op3(const char *op, double serial, Bender arg) {
  * target's queue refused the message. Blocking mode may suspend the caller
  * (bender_await does not return here). A dead pid "succeeds": the message is
  * dropped, exactly like a send to a process that has exited. */
-static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, Bender msg, int try_mode) {
+static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChannel *aux_mbox,
+                                Bender msg, int try_mode) {
     BenderChannel *dest = NULL;
     Bender payload = msg;
     /* A local object is its own authority: deliver unless its fiber has
@@ -2937,6 +3009,10 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, Bender msg, 
     if (lane == bender_self_lane()) local = bender_lane_registry_get(pid);
     if (NULL != local) {
         dest = bender_proc_ensure_mbox(local);
+    } else if (BENDER_PID_AUX_LANE == lane) {
+        /* Unroutable: only the tuple's carried mailbox reaches it. */
+        if (NULL == aux_mbox) return 1;
+        dest = aux_mbox;
     } else {
         /* Not resolvable here: a routed spawn whose construction is still
          * queued on its lane ctl resolves there, in FIFO order behind the
@@ -2975,7 +3051,7 @@ BENDER_CORE_FN(cfun_proc_send,
                 (int) bender_vm.is_lane_vm, (int) bender_vm.lane_id,
                 (int) bender_pid_lane(pid), (NULL != local));
     if (0 != pid) {
-        (void) bender_proc_send_pid(pid, local, argv[1], 0);
+        (void) bender_proc_send_pid(pid, local, bender_proc_tuple_chan(argv[0]), argv[1], 0);
         return argv[0];
     }
     /* Legacy tuple: node 0 delivers into the carried channel; another node
@@ -3009,7 +3085,10 @@ BENDER_CORE_FN(cfun_proc_try_send,
     }
     BenderProcess *local = NULL;
     uint64_t pid = bender_proc_target_pid(argv[0], &local);
-    if (0 != pid) return bender_wrap_boolean(bender_proc_send_pid(pid, local, argv[1], 1));
+    if (0 != pid) {
+        return bender_wrap_boolean(bender_proc_send_pid(pid, local, bender_proc_tuple_chan(argv[0]),
+                                                        argv[1], 1));
+    }
     if (bender_proc_is_pid_tuple(argv[0])) {
         const Bender *tup = bender_unwrap_tuple(argv[0]);
         if (!bender_checktype(tup[3], BENDER_ABSTRACT)) return bender_wrap_true();
