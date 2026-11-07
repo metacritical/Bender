@@ -39,4 +39,27 @@
 (assert (pos? (proc/lane forwarded)) "immutable handle tuple routes")
 (assert (deep= [(proc/serial a) (proc/serial b) true] (ev/take reply))
         "cross-lane marshal preserves both ctl references")
+
+# Printed form: <pid LANE.SERIAL>, identical for a handle and for the process
+# printing itself on its own lane.
+(def local-p (proc/spawn-local (fn [] (proc/recv))))
+(assert (= (string "<pid 0." (proc/serial local-p) ">") (string local-p))
+        "local proc prints <pid 0.N> with its serial")
+(assert (pos? (proc/lane a)) "routed handle lives on a worker lane")
+(assert (= (string "<pid " (proc/lane a) "." (proc/serial a) ">") (string a))
+        "routed handle prints <pid L.N> with its lane and serial")
+(def printed (ev/thread-chan 1))
+(def self-printer (proc/spawn (fn [] (ev/give printed (string (proc/self))) (proc/recv))))
+(assert (= (string self-printer) (ev/take printed))
+        "(proc/self) inside a routed proc prints like its spawner's handle")
+(each x [a local-p]
+  (assert (string/find (string x) (string/format "%p" x)) "%p contains the printed pid")
+  (assert (string/find (string x) (string/format "%q" x)) "%q contains the printed pid")
+  (assert (string/find (string x) (describe x)) "describe contains the printed pid"))
+(def finished (proc/spawn-local (fn [] nil)))
+(ev/sleep 0.01)
+(assert (= (string "<pid 0." (proc/serial finished) " dead>") (string finished))
+        "a finished local proc prints dead")
+(proc/send local-p :done)
+(proc/send self-printer :done)
 (end-suite)
