@@ -1565,9 +1565,16 @@ static uint32_t bender_slab_obj_owner(void *ptr) {
  * cross-owner slot reuse (see the xfb bucket note above); its only cost is
  * that other blocks on those pages wait for a global collection. Malloc-large
  * blocks have no page and already read old/owner 0. */
+/* Pages this VM flipped to mixed through code-cache pinning (diagnostic for
+ * BENDER_GC_MAJOR_LOG; pages can also turn mixed by cross-owner reuse). */
+static BENDER_THREAD_LOCAL size_t bender_gc_pin_flipped_pages = 0;
+
 static void bender_gc_pin_obj_shared(void *obj) {
     BenderSlabPage *page = bender_slab_page_for(obj);
-    if (NULL != page) page->mixed = 1;
+    if (NULL != page) {
+        if (!page->mixed) bender_gc_pin_flipped_pages++;
+        page->mixed = 1;
+    }
 }
 
 static void bender_gc_pin_def_shared(BenderFuncDef *def, int depth);
@@ -3577,10 +3584,53 @@ void bender_collect_process_probed(struct BenderProcess *proc) {
     pr->pc_ns += ns;
 }
 
+/* BENDER_GC_MAJOR_LOG=1 (read once): one stderr line per major collection
+ * with the trigger inputs (vm.c maybe_collect: next_collection >= gc_interval
+ * + gc_major_live_blocks * BENDER_FULL_SCALE) before the collection, the
+ * block count and next threshold after it, and a slab page census (total,
+ * mixed, owner-0, and pages flipped to mixed by code-cache pinning). Pages
+ * are BENDER_SLAB_PAGE_SIZE bytes. Diagnostic only; O(pages) per major. */
+static volatile int bender_gc_major_log_slot = -1;
+typedef struct {
+    size_t pages, mixed, owner0;
+} BenderSlabCensus;
+static BenderSlabCensus bender_slab_census(void) {
+    BenderSlabCensus c = {0, 0, 0};
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    if (NULL == ss) return c;
+    for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
+        for (BenderSlabPage *p = ss->pages[i]; NULL != p; p = p->next) {
+            c.pages++;
+            if (p->mixed) c.mixed++;
+            else if (0 == p->owner) c.owner0++;
+        }
+    }
+    return c;
+}
+
 void bender_collect(void) {
     if (bender_vm.gc_suspend) {
         bender_collect_body(); /* keeps its own suspend handling */
         return;
+    }
+    int log = bender_env_flag_once(&bender_gc_major_log_slot, "BENDER_GC_MAJOR_LOG");
+    size_t blocks0 = 0, next0 = 0, interval0 = 0, live0 = 0;
+    BenderSlabCensus c0 = {0, 0, 0};
+    const char *who = "none";
+    uint32_t who_serial = 0;
+    double spawned0 = 0;
+    if (log) {
+        blocks0 = bender_vm.block_count;
+        next0 = bender_vm.next_collection;
+        interval0 = bender_vm.gc_interval;
+        live0 = bender_vm.gc_major_live_blocks;
+        c0 = bender_slab_census();
+        BenderFiber *f = bender_vm.fiber;
+        if (NULL != f) {
+            who = (NULL != f->proc) ? "proc" : "non-proc";
+            if (NULL != f->proc) who_serial = f->proc->serial;
+        }
+        spawned0 = bender_lane_probe_self()->procs_spawned;
     }
     uint64_t t0 = bender_probe_now_ns();
     bender_collect_body();
@@ -3589,6 +3639,26 @@ void bender_collect(void) {
     pr->major += 1;
     pr->major_ns += ns;
     if (ns > pr->major_max_ns) pr->major_max_ns = ns;
+    if (log) {
+        static BENDER_THREAD_LOCAL double spawned_at_last = 0;
+        BenderSlabCensus c1 = bender_slab_census();
+        size_t threshold0 = interval0 + live0 * 1024;
+        size_t threshold1 = bender_vm.gc_interval + bender_vm.gc_major_live_blocks * 1024;
+        fprintf(stderr,
+                "[gc-major] lane=%d n=%.0f dur_ms=%.1f who=%s serial=%u "
+                "procs_spawned=%.0f procs_since_last=%.0f "
+                "next_collection=%zu interval=%zu live_prev=%zu threshold=%zu overshoot=%zd "
+                "blocks_before=%zu blocks_after=%zu interval_after=%zu threshold_after=%zu "
+                "pages_before=%zu mixed_before=%zu owner0_before=%zu "
+                "pages_after=%zu mixed_after=%zu owner0_after=%zu pin_flipped=%zu page_bytes=%d\n",
+                bender_vm.lane_id, pr->major, ns / 1e6, who, who_serial,
+                spawned0, spawned0 - spawned_at_last,
+                next0, interval0, live0, threshold0, (ssize_t) (next0 - threshold0),
+                blocks0, bender_vm.block_count, bender_vm.gc_interval, threshold1,
+                c0.pages, c0.mixed, c0.owner0, c1.pages, c1.mixed, c1.owner0,
+                bender_gc_pin_flipped_pages, (int) BENDER_SLAB_PAGE_SIZE);
+        spawned_at_last = spawned0;
+    }
 }
 
 static void bender_collect_minor_body(void) {
