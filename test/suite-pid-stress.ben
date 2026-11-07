@@ -1,0 +1,44 @@
+# suite-pid-stress.ben -- sends racing deaths across lanes
+#
+# 400 targets spread over 4 lanes each take 5 messages and exit; 400 senders
+# each fire at 20 random targets (8000 sends for 2000 receives), so most
+# sends race the target's death or arrive after it. Every send must be
+# delivered or dropped -- no crash, no hang -- and once all procs are gone
+# the directory and the lane registries are back at their baseline.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(proc/lanes-start 4)
+(math/seedrandom 7)
+(def live |((proc/lanes-stats) :pid-live))
+(def worker-reg |(sum (map |(get $ :registered 0) (slice ((proc/lanes-stats) :lanes) 1))))
+(def base-live (live))
+(def base-reg (worker-reg))
+(def done (ev/thread-chan 1024))
+(def targets (seq [_ :range [0 400]]
+               (proc/spawn (fn [] (repeat 5 (proc/recv)) (ev/give done :t)))))
+(defn sender [picks]
+  (proc/spawn (fn []
+                (each t picks (proc/send t :msg))
+                (ev/give done :s))))
+(for _ 0 400
+  (sender (tuple ;(seq [_ :range [0 20]] (targets (math/floor (* 400 (math/random))))))))
+# Senders all finish; targets finish only if they got 5 messages, so release
+# the rest explicitly.
+(var senders-done 0)
+(var targets-done 0)
+(def by (+ (os/clock) 30))
+(while (and (< senders-done 400) (< (os/clock) by))
+  (def m (try (ev/with-deadline 1 (ev/take done)) ([_] nil)))
+  (case m :s (++ senders-done) :t (++ targets-done)))
+(assert (= 400 senders-done) (string "all senders finished (" senders-done "/400)"))
+(each t targets (repeat 5 (proc/send t :release)))
+(while (and (< targets-done 400) (< (os/clock) by))
+  (def m (try (ev/with-deadline 1 (ev/take done)) ([_] nil)))
+  (when (= :t m) (++ targets-done)))
+(assert (= 400 targets-done) (string "all targets finished (" targets-done "/400)"))
+(while (and (> (live) base-live) (< (os/clock) by)) (ev/sleep 0.01))
+(assert (= base-live (live)) (string "the directory is back at baseline (" (live) " vs " base-live ")"))
+(assert (= base-reg (worker-reg)) "the lane registries are back at baseline")
+(proc/lanes-stop)
+(end-suite)
