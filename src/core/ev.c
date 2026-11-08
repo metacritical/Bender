@@ -2865,7 +2865,17 @@ BenderFiber *bender_loop1(void) {
              * O(own), at the completion boundary where the stack is
              * final and consistent. Parked-forever fibers are the only
              * deferred case (bounded by their real working set). */
-            {
+            /* P3a: a proc that never attached (below BENDER_GC_ATTACH_BYTES,
+             * not strict) skips it. Its objects sit on shared pages or on
+             * construction pages, so the minor rarely frees anything, and
+             * when it does find a candidate it marks the proc's whole world:
+             * on one VM that is the rest of a captured-handle chain, which
+             * made the local wave O(N^2). Skipping a collection never frees
+             * anything early; the garbage waits for a global collection
+             * (gmp-scheduler-design.md §16.3, option C). */
+            if (bender_gc_fiber_unattached(task.fiber)) {
+                bender_lane_probe_self()->cm_skipped += 1;
+            } else {
                 /* P0 probe: count and time this completion minor by outcome
                  * (proc/lanes-stats :lanes). Single writer: this lane. */
                 uint64_t cm_t0 = bender_probe_now_ns();

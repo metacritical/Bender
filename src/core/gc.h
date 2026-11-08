@@ -176,6 +176,8 @@ typedef struct BenderLaneProbe {
      * to a global minor (unowned fiber or stuck remembered set). */
     double cm_nothing, cm_work, cm_global;
     double cm_ns_nothing, cm_ns_work, cm_ns_global;
+    /* P3a: deaths of unattached procs, which run no completion minor. */
+    double cm_skipped;
     /* Global collections on this lane's VM (fallbacks included). */
     double gminor, gminor_ns, major, major_ns;
     /* Scheduler occupancy (ev.c, proc.c). */
@@ -225,5 +227,21 @@ void bender_collect_fiber_minor_probed(BenderFiber *f);
 /* vm.c: drop the profiler fast-path cache line of a def being freed. */
 void bender_profile_def_freed(BenderFuncDef *def);
 void bender_collect_process_probed(struct BenderProcess *proc);
+
+/* P3a/P3b lazy per-proc GC attachment (gmp-scheduler-design.md §16).
+ * BENDER_GC_LAZY_ATTACH, read once: "0" attaches every proc at birth
+ * (behavior before P3), "minor-only" enables only P3a (skip the completion
+ * minor of an unattached proc), anything else or unset enables everything.
+ * BENDER_GC_ATTACH_BYTES (read once, default one slab page, 4096) is the
+ * allocation total at which a proc attaches. */
+#define BENDER_GC_LAZY_OFF 0
+#define BENDER_GC_LAZY_MINOR_ONLY 1
+#define BENDER_GC_LAZY_FULL 2
+int bender_gc_lazy_attach_mode(void);
+size_t bender_gc_attach_bytes(void);
+/* True for a proc fiber that has not attached: lazy attachment is on, the
+ * proc is not strict (strict procs attach at birth) and it has allocated
+ * less than the attach threshold in total. */
+int bender_gc_fiber_unattached(BenderFiber *f);
 
 #endif

@@ -2194,7 +2194,7 @@ static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
     BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
         : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
-    BenderKV *kv = bender_struct_begin(46);
+    BenderKV *kv = bender_struct_begin(47);
     bender_struct_put(kv, bender_ckeywordv("gc-roots"), bender_wrap_number(pr->gc_roots));
     bender_struct_put(kv, bender_ckeywordv("handoff-capped"), bender_wrap_number(pr->handoff_capped));
     bender_struct_put(kv, bender_ckeywordv("handoffs"), bender_wrap_number(pr->handoffs));
@@ -2238,7 +2238,8 @@ static Bender bender_lane_probe_value(int32_t lane) {
             bender_wrap_number(0 == lane ? 0.0 : (double) bender_atomic_load(&bender_lane_routed[lane - 1])));
     bender_struct_put(kv, bender_ckeywordv("lane"), bender_wrap_number((double) lane));
     bender_struct_put(kv, bender_ckeywordv("completion-minors"),
-            bender_wrap_number(pr->cm_nothing + pr->cm_work + pr->cm_global));
+            bender_wrap_number(pr->cm_nothing + pr->cm_work + pr->cm_global + pr->cm_skipped));
+    bender_struct_put(kv, bender_ckeywordv("cm-skipped"), bender_wrap_number(pr->cm_skipped));
     bender_struct_put(kv, bender_ckeywordv("cm-nothing"), bender_wrap_number(pr->cm_nothing));
     bender_struct_put(kv, bender_ckeywordv("cm-work"), bender_wrap_number(pr->cm_work));
     bender_struct_put(kv, bender_ckeywordv("cm-global"), bender_wrap_number(pr->cm_global));
@@ -2267,7 +2268,9 @@ BENDER_CORE_FN(cfun_proc_lanes_stats,
               "split by outcome: :cm-nothing (a proc with no reclaimable young "
               "blocks: list walks only), :cm-work (scoped mark + owner-"
               "filtered sweep) and :cm-global (degraded to a global minor), "
-              "with total times :cm-ms-nothing :cm-ms-work :cm-ms-global\n"
+              "with total times :cm-ms-nothing :cm-ms-work :cm-ms-global; "
+              ":cm-skipped counts deaths of procs that never attached to "
+              "per-proc GC, which run none (BENDER_GC_LAZY_ATTACH)\n"
               "* :global-minors / :global-minor-ms and :majors / :major-ms -- "
               "global collections on that lane's VM (fallbacks included)\n"
               "* :live-procs (= :procs-spawned - :procs-done) -- procs created "

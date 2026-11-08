@@ -47,6 +47,40 @@ static volatile int bender_gc_verify_slot = -1;
  * holder, marked or not (its behavior before the pruned-array count). */
 static volatile int bender_gc_verify_old_slot = -1;
 #define BENDER_GC_VERIFY_OLD_HOLDERS_ON() bender_env_flag_once(&bender_gc_verify_old_slot, "BENDER_GC_VERIFY_OLD_HOLDERS")
+/* P3a/P3b switches (gc.h), each read once. */
+static volatile int bender_gc_lazy_mode_slot = -1;
+static volatile long long bender_gc_attach_bytes_slot = -1;
+int bender_gc_lazy_attach_mode(void) {
+    int v = bender_gc_lazy_mode_slot;
+    if (v < 0) {
+        const char *e = getenv("BENDER_GC_LAZY_ATTACH");
+        if (NULL != e && 0 == strcmp(e, "0")) v = BENDER_GC_LAZY_OFF;
+        else if (NULL != e && 0 == strcmp(e, "minor-only")) v = BENDER_GC_LAZY_MINOR_ONLY;
+        else v = BENDER_GC_LAZY_FULL;
+        bender_gc_lazy_mode_slot = v;
+    }
+    return v;
+}
+size_t bender_gc_attach_bytes(void) {
+    long long v = bender_gc_attach_bytes_slot;
+    if (v < 0) {
+        const char *e = getenv("BENDER_GC_ATTACH_BYTES");
+        v = 4096;
+        if (NULL != e) {
+            char *end = NULL;
+            long long n = strtoll(e, &end, 10);
+            if (end != e && n >= 0) v = n;
+        }
+        bender_gc_attach_bytes_slot = v;
+    }
+    return (size_t) v;
+}
+int bender_gc_fiber_unattached(BenderFiber *f) {
+    if (NULL == f || NULL == f->proc || f->heap_strict) return 0;
+    if (BENDER_GC_LAZY_OFF == bender_gc_lazy_attach_mode()) return 0;
+    return f->gc_total_bytes < bender_gc_attach_bytes();
+}
+
 /* Containers the minor gate pruned (reached, left unmarked) during the
  * current global minor's mark; read by the minor verifier. */
 static BENDER_THREAD_LOCAL size_t bender_gc_minor_pruned = 0;
