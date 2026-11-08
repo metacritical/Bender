@@ -3020,10 +3020,23 @@ static int bender_procat_gc(void *p, size_t size) {
     BenderProcess *proc = (BenderProcess *) p;
     BenderMailbox *mb = proc->mailbox;
     if (NULL == mb) return 0;
-    /* A linked proc is always marked (the list is a root), so only a VM
-     * teardown frees one: abandon the list rather than touch neighbours
-     * that may already be gone. */
-    if (mb->parked_linked) bender_parked_head = NULL;
+    /* A linked proc is marked by every collection that marks the list, so
+     * normally only a VM teardown frees one. Teardown abandons the list
+     * rather than touch neighbours that may already be gone. Any other
+     * finalization (a collection that did not mark the list) unlinks just
+     * this proc: dropping the head there unrooted every other parked proc
+     * of the VM. Neighbours are safe to touch then: a finalized proc
+     * unlinks itself, so the list never names a freed one.
+     * BENDER_P2_PARK_UNLINK=0 (read once) always abandons the list. */
+    if (mb->parked_linked) {
+        static volatile int unlink_on = -1;
+        if (unlink_on < 0) {
+            const char *v = getenv("BENDER_P2_PARK_UNLINK");
+            unlink_on = !(v && v[0] == '0' && v[1] == 0);
+        }
+        if (unlink_on && !bender_vm.gc_teardown_inline) bender_park_unlink(proc);
+        else bender_parked_head = NULL;
+    }
     proc->mailbox = NULL;
     while (mb->count > 0) {
         BenderMailItem item = bender_mb_ring_pop(mb);
