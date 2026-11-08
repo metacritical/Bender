@@ -1,0 +1,44 @@
+# suite-profile-def-reuse.ben -- profiler counts land on the live def's entry
+# when a dead def's address is reused
+#
+# Profile entries are keyed by funcdef address and hold their closure only
+# weakly (14d123fd), so a def can die mid-profile and a new def can reuse its
+# address; bender_profile_entry then sees an identity mismatch and starts a
+# fresh entry. But the per-thread fast-path cache (vm.c bender_profile_hit)
+# matched on the def pointer alone and no line was invalidated when its def
+# died, so a call to the new def hit the stale line and its calls were added
+# to the dead def's entry. The new def never got an entry at all.
+#
+# Each round compiles a uniquely named function, calls it three times, drops
+# it and collects, so later rounds reuse freed def addresses (an entry at a
+# reused address is replaced by the new def's own). Every entry the table
+# reports must then carry exactly three calls under its own name, and the
+# last round's def must have its entry.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def rounds 600)
+(debug/profile-start)
+(for k 0 rounds
+  (def f (eval (tuple 'fn (symbol "pfreuse" k) [] k)))
+  (f) (f) (f)
+  (gccollect))
+(def ptab (debug/profile-stop))
+(assert (dictionary? ptab) "profile-stop returns a table")
+
+(def by-name @{})
+(var bad nil)
+(eachk key ptab
+  (def e (get ptab key))
+  (def nm (get e :id-name))
+  (when (and nm (string/has-prefix? "pfreuse" nm))
+    (put by-name nm (get e :calls))
+    (when (not= 3 (get e :calls)) (set bad [nm (get e :calls)]))))
+(assert (nil? bad)
+        (string/format "each round's entry counts its own three calls (%q)" bad))
+(assert (< (length by-name) rounds)
+        (string "dead defs' addresses were reused (" (length by-name) " entries for " rounds " defs)"))
+(def last-name (string "pfreuse" (- rounds 1)))
+(assert (= 3 (get by-name last-name))
+        (string/format "the last def has its own entry with its three calls (%q)" (get by-name last-name)))
+(end-suite)
