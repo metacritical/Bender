@@ -1108,10 +1108,78 @@ static BenderProfileCache *bender_profile_hit(BenderFunction *func) {
     return NULL;
 }
 
+/* Weak :func (BENDER_PROFILE_WEAK_FUNC, default on). An entry used to hold
+ * :func, the first closure seen for its def, strongly. The table is a root
+ * of every fiber-scoped minor (gc.c), so each actor's minor marked those
+ * closures: their envs reach the live stack of the fiber that made them
+ * (and through it every parked proc), and their defs reach most of the
+ * profiled code. Each minor was O(live fibers + profiled code).
+ *
+ * Now an entry records its identity as plain data (:id-source, :id-line,
+ * :id-name, what bender_profile_rows reports) and keeps the closure only in
+ * a weak-valued side table, :funcref {:f func}. The table therefore reaches
+ * no function, env, def or stack. A def whose closures all die can be freed
+ * and its address reused; bender_profile_entry then finds an entry whose
+ * identity differs and starts a fresh one (same identity: the same source
+ * location, merged, as rows would merge them anyway).
+ *
+ * debug/profile-stop runs one full collection (which judges weak entries)
+ * and then copies each still-live :funcref back into :func, so the returned
+ * table looks as before for every function still alive. */
+static int bender_profile_weak_func_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *v = getenv("BENDER_PROFILE_WEAK_FUNC");
+        on = !(v && v[0] == '0' && v[1] == 0);
+    }
+    return on;
+}
+
+static Bender bender_profile_id_source(BenderFuncDef *def) {
+    return NULL == def->source ? bender_wrap_nil() : bender_wrap_string(def->source);
+}
+
+static int64_t bender_profile_id_line(BenderFuncDef *def) {
+    return (NULL != def->sourcemap && def->bytecode_length > 0)
+        ? (int64_t) def->sourcemap[0].line : -1;
+}
+
+static Bender bender_profile_id_name(BenderFuncDef *def) {
+    return NULL == def->name ? bender_wrap_nil() : bender_wrap_string(def->name);
+}
+
+/* For an existing entry found under func->def's address: 1 if it is this
+ * def's entry (refreshing the weak ref), 0 if it belongs to a dead def
+ * whose address was reused by a different source location. */
+static int bender_profile_entry_matches(BenderTable *e, BenderFunction *func) {
+    Bender ref = bender_table_get(e, bender_ckeywordv("funcref"));
+    BenderTable *rt;
+    Bender f;
+    if (!bender_checktype(ref, BENDER_TABLE)) return 1;
+    rt = bender_unwrap_table(ref);
+    f = bender_table_get(rt, bender_ckeywordv("f"));
+    if (bender_checktype(f, BENDER_FUNCTION) && bender_unwrap_function(f) == func) return 1;
+    if (!bender_equals(bender_table_get(e, bender_ckeywordv("id-source")),
+                       bender_profile_id_source(func->def)) ||
+            bender_unwrap_integer(bender_table_get(e, bender_ckeywordv("id-line"))) !=
+                bender_profile_id_line(func->def) ||
+            !bender_equals(bender_table_get(e, bender_ckeywordv("id-name")),
+                           bender_profile_id_name(func->def))) {
+        return 0;
+    }
+    bender_table_put_raw(rt, bender_ckeywordv("f"), bender_wrap_function(func));
+    return 1;
+}
+
 static BenderTable *bender_profile_entry(BenderFunction *func) {
     BenderTable *pt = bender_vm.profile_table;
     Bender key = bender_wrap_pointer(func->def);
     Bender v = bender_table_get(pt, key);
+    if (!bender_checktype(v, BENDER_NIL) && bender_profile_weak_func_on() &&
+            !bender_profile_entry_matches(bender_unwrap_table(v), func)) {
+        /* A dead def's entry at a reused address: start this def's own. */
+        v = bender_wrap_nil();
+    }
     if (bender_checktype(v, BENDER_NIL)) {
         int i;
         BenderTable *e = bender_table(4);
@@ -1133,7 +1201,17 @@ static BenderTable *bender_profile_entry(BenderFunction *func) {
          * barrier panicked there, killing strict procs in AOT
          * binaries (auto-PGO instruments every call). put_raw keeps
          * generational-dirty marking and skips the export panic. */
-        bender_table_put_raw(e, bender_ckeywordv("func"), bender_wrap_function(func));
+        if (bender_profile_weak_func_on()) {
+            BenderTable *rt = bender_table_weakv(1);
+            bender_table_put_raw(rt, bender_ckeywordv("f"), bender_wrap_function(func));
+            bender_table_put_raw(e, bender_ckeywordv("funcref"), bender_wrap_table(rt));
+            bender_table_put_raw(e, bender_ckeywordv("id-source"), bender_profile_id_source(func->def));
+            bender_table_put_raw(e, bender_ckeywordv("id-line"),
+                                 bender_wrap_integer(bender_profile_id_line(func->def)));
+            bender_table_put_raw(e, bender_ckeywordv("id-name"), bender_profile_id_name(func->def));
+        } else {
+            bender_table_put_raw(e, bender_ckeywordv("func"), bender_wrap_function(func));
+        }
         bender_table_put_raw(e, bender_ckeywordv("calls"), bender_wrap_integer(0));
         for (i = 0; i < BENDER_PROFILE_MAXPARAMS; i++)
             bender_array_push(pa, bender_wrap_integer(0));
@@ -1641,9 +1719,33 @@ static void bender_profile_maybe_stats(void) {
     }
 }
 
+/* Copy each entry's still-live weak :funcref back into :func (see the
+ * weak :func note above). Only after a full collection: weak entries are
+ * judged at majors, so a minor may have freed (quarantined) a referent that
+ * the weak table still names. */
+static void bender_profile_materialize_funcs(BenderTable *pt) {
+    int32_t i;
+    for (i = 0; i < pt->capacity; i++) {
+        const BenderKV *kv = pt->data + i;
+        Bender ref, f;
+        BenderTable *e;
+        if (bender_checktype(kv->key, BENDER_NIL) || !bender_checktype(kv->value, BENDER_TABLE)) continue;
+        e = bender_unwrap_table(kv->value);
+        ref = bender_table_get(e, bender_ckeywordv("funcref"));
+        if (!bender_checktype(ref, BENDER_TABLE)) continue;
+        f = bender_table_get(bender_unwrap_table(ref), bender_ckeywordv("f"));
+        if (bender_checktype(f, BENDER_FUNCTION))
+            bender_table_put_raw(e, bender_ckeywordv("func"), f);
+    }
+}
+
 Bender bender_profile_stop(void) {
     BenderTable *pt = bender_vm.profile_table;
     bender_profile_flush();
+    if (NULL != pt && bender_profile_weak_func_on()) {
+        bender_collect();
+        bender_profile_materialize_funcs(pt);
+    }
     bender_vm.profile_table = NULL;
     memset(bender_profile_cache, 0, sizeof(bender_profile_cache));
     bender_profile_maybe_stats();
@@ -1697,21 +1799,23 @@ BenderArray *bender_profile_rows(void) {
             int32_t j, n;
             if (bender_checktype(kv->key, BENDER_NIL)) continue;
             e = bender_unwrap_table(kv->value);
-            func = bender_unwrap_function(bender_table_get(e, bender_ckeywordv("func")));
-            def = func->def;
             row = bender_array(2);
             bender_gcroot(bender_wrap_array(row));
             {
                 BenderArray *id = bender_array(3);
-                int32_t defline = -1;
                 bender_gcroot(bender_wrap_array(id));
-                bender_array_push(id, NULL == def->source
-                    ? bender_wrap_nil() : bender_wrap_string(def->source));
-                if (NULL != def->sourcemap && def->bytecode_length > 0)
-                    defline = def->sourcemap[0].line;
-                bender_array_push(id, bender_wrap_integer((int64_t) defline));
-                bender_array_push(id, NULL == def->name
-                    ? bender_wrap_nil() : bender_wrap_string(def->name));
+                if (bender_checktype(bender_table_get(e, bender_ckeywordv("funcref")), BENDER_TABLE)) {
+                    /* Weak :func entry: identity recorded at creation. */
+                    bender_array_push(id, bender_table_get(e, bender_ckeywordv("id-source")));
+                    bender_array_push(id, bender_table_get(e, bender_ckeywordv("id-line")));
+                    bender_array_push(id, bender_table_get(e, bender_ckeywordv("id-name")));
+                } else {
+                    func = bender_unwrap_function(bender_table_get(e, bender_ckeywordv("func")));
+                    def = func->def;
+                    bender_array_push(id, bender_profile_id_source(def));
+                    bender_array_push(id, bender_wrap_integer(bender_profile_id_line(def)));
+                    bender_array_push(id, bender_profile_id_name(def));
+                }
                 bender_array_push(row, bender_wrap_array(id));
                 bender_gcunroot(bender_wrap_array(id));
             }
