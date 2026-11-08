@@ -955,3 +955,24 @@ attribute by collection kind and by collecting fiber; set
    parallel with P3a/P3b, since they touch different files (corelib/string
    and bytecode.c vs gc.c/ev.c). Is that acceptable given the one-agent-on-src
    rule?
+
+### Resolved decisions
+
+The user decided each question above:
+
+1. **Arena:** 64 GiB per lane, halving on refusal down to 64 MiB, then the
+   malloc-page fallback. 32-bit and iOS builds run without the arena.
+2. **Trim:** automatic at majors, keeping a hot reserve. The macOS method
+   (`MADV_FREE_REUSABLE` vs a `MAP_FIXED` replace) is chosen by benchmark.
+3. **G0a:** accepted. A `tostring` panic leaks the scratch bytes, matching
+   `JOP_MAKE_STRING` today.
+4. **G3 under debugging:** debug modes and optimize level 0 disable G3a, so
+   the debugger always sees ordinary heap objects. The default optimize level
+   is still the recommended ≥ 2.
+5. **G3c:** no format change. Flat closures stay lane-local and are converted
+   back to classic env closures at the lane boundary.
+6. **G4:** skipped for now. Revisit when real code uses strict procs.
+7. **G2:** do the large tier. Stacks above 2 KiB are promoted into a reserved
+   1 MiB window.
+8. **Order:** strictly one implementing agent at a time. The two tracks run
+   in sequence, not in parallel.
