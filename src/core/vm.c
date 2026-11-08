@@ -1775,12 +1775,29 @@ static void bender_profile_materialize_funcs(BenderTable *pt) {
     }
 }
 
+/* debug/profile-stop under a GC suspension (BENDER_PROFILE_STOP_SUSPENDED,
+ * default on, read once). bender_collect does nothing while gc_suspend > 0,
+ * so the weak :funcref entries were never judged, and the copy-back could
+ * put a closure a minor had already freed (quarantined) into :func. With
+ * collection suspended the copy-back is skipped: each entry keeps its weak
+ * :funcref, which later majors judge as usual. */
+static int bender_profile_stop_suspended_guard_on(void) {
+    static volatile int on = -1;
+    if (on < 0) {
+        const char *v = getenv("BENDER_PROFILE_STOP_SUSPENDED");
+        on = !(v && v[0] == '0' && v[1] == 0);
+    }
+    return on;
+}
+
 Bender bender_profile_stop(void) {
     BenderTable *pt = bender_vm.profile_table;
     bender_profile_flush();
     if (NULL != pt && bender_profile_weak_func_on()) {
         bender_collect();
-        bender_profile_materialize_funcs(pt);
+        if (!(bender_vm.gc_suspend && bender_profile_stop_suspended_guard_on())) {
+            bender_profile_materialize_funcs(pt);
+        }
     }
     bender_vm.profile_table = NULL;
     memset(bender_profile_cache, 0, sizeof(bender_profile_cache));
