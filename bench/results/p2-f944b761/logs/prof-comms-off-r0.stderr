@@ -1,0 +1,4 @@
+same-lane:  20000 round trips (40000 sends) in 0.00724101066589355s = 5524090 msgs/s
+cross-lane: 20000 round trips (40000 sends) in 0.00732302665710449s = 5462222 msgs/s
+fan-out:    200 actors across 4 lanes -> collector in 0.00153303146362305s (130460 msgs/s, sum=200)
+LANES-COMMS-DONE

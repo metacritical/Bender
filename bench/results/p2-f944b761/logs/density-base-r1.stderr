@@ -1,0 +1,24 @@
+density at250000t=1.34614205360413
+density at500000t=2.74393606185913
+density at750000t=4.62152719497681
+density at1000000t=6.0440080165863
+lanes-1m-regression: all assertions passed
+lanes-1m-regression: clean shutdown reached
+       16.91 real        47.52 user         6.71 sys
+          2172518400  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              405607  page reclaims
+                  74  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+             1226404  involuntary context switches
+        945805773359  instructions retired
+        173658271220  cycles elapsed
+          2245478392  peak memory footprint

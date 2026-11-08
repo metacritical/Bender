@@ -1,0 +1,16 @@
+{
+  "binaries": {
+    "base": {
+      "path": "tmp/p2-base/bender",
+      "sha256": "954ce4f9561d493c0e5f28ffc9e8b27518738cb9e3ef887e64db9eb37dacf23a"
+    },
+    "p2": {
+      "path": "tmp/p2-bin/bender",
+      "sha256": "a89bbe979aded972f79b1b46e57321e65b87a98c003819541ccb5d974e9c0aa9"
+    },
+    "p2-nodrain": {
+      "path": "tmp/p2-nodrain/bender",
+      "sha256": "660799559f7980aec6f02f517d56254ea41900a921d1c08aa5bfb551d07a1097"
+    }
+  }
+}

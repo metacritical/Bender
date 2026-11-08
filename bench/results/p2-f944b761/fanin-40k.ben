@@ -1,0 +1,39 @@
+# fanin-40k.ben -- bulk cross-VM fan-in into ONE collector proc.
+#
+#   env -u ... BENDER_LANES=2 BENDER_NO_PROFILE=1 bender tmp/p2fin/fanin-40k.ben [n] [mode]
+#
+# mode local (default): the collector is a proc/spawn-local on the MAIN VM and
+#   the n senders are routed proc/spawns (worker lanes). Every send is a
+#   cross-VM delivery INTO the main VM while main is still busy in its spawn
+#   loop, so before P2 each lands as one 48-byte write() on main's self-pipe
+#   (~341 fit on macOS) and only main's every-4/16-spawn drain empties it.
+# mode remote: test/suite-proc.ben #40 scaled up -- collector routed to a
+#   worker lane, senders spawn-local on main (their sends queue on the
+#   collector's mailbox; few events are posted).
+(def n (or (scan-number (get (dyn :args) 1 "")) 40000))
+(def mode (keyword (get (dyn :args) 2 "local")))
+(def result (ev/thread-chan 16))
+(defn collect []
+  (var acc 0) (var got 0)
+  (while (< got n)
+    (set acc (+ acc (proc/recv)))
+    (++ got))
+  (ev/give result acc))
+(def collector (if (= mode :local)
+                 (proc/spawn-local collect 1024)
+                 (proc/spawn collect 1024)))
+(def lane (proc/lane collector))
+# A local proc cannot be marshalled; senders address it by pid tuple.
+(def target (if (= mode :local) (proc/pid collector) collector))
+(var i 0)
+(while (< i n)
+  (if (= mode :local)
+    (proc/spawn (fn [] (proc/send target 1)))
+    (proc/spawn-local (fn [] (proc/send collector 1))))
+  (++ i))
+(def total (ev/take result))
+(def st (get-in (proc/lanes-stats) [:lanes lane] {}))
+(printf "fan-in mode=%v n=%d collector-lane=%d total=%d pipe-writes=%v wake-signals=%v event-posts=%v"
+        mode n lane total (st :pipe-writes) (st :wake-signals) (st :event-posts))
+(assert (= n total) "fan-in: all wakeups delivered")
+(print "PASS")

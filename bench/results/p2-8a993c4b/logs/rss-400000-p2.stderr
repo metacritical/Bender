@@ -1,0 +1,19 @@
+n=400000 registered=1 pid_live=1 lane_majors=2 spawn_all_ms=1832
+        2.08 real         1.42 user         0.45 sys
+           820297728  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               50270  page reclaims
+                  37  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+              208111  involuntary context switches
+         17540277809  instructions retired
+          5431598292  cycles elapsed
+           818922480  peak memory footprint

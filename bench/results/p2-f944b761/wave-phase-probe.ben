@@ -1,0 +1,56 @@
+# wave.ben with lanes-stats snapshots at t1 (spawn end) and end.
+#   bender wave-phase-probe.ben <n> [mode]
+# mode "plain": wave starts at t1 exactly as wave.ben.
+# mode "drained": after t1, poll until every worker has constructed all
+#   routed spawns (routed-in == procs-spawned), then start the wave; reports
+#   drain_ms separately.
+(def n (scan-number (get (dyn :args) 1)))
+(def mode (or (get (dyn :args) 2) "plain"))
+(def done (ev/thread-chan 1))
+
+(def keys [:completion-minors :cm-ms-nothing :cm-ms-work :cm-ms-global :cm-work :cm-global
+           :scoped-minors :scoped-minor-ms :scoped-minors-other :scoped-minor-ms-other
+           :proc-collects :proc-collect-ms :global-minors :global-minor-ms :majors :major-ms
+           :tasks-run :wakes :polls :handoffs :handoff-inherits :fair-ticks
+           :procs-spawned :procs-done :routed-in :pipe-writes :wake-signals :event-posts :recv-fast])
+(defn wsum [st k] (sum (map |(get $ k 0) (slice (st :lanes) 1))))
+(defn wmax [st k] (max 0 ;(map |(get $ k 0) (slice (st :lanes) 1))))
+(defn backlog [st] (- (wsum st :routed-in) (wsum st :procs-spawned)))
+(defn report [tag a b]
+  (def m0 (get (a :lanes) 0)) (def m1 (get (b :lanes) 0))
+  (eprintf "phase %s %s main_gminors=%d main_gminor_ms=%.1f main_majors=%d main_major_ms=%.1f main_sm=%d main_sm_ms=%.1f runq_max_w=%d major_max_w=%.1f"
+           tag
+           (string/join (map (fn [k] (string (string/replace-all "-" "_" k) "="
+                                            (string/format "%.1f" (- (wsum b k) (wsum a k))))) keys) " ")
+           (- (m1 :global-minors) (m0 :global-minors)) (- (m1 :global-minor-ms) (m0 :global-minor-ms))
+           (- (m1 :majors) (m0 :majors)) (- (m1 :major-ms) (m0 :major-ms))
+           (- (m1 :scoped-minors) (m0 :scoped-minors)) (- (m1 :scoped-minor-ms) (m0 :scoped-minor-ms))
+           (wmax b :runq-max) (wmax b :major-max-ms)))
+
+(def s0 (proc/lanes-stats))
+(def t0 (os/clock))
+(def sink (proc/spawn (fn [] (ev/give done (proc/recv))) 8))
+(var head sink)
+(var i 0)
+(while (< i n)
+  (def downstream head)
+  (set head (proc/spawn (fn [] (proc/send downstream (+ 1 (proc/recv)))) 8))
+  (set i (+ i 1)))
+(def t1 (os/clock))
+(def s1 (proc/lanes-stats))
+(def bl1 (backlog s1))
+(var s2 s1)
+(when (= mode "drained")
+  (while (> (backlog s2) 0) (ev/sleep 0.001) (set s2 (proc/lanes-stats))))
+(def t1b (os/clock))
+(proc/send head 0)
+(def result (ev/take done))
+(def t2 (os/clock))
+(def s3 (proc/lanes-stats))
+(assert (= result n) "wave result must equal process count")
+(report "spawn" s0 s1)
+(when (= mode "drained") (report "drain" s1 s2))
+(report "wave" s2 s3)
+(eprintf "summary mode=%s n=%d spawn_ms=%.0f drain_ms=%.0f wave_ms=%.0f total_ms=%.0f backlog_at_t1=%d"
+         mode n (* 1000 (- t1 t0)) (* 1000 (- t1b t1)) (* 1000 (- t2 t1b)) (* 1000 (- t2 t0)) bl1)
+(when (> (proc/lanes) 0) (proc/lanes-stop))

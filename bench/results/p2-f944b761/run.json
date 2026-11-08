@@ -1,0 +1,23 @@
+{
+  "runs": [
+    {
+      "started": "2026-11-08T15:36:57+0530",
+      "only": "",
+      "reps": 3,
+      "binaries": {
+        "base": {
+          "path": "tmp/p2-base/bender",
+          "sha256": "954ce4f9561d493c0e5f28ffc9e8b27518738cb9e3ef887e64db9eb37dacf23a"
+        },
+        "p2": {
+          "path": "tmp/p2-head-f944b761/bender",
+          "sha256": "10ca0603bbe78a6b43f8efc0e79b0c951b49bcf0d9702bec3c31471e82506f5e"
+        },
+        "p2-nodrain": {
+          "path": "tmp/p2-head-f944b761-nodrain/bender",
+          "sha256": "f0ecd1ad2fa6c7cba6784b7f66a3251ec78928f8d7b66433eecbb41ec756bcc1"
+        }
+      }
+    }
+  ]
+}
