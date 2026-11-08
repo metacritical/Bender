@@ -211,6 +211,8 @@ typedef struct BenderLaneProbe {
      * finished, how many chunks it took, the run-queue depth summed and
      * maxed over those chunks, and when the lane thread exited. */
     double stop_begin_ns, stop_end_ns, stop_steps, stop_runq_sum, stop_runq_max, exit_ns;
+    /* GC root-array size after this lane's latest C inbox drain. */
+    double gc_roots;
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global

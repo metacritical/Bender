@@ -2194,7 +2194,8 @@ static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
     BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
         : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
-    BenderKV *kv = bender_struct_begin(45);
+    BenderKV *kv = bender_struct_begin(46);
+    bender_struct_put(kv, bender_ckeywordv("gc-roots"), bender_wrap_number(pr->gc_roots));
     bender_struct_put(kv, bender_ckeywordv("handoff-capped"), bender_wrap_number(pr->handoff_capped));
     bender_struct_put(kv, bender_ckeywordv("handoffs"), bender_wrap_number(pr->handoffs));
     bender_struct_put(kv, bender_ckeywordv("handoff-demotes"), bender_wrap_number(pr->handoff_demotes));
@@ -4665,6 +4666,15 @@ static int bender_inbox_rare_valid(Bender op, int32_t len, Bender serial, Bender
     return 1;
 }
 
+static int bender_inbox_debug_panic_on(void) {
+    static volatile int on = -1;
+    if (on < 0) {
+        const char *v = getenv("BENDER_INBOX_DEBUG_PANIC");
+        on = (NULL != v && 0 == strcmp(v, "1"));
+    }
+    return on;
+}
+
 static void bender_inbox_dispatch(Bender msg) {
     if (!bender_checktype(msg, BENDER_TUPLE)) return;
     const Bender *tup = bender_unwrap_tuple(msg);
@@ -4705,6 +4715,11 @@ static void bender_inbox_dispatch(Bender msg) {
             kv[1] = a2;
             (void) cfun_proc_kill(2, kv);
         }
+    } else if (bender_inbox_op_is(op, "debug-panic") && bender_inbox_debug_panic_on()) {
+        /* Fault injection for tests (BENDER_INBOX_DEBUG_PANIC=1): an op
+         * that roots a value of its own and then panics mid-dispatch. */
+        bender_gcroot(a1);
+        bender_panicv(a2);
     } else if (bender_inbox_op_is(op, "stop")) {
         bender_inbox_stop();
     } else if (bender_inbox_op_is(op, "overflow") || bender_inbox_op_is(op, "pull")) {
@@ -4935,6 +4950,7 @@ void bender_proc_inbox_drain(void) {
     bender_inbox_ctl = NULL;
     bender_inbox_rare = NULL;
     bender_inbox_maybe_collect();
+    bender_lane_probe_self()->gc_roots = (double) bender_vm.root_count;
     /* Spawns built outside a drain (none today) see the newest lane env. */
     bender_inbox_env = (bender_inbox_nslots > 0) ? bender_inbox_slots[bender_inbox_nslots - 1].env : NULL;
     bender_inbox_draining = 0;
