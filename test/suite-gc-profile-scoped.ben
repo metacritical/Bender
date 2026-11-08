@@ -1,0 +1,68 @@
+# suite-gc-profile-scoped.ben -- the PGO profile table must not make every
+# fiber-scoped minor O(live fibers)
+#
+# bender_collect_fiber_minor (and the per-proc major) marked
+# bender_vm.profile_table as a root. Each entry's :func is the first closure
+# seen for its def; a closure made in the driver's frame has an env on the
+# driver's live stack, so marking it walked the driver's stack, the array of
+# proc handles and every parked proc's fiber. Each completion minor of a
+# proc then cost O(live procs): ~0.85 ms at 5K parked procs, ~1.45 ms at
+# 10K, against ~0.4 us with the profiler off.
+#
+# Child interpreter with BENDER_NO_PROFILE=1 and an explicit
+# debug/profile-start, so only this workload is profiled. The child prints
+# the time per completion minor that did work (lanes-stats :cm-ms-work /
+# :cm-work, lane 0) during the send loop, and the profiled call count of a
+# function each proc calls after its recv (profile data must still be collected).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def script (string "/tmp/bender-gc-profile-scoped-" (os/getpid) ".ben"))
+(spit script ```
+(def n (scan-number (get (dyn :args) 1)))
+(debug/profile-start)
+(defn parked-note [x] x)
+(defn stats [] (get-in (proc/lanes-stats) [:lanes 0]))
+(defn run [n]
+  (def ready (ev/chan n))
+  (def ps (seq [_ :range [0 n]] (proc/spawn-local (fn [] (ev/give ready 1) (parked-note (proc/recv))))))
+  (repeat n (ev/take ready))
+  (def done0 ((stats) :procs-done))
+  (gccollect)
+  (def s0 (stats))
+  (each p ps (proc/send p 1))
+  (def s1 (stats))
+  (while (< (- ((stats) :procs-done) done0) n) (ev/sleep 0.001))
+  (def work (- (s1 :cm-work) (s0 :cm-work)))
+  (def ms (- (s1 :cm-ms-work) (s0 :cm-ms-work)))
+  [work ms])
+(def [work ms] (run n))
+(def prof (debug/profile-stop))
+(var calls 0)
+(eachp [k e] prof
+  (when (and (table? e) (function? (get e :func))
+             (= parked-note (get e :func)))
+    (set calls (get e :calls))))
+(printf "%d %.6f %d" work (if (> work 0) (/ ms work) 0) calls)
+```)
+(def outf (string script ".out"))
+(defn run-child [n]
+  (def code (os/execute ["/bin/sh" "-c"
+                         (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 perl -e 'alarm 300; exec @ARGV' "
+                                 (dyn :executable) " " script " " n " > " outf " 2>/dev/null")] :p))
+  (def text (string/trim (slurp outf)))
+  (assert (= 0 code) (string "profiled child with " n " parked procs exits cleanly (" code ")"))
+  (map scan-number (string/split " " text)))
+
+(each n [5000 10000]
+  (def [work per-minor-ms calls] (run-child n))
+  (assert (> work 0) (string n ": some completion minors did work (" work ")"))
+  (assert (< per-minor-ms 0.05)
+          (string n " parked procs: a profiled completion minor costs "
+                  (* 1000 per-minor-ms) " us, must be < 50 us (O(1), not O(live procs))"))
+  (assert (= n calls)
+          (string n ": the profiler still records every call made by the procs (" calls ")")))
+
+(os/rm script)
+(os/rm outf)
+(end-suite)
