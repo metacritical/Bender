@@ -1,0 +1,42 @@
+# suite-profile-stop-suspended.ben -- debug/profile-stop with collection
+# suspended does not copy unjudged weak closures into :func
+#
+# Profile entries hold their closure only weakly (:funcref, vm.c). profile-
+# stop runs a full collection, which judges the weak refs, and then copies
+# each surviving one into :func. Under a GC suspension (gc_suspend > 0: any
+# Bender callback run from C through bender_call, such as a peg cmt
+# function, runs under one) the
+# collection does nothing, so the copy could put a closure that a minor had
+# already freed into :func. Now, with collection suspended, the entries keep
+# their weak :funcref and get no :func.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def pf (eval '(fn pf-suspended [x] (+ x 1))))
+(defn entry-of [ptab f]
+  (var hit nil)
+  (eachk k ptab
+    (def e (get ptab k))
+    (when (= "pf-suspended" (get e :id-name)) (set hit e)))
+  hit)
+
+# Inside a peg (cmt) callback, run from C by bender_call: collection is
+# suspended.
+(debug/profile-start)
+(pf 1)
+(var inside nil)
+(peg/match ~(cmt (capture "a") ,(fn [x] (set inside (debug/profile-stop)) x)) "a")
+(assert (dictionary? inside) "profile-stop works inside a peg callback")
+(def e1 (entry-of inside pf))
+(assert e1 "the entry was recorded")
+(when e1
+  (assert (nil? (get e1 :func)) "no :func is materialized while collection is suspended")
+  (assert (table? (get e1 :funcref)) "the entry keeps its weak :funcref"))
+
+# Normally: a full collection judges the weak refs and :func is restored.
+(debug/profile-start)
+(pf 2)
+(def outside (debug/profile-stop))
+(def e2 (entry-of outside pf))
+(assert (and e2 (= pf (get e2 :func))) "a live closure is materialized into :func")
+(end-suite)
