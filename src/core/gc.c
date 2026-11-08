@@ -43,6 +43,13 @@ static volatile int bender_gc_verify_slot = -1;
 #define BENDER_ROOT_TRACE_ON() bender_env_flag_once(&bender_root_trace_slot, "BENDER_ROOT_TRACE")
 #define BENDER_PROC_VERIFY_ON() bender_env_flag_once(&bender_proc_verify_slot, "BENDER_PROC_VERIFY")
 #define BENDER_GC_VERIFY_ON() bender_env_flag_once(&bender_gc_verify_slot, "BENDER_GC_VERIFY")
+/* BENDER_GC_VERIFY_OLD_HOLDERS=1: the minor verifier checks every old
+ * holder, marked or not (its behavior before the pruned-array count). */
+static volatile int bender_gc_verify_old_slot = -1;
+#define BENDER_GC_VERIFY_OLD_HOLDERS_ON() bender_env_flag_once(&bender_gc_verify_old_slot, "BENDER_GC_VERIFY_OLD_HOLDERS")
+/* Containers the minor gate pruned (reached, left unmarked) during the
+ * current global minor's mark; read by the minor verifier. */
+static BENDER_THREAD_LOCAL size_t bender_gc_minor_pruned = 0;
 
 #ifndef BENDER_NATIVE_TELEMETRY
 #define BENDER_NATIVE_TELEMETRY 1
@@ -2469,7 +2476,9 @@ static int bender_gc_minor_skip(BenderGCObject *mem) {
     BenderSlabPage *page = bender_slab_page_for(mem);
     if (NULL == page) return 0;
     if (page->age < BENDER_SLAB_OLD_AGE) return 0;
-    return !page->dirty;
+    if (page->dirty) return 0;
+    bender_gc_minor_pruned++;
+    return 1;
 }
 
 /* Step 1.2 cap: past this many cross-fiber edges, recording stops
@@ -2961,6 +2970,19 @@ static int bender_gc_verify_minor(void) {
      * nfib covers the globals). */
     BenderSlabState *vss = (BenderSlabState *) bender_vm.slab_state;
     size_t nfib = (NULL != vss) ? vss->fibers_count : 0;
+    /* Which unmarked holders can still be live. The marker traverses every
+     * object it reaches and stamps it, except a container the minor gate
+     * prunes (bender_gc_minor_skip: an old, clean slab array), which it
+     * reaches but leaves unstamped. So when this minor pruned nothing, an
+     * unstamped holder was not reached and is garbage: its young referents
+     * are correctly unmarked, whatever its age. When something was pruned,
+     * a live holder may sit below a pruned array unstamped, and every old
+     * holder is checked as before. That fallback is conservative and can
+     * report garbage: objects on the malloc large path (> 512 B) have no
+     * slab page and count as old from birth, so a dropped large struct of
+     * fresh keywords (proc/lanes-stats returns one) reads as an old holder
+     * of young unmarked keys. */
+    int check_old = (bender_gc_minor_pruned > 0) || BENDER_GC_VERIFY_OLD_HOLDERS_ON();
     for (size_t pass = 0; pass <= nfib; pass++) {
     void *heads[3];
     if (pass == nfib) {
@@ -2980,7 +3002,7 @@ static int bender_gc_verify_minor(void) {
              * unmarked too). Disabled objects are always kept+traversed,
              * so their edges count as live. */
             if (!(bender_gc_reachable(m) || (m->flags & BENDER_MEM_DISABLED)) &&
-                    !bender_slab_obj_old(m)) continue;
+                    !(check_old && bender_slab_obj_old(m))) continue;
             int32_t type = m->flags & BENDER_MEM_TYPEBITS;
             if (type == BENDER_MEMORY_TABLE || type == BENDER_MEMORY_TABLE_WEAKK ||
                     type == BENDER_MEMORY_TABLE_WEAKV || type == BENDER_MEMORY_TABLE_WEAKKV) {
@@ -3728,6 +3750,7 @@ static void bender_collect_minor_body(void) {
     depth = BENDER_RECURSION_GUARD;
     bender_vm.gc_mark_phase = 1;
     bender_vm.gc_minor_phase = 1;
+    bender_gc_minor_pruned = 0;
     bender_mark_roots();
     bender_vm.gc_mark_phase = 0;
     if (BENDER_GC_VERIFY_ON()) {
