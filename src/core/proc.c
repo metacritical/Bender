@@ -4408,6 +4408,7 @@ static void bender_inbox_spawn(Bender serial, Bender cap, Bender entry, Bender o
 static BENDER_THREAD_LOCAL BenderArray *bender_inbox_stop_locals = NULL;
 static BENDER_THREAD_LOCAL int32_t bender_inbox_stop_next = 0;
 static BENDER_THREAD_LOCAL BenderChannel *bender_inbox_stop_ctl = NULL;
+static BENDER_THREAD_LOCAL uint64_t bender_inbox_stop_last_ns = 0;
 
 static void bender_inbox_stop_finish(void) {
     BenderChannel *ctl = bender_inbox_ctl;
@@ -4503,6 +4504,7 @@ static void bender_inbox_stop(void) {
         bender_inbox_stop_locals = bender_unwrap_array(locals);
         bender_inbox_stop_next = 0;
         bender_inbox_stop_ctl = bender_inbox_ctl;
+        bender_inbox_stop_last_ns = bender_probe_now_ns();
         (void) bender_inbox_stop_step();
         return;
     }
@@ -4578,9 +4580,42 @@ int bender_p2_inbox_recheck_on(void) {
     return on;
 }
 
+/* :stop wake pacing (BENDER_INBOX_STOP_PACE, default on, read once). The
+ * wake step ran on every drain, and the fairness tick drains once per ms
+ * however deep the run queue already is: once woken procs took more than
+ * ~4 us each, every tick added a chunk faster than the lane completed one,
+ * every working completion minor walked the growing queue
+ * (bender_ev_mark_shallow), tasks slowed further, and the stop went O(N^2)
+ * -- the 1M density gate's shutdown took ~60 s instead of ~6 s with ~180K
+ * tasks queued per lane (test/suite-p2-stop-pace.ben, p2-handoff.md
+ * section 6). Now a step runs only while fewer than a chunk of tasks are
+ * queued, or when BENDER_INBOX_STOP_MAX_DEFER_NS passed since the last one
+ * (a lane whose queue never drains still finishes its stop). A skipped
+ * step posts a self-wakeup so the loop cannot sleep with wakes pending. */
+#define BENDER_INBOX_STOP_MAX_DEFER_NS 10000000ull
+static int bender_inbox_stop_pace_on(void) {
+    static volatile int on = -1;
+    if (on < 0) {
+        const char *v = getenv("BENDER_INBOX_STOP_PACE");
+        on = !(v && v[0] == '0' && v[1] == 0);
+    }
+    return on;
+}
+
 static void bender_proc_inbox_drain_one(void) {
     BenderChannel *ctl = bender_inbox_ctl;
     if (NULL != bender_inbox_stop_ctl && ctl == bender_inbox_stop_ctl) {
+        if (bender_inbox_stop_pace_on() && bender_inbox_stop_next > 0 &&
+                bender_ev_runq_count() >= BENDER_INBOX_STOP_CHUNK) {
+            uint64_t now = bender_probe_now_ns();
+            if (now - bender_inbox_stop_last_ns < BENDER_INBOX_STOP_MAX_DEFER_NS) {
+                BenderEVGenericMessage m;
+                memset(&m, 0, sizeof(m));
+                bender_ev_post_internal(&bender_vm, NULL, m);
+                return;
+            }
+        }
+        bender_inbox_stop_last_ns = bender_probe_now_ns();
         (void) bender_inbox_stop_step();
         return;
     }
