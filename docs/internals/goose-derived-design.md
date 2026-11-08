@@ -1,7 +1,8 @@
 # Goose-derived memory design (merged with lane phase P3)
 
-Status: design only. Written against `fb62f304` (all `file:line` references
-are at that commit) and ranked by the allocation census in
+Status: memory track in progress (see "Implementation status" at the end).
+Written against `fb62f304` (all `file:line` references are at that commit)
+and ranked by the allocation census in
 [`bench/results/alloc-census-fb62f304/`](../../bench/results/alloc-census-fb62f304/README.md).
 Sources:
 
@@ -976,3 +977,24 @@ The user decided each question above:
    1 MiB window.
 8. **Order:** strictly one implementing agent at a time. The two tracks run
    in sequence, not in parallel.
+
+## Implementation status (memory track)
+
+Baseline for every measurement: `30a6cc18`.
+
+- **Step 0, GC_VERIFY "young unmarked via struct-key"** (test 0f838af4,
+  fix 5a40757a). A verifier false positive, not a missed edge. Holders on
+  the malloc large path (> 512 B) have no slab page and count as old from
+  birth. The minor verifier checked every old holder, marked or not, because
+  an old clean array the minor gate prunes is live yet unmarked. A dropped
+  large struct of fresh keywords (`proc/lanes-stats` returns one, 46 keys)
+  is garbage whose young keys the minor correctly frees, so the check fired.
+  Proof: a kept large struct's keys are always marked; only the dropped one's
+  are reported, and the marker stamps every object it reaches except arrays
+  the gate prunes. The minor now counts pruned arrays; with none pruned
+  (always, today: an old page stays dirty from promotion until the next
+  major), an unmarked holder is unreached garbage. With some pruned, the old
+  conservative check applies. `BENDER_GC_VERIFY_OLD_HOLDERS=1` restores it
+  unconditionally. Tests: suite-gc-verify-large-holder, and
+  suite-gc-proc-chain-depth's GC_VERIFY child now calls `proc/lanes-stats`.
+

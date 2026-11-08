@@ -369,6 +369,9 @@ binaries alike (e.g. `BENDER_P2_WAKE=0` with `BENDER_P2_INBOX=0` or
 `BENDER_P2_MAILBOX=0` aborts suite-p2-inbox and suite-p2-parkroot with exit
 134), pre-existing.
 
-Also pre-existing, open: under `BENDER_GC_VERIFY=1`, a script that calls
-`proc/lanes-stats` and then runs global minors with parked procs aborts with
-"young unmarked … via struct-key" (fb62f304 too).
+Also pre-existing, now resolved (5a40757a): under `BENDER_GC_VERIFY=1`, a
+script that calls `proc/lanes-stats` and then runs global minors with parked
+procs aborted with "young unmarked … via struct-key" (fb62f304 too). It was a
+verifier false positive, not a missed edge: the dropped stats struct is on the
+malloc large path, which counts as old from birth, and the verifier checked
+every old holder, marked or not. See goose-derived-design.md, status.
