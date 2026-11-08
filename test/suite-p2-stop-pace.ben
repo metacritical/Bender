@@ -1,0 +1,55 @@
+# suite-p2-stop-pace.ben -- a lane's :stop wake does not flood its run queue
+#
+# A worker lane's C inbox answers [:stop] by waking every live local proc
+# with :lane-stop, BENDER_INBOX_STOP_CHUNK (256) per step, so the woken procs
+# run between chunks (proc.c bender_inbox_stop_step). The step ran on every
+# drain, and the fairness tick drains once per ms regardless of how deep the
+# run queue already is. When woken procs take longer than ~4 us each the
+# queue grew by a chunk per tick, every working completion minor walked that
+# whole queue (bender_ev_mark_shallow), tasks got slower still, and the stop
+# went O(N^2): the 1M density gate's shutdown took ~60 s instead of ~6 s,
+# with run-queue depths of ~180K per lane (p2-handoff.md section 6).
+#
+# Here one lane holds `n` parked procs that each do ~0.1 ms of work after
+# the wake. The child reports the lane's stop window (BENDER_STOP_TRACE=1):
+# the run queue seen at each wake step must stay near one chunk.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def script (string "/tmp/bender-p2-stop-pace-" (os/getpid) ".ben"))
+(spit script ```
+(def n 8000)
+(proc/lanes-start 1)
+(defn burn [] (var x 0) (for i 0 4000 (+= x i)) x)
+(var last nil)
+(repeat n (set last (proc/spawn (fn [] (proc/recv) (burn)))))
+(def fence (ev/thread-chan 1))
+(defn fence-on [h] (proc/spawn (fn [] (ev/give fence (proc/serial h)))))
+(fence-on last)
+(ev/take fence)
+(proc/lanes-stop)
+(print "stopped")
+```)
+(def errf (string script ".err"))
+(def outf (string script ".out"))
+(def code (os/execute ["/bin/sh" "-c"
+                       (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 BENDER_STOP_TRACE=1 "
+                               "perl -e 'alarm 120; exec @ARGV' "
+                               (dyn :executable) " " script " > " outf " 2> " errf)] :p))
+(def out (string/trim (slurp outf)))
+(def err (slurp errf))
+(os/rm script)
+(os/rm outf)
+(os/rm errf)
+(assert (= 0 code) (string "child exits cleanly (" code ")"))
+(assert (= "stopped" out) (string "lanes-stop returned (" out ")"))
+(def m (peg/match ~(* (thru "stop-trace lane=1 ") (thru "steps=") (number :d+)
+                      (thru "runq_max=") (number :d+)) err))
+(assert m (string "the lane reported its stop window: " err))
+(when m
+  (def [steps runq-max] m)
+  (assert (>= steps 31) (string "the wake ran in chunks (" steps " steps)"))
+  (assert (<= runq-max 1024)
+          (string "the run queue stays near one chunk while the stop wakes procs (max "
+                  runq-max " at a wake step)")))
+(end-suite)
