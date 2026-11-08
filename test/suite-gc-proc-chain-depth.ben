@@ -1,0 +1,71 @@
+# suite-gc-proc-chain-depth.ben -- parked procs, including ones deep in a
+# capture chain, keep their young stack values across global minors
+#
+# P2 roots parked recv'ers through a per-VM park list (proc.c
+# bender_proc_parked_mark) instead of the root array, and a proc-captures-
+# proc chain is marked deeply only for BENDER_PROC_MARK_CHAIN_DEPTH (16)
+# hops (bender_procat_mark), shallow after that. A review asked whether a
+# parked proc first reached at depth >= 16 in a minor, then visited again
+# from the park list, could lose its young stack values. This covers the
+# shape: the root fiber holds the head of a 20-proc chain, every proc is
+# parked in recv with a young array and table on its stack, and the main
+# fiber churns with majors held off (gcsetinterval) so that global minors
+# run while they sit parked. Run in a child under BENDER_GC_VERIFY=1, which
+# aborts on a reachable young value left unmarked; every proc must then
+# still see its values.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def body ```
+(def out (ev/chan 64))
+(defn build [k next]
+  (proc/spawn-local
+    (fn []
+      (def a (array/new-filled 8 k))
+      (def t @{:k k :tail (string "p" k)})
+      (def m (proc/recv))
+      (ev/give out [k (sum a) (t :tail) m])
+      (when next (proc/send next m)))))
+(defn chain [n]
+  (var next nil)
+  (for k 0 n (set next (build k next)))
+  next)
+(def head (chain 20))
+(ev/sleep 0)
+(defn churn [n]
+  (var acc 0)
+  (for i 0 n
+    (def junk (seq [j :range [0 64]] (string "x" j i)))
+    (+= acc (length junk)))
+  acc)
+(gcsetinterval 4000000000)
+# (proc/lanes-stats builds its structs from C; GC_VERIFY runs skip it.)
+(def stats? (= "1" (os/getenv "CHAIN_STATS")))
+(def g0 (if stats? (get-in (proc/lanes-stats) [:lanes 0 :global-minors]) 0))
+(churn 40000)
+(def gminors (if stats? (- (get-in (proc/lanes-stats) [:lanes 0 :global-minors]) g0) 1))
+(proc/send head :go)
+(def got (seq [_ :range [0 20]] (ev/take out)))
+(def bad (filter (fn [[k s tail m]] (not (and (= s (* 8 k)) (= tail (string "p" k)) (= m :go)))) got))
+(print (length got) " " (length bad) " " (if (pos? gminors) "gminors" "no-gminors"))
+```)
+(def script (string "/tmp/bender-gc-proc-chain-depth-" (os/getpid) ".ben"))
+(spit script body)
+(defn run-child [env]
+  (def outf (string script ".out"))
+  (def code (os/execute ["/bin/sh" "-c"
+                         (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 " env " "
+                                 "perl -e 'alarm 120; exec @ARGV' "
+                                 (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+  (def text (string/trim (slurp outf)))
+  (os/rm outf)
+  [code text])
+(def [c1 t1] (run-child "CHAIN_STATS=1"))
+(def [c2 t2] (run-child "BENDER_GC_VERIFY=1"))
+(os/rm script)
+(assert (= 0 c1) (string "child exits cleanly (exit " c1 ")"))
+(assert (= "20 0 gminors" t1)
+        (string "global minors ran and every proc kept its stack values (" t1 ")"))
+(assert (= 0 c2) (string "GC_VERIFY child: every reachable young value stays marked (exit " c2 ")"))
+(assert (= "20 0 gminors" t2) (string "GC_VERIFY child: every proc kept its stack values (" t2 ")"))
+(end-suite)
