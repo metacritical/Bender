@@ -1,0 +1,65 @@
+# suite-p2-rare-op-guard.ben -- a bad rare op cannot kill a lane's dispatcher
+#
+# The C lane inbox hands [:proc-monitor] and [:alive-query] to the Bender
+# side of proc/lane-worker (boot.ben), which answers with ev/give. A reply
+# target that is not a channel -- a proc handle as the watcher of a
+# monitor on a dead serial, an alive-query reply of 42 -- made ev/give
+# panic: the lane-worker fiber died, its thread exited, and the ctl stayed
+# published with the dead VM as its drainer, so the next routed spawn,
+# :proc-fwd or :stop posted a wakeup into freed thread state
+# (ev.c bender_chan_drain_notify -> bender_ev_post_internal).
+#
+# Now the inbox validates rare ops before handing them over, and a lane VM
+# that exits detaches every inbox it drains. The child below leaves both
+# lanes idle, feeds them bad rare ops, and then needs each lane to build
+# procs, deliver a cross-lane message and stop cleanly.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def script (string "/tmp/bender-p2-rare-op-guard-" (os/getpid) ".ben"))
+(spit script ```
+(proc/lanes-start 2)
+(def seen (ev/thread-chan 16))
+(defn spawn-echo [] (proc/spawn (fn [] (ev/give seen [:up (proc/self-lane)]) (def m (proc/recv)) (ev/give seen [:got m]))))
+(defn spawn-once [] (proc/spawn (fn [] (ev/give seen [:up (proc/self-lane)]))))
+# One short-lived proc per lane, so each lane is left with no work at all:
+# a dead dispatcher fiber then lets its thread exit.
+(def a (spawn-once))
+(def b (spawn-once))
+(repeat 2 (ev/take seen))
+(ev/sleep 0.05)
+(def lanes (sorted [(proc/lane a) (proc/lane b)]))
+(each h [a b]
+  (def ctl (proc/lane-ctl h))
+  # a monitor on a dead serial whose watcher is a proc handle, not a channel
+  (ev/give ctl [:proc-monitor (proc/serial h) :tag h])
+  # alive-queries whose reply target is not a channel
+  (ev/give ctl [:alive-query (proc/serial h) h])
+  (ev/give ctl [:alive-query 99999993 42])
+  (ev/give ctl [:proc-monitor 99999994 :tag 42])
+  (ev/give ctl [:proc-monitor]))
+(ev/sleep 0.3)
+# Every lane still builds procs and delivers cross-lane messages.
+(def c (spawn-echo))
+(def d (spawn-echo))
+(def up @{})
+(repeat 2 (def [_ l] (ev/take seen)) (put up l true))
+(each h [c d] (proc/send h :ping))
+(var got 0)
+(repeat 2 (def [k m] (ev/take seen)) (when (= m :ping) (++ got)))
+(printf "%s %d %d" (string/join (map string lanes) ",") (length up) got)
+(proc/lanes-stop)
+(print "stopped")
+```)
+(def outf (string script ".out"))
+(def code (os/execute ["/bin/sh" "-c"
+                       (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 "
+                               "perl -e 'alarm 30; exec @ARGV' "
+                               (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+(def lines (string/split "\n" (string/trim (slurp outf))))
+(os/rm script)
+(os/rm outf)
+(assert (= 0 code) (string "child survives bad rare ops and exits cleanly (exit " code ", output " (string/join lines " | ") ")"))
+(assert (= "1,2 2 2" (get lines 0)) (string "both lanes keep building procs and delivering (" (get lines 0) ")"))
+(assert (= "stopped" (get lines 1)) "lanes-stop returned")
+(end-suite)
