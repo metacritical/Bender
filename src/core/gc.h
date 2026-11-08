@@ -201,6 +201,9 @@ typedef struct BenderLaneProbe {
     /* P2 mailbox (proc.c): same-VM proc/send deliveries that took a channel
      * lock, that marshal-copied the message, and that shared it uncopied. */
     double mb_locked, mb_marshal, mb_shared;
+    /* P2 recv (proc.c): recvs that found a message queued but still yielded
+     * to the event loop, and recvs that returned it without yielding. */
+    double recv_ready_yields, recv_fast;
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global

@@ -1,0 +1,62 @@
+# suite-p2-recvfast.ben -- recv with a waiting message does not yield (P2 step 4)
+#
+# gmp-scheduler-design.md section 5.2, P2 test (2). proc/recv scheduled the
+# calling fiber and yielded to the event loop even when a message was
+# already queued, so draining a full mailbox cost one scheduler round trip
+# per message. With the fast path a recv that finds a message returns it
+# directly (:recv-ready-yields stays 0, :recv-fast counts them). Fairness
+# is kept by the quantum budget, which still counts down: a proc draining a
+# long mailbox must not starve a timer on its lane.
+#
+# BENDER_P2_RECVFAST=0 restores the yield; the zero-yield assertion is
+# skipped under it.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(var fast-on (not= "0" (os/getenv "BENDER_P2_RECVFAST")))
+(defn stat [k] (get-in (proc/lanes-stats) [:lanes 0 k] 0))
+(def done (ev/chan 16))
+
+# --- 1. n queued messages, n recvs, no yields --------------------------------
+(def n 5000)
+(def gate (ev/chan 1))
+(def drainer (proc/spawn-local (fn []
+                                 (ev/take gate)
+                                 (var acc 0)
+                                 (repeat n (+= acc (proc/recv)))
+                                 (ev/give done acc))
+                               (* 2 n)))
+(for i 0 n (proc/send drainer i))
+(def ry0 (stat :recv-ready-yields))
+(def rf0 (stat :recv-fast))
+(ev/give gate :go)
+(assert (= (ev/take done) (/ (* n (- n 1)) 2)) "every queued message was received")
+(def ready-yields (- (stat :recv-ready-yields) ry0))
+(when fast-on
+  (assert (= 0 ready-yields)
+          (string "recv with a queued message never yields (got " ready-yields
+                  " yields for " n " recvs)"))
+  (assert (>= (- (stat :recv-fast) rf0) n) "every recv took the fast path"))
+
+# --- 2. fairness: a long drain does not starve a timer -----------------------
+(def m 200000)
+(def gate2 (ev/chan 1))
+(def long-drainer (proc/spawn-local (fn []
+                                      (ev/take gate2)
+                                      (repeat m (proc/recv))
+                                      (ev/give done :drained))
+                                    (+ m 1)))
+(for i 0 m (proc/send long-drainer i))
+(def timer (proc/spawn-local (fn []
+                               (def t0 (os/clock))
+                               (ev/sleep 0.01)
+                               (ev/give done [:timer (- (os/clock) t0)]))))
+(ev/give gate2 :go)
+(def first-ev (ev/take done))
+(def second-ev (ev/take done))
+(def timer-ev (if (= :drained first-ev) second-ev first-ev))
+(assert (< (timer-ev 1) 0.25)
+        (string/format "a 10 ms timer fires during a %d-message drain (took %.0f ms)"
+                       m (* 1000 (timer-ev 1))))
+
+(end-suite)

@@ -2192,7 +2192,9 @@ static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
     BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
         : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
-    BenderKV *kv = bender_struct_begin(39);
+    BenderKV *kv = bender_struct_begin(41);
+    bender_struct_put(kv, bender_ckeywordv("recv-ready-yields"), bender_wrap_number(pr->recv_ready_yields));
+    bender_struct_put(kv, bender_ckeywordv("recv-fast"), bender_wrap_number(pr->recv_fast));
     bender_struct_put(kv, bender_ckeywordv("mbox-locked-sends"), bender_wrap_number(pr->mb_locked));
     bender_struct_put(kv, bender_ckeywordv("mbox-marshals"), bender_wrap_number(pr->mb_marshal));
     bender_struct_put(kv, bender_ckeywordv("mbox-shared"), bender_wrap_number(pr->mb_shared));
@@ -3702,6 +3704,7 @@ BENDER_CORE_FN(cfun_proc_recv,
         /* P2: the ring first (everything sent before a face existed), then
          * the threaded face if one was minted, else park in the ring. */
         if (bender_mb_pop(proc, &item)) {
+            bender_lane_probe_self()->recv_ready_yields += 1;
             bender_schedule(bender_vm.root_fiber, item);
             bender_await();
         }
@@ -3712,6 +3715,7 @@ BENDER_CORE_FN(cfun_proc_recv,
     }
     BenderChannel *mbox = bender_proc_ensure_mbox(proc);
     if (bender_channel_pop(mbox, &item, 0)) {
+        bender_lane_probe_self()->recv_ready_yields += 1;
         bender_schedule(bender_vm.root_fiber, item);
     }
     bender_await();
