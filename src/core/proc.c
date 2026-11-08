@@ -2674,6 +2674,12 @@ struct BenderMailbox {
     int32_t limit;
     BenderFiber *reader;
     uint32_t reader_sched;
+    /* P2 park list: while a reader is recorded, the proc is linked into this
+     * VM's list of parked procs (keeps it alive; O(1) unlink). park_rooted
+     * marks a record held by gcroot instead (BENDER_P2_PARKROOT=0). */
+    BenderProcess *park_prev, *park_next;
+    int parked_linked;
+    int park_rooted;
     BenderMailWaiter *writers;
     int32_t whead, wcount, wcap;
 };
@@ -2687,6 +2693,52 @@ static int bender_p2_mailbox_on(void) {
         bender_p2_mailbox_flag = v;
     }
     return v;
+}
+
+/* P2 park list (gmp-scheduler-design.md section 14). A parked reader used
+ * to be kept alive by bender_gcroot, and its wakeup released it with
+ * bender_gcunroot: a linear search from the top of the root array, cheap
+ * only for LIFO wake orders (FIFO wakes of N parked procs were O(N^2)).
+ * Parked procs are now linked into a per-VM intrusive list instead, marked
+ * exactly where the root array is (bender_mark_roots for global
+ * collections, bender_mark_proc_shared for per-proc majors; scoped fiber
+ * minors mark neither, and a fiber object is never swept by them), and
+ * unlinked in O(1). BENDER_P2_PARKROOT=0 (read once) keeps gcroot. */
+static BENDER_THREAD_LOCAL BenderProcess *bender_parked_head = NULL;
+static volatile int bender_p2_parklist_flag = -1;
+static int bender_p2_parklist_on(void) {
+    int v = bender_p2_parklist_flag;
+    if (v < 0) {
+        const char *e = getenv("BENDER_P2_PARKROOT");
+        v = (NULL != e && 0 == strcmp(e, "0")) ? 0 : 1;
+        bender_p2_parklist_flag = v;
+    }
+    return v;
+}
+
+static void bender_park_link(BenderProcess *proc) {
+    BenderMailbox *mb = proc->mailbox;
+    mb->park_prev = NULL;
+    mb->park_next = bender_parked_head;
+    if (NULL != bender_parked_head) bender_parked_head->mailbox->park_prev = proc;
+    bender_parked_head = proc;
+    mb->parked_linked = 1;
+}
+
+static void bender_park_unlink(BenderProcess *proc) {
+    BenderMailbox *mb = proc->mailbox;
+    if (!mb->parked_linked) return;
+    if (NULL != mb->park_prev) mb->park_prev->mailbox->park_next = mb->park_next;
+    else bender_parked_head = mb->park_next;
+    if (NULL != mb->park_next) mb->park_next->mailbox->park_prev = mb->park_prev;
+    mb->park_prev = mb->park_next = NULL;
+    mb->parked_linked = 0;
+}
+
+void bender_proc_parked_mark(void) {
+    for (BenderProcess *p = bender_parked_head; NULL != p; p = p->mailbox->park_next) {
+        bender_mark(bender_wrap_abstract(p));
+    }
 }
 
 static BenderMailbox *bender_mb_ensure(BenderProcess *proc) {
@@ -2787,13 +2839,19 @@ static BenderMailItem bender_mb_ring_pop(BenderMailbox *mb) {
     return item;
 }
 
-/* Clear the parked-reader record (stale or not) and drop its root. */
-static BenderFiber *bender_mb_take_reader(BenderMailbox *mb, uint32_t *sched) {
+/* Clear the parked-reader record (stale or not) and drop what kept it
+ * alive: its park-list link, or its gcroot. */
+static BenderFiber *bender_mb_take_reader_p(BenderProcess *proc, BenderMailbox *mb, uint32_t *sched) {
     BenderFiber *rf = mb->reader;
     if (NULL == rf) return NULL;
     *sched = mb->reader_sched;
     mb->reader = NULL;
-    bender_gcunroot(bender_wrap_fiber(rf));
+    if (mb->park_rooted) {
+        mb->park_rooted = 0;
+        bender_gcunroot(bender_wrap_fiber(rf));
+    } else {
+        bender_park_unlink(proc);
+    }
     return rf;
 }
 
@@ -2861,7 +2919,7 @@ static int bender_mb_send_ex(BenderProcess *proc, Bender msg, int mode, int fres
                 pr->mb_shared += 1;
             }
             uint32_t sid;
-            (void) bender_mb_take_reader(mb, &sid);
+            (void) bender_mb_take_reader_p(proc, mb, &sid);
             /* P2 runnext: a send from a proc on this VM hands off directly;
              * a delivery made by the lane dispatcher on behalf of another VM
              * (no proc behind the running fiber) appends. */
@@ -2873,7 +2931,7 @@ static int bender_mb_send_ex(BenderProcess *proc, Bender msg, int mode, int fres
             return 1;
         }
         uint32_t sid;
-        (void) bender_mb_take_reader(mb, &sid); /* stale record */
+        (void) bender_mb_take_reader_p(proc, mb, &sid); /* stale record */
     }
     if (try_mode && mb->count >= mb->limit) return 0;
     BenderMailItem item;
@@ -2902,7 +2960,7 @@ static int bender_mb_pop(BenderProcess *proc, Bender *out) {
         /* The proc is running, so a reader record is stale (a deadline or
          * an error resumed it): drop it. */
         uint32_t sid;
-        (void) bender_mb_take_reader(mb, &sid);
+        (void) bender_mb_take_reader_p(proc, mb, &sid);
     }
     if (0 == mb->count) return 0;
     BenderMailItem item = bender_mb_ring_pop(mb);
@@ -2916,7 +2974,13 @@ static void bender_mb_park_reader(BenderProcess *proc) {
     BenderFiber *f = bender_vm.root_fiber;
     mb->reader = f;
     mb->reader_sched = f->sched_id;
-    bender_gcroot(bender_wrap_fiber(f));
+    if (bender_p2_parklist_on()) {
+        mb->park_rooted = 0;
+        bender_park_link(proc);
+    } else {
+        mb->park_rooted = 1;
+        bender_gcroot(bender_wrap_fiber(f));
+    }
 }
 
 void bender_proc_mailbox_retire(BenderProcess *proc) {
@@ -2924,7 +2988,7 @@ void bender_proc_mailbox_retire(BenderProcess *proc) {
     BenderMailbox *mb = proc->mailbox;
     if (NULL == mb) return;
     uint32_t sid;
-    (void) bender_mb_take_reader(mb, &sid);
+    (void) bender_mb_take_reader_p(proc, mb, &sid);
     while (mb->count > 0) {
         BenderMailItem item = bender_mb_ring_pop(mb);
         if (NULL != item.packed) bender_mb_free_buf(item.packed);
@@ -2952,6 +3016,10 @@ static int bender_procat_gc(void *p, size_t size) {
     BenderProcess *proc = (BenderProcess *) p;
     BenderMailbox *mb = proc->mailbox;
     if (NULL == mb) return 0;
+    /* A linked proc is always marked (the list is a root), so only a VM
+     * teardown frees one: abandon the list rather than touch neighbours
+     * that may already be gone. */
+    if (mb->parked_linked) bender_parked_head = NULL;
     proc->mailbox = NULL;
     while (mb->count > 0) {
         BenderMailItem item = bender_mb_ring_pop(mb);
@@ -2976,7 +3044,7 @@ static BenderChannel *bender_proc_ensure_mbox(BenderProcess *proc) {
             if (rf->sched_id == sid && bender_fiber_can_resume(rf)) {
                 bender_channel_adopt_reader(proc->mbox, rf, sid);
             }
-            (void) bender_mb_take_reader(mb, &sid);
+            (void) bender_mb_take_reader_p(proc, mb, &sid);
         }
     }
     return proc->mbox;
@@ -3840,7 +3908,7 @@ BENDER_CORE_FN(cfun_proc_kill,
          * bumped its sched_id); drop it and its root right away. */
         if (NULL != proc->mailbox && proc->mailbox->reader == fiber) {
             uint32_t sid;
-            (void) bender_mb_take_reader(proc->mailbox, &sid);
+            (void) bender_mb_take_reader_p(proc, proc->mailbox, &sid);
         }
         /* P3.5c: retire the mailbox now (purge the victim's pendings —
          * it may be parked in recv — and go quiet so later sends drop
@@ -4325,17 +4393,20 @@ static void bender_inbox_spawn(Bender serial, Bender cap, Bender entry, Bender o
 /* :stop. Worker lanes wake every live proc of this VM (a child spawned by
  * a lane proc is never registered; left parked it would pin the lane);
  * lane 0's procs outlive the pool and never get :lane-stop as data. */
-static void bender_inbox_stop(void) {
-    if (bender_inbox_lane > 0) {
-        Bender locals = cfun_proc_lane_locals(0, NULL);
-        BenderArray *arr = bender_unwrap_array(locals);
-        bender_gcroot(locals);
-        for (int32_t i = 0; i < arr->count; i++) {
-            BenderProcess *p = (BenderProcess *) bender_unwrap_abstract(arr->data[i]);
-            (void) bender_proc_send_pid(p->pid, p, NULL, bender_ckeywordv("lane-stop"), 1);
-        }
-        bender_gcunroot(locals);
-    }
+/* The :stop wake runs in chunks, one per drain, so the woken procs run (and
+ * complete) between chunks the way they did between the Bender
+ * dispatcher's quantum yields. Waking all of a lane's parked procs in one go
+ * queued them all at once, and every completion minor then walked that whole
+ * run queue (bender_ev_mark_shallow): O(N^2) for N parked procs (160K per
+ * lane missed the lanes-stop join grace). The drain reads no further ctl
+ * items while a stop is in progress, as the dispatcher stopped reading at
+ * :stop. */
+#define BENDER_INBOX_STOP_CHUNK 256
+static BENDER_THREAD_LOCAL BenderArray *bender_inbox_stop_locals = NULL;
+static BENDER_THREAD_LOCAL int32_t bender_inbox_stop_next = 0;
+static BENDER_THREAD_LOCAL BenderChannel *bender_inbox_stop_ctl = NULL;
+
+static void bender_inbox_stop_finish(void) {
     BenderChannel *ctl = bender_inbox_ctl;
     BenderChannel *rare = bender_inbox_rare;
     bender_inbox_ctl = NULL;
@@ -4347,6 +4418,43 @@ static void bender_inbox_stop(void) {
     (void) bender_channel_push(rare, bender_wrap_tuple(bender_tuple_n(tup, 1)), 2);
     bender_gcunroot(bender_wrap_abstract(rare));
     bender_gcunroot(bender_wrap_abstract(ctl));
+}
+
+/* One chunk of :lane-stop wakes; finishes the stop after the last one.
+ * Returns 1 while wakes remain. */
+static int bender_inbox_stop_step(void) {
+    BenderArray *arr = bender_inbox_stop_locals;
+    int32_t end = bender_inbox_stop_next + BENDER_INBOX_STOP_CHUNK;
+    if (end > arr->count) end = arr->count;
+    for (int32_t i = bender_inbox_stop_next; i < end; i++) {
+        BenderProcess *p = (BenderProcess *) bender_unwrap_abstract(arr->data[i]);
+        (void) bender_proc_send_pid(p->pid, p, NULL, bender_ckeywordv("lane-stop"), 1);
+    }
+    bender_inbox_stop_next = end;
+    if (end < arr->count) {
+        BenderEVGenericMessage m;
+        memset(&m, 0, sizeof(m));
+        bender_ev_post_internal(&bender_vm, NULL, m);
+        return 1;
+    }
+    bender_gcunroot(bender_wrap_array(arr));
+    bender_inbox_stop_locals = NULL;
+    bender_inbox_stop_ctl = NULL;
+    bender_inbox_stop_finish();
+    return 0;
+}
+
+static void bender_inbox_stop(void) {
+    if (bender_inbox_lane > 0) {
+        Bender locals = cfun_proc_lane_locals(0, NULL);
+        bender_gcroot(locals);
+        bender_inbox_stop_locals = bender_unwrap_array(locals);
+        bender_inbox_stop_next = 0;
+        bender_inbox_stop_ctl = bender_inbox_ctl;
+        (void) bender_inbox_stop_step();
+        return;
+    }
+    bender_inbox_stop_finish();
 }
 
 static void bender_inbox_dispatch(Bender msg) {
@@ -4395,9 +4503,13 @@ static void bender_inbox_dispatch(Bender msg) {
 
 static void bender_proc_inbox_drain_one(void) {
     BenderChannel *ctl = bender_inbox_ctl;
+    if (NULL != bender_inbox_stop_ctl && ctl == bender_inbox_stop_ctl) {
+        (void) bender_inbox_stop_step();
+        return;
+    }
     bender_channel_drain_begin(ctl);
     int n;
-    for (n = 0; n < 4096 && NULL != bender_inbox_ctl; n++) {
+    for (n = 0; n < 4096 && NULL != bender_inbox_ctl && ctl != bender_inbox_stop_ctl; n++) {
         Bender msg = bender_wrap_nil();
         int got = 0;
         BenderTryState ts;
@@ -4417,7 +4529,7 @@ static void bender_proc_inbox_drain_one(void) {
         }
         if (!got) break;
     }
-    if (n >= 4096 && NULL != bender_inbox_ctl) {
+    if (n >= 4096 && NULL != bender_inbox_ctl && ctl != bender_inbox_stop_ctl) {
         /* Budget spent with items left: keep this VM from sleeping on them. */
         BenderEVGenericMessage m;
         memset(&m, 0, sizeof(m));

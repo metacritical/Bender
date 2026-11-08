@@ -2863,6 +2863,10 @@ static void bender_mark_roots(void) {
     }
     for (i = 0; i < orig_rootcount; i++)
         bender_mark(bender_vm.roots[i]);
+#ifdef BENDER_EV
+    /* P2 park list: procs parked in recv (in place of their gcroots). */
+    bender_proc_parked_mark();
+#endif
     /* Scoped shadow roots (Phase 2b-i): everything pushed is live. */
     for (i = 0; i < bender_vm.shadow_count; i++)
         bender_mark(bender_vm.shadow_roots[i]);
@@ -3326,6 +3330,9 @@ static void bender_mark_proc_shared(uint32_t owner_id) {
     }
     for (i = 0; i < orig_rootcount; i++)
         bender_mark(bender_vm.roots[i]);
+#ifdef BENDER_EV
+    bender_proc_parked_mark();
+#endif
     for (i = 0; i < bender_vm.shadow_count; i++)
         bender_mark(bender_vm.shadow_roots[i]);
     /* Remembered cross-owner containers (holes route through here —
