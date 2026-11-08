@@ -1,0 +1,57 @@
+# suite-gc-shallow-mark-order.ben -- a fiber minor's shallow run-queue mark
+# must not hide frames that a deep mark reaches later
+#
+# bender_collect_fiber_minor stamps every queued fiber with a shallow mark
+# (bender_ev_mark_shallow) and then marks the collecting fiber's cross-fiber
+# bucket (bender_xfb_mark_owned). bender_mark_fiber stops at an already
+# stamped fiber, so a queued proc reached only through that bucket (the lane
+# registry -> proc -> fiber) never had its frames walked. The Bender lane
+# dispatcher's :spawn-batch op unmarshals each entry's closure on the
+# dispatcher's own heap; when its nursery filled mid-batch, the closures of
+# the procs still queued were swept, and a later minor marking the registry
+# read freed memory (SIGSEGV/SIGBUS or a hang at >= 2000 spawns).
+#
+# BENDER_P2_INBOX=0 selects the Bender dispatcher (the C inbox decodes with no
+# fiber running, so it never triggered this). Child interpreter, so the env
+# applies from startup; a hard alarm turns a hang into a failure.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def script (string "/tmp/bender-gc-shallow-mark-order-" (os/getpid) ".ben"))
+(spit script ```
+(proc/lanes-start 2)
+(def n 20000)
+(def done (ev/thread-chan 1))
+(def ready (ev/thread-chan 1))
+(def sink (proc/spawn (fn [] (ev/give done (proc/recv))) 8))
+(var head sink)
+(var i 0)
+(while (< i n)
+  (def downstream head)
+  (set head (proc/spawn (fn [] (proc/send downstream (+ 1 (proc/recv)))) 8))
+  (set i (+ i 1)))
+(def fence (let [final-head head]
+             (proc/spawn (fn [] (ev/give ready (proc/serial final-head))) 8)))
+(assert (= (ev/take ready) (proc/serial head)) "construction fence")
+(proc/send head 0)
+(print (ev/take done))
+(proc/lanes-stop)
+```)
+(def outf (string script ".out"))
+(defn run-child [inbox]
+  (os/execute ["/bin/sh" "-c"
+               (string "env -u BENDER_LANES BENDER_P2_INBOX=" inbox
+                       " BENDER_SPAWN_BATCH=16 BENDER_NO_PROFILE=1 perl -e 'alarm 120; exec @ARGV' "
+                       (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+
+(each inbox ["0" "0" "1"]
+  (def code (run-child inbox))
+  (def text (string/trim (slurp outf)))
+  (assert (= 0 code)
+          (string "BENDER_P2_INBOX=" inbox ": a 20000-proc batched chain exits cleanly (exit " code ")"))
+  (assert (= "20000" text)
+          (string "BENDER_P2_INBOX=" inbox ": the wave reaches the sink (" text ")")))
+
+(os/rm script)
+(os/rm outf)
+(end-suite)
