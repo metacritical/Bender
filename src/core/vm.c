@@ -3470,6 +3470,12 @@ static BenderSignal bender_continue_no_check(BenderFiber *fiber, Bender in, Bend
      * budget would suspend at the next poll with zero progress. One
      * predictable store per resume. */
     bender_vm.quantum_remaining = BENDER_QUANTUM_BUDGET;
+    /* P2 runnext: a direct handoff shares its sender's time slice (Go's
+     * inheritTime), set by bender_loop1 for exactly this resume. */
+    if (bender_vm.quantum_inherit > 0) {
+        bender_vm.quantum_remaining = bender_vm.quantum_inherit;
+        bender_vm.quantum_inherit = 0;
+    }
 
     BenderFiberStatus old_status = bender_fiber_status(fiber);
 

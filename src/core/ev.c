@@ -750,6 +750,55 @@ static void bender_schedule_general(BenderFiber *fiber, Bender value, BenderSign
     }
 }
 
+/* P2 runnext (gmp-scheduler-design.md section 5.2). A same-VM proc/send
+ * that wakes a receiver parked in recv puts it at the HEAD of the run queue
+ * (the run-next slot) instead of the tail, so a handoff chain runs hot
+ * instead of walking the whole queue between hops. A previous run-next that
+ * has not run yet is demoted to the tail, so repeated handoffs cannot pile
+ * up ahead of older work. When the run-next task is popped it inherits the
+ * remaining quantum of the task that ran before it (bender_vm.quantum_inherit,
+ * consumed by the next resume): a ping-pong pair shares one slice, and when
+ * the slice runs out the quantum yield re-queues the running fiber at the
+ * tail as usual. The fairness tick still runs for every task. Cross-VM
+ * deliveries never call this. BENDER_SCHED_RUNNEXT=0 (read once) schedules
+ * at the tail. */
+static BENDER_THREAD_LOCAL BenderFiber *bender_runnext_fiber = NULL;
+static BENDER_THREAD_LOCAL uint32_t bender_runnext_sched = 0;
+static volatile int bender_runnext_flag = -1;
+static int bender_runnext_on(void) {
+    int v = bender_runnext_flag;
+    if (v < 0) {
+        const char *e = getenv("BENDER_SCHED_RUNNEXT");
+        v = (NULL != e && 0 == strcmp(e, "0")) ? 0 : 1;
+        bender_runnext_flag = v;
+    }
+    return v;
+}
+
+void bender_schedule_runnext(BenderFiber *fiber, Bender value) {
+    if (!bender_runnext_on()) {
+        bender_schedule_general(fiber, value, BENDER_SIGNAL_OK, 0);
+        return;
+    }
+    BenderLaneProbe *pr = bender_lane_probe_self();
+    if (NULL != bender_runnext_fiber && bender_vm.spawn.head != bender_vm.spawn.tail) {
+        BenderTask *head = ((BenderTask *) bender_vm.spawn.data) + bender_vm.spawn.head;
+        if (head->fiber == bender_runnext_fiber &&
+                head->expected_sched_id == bender_runnext_sched) {
+            BenderTask old;
+            bender_q_pop(&bender_vm.spawn, &old, sizeof(old));
+            bender_assert(!bender_q_push(&bender_vm.spawn, &old, sizeof(old)),
+                          "schedule queue overflow");
+            pr->handoff_demotes += 1;
+        }
+    }
+    bender_schedule_general(fiber, value, BENDER_SIGNAL_OK, 1);
+    if (fiber->gc.flags & BENDER_FIBER_EV_GCFLAG_CANCELED) return;
+    bender_runnext_fiber = fiber;
+    bender_runnext_sched = fiber->sched_id;
+    pr->handoffs += 1;
+}
+
 void bender_schedule_signal(BenderFiber *fiber, Bender value, BenderSignal sig) {
     bender_schedule_general(fiber, value, sig, 0);
 }
@@ -2657,6 +2706,11 @@ BenderFiber *bender_loop1(void) {
         }
         BenderTask task = {NULL, bender_wrap_nil(), BENDER_SIGNAL_OK, 0};
         bender_q_pop(&bender_vm.spawn, &task, sizeof(task));
+        int inherit = 0;
+        if (NULL != bender_runnext_fiber && task.fiber == bender_runnext_fiber) {
+            inherit = (task.expected_sched_id == bender_runnext_sched);
+            bender_runnext_fiber = NULL;
+        }
         {
             /* P0 occupancy probe: depth left behind by this pop. */
             BenderLaneProbe *rq = bender_lane_probe_self();
@@ -2673,7 +2727,15 @@ BenderFiber *bender_loop1(void) {
          * bender_continue_no_check (covers loop-scheduled and direct
          * runs alike), so every run below starts full. Off = existing
          * behavior exact. */
+        if (inherit && bender_vm.quantum) {
+            /* P2 runnext: share the previous task's slice (>= 1 poll, so an
+             * exhausted slice yields at the receiver's first poll). */
+            int32_t left = bender_vm.quantum_remaining;
+            bender_vm.quantum_inherit = left > 0 ? left : 1;
+            bender_lane_probe_self()->handoff_inherits += 1;
+        }
         BenderSignal sig = bender_continue_signal(task.fiber, task.value, &res, task.sig);
+        bender_vm.quantum_inherit = 0;
         /* M4b quantum yield: the fiber WILL be re-queued below (same
          * signal, budget exhausted). It must bypass the completion
          * cleanup -- the minor frees the fiber's young nursery, and a

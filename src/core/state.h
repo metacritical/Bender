@@ -114,6 +114,9 @@ struct BenderVM {
      * default 0 (existing behavior exact). */
     int32_t quantum;
     int32_t quantum_remaining;
+    /* P2 runnext (ev.c): a direct-handoff task inherits this budget at its
+     * next resume instead of a fresh BENDER_QUANTUM_BUDGET (0 = none). */
+    int32_t quantum_inherit;
 
     /* Diagnostic logging only. The strict heap barrier itself is never
      * gated by this flag. Read once on bender_init (and again after a

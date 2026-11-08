@@ -328,6 +328,8 @@ void bender_lib_ffi(BenderTable *env);
  * handler). Queued in memory; wakes the target only when it is asleep. */
 void bender_ev_post_internal(BenderVM *vm, BenderCallback cb, BenderEVGenericMessage msg);
 int bender_p2_wake_on(void);
+/* P2 runnext (ev.c): wake fiber at the head of the run queue. */
+void bender_schedule_runnext(BenderFiber *fiber, Bender value);
 #endif
 
 #endif

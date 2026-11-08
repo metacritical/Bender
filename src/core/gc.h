@@ -204,6 +204,9 @@ typedef struct BenderLaneProbe {
     /* P2 recv (proc.c): recvs that found a message queued but still yielded
      * to the event loop, and recvs that returned it without yielding. */
     double recv_ready_yields, recv_fast;
+    /* P2 runnext (ev.c): wakes put in the run-next slot, previous run-next
+     * tasks demoted to the tail, and resumes that inherited a quantum. */
+    double handoffs, handoff_demotes, handoff_inherits;
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global

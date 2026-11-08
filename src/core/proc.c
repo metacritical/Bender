@@ -2192,7 +2192,10 @@ static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
     BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
         : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
-    BenderKV *kv = bender_struct_begin(41);
+    BenderKV *kv = bender_struct_begin(44);
+    bender_struct_put(kv, bender_ckeywordv("handoffs"), bender_wrap_number(pr->handoffs));
+    bender_struct_put(kv, bender_ckeywordv("handoff-demotes"), bender_wrap_number(pr->handoff_demotes));
+    bender_struct_put(kv, bender_ckeywordv("handoff-inherits"), bender_wrap_number(pr->handoff_inherits));
     bender_struct_put(kv, bender_ckeywordv("recv-ready-yields"), bender_wrap_number(pr->recv_ready_yields));
     bender_struct_put(kv, bender_ckeywordv("recv-fast"), bender_wrap_number(pr->recv_fast));
     bender_struct_put(kv, bender_ckeywordv("mbox-locked-sends"), bender_wrap_number(pr->mb_locked));
@@ -2847,7 +2850,14 @@ static int bender_mb_send(BenderProcess *proc, Bender msg, int try_mode) {
             }
             uint32_t sid;
             (void) bender_mb_take_reader(mb, &sid);
-            bender_schedule(rf, v);
+            /* P2 runnext: a send from a proc on this VM hands off directly;
+             * a delivery made by the lane dispatcher on behalf of another VM
+             * (no proc behind the running fiber) appends. */
+            if (NULL != bender_vm.root_fiber && NULL != bender_vm.root_fiber->proc) {
+                bender_schedule_runnext(rf, v);
+            } else {
+                bender_schedule(rf, v);
+            }
             return 1;
         }
         uint32_t sid;
