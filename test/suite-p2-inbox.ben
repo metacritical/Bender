@@ -15,7 +15,8 @@
 # during a routed spawn burst (:scoped-minors-other), which fails before.
 #
 # The rest pins what the inbox must keep: spawn-before-message for a send
-# right after a routed spawn, per-sender FIFO across lanes with several
+# right after a routed spawn, that the lanes still collect what they build,
+# per-sender FIFO across lanes with several
 # senders, cross-lane kill, remote monitors (still served by the Bender
 # side), and the :stop wake of a lane's parked procs.
 #
@@ -41,12 +42,38 @@
 (def other0 (worker-sum :scoped-minors-other))
 (assert (= n (burst n)) "every routed proc ran")
 (def other1 (worker-sum :scoped-minors-other))
+
 (def spawned (worker-sum :procs-spawned))
 (assert (> spawned (* 0.4 n)) (string "the burst really went to the workers (" spawned ")"))
 (when inbox-on
   (assert (= 0 (- other1 other0))
           (string "worker lanes ran no non-proc fiber minors during the burst (got "
                   (- other1 other0) ")")))
+
+# --- 1b. a lane that only builds procs still collects them --------------------
+# The drain allocates with no fiber running, so vm.c maybe_collect (which
+# runs at a fiber's instruction boundaries) never sees that allocation; the
+# drain must run the same global collection checks itself. Shape of
+# bench/results/pid-review-gates/rss-flat.ben: trivial procs pinned next to
+# an anchor run no allocating instructions of their own, so before the
+# drain's checks their lane never collected while building them and RSS grew
+# with every proc (820 MB at 400K).
+(def anchor (proc/spawn (fn [] (proc/recv))))
+(def alane (proc/lane anchor))
+(defn near [a] (proc/spawn (fn [] (def _ a) nil) 4))
+(defn lane-stat [k] (get-in (proc/lanes-stats) [:lanes alane k] 0))
+(def gc0 (+ (lane-stat :majors) (lane-stat :global-minors)))
+(def done0 (lane-stat :procs-done))
+(def m 100000)
+(for i 1 (+ m 1)
+  (near anchor)
+  (when (zero? (% i 25000))
+    (while (< (- (lane-stat :procs-done) done0) (- i 10000)) (ev/sleep 0.005))))
+(while (< (- (lane-stat :procs-done) done0) m) (ev/sleep 0.01))
+(def gcs (- (+ (lane-stat :majors) (lane-stat :global-minors)) gc0))
+(assert (pos? gcs)
+        (string "the lane collected while building " m " procs (got " gcs " collections)"))
+(proc/send anchor :bye)
 
 # --- 2. spawn-before-message: sends right after a routed spawn arrive ------
 (def got-ch (ev/thread-chan 16))
