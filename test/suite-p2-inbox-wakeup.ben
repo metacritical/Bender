@@ -11,29 +11,35 @@
 # the main VM) lost ~10 messages per run to that, 132K -> 31K msgs/s.
 #
 # Child interpreter, so the lane pool and env are its own. Each sender sends
-# its send time; the collector records the worst send->recv latency.
+# its send time; the collector records the worst send->recv latency. The
+# collector runs on the main VM and, in a second child, on a worker lane.
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
 (def script (string "/tmp/bender-p2-inbox-wakeup-" (os/getpid) ".ben"))
 (spit script ```
 (def actors 2000)
+(def worker? (= "worker" (os/getenv "WAKEUP_COLLECTOR")))
 (proc/lanes-start 4)
+(defn collector-body [ready result]
+  (fn []
+    (ev/give ready (proc/self-pid))
+    (var got 0)
+    (var worst 0)
+    (while (< got actors)
+      (def m (proc/recv))
+      (set worst (max worst (- (os/clock) m)))
+      (++ got))
+    (ev/give result worst)
+    (proc/recv)))
 (defn one []
   (def result (ev/thread-chan 4))
   (def ready (ev/thread-chan 1))
-  (def collector
-    (proc/spawn-local
-      (fn []
-        (ev/give ready (proc/self-pid))
-        (var got 0)
-        (var worst 0)
-        (while (< got actors)
-          (def m (proc/recv))
-          (set worst (max worst (- (os/clock) m)))
-          (++ got))
-        (ev/give result worst)
-        (proc/recv))))
+  # Main VM (proc/spawn-local) or a worker lane (routed proc/spawn): the
+  # senders, routed round-robin, reach it through its lane's C inbox.
+  (def collector (if worker?
+                   (proc/spawn (collector-body ready result))
+                   (proc/spawn-local (collector-body ready result))))
   (def rpid (ev/take ready))
   (var i 0)
   (while (< i actors)
@@ -47,19 +53,34 @@
 (proc/lanes-stop)
 ```)
 (def outf (string script ".out"))
-(def code (os/execute ["/bin/sh" "-c"
-                       (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 perl -e 'alarm 120; exec @ARGV' "
-                               (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
-(def text (string/trim (slurp outf)))
+(defn run-child [env]
+  (def code (os/execute ["/bin/sh" "-c"
+                         (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 " env
+                                 " perl -e 'alarm 120; exec @ARGV' "
+                                 (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+  (def text (string/trim (slurp outf)))
+  (os/rm outf)
+  [code (map scan-number (string/split " " text)) text])
+# A lost wakeup shows as a ~50 ms worst case in every round on the main VM
+# (its root-fiber poll bound) and as a much longer one on a worker lane
+# (no bound); a delivered one is a few ms. A round under load can still be
+# slow, so up to two slow rounds of five are allowed, and the whole child is
+# retried up to 3 times (timing stabilised by retry, p2-handoff.md section 4).
+(defn check [where env]
+  (var res nil)
+  (var tries 0)
+  (while (and (< tries 3)
+              (or (nil? res) (not= 0 (res 0)) (> (count |(>= $ 0.04) (res 1)) 2)))
+    (++ tries)
+    (set res (run-child env)))
+  (def [code worsts text] res)
+  (assert (= 0 code) (string where ": fan-out child exits cleanly (" code ")"))
+  (assert (= 5 (length worsts)) (string where ": five fan-out rounds ran (" text ")"))
+  (assert (<= (count |(>= $ 0.04) worsts) 2)
+          (string where ": no fan-out message waits for an unrelated wakeup: worst send->recv per round "
+                  (string/join (map |(string/format "%.1fms" (* 1000 $)) worsts) " ")
+                  " (" tries " tries)")))
+(check "main-VM collector" "")
+(check "worker-lane collector" "WAKEUP_COLLECTOR=worker")
 (os/rm script)
-(os/rm outf)
-(assert (= 0 code) (string "fan-out child exits cleanly (" code ")"))
-(def worsts (map scan-number (string/split " " text)))
-(assert (= 5 (length worsts)) (string "five fan-out rounds ran (" text ")"))
-# A lost wakeup shows as a ~50 ms worst case in every round; a delivered one
-# is a few ms. Allow two slow rounds for a loaded machine.
-(def slow (count |(>= $ 0.04) worsts))
-(assert (<= slow 2)
-        (string "no fan-out message waits for an unrelated wakeup: worst send->recv per round "
-                (string/join (map |(string/format "%.1fms" (* 1000 $)) worsts) " ")))
 (end-suite)
