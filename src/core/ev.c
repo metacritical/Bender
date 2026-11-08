@@ -338,6 +338,11 @@ static int32_t bender_q_count(BenderQueue *q) {
            : (q->tail - q->head);
 }
 
+/* Run-queue depth of this VM (proc.c's C inbox paces itself on it). */
+int32_t bender_ev_runq_count(void) {
+    return bender_q_count(&bender_vm.spawn);
+}
+
 static int bender_q_maybe_resize(BenderQueue *q, size_t itemsize) {
     int32_t count = bender_q_count(q);
     /* Resize if needed */

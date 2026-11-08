@@ -902,6 +902,7 @@ static void bender_cc_pool_stop(void) {
     bender_cc_nproducers = 0;
 }
 
+static void bender_lane_stop_trace(int32_t lane);
 static void *bender_lane_thread_body(void *p) {
     bender_vm.is_lane_vm = 1;
     BenderLaneLaunch *L = p;
@@ -915,6 +916,7 @@ static void *bender_lane_thread_body(void *p) {
     args.argp = L->buf;
     args.fiber = NULL;
     bender_go_thread_subr(args);
+    bender_lane_stop_trace(L->lane_id);
     /* The worker VM is gone: so is every def its code cache installed. */
     bender_cc_consumer_clear();
     pthread_mutex_lock(&L->lock);
@@ -4423,8 +4425,16 @@ static void bender_inbox_stop_finish(void) {
 
 /* One chunk of :lane-stop wakes; finishes the stop after the last one.
  * Returns 1 while wakes remain. */
+extern int32_t bender_ev_runq_count(void);
 static int bender_inbox_stop_step(void) {
     BenderArray *arr = bender_inbox_stop_locals;
+    {
+        BenderLaneProbe *pr = bender_lane_probe_self();
+        double q = (double) bender_ev_runq_count();
+        pr->stop_steps += 1;
+        pr->stop_runq_sum += q;
+        if (q > pr->stop_runq_max) pr->stop_runq_max = q;
+    }
     int32_t end = bender_inbox_stop_next + BENDER_INBOX_STOP_CHUNK;
     if (end > arr->count) end = arr->count;
     for (int32_t i = bender_inbox_stop_next; i < end; i++) {
@@ -4441,12 +4451,53 @@ static int bender_inbox_stop_step(void) {
     bender_gcunroot(bender_wrap_array(arr));
     bender_inbox_stop_locals = NULL;
     bender_inbox_stop_ctl = NULL;
+    bender_lane_probe_self()->stop_end_ns = (double) bender_probe_now_ns();
     bender_inbox_stop_finish();
     return 0;
 }
 
+/* Probe snapshot at the start of a worker lane's :stop, so the stop window's
+ * counter deltas can be reported at thread exit (BENDER_STOP_TRACE=1). */
+static BenderLaneProbe bender_lane_probe_stop0[BENDER_LANE_PROBE_SLOTS];
+
+/* Diagnostic: one stderr line per worker lane at thread exit with the stop
+ * window (begin -> wake finish -> exit, ms) and counter deltas since :stop. */
+static void bender_lane_stop_trace(int32_t lane) {
+    if (lane <= 0 || lane >= BENDER_LANE_PROBE_SLOTS) return;
+    BenderLaneProbe *pr = &bender_lane_probes[lane];
+    pr->exit_ns = (double) bender_probe_now_ns();
+    const char *e = getenv("BENDER_STOP_TRACE");
+    if (NULL == e || 0 == strcmp(e, "0")) return;
+    const BenderLaneProbe *s = &bender_lane_probe_stop0[lane];
+    double b = pr->stop_begin_ns;
+    fprintf(stderr,
+            "stop-trace lane=%d wake_ms=%.1f exit_ms=%.1f steps=%.0f runq_avg=%.0f runq_max=%.0f "
+            "fair_ticks=%.0f runq_max_all=%.0f tasks=%.0f done=%.0f "
+            "cm_work=%.0f cm_nothing=%.0f cm_global=%.0f cm_ms_work=%.1f cm_ms_nothing=%.1f "
+            "gminor=%.0f gminor_ms=%.1f major=%.0f major_ms=%.1f sm=%.0f sm_ms=%.1f\n",
+            (int) lane,
+            b > 0 ? (pr->stop_end_ns - b) / 1e6 : -1.0,
+            b > 0 ? (pr->exit_ns - b) / 1e6 : -1.0,
+            pr->stop_steps, pr->stop_steps > 0 ? pr->stop_runq_sum / pr->stop_steps : 0.0,
+            pr->stop_runq_max,
+            pr->fair_ticks - s->fair_ticks, pr->runq_max,
+            pr->tasks_run - s->tasks_run, pr->procs_done - s->procs_done,
+            pr->cm_work - s->cm_work, pr->cm_nothing - s->cm_nothing, pr->cm_global - s->cm_global,
+            (pr->cm_ns_work - s->cm_ns_work) / 1e6, (pr->cm_ns_nothing - s->cm_ns_nothing) / 1e6,
+            pr->gminor - s->gminor, (pr->gminor_ns - s->gminor_ns) / 1e6,
+            pr->major - s->major, (pr->major_ns - s->major_ns) / 1e6,
+            (pr->sm_proc + pr->sm_other) - (s->sm_proc + s->sm_other),
+            ((pr->sm_proc_ns + pr->sm_other_ns) - (s->sm_proc_ns + s->sm_other_ns)) / 1e6);
+}
+
 static void bender_inbox_stop(void) {
     if (bender_inbox_lane > 0) {
+        {
+            BenderLaneProbe *pr = bender_lane_probe_self();
+            pr->stop_begin_ns = (double) bender_probe_now_ns();
+            int32_t li = bender_inbox_lane;
+            if (li < BENDER_LANE_PROBE_SLOTS) bender_lane_probe_stop0[li] = *pr;
+        }
         Bender locals = cfun_proc_lane_locals(0, NULL);
         bender_gcroot(locals);
         bender_inbox_stop_locals = bender_unwrap_array(locals);

@@ -207,6 +207,10 @@ typedef struct BenderLaneProbe {
     /* P2 runnext (ev.c): wakes put in the run-next slot, previous run-next
      * tasks demoted to the tail, and resumes that inherited a quantum. */
     double handoffs, handoff_demotes, handoff_inherits, handoff_capped;
+    /* C inbox :stop window (proc.c bender_inbox_stop*): when the wake began and
+     * finished, how many chunks it took, the run-queue depth summed and
+     * maxed over those chunks, and when the lane thread exited. */
+    double stop_begin_ns, stop_end_ns, stop_steps, stop_runq_sum, stop_runq_max, exit_ns;
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global
