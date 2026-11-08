@@ -1,0 +1,7005 @@
+{
+ "compile-boot": {
+  "files": 1,
+  "sample_1_in": 8,
+  "collections": {
+   "global_minors": 0,
+   "majors": 5,
+   "scoped": 4,
+   "site_overflow": 0,
+   "stale": 0
+  },
+  "gc_allocs": 894020,
+  "gc_bytes": 65944756,
+  "by_type": [
+   [
+    "tuple",
+    450643
+   ],
+   [
+    "function",
+    79720
+   ],
+   [
+    "string",
+    72165
+   ],
+   [
+    "table",
+    71717
+   ],
+   [
+    "array",
+    48441
+   ],
+   [
+    "buffer",
+    48344
+   ],
+   [
+    "fiber",
+    45013
+   ],
+   [
+    "funcenv",
+    26878
+   ],
+   [
+    "funcdef",
+    24271
+   ],
+   [
+    "symbol",
+    20589
+   ],
+   [
+    "struct",
+    6213
+   ],
+   [
+    "abstract",
+    26
+   ]
+  ],
+  "by_type_bytes": [
+   [
+    "tuple",
+    25490264
+   ],
+   [
+    "fiber",
+    18005200
+   ],
+   [
+    "string",
+    4906196
+   ],
+   [
+    "funcdef",
+    4077528
+   ],
+   [
+    "table",
+    3442416
+   ],
+   [
+    "struct",
+    2991256
+   ],
+   [
+    "function",
+    2409096
+   ],
+   [
+    "array",
+    1550112
+   ],
+   [
+    "buffer",
+    1547008
+   ],
+   [
+    "funcenv",
+    860096
+   ],
+   [
+    "symbol",
+    661448
+   ],
+   [
+    "abstract",
+    4136
+   ]
+  ],
+  "by_class": [
+   [
+    0,
+    269491
+   ],
+   [
+    1,
+    487424
+   ],
+   [
+    2,
+    43679
+   ],
+   [
+    3,
+    7486
+   ],
+   [
+    4,
+    29289
+   ],
+   [
+    5,
+    2915
+   ],
+   [
+    6,
+    2574
+   ],
+   [
+    7,
+    45455
+   ],
+   [
+    8,
+    5707
+   ]
+  ],
+  "top_ops": [
+   [
+    "CALL/tuple",
+    279039
+   ],
+   [
+    "MAKE_TUPLE/tuple",
+    122375
+   ],
+   [
+    "CLOSURE/function",
+    69866
+   ],
+   [
+    "CALL/string",
+    61175
+   ],
+   [
+    "RETURN/table",
+    60985
+   ],
+   [
+    "CALL/buffer",
+    48282
+   ],
+   [
+    "MAKE_ARRAY/array",
+    36866
+   ],
+   [
+    "RETURN/tuple",
+    28853
+   ],
+   [
+    "CLOSURE/funcenv",
+    26870
+   ],
+   [
+    "RETURN/fiber",
+    24120
+   ],
+   [
+    "RETURN/funcdef",
+    19509
+   ],
+   [
+    "CALL/symbol",
+    17815
+   ],
+   [
+    "CALL/fiber",
+    17788
+   ],
+   [
+    "TAILCALL/tuple",
+    16584
+   ],
+   [
+    "CALL/array",
+    11509
+   ]
+  ],
+  "compiling_allocs": [
+   569202,
+   45311350
+  ],
+  "lifetime_counts_pct": {
+   "young": 87.5,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 5.09,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 3.25,
+   "scoped0": 2.77,
+   "scoped1": 1.39
+  },
+  "lifetime_bytes_pct": {
+   "young": 89.16,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 4.16,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 3.15,
+   "scoped0": 2.25,
+   "scoped1": 1.29
+  },
+  "short_lived_pct": 90.27,
+  "short_lived_bytes_pct": 91.4,
+  "g3a_ctor_allocs": 130126,
+  "g3a_ctor_bytes": 10257008,
+  "g3a_ctor_pct_allocs": 14.56,
+  "g3a_ctor_pct_bytes": 15.55,
+  "g3a_ctor_short_lived_pct": 97.7,
+  "rest_tuple_allocs_est": 54496,
+  "rest_pct_allocs": 6.1,
+  "rest_short_lived_pct": 99.34,
+  "closure_allocs": 96736,
+  "closure_bytes": 3031064,
+  "closure_pct_allocs": 10.82,
+  "g0_c_short_allocs_est": 228176,
+  "g0_c_short_bytes_est": 15412648,
+  "g0_c_short_pct_allocs": 25.52,
+  "g0_c_short_pct_bytes": 23.37,
+  "g0_top_entries": [
+   [
+    "bender_parser_consume",
+    183456
+   ],
+   [
+    "bender_fiber_funcframe",
+    17544
+   ],
+   [
+    "cfun_fiber_new",
+    8896
+   ],
+   [
+    "bender_compile_lint",
+    8864
+   ],
+   [
+    "cfun_compile",
+    8744
+   ],
+   [
+    "run_vm",
+    632
+   ],
+   [
+    "cfun_array_new_filled",
+    32
+   ],
+   [
+    "cfun_string_slice",
+    8
+   ],
+   [
+    "bender_core_cfuns_ext",
+    0
+   ],
+   [
+    "unmarshal_one",
+    0
+   ],
+   [
+    "unmarshal_def_body",
+    0
+   ],
+   [
+    "bender_core_def_sm",
+    0
+   ]
+  ],
+  "payload": {
+   "malloc": 1441750,
+   "malloc_b": 116348773,
+   "calloc": 3058,
+   "calloc_b": 1249708,
+   "realloc": 600284,
+   "realloc_b": 98364776,
+   "free": 1485483
+  },
+  "payload_lifetime_counts_pct": {
+   "young": 18.74,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.69,
+   "expl0": 50.66,
+   "expl1": 0.28,
+   "realloc": 27.8,
+   "live": 1.83,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_lifetime_bytes_pct": {
+   "young": 26.85,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.86,
+   "expl0": 37.6,
+   "expl1": 1.64,
+   "realloc": 28.93,
+   "live": 4.12,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_top_sites": [
+   [
+    "bender_srealloc",
+    389080
+   ],
+   [
+    "bender_smalloc",
+    350696
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    238728
+   ],
+   [
+    "benderc_regalloc_clone",
+    102376
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    86816
+   ],
+   [
+    "benderc_pop_funcdef",
+    75272
+   ],
+   [
+    "bender_memalloc_empty",
+    73328
+   ],
+   [
+    "bender_v_flattenmem",
+    54376
+   ],
+   [
+    "bender_fiber",
+    46392
+   ],
+   [
+    "bender_buffer_init_impl",
+    46232
+   ],
+   [
+    "bender_bytecode_remove_noops",
+    43800
+   ],
+   [
+    "cfun_array_push",
+    43456
+   ]
+  ],
+  "payload_top_sites_bytes": [
+   [
+    "bender_srealloc",
+    82904704
+   ],
+   [
+    "bender_smalloc",
+    27676800
+   ],
+   [
+    "bender_fiber",
+    23752704
+   ],
+   [
+    "benderc_pop_funcdef",
+    6335936
+   ],
+   [
+    "bender_memalloc_empty",
+    6016896
+   ],
+   [
+    "bender_v_flattenmem",
+    4693888
+   ],
+   [
+    "bender_env_detach",
+    4337280
+   ],
+   [
+    "bender_bytecode_remove_noops",
+    3640160
+   ],
+   [
+    "bender_buffer_extra",
+    3154896
+   ],
+   [
+    "bender_gcalloc",
+    3058184
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    2913856
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    2772224
+   ]
+  ],
+  "payload_transient_top": [
+   [
+    "bender_bytecode_movopt_full",
+    238728
+   ],
+   [
+    "bender_smalloc",
+    173720
+   ],
+   [
+    "bender_srealloc",
+    166456
+   ],
+   [
+    "benderc_regalloc_clone",
+    102168
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    86816
+   ],
+   [
+    "bender_bytecode_dead_code",
+    41120
+   ],
+   [
+    "bender_bytecode_local_value_numbering",
+    37352
+   ],
+   [
+    "bender_bytecode_compact_slots",
+    25272
+   ],
+   [
+    "bender_bytecode_remove_unused_constants",
+    23304
+   ],
+   [
+    "benderc_regalloc_1",
+    21904
+   ]
+  ],
+  "g0_temp_buffers_est": 38432,
+  "g0_temp_buffers_pct_allocs": 4.3,
+  "g0_temp_buffers_pct_bytes": 1.86,
+  "make_array_allocs": 36866,
+  "make_array_pct_allocs": 4.12,
+  "make_array_pct_bytes": 1.79,
+  "make_array_short_lived_pct": 99.41,
+  "core_tuple_fn_allocs_est": 31144,
+  "core_tuple_fn_pct_allocs": 3.48,
+  "gc_large_allocs": 5707,
+  "gc_large_bytes": 3465517,
+  "top_gc_sites": [
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "close_tuple",
+    "entry": "bender_parser_consume",
+    "n_est": 181280,
+    "short_pct": 74.9,
+    "live_pct": 4.9,
+    "path": "bender_gcalloc < close_tuple < root < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "tuple",
+    "op": "MAKE_TUPLE",
+    "compiling": 1,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 122440,
+    "short_pct": 97.9,
+    "live_pct": 1.4,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "function",
+    "op": "CLOSURE",
+    "compiling": 1,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 49912,
+    "short_pct": 99.9,
+    "live_pct": 0.1,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "array",
+    "op": "MAKE_ARRAY",
+    "compiling": 1,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 36296,
+    "short_pct": 99.4,
+    "live_pct": 0.5,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 32056,
+    "short_pct": 99.8,
+    "live_pct": 0.2,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 31848,
+    "short_pct": 94.7,
+    "live_pct": 2.7,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_tuple",
+    "entry": "run_vm",
+    "n_est": 24448,
+    "short_pct": 97.3,
+    "live_pct": 1.6,
+    "path": "bender_gcalloc < bender_core_tuple < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "stringend",
+    "entry": "bender_parser_consume",
+    "n_est": 23256,
+    "short_pct": 73.7,
+    "live_pct": 5.3,
+    "path": "bender_gcalloc < stringend < stringchar < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "function",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 18864,
+    "short_pct": 91.0,
+    "live_pct": 4.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_gensym",
+    "entry": "run_vm",
+    "n_est": 17744,
+    "short_pct": 83.8,
+    "live_pct": 8.4,
+    "path": "bender_gcalloc < bender_symbol_gen < bender_core_gensym < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_fiber_funcframe",
+    "entry": "bender_fiber_funcframe",
+    "n_est": 17544,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < bender_fiber_funcframe < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcenv",
+    "op": "CLOSURE",
+    "compiling": 1,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 16720,
+    "short_pct": 99.8,
+    "live_pct": 0.2,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "popstate",
+    "entry": "bender_parser_consume",
+    "n_est": 15672,
+    "short_pct": 74.6,
+    "live_pct": 5.2,
+    "path": "bender_gcalloc < popstate < tokenchar < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "cfun_tuple_slice",
+    "entry": "cfun_tuple_slice",
+    "n_est": 15208,
+    "short_pct": 98.4,
+    "live_pct": 0.6,
+    "path": "bender_gcalloc < cfun_tuple_slice < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "popstate",
+    "entry": "bender_parser_consume",
+    "n_est": 14016,
+    "short_pct": 91.6,
+    "live_pct": 1.9,
+    "path": "bender_gcalloc < popstate < root < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "table",
+    "op": "RETURN",
+    "compiling": 1,
+    "user": "handleattr",
+    "entry": "benderc_def",
+    "n_est": 12992,
+    "short_pct": 96.7,
+    "live_pct": 1.4,
+    "path": "bender_gcalloc < handleattr < benderc_def < benderc_value < benderc_do"
+   },
+   {
+    "type": "table",
+    "op": "RETURN",
+    "compiling": 1,
+    "user": "handleattr",
+    "entry": "benderc_def",
+    "n_est": 10824,
+    "short_pct": 97.3,
+    "live_pct": 0.9,
+    "path": "bender_gcalloc < handleattr < benderc_def < benderc_value < benderc_fn"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_buffer",
+    "entry": "run_vm",
+    "n_est": 9736,
+    "short_pct": 99.8,
+    "live_pct": 0.2,
+    "path": "bender_gcalloc < bender_core_buffer < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcenv",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 9528,
+    "short_pct": 99.5,
+    "live_pct": 0.4,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcdef",
+    "op": "RETURN",
+    "compiling": 1,
+    "user": "benderc_pop_funcdef",
+    "entry": "benderc_pop_funcdef",
+    "n_est": 8976,
+    "short_pct": 79.6,
+    "live_pct": 5.6,
+    "path": "bender_gcalloc < benderc_pop_funcdef < benderc_fn < benderc_value < dohead_destructure"
+   },
+   {
+    "type": "tuple",
+    "op": "RETURN",
+    "compiling": 1,
+    "user": "defleaf",
+    "entry": "benderc_def",
+    "n_est": 8944,
+    "short_pct": 81.2,
+    "live_pct": 4.8,
+    "path": "bender_gcalloc < defleaf < destructure < benderc_def < benderc_value"
+   },
+   {
+    "type": "fiber",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_fiber_new",
+    "entry": "cfun_fiber_new",
+    "n_est": 8920,
+    "short_pct": 99.7,
+    "live_pct": 0.3,
+    "path": "bender_gcalloc < bender_fiber < cfun_fiber_new < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_compile_lint",
+    "entry": "bender_compile_lint",
+    "n_est": 8896,
+    "short_pct": 99.6,
+    "live_pct": 0.3,
+    "path": "bender_gcalloc < bender_compile_lint < cfun_compile < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "table",
+    "op": "RETURN",
+    "compiling": 1,
+    "user": "bender_table_clone",
+    "entry": "benderc_def",
+    "n_est": 8544,
+    "short_pct": 81.4,
+    "live_pct": 5.0,
+    "path": "bender_gcalloc < bender_table_clone < defleaf < destructure < benderc_def"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_fiber_funcframe",
+    "entry": "bender_fiber_funcframe",
+    "n_est": 8184,
+    "short_pct": 99.6,
+    "live_pct": 0.4,
+    "path": "bender_gcalloc < bender_fiber_funcframe < bender_fiber_reset < benderc_value < bender_compile_lint"
+   }
+  ]
+ },
+ "strings": {
+  "files": 1,
+  "sample_1_in": 8,
+  "collections": {
+   "global_minors": 0,
+   "majors": 4,
+   "scoped": 7,
+   "site_overflow": 0,
+   "stale": 0
+  },
+  "gc_allocs": 427998,
+  "gc_bytes": 22997783,
+  "by_type": [
+   [
+    "string",
+    201986
+   ],
+   [
+    "buffer",
+    100006
+   ],
+   [
+    "tuple",
+    21042
+   ],
+   [
+    "table",
+    20905
+   ],
+   [
+    "function",
+    20518
+   ],
+   [
+    "fiber",
+    20022
+   ],
+   [
+    "funcenv",
+    20017
+   ],
+   [
+    "array",
+    20016
+   ],
+   [
+    "symbol",
+    2742
+   ],
+   [
+    "funcdef",
+    726
+   ],
+   [
+    "struct",
+    13
+   ],
+   [
+    "abstract",
+    5
+   ]
+  ],
+  "by_type_bytes": [
+   [
+    "fiber",
+    8008800
+   ],
+   [
+    "string",
+    7615287
+   ],
+   [
+    "buffer",
+    3200192
+   ],
+   [
+    "tuple",
+    1018016
+   ],
+   [
+    "table",
+    1003440
+   ],
+   [
+    "function",
+    654152
+   ],
+   [
+    "funcenv",
+    640544
+   ],
+   [
+    "array",
+    640512
+   ],
+   [
+    "funcdef",
+    121968
+   ],
+   [
+    "symbol",
+    89648
+   ],
+   [
+    "struct",
+    4696
+   ],
+   [
+    "abstract",
+    528
+   ]
+  ],
+  "by_class": [
+   [
+    0,
+    262847
+   ],
+   [
+    1,
+    143476
+   ],
+   [
+    2,
+    221
+   ],
+   [
+    3,
+    148
+   ],
+   [
+    4,
+    906
+   ],
+   [
+    5,
+    135
+   ],
+   [
+    6,
+    134
+   ],
+   [
+    7,
+    20064
+   ],
+   [
+    8,
+    67
+   ]
+  ],
+  "top_ops": [
+   [
+    "CALL/string",
+    200020
+   ],
+   [
+    "CALL/buffer",
+    80003
+   ],
+   [
+    "MAKE_TUPLE/tuple",
+    20060
+   ],
+   [
+    "CLOSURE/function",
+    20045
+   ],
+   [
+    "CLOSURE/funcenv",
+    20009
+   ],
+   [
+    "CALL/array",
+    20007
+   ],
+   [
+    "CALL/fiber",
+    20007
+   ],
+   [
+    "CALL/table",
+    20005
+   ],
+   [
+    "MAKE_BUFFER/buffer",
+    20002
+   ],
+   [
+    "(none)/symbol",
+    2734
+   ],
+   [
+    "(none)/string",
+    1960
+   ],
+   [
+    "(none)/tuple",
+    904
+   ],
+   [
+    "(none)/table",
+    879
+   ],
+   [
+    "(none)/funcdef",
+    718
+   ],
+   [
+    "(none)/function",
+    468
+   ]
+  ],
+  "compiling_allocs": [
+   147,
+   13991
+  ],
+  "lifetime_counts_pct": {
+   "young": 53.33,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.01,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 13.96,
+   "scoped0": 32.69,
+   "scoped1": 0.01
+  },
+  "lifetime_bytes_pct": {
+   "young": 62.49,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.02,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 17.85,
+   "scoped0": 19.64,
+   "scoped1": 0.01
+  },
+  "short_lived_pct": 86.02,
+  "short_lived_bytes_pct": 82.13,
+  "g3a_ctor_allocs": 20065,
+  "g3a_ctor_bytes": 965576,
+  "g3a_ctor_pct_allocs": 4.69,
+  "g3a_ctor_pct_bytes": 4.2,
+  "g3a_ctor_short_lived_pct": 79.73,
+  "rest_tuple_allocs_est": 8,
+  "rest_pct_allocs": 0.0,
+  "rest_short_lived_pct": 100.0,
+  "closure_allocs": 40054,
+  "closure_bytes": 1281712,
+  "closure_pct_allocs": 9.36,
+  "g0_c_short_allocs_est": 291872,
+  "g0_c_short_bytes_est": 16208640,
+  "g0_c_short_pct_allocs": 68.19,
+  "g0_c_short_pct_bytes": 70.48,
+  "g0_top_entries": [
+   [
+    "run_vm",
+    106496
+   ],
+   [
+    "cfun_string_split",
+    70160
+   ],
+   [
+    "cfun_string_format",
+    34512
+   ],
+   [
+    "cfun_fiber_new",
+    31912
+   ],
+   [
+    "cfun_string_repeat",
+    17648
+   ],
+   [
+    "cfun_string_join",
+    15672
+   ],
+   [
+    "cfun_string_asciiupper",
+    15400
+   ],
+   [
+    "bender_parser_consume",
+    24
+   ],
+   [
+    "cfun_tuple_sourcemap",
+    16
+   ],
+   [
+    "bender_fiber_funcframe",
+    8
+   ],
+   [
+    "cfun_string_slice",
+    8
+   ],
+   [
+    "bender_core_lookup_table",
+    8
+   ]
+  ],
+  "payload": {
+   "malloc": 204867,
+   "malloc_b": 20845825,
+   "calloc": 20828,
+   "calloc_b": 271044,
+   "realloc": 219707,
+   "realloc_b": 16607118,
+   "free": 247665
+  },
+  "payload_lifetime_counts_pct": {
+   "young": 43.03,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.0,
+   "expl0": 0.44,
+   "expl1": 0.0,
+   "realloc": 44.32,
+   "live": 12.21,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_lifetime_bytes_pct": {
+   "young": 64.12,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.0,
+   "expl0": 2.59,
+   "expl1": 0.0,
+   "realloc": 12.81,
+   "live": 20.48,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_top_sites": [
+   [
+    "bender_buffer_extra",
+    169584
+   ],
+   [
+    "bender_buffer_ensure",
+    79512
+   ],
+   [
+    "bender_memalloc_empty",
+    21576
+   ],
+   [
+    "bender_array_push",
+    21568
+   ],
+   [
+    "bender_fiber",
+    20288
+   ],
+   [
+    "bender_env_detach",
+    20232
+   ],
+   [
+    "unmarshal_def_body",
+    3536
+   ],
+   [
+    "bender_smalloc",
+    408
+   ],
+   [
+    "bender_srealloc",
+    208
+   ],
+   [
+    "bender_gcalloc",
+    80
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    64
+   ],
+   [
+    "bender_buffer_init_impl",
+    48
+   ]
+  ],
+  "payload_top_sites_bytes": [
+   [
+    "bender_buffer_ensure",
+    12046448
+   ],
+   [
+    "bender_fiber",
+    10645504
+   ],
+   [
+    "bender_buffer_extra",
+    5410320
+   ],
+   [
+    "bender_env_detach",
+    2104128
+   ],
+   [
+    "bender_memalloc_empty",
+    1452160
+   ],
+   [
+    "bender_array_push",
+    1036800
+   ],
+   [
+    "bender_srealloc",
+    604864
+   ],
+   [
+    "unmarshal_def_body",
+    490944
+   ],
+   [
+    "bender_gcalloc",
+    74048
+   ],
+   [
+    "bender_fiber_funcframe",
+    22272
+   ],
+   [
+    "bender_smalloc",
+    16384
+   ],
+   [
+    "bender_array_impl",
+    1536
+   ]
+  ],
+  "payload_transient_top": [
+   [
+    "bender_memalloc_empty",
+    1024
+   ],
+   [
+    "bender_smalloc",
+    200
+   ],
+   [
+    "bender_srealloc",
+    64
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    64
+   ],
+   [
+    "bender_bytecode_dead_code",
+    32
+   ],
+   [
+    "bender_bytecode_local_value_numbering",
+    16
+   ],
+   [
+    "bender_bytecode_remove_unused_constants",
+    16
+   ],
+   [
+    "benderc_regalloc_clone",
+    16
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    16
+   ],
+   [
+    "kmp_init",
+    8
+   ]
+  ],
+  "g0_temp_buffers_est": 79000,
+  "g0_temp_buffers_pct_allocs": 18.46,
+  "g0_temp_buffers_pct_bytes": 10.99,
+  "make_array_allocs": 3,
+  "make_array_pct_allocs": 0.0,
+  "make_array_pct_bytes": 0.0,
+  "make_array_short_lived_pct": 0.0,
+  "core_tuple_fn_allocs_est": 0,
+  "core_tuple_fn_pct_allocs": 0.0,
+  "gc_large_allocs": 67,
+  "gc_large_bytes": 61777,
+  "top_gc_sites": [
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_string_split",
+    "entry": "cfun_string_split",
+    "n_est": 58488,
+    "short_pct": 88.1,
+    "live_pct": 11.9,
+    "path": "bender_gcalloc < cfun_string_split < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 39128,
+    "short_pct": 92.3,
+    "live_pct": 7.7,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 39120,
+    "short_pct": 86.0,
+    "live_pct": 14.0,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcenv",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 20600,
+    "short_pct": 91.7,
+    "live_pct": 8.3,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "fiber",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_fiber_new",
+    "entry": "cfun_fiber_new",
+    "n_est": 20088,
+    "short_pct": 79.9,
+    "live_pct": 20.0,
+    "path": "bender_gcalloc < bender_fiber < cfun_fiber_new < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_string_format",
+    "entry": "cfun_string_format",
+    "n_est": 20072,
+    "short_pct": 92.2,
+    "live_pct": 7.8,
+    "path": "bender_gcalloc < cfun_string_format < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "MAKE_BUFFER",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 20040,
+    "short_pct": 92.3,
+    "live_pct": 7.7,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_string_split",
+    "entry": "cfun_string_split",
+    "n_est": 19960,
+    "short_pct": 93.3,
+    "live_pct": 6.7,
+    "path": "bender_gcalloc < cfun_string_split < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "table",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_fiber_new",
+    "entry": "cfun_fiber_new",
+    "n_est": 19944,
+    "short_pct": 79.5,
+    "live_pct": 20.5,
+    "path": "bender_gcalloc < cfun_fiber_new < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_describe",
+    "entry": "run_vm",
+    "n_est": 19840,
+    "short_pct": 92.7,
+    "live_pct": 7.3,
+    "path": "bender_gcalloc < bender_core_describe < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_describe",
+    "entry": "run_vm",
+    "n_est": 19800,
+    "short_pct": 92.7,
+    "live_pct": 7.3,
+    "path": "bender_gcalloc < bender_core_describe < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_string_join",
+    "entry": "cfun_string_join",
+    "n_est": 19728,
+    "short_pct": 79.4,
+    "live_pct": 20.6,
+    "path": "bender_gcalloc < cfun_string_join < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_string_format",
+    "entry": "cfun_string_format",
+    "n_est": 19560,
+    "short_pct": 81.8,
+    "live_pct": 18.2,
+    "path": "bender_gcalloc < cfun_string_format < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "MAKE_TUPLE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 19520,
+    "short_pct": 79.7,
+    "live_pct": 20.3,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_string_asciiupper",
+    "entry": "cfun_string_asciiupper",
+    "n_est": 19424,
+    "short_pct": 79.3,
+    "live_pct": 20.7,
+    "path": "bender_gcalloc < cfun_string_asciiupper < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "function",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 19328,
+    "short_pct": 92.4,
+    "live_pct": 7.6,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_string_repeat",
+    "entry": "cfun_string_repeat",
+    "n_est": 19272,
+    "short_pct": 91.6,
+    "live_pct": 8.4,
+    "path": "bender_gcalloc < cfun_string_repeat < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 1360,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 904,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_one < unmarshal_one"
+   },
+   {
+    "type": "table",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 904,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_table < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "tuple",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 776,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 720,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 512,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "bender_core_cfuns_ext",
+    "entry": "?",
+    "n_est": 416,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < bender_core_cfuns_ext < bender_core_lookup_table < bender_core_env"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 296,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   }
+  ]
+ },
+ "tests": {
+  "files": 70,
+  "sample_1_in": 8,
+  "collections": {
+   "global_minors": 5,
+   "majors": 112,
+   "scoped": 789,
+   "site_overflow": 0,
+   "stale": 0
+  },
+  "gc_allocs": 4215624,
+  "gc_bytes": 177086580,
+  "by_type": [
+   [
+    "function",
+    1254215
+   ],
+   [
+    "funcenv",
+    1206312
+   ],
+   [
+    "tuple",
+    715265
+   ],
+   [
+    "string",
+    364564
+   ],
+   [
+    "buffer",
+    228477
+   ],
+   [
+    "symbol",
+    209215
+   ],
+   [
+    "table",
+    96937
+   ],
+   [
+    "array",
+    62226
+   ],
+   [
+    "funcdef",
+    54569
+   ],
+   [
+    "fiber",
+    11907
+   ],
+   [
+    "abstract",
+    9541
+   ],
+   [
+    "struct",
+    2378
+   ],
+   [
+    "table_weakv",
+    6
+   ],
+   [
+    "table_weakk",
+    4
+   ],
+   [
+    "table_weakkv",
+    4
+   ],
+   [
+    "array_weak",
+    4
+   ]
+  ],
+  "by_type_bytes": [
+   [
+    "function",
+    39957888
+   ],
+   [
+    "funcenv",
+    38601984
+   ],
+   [
+    "tuple",
+    35263344
+   ],
+   [
+    "string",
+    25701182
+   ],
+   [
+    "funcdef",
+    9167592
+   ],
+   [
+    "buffer",
+    7311264
+   ],
+   [
+    "symbol",
+    6888974
+   ],
+   [
+    "fiber",
+    4762800
+   ],
+   [
+    "table",
+    4652976
+   ],
+   [
+    "array",
+    1991232
+   ],
+   [
+    "abstract",
+    1945824
+   ],
+   [
+    "struct",
+    840720
+   ],
+   [
+    "table_weakv",
+    288
+   ],
+   [
+    "table_weakk",
+    192
+   ],
+   [
+    "table_weakkv",
+    192
+   ],
+   [
+    "array_weak",
+    128
+   ]
+  ],
+  "by_class": [
+   [
+    0,
+    2915782
+   ],
+   [
+    1,
+    1155367
+   ],
+   [
+    2,
+    17807
+   ],
+   [
+    3,
+    11550
+   ],
+   [
+    4,
+    71494
+   ],
+   [
+    5,
+    13657
+   ],
+   [
+    6,
+    9636
+   ],
+   [
+    7,
+    14865
+   ],
+   [
+    8,
+    5466
+   ]
+  ],
+  "top_ops": [
+   [
+    "CLOSURE/function",
+    1218446
+   ],
+   [
+    "CLOSURE/funcenv",
+    1205719
+   ],
+   [
+    "TAILCALL/tuple",
+    605416
+   ],
+   [
+    "CALL/buffer",
+    222554
+   ],
+   [
+    "CALL/string",
+    221915
+   ],
+   [
+    "(none)/symbol",
+    192609
+   ],
+   [
+    "(none)/string",
+    137373
+   ],
+   [
+    "(none)/tuple",
+    63280
+   ],
+   [
+    "(none)/table",
+    61576
+   ],
+   [
+    "CALL/array",
+    58012
+   ],
+   [
+    "(none)/funcdef",
+    50480
+   ],
+   [
+    "(none)/function",
+    32885
+   ],
+   [
+    "CALL/tuple",
+    28143
+   ],
+   [
+    "CALL/table",
+    27296
+   ],
+   [
+    "CALL/symbol",
+    16527
+   ]
+  ],
+  "compiling_allocs": [
+   58397,
+   4769802
+  ],
+  "lifetime_counts_pct": {
+   "young": 54.11,
+   "surv1": 0.05,
+   "old": 0.0,
+   "major": 21.89,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 16.56,
+   "scoped0": 7.39,
+   "scoped1": 0.01
+  },
+  "lifetime_bytes_pct": {
+   "young": 46.34,
+   "surv1": 0.04,
+   "old": 0.0,
+   "major": 18.47,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 29.12,
+   "scoped0": 6.03,
+   "scoped1": 0.0
+  },
+  "short_lived_pct": 61.5,
+  "short_lived_bytes_pct": 52.37,
+  "g3a_ctor_allocs": 17523,
+  "g3a_ctor_bytes": 1611008,
+  "g3a_ctor_pct_allocs": 0.42,
+  "g3a_ctor_pct_bytes": 0.91,
+  "g3a_ctor_short_lived_pct": 53.58,
+  "rest_tuple_allocs_est": 3792,
+  "rest_pct_allocs": 0.09,
+  "rest_short_lived_pct": 36.08,
+  "closure_allocs": 2424165,
+  "closure_bytes": 77581864,
+  "closure_pct_allocs": 57.5,
+  "g0_c_short_allocs_est": 891632,
+  "g0_c_short_bytes_est": 36795128,
+  "g0_c_short_pct_allocs": 21.15,
+  "g0_c_short_pct_bytes": 20.78,
+  "g0_top_entries": [
+   [
+    "run_vm",
+    812960
+   ],
+   [
+    "cfun_array_new",
+    40056
+   ],
+   [
+    "bender_parser_consume",
+    13008
+   ],
+   [
+    "cfun_debug_stack",
+    12280
+   ],
+   [
+    "unmarshal_one",
+    3072
+   ],
+   [
+    "cfun_string_format",
+    2952
+   ],
+   [
+    "cfun_tuple_sourcemap",
+    1920
+   ],
+   [
+    "cfun_fiber_new",
+    1288
+   ],
+   [
+    "bender_compile_lint",
+    1024
+   ],
+   [
+    "cfun_compile",
+    992
+   ],
+   [
+    "bender_loop1",
+    344
+   ],
+   [
+    "cfun_net_getpeername",
+    240
+   ]
+  ],
+  "payload": {
+   "malloc": 2032622,
+   "malloc_b": 173954030,
+   "calloc": 58429,
+   "calloc_b": 11437269,
+   "realloc": 984798,
+   "realloc_b": 328561462640,
+   "free": 2155919
+  },
+  "payload_lifetime_counts_pct": {
+   "young": 41.76,
+   "surv1": 1.31,
+   "old": 0.0,
+   "major": 15.35,
+   "expl0": 8.41,
+   "expl1": 0.17,
+   "realloc": 13.25,
+   "live": 19.76,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_lifetime_bytes_pct": {
+   "young": 9.96,
+   "surv1": 0.53,
+   "old": 0.0,
+   "major": 3.14,
+   "expl0": 4.18,
+   "expl1": 0.04,
+   "realloc": 71.77,
+   "live": 10.39,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_top_sites": [
+   [
+    "bender_env_detach",
+    1206320
+   ],
+   [
+    "unmarshal_def_body",
+    251176
+   ],
+   [
+    "bender_buffer_ensure",
+    212120
+   ],
+   [
+    "bender_memalloc_empty",
+    188040
+   ],
+   [
+    "bender_buffer_init_impl",
+    108200
+   ],
+   [
+    "bender_buffer_extra",
+    96416
+   ],
+   [
+    "bender_smalloc",
+    67456
+   ],
+   [
+    "bender_srealloc",
+    66016
+   ],
+   [
+    "bender_array_impl",
+    50312
+   ],
+   [
+    "bender_drain_env_queue",
+    37768
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    14344
+   ],
+   [
+    "bender_fiber",
+    13296
+   ]
+  ],
+  "payload_top_sites_bytes": [
+   [
+    "bender_drain_env_queue",
+    570664448
+   ],
+   [
+    "bender_env_detach",
+    82361408
+   ],
+   [
+    "bender_memalloc_empty",
+    37469056
+   ],
+   [
+    "unmarshal_def_body",
+    32508960
+   ],
+   [
+    "bender_buffer_ensure",
+    29370320
+   ],
+   [
+    "bender_srealloc",
+    21017408
+   ],
+   [
+    "bender_symcache_put",
+    10878976
+   ],
+   [
+    "bender_fiber",
+    5780480
+   ],
+   [
+    "bender_gcalloc",
+    5032264
+   ],
+   [
+    "bender_smalloc",
+    4083056
+   ],
+   [
+    "bender_buffer_extra",
+    3122832
+   ],
+   [
+    "cfun_array_push",
+    3121792
+   ]
+  ],
+  "payload_transient_top": [
+   [
+    "bender_memalloc_empty",
+    90768
+   ],
+   [
+    "bender_smalloc",
+    34568
+   ],
+   [
+    "bender_srealloc",
+    22208
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    14344
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    10144
+   ],
+   [
+    "bender_bytecode_dead_code",
+    5144
+   ],
+   [
+    "bender_bytecode_local_value_numbering",
+    4528
+   ],
+   [
+    "bender_bytecode_compact_slots",
+    3616
+   ],
+   [
+    "bender_bytecode_remove_unused_constants",
+    3584
+   ],
+   [
+    "benderc_regalloc_clone",
+    3488
+   ]
+  ],
+  "g0_temp_buffers_est": 222224,
+  "g0_temp_buffers_pct_allocs": 5.27,
+  "g0_temp_buffers_pct_bytes": 4.02,
+  "make_array_allocs": 3753,
+  "make_array_pct_allocs": 0.09,
+  "make_array_pct_bytes": 0.07,
+  "make_array_short_lived_pct": 38.35,
+  "core_tuple_fn_allocs_est": 599480,
+  "core_tuple_fn_pct_allocs": 14.22,
+  "gc_large_allocs": 5466,
+  "gc_large_bytes": 5149048,
+  "top_gc_sites": [
+   {
+    "type": "function",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 1208752,
+    "short_pct": 69.0,
+    "live_pct": 0.7,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcenv",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 1206096,
+    "short_pct": 69.5,
+    "live_pct": 0.1,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "TAILCALL",
+    "compiling": 0,
+    "user": "bender_core_tuple",
+    "entry": "run_vm",
+    "n_est": 597752,
+    "short_pct": 69.3,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < bender_core_tuple < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 202504,
+    "short_pct": 96.0,
+    "live_pct": 3.4,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 201952,
+    "short_pct": 95.7,
+    "live_pct": 3.5,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 99136,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 64728,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_one < unmarshal_one"
+   },
+   {
+    "type": "table",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 59232,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_table < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 56760,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "tuple",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 56600,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_array_new",
+    "entry": "cfun_array_new",
+    "n_est": 40224,
+    "short_pct": 99.6,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < cfun_array_new < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 33368,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "bender_core_cfuns_ext",
+    "entry": "?",
+    "n_est": 30008,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < bender_core_cfuns_ext < bender_core_lookup_table < bender_core_env"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 21168,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "table",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_debug_stack",
+    "entry": "cfun_debug_stack",
+    "n_est": 20728,
+    "short_pct": 27.4,
+    "live_pct": 69.8,
+    "path": "bender_gcalloc < cfun_debug_stack < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 16536,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "function",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 16256,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "close_tuple",
+    "entry": "bender_parser_consume",
+    "n_est": 13520,
+    "short_pct": 64.3,
+    "live_pct": 29.8,
+    "path": "bender_gcalloc < close_tuple < root < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_debug_stack",
+    "entry": "cfun_debug_stack",
+    "n_est": 12800,
+    "short_pct": 33.4,
+    "live_pct": 64.7,
+    "path": "bender_gcalloc < cfun_debug_stack < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 12656,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "tuple",
+    "op": "MAKE_TUPLE",
+    "compiling": 1,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 11616,
+    "short_pct": 51.7,
+    "live_pct": 48.3,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_symbol",
+    "entry": "run_vm",
+    "n_est": 10920,
+    "short_pct": 92.6,
+    "live_pct": 7.4,
+    "path": "bender_gcalloc < bender_core_symbol < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 10544,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "symbol",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_symbol",
+    "entry": "run_vm",
+    "n_est": 10256,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < bender_core_symbol < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_debug_stack",
+    "entry": "cfun_debug_stack",
+    "n_est": 8216,
+    "short_pct": 28.0,
+    "live_pct": 70.8,
+    "path": "bender_gcalloc < bender_cstring < cfun_debug_stack < run_vm < bender_fiber_trampoline"
+   }
+  ]
+ },
+ "tests-lazy-only": {
+  "files": 1,
+  "sample_1_in": 8,
+  "collections": {
+   "global_minors": 0,
+   "majors": 3,
+   "scoped": 5,
+   "site_overflow": 0,
+   "stale": 0
+  },
+  "gc_allocs": 3011407,
+  "gc_bytes": 106384507,
+  "by_type": [
+   [
+    "function",
+    1201161
+   ],
+   [
+    "funcenv",
+    1200565
+   ],
+   [
+    "tuple",
+    602010
+   ],
+   [
+    "symbol",
+    2813
+   ],
+   [
+    "string",
+    2246
+   ],
+   [
+    "table",
+    1207
+   ],
+   [
+    "funcdef",
+    808
+   ],
+   [
+    "array",
+    316
+   ],
+   [
+    "fiber",
+    148
+   ],
+   [
+    "buffer",
+    109
+   ],
+   [
+    "struct",
+    17
+   ],
+   [
+    "abstract",
+    7
+   ]
+  ],
+  "by_type_bytes": [
+   [
+    "function",
+    38434544
+   ],
+   [
+    "funcenv",
+    38418080
+   ],
+   [
+    "tuple",
+    28909016
+   ],
+   [
+    "string",
+    257577
+   ],
+   [
+    "funcdef",
+    135744
+   ],
+   [
+    "symbol",
+    92010
+   ],
+   [
+    "fiber",
+    59200
+   ],
+   [
+    "table",
+    57936
+   ],
+   [
+    "array",
+    10112
+   ],
+   [
+    "struct",
+    6008
+   ],
+   [
+    "buffer",
+    3488
+   ],
+   [
+    "abstract",
+    792
+   ]
+  ],
+  "by_class": [
+   [
+    0,
+    2404411
+   ],
+   [
+    1,
+    605067
+   ],
+   [
+    2,
+    263
+   ],
+   [
+    3,
+    150
+   ],
+   [
+    4,
+    987
+   ],
+   [
+    5,
+    135
+   ],
+   [
+    6,
+    136
+   ],
+   [
+    7,
+    190
+   ],
+   [
+    8,
+    68
+   ]
+  ],
+  "top_ops": [
+   [
+    "CLOSURE/function",
+    1200621
+   ],
+   [
+    "CLOSURE/funcenv",
+    1200557
+   ],
+   [
+    "TAILCALL/tuple",
+    600166
+   ],
+   [
+    "(none)/symbol",
+    2734
+   ],
+   [
+    "(none)/string",
+    1959
+   ],
+   [
+    "(none)/tuple",
+    904
+   ],
+   [
+    "(none)/table",
+    879
+   ],
+   [
+    "(none)/funcdef",
+    718
+   ],
+   [
+    "CALL/tuple",
+    622
+   ],
+   [
+    "(none)/function",
+    468
+   ],
+   [
+    "MAKE_TUPLE/tuple",
+    295
+   ],
+   [
+    "CALL/string",
+    234
+   ],
+   [
+    "CALL/array",
+    222
+   ],
+   [
+    "CALL/table",
+    215
+   ],
+   [
+    "CALL/fiber",
+    125
+   ]
+  ],
+  "compiling_allocs": [
+   861,
+   76297
+  ],
+  "lifetime_counts_pct": {
+   "young": 69.18,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 30.55,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 0.26,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "lifetime_bytes_pct": {
+   "young": 69.0,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 30.44,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 0.56,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "short_lived_pct": 69.18,
+  "short_lived_bytes_pct": 69.0,
+  "g3a_ctor_allocs": 300,
+  "g3a_ctor_bytes": 20120,
+  "g3a_ctor_pct_allocs": 0.01,
+  "g3a_ctor_pct_bytes": 0.02,
+  "g3a_ctor_short_lived_pct": 97.22,
+  "rest_tuple_allocs_est": 32,
+  "rest_pct_allocs": 0.0,
+  "rest_short_lived_pct": 100.0,
+  "closure_allocs": 2401178,
+  "closure_bytes": 76838032,
+  "closure_pct_allocs": 79.74,
+  "g0_c_short_allocs_est": 417184,
+  "g0_c_short_bytes_est": 20042080,
+  "g0_c_short_pct_allocs": 13.85,
+  "g0_c_short_pct_bytes": 18.84,
+  "g0_top_entries": [
+   [
+    "run_vm",
+    415888
+   ],
+   [
+    "bender_parser_consume",
+    568
+   ],
+   [
+    "cfun_debug_stack",
+    304
+   ],
+   [
+    "cfun_compile",
+    96
+   ],
+   [
+    "cfun_tuple_sourcemap",
+    96
+   ],
+   [
+    "cfun_string_format",
+    88
+   ],
+   [
+    "cfun_fiber_new",
+    64
+   ],
+   [
+    "bender_compile_lint",
+    64
+   ],
+   [
+    "bender_fiber_funcframe",
+    16
+   ],
+   [
+    "unmarshal_one",
+    0
+   ],
+   [
+    "unmarshal_def_body",
+    0
+   ],
+   [
+    "bender_core_cfuns_ext",
+    0
+   ]
+  ],
+  "payload": {
+   "malloc": 1208916,
+   "malloc_b": 82943167,
+   "calloc": 831,
+   "calloc_b": 1174080,
+   "realloc": 442621,
+   "realloc_b": 328505600098,
+   "free": 1238822
+  },
+  "payload_lifetime_counts_pct": {
+   "young": 58.77,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 25.71,
+   "expl0": 0.44,
+   "expl1": 0.0,
+   "realloc": 14.74,
+   "live": 0.34,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_lifetime_bytes_pct": {
+   "young": 0.25,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.11,
+   "expl0": 0.01,
+   "expl1": 0.0,
+   "realloc": 99.63,
+   "live": 0.0,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_top_sites": [
+   [
+    "bender_env_detach",
+    1200672
+   ],
+   [
+    "bender_drain_env_queue",
+    207784
+   ],
+   [
+    "bender_memalloc_empty",
+    3600
+   ],
+   [
+    "unmarshal_def_body",
+    3584
+   ],
+   [
+    "bender_smalloc",
+    2224
+   ],
+   [
+    "bender_srealloc",
+    1792
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    296
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    296
+   ],
+   [
+    "benderc_pop_funcdef",
+    248
+   ],
+   [
+    "bender_v_flattenmem",
+    224
+   ],
+   [
+    "bender_bytecode_dead_code",
+    216
+   ],
+   [
+    "bender_fiber",
+    192
+   ]
+  ],
+  "payload_top_sites_bytes": [
+   [
+    "bender_drain_env_queue",
+    22648097984
+   ],
+   [
+    "bender_env_detach",
+    81515136
+   ],
+   [
+    "bender_memalloc_empty",
+    712064
+   ],
+   [
+    "unmarshal_def_body",
+    533344
+   ],
+   [
+    "bender_smalloc",
+    480320
+   ],
+   [
+    "bender_srealloc",
+    275264
+   ],
+   [
+    "bender_fiber",
+    98304
+   ],
+   [
+    "bender_gcalloc",
+    58008
+   ],
+   [
+    "benderc_pop_funcdef",
+    19520
+   ],
+   [
+    "run_vm",
+    9280
+   ],
+   [
+    "bender_fiber_funcframe",
+    8448
+   ],
+   [
+    "bender_v_flattenmem",
+    8320
+   ]
+  ],
+  "payload_transient_top": [
+   [
+    "bender_memalloc_empty",
+    2432
+   ],
+   [
+    "bender_smalloc",
+    1640
+   ],
+   [
+    "bender_srealloc",
+    896
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    296
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    296
+   ],
+   [
+    "bender_bytecode_dead_code",
+    216
+   ],
+   [
+    "bender_bytecode_local_value_numbering",
+    184
+   ],
+   [
+    "bender_bytecode_compact_slots",
+    96
+   ],
+   [
+    "benderc_regalloc_1",
+    64
+   ],
+   [
+    "bender_bytecode_remove_unused_constants",
+    64
+   ]
+  ],
+  "g0_temp_buffers_est": 112,
+  "g0_temp_buffers_pct_allocs": 0.0,
+  "g0_temp_buffers_pct_bytes": 0.0,
+  "make_array_allocs": 88,
+  "make_array_pct_allocs": 0.0,
+  "make_array_pct_bytes": 0.0,
+  "make_array_short_lived_pct": 100.0,
+  "core_tuple_fn_allocs_est": 599768,
+  "core_tuple_fn_pct_allocs": 19.92,
+  "gc_large_allocs": 68,
+  "gc_large_bytes": 62329,
+  "top_gc_sites": [
+   {
+    "type": "function",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 1202768,
+    "short_pct": 69.5,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcenv",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 1199400,
+    "short_pct": 69.2,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "TAILCALL",
+    "compiling": 0,
+    "user": "bender_core_tuple",
+    "entry": "run_vm",
+    "n_est": 599736,
+    "short_pct": 69.3,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < bender_core_tuple < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 1280,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 960,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_one < unmarshal_one"
+   },
+   {
+    "type": "tuple",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 840,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 816,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "table",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 792,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_table < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 496,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "close_tuple",
+    "entry": "bender_parser_consume",
+    "n_est": 384,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < close_tuple < root < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "bender_core_cfuns_ext",
+    "entry": "?",
+    "n_est": 328,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < bender_core_cfuns_ext < bender_core_lookup_table < bender_core_env"
+   },
+   {
+    "type": "function",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 272,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 256,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 240,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 224,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "tuple",
+    "op": "MAKE_TUPLE",
+    "compiling": 1,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 216,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 160,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_debug_stack",
+    "entry": "cfun_debug_stack",
+    "n_est": 160,
+    "short_pct": 85.0,
+    "live_pct": 10.0,
+    "path": "bender_gcalloc < cfun_debug_stack < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 128,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_def_body < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "table",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_debug_stack",
+    "entry": "cfun_debug_stack",
+    "n_est": 120,
+    "short_pct": 86.7,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < cfun_debug_stack < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "function",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 96,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_def_body < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_tuple_sourcemap",
+    "entry": "cfun_tuple_sourcemap",
+    "n_est": 96,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < cfun_tuple_sourcemap < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_compile_lint",
+    "entry": "bender_compile_lint",
+    "n_est": 80,
+    "short_pct": 80.0,
+    "live_pct": 20.0,
+    "path": "bender_gcalloc < bender_compile_lint < cfun_compile < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "function",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 80,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_def_body < unmarshal_one < unmarshal_one"
+   },
+   {
+    "type": "tuple",
+    "op": "MAKE_TUPLE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 72,
+    "short_pct": 88.9,
+    "live_pct": 11.1,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   }
+  ]
+ },
+ "tests-nolazy": {
+  "files": 69,
+  "sample_1_in": 8,
+  "collections": {
+   "global_minors": 5,
+   "majors": 109,
+   "scoped": 785,
+   "site_overflow": 0,
+   "stale": 0
+  },
+  "gc_allocs": 1204217,
+  "gc_bytes": 70697734,
+  "by_type": [
+   [
+    "string",
+    362318
+   ],
+   [
+    "buffer",
+    228368
+   ],
+   [
+    "symbol",
+    206402
+   ],
+   [
+    "tuple",
+    113255
+   ],
+   [
+    "table",
+    95730
+   ],
+   [
+    "array",
+    61910
+   ],
+   [
+    "funcdef",
+    53761
+   ],
+   [
+    "function",
+    53054
+   ],
+   [
+    "fiber",
+    11759
+   ],
+   [
+    "abstract",
+    9534
+   ],
+   [
+    "funcenv",
+    5747
+   ],
+   [
+    "struct",
+    2361
+   ],
+   [
+    "table_weakv",
+    6
+   ],
+   [
+    "table_weakk",
+    4
+   ],
+   [
+    "table_weakkv",
+    4
+   ],
+   [
+    "array_weak",
+    4
+   ]
+  ],
+  "by_type_bytes": [
+   [
+    "string",
+    25439266
+   ],
+   [
+    "funcdef",
+    9031848
+   ],
+   [
+    "buffer",
+    7307776
+   ],
+   [
+    "symbol",
+    6796964
+   ],
+   [
+    "tuple",
+    6354328
+   ],
+   [
+    "fiber",
+    4703600
+   ],
+   [
+    "table",
+    4595040
+   ],
+   [
+    "array",
+    1981120
+   ],
+   [
+    "abstract",
+    1945032
+   ],
+   [
+    "function",
+    1523344
+   ],
+   [
+    "struct",
+    834712
+   ],
+   [
+    "funcenv",
+    183904
+   ],
+   [
+    "table_weakv",
+    288
+   ],
+   [
+    "table_weakk",
+    192
+   ],
+   [
+    "table_weakkv",
+    192
+   ],
+   [
+    "array_weak",
+    128
+   ]
+  ],
+  "by_class": [
+   [
+    0,
+    511372
+   ],
+   [
+    1,
+    550371
+   ],
+   [
+    2,
+    17544
+   ],
+   [
+    3,
+    11328
+   ],
+   [
+    4,
+    70507
+   ],
+   [
+    5,
+    13522
+   ],
+   [
+    6,
+    9500
+   ],
+   [
+    7,
+    14675
+   ],
+   [
+    8,
+    5398
+   ]
+  ],
+  "top_ops": [
+   [
+    "CALL/buffer",
+    222448
+   ],
+   [
+    "CALL/string",
+    221681
+   ],
+   [
+    "(none)/symbol",
+    189875
+   ],
+   [
+    "(none)/string",
+    135414
+   ],
+   [
+    "(none)/tuple",
+    62376
+   ],
+   [
+    "(none)/table",
+    60697
+   ],
+   [
+    "CALL/array",
+    57790
+   ],
+   [
+    "(none)/funcdef",
+    49762
+   ],
+   [
+    "(none)/function",
+    32417
+   ],
+   [
+    "CALL/tuple",
+    27521
+   ],
+   [
+    "CALL/table",
+    27081
+   ],
+   [
+    "CLOSURE/function",
+    17825
+   ],
+   [
+    "CALL/symbol",
+    16448
+   ],
+   [
+    "MAKE_TUPLE/tuple",
+    15416
+   ],
+   [
+    "CALL/fiber",
+    9426
+   ]
+  ],
+  "compiling_allocs": [
+   57536,
+   4693505
+  ],
+  "lifetime_counts_pct": {
+   "young": 16.31,
+   "surv1": 0.16,
+   "old": 0.0,
+   "major": 0.43,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 56.95,
+   "scoped0": 26.14,
+   "scoped1": 0.02
+  },
+  "lifetime_bytes_pct": {
+   "young": 12.32,
+   "surv1": 0.09,
+   "old": 0.0,
+   "major": 0.51,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 71.86,
+   "scoped0": 15.21,
+   "scoped1": 0.01
+  },
+  "short_lived_pct": 42.44,
+  "short_lived_bytes_pct": 27.53,
+  "g3a_ctor_allocs": 17223,
+  "g3a_ctor_bytes": 1590888,
+  "g3a_ctor_pct_allocs": 1.43,
+  "g3a_ctor_pct_bytes": 2.25,
+  "g3a_ctor_short_lived_pct": 52.24,
+  "rest_tuple_allocs_est": 3904,
+  "rest_pct_allocs": 0.32,
+  "rest_short_lived_pct": 35.25,
+  "closure_allocs": 22987,
+  "closure_bytes": 743832,
+  "closure_pct_allocs": 1.91,
+  "g0_c_short_allocs_est": 483016,
+  "g0_c_short_bytes_est": 17306312,
+  "g0_c_short_pct_allocs": 40.11,
+  "g0_c_short_pct_bytes": 24.48,
+  "g0_top_entries": [
+   [
+    "run_vm",
+    402832
+   ],
+   [
+    "cfun_array_new",
+    40104
+   ],
+   [
+    "bender_parser_consume",
+    13568
+   ],
+   [
+    "cfun_debug_stack",
+    13096
+   ],
+   [
+    "cfun_string_format",
+    3080
+   ],
+   [
+    "unmarshal_one",
+    2488
+   ],
+   [
+    "cfun_tuple_sourcemap",
+    1944
+   ],
+   [
+    "cfun_fiber_new",
+    1536
+   ],
+   [
+    "bender_compile_lint",
+    1080
+   ],
+   [
+    "cfun_compile",
+    1056
+   ],
+   [
+    "bender_loop1",
+    544
+   ],
+   [
+    "cfun_net_getpeername",
+    224
+   ]
+  ],
+  "payload": {
+   "malloc": 823704,
+   "malloc_b": 91010660,
+   "calloc": 57598,
+   "calloc_b": 10263189,
+   "realloc": 541918,
+   "realloc_b": 66026982,
+   "free": 917074
+  },
+  "payload_lifetime_counts_pct": {
+   "young": 16.4,
+   "surv1": 2.94,
+   "old": 0.0,
+   "major": 0.26,
+   "expl0": 23.55,
+   "expl1": 0.36,
+   "realloc": 11.58,
+   "live": 44.91,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_lifetime_bytes_pct": {
+   "young": 14.99,
+   "surv1": 2.56,
+   "old": 0.0,
+   "major": 0.34,
+   "expl0": 18.75,
+   "expl1": 1.07,
+   "realloc": 13.38,
+   "live": 48.9,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_top_sites": [
+   [
+    "unmarshal_def_body",
+    249768
+   ],
+   [
+    "bender_memalloc_empty",
+    236896
+   ],
+   [
+    "bender_buffer_ensure",
+    209240
+   ],
+   [
+    "bender_srealloc",
+    62672
+   ],
+   [
+    "bender_smalloc",
+    58960
+   ],
+   [
+    "bender_array_impl",
+    51144
+   ],
+   [
+    "bender_buffer_init_impl",
+    21520
+   ],
+   [
+    "bender_buffer_extra",
+    15096
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    14744
+   ],
+   [
+    "benderc_pop_funcdef",
+    12248
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    11984
+   ],
+   [
+    "bender_array_push",
+    11648
+   ]
+  ],
+  "payload_top_sites_bytes": [
+   [
+    "bender_memalloc_empty",
+    34226560
+   ],
+   [
+    "unmarshal_def_body",
+    31895680
+   ],
+   [
+    "bender_buffer_ensure",
+    28972656
+   ],
+   [
+    "bender_srealloc",
+    18824768
+   ],
+   [
+    "bender_symcache_put",
+    7995392
+   ],
+   [
+    "bender_buffer_extra",
+    5513008
+   ],
+   [
+    "bender_gcalloc",
+    5082400
+   ],
+   [
+    "bender_fiber",
+    4838400
+   ],
+   [
+    "cfun_array_push",
+    4287360
+   ],
+   [
+    "bender_mark",
+    3387392
+   ],
+   [
+    "bender_smalloc",
+    3375024
+   ],
+   [
+    "bender_mark_fiber",
+    3231744
+   ]
+  ],
+  "payload_transient_top": [
+   [
+    "bender_memalloc_empty",
+    139544
+   ],
+   [
+    "bender_smalloc",
+    28648
+   ],
+   [
+    "bender_srealloc",
+    19768
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    14744
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    11984
+   ],
+   [
+    "bender_bytecode_dead_code",
+    5224
+   ],
+   [
+    "benderc_regalloc_clone",
+    5160
+   ],
+   [
+    "bender_bytecode_remove_unused_constants",
+    4544
+   ],
+   [
+    "bender_bytecode_local_value_numbering",
+    4264
+   ],
+   [
+    "bender_bytecode_compact_slots",
+    3792
+   ]
+  ],
+  "g0_temp_buffers_est": 225352,
+  "g0_temp_buffers_pct_allocs": 18.71,
+  "g0_temp_buffers_pct_bytes": 10.2,
+  "make_array_allocs": 3665,
+  "make_array_pct_allocs": 0.3,
+  "make_array_pct_bytes": 0.17,
+  "make_array_short_lived_pct": 36.93,
+  "core_tuple_fn_allocs_est": 1752,
+  "core_tuple_fn_pct_allocs": 0.15,
+  "gc_large_allocs": 5398,
+  "gc_large_bytes": 5086719,
+  "top_gc_sites": [
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 206064,
+    "short_pct": 96.1,
+    "live_pct": 3.4,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 202920,
+    "short_pct": 95.7,
+    "live_pct": 3.4,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 97376,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 63648,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_one < unmarshal_one"
+   },
+   {
+    "type": "table",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 57776,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_table < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 56840,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "tuple",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 55296,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_array_new",
+    "entry": "cfun_array_new",
+    "n_est": 40296,
+    "short_pct": 99.5,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < cfun_array_new < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 31776,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "bender_core_cfuns_ext",
+    "entry": "?",
+    "n_est": 29616,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < bender_core_cfuns_ext < bender_core_lookup_table < bender_core_env"
+   },
+   {
+    "type": "table",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_debug_stack",
+    "entry": "cfun_debug_stack",
+    "n_est": 20824,
+    "short_pct": 29.1,
+    "live_pct": 68.7,
+    "path": "bender_gcalloc < cfun_debug_stack < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 20680,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "function",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 16672,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 16504,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "close_tuple",
+    "entry": "bender_parser_consume",
+    "n_est": 13784,
+    "short_pct": 65.0,
+    "live_pct": 29.1,
+    "path": "bender_gcalloc < close_tuple < root < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_debug_stack",
+    "entry": "cfun_debug_stack",
+    "n_est": 13128,
+    "short_pct": 34.9,
+    "live_pct": 63.1,
+    "path": "bender_gcalloc < cfun_debug_stack < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 12960,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "tuple",
+    "op": "MAKE_TUPLE",
+    "compiling": 1,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 12176,
+    "short_pct": 52.6,
+    "live_pct": 47.4,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "function",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 12016,
+    "short_pct": 26.8,
+    "live_pct": 70.4,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_symbol",
+    "entry": "run_vm",
+    "n_est": 10776,
+    "short_pct": 92.5,
+    "live_pct": 7.5,
+    "path": "bender_gcalloc < bender_core_symbol < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_symbol",
+    "entry": "run_vm",
+    "n_est": 10608,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < bender_core_symbol < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 10016,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "abstract",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_proc_spawn_impl_pid",
+    "entry": "cfun_proc_spawn_impl_pid",
+    "n_est": 8088,
+    "short_pct": 0.3,
+    "live_pct": 99.7,
+    "path": "bender_gcalloc < cfun_proc_spawn_impl_pid < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_debug_stack",
+    "entry": "cfun_debug_stack",
+    "n_est": 7944,
+    "short_pct": 30.3,
+    "live_pct": 68.4,
+    "path": "bender_gcalloc < bender_cstring < cfun_debug_stack < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 7080,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_def_body < unmarshal_one < unmarshal_one"
+   }
+  ]
+ },
+ "ttfx-decrypt": {
+  "files": 1,
+  "sample_1_in": 8,
+  "collections": {
+   "global_minors": 0,
+   "majors": 4,
+   "scoped": 6,
+   "site_overflow": 0,
+   "stale": 0
+  },
+  "gc_allocs": 4497254,
+  "gc_bytes": 180223192,
+  "by_type": [
+   [
+    "array",
+    4328222
+   ],
+   [
+    "tuple",
+    79745
+   ],
+   [
+    "buffer",
+    26262
+   ],
+   [
+    "string",
+    25665
+   ],
+   [
+    "table",
+    19624
+   ],
+   [
+    "function",
+    5859
+   ],
+   [
+    "symbol",
+    5585
+   ],
+   [
+    "fiber",
+    2759
+   ],
+   [
+    "funcdef",
+    1970
+   ],
+   [
+    "funcenv",
+    1246
+   ],
+   [
+    "struct",
+    216
+   ],
+   [
+    "abstract",
+    101
+   ]
+  ],
+  "by_type_bytes": [
+   [
+    "array",
+    138503104
+   ],
+   [
+    "string",
+    33888240
+   ],
+   [
+    "tuple",
+    4149800
+   ],
+   [
+    "fiber",
+    1103600
+   ],
+   [
+    "table",
+    941952
+   ],
+   [
+    "buffer",
+    840384
+   ],
+   [
+    "funcdef",
+    330960
+   ],
+   [
+    "symbol",
+    187232
+   ],
+   [
+    "function",
+    159216
+   ],
+   [
+    "struct",
+    65632
+   ],
+   [
+    "funcenv",
+    39872
+   ],
+   [
+    "abstract",
+    13200
+   ]
+  ],
+  "by_class": [
+   [
+    0,
+    4372848
+   ],
+   [
+    1,
+    113451
+   ],
+   [
+    2,
+    2911
+   ],
+   [
+    3,
+    632
+   ],
+   [
+    4,
+    2504
+   ],
+   [
+    5,
+    191
+   ],
+   [
+    6,
+    215
+   ],
+   [
+    7,
+    2817
+   ],
+   [
+    8,
+    1685
+   ]
+  ],
+  "top_ops": [
+   [
+    "MAKE_ARRAY/array",
+    4324500
+   ],
+   [
+    "MAKE_TUPLE/tuple",
+    50676
+   ],
+   [
+    "CALL/tuple",
+    25344
+   ],
+   [
+    "TAILCALL/string",
+    16586
+   ],
+   [
+    "TAILCALL/buffer",
+    16359
+   ],
+   [
+    "MAKE_TABLE/table",
+    13763
+   ],
+   [
+    "CALL/buffer",
+    9329
+   ],
+   [
+    "CALL/string",
+    6569
+   ],
+   [
+    "CLOSURE/function",
+    4745
+   ],
+   [
+    "RETURN/table",
+    4409
+   ],
+   [
+    "CALL/array",
+    3716
+   ],
+   [
+    "CALL/symbol",
+    2851
+   ],
+   [
+    "(none)/symbol",
+    2734
+   ],
+   [
+    "RETURN/tuple",
+    2081
+   ],
+   [
+    "(none)/string",
+    1963
+   ]
+  ],
+  "compiling_allocs": [
+   28326,
+   2274005
+  ],
+  "lifetime_counts_pct": {
+   "young": 31.88,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.02,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 5.36,
+   "scoped0": 62.74,
+   "scoped1": 0.0
+  },
+  "lifetime_bytes_pct": {
+   "young": 32.16,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.02,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 17.92,
+   "scoped0": 49.9,
+   "scoped1": 0.0
+  },
+  "short_lived_pct": 94.62,
+  "short_lived_bytes_pct": 82.06,
+  "g3a_ctor_allocs": 50785,
+  "g3a_ctor_bytes": 2610936,
+  "g3a_ctor_pct_allocs": 1.13,
+  "g3a_ctor_pct_bytes": 1.45,
+  "g3a_ctor_short_lived_pct": 87.16,
+  "rest_tuple_allocs_est": 6776,
+  "rest_pct_allocs": 0.15,
+  "rest_short_lived_pct": 100.0,
+  "closure_allocs": 5983,
+  "closure_bytes": 170720,
+  "closure_pct_allocs": 0.13,
+  "g0_c_short_allocs_est": 38016,
+  "g0_c_short_bytes_est": 11608856,
+  "g0_c_short_pct_allocs": 0.85,
+  "g0_c_short_pct_bytes": 6.44,
+  "g0_top_entries": [
+   [
+    "bender_parser_consume",
+    17984
+   ],
+   [
+    "run_vm",
+    11200
+   ],
+   [
+    "bender_fiber_funcframe",
+    4184
+   ],
+   [
+    "cfun_array_slice",
+    1592
+   ],
+   [
+    "cfun_compile",
+    696
+   ],
+   [
+    "bender_compile_lint",
+    680
+   ],
+   [
+    "cfun_fiber_new",
+    608
+   ],
+   [
+    "cfun_tuple_sourcemap",
+    568
+   ],
+   [
+    "cfun_string_slice",
+    280
+   ],
+   [
+    "bender_fiber_funcframe_tail",
+    80
+   ],
+   [
+    "cfun_io_fopen",
+    56
+   ],
+   [
+    "cfun_parse_parser",
+    40
+   ]
+  ],
+  "payload": {
+   "malloc": 4463996,
+   "malloc_b": 317102526,
+   "calloc": 1129,
+   "calloc_b": 1371900,
+   "realloc": 129668,
+   "realloc_b": 84857504,
+   "free": 4491060
+  },
+  "payload_lifetime_counts_pct": {
+   "young": 91.7,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.0,
+   "expl0": 1.61,
+   "expl1": 0.05,
+   "realloc": 2.01,
+   "live": 4.63,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_lifetime_bytes_pct": {
+   "young": 72.72,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.03,
+   "expl0": 1.75,
+   "expl1": 2.52,
+   "realloc": 1.48,
+   "live": 21.5,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_top_sites": [
+   [
+    "run_vm",
+    4327824
+   ],
+   [
+    "cfun_array_push",
+    50040
+   ],
+   [
+    "bender_srealloc",
+    36608
+   ],
+   [
+    "bender_memalloc_empty",
+    25472
+   ],
+   [
+    "bender_smalloc",
+    20096
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    16144
+   ],
+   [
+    "bender_buffer_ensure",
+    14592
+   ],
+   [
+    "bender_buffer_init_impl",
+    11736
+   ],
+   [
+    "bender_buffer_extra",
+    10176
+   ],
+   [
+    "benderc_regalloc_clone",
+    7024
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    4808
+   ],
+   [
+    "benderc_pop_funcdef",
+    4152
+   ]
+  ],
+  "payload_top_sites_bytes": [
+   [
+    "run_vm",
+    270528960
+   ],
+   [
+    "bender_buffer_extra",
+    62287696
+   ],
+   [
+    "bender_gcalloc",
+    33521912
+   ],
+   [
+    "bender_srealloc",
+    6804032
+   ],
+   [
+    "cfun_array_push",
+    5640064
+   ],
+   [
+    "bender_memalloc_empty",
+    5037568
+   ],
+   [
+    "bender_buffer_ensure",
+    2072064
+   ],
+   [
+    "bender_fiber",
+    1494016
+   ],
+   [
+    "bender_smalloc",
+    1112608
+   ],
+   [
+    "unmarshal_def_body",
+    578080
+   ],
+   [
+    "benderc_pop_funcdef",
+    456192
+   ],
+   [
+    "bender_fiber_funcframe",
+    451456
+   ]
+  ],
+  "payload_transient_top": [
+   [
+    "bender_srealloc",
+    19128
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    16144
+   ],
+   [
+    "bender_smalloc",
+    10552
+   ],
+   [
+    "benderc_regalloc_clone",
+    6952
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    4808
+   ],
+   [
+    "bender_memalloc_empty",
+    4696
+   ],
+   [
+    "bender_bytecode_local_value_numbering",
+    2680
+   ],
+   [
+    "bender_bytecode_dead_code",
+    2400
+   ],
+   [
+    "benderc_regalloc_1",
+    1816
+   ],
+   [
+    "bender_bytecode_remove_unused_constants",
+    1448
+   ]
+  ],
+  "g0_temp_buffers_est": 25168,
+  "g0_temp_buffers_pct_allocs": 0.56,
+  "g0_temp_buffers_pct_bytes": 0.45,
+  "make_array_allocs": 4324500,
+  "make_array_pct_allocs": 96.16,
+  "make_array_pct_bytes": 76.78,
+  "make_array_short_lived_pct": 95.97,
+  "core_tuple_fn_allocs_est": 1416,
+  "core_tuple_fn_pct_allocs": 0.03,
+  "gc_large_allocs": 1685,
+  "gc_large_bytes": 32858886,
+  "top_gc_sites": [
+   {
+    "type": "array",
+    "op": "MAKE_ARRAY",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 4320784,
+    "short_pct": 96.0,
+    "live_pct": 4.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "MAKE_TUPLE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 44032,
+    "short_pct": 85.0,
+    "live_pct": 14.9,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "close_tuple",
+    "entry": "bender_parser_consume",
+    "n_est": 16864,
+    "short_pct": 97.4,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < close_tuple < root < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "string",
+    "op": "TAILCALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 16744,
+    "short_pct": 4.1,
+    "live_pct": 95.9,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "TAILCALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 16248,
+    "short_pct": 7.5,
+    "live_pct": 92.5,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "table",
+    "op": "MAKE_TABLE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 13728,
+    "short_pct": 9.4,
+    "live_pct": 90.6,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "MAKE_TUPLE",
+    "compiling": 1,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 7152,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_symbol",
+    "entry": "run_vm",
+    "n_est": 6296,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < bender_core_symbol < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "function",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 4376,
+    "short_pct": 88.7,
+    "live_pct": 11.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_fiber_funcframe",
+    "entry": "bender_fiber_funcframe",
+    "n_est": 4184,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < bender_fiber_funcframe < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "stringend",
+    "entry": "bender_parser_consume",
+    "n_est": 2680,
+    "short_pct": 22.4,
+    "live_pct": 77.3,
+    "path": "bender_gcalloc < stringend < stringchar < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 1696,
+    "short_pct": 83.5,
+    "live_pct": 16.5,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 1680,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_array_slice",
+    "entry": "cfun_array_slice",
+    "n_est": 1592,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < cfun_array_slice < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_string_slice",
+    "entry": "cfun_string_slice",
+    "n_est": 1560,
+    "short_pct": 17.9,
+    "live_pct": 82.1,
+    "path": "bender_gcalloc < cfun_string_slice < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "array",
+    "op": "MAKE_ARRAY",
+    "compiling": 1,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 1456,
+    "short_pct": 99.5,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "tokenchar",
+    "entry": "bender_parser_consume",
+    "n_est": 1424,
+    "short_pct": 5.1,
+    "live_pct": 91.6,
+    "path": "bender_gcalloc < bender_symbol < tokenchar < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 1280,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_array",
+    "entry": "run_vm",
+    "n_est": 1264,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < bender_core_array < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_gensym",
+    "entry": "run_vm",
+    "n_est": 1216,
+    "short_pct": 9.9,
+    "live_pct": 90.1,
+    "path": "bender_gcalloc < bender_symbol_gen < bender_core_gensym < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "table",
+    "op": "RETURN",
+    "compiling": 1,
+    "user": "handleattr",
+    "entry": "benderc_def",
+    "n_est": 1128,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < handleattr < benderc_def < benderc_value < benderc_while"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 1048,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_one < unmarshal_one"
+   },
+   {
+    "type": "table",
+    "op": "RETURN",
+    "compiling": 1,
+    "user": "handleattr",
+    "entry": "benderc_def",
+    "n_est": 936,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < handleattr < benderc_def < benderc_value < benderc_fn"
+   },
+   {
+    "type": "table",
+    "op": "RETURN",
+    "compiling": 1,
+    "user": "handleattr",
+    "entry": "benderc_def",
+    "n_est": 904,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < handleattr < benderc_def < benderc_value < benderc_do"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_tuple",
+    "entry": "run_vm",
+    "n_est": 888,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < bender_core_tuple < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   }
+  ]
+ },
+ "ttfx-scattered": {
+  "files": 1,
+  "sample_1_in": 8,
+  "collections": {
+   "global_minors": 0,
+   "majors": 2,
+   "scoped": 2,
+   "site_overflow": 0,
+   "stale": 0
+  },
+  "gc_allocs": 441294,
+  "gc_bytes": 24716744,
+  "by_type": [
+   [
+    "tuple",
+    238025
+   ],
+   [
+    "array",
+    119119
+   ],
+   [
+    "buffer",
+    23437
+   ],
+   [
+    "string",
+    23353
+   ],
+   [
+    "table",
+    19623
+   ],
+   [
+    "function",
+    5860
+   ],
+   [
+    "symbol",
+    5585
+   ],
+   [
+    "fiber",
+    2759
+   ],
+   [
+    "funcdef",
+    1970
+   ],
+   [
+    "funcenv",
+    1246
+   ],
+   [
+    "struct",
+    216
+   ],
+   [
+    "abstract",
+    101
+   ]
+  ],
+  "by_type_bytes": [
+   [
+    "tuple",
+    11778384
+   ],
+   [
+    "string",
+    5534928
+   ],
+   [
+    "array",
+    3811808
+   ],
+   [
+    "fiber",
+    1103600
+   ],
+   [
+    "table",
+    941904
+   ],
+   [
+    "buffer",
+    749984
+   ],
+   [
+    "funcdef",
+    330960
+   ],
+   [
+    "symbol",
+    187232
+   ],
+   [
+    "function",
+    159240
+   ],
+   [
+    "struct",
+    65632
+   ],
+   [
+    "funcenv",
+    39872
+   ],
+   [
+    "abstract",
+    13200
+   ]
+  ],
+  "by_class": [
+   [
+    0,
+    160587
+   ],
+   [
+    1,
+    271130
+   ],
+   [
+    2,
+    2911
+   ],
+   [
+    3,
+    632
+   ],
+   [
+    4,
+    2504
+   ],
+   [
+    5,
+    191
+   ],
+   [
+    6,
+    215
+   ],
+   [
+    7,
+    2817
+   ],
+   [
+    8,
+    307
+   ]
+  ],
+  "top_ops": [
+   [
+    "MAKE_TUPLE/tuple",
+    208955
+   ],
+   [
+    "MAKE_ARRAY/array",
+    115395
+   ],
+   [
+    "CALL/tuple",
+    25345
+   ],
+   [
+    "MAKE_TABLE/table",
+    13762
+   ],
+   [
+    "CALL/buffer",
+    11925
+   ],
+   [
+    "TAILCALL/string",
+    11688
+   ],
+   [
+    "TAILCALL/buffer",
+    11461
+   ],
+   [
+    "CALL/string",
+    9155
+   ],
+   [
+    "CLOSURE/function",
+    4746
+   ],
+   [
+    "RETURN/table",
+    4409
+   ],
+   [
+    "CALL/array",
+    3718
+   ],
+   [
+    "CALL/symbol",
+    2851
+   ],
+   [
+    "(none)/symbol",
+    2734
+   ],
+   [
+    "RETURN/tuple",
+    2081
+   ],
+   [
+    "(none)/string",
+    1963
+   ]
+  ],
+  "compiling_allocs": [
+   28326,
+   2274005
+  ],
+  "lifetime_counts_pct": {
+   "young": 40.7,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.15,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 33.52,
+   "scoped0": 25.62,
+   "scoped1": 0.0
+  },
+  "lifetime_bytes_pct": {
+   "young": 34.9,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.14,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 42.57,
+   "scoped0": 22.39,
+   "scoped1": 0.0
+  },
+  "short_lived_pct": 66.33,
+  "short_lived_bytes_pct": 57.28,
+  "g3a_ctor_allocs": 209064,
+  "g3a_ctor_bytes": 10239472,
+  "g3a_ctor_pct_allocs": 47.38,
+  "g3a_ctor_pct_bytes": 41.43,
+  "g3a_ctor_short_lived_pct": 73.71,
+  "rest_tuple_allocs_est": 6552,
+  "rest_pct_allocs": 1.48,
+  "rest_short_lived_pct": 98.78,
+  "closure_allocs": 5984,
+  "closure_bytes": 170744,
+  "closure_pct_allocs": 1.36,
+  "g0_c_short_allocs_est": 43496,
+  "g0_c_short_bytes_est": 2138232,
+  "g0_c_short_pct_allocs": 9.86,
+  "g0_c_short_pct_bytes": 8.65,
+  "g0_top_entries": [
+   [
+    "bender_parser_consume",
+    19192
+   ],
+   [
+    "run_vm",
+    15744
+   ],
+   [
+    "bender_fiber_funcframe",
+    4008
+   ],
+   [
+    "cfun_array_slice",
+    1272
+   ],
+   [
+    "cfun_tuple_sourcemap",
+    720
+   ],
+   [
+    "cfun_compile",
+    704
+   ],
+   [
+    "cfun_fiber_new",
+    624
+   ],
+   [
+    "bender_compile_lint",
+    592
+   ],
+   [
+    "cfun_string_slice",
+    368
+   ],
+   [
+    "bender_fiber_funcframe_tail",
+    144
+   ],
+   [
+    "cfun_parse_parser",
+    64
+   ],
+   [
+    "cfun_io_fopen",
+    48
+   ]
+  ],
+  "payload": {
+   "malloc": 250674,
+   "malloc_b": 23586218,
+   "calloc": 1127,
+   "calloc_b": 585468,
+   "realloc": 102479,
+   "realloc_b": 24677226,
+   "free": 259715
+  },
+  "payload_lifetime_counts_pct": {
+   "young": 30.95,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.02,
+   "expl0": 28.0,
+   "expl1": 0.11,
+   "realloc": 18.54,
+   "live": 22.38,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_lifetime_bytes_pct": {
+   "young": 15.83,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.14,
+   "expl0": 34.66,
+   "expl1": 0.96,
+   "realloc": 13.39,
+   "live": 35.02,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_top_sites": [
+   [
+    "run_vm",
+    114328
+   ],
+   [
+    "bender_smalloc",
+    49136
+   ],
+   [
+    "bender_srealloc",
+    30872
+   ],
+   [
+    "bender_memalloc_empty",
+    25096
+   ],
+   [
+    "cfun_array_push",
+    18496
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    15808
+   ],
+   [
+    "bender_buffer_ensure",
+    13168
+   ],
+   [
+    "bender_buffer_extra",
+    9656
+   ],
+   [
+    "bender_buffer_init_impl",
+    7648
+   ],
+   [
+    "benderc_regalloc_clone",
+    7616
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    4440
+   ],
+   [
+    "benderc_pop_funcdef",
+    3960
+   ]
+  ],
+  "payload_top_sites_bytes": [
+   [
+    "bender_smalloc",
+    11828544
+   ],
+   [
+    "bender_buffer_extra",
+    11151744
+   ],
+   [
+    "bender_memalloc_empty",
+    9750144
+   ],
+   [
+    "bender_srealloc",
+    6284928
+   ],
+   [
+    "run_vm",
+    5290176
+   ],
+   [
+    "bender_gcalloc",
+    3839384
+   ],
+   [
+    "bender_xfb_bucket_append",
+    2125504
+   ],
+   [
+    "bender_buffer_ensure",
+    1860192
+   ],
+   [
+    "cfun_array_push",
+    1577600
+   ],
+   [
+    "bender_fiber",
+    1499136
+   ],
+   [
+    "bender_symcache_put",
+    524288
+   ],
+   [
+    "unmarshal_def_body",
+    458880
+   ]
+  ],
+  "payload_transient_top": [
+   [
+    "bender_smalloc",
+    36016
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    15808
+   ],
+   [
+    "bender_srealloc",
+    12832
+   ],
+   [
+    "benderc_regalloc_clone",
+    7544
+   ],
+   [
+    "bender_memalloc_empty",
+    6024
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    4440
+   ],
+   [
+    "bender_bytecode_dead_code",
+    2240
+   ],
+   [
+    "bender_bytecode_local_value_numbering",
+    2176
+   ],
+   [
+    "bender_bytecode_remove_unused_constants",
+    1312
+   ],
+   [
+    "benderc_regalloc_1",
+    1304
+   ]
+  ],
+  "g0_temp_buffers_est": 23680,
+  "g0_temp_buffers_pct_allocs": 5.37,
+  "g0_temp_buffers_pct_bytes": 3.07,
+  "make_array_allocs": 115395,
+  "make_array_pct_allocs": 26.15,
+  "make_array_pct_bytes": 14.94,
+  "make_array_short_lived_pct": 63.64,
+  "core_tuple_fn_allocs_est": 1248,
+  "core_tuple_fn_pct_allocs": 0.28,
+  "gc_large_allocs": 307,
+  "gc_large_bytes": 4561944,
+  "top_gc_sites": [
+   {
+    "type": "tuple",
+    "op": "MAKE_TUPLE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 201120,
+    "short_pct": 72.8,
+    "live_pct": 27.2,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "array",
+    "op": "MAKE_ARRAY",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 113792,
+    "short_pct": 63.2,
+    "live_pct": 36.8,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "close_tuple",
+    "entry": "bender_parser_consume",
+    "n_est": 18120,
+    "short_pct": 97.6,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < close_tuple < root < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "table",
+    "op": "MAKE_TABLE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 14104,
+    "short_pct": 10.0,
+    "live_pct": 90.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "TAILCALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 11920,
+    "short_pct": 32.1,
+    "live_pct": 67.9,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "TAILCALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 11760,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "MAKE_TUPLE",
+    "compiling": 1,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 7096,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_symbol",
+    "entry": "run_vm",
+    "n_est": 6384,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < bender_core_symbol < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "function",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 4264,
+    "short_pct": 88.6,
+    "live_pct": 11.3,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_fiber_funcframe",
+    "entry": "bender_fiber_funcframe",
+    "n_est": 4080,
+    "short_pct": 98.0,
+    "live_pct": 1.8,
+    "path": "bender_gcalloc < bender_fiber_funcframe < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 3264,
+    "short_pct": 18.4,
+    "live_pct": 81.6,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 3224,
+    "short_pct": 99.5,
+    "live_pct": 0.5,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "stringend",
+    "entry": "bender_parser_consume",
+    "n_est": 2336,
+    "short_pct": 24.0,
+    "live_pct": 76.0,
+    "path": "bender_gcalloc < stringend < stringchar < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "buffer",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 1712,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "tokenchar",
+    "entry": "bender_parser_consume",
+    "n_est": 1624,
+    "short_pct": 3.9,
+    "live_pct": 91.1,
+    "path": "bender_gcalloc < bender_symbol < tokenchar < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_string",
+    "entry": "run_vm",
+    "n_est": 1616,
+    "short_pct": 74.8,
+    "live_pct": 24.8,
+    "path": "bender_gcalloc < bender_core_string < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "string",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_string_slice",
+    "entry": "cfun_string_slice",
+    "n_est": 1600,
+    "short_pct": 23.0,
+    "live_pct": 77.0,
+    "path": "bender_gcalloc < cfun_string_slice < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 1456,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "array",
+    "op": "MAKE_ARRAY",
+    "compiling": 1,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 1336,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_array_slice",
+    "entry": "cfun_array_slice",
+    "n_est": 1304,
+    "short_pct": 97.5,
+    "live_pct": 2.5,
+    "path": "bender_gcalloc < cfun_array_slice < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "CALL",
+    "compiling": 1,
+    "user": "bender_core_gensym",
+    "entry": "run_vm",
+    "n_est": 1224,
+    "short_pct": 5.2,
+    "live_pct": 94.8,
+    "path": "bender_gcalloc < bender_symbol_gen < bender_core_gensym < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "array",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_core_array",
+    "entry": "run_vm",
+    "n_est": 1136,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < bender_core_array < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "table",
+    "op": "RETURN",
+    "compiling": 1,
+    "user": "handleattr",
+    "entry": "benderc_def",
+    "n_est": 1080,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < handleattr < benderc_def < benderc_value < benderc_while"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 976,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "table",
+    "op": "RETURN",
+    "compiling": 1,
+    "user": "handleattr",
+    "entry": "benderc_def",
+    "n_est": 944,
+    "short_pct": 100.0,
+    "live_pct": 0.0,
+    "path": "bender_gcalloc < handleattr < benderc_def < benderc_value < benderc_do"
+   }
+  ]
+ },
+ "wave100k-lanes0": {
+  "files": 1,
+  "sample_1_in": 8,
+  "collections": {
+   "global_minors": 0,
+   "majors": 2,
+   "scoped": 8251,
+   "site_overflow": 0,
+   "stale": 0
+  },
+  "gc_allocs": 708015,
+  "gc_bytes": 100590020,
+  "by_type": [
+   [
+    "abstract",
+    200007
+   ],
+   [
+    "tuple",
+    101015
+   ],
+   [
+    "table",
+    100902
+   ],
+   [
+    "function",
+    100539
+   ],
+   [
+    "funcenv",
+    100026
+   ],
+   [
+    "fiber",
+    100019
+   ],
+   [
+    "symbol",
+    2743
+   ],
+   [
+    "string",
+    1984
+   ],
+   [
+    "funcdef",
+    737
+   ],
+   [
+    "array",
+    25
+   ],
+   [
+    "struct",
+    13
+   ],
+   [
+    "buffer",
+    5
+   ]
+  ],
+  "by_type_bytes": [
+   [
+    "abstract",
+    43200960
+   ],
+   [
+    "fiber",
+    40007600
+   ],
+   [
+    "tuple",
+    5655976
+   ],
+   [
+    "table",
+    4843296
+   ],
+   [
+    "function",
+    3214808
+   ],
+   [
+    "funcenv",
+    3200832
+   ],
+   [
+    "string",
+    247374
+   ],
+   [
+    "funcdef",
+    123816
+   ],
+   [
+    "symbol",
+    89702
+   ],
+   [
+    "struct",
+    4696
+   ],
+   [
+    "array",
+    800
+   ],
+   [
+    "buffer",
+    160
+   ]
+  ],
+  "by_class": [
+   [
+    0,
+    202767
+   ],
+   [
+    1,
+    203574
+   ],
+   [
+    2,
+    216
+   ],
+   [
+    3,
+    146
+   ],
+   [
+    4,
+    100914
+   ],
+   [
+    5,
+    100136
+   ],
+   [
+    6,
+    134
+   ],
+   [
+    7,
+    100061
+   ],
+   [
+    8,
+    67
+   ]
+  ],
+  "top_ops": [
+   [
+    "CALL/abstract",
+    200004
+   ],
+   [
+    "CLOSURE/function",
+    100056
+   ],
+   [
+    "CALL/table",
+    100021
+   ],
+   [
+    "CLOSURE/funcenv",
+    100018
+   ],
+   [
+    "CALL/fiber",
+    100018
+   ],
+   [
+    "TAILCALL/tuple",
+    100001
+   ],
+   [
+    "(none)/symbol",
+    2734
+   ],
+   [
+    "(none)/string",
+    1960
+   ],
+   [
+    "(none)/tuple",
+    904
+   ],
+   [
+    "(none)/table",
+    879
+   ],
+   [
+    "(none)/funcdef",
+    718
+   ],
+   [
+    "(none)/function",
+    468
+   ],
+   [
+    "CALL/tuple",
+    89
+   ],
+   [
+    "CALL/string",
+    21
+   ],
+   [
+    "MAKE_TUPLE/tuple",
+    21
+   ]
+  ],
+  "compiling_allocs": [
+   77,
+   6448
+  ],
+  "lifetime_counts_pct": {
+   "young": 0.02,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.0,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 99.98,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "lifetime_bytes_pct": {
+   "young": 0.01,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.0,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 99.99,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "short_lived_pct": 0.02,
+  "short_lived_bytes_pct": 0.01,
+  "g3a_ctor_allocs": 24,
+  "g3a_ctor_bytes": 3080,
+  "g3a_ctor_pct_allocs": 0.0,
+  "g3a_ctor_pct_bytes": 0.0,
+  "g3a_ctor_short_lived_pct": 0.0,
+  "rest_tuple_allocs_est": 0,
+  "rest_pct_allocs": 0.0,
+  "rest_short_lived_pct": 0.0,
+  "closure_allocs": 200074,
+  "closure_bytes": 6402416,
+  "closure_pct_allocs": 28.26,
+  "g0_c_short_allocs_est": 64,
+  "g0_c_short_bytes_est": 5632,
+  "g0_c_short_pct_allocs": 0.01,
+  "g0_c_short_pct_bytes": 0.01,
+  "g0_top_entries": [
+   [
+    "cfun_tuple_sourcemap",
+    24
+   ],
+   [
+    "bender_parser_consume",
+    16
+   ],
+   [
+    "bender_compile_lint",
+    8
+   ],
+   [
+    "run_vm",
+    8
+   ],
+   [
+    "cfun_fiber_new",
+    8
+   ],
+   [
+    "unmarshal_one",
+    0
+   ],
+   [
+    "bender_core_cfuns_ext",
+    0
+   ],
+   [
+    "unmarshal_def_body",
+    0
+   ],
+   [
+    "cfun_parse_parser",
+    0
+   ],
+   [
+    "bender_register_abstract_type",
+    0
+   ],
+   [
+    "cfun_proc_spawn_impl_pid",
+    0
+   ],
+   [
+    "bender_loop1",
+    0
+   ]
+  ],
+  "payload": {
+   "malloc": 406674,
+   "malloc_b": 51244729,
+   "calloc": 100833,
+   "calloc_b": 9974172,
+   "realloc": 412838400,
+   "realloc_b": 3320536486,
+   "free": 648021
+  },
+  "payload_lifetime_counts_pct": {
+   "young": 0.0,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.0,
+   "expl0": 0.07,
+   "expl1": 0.06,
+   "realloc": 57.79,
+   "live": 42.08,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_lifetime_bytes_pct": {
+   "young": 0.0,
+   "surv1": 0.0,
+   "old": 0.0,
+   "major": 0.0,
+   "expl0": 0.2,
+   "expl1": 2.19,
+   "realloc": 30.0,
+   "live": 67.6,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_top_sites": [
+   [
+    "bender_drain_env_queue",
+    699304
+   ],
+   [
+    "bender_env_detach",
+    101992
+   ],
+   [
+    "bender_memalloc_empty",
+    101656
+   ],
+   [
+    "bender_mb_ensure",
+    100592
+   ],
+   [
+    "bender_q_maybe_resize",
+    99888
+   ],
+   [
+    "bender_fiber",
+    99288
+   ],
+   [
+    "unmarshal_def_body",
+    3704
+   ],
+   [
+    "bender_xfb_bucket_append",
+    3664
+   ],
+   [
+    "bender_srealloc",
+    200
+   ],
+   [
+    "bender_smalloc",
+    176
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    88
+   ],
+   [
+    "bender_gcalloc",
+    64
+   ]
+  ],
+  "payload_top_sites_bytes": [
+   [
+    "bender_fiber",
+    25432064
+   ],
+   [
+    "bender_xfb_bucket_append",
+    21931072
+   ],
+   [
+    "bender_mb_ensure",
+    8852096
+   ],
+   [
+    "bender_gc_barrier",
+    8462336
+   ],
+   [
+    "bender_memalloc_empty",
+    7635072
+   ],
+   [
+    "bender_drain_env_queue",
+    5594688
+   ],
+   [
+    "bender_env_detach",
+    4080128
+   ],
+   [
+    "bender_q_maybe_resize",
+    3200384
+   ],
+   [
+    "unmarshal_def_body",
+    617952
+   ],
+   [
+    "bender_symcache_put",
+    524288
+   ],
+   [
+    "bender_srealloc",
+    280576
+   ],
+   [
+    "bender_slab_dir_grow",
+    131072
+   ]
+  ],
+  "payload_transient_top": [
+   [
+    "bender_memalloc_empty",
+    520
+   ],
+   [
+    "bender_smalloc",
+    88
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    88
+   ],
+   [
+    "bender_srealloc",
+    32
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    16
+   ],
+   [
+    "bender_gc_barrier",
+    16
+   ],
+   [
+    "bender_mark",
+    8
+   ],
+   [
+    "bender_buffer_init_impl",
+    8
+   ],
+   [
+    "bender_bytecode_compact_slots",
+    8
+   ],
+   [
+    "bender_mark_fiber",
+    8
+   ]
+  ],
+  "g0_temp_buffers_est": 8,
+  "g0_temp_buffers_pct_allocs": 0.0,
+  "g0_temp_buffers_pct_bytes": 0.0,
+  "make_array_allocs": 1,
+  "make_array_pct_allocs": 0.0,
+  "make_array_pct_bytes": 0.0,
+  "make_array_short_lived_pct": 0.0,
+  "core_tuple_fn_allocs_est": 0,
+  "core_tuple_fn_pct_allocs": 0.0,
+  "gc_large_allocs": 67,
+  "gc_large_bytes": 61777,
+  "top_gc_sites": [
+   {
+    "type": "abstract",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_proc_spawn_impl_pid",
+    "entry": "cfun_proc_spawn_impl_pid",
+    "n_est": 199912,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < cfun_proc_spawn_impl_pid < bender_proc_spawn_routed < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "funcenv",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 101224,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "table",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_proc_spawn_impl_pid",
+    "entry": "cfun_proc_spawn_impl_pid",
+    "n_est": 100384,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < cfun_proc_spawn_impl_pid < bender_proc_spawn_routed < run_vm < bender_fiber_trampoline"
+   },
+   {
+    "type": "fiber",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_proc_spawn_impl_pid",
+    "entry": "cfun_proc_spawn_impl_pid",
+    "n_est": 98776,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_fiber < cfun_proc_spawn_impl_pid < bender_proc_spawn_routed < run_vm"
+   },
+   {
+    "type": "tuple",
+    "op": "TAILCALL",
+    "compiling": 0,
+    "user": "bender_loop1",
+    "entry": "bender_loop1",
+    "n_est": 98640,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_loop1 < bender_loop_fiber < main < refresh"
+   },
+   {
+    "type": "function",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 98392,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 1640,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 904,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_one < unmarshal_one"
+   },
+   {
+    "type": "tuple",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 864,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "table",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 808,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_table < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 648,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 536,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "bender_core_cfuns_ext",
+    "entry": "?",
+    "n_est": 536,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < bender_core_cfuns_ext < bender_core_lookup_table < bender_core_env"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 232,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "function",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 224,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 192,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 184,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 144,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 72,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_def_body < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "function",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 64,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_def_body < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 64,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_def_body < unmarshal_one < unmarshal_one"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 56,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "tuple",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 48,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "close_tuple",
+    "entry": "bender_parser_consume",
+    "n_est": 48,
+    "short_pct": 33.3,
+    "live_pct": 66.7,
+    "path": "bender_gcalloc < close_tuple < root < bender_parser_consume < cfun_parse_consume"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 40,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   }
+  ]
+ },
+ "wave100k-lanes4": {
+  "files": 1,
+  "sample_1_in": 8,
+  "collections": {
+   "global_minors": 3,
+   "majors": 7,
+   "scoped": 8277,
+   "site_overflow": 0,
+   "stale": 0
+  },
+  "gc_allocs": 1308561,
+  "gc_bytes": 159018296,
+  "by_type": [
+   [
+    "abstract",
+    400015
+   ],
+   [
+    "tuple",
+    301053
+   ],
+   [
+    "function",
+    200566
+   ],
+   [
+    "funcenv",
+    200032
+   ],
+   [
+    "table",
+    100915
+   ],
+   [
+    "fiber",
+    100024
+   ],
+   [
+    "symbol",
+    3093
+   ],
+   [
+    "string",
+    2028
+   ],
+   [
+    "funcdef",
+    788
+   ],
+   [
+    "array",
+    29
+   ],
+   [
+    "struct",
+    13
+   ],
+   [
+    "buffer",
+    5
+   ]
+  ],
+  "by_type_bytes": [
+   [
+    "abstract",
+    78402672
+   ],
+   [
+    "fiber",
+    40009600
+   ],
+   [
+    "tuple",
+    20057864
+   ],
+   [
+    "function",
+    8815528
+   ],
+   [
+    "funcenv",
+    6401024
+   ],
+   [
+    "table",
+    4843920
+   ],
+   [
+    "string",
+    248822
+   ],
+   [
+    "funcdef",
+    132384
+   ],
+   [
+    "symbol",
+    100698
+   ],
+   [
+    "struct",
+    4696
+   ],
+   [
+    "array",
+    928
+   ],
+   [
+    "buffer",
+    160
+   ]
+  ],
+  "by_class": [
+   [
+    0,
+    303092
+   ],
+   [
+    1,
+    303727
+   ],
+   [
+    2,
+    200221
+   ],
+   [
+    3,
+    146
+   ],
+   [
+    4,
+    300967
+   ],
+   [
+    5,
+    100141
+   ],
+   [
+    6,
+    134
+   ],
+   [
+    7,
+    100066
+   ],
+   [
+    8,
+    67
+   ]
+  ],
+  "top_ops": [
+   [
+    "CALL/abstract",
+    400012
+   ],
+   [
+    "CALL/tuple",
+    200114
+   ],
+   [
+    "CLOSURE/function",
+    100061
+   ],
+   [
+    "CLOSURE/funcenv",
+    100023
+   ],
+   [
+    "CALL/table",
+    100022
+   ],
+   [
+    "CALL/fiber",
+    100019
+   ],
+   [
+    "CALL/function",
+    100015
+   ],
+   [
+    "TAILCALL/tuple",
+    100008
+   ],
+   [
+    "CALL/funcenv",
+    100001
+   ],
+   [
+    "(none)/symbol",
+    3074
+   ],
+   [
+    "(none)/string",
+    1996
+   ],
+   [
+    "(none)/tuple",
+    908
+   ],
+   [
+    "(none)/table",
+    891
+   ],
+   [
+    "(none)/funcdef",
+    766
+   ],
+   [
+    "(none)/function",
+    488
+   ]
+  ],
+  "compiling_allocs": [
+   77,
+   6448
+  ],
+  "lifetime_counts_pct": {
+   "young": 9.56,
+   "surv1": 0.01,
+   "old": 0.0,
+   "major": 0.0,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 64.43,
+   "scoped0": 25.99,
+   "scoped1": 0.0
+  },
+  "lifetime_bytes_pct": {
+   "young": 5.83,
+   "surv1": 0.01,
+   "old": 0.0,
+   "major": 0.0,
+   "expl0": 0.0,
+   "expl1": 0.0,
+   "realloc": 0.0,
+   "live": 77.41,
+   "scoped0": 16.75,
+   "scoped1": 0.0
+  },
+  "short_lived_pct": 35.56,
+  "short_lived_bytes_pct": 22.58,
+  "g3a_ctor_allocs": 24,
+  "g3a_ctor_bytes": 3080,
+  "g3a_ctor_pct_allocs": 0.0,
+  "g3a_ctor_pct_bytes": 0.0,
+  "g3a_ctor_short_lived_pct": 0.0,
+  "rest_tuple_allocs_est": 0,
+  "rest_pct_allocs": 0.0,
+  "rest_short_lived_pct": 0.0,
+  "closure_allocs": 200084,
+  "closure_bytes": 6402736,
+  "closure_pct_allocs": 15.29,
+  "g0_c_short_allocs_est": 272688,
+  "g0_c_short_bytes_est": 29815400,
+  "g0_c_short_pct_allocs": 20.84,
+  "g0_c_short_pct_bytes": 18.75,
+  "g0_top_entries": [
+   [
+    "bender_proc_spawn_routed",
+    193760
+   ],
+   [
+    "unmarshal_one",
+    78928
+   ],
+   [
+    "unmarshal_def_body",
+    0
+   ],
+   [
+    "bender_core_cfuns_ext",
+    0
+   ],
+   [
+    "bender_parser_consume",
+    0
+   ],
+   [
+    "cfun_fiber_new",
+    0
+   ],
+   [
+    "cfun_compile",
+    0
+   ],
+   [
+    "bender_unmarshal_abstract",
+    0
+   ],
+   [
+    "cfun_proc_spawn_impl_pid",
+    0
+   ],
+   [
+    "bender_lane_thread_body",
+    0
+   ],
+   [
+    "run_vm",
+    0
+   ],
+   [
+    "unmarshal_one_env",
+    0
+   ]
+  ],
+  "payload": {
+   "malloc": 1534948,
+   "malloc_b": 102515331,
+   "calloc": 100927,
+   "calloc_b": 11369220,
+   "realloc": 696286,
+   "realloc_b": 77879262,
+   "free": 1238408
+  },
+  "payload_lifetime_counts_pct": {
+   "young": 2.34,
+   "surv1": 0.55,
+   "old": 0.69,
+   "major": 0.0,
+   "expl0": 15.91,
+   "expl1": 7.1,
+   "realloc": 54.54,
+   "live": 18.88,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_lifetime_bytes_pct": {
+   "young": 2.29,
+   "surv1": 0.54,
+   "old": 0.67,
+   "major": 0.0,
+   "expl0": 15.46,
+   "expl1": 9.11,
+   "realloc": 26.26,
+   "live": 45.66,
+   "scoped0": 0.0,
+   "scoped1": 0.0
+  },
+  "payload_top_sites": [
+   [
+    "bender_smalloc",
+    756440
+   ],
+   [
+    "bender_buffer_init_impl",
+    685936
+   ],
+   [
+    "bender_srealloc",
+    378320
+   ],
+   [
+    "bender_buffer_extra",
+    129688
+   ],
+   [
+    "bender_memalloc_empty",
+    114192
+   ],
+   [
+    "unmarshal_one_env",
+    101024
+   ],
+   [
+    "bender_q_maybe_resize",
+    99912
+   ],
+   [
+    "bender_mb_ensure",
+    99496
+   ],
+   [
+    "bender_fiber",
+    99240
+   ],
+   [
+    "bender_env_detach",
+    98784
+   ],
+   [
+    "bender_channel_push_with_lock",
+    84672
+   ],
+   [
+    "bender_ev_post_internal",
+    30232
+   ]
+  ],
+  "payload_top_sites_bytes": [
+   [
+    "bender_fiber",
+    30155776
+   ],
+   [
+    "bender_smalloc",
+    18159872
+   ],
+   [
+    "bender_srealloc",
+    12195328
+   ],
+   [
+    "bender_mb_ensure",
+    8755648
+   ],
+   [
+    "bender_memalloc_empty",
+    7774848
+   ],
+   [
+    "bender_buffer_extra",
+    7197536
+   ],
+   [
+    "bender_buffer_init_impl",
+    6859360
+   ],
+   [
+    "unmarshal_one_env",
+    4040960
+   ],
+   [
+    "bender_env_detach",
+    3953408
+   ],
+   [
+    "bender_q_maybe_resize",
+    3593984
+   ],
+   [
+    "bender_channel_push_with_lock",
+    2709504
+   ],
+   [
+    "bender_ev_post_internal",
+    1451136
+   ]
+  ],
+  "payload_transient_top": [
+   [
+    "bender_smalloc",
+    378224
+   ],
+   [
+    "bender_buffer_extra",
+    16376
+   ],
+   [
+    "bender_memalloc_empty",
+    14512
+   ],
+   [
+    "bender_channel_push_with_lock",
+    13096
+   ],
+   [
+    "bender_ev_post_internal",
+    4016
+   ],
+   [
+    "bender_bytecode_optimize_for_analysis",
+    240
+   ],
+   [
+    "bender_bytecode_dead_code",
+    96
+   ],
+   [
+    "bender_srealloc",
+    56
+   ],
+   [
+    "bender_bytecode_movopt_full",
+    56
+   ],
+   [
+    "bender_bytecode_compact_slots",
+    48
+   ]
+  ],
+  "g0_temp_buffers_est": 0,
+  "g0_temp_buffers_pct_allocs": 0.0,
+  "g0_temp_buffers_pct_bytes": 0.0,
+  "make_array_allocs": 1,
+  "make_array_pct_allocs": 0.0,
+  "make_array_pct_bytes": 0.0,
+  "make_array_short_lived_pct": 0.0,
+  "core_tuple_fn_allocs_est": 0,
+  "core_tuple_fn_pct_allocs": 0.0,
+  "gc_large_allocs": 67,
+  "gc_large_bytes": 61777,
+  "top_gc_sites": [
+   {
+    "type": "abstract",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_proc_spawn_impl_pid",
+    "entry": "cfun_proc_spawn_impl_pid",
+    "n_est": 198824,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < cfun_proc_spawn_impl_pid < cfun_proc_lane_spawn < bender_proc_inbox_drain_one < bender_proc_inbox_drain"
+   },
+   {
+    "type": "table",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_proc_spawn_impl_pid",
+    "entry": "cfun_proc_spawn_impl_pid",
+    "n_est": 101352,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < cfun_proc_spawn_impl_pid < cfun_proc_lane_spawn < bender_proc_inbox_drain_one < bender_proc_inbox_drain"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 101320,
+    "short_pct": 77.9,
+    "live_pct": 22.1,
+    "path": "bender_gcalloc < unmarshal_one < bender_unmarshal < bender_chan_unpack < bender_channel_pop_with_lock"
+   },
+   {
+    "type": "fiber",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "cfun_proc_spawn_impl_pid",
+    "entry": "cfun_proc_spawn_impl_pid",
+    "n_est": 100712,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_fiber < cfun_proc_spawn_impl_pid < cfun_proc_lane_spawn < bender_proc_inbox_drain_one"
+   },
+   {
+    "type": "abstract",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_unmarshal_abstract",
+    "entry": "bender_unmarshal_abstract",
+    "n_est": 100528,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_unmarshal_abstract < bender_procat_unmarshal < unmarshal_one_abstract < unmarshal_one_env"
+   },
+   {
+    "type": "function",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 100336,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < bender_unmarshal < bender_chan_unpack"
+   },
+   {
+    "type": "abstract",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_proc_spawn_routed",
+    "entry": "bender_proc_spawn_routed",
+    "n_est": 100288,
+    "short_pct": 97.6,
+    "live_pct": 2.3,
+    "path": "bender_gcalloc < bender_proc_spawn_routed < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "tuple",
+    "op": "TAILCALL",
+    "compiling": 0,
+    "user": "bender_loop1",
+    "entry": "bender_loop1",
+    "n_est": 99976,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_loop1 < bender_go_thread_subr < bender_lane_thread_body < refresh"
+   },
+   {
+    "type": "tuple",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "bender_proc_spawn_routed",
+    "entry": "bender_proc_spawn_routed",
+    "n_est": 98208,
+    "short_pct": 97.6,
+    "live_pct": 2.4,
+    "path": "bender_gcalloc < bender_proc_spawn_routed < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcenv",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 98112,
+    "short_pct": 97.5,
+    "live_pct": 2.4,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "funcenv",
+    "op": "CALL",
+    "compiling": 0,
+    "user": "unmarshal_one_env",
+    "entry": "unmarshal_one_env",
+    "n_est": 98040,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one_env < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "function",
+    "op": "CLOSURE",
+    "compiling": 0,
+    "user": "run_vm",
+    "entry": "run_vm",
+    "n_est": 97512,
+    "short_pct": 97.6,
+    "live_pct": 2.4,
+    "path": "bender_gcalloc < run_vm < bender_fiber_trampoline < bender_fiber_shared_prime"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 1496,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 992,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_one < unmarshal_one"
+   },
+   {
+    "type": "tuple",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 936,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 880,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "table",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 808,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_table < unmarshal_one < unmarshal_one < bender_unmarshal"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 712,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "bender_core_cfuns_ext",
+    "entry": "?",
+    "n_est": 448,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < bender_core_cfuns_ext < bender_core_lookup_table < bender_core_env"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 352,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "function",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 248,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_one < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 224,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_one < unmarshal_one < unmarshal_def_body"
+   },
+   {
+    "type": "string",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 192,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_string < unmarshal_one < unmarshal_def_body < unmarshal_def_body"
+   },
+   {
+    "type": "funcdef",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_def_body",
+    "entry": "unmarshal_def_body",
+    "n_est": 176,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < unmarshal_def_body < unmarshal_one < unmarshal_def_body < unmarshal_one"
+   },
+   {
+    "type": "symbol",
+    "op": "(none)",
+    "compiling": 0,
+    "user": "unmarshal_one",
+    "entry": "unmarshal_one",
+    "n_est": 136,
+    "short_pct": 0.0,
+    "live_pct": 100.0,
+    "path": "bender_gcalloc < bender_symbol < unmarshal_one < unmarshal_one < bender_unmarshal"
+   }
+  ]
+ }
+}

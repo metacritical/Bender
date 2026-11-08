@@ -1,0 +1,30 @@
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=1
+tests exit=0 wall_s=0
+tests exit=0 wall_s=1
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=1
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=8
+tests exit=0 wall_s=0
+tests exit=0 wall_s=1
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+tests exit=0 wall_s=0
+ttfx-decrypt exit=0 frames=1554 time_ms=1141 fps=1360
+ttfx-scattered exit=0 frames=176 time_ms=261 fps=672
+strings exit=0 wall_s=1
+wave100k-lanes0 exit=0 wall_s=62
+wave100k-lanes4 exit=0 wall_s=1
+compile-boot exit=0 wall_s=1

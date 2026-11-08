@@ -1,0 +1,26 @@
+# String/format-heavy workload for the allocation census (workload c).
+# Exercises string/format, buffer building, string concatenation, printing
+# (to a buffer sink), splitting/joining and describe -- the shapes that
+# dominate ttfx frame-string construction, without any GUI.
+
+(def n (scan-number (or (get (dyn :args) 1) "20000")))
+(def sink @"")
+(var total 0)
+(for i 0 n
+  # formatted lines
+  (def line (string/format "%d:%s:%.3f|%q" i (string "k" i) (/ i 7) [:a i]))
+  (+= total (length line))
+  # buffer building, reused and fresh
+  (def b @"")
+  (for j 0 8 (buffer/push-string b "cell") (buffer/push-byte b (+ 48 (% j 10))))
+  (+= total (length b))
+  # concatenation and conversion
+  (def s (string "row-" i "-" (string/repeat "x" 3) (describe (+ i 0.5))))
+  (+= total (length s))
+  # split/join round trip
+  (def parts (string/split "-" s))
+  (+= total (length (string/join parts "+")))
+  # printing into a buffer sink
+  (with-dyns [:out sink] (print "frame " i " " (string/ascii-upper s)))
+  (when (> (length sink) 65536) (buffer/clear sink)))
+(print total)

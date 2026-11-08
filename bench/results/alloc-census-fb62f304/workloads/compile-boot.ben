@@ -1,0 +1,16 @@
+# Compile-heavy workload for the allocation census (workload e).
+# Compiles every top-level form of src/boot/boot.ben into a fresh env and
+# runs its thunk (so later forms see earlier defs and macros), N times.
+
+(def reps (scan-number (or (get (dyn :args) 1) "20")))
+(def src (slurp "src/boot/boot.ben"))
+(var ok 0)
+(var bad 0)
+(repeat reps
+  (def env (make-env))
+  (each form (parse-all src)
+    (def f (compile form env "boot.ben"))
+    (if (function? f)
+      (try (do (f) (++ ok)) ([e] (++ bad)))
+      (++ bad))))
+(print "ok=" ok " bad=" bad)

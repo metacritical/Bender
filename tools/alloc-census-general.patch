@@ -1,0 +1,583 @@
+# General allocation census (development instrumentation, NOT shipped)
+#
+# Applies to fb62f304 (src/core/gc.c, src/core/vm.c, src/conf/benderconf.h):
+#     git worktree add tmp/wt-census fb62f304
+#     cd tmp/wt-census && git apply ../../tools/alloc-census-general.patch
+#     make -j12 CFLAGS="-O2 -g -DBENDER_ALLOC_CENSUS"
+# Arm with BENDER_ALLOC_CENSUS=1; BENDER_ALLOC_CENSUS_OUT=path writes
+# path.<pid> at exit (default stderr). BENDER_ALLOC_CENSUS_SHIFT=k samples
+# 1 in 2^k pointers for sites and lifetimes (default 3 = 1 in 8; 0 = all).
+#
+# Exact: gcalloc count/bytes by type x size class and by last-dispatched
+# opcode; allocations during compilation; bender_malloc/calloc/realloc/free
+# call counts and bytes. Sampled: 16-frame backtrace sites and a lifetime
+# bucket per object (sweep verdict, explicit free, realloc, teardown), with
+# global collections as the clock. Aggregate with
+# bench/results/alloc-census-fb62f304/analyze.py; workloads and results in
+# bench/results/alloc-census-fb62f304/README.md. Overhead measured at
+# 0-15% wall time (ttfx decrypt/scattered, wave).
+#
+diff --git a/src/conf/benderconf.h b/src/conf/benderconf.h
+index 2e1f842b..9e1cf50b 100644
+--- a/src/conf/benderconf.h
++++ b/src/conf/benderconf.h
+@@ -69,4 +69,19 @@
+ /* Main client settings, does not affect library code */
+ /* #define BENDER_SIMPLE_GETLINE */
+ 
++
++/* Allocation census (development only): route the custom-allocator hooks
++ * through counting wrappers in gc.c. See tools/alloc-census-general.patch. */
++#ifdef BENDER_ALLOC_CENSUS
++#include <stddef.h>
++void *bender_census_malloc(size_t n);
++void *bender_census_realloc(void *p, size_t n);
++void *bender_census_calloc(size_t a, size_t b);
++void bender_census_free(void *p);
++#define bender_malloc(X) bender_census_malloc((X))
++#define bender_realloc(X, Y) bender_census_realloc((X), (Y))
++#define bender_calloc(X, Y) bender_census_calloc((X), (Y))
++#define bender_free(X) bender_census_free((X))
++#endif
++
+ #endif /* end of include guard: BENDERCONF_H */
+diff --git a/src/core/gc.c b/src/core/gc.c
+index 5164fd04..5e1f15b9 100644
+--- a/src/core/gc.c
++++ b/src/core/gc.c
+@@ -36,6 +36,421 @@
+ #include "compile.h"
+ #endif
+ 
++/* ---- General allocation census (development instrumentation, NOT shipped)
++ *
++ * Compiled in with -DBENDER_ALLOC_CENSUS, armed with BENDER_ALLOC_CENSUS=1.
++ * Output: BENDER_ALLOC_CENSUS_OUT=path (default stderr), written at exit.
++ *
++ * EXACT counters (every allocation):
++ *   T  type x size class        -> count, bytes   (gcalloc)
++ *   O  last-dispatched opcode x type -> count, bytes
++ *   C  allocations while a compilation is active (compiler_stack != NULL)
++ *   P  payload malloc/calloc/realloc/free calls and bytes (bender_malloc etc.)
++ *
++ * SAMPLED (pointer-hash sampling, 1 in 2^BENDER_ALLOC_CENSUS_SHIFT, default
++ * 1 in 8): a backtrace (12 frames) interned into a site table, plus a birth
++ * record keyed by (pointer, kind) so the free/death path can classify the
++ * lifetime. Sampling by pointer hash keeps the free-side test lock-free:
++ * only pointers whose hash selects them ever take the census lock.
++ *
++ * Lifetime clock = this VM thread's GLOBAL collections (global minor +
++ * major); scoped (fiber/process) collections are counted separately. A GC
++ * object's death is its SWEEP VERDICT (before quarantine), not its later
++ * drain. Buckets (same index meaning for GC objects and payloads):
++ *   0 global sweep death, survived 0 global collections (died young)
++ *     payload: freed by owner deinit with <=1 global collection elapsed
++ *   1 survived 1 global collection        (payload: owner deinit, 2 elapsed)
++ *   2 survived >=2 (old), no major          (payload: owner deinit, >=3)
++ *   3 survived >=1 major (either kind)
++ *   4 explicit free outside any sweep/deinit, 0 global collections elapsed
++ *     (GC: refcount/abstract paths; payload: transient C scratch)
++ *   5 explicit free, >=1 global collection elapsed
++ *   6 ended by realloc (payload only)
++ *   7 live at VM teardown or at process exit
++ *   8 scoped (fiber/process) sweep death, 0 global collections elapsed
++ *   9 scoped sweep death, >=1 global collection elapsed
++ */
++#ifdef BENDER_ALLOC_CENSUS
++#include <pthread.h>
++#include <stdint.h>
++extern int backtrace(void **, int);
++
++#define BCEN_NT 20
++#define BCEN_NC 9
++#define BCEN_NB 10
++#define BCEN_BT 16
++#define BCEN_SITES (1u << 17)
++#define BCEN_RBUCKETS (1u << 20)
++
++BENDER_THREAD_LOCAL int bender_census_op = 255;
++static BENDER_THREAD_LOCAL uint64_t bcen_gseq = 0;   /* global collections started */
++static BENDER_THREAD_LOCAL uint64_t bcen_mseq = 0;   /* majors started */
++static BENDER_THREAD_LOCAL int bcen_in_major = 0;
++static BENDER_THREAD_LOCAL int bcen_in_global = 0;  /* inside a global minor/major */
++static BENDER_THREAD_LOCAL int bcen_deinit_depth = 0;
++static BENDER_THREAD_LOCAL int bcen_teardown = 0;
++
++static int bcen_on = -1;
++static uint64_t bcen_mask = 7;
++static pthread_mutex_t bcen_lock = PTHREAD_MUTEX_INITIALIZER;
++
++static uint64_t bcen_tn[BCEN_NT][BCEN_NC], bcen_tb[BCEN_NT][BCEN_NC];
++static uint64_t bcen_on_[256][BCEN_NT], bcen_ob[256][BCEN_NT];
++static uint64_t bcen_comp_n, bcen_comp_b;
++static uint64_t bcen_pm_n, bcen_pm_b, bcen_pc_n, bcen_pc_b, bcen_pr_n, bcen_pr_b, bcen_pf_n;
++static uint64_t bcen_gcoll, bcen_mcoll, bcen_scoll;
++static uint64_t bcen_lost; /* site table overflow */
++static uint64_t bcen_stale; /* record overwritten: freed by an unhooked path */
++
++typedef struct {
++    uint64_t key;
++    void *bt[BCEN_BT];
++    int nbt;
++    int op;
++    int type;   /* gc type, or 255 for payload */
++    int kind;   /* 0 gc, 1 payload */
++    int compiling;
++    uint64_t n, b;
++    uint64_t life[BCEN_NB];
++    uint64_t life_b[BCEN_NB];
++} BcenSite;
++static BcenSite *bcen_sites;
++
++typedef struct BcenRec {
++    struct BcenRec *next;
++    void *ptr;
++    int kind;
++    uint32_t site;
++    uint64_t size;
++    uint64_t gseq, mseq;
++} BcenRec;
++static BcenRec **bcen_rtab;
++static BcenRec *bcen_rfree;
++
++static uint64_t bcen_mix(uint64_t x) {
++    x ^= x >> 33; x *= 0xff51afd7ed558ccdULL; x ^= x >> 33;
++    x *= 0xc4ceb9fe1a85ec53ULL; x ^= x >> 33;
++    return x;
++}
++static int bcen_sampled(const void *p) {
++    return 0 == (bcen_mix((uint64_t) (uintptr_t) p) & bcen_mask);
++}
++
++static void bcen_dump(void);
++static int bcen_armed(void) {
++    if (bcen_on < 0) {
++        pthread_mutex_lock(&bcen_lock);
++        if (bcen_on < 0) {
++            const char *e = getenv("BENDER_ALLOC_CENSUS");
++            int on = (NULL != e && '0' != e[0]) ? 1 : 0;
++            if (on) {
++                const char *s = getenv("BENDER_ALLOC_CENSUS_SHIFT");
++                int sh = (NULL != s) ? atoi(s) : 3;
++                if (sh < 0) sh = 0;
++                if (sh > 16) sh = 16;
++                bcen_mask = (1ull << sh) - 1;
++                bcen_sites = calloc(BCEN_SITES, sizeof(BcenSite));
++                bcen_rtab = calloc(BCEN_RBUCKETS, sizeof(BcenRec *));
++                if (NULL == bcen_sites || NULL == bcen_rtab) on = 0;
++                else atexit(bcen_dump);
++            }
++            __atomic_store_n(&bcen_on, on, __ATOMIC_RELEASE);
++        }
++        pthread_mutex_unlock(&bcen_lock);
++    }
++    return bcen_on;
++}
++
++#define BCEN_ADD(v, x) __atomic_fetch_add(&(v), (uint64_t) (x), __ATOMIC_RELAXED)
++
++/* Intern a site (lock held). */
++static uint32_t bcen_site(int kind, int type, int op, int compiling, void **bt, int nbt) {
++    uint64_t h = 1469598103934665603ull ^ (uint64_t) (kind * 7 + type * 131 + op * 65537 + compiling * 17);
++    for (int i = 0; i < nbt; i++) h = bcen_mix(h ^ (uint64_t) (uintptr_t) bt[i]);
++    if (0 == h) h = 1;
++    uint32_t idx = (uint32_t) (h & (BCEN_SITES - 1));
++    for (uint32_t probe = 0; probe < BCEN_SITES; probe++) {
++        BcenSite *s = &bcen_sites[idx];
++        if (0 == s->key) {
++            if (probe > 4096) break;
++            s->key = h; s->kind = kind; s->type = type; s->op = op;
++            s->compiling = compiling; s->nbt = nbt;
++            memcpy(s->bt, bt, sizeof(void *) * (size_t) nbt);
++            return idx;
++        }
++        if (s->key == h && s->kind == kind && s->type == type && s->op == op) return idx;
++        idx = (idx + 1) & (BCEN_SITES - 1);
++    }
++    bcen_lost++;
++    return UINT32_MAX;
++}
++
++static uint32_t bcen_rhash(const void *p, int kind) {
++    return (uint32_t) (bcen_mix((uint64_t) (uintptr_t) p * 2 + (uint64_t) kind) & (BCEN_RBUCKETS - 1));
++}
++
++/* Remove and return a record (lock held), or NULL. */
++static BcenRec *bcen_take(const void *p, int kind) {
++    BcenRec **pp = &bcen_rtab[bcen_rhash(p, kind)];
++    while (NULL != *pp) {
++        BcenRec *r = *pp;
++        if (r->ptr == p && r->kind == kind) {
++            *pp = r->next;
++            return r;
++        }
++        pp = &r->next;
++    }
++    return NULL;
++}
++
++static void bcen_settle(BcenRec *r, int bucket) {
++    if (UINT32_MAX != r->site) {
++        bcen_sites[r->site].life[bucket]++;
++        bcen_sites[r->site].life_b[bucket] += r->size;
++    }
++    r->next = bcen_rfree;
++    bcen_rfree = r;
++}
++
++static void bcen_birth(const void *p, int kind, int type, uint64_t size) {
++    void *bt[BCEN_BT + 2];
++    int n = backtrace(bt, BCEN_BT);
++    int skip = 0; /* census frames are stripped by name in analyze.py */
++    if (n < skip) skip = n;
++    int compiling = (NULL != bender_vm.compiler_stack) ? 1 : 0;
++    pthread_mutex_lock(&bcen_lock);
++    uint32_t sid = bcen_site(kind, type, bender_census_op & 0xFF, compiling, bt + skip, n - skip);
++    if (UINT32_MAX != sid) {
++        bcen_sites[sid].n++;
++        bcen_sites[sid].b += size;
++    }
++    BcenRec *old = bcen_take(p, kind);
++    if (NULL != old) {
++        /* Freed by a path the census does not hook (e.g. a direct free of
++         * an abstract head): settle as an explicit free. */
++        bcen_stale++;
++        bcen_settle(old, (bcen_gseq > old->gseq) ? 5 : 4);
++    }
++    BcenRec *r = bcen_rfree;
++    if (NULL != r) bcen_rfree = r->next;
++    else r = malloc(sizeof(BcenRec));
++    if (NULL != r) {
++        r->ptr = (void *) p; r->kind = kind; r->site = sid; r->size = size;
++        r->gseq = bcen_gseq; r->mseq = bcen_mseq;
++        uint32_t h = bcen_rhash(p, kind);
++        r->next = bcen_rtab[h];
++        bcen_rtab[h] = r;
++    }
++    pthread_mutex_unlock(&bcen_lock);
++}
++
++/* GC object born (called from bender_gcalloc). */
++static int bender_slab_class_for(size_t size);
++static void bender_census_gc_birth(void *mem, int type, size_t size) {
++    if (!bcen_armed()) return;
++    int cls = bender_slab_class_for(size);
++    if (cls < 0) cls = BCEN_NC - 1;
++    if (type < 0 || type >= BCEN_NT) type = 0;
++    BCEN_ADD(bcen_tn[type][cls], 1);
++    BCEN_ADD(bcen_tb[type][cls], size);
++    int op = bender_census_op & 0xFF;
++    BCEN_ADD(bcen_on_[op][type], 1);
++    BCEN_ADD(bcen_ob[op][type], size);
++    if (NULL != bender_vm.compiler_stack) {
++        BCEN_ADD(bcen_comp_n, 1);
++        BCEN_ADD(bcen_comp_b, size);
++    }
++    if (bcen_sampled(mem)) bcen_birth(mem, 0, type, size);
++}
++
++/* GC object judged dead by a sweep (before quarantine). */
++static void bender_census_gc_death(void *mem, int scoped) {
++    if (1 != bcen_on || !bcen_sampled(mem)) return;
++    pthread_mutex_lock(&bcen_lock);
++    BcenRec *r = bcen_take(mem, 0);
++    if (NULL != r) {
++        uint64_t survived = (bcen_gseq > r->gseq) ? bcen_gseq - r->gseq - (bcen_in_global ? 1 : 0) : 0;
++        uint64_t majors = bcen_mseq - r->mseq;
++        if (bcen_in_major && majors > 0) majors--;
++        int b;
++        if (scoped) b = (bcen_gseq == r->gseq) ? 8 : 9;
++        else if (majors > 0) b = 3;
++        else b = (survived >= 2) ? 2 : (int) survived;
++        bcen_settle(r, b);
++    }
++    pthread_mutex_unlock(&bcen_lock);
++}
++
++/* GC object storage dropped (bender_gc_release). Records still present here
++ * were never judged by a sweep: teardown or refcount/explicit paths. */
++static void bender_census_gc_free(void *mem) {
++    if (1 != bcen_on || !bcen_sampled(mem)) return;
++    pthread_mutex_lock(&bcen_lock);
++    BcenRec *r = bcen_take(mem, 0);
++    if (NULL != r) {
++        int b = bcen_teardown ? 7 : ((bcen_gseq > r->gseq) ? 5 : 4);
++        bcen_settle(r, b);
++    }
++    pthread_mutex_unlock(&bcen_lock);
++}
++
++static int bcen_payload_bucket(BcenRec *r) {
++    if (bcen_teardown) return 7;
++    uint64_t el = bcen_gseq - r->gseq;
++    if (bcen_mseq > r->mseq + (bcen_in_major ? 1 : 0) && bcen_deinit_depth) return 3;
++    if (bcen_deinit_depth) return (el <= 1) ? 0 : ((el == 2) ? 1 : 2);
++    return el ? 5 : 4;
++}
++
++static void bcen_payload_end(void *p, int realloc_end) {
++    if (NULL == p || 1 != bcen_on || !bcen_sampled(p)) return;
++    pthread_mutex_lock(&bcen_lock);
++    BcenRec *r = bcen_take(p, 1);
++    if (NULL != r) bcen_settle(r, realloc_end ? 6 : bcen_payload_bucket(r));
++    pthread_mutex_unlock(&bcen_lock);
++}
++
++static void bcen_payload_start(void *p, size_t n) {
++    if (NULL != p && bcen_sampled(p)) bcen_birth(p, 1, 255, n);
++}
++
++void *bender_census_malloc(size_t n) {
++    void *p = malloc(n);
++    if (bcen_armed()) {
++        BCEN_ADD(bcen_pm_n, 1); BCEN_ADD(bcen_pm_b, n);
++        bcen_payload_start(p, n);
++    }
++    return p;
++}
++void *bender_census_calloc(size_t a, size_t b) {
++    void *p = calloc(a, b);
++    if (bcen_armed()) {
++        BCEN_ADD(bcen_pc_n, 1); BCEN_ADD(bcen_pc_b, a * b);
++        bcen_payload_start(p, a * b);
++    }
++    return p;
++}
++void *bender_census_realloc(void *old, size_t n) {
++    if (bcen_armed()) bcen_payload_end(old, 1);
++    void *p = realloc(old, n);
++    if (1 == bcen_on) {
++        BCEN_ADD(bcen_pr_n, 1); BCEN_ADD(bcen_pr_b, n);
++        bcen_payload_start(p, n);
++    }
++    return p;
++}
++void bender_census_free(void *p) {
++    if (NULL != p && 1 == bcen_on) {
++        BCEN_ADD(bcen_pf_n, 1);
++        bcen_payload_end(p, 0);
++    }
++    free(p);
++}
++
++static void bender_census_collect_begin(int major) {
++    bcen_gseq++;
++    bcen_in_global++;
++    if (major) {
++        bcen_mseq++;
++        bcen_in_major++;
++        BCEN_ADD(bcen_mcoll, 1);
++    } else {
++        BCEN_ADD(bcen_gcoll, 1);
++    }
++}
++static void bender_census_collect_end(int major) {
++    if (bcen_in_global > 0) bcen_in_global--;
++    if (major && bcen_in_major > 0) bcen_in_major--;
++}
++
++static const char *bcen_type_names[BCEN_NT] = {
++    "none", "string", "symbol", "array", "tuple", "table", "struct", "fiber",
++    "buffer", "function", "abstract", "funcenv", "funcdef", "threaded_abstract",
++    "table_weakk", "table_weakv", "table_weakkv", "array_weak", "t18", "t19"
++};
++
++static void bcen_dump(void) {
++    if (1 != bcen_on) return;
++    const char *path = getenv("BENDER_ALLOC_CENSUS_OUT");
++    char pbuf[1024];
++    FILE *o = stderr;
++    if (NULL != path && path[0]) {
++        snprintf(pbuf, sizeof pbuf, "%s.%d", path, (int) getpid());
++        o = fopen(pbuf, "w");
++    }
++    if (NULL == o) o = stderr;
++    pthread_mutex_lock(&bcen_lock);
++    /* Records still alive at exit settle as live (bucket 7). */
++    for (uint32_t i = 0; i < BCEN_RBUCKETS; i++) {
++        BcenRec *r = bcen_rtab[i];
++        while (NULL != r) {
++            BcenRec *next = r->next;
++            if (UINT32_MAX != r->site) {
++                bcen_sites[r->site].life[7]++;
++                bcen_sites[r->site].life_b[7] += r->size;
++            }
++            r = next;
++        }
++        bcen_rtab[i] = NULL;
++    }
++    fprintf(o, "H\tversion=1\tsample_shift_mask=%llu\tanchor_bender_gcalloc=%p\tglobal_minors=%llu\tmajors=%llu\tscoped=%llu\tsite_overflow=%llu\tstale=%llu\n",
++            (unsigned long long) bcen_mask, (void *) &bender_gcalloc,
++            (unsigned long long) bcen_gcoll, (unsigned long long) bcen_mcoll,
++            (unsigned long long) bcen_scoll, (unsigned long long) bcen_lost,
++            (unsigned long long) bcen_stale);
++    for (int t = 0; t < BCEN_NT; t++)
++        for (int c = 0; c < BCEN_NC; c++)
++            if (bcen_tn[t][c])
++                fprintf(o, "T\t%s\t%d\t%llu\t%llu\n", bcen_type_names[t], c,
++                        (unsigned long long) bcen_tn[t][c], (unsigned long long) bcen_tb[t][c]);
++    for (int op = 0; op < 256; op++)
++        for (int t = 0; t < BCEN_NT; t++)
++            if (bcen_on_[op][t])
++                fprintf(o, "O\t%d\t%s\t%llu\t%llu\n", op, bcen_type_names[t],
++                        (unsigned long long) bcen_on_[op][t], (unsigned long long) bcen_ob[op][t]);
++    fprintf(o, "C\t%llu\t%llu\n", (unsigned long long) bcen_comp_n, (unsigned long long) bcen_comp_b);
++    fprintf(o, "P\tmalloc=%llu\tmalloc_b=%llu\tcalloc=%llu\tcalloc_b=%llu\trealloc=%llu\trealloc_b=%llu\tfree=%llu\n",
++            (unsigned long long) bcen_pm_n, (unsigned long long) bcen_pm_b,
++            (unsigned long long) bcen_pc_n, (unsigned long long) bcen_pc_b,
++            (unsigned long long) bcen_pr_n, (unsigned long long) bcen_pr_b,
++            (unsigned long long) bcen_pf_n);
++    for (uint32_t i = 0; i < BCEN_SITES; i++) {
++        BcenSite *s = &bcen_sites[i];
++        if (0 == s->key || 0 == s->n) continue;
++        fprintf(o, "S\t%u\t%d\t%s\t%d\t%d\t%llu\t%llu", i, s->kind,
++                s->kind ? "payload" : bcen_type_names[s->type < BCEN_NT ? s->type : 0],
++                s->op, s->compiling, (unsigned long long) s->n, (unsigned long long) s->b);
++        for (int b = 0; b < BCEN_NB; b++) fprintf(o, "\t%llu", (unsigned long long) s->life[b]);
++        for (int b = 0; b < BCEN_NB; b++) fprintf(o, "\t%llu", (unsigned long long) s->life_b[b]);
++        fprintf(o, "\t");
++        for (int f = 0; f < s->nbt; f++) fprintf(o, "%s%p", f ? "," : "", s->bt[f]);
++        fprintf(o, "\n");
++    }
++    pthread_mutex_unlock(&bcen_lock);
++    if (o != stderr) fclose(o);
++}
++
++#define BCEN_GC_BIRTH(m, t, s) bender_census_gc_birth((m), (int) (t), (s))
++#define BCEN_GC_DEATH(m, scoped) bender_census_gc_death((m), (scoped))
++#define BCEN_GC_FREE(m) bender_census_gc_free((m))
++#define BCEN_COLLECT_BEGIN(major) bender_census_collect_begin(major)
++#define BCEN_COLLECT_END(major) bender_census_collect_end(major)
++#define BCEN_SCOPED_BEGIN() ((void) BCEN_ADD(bcen_scoll, 1))
++#define BCEN_DEINIT_BEGIN() (bcen_deinit_depth++)
++#define BCEN_DEINIT_END() (bcen_deinit_depth--)
++#define BCEN_TEARDOWN() (bcen_teardown = 1)
++#else
++#define BCEN_GC_BIRTH(m, t, s) ((void) 0)
++#define BCEN_GC_DEATH(m, scoped) ((void) 0)
++#define BCEN_GC_FREE(m) ((void) 0)
++#define BCEN_COLLECT_BEGIN(major) ((void) 0)
++#define BCEN_COLLECT_END(major) ((void) 0)
++#define BCEN_SCOPED_BEGIN() ((void) 0)
++#define BCEN_DEINIT_BEGIN() ((void) 0)
++#define BCEN_DEINIT_END() ((void) 0)
++#define BCEN_TEARDOWN() ((void) 0)
++#endif
++
+ /* Debug switches on per-collection paths, read once (bender_env_flag_once). */
+ static volatile int bender_root_trace_slot = -1;
+ static volatile int bender_proc_verify_slot = -1;
+@@ -988,6 +1403,7 @@ static void bender_sweep_list(BenderGCObject **head, int heap_kind, int is_minor
+                 (0 == only_owner || bender_slab_obj_owner(current) == only_owner) &&
+                 !(is_minor && BENDER_MEMORY_FIBER == bender_gc_type(current))) {
+             bender_vm.block_count--;
++            BCEN_GC_DEATH(current, 0 != only_owner);
+             if (NULL != previous) {
+                 previous->data.next = next;
+             } else {
+@@ -1006,7 +1422,9 @@ static void bender_sweep_list(BenderGCObject **head, int heap_kind, int is_minor
+              * dangling the symbol (boot image generation does exactly
+              * this, deterministically). */
+             if (heap_kind == 1) {
++                BCEN_DEINIT_BEGIN();
+                 bender_deinit_block(current);
++                BCEN_DEINIT_END();
+                 bender_gc_release(current);
+             } else {
+                 /* Zero the epoch stamp on the way into quarantine: the
+@@ -1058,7 +1476,9 @@ static void bender_quarantine_drain(void) {
+         bender_vm.gc_quarantine[kind] = NULL;
+         while (NULL != cur) {
+             BenderGCObject *next = cur->data.next;
++            BCEN_DEINIT_BEGIN();
+             bender_deinit_block(cur);
++            BCEN_DEINIT_END();
+             bender_gc_release(cur);
+             cur = next;
+         }
+@@ -1836,6 +2256,7 @@ static void *bender_slab_alloc(int class_index) {
+  * its page's current age, or plain free for large-path objects. All
+  * whole-object frees route here. */
+ void bender_gc_release(BenderGCObject *mem) {
++    BCEN_GC_FREE(mem);
+     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+     if (NULL != ss) {
+         BenderSlabPage *page = bender_slab_page_for(mem);
+@@ -2708,6 +3129,7 @@ void *bender_gcalloc(enum BenderMemoryType type, size_t size) {
+     if (NULL == mem) {
+         BENDER_OUT_OF_MEMORY;
+     }
++    BCEN_GC_BIRTH(mem, type, size);
+ 
+     /* Requested bytes, not slab occupancy or external buffer storage. */
+ #if defined(BENDER_NATIVE_EXECUTORS) && BENDER_NATIVE_TELEMETRY
+@@ -3183,6 +3605,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
+     bender_fiber_minor_last_kind = 2;
+     BENDER_GC_WORK_TICK(work_gc_fiber_minor);
+     bender_gc_epoch_next();
++    BCEN_SCOPED_BEGIN();
+     depth = BENDER_RECURSION_GUARD;
+     bender_vm.gc_mark_phase = 1;
+     bender_vm.gc_minor_phase = 1;
+@@ -3493,6 +3916,7 @@ void bender_collect_process(BenderProcess *proc) {
+     }
+     BENDER_GC_WORK_TICK(work_gc_process_minor);
+     bender_gc_epoch_next();
++    BCEN_SCOPED_BEGIN();
+     depth = BENDER_RECURSION_GUARD;
+     bender_vm.gc_mark_phase = 1;
+     bender_vm.gc_minor_phase = 1;
+@@ -3707,6 +4131,7 @@ static void bender_collect_minor_body(void) {
+      * stale old container orphans every young object reachable only
+      * through it (proven: closures mid-suite swept while live). */
+     bender_gc_epoch_next();
++    BCEN_COLLECT_BEGIN(0);
+     depth = BENDER_RECURSION_GUARD;
+     bender_vm.gc_mark_phase = 1;
+     bender_vm.gc_minor_phase = 1;
+@@ -3744,6 +4169,7 @@ static void bender_collect_minor_body(void) {
+         }
+         bender_vm.gc_young_bytes = 0;
+     }
++    BCEN_COLLECT_END(0);
+ }
+ 
+ /* Run garbage collection */
+@@ -3759,6 +4185,7 @@ static void bender_collect_body(void) {
+     g_n_major++;
+ #endif
+     bender_gc_epoch_next();
++    BCEN_COLLECT_BEGIN(1);
+     depth = BENDER_RECURSION_GUARD;
+     bender_vm.gc_mark_phase = 1;
+     /* Pre-clear every listed block's epoch stamp before marking. This
+@@ -3795,6 +4222,7 @@ static void bender_collect_body(void) {
+      * invalidates live scratch (use-after-free, then an "invalid
+      * bender_sfree" abort). Panic-leaked scratch is still recovered at
+      * shutdown in bender_clear_memory. */
++    BCEN_COLLECT_END(1);
+ }
+ 
+ /* Add a root value to the GC. This prevents the GC from removing a value
+@@ -3909,6 +4337,7 @@ int bender_gcunrootall(Bender root) {
+ 
+ /* Free all allocated memory */
+ void bender_clear_memory(void) {
++    BCEN_TEARDOWN();
+     /* Threaded teardowns run inline from here on: the loop is gone,
+      * so routed posts would block forever on the dead self-pipe. */
+     bender_vm.gc_teardown_inline = 1;
+diff --git a/src/core/vm.c b/src/core/vm.c
+index 4d52796e..4c14905e 100644
+--- a/src/core/vm.c
++++ b/src/core/vm.c
+@@ -277,6 +277,9 @@ static void bender_site_dump(void) {
+         }
+     }
+ }
++#elif defined(BENDER_ALLOC_CENSUS)
++extern BENDER_THREAD_LOCAL int bender_census_op;
++#define BENDER_SITE_TICK(op) (bender_census_op = (int) (op))
+ #else
+ #define BENDER_SITE_TICK(op) ((void)0)
+ #endif
