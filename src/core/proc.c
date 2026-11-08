@@ -3655,6 +3655,22 @@ BENDER_CORE_FN(cfun_proc_try_send,
     return bender_wrap_boolean(0 == bender_channel_push(mbox, argv[1], 3));
 }
 
+/* P2 recv fast path (gmp-scheduler-design.md section 5.2): a recv that
+ * finds a message queued returns it without scheduling itself and yielding
+ * to the event loop. Fairness stays with the quantum, which keeps counting
+ * down at calls and back-edges, and with the loop's fairness tick.
+ * BENDER_P2_RECVFAST=0 (read once) restores the yield. */
+static volatile int bender_p2_recvfast_flag = -1;
+static int bender_p2_recvfast_on(void) {
+    int v = bender_p2_recvfast_flag;
+    if (v < 0) {
+        const char *e = getenv("BENDER_P2_RECVFAST");
+        v = (NULL != e && 0 == strcmp(e, "0")) ? 0 : 1;
+        bender_p2_recvfast_flag = v;
+    }
+    return v;
+}
+
 BENDER_CORE_FN(cfun_proc_recv,
               "(proc/recv &opt p)",
               "Take the next message from the calling process's own "
@@ -3704,6 +3720,10 @@ BENDER_CORE_FN(cfun_proc_recv,
         /* P2: the ring first (everything sent before a face existed), then
          * the threaded face if one was minted, else park in the ring. */
         if (bender_mb_pop(proc, &item)) {
+            if (bender_p2_recvfast_on()) {
+                bender_lane_probe_self()->recv_fast += 1;
+                return item;
+            }
             bender_lane_probe_self()->recv_ready_yields += 1;
             bender_schedule(bender_vm.root_fiber, item);
             bender_await();
@@ -3715,6 +3735,10 @@ BENDER_CORE_FN(cfun_proc_recv,
     }
     BenderChannel *mbox = bender_proc_ensure_mbox(proc);
     if (bender_channel_pop(mbox, &item, 0)) {
+        if (bender_p2_recvfast_on()) {
+            bender_lane_probe_self()->recv_fast += 1;
+            return item;
+        }
         bender_lane_probe_self()->recv_ready_yields += 1;
         bender_schedule(bender_vm.root_fiber, item);
     }
