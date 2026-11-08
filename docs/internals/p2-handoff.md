@@ -223,3 +223,72 @@ Flush triggers:
 - **Late monitors** report only the exit kind (`:error`/`:killed`), not the
   error value, once the proc has left the registry. P3's lazy `:down` work
   covers this.
+
+## 6. P2 results (f944b761 vs 7a5a7f84)
+
+Full tables, method and logs are in
+[bench/results/p2-f944b761/README.md](../../bench/results/p2-f944b761/README.md).
+The partial run in `bench/results/p2-8a993c4b/` predates df7e82a2 and is
+stale.
+
+Verification at f944b761:
+- P2 suite matrix (41 suites × unset/0/2): 123/123, plus lane-stop-straggler
+  3/3;
+- `make test`: 109 suites, exit 0;
+- check-lanes: 489 PASS;
+- GC suites under `BENDER_GC_VERIFY=1`: 14/14.
+
+Headline medians, P2 vs baseline:
+- 1M wave: total −20%, wave phase −32%.
+- 1M fenced, ready wave: −27%. That is 1.03 µs/hop, against a gate of 0.6.
+- Same-lane throughput: +29%.
+- Hop latency: same-lane 0.172 µs (was 0.218); cross-lane 2.94 µs (was 4.94).
+  The cross/same ratio is 17, against a gate of 2.
+- 1M density: 1.91 GB and 5.6 s, against 2.17 GB and 16.9 s.
+- rss-flat: 24 MB, flat (the baseline is 37–40 MB).
+
+Findings:
+
+- **(a) PGO profiler per-send cost.** `bender_collect_fiber_minor` marks
+  `bender_vm.profile_table` as a root (gc.c:3218-3220). An entry's `:func`
+  (vm.c:1136) is a closure whose env is on the driver's live stack, so marking
+  it reaches every parked proc through the handle array (gc.c:450 →
+  gc.c:692-708 → proc.c:3110-3113). Every scoped minor is therefore O(live
+  fibers): about 68 µs per send with 5K parked procs and 116 µs with 10K
+  (`prof-probe.ben`). Few-proc shapes pay little: lanes-comms −10%, a 100K
+  wave +2%.
+- **(b) Broadcast wake is O(N²).** `bender_ev_mark_shallow` walks the whole run
+  queue in every completion minor, so a broadcast wake costs O(N²). The C
+  inbox's `:stop` wakes in chunks of 256 (`BENDER_INBOX_STOP_CHUNK`) as a
+  workaround.
+- **(c) Cross-lane hop.** It costs 2.94 µs, against 0.17 µs same-lane, because
+  both lanes sleep in the poller between hops. This becomes P4 item
+  spin-before-park.
+- **(d) Self-pipe abort.** The baseline aborts on a 40K local fan-in with
+  "failed to write event to self-pipe" (exit 134; `fanin-40k.ben`). P2's
+  in-memory event queue removes this: 0 pipe writes.
+- **(e) df7e82a2 regression.** The 8a993c4b C inbox built procs with no fiber
+  running, so maybe_collect's global checks never ran.
+  - rss-flat grew to 220/418/820 MB at 100K/200K/400K.
+  - The construction majors were deferred: one 1917 ms major landed in the 1M
+    wave phase. This explains that run's 2.4–2.5 s wave against 1.2–1.5 s for
+    the baseline.
+  - df7e82a2 runs the checks in the drain. rss-flat is now 24 MB, and the 4
+    majors (about 580 ms) run during construction.
+  - The construction backlog at t1 is 0 in both arms.
+- **(f) Drain cost.** The spawn loop's every-16/4 `bender_loop1_poll_now`
+  costs 38% of spawn at 1M (5071 vs 3136 ms; total 6223 vs 4457). It is kept
+  for DEFINE-ack pacing. Removing it is a separate, measured change.
+- **(g) Fenced SIGSEGV.** This bug predates P2: a GC mark-order use-after-free.
+  - Cause: `bender_ev_mark_shallow` ran before `bender_xfb_mark_owned`. That
+    hid the frames of queued procs reached through the lane registry, and
+    their freshly unmarshalled `:spawn-batch` closures were swept.
+  - Trigger: `BENDER_SPAWN_BATCH>1` with N ≥ 2000.
+  - P2 hid it rather than fixing it: df7e82a2 with `BENDER_P2_INBOX=0` crashed
+    the same way.
+  - Fixed in f944b761; the test is in 74c4ac52.
+
+Open:
+- the hop gates;
+- lanes-comms fan-out is −77% (132K → 31K msgs/s), not investigated;
+- the profiler root in (a).

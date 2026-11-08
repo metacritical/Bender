@@ -97,7 +97,7 @@ Three layers:
 
 The plan is the P2 row of [gmp-scheduler-design.md](gmp-scheduler-design.md)
 §11 (its rollback column predates the switch names below); the benchmarks are
-in `bench/results/p2-df7e82a2/`. Each change has a kill switch, read once per
+in `bench/results/p2-f944b761/`. Each change has a kill switch, read once per
 process, on first use:
 
 | switch (`=0` disables) | what it turns off | where |
