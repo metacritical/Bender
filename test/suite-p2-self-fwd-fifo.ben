@@ -1,0 +1,71 @@
+# suite-p2-self-fwd-fifo.ben -- per-sender FIFO for a sender on the target's
+# own lane while the target's [:spawn] is still queued (p2-handoff.md
+# invariant 5)
+#
+# proc/send to a routed proc that is not built yet finds no lane-registry
+# entry, so even a sender on the target's own lane forwards the message to
+# the tail of that lane's ctl, behind the [:spawn] (proc.c
+# bender_proc_send_pid). Once the drain has built the target, the sender's
+# next send hits the registry and goes straight into the mailbox -- ahead of
+# the earlier message if the drain's budget ended between the [:spawn] and
+# the forwarded message. The target then received m2 before m1.
+#
+# Child, BENDER_SPAWN_BATCH=64: a sender X on lane 1 blocks its lane
+# (os/sleep, so nothing drains) while the main VM queues ~200 spawn batches,
+# h, and ~200 more. X sends m1 to h: no registry entry yet, so it is
+# forwarded to the tail of lane 1's ctl. A drain builds at most 4096 procs
+# (64 batches), so the drain that builds h ends long before m1; X sees h
+# registered right after it and sends m2.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def script (string "/tmp/bender-p2-self-fwd-fifo-" (os/getpid) ".ben"))
+(spit script ```
+(proc/lanes-start 1)
+(def ready (ev/thread-chan 1))
+(def hch (ev/thread-chan 1))
+(def ctlch (ev/thread-chan 1))
+(def out (ev/thread-chan 1))
+(defn make-x [ready hch ctlch]
+  (proc/spawn (fn []
+                (def ctl (ev/take ctlch))
+                (ev/give ready :ok)
+                # Block this lane (nothing drains) until the main VM has
+                # queued ~400 batches: ~200 ahead of h's and ~200 behind it.
+                (var waited 0)
+                (while (and (< (ev/count ctl) 390) (< waited 2000))
+                  (os/sleep 0.005) (++ waited))
+                (def h (ev/take hch))
+                (proc/send h :m1)
+                (def s (proc/serial h))
+                (while (not (proc/lane-lookup s)) (ev/sleep 0))
+                (proc/send h :m2))))
+(defn make-h [out]
+  (proc/spawn (fn [] (def a (proc/recv)) (def b (proc/recv)) (ev/give out [a b]))))
+(defn filler [] (proc/spawn (fn [] nil)))
+(def x (make-x ready hch ctlch))
+(ev/give ctlch (proc/lane-ctl x))
+(ev/take ready)
+(repeat (* 200 64) (filler))
+(def h (make-h out))
+(ev/give hch h)
+(repeat (* 200 64) (filler))
+(printf "%q" (ev/take out))
+(proc/lanes-stop)
+```)
+(defn run1 []
+  (def outf (string script ".out"))
+  (def code (os/execute ["/bin/sh" "-c"
+                         (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 BENDER_SPAWN_BATCH=64 "
+                                 "perl -e 'alarm 60; exec @ARGV' "
+                                 (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+  (def text (string/trim (slurp outf)))
+  (os/rm outf)
+  [code text])
+(def runs (seq [_ :range [0 3]] (run1)))
+(os/rm script)
+(each [code text] runs
+  (assert (= 0 code) (string "child exits cleanly (" code ")"))
+  (assert (= "(:m1 :m2)" text)
+          (string "the target receives one sender's messages in send order (" text ")")))
+(end-suite)
