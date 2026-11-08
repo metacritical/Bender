@@ -2916,8 +2916,11 @@ BenderFiber *bender_loop1(void) {
             extern int bender_p2_inbox_recheck_on(void);
             int skip_poll = 0;
             if (bender_p2_inbox_recheck_on()) {
+                int32_t before = bender_q_count(&bender_vm.spawn);
                 bender_proc_inbox_drain();
-                skip_poll = (bender_vm.spawn.head != bender_vm.spawn.tail);
+                /* Only work this drain queued skips the wait: a queue left
+                 * non-empty by an auto-suspend break must still poll. */
+                skip_poll = (bender_q_count(&bender_vm.spawn) > before);
             }
             if (skip_poll) {
                 /* runnable work queued by the drain */
