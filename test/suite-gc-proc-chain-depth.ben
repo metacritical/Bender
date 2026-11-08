@@ -39,7 +39,8 @@
     (+= acc (length junk)))
   acc)
 (gcsetinterval 4000000000)
-# (proc/lanes-stats builds its structs from C; GC_VERIFY runs skip it.)
+# (CHAIN_STATS=1 counts global minors through proc/lanes-stats, whose large
+# result struct is dropped garbage; GC_VERIFY must not report it.)
 (def stats? (= "1" (os/getenv "CHAIN_STATS")))
 (def g0 (if stats? (get-in (proc/lanes-stats) [:lanes 0 :global-minors]) 0))
 (churn 40000)
@@ -61,7 +62,7 @@
   (os/rm outf)
   [code text])
 (def [c1 t1] (run-child "CHAIN_STATS=1"))
-(def [c2 t2] (run-child "BENDER_GC_VERIFY=1"))
+(def [c2 t2] (run-child "CHAIN_STATS=1 BENDER_GC_VERIFY=1"))
 (os/rm script)
 (assert (= 0 c1) (string "child exits cleanly (exit " c1 ")"))
 (assert (= "20 0 gminors" t1)

@@ -1,0 +1,69 @@
+# suite-gc-verify-large-holder.ben -- BENDER_GC_VERIFY judges an unmarked
+# large-path holder as garbage, not as a missed edge
+#
+# The minor verifier (gc.c bender_gc_verify_minor) checks the young
+# referents of every live holder. It also checked every *old* holder, marked
+# or not, because an old clean array that the minor gate prunes is live but
+# unmarked. Objects over 512 bytes (the malloc "large" path) have no slab
+# page and so count as old from birth. A dropped large struct or tuple of
+# fresh keywords is then an unmarked "old" holder of young unmarked keys:
+# garbage, which the minor correctly frees, but the verifier reported
+# "young unmarked ... via struct-key" and aborted. proc/lanes-stats returns
+# exactly such a struct, so every GC_VERIFY run that called it and then took
+# a global minor died.
+#
+# The child below drops large structs, tuples and arrays of fresh values,
+# keeps others alive, and takes global minors (majors held off). Under
+# BENDER_GC_VERIFY=1 it must exit 0, and the kept holders must still read
+# their values. The proc/lanes-stats shape with parked procs runs too.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def body ```
+(gcsetinterval 4000000000)
+(defn big-struct [tag] (struct ;(mapcat (fn [i] [(keyword tag i) (string tag "-v" i)]) (range 48))))
+(defn big-tuple [tag] (tuple ;(map (fn [i] (string tag "-t" i)) (range 80))))
+(defn big-array [tag] (array ;(map (fn [i] (string tag "-a" i)) (range 80))))
+(def kept-s (big-struct "kept"))
+(def kept-t (big-tuple "kept"))
+(def kept-a (big-array "kept"))
+(length (big-struct "dropped"))
+(length (big-tuple "dropped"))
+(length (big-array "dropped"))
+(def procs (seq [i :range [0 20]] (proc/spawn-local (fn [] (def a @[i (string "p" i)]) (def m (proc/recv)) [a m]))))
+(ev/sleep 0)
+(def g0 (get-in (proc/lanes-stats) [:lanes 0 :global-minors]))
+(defn churn [n]
+  (var acc 0)
+  (for i 0 n
+    (def junk (seq [j :range [0 64]] (string "x" j i)))
+    (+= acc (length junk)))
+  acc)
+(churn 40000)
+(def gminors (- (get-in (proc/lanes-stats) [:lanes 0 :global-minors]) g0))
+(each p procs (proc/send p :bye))
+(ev/sleep 0)
+(def ok (and (= (kept-s (keyword "kept" 7)) "kept-v7")
+             (= (kept-t 79) "kept-t79")
+             (= (kept-a 40) "kept-a40")))
+(print (if ok "intact" "corrupt") " " (if (pos? gminors) "gminors" "no-gminors"))
+```)
+(def script (string "/tmp/bender-gc-verify-large-holder-" (os/getpid) ".ben"))
+(spit script body)
+(defn run-child [env]
+  (def outf (string script ".out"))
+  (def code (os/execute ["/bin/sh" "-c"
+                         (string "env -u BENDER_LANES -u BENDER_GC_VERIFY BENDER_NO_PROFILE=1 " env " "
+                                 "perl -e 'alarm 120; exec @ARGV' "
+                                 (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+  (def text (string/trim (slurp outf)))
+  (os/rm outf)
+  [code text])
+(def [c1 t1] (run-child ""))
+(def [c2 t2] (run-child "BENDER_GC_VERIFY=1"))
+(os/rm script)
+(assert (= 0 c1) (string "child exits cleanly (exit " c1 ")"))
+(assert (= "intact gminors" t1) (string "global minors ran and kept large holders read back (" t1 ")"))
+(assert (= 0 c2) (string "GC_VERIFY child: dropped large holders are not reported (exit " c2 ")"))
+(assert (= "intact gminors" t2) (string "GC_VERIFY child: kept large holders read back (" t2 ")"))
+(end-suite)
