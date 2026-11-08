@@ -2909,7 +2909,19 @@ BenderFiber *bender_loop1(void) {
              * program's end). 50ms sampling is invisible next to any real
              * event and only applies while the root fiber is still tracked. */
             BenderTimestamp bound = to.when;
-            if (NULL != bender_vm.root_exit_fiber) {
+            /* P2 inbox wakeup fix (proc.c bender_p2_inbox_recheck_on): drain
+             * once more before a wait that may block, so a ctl whose wakeup
+             * was consumed by a poll inside a task is not slept on. Work it
+             * made runnable runs first; the loop comes back here after. */
+            extern int bender_p2_inbox_recheck_on(void);
+            int skip_poll = 0;
+            if (bender_p2_inbox_recheck_on()) {
+                bender_proc_inbox_drain();
+                skip_poll = (bender_vm.spawn.head != bender_vm.spawn.tail);
+            }
+            if (skip_poll) {
+                /* runnable work queued by the drain */
+            } else if (NULL != bender_vm.root_exit_fiber) {
                 BenderTimestamp now = ts_now();
                 BenderTimestamp horizon = ts_delta(now, 0.05);
                 if (!has_timeout || bound > horizon) bound = horizon;
@@ -2919,7 +2931,7 @@ BenderFiber *bender_loop1(void) {
                 bender_lane_probe_self()->polls += 1;
                 bender_loop1_impl(has_timeout, bound);
             }
-            bender_sched_last_poll_ns = bender_probe_now_ns();
+            if (!skip_poll) bender_sched_last_poll_ns = bender_probe_now_ns();
         }
     }
 

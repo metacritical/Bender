@@ -4502,6 +4502,28 @@ static void bender_inbox_dispatch(Bender msg) {
 }
 
 static void bender_inbox_maybe_collect(void);
+
+/* P2 inbox wakeup fix (BENDER_P2_INBOX_RECHECK, default on). A push posts a
+ * wakeup only when the ctl's drain_signal flips 0 -> 1, and the drain clears
+ * the flag when it starts. Any poll consumes that event: one from inside a
+ * running task (the spawn loop's bender_loop1_poll_now, which cannot drain
+ * with a fiber running) leaves the flag at 1 with no event pending, so every
+ * later push stays silent and the VM sleeps on a non-empty ctl -- until an
+ * unrelated wakeup, which on the main VM is the 50 ms root-fiber poll bound
+ * (lanes-comms fan-out: ~10 of 2000 messages 51 ms late, 132K -> 31K
+ * msgs/s). Two changes restore "flag set => a wakeup is pending or a drain
+ * will look": a drain that empties the ctl clears the flag and looks once
+ * more (a push between its last pop and the clear is drained, one after it
+ * posts), and bender_loop1 drains once more right before it may block. */
+int bender_p2_inbox_recheck_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *v = getenv("BENDER_P2_INBOX_RECHECK");
+        on = !(v && v[0] == '0' && v[1] == 0);
+    }
+    return on;
+}
+
 static void bender_proc_inbox_drain_one(void) {
     BenderChannel *ctl = bender_inbox_ctl;
     if (NULL != bender_inbox_stop_ctl && ctl == bender_inbox_stop_ctl) {
@@ -4509,8 +4531,9 @@ static void bender_proc_inbox_drain_one(void) {
         return;
     }
     bender_channel_drain_begin(ctl);
-    int n;
-    for (n = 0; n < 4096 && NULL != bender_inbox_ctl && ctl != bender_inbox_stop_ctl; n++) {
+    int n = 0;
+again:
+    for (; n < 4096 && NULL != bender_inbox_ctl && ctl != bender_inbox_stop_ctl; n++) {
         Bender msg = bender_wrap_nil();
         int got = 0;
         BenderTryState ts;
@@ -4530,6 +4553,12 @@ static void bender_proc_inbox_drain_one(void) {
         }
         if (!got) break;
         if (255 == (n & 255)) bender_inbox_maybe_collect();
+    }
+    if (n < 4096 && NULL != bender_inbox_ctl && ctl == bender_inbox_ctl &&
+            ctl != bender_inbox_stop_ctl && bender_p2_inbox_recheck_on()) {
+        /* Emptied: clear the flag, then look once more (see above). */
+        bender_channel_drain_begin(ctl);
+        if (bender_channel_count_locked(ctl) > 0) goto again;
     }
     if (n >= 4096 && NULL != bender_inbox_ctl && ctl != bender_inbox_stop_ctl) {
         /* Budget spent with items left: keep this VM from sleeping on them. */
