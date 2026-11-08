@@ -1,0 +1,37 @@
+trials 54 flagged: ['comms-base-r2'] failed: [] load1: 5.12-10.94
+fanout n=2000 pre msgs/s (5 inner reps x 3): median 117875 [89662..152290] n=15
+fanout n=2000 base msgs/s (5 inner reps x 3): median 30041 [28117..30872] n=15
+fanout n=2000 head msgs/s (5 inner reps x 3): median 121184 [86599..151045] n=15
+fanout n=20000 pre msgs/s (5 inner reps x 3): median 91821 [77431..98382] n=15
+fanout n=20000 base msgs/s (5 inner reps x 3): median 95879 [75553..100604] n=15
+fanout n=20000 head msgs/s (5 inner reps x 3): median 131678 [114836..144646] n=15
+comms pre same_lane_msgs_s: median 4143064 [4066563..4350858] n=3
+comms pre fanout_msgs_s: median 112950 [111073..119587] n=3
+hop pre same_us: median 0.233 [0.224..0.240] n=3
+hop pre cross_us: median 4.680 [4.527..4.766] n=3
+comms base same_lane_msgs_s: median 5118034 [5081033..5155034] n=2
+comms base fanout_msgs_s: median 29216 [28694..29738] n=2
+hop base same_us: median 0.183 [0.173..0.185] n=3
+hop base cross_us: median 3.232 [3.141..3.318] n=3
+comms head same_lane_msgs_s: median 5128733 [5126226..5454125] n=3
+comms head fanout_msgs_s: median 115513 [114456..129284] n=3
+hop head same_us: median 0.186 [0.172..0.186] n=3
+hop head cross_us: median 3.447 [3.136..3.724] n=3
+wave1M base spawn_ms: median 5251 [5229..5583] n=3
+wave1M base wave_ms: median 913 [813..1620] n=3
+wave1M base total_ms: median 6164 [6042..7202] n=3
+fenced1M base submit_ms: median 5316 [5141..5451] n=3
+fenced1M base ready_wave_ms: median 1133 [986..1261] n=3
+fenced1M base total_ms: median 6449 [6127..6713] n=3
+density base exits=[0, 0, 0]
+density base max_rss_MB: median 1907 [1760..1913] n=3
+density base real_s: median 6.48 [6.14..67.46] n=3
+wave1M head spawn_ms: median 5961 [5317..5984] n=3
+wave1M head wave_ms: median 1337 [869..2230] n=3
+wave1M head total_ms: median 7298 [6186..8214] n=3
+fenced1M head submit_ms: median 5559 [5374..6226] n=3
+fenced1M head ready_wave_ms: median 1261 [1149..1598] n=3
+fenced1M head total_ms: median 6820 [6523..7824] n=3
+density head exits=[0, 0, 0]
+density head max_rss_MB: median 1759 [1728..1915] n=3
+density head real_s: median 63.87 [5.94..90.37] n=3

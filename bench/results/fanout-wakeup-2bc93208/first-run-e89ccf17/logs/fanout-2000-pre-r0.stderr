@@ -1,0 +1,5 @@
+fanout rep=0 actors=2000 spawn_ms=15.79 ms=16.97 msgs_s=117849
+fanout rep=1 actors=2000 spawn_ms=16.86 ms=18.03 msgs_s=110902
+fanout rep=2 actors=2000 spawn_ms=13.18 ms=14.29 msgs_s=139948
+fanout rep=3 actors=2000 spawn_ms=14.77 ms=15.89 msgs_s=125842
+fanout rep=4 actors=2000 spawn_ms=14.78 ms=15.93 msgs_s=125580

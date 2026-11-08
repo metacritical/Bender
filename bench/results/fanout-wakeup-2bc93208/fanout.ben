@@ -1,0 +1,39 @@
+# fanout.ben -- bench/lanes-comms.ben section 3 (fan-out) alone, repeated.
+#   bender fanout.ben [actors] [reps]
+# A spawn-local collector on the main VM; `actors` routed procs each send it
+# one message. Prints one `fanout rep=.. actors=.. ms=.. msgs_s=..` per rep.
+(def args (dyn :args))
+(def actors (if (> (length args) 1) (scan-number (get args 1)) 2000))
+(def reps (if (> (length args) 2) (scan-number (get args 2)) 5))
+(proc/lanes-start 4)
+(defn one [rep]
+  (def result (ev/thread-chan 16))
+  (def ready3 (ev/thread-chan 1))
+  (def collector
+    (proc/spawn-local
+      (fn []
+        (def rpid (proc/self-pid))
+        (ev/give ready3 rpid)
+        (var acc 0)
+        (var got 0)
+        (while (< got actors)
+          (def m (proc/recv))
+          (set acc (+ acc m))
+          (++ got))
+        (ev/give result acc)
+        (proc/recv))))
+  (def rpid (ev/take ready3))
+  (def t0 (os/clock))
+  (var i 0)
+  (while (< i actors)
+    (proc/spawn (fn [] (proc/send rpid 1)))
+    (++ i))
+  (def t1 (os/clock))
+  (def acc (ev/take result))
+  (def dt (- (os/clock) t0))
+  (assert (= acc actors))
+  (eprintf "fanout rep=%d actors=%d spawn_ms=%.2f ms=%.2f msgs_s=%.0f" rep actors
+           (* 1000 (- t1 t0)) (* 1000 dt) (/ actors dt))
+  (proc/send collector :bye))
+(for r 0 reps (one r))
+(proc/lanes-stop)
