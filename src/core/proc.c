@@ -3626,10 +3626,118 @@ static void bender_mb_count_channel(Bender msg) {
     }
 }
 
+/* Per-sender FIFO for senders on the target's own lane (p2-handoff.md
+ * invariant 5; BENDER_P2_SELF_FIFO, default on, read once; needs the C
+ * inbox). A send to a routed proc that is not built yet misses this VM's
+ * lane registry, so even a sender on the target's own lane forwards it to
+ * the tail of the lane ctl, behind the [:spawn]. Once a drain had built the
+ * target, the next send hit the registry and went straight into the
+ * mailbox -- ahead of the forwarded one whenever that drain ended between
+ * the [:spawn] and the forward (a batched backlog under the drain's build
+ * bound does it every time: test/suite-p2-self-fwd-fifo.ben). Such a
+ * forward is now [:proc-fwd-self serial msg], counted per serial here until
+ * the drain delivers it; while a serial's count is non-zero, every later
+ * send from this VM to it takes the same ctl path, behind the earlier ones.
+ * Open addressing on serial+1 (0 = empty, ~0 = deleted), thread-local. */
+typedef struct { uint64_t key; uint32_t n; } BenderSelfFwd;
+static BENDER_THREAD_LOCAL BenderSelfFwd *bender_sf_tab = NULL;
+static BENDER_THREAD_LOCAL uint32_t bender_sf_cap = 0, bender_sf_used = 0, bender_sf_live = 0;
+#define BENDER_SF_DEAD (~(uint64_t) 0)
+static int bender_p2_inbox_on(void);
+static int bender_self_fifo_on(void) {
+    static volatile int on = -1;
+    if (on < 0) {
+        const char *v = getenv("BENDER_P2_SELF_FIFO");
+        on = !(v && v[0] == '0' && v[1] == 0) && bender_p2_inbox_on();
+    }
+    return on;
+}
+static uint32_t bender_sf_slot(uint64_t key, uint32_t mask) {
+    return (uint32_t) ((key * 0x9E3779B97F4A7C15ull) >> 32) & mask;
+}
+static BenderSelfFwd *bender_sf_find(uint64_t serial) {
+    if (0 == bender_sf_cap) return NULL;
+    uint64_t key = serial + 1;
+    uint32_t mask = bender_sf_cap - 1;
+    for (uint32_t i = bender_sf_slot(key, mask);; i = (i + 1) & mask) {
+        if (bender_sf_tab[i].key == key) return &bender_sf_tab[i];
+        if (0 == bender_sf_tab[i].key) return NULL;
+    }
+}
+static void bender_sf_rehash(uint32_t cap) {
+    BenderSelfFwd *old = bender_sf_tab;
+    uint32_t oldcap = bender_sf_cap;
+    bender_sf_tab = bender_calloc(cap, sizeof(BenderSelfFwd));
+    if (NULL == bender_sf_tab) BENDER_OUT_OF_MEMORY;
+    bender_sf_cap = cap;
+    bender_sf_used = 0;
+    for (uint32_t j = 0; j < oldcap; j++) {
+        uint64_t key = old[j].key;
+        if (0 == key || BENDER_SF_DEAD == key) continue;
+        uint32_t i = bender_sf_slot(key, cap - 1);
+        while (0 != bender_sf_tab[i].key) i = (i + 1) & (cap - 1);
+        bender_sf_tab[i] = old[j];
+        bender_sf_used++;
+    }
+    bender_free(old);
+}
+static void bender_sf_inc(uint64_t serial) {
+    BenderSelfFwd *e = bender_sf_find(serial);
+    if (NULL != e) { e->n++; return; }
+    if ((bender_sf_used + 1) * 2 > bender_sf_cap) {
+        uint32_t cap = 16;
+        while ((bender_sf_live + 1) * 4 > cap) cap *= 2;
+        bender_sf_rehash(cap);
+    }
+    uint64_t key = serial + 1;
+    uint32_t mask = bender_sf_cap - 1;
+    uint32_t i = bender_sf_slot(key, mask);
+    while (0 != bender_sf_tab[i].key && BENDER_SF_DEAD != bender_sf_tab[i].key) i = (i + 1) & mask;
+    if (0 == bender_sf_tab[i].key) bender_sf_used++;
+    bender_sf_tab[i].key = key;
+    bender_sf_tab[i].n = 1;
+    bender_sf_live++;
+}
+static void bender_sf_dec(uint64_t serial) {
+    BenderSelfFwd *e = bender_sf_find(serial);
+    if (NULL == e) return;
+    if (--e->n > 0) return;
+    e->key = BENDER_SF_DEAD;
+    if (0 == --bender_sf_live) {
+        memset(bender_sf_tab, 0, sizeof(BenderSelfFwd) * bender_sf_cap);
+        bender_sf_used = 0;
+    }
+}
+
+/* Forward msg for pid to this VM's own lane ctl as a counted self-forward.
+ * -1: no ctl to forward to (the caller goes on as before). */
+static int bender_proc_send_self_fwd(uint64_t pid, Bender msg, int try_mode) {
+    BenderChannel *dest = bender_pid_ctl_for(bender_self_lane());
+    if (NULL == dest) return -1;
+    uint64_t serial = (uint64_t) bender_pid_serial(pid);
+    Bender payload = bender_proc_op3("proc-fwd-self", (double) serial, msg);
+    bender_sf_inc(serial);
+    if (try_mode) {
+        if (0 == bender_channel_push(dest, payload, 3)) return 1;
+        bender_sf_dec(serial);
+        return 0;
+    }
+    if (bender_channel_push(dest, payload, 0)) bender_await();
+    return 1;
+}
+
 static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChannel *aux_mbox,
                                 Bender msg, int try_mode) {
     BenderChannel *dest = NULL;
     Bender payload = msg;
+    /* Earlier sends from this VM to pid are still queued on its own ctl
+     * (self-forwards): stay behind them. */
+    if (0 != bender_sf_live && 0 != pid &&
+            NULL != bender_sf_find((uint64_t) bender_pid_serial(pid)) &&
+            (NULL == local || NULL == local->fiber || bender_fiber_can_resume(local->fiber))) {
+        int r = bender_proc_send_self_fwd(pid, msg, try_mode);
+        if (r >= 0) return r;
+    }
     /* A local object is its own authority: deliver unless its fiber has
      * finished. Consulting the directory here would be wrong once lanes-stop
      * has swept this lane's slots while the lane is still waking its procs
@@ -3667,6 +3775,10 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
          * push -- including the one that carried this handle to us --
          * flushes the spawner's pending batch first (ev.c
          * bender_channel_push). */
+        if (lane == bender_self_lane() && bender_self_fifo_on()) {
+            int r = bender_proc_send_self_fwd(pid, msg, try_mode);
+            if (r >= 0) return r;
+        }
         dest = bender_pid_ctl_for(lane);
         if (NULL == dest) return 1;
         payload = bender_proc_op3("proc-fwd", bender_pid_serial(pid), msg);
@@ -4564,6 +4676,12 @@ static void bender_inbox_dispatch(Bender msg) {
     Bender a2 = len > 2 ? tup[2] : nil;
     Bender a3 = len > 3 ? tup[3] : nil;
     if (bender_inbox_op_is(op, "proc-fwd") || bender_inbox_op_is(op, "deliver")) {
+        bender_inbox_deliver(bender_lane_lookup_serial(a1), a2);
+    } else if (bender_inbox_op_is(op, "proc-fwd-self")) {
+        /* A counted self-forward (bender_proc_send_self_fwd): uncount it
+         * first, so the delivery below and any send it causes see the
+         * count of what is still queued. */
+        if (bender_checktype(a1, BENDER_NUMBER)) bender_sf_dec((uint64_t) bender_unwrap_number(a1));
         bender_inbox_deliver(bender_lane_lookup_serial(a1), a2);
     } else if (bender_inbox_op_is(op, "spawn")) {
         bender_inbox_spawn(a1, a2, a3, len > 4 ? tup[4] : nil, len > 4);
