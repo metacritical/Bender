@@ -2833,10 +2833,22 @@ static void bender_mb_wake_writers(BenderProcess *proc, BenderMailbox *mb, int32
 /* Same-VM delivery into a live local proc's mailbox (no face). Returns 0
  * only for a try-mode send refused at capacity. A blocking send past the
  * limit parks the sender (bender_await does not return here). */
+#define BENDER_MB_BLOCK 0
+#define BENDER_MB_TRY 1
+#define BENDER_MB_FORCE 2   /* never park: enqueue past the limit */
+static int bender_mb_send_ex(BenderProcess *proc, Bender msg, int mode, int fresh);
 static int bender_mb_send(BenderProcess *proc, Bender msg, int try_mode) {
+    return bender_mb_send_ex(proc, msg, try_mode ? BENDER_MB_TRY : BENDER_MB_BLOCK, 0);
+}
+
+/* fresh: msg is a private copy nobody else holds, born where no scoped
+ * collection sweeps it (the C inbox decodes with no fiber running), so it is
+ * delivered as is instead of being copied again. */
+static int bender_mb_send_ex(BenderProcess *proc, Bender msg, int mode, int fresh) {
+    int try_mode = (BENDER_MB_TRY == mode);
     BenderMailbox *mb = bender_mb_ensure(proc);
     BenderLaneProbe *pr = bender_lane_probe_self();
-    int share = bender_mb_shareable(msg);
+    int share = fresh || bender_mb_shareable(msg);
     if (NULL != mb->reader) {
         BenderFiber *rf = mb->reader;
         if (rf->sched_id == mb->reader_sched && bender_fiber_can_resume(rf)) {
@@ -2875,7 +2887,7 @@ static int bender_mb_send(BenderProcess *proc, Bender msg, int try_mode) {
         item.packed = bender_mb_pack(msg);
     }
     bender_mb_ring_push(mb, item);
-    if (!try_mode && mb->count > mb->limit && NULL != bender_vm.root_fiber) {
+    if (BENDER_MB_BLOCK == mode && mb->count > mb->limit && NULL != bender_vm.root_fiber) {
         bender_mb_park_writer(mb);
         bender_await();
     }
@@ -3189,6 +3201,7 @@ static BenderFunction *bender_proc_copy_entry(BenderFunction *func) {
     return bender_unwrap_function(copy);
 }
 
+static BENDER_THREAD_LOCAL BenderTable *bender_inbox_env = NULL;
 static Bender cfun_proc_spawn_impl_pid(BenderFunction *func, int32_t cap, int isolated,
                                        uint64_t pid) {
     /* Fiber first (P3.5c): spawn-construction attributes to the child
@@ -3323,7 +3336,9 @@ static Bender cfun_proc_spawn_impl_pid(BenderFunction *func, int32_t cap, int is
              * see proc-lanes.md's loud-error-vs-silent-nil answer). */
             fiber->env = bender_table(0);
             {
-                BenderTable *spawner_env = bender_vm.fiber ? bender_vm.fiber->env : NULL;
+                /* P2: a spawn built by the C lane inbox runs with no fiber;
+                 * the lane worker's env stands in for the dispatcher's. */
+                BenderTable *spawner_env = bender_vm.fiber ? bender_vm.fiber->env : bender_inbox_env;
                 /* P3.3 export-rule carve-out: proc/spawn-isolated's strict
                  * heap discipline (bender_strict_debug_envs, the
                  * "shared-store, never captured" escape panic exercised by
@@ -4223,6 +4238,247 @@ BENDER_CORE_FN(cfun_proc_unmarshal_entry,
                             NULL, NULL);
 }
 
+/* ===== P2 C lane inbox ===============================================
+ * gmp-scheduler-design.md section 4.4 / P2, p2-handoff.md section 3. Each
+ * lane's control channel used to be read by the Bender dispatcher fiber
+ * proc/lane-worker: every routed spawn and every cross-lane message was
+ * decoded on that fiber's heap, so the dispatcher piled up garbage and paid
+ * scoped minors over a growing live set (one of 933 ms at 1M,
+ * bench/results/code-cache-e79472dd/attribution/stall/), and each
+ * [:proc-fwd] was decoded there and then marshalled again into the mailbox.
+ *
+ * Now the lane loop drains the ctl itself, between tasks, with no fiber
+ * running (bender_loop1 top and the fairness tick):
+ *   - the ctl stays the one FIFO queue: per-sender FIFO, spawn-before-
+ *     message (invariant 5), the code cache (invariant 1: only the owning
+ *     lane pops), batching and spawn-write backpressure are unchanged;
+ *   - a push that buffers an item posts the lane one wakeup per drain
+ *     cycle (drain_signal), through the P2 event queue;
+ *   - decodes are host births (owner-0 pages, no fiber heap), so no fiber
+ *     accumulates them and no scoped minor ever walks them; a forwarded
+ *     message is a fresh private copy and goes into the mailbox as is;
+ *   - [:spawn], [:spawn-batch], [:proc-fwd]/[:deliver] and [:kill] run here
+ *     under C error guards (invariant 3: no Bender try around them);
+ *   - [:stop]: on a worker lane, wake every live proc of the VM with
+ *     :lane-stop (never on lane 0), then detach and let the worker exit;
+ *   - [:proc-monitor] and [:alive-query] go to the Bender side
+ *     (proc/lane-worker keeps them), whose reaper fibers need ev/take.
+ * A cross-lane delivery never blocks the lane: it is enqueued past the
+ * mailbox limit rather than parking (the dispatcher used to park the whole
+ * lane on one full mailbox). BENDER_P2_INBOX=0 (read once) keeps the
+ * Bender dispatcher. */
+static volatile int bender_p2_inbox_flag = -1;
+static int bender_p2_inbox_on(void) {
+    int v = bender_p2_inbox_flag;
+    if (v < 0) {
+        const char *e = getenv("BENDER_P2_INBOX");
+        v = (NULL != e && 0 == strcmp(e, "0")) ? 0 : 1;
+        bender_p2_inbox_flag = v;
+    }
+    return v;
+}
+
+/* The attachment being drained (the "current" one). A VM normally drains
+ * one ctl, but lane 0 can hold two for a moment: proc/lanes-stop queues
+ * :stop on the old lane-0 ctl, and a lanes-start right after it (same fiber,
+ * no loop turn yet) attaches the new one while the old still has its :stop
+ * (and possibly late deliveries) to process. */
+static BENDER_THREAD_LOCAL BenderChannel *bender_inbox_ctl = NULL;
+static BENDER_THREAD_LOCAL BenderChannel *bender_inbox_rare = NULL;
+static BENDER_THREAD_LOCAL int32_t bender_inbox_lane = 0;
+static BENDER_THREAD_LOCAL int bender_inbox_draining = 0;
+#define BENDER_INBOX_SLOTS 4
+typedef struct {
+    BenderChannel *ctl;
+    BenderChannel *rare;
+    int32_t lane;
+    BenderTable *env;
+} BenderInboxSlot;
+static BENDER_THREAD_LOCAL BenderInboxSlot bender_inbox_slots[BENDER_INBOX_SLOTS];
+static BENDER_THREAD_LOCAL int bender_inbox_nslots = 0;
+
+static int bender_inbox_op_is(Bender op, const char *name) {
+    return bender_checktype(op, BENDER_KEYWORD) &&
+           bender_unwrap_keyword(op) == bender_unwrap_keyword(bender_ckeywordv(name));
+}
+
+/* Deliver a freshly decoded cross-lane message to a live local proc. */
+static void bender_inbox_deliver(BenderProcess *p, Bender msg) {
+    if (NULL == p || (NULL != p->fiber && !bender_fiber_can_resume(p->fiber))) return;
+    if (bender_p2_mailbox_on() && NULL == p->mbox) {
+        (void) bender_mb_send_ex(p, msg, BENDER_MB_FORCE, 1);
+    } else {
+        /* A face exists: buffer past its limit (mode 2), never park. */
+        (void) bender_channel_push(bender_proc_ensure_mbox(p), msg, 2);
+    }
+}
+
+static void bender_inbox_spawn(Bender serial, Bender cap, Bender entry, Bender origin, int has_origin) {
+    Bender argv[4];
+    argv[0] = serial;
+    argv[1] = bender_checktype(cap, BENDER_NUMBER) ? cap : bender_wrap_number(64);
+    argv[2] = entry;
+    argv[3] = origin;
+    (void) cfun_proc_lane_spawn(has_origin ? 4 : 3, argv);
+}
+
+/* :stop. Worker lanes wake every live proc of this VM (a child spawned by
+ * a lane proc is never registered; left parked it would pin the lane);
+ * lane 0's procs outlive the pool and never get :lane-stop as data. */
+static void bender_inbox_stop(void) {
+    if (bender_inbox_lane > 0) {
+        Bender locals = cfun_proc_lane_locals(0, NULL);
+        BenderArray *arr = bender_unwrap_array(locals);
+        bender_gcroot(locals);
+        for (int32_t i = 0; i < arr->count; i++) {
+            BenderProcess *p = (BenderProcess *) bender_unwrap_abstract(arr->data[i]);
+            (void) bender_proc_send_pid(p->pid, p, NULL, bender_ckeywordv("lane-stop"), 1);
+        }
+        bender_gcunroot(locals);
+    }
+    BenderChannel *ctl = bender_inbox_ctl;
+    BenderChannel *rare = bender_inbox_rare;
+    bender_inbox_ctl = NULL;
+    bender_inbox_rare = NULL;
+    bender_inbox_env = NULL;
+    bender_channel_set_drainer(ctl, NULL);
+    Bender tup[1];
+    tup[0] = bender_ckeywordv("stop");
+    (void) bender_channel_push(rare, bender_wrap_tuple(bender_tuple_n(tup, 1)), 2);
+    bender_gcunroot(bender_wrap_abstract(rare));
+    bender_gcunroot(bender_wrap_abstract(ctl));
+}
+
+static void bender_inbox_dispatch(Bender msg) {
+    if (!bender_checktype(msg, BENDER_TUPLE)) return;
+    const Bender *tup = bender_unwrap_tuple(msg);
+    int32_t len = bender_tuple_length(tup);
+    if (len < 1) return;
+    Bender op = tup[0];
+    Bender nil = bender_wrap_nil();
+    Bender a1 = len > 1 ? tup[1] : nil;
+    Bender a2 = len > 2 ? tup[2] : nil;
+    Bender a3 = len > 3 ? tup[3] : nil;
+    if (bender_inbox_op_is(op, "proc-fwd") || bender_inbox_op_is(op, "deliver")) {
+        bender_inbox_deliver(bender_lane_lookup_serial(a1), a2);
+    } else if (bender_inbox_op_is(op, "spawn")) {
+        bender_inbox_spawn(a1, a2, a3, len > 4 ? tup[4] : nil, len > 4);
+    } else if (bender_inbox_op_is(op, "spawn-batch")) {
+        if (!bender_checktype(a3, BENDER_TUPLE) && !bender_checktype(a3, BENDER_ARRAY)) return;
+        const Bender *entries = NULL;
+        int32_t n = 0;
+        bender_indexed_view(a3, &entries, &n);
+        for (int32_t i = 0; i < n; i++) {
+            if (!bender_checktype(entries[i], BENDER_TUPLE)) continue;
+            const Bender *e = bender_unwrap_tuple(entries[i]);
+            int32_t el = bender_tuple_length(e);
+            if (el < 4) continue;
+            bender_inbox_spawn(e[1], e[2], e[3], el > 4 ? e[4] : nil, el > 4);
+        }
+    } else if (bender_inbox_op_is(op, "kill")) {
+        BenderProcess *p = bender_lane_lookup_serial(a1);
+        if (NULL != p) {
+            Bender kv[2];
+            kv[0] = bender_wrap_abstract(p);
+            kv[1] = a2;
+            (void) cfun_proc_kill(2, kv);
+        }
+    } else if (bender_inbox_op_is(op, "stop")) {
+        bender_inbox_stop();
+    } else if (bender_inbox_op_is(op, "overflow") || bender_inbox_op_is(op, "pull")) {
+        /* :steal is refused (P0.6): nothing to pull. */
+    } else {
+        /* :proc-monitor, :alive-query, anything else: the Bender side. */
+        (void) bender_channel_push(bender_inbox_rare, msg, 2);
+    }
+}
+
+static void bender_proc_inbox_drain_one(void) {
+    BenderChannel *ctl = bender_inbox_ctl;
+    bender_channel_drain_begin(ctl);
+    int n;
+    for (n = 0; n < 4096 && NULL != bender_inbox_ctl; n++) {
+        Bender msg = bender_wrap_nil();
+        int got = 0;
+        BenderTryState ts;
+        BenderSignal sig = bender_try(&ts);
+        if (!sig) {
+            got = bender_channel_pop(ctl, &msg, 2);
+            if (got) {
+                bender_gcroot(msg);
+                bender_inbox_dispatch(msg);
+                bender_gcunroot(msg);
+            }
+            bender_restore(&ts);
+        } else {
+            bender_restore(&ts);
+            bender_eprintf("lane %d: inbox op failed: %v\n", (int) bender_inbox_lane, ts.payload);
+            got = 1;
+        }
+        if (!got) break;
+    }
+    if (n >= 4096 && NULL != bender_inbox_ctl) {
+        /* Budget spent with items left: keep this VM from sleeping on them. */
+        BenderEVGenericMessage m;
+        memset(&m, 0, sizeof(m));
+        bender_ev_post_internal(&bender_vm, NULL, m);
+    }
+}
+
+void bender_proc_inbox_drain(void) {
+    if (0 == bender_inbox_nslots || bender_inbox_draining || NULL != bender_vm.fiber) return;
+    bender_inbox_draining = 1;
+    for (int i = 0; i < bender_inbox_nslots; ) {
+        BenderInboxSlot *sl = &bender_inbox_slots[i];
+        bender_inbox_ctl = sl->ctl;
+        bender_inbox_rare = sl->rare;
+        bender_inbox_lane = sl->lane;
+        bender_inbox_env = sl->env;
+        bender_proc_inbox_drain_one();
+        if (NULL == bender_inbox_ctl) {
+            /* Detached at :stop: drop the slot. */
+            for (int j = i + 1; j < bender_inbox_nslots; j++) bender_inbox_slots[j - 1] = bender_inbox_slots[j];
+            bender_inbox_nslots--;
+        } else {
+            i++;
+        }
+    }
+    bender_inbox_ctl = NULL;
+    bender_inbox_rare = NULL;
+    /* Spawns built outside a drain (none today) see the newest lane env. */
+    bender_inbox_env = (bender_inbox_nslots > 0) ? bender_inbox_slots[bender_inbox_nslots - 1].env : NULL;
+    bender_inbox_draining = 0;
+}
+
+BENDER_CORE_FN(cfun_proc_lane_inbox_attach,
+              "(proc/lane-inbox-attach ctl lane-id)",
+              "Internal (proc/lane-worker): make this VM's loop drain the lane "
+              "control channel `ctl` in C (P2 C lane inbox). Returns the "
+              "channel on which the ops that need Bender arrive (remote "
+              "monitors, liveness queries, and [:stop] last), or nil when "
+              "BENDER_P2_INBOX=0 and the caller should dispatch itself.") {
+    bender_fixarity(argc, 2);
+    if (!bender_p2_inbox_on()) return bender_wrap_nil();
+    BenderChannel *ctl = (BenderChannel *) bender_getabstract(argv, 0, &bender_channel_type);
+    if (bender_inbox_nslots >= BENDER_INBOX_SLOTS) bender_panic("too many lane inboxes attached on this VM");
+    int32_t lane = (int32_t) bender_getinteger(argv, 1);
+    BenderChannel *rare = bender_channel_make(64);
+    bender_gcroot(bender_wrap_abstract(rare));
+    bender_gcroot(argv[0]);
+    BenderInboxSlot *sl = &bender_inbox_slots[bender_inbox_nslots++];
+    sl->ctl = ctl;
+    sl->rare = rare;
+    sl->lane = lane;
+    sl->env = (NULL != bender_vm.fiber) ? bender_vm.fiber->env : NULL;
+    bender_channel_set_drainer(ctl, &bender_vm);
+    /* Items queued before the attach (the launch :overflow, early spawns)
+     * get drained at the next loop turn. */
+    BenderEVGenericMessage m;
+    memset(&m, 0, sizeof(m));
+    bender_ev_post_internal(&bender_vm, NULL, m);
+    return bender_wrap_abstract(rare);
+}
+
 static const BenderRegExt proc_cfuns_ext[] = {
     BENDER_CORE_REG("proc/lane-unmarshal-entry", cfun_proc_unmarshal_entry),
     BENDER_CORE_REG("proc/spawn-prepare", cfun_proc_spawn),
@@ -4236,6 +4492,7 @@ static const BenderRegExt proc_cfuns_ext[] = {
     BENDER_CORE_REG("proc/lane-exit", cfun_proc_lane_exit),
     BENDER_CORE_REG("proc/spawn-commit", cfun_proc_spawn_commit),
     BENDER_CORE_REG("proc/lane-locals", cfun_proc_lane_locals),
+    BENDER_CORE_REG("proc/lane-inbox-attach", cfun_proc_lane_inbox_attach),
     BENDER_CORE_REG("proc/self-lane", cfun_proc_self_lane),
     BENDER_CORE_REG("proc/debug-pid-force-gen", cfun_proc_debug_pid_force_gen),
         BENDER_CORE_REG("proc/lanes", cfun_proc_lanes),

@@ -3787,6 +3787,35 @@
   [launch]
   (def [ctl lane-id aff] launch)
   (when aff (proc/lane-pin lane-id))
+  # P2 C lane inbox: the lane loop drains ctl in C (spawns, deliveries,
+  # kills, :stop). What C hands back here are the ops that need Bender: a
+  # remote monitor's reaper and the legacy liveness query. nil when
+  # BENDER_P2_INBOX=0: then this function is the dispatcher, as before.
+  (when-let [rare (proc/lane-inbox-attach ctl lane-id)]
+    (while true
+      (def [op serial x y] (ev/take rare))
+      (case op
+        :proc-monitor (if-let [p (proc/lane-lookup serial)]
+                        (do
+                          (def sup (proc/sup-of p))
+                          (def ch y)
+                          (def tag x)
+                          (ev/go
+                            (fn []
+                              (def [sig fib _] (ev/take sup))
+                              (def reason (if (= sig :ok) :normal (fiber/last-value fib)))
+                              (proc/record-exit p reason)
+                              (if (= :core/channel (type ch))
+                                (ev/give ch [:down tag reason])
+                                (proc/send ch [:down tag reason])))))
+                        (ev/give y [:down x (or (proc/lane-exit serial) :noproc)]))
+        :alive-query (do
+                       (def p (proc/lane-lookup serial))
+                       (def alive (if p (try (proc/alive?-local p) ([_] false)) false))
+                       (if (and x (not (nil? x))) (ev/give x alive)))
+        :stop (break)
+        nil))
+    (break))
   (var overflow nil)
   (defn handle-spawn [msg]
     # [:spawn serial cap entry origin] -- runs on THIS lane wherever the task

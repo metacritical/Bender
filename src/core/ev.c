@@ -273,6 +273,12 @@ struct BenderChannel {
      * by proc/lanes-start (proc.c); NULL everywhere else, which keeps every
      * other channel's marshal format unchanged. Freed at deinit. */
     BenderCodeCache *code_cache;
+    /* P2 C lane inbox: the VM that drains this lane ctl between tasks
+     * (no reader ever parks on it), and a flag so a burst of pushes posts
+     * one wakeup per drain. Both read and written under the channel lock
+     * (the flag is also cleared lock-free by the drainer before a drain). */
+    BenderVM *drain_vm;
+    int drain_signal;
 #ifdef BENDER_WINDOWS
     CRITICAL_SECTION lock;
 #else
@@ -1182,6 +1188,8 @@ static void bender_chan_init(BenderChannel *chan, int32_t limit, int threaded, i
      * Threaded channels stay unpinned: they take the lock and copy. */
     chan->detached_copy = 0;
     chan->code_cache = NULL;
+    chan->drain_vm = NULL;
+    chan->drain_signal = 0;
     chan->owner = (isolated || (!threaded)) ? &bender_vm : NULL;
     bender_q_init(&chan->items);
     bender_q_init(&chan->read_pending);
@@ -1723,6 +1731,30 @@ static void bender_chan_inflight_release(BenderChannel *channel) {
 #define BENDER_CHAN_INFLIGHT_DROP(chan) \
     do { bender_chan_inflight_release(chan); } while (0)
 
+/* P2 C lane inbox: an item was buffered on a drained ctl. Called with the
+ * channel lock held, so a drainer that detaches (clears drain_vm under the
+ * lock before its VM exits) can never be posted to afterwards. */
+static void bender_chan_drain_notify(BenderChannel *channel) {
+    BenderVM *vm = channel->drain_vm;
+    if (NULL == vm) return;
+    if (0 == __atomic_exchange_n(&channel->drain_signal, 1, __ATOMIC_SEQ_CST)) {
+        BenderEVGenericMessage m;
+        memset(&m, 0, sizeof(m));
+        bender_ev_post_internal(vm, NULL, m);
+    }
+}
+
+void bender_channel_set_drainer(BenderChannel *channel, BenderVM *vm) {
+    bender_chan_lock(channel);
+    channel->drain_vm = vm;
+    __atomic_store_n(&channel->drain_signal, 0, __ATOMIC_SEQ_CST);
+    bender_chan_unlock(channel);
+}
+
+void bender_channel_drain_begin(BenderChannel *channel) {
+    __atomic_store_n(&channel->drain_signal, 0, __ATOMIC_SEQ_CST);
+}
+
 static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int mode) {
     BenderChannelPending reader;
     int is_empty;
@@ -1840,6 +1872,7 @@ static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int m
         } else if (bender_q_count(&channel->items) > channel->limit) {
             /* No root fiber, we are in completion on a root fiber. Don't block. */
             if (mode == 2) {
+                bender_chan_drain_notify(channel);
                 bender_chan_unlock(channel);
                 BENDER_CHAN_INFLIGHT_DROP(channel);
                 return 1;
@@ -1855,6 +1888,7 @@ static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int m
             }
             pending.reg = bender_chanpend_register(pending.fiber, channel, 1);
             bender_q_push(&channel->write_pending, &pending, sizeof(pending));
+            bender_chan_drain_notify(channel);
             bender_chan_unlock(channel);
             if (is_threaded) {
                 bender_gcroot(bender_wrap_fiber(pending.fiber));
@@ -1923,6 +1957,7 @@ static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int m
             }
         }
     }
+    if (is_empty) bender_chan_drain_notify(channel);
     bender_chan_unlock(channel);
     BENDER_CHAN_INFLIGHT_DROP(channel);
     return 0;
@@ -1986,8 +2021,10 @@ static int bender_channel_pop_with_lock(BenderChannel *channel, Bender *item, in
         if (is_choice == 2) {
             /* Try-mode: report empty without suspending (never leaves
              * the lock held — a leaked mutex would deadlock every
-             * later operation on this channel). */
+             * later operation on this channel), and drop the in-flight
+             * claim taken above (it leaked one claim per empty try-take). */
             bender_chan_unlock(channel);
+            BENDER_CHAN_INFLIGHT_DROP(channel);
             return 0; /* Skip pending read */
         }
         BenderChannelPending pending;
@@ -2676,6 +2713,9 @@ static uint32_t bender_sched_fairtick(void) {
 
 BenderFiber *bender_loop1(void) {
     bender_expire_timeouts();
+    /* P2 C lane inbox: drain this lane's control channel (spawns,
+     * cross-lane messages, kills) with no fiber running. */
+    bender_proc_inbox_drain();
     /* Implicit lane-pool lifetime: if the driven root fiber has completed and
      * no script work is queued, any lanes the script started must not pin the
      * process forever -- a program's last form is its program's end. Stop
@@ -2702,6 +2742,7 @@ BenderFiber *bender_loop1(void) {
             if (bender_probe_now_ns() - bender_sched_last_poll_ns >= BENDER_SCHED_FAIR_NS) {
                 bender_lane_probe_self()->fair_ticks += 1;
                 bender_loop1_poll_now(); /* stamps bender_sched_last_poll_ns */
+                bender_proc_inbox_drain();
             }
         }
         BenderTask task = {NULL, bender_wrap_nil(), BENDER_SIGNAL_OK, 0};

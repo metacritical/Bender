@@ -136,6 +136,9 @@ void bender_p2_wake_counters_reset(void);
 /* P2 mailbox: the proc died (ev.c completion hook) -- drop queued
  * messages, wake blocked senders, clear the parked reader. */
 void bender_proc_mailbox_retire(BenderProcess *proc);
+/* P2 C lane inbox: drain this VM's lane ctl (ev.c bender_loop1, between
+ * tasks). No-op unless this VM attached one. */
+void bender_proc_inbox_drain(void);
 /* GC: mark the mailbox's queued (uncopied) values. */
 void bender_proc_mailbox_mark(BenderProcess *proc);
 

@@ -20,6 +20,10 @@ int bender_channel_cancel_reader(BenderChannel *channel, BenderFiber *fiber, Ben
  * exactly as its own pop would have (pending entry, registration, and a
  * gcroot on a threaded channel). sched_id is the value it parked with. */
 void bender_channel_adopt_reader(BenderChannel *channel, BenderFiber *fiber, uint32_t sched_id);
+/* P2 C lane inbox: vm drains channel between tasks (NULL detaches); a
+ * buffered push then posts it one wakeup per drain cycle. */
+void bender_channel_set_drainer(BenderChannel *channel, BenderVM *vm);
+void bender_channel_drain_begin(BenderChannel *channel);
 /* Blocking take (mode 0), choice variants, supervisor drain (mode 2).
  * Nonzero = item obtained now (caller schedules root fiber with it);
  * zero = caller must bender_await. */

@@ -32,11 +32,11 @@
 # --- 1. a routed spawn burst runs no dispatcher minors on the workers -------
 (def n 60000)
 (def out (ev/thread-chan 1024))
-(defn burst [count]
-  (repeat count
+(defn burst [total]
+  (repeat total
     (proc/spawn (fn [] (ev/give out 1))))
   (var got 0)
-  (repeat count (+= got (ev/take out)))
+  (repeat total (+= got (ev/take out)))
   got)
 (def other0 (worker-sum :scoped-minors-other))
 (assert (= n (burst n)) "every routed proc ran")
