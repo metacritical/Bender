@@ -1,0 +1,97 @@
+# suite-gc-lazy-attach.ben -- P3a: a proc that never attached to per-proc
+# GC skips its completion minor (gmp-scheduler-design.md §16.3, §16.7 test 1)
+#
+# Every proc death ran one scoped bender_collect_fiber_minor (ev.c
+# bender_loop1). A proc below the attach threshold (BENDER_GC_ATTACH_BYTES,
+# default one 4 KiB slab page of allocation) has its objects on shared
+# pages, so that minor rarely finds anything. When it did (the first
+# claimer of a construction page), it marked the proc's whole world: on one
+# VM a local handle is the BenderProcess itself, so in the wave every
+# completion minor walked the rest of the chain through captured closure
+# envs. That made the single-VM wave O(N^2): env absorbs per proc grew with
+# N (413 / 827 / 1652 at 10K / 20K / 40K, p2-handoff.md §6.1).
+#
+# Checks, each in a child with its own switches (BENDER_NO_PROFILE=1):
+#   1. small procs that exit run no completion minor; they are counted as
+#      :cm-skipped instead;
+#   2. procs that allocate past the threshold still run one;
+#   3. the local wave's env absorbs per proc stay flat from 2K to 8K procs;
+#   4. switches: BENDER_GC_LAZY_ATTACH=0 restores the minor for every
+#      proc, =minor-only keeps the skip, BENDER_GC_ATTACH_BYTES=1 attaches
+#      every proc.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def body ```
+(def mode (get (dyn :args) 1))
+(defn lane0 [] (get-in (proc/lanes-stats) [:lanes 0]))
+(defn ran [l] (+ (l :cm-work) (l :cm-nothing) (l :cm-global)))
+(cond
+  (= mode "deaths")
+  (do
+    (def n 2000)
+    (def out (ev/chan n))
+    (def s0 (lane0))
+    (for i 0 n (proc/spawn-local (fn [] (ev/give out (length @[i])))))
+    (repeat n (ev/take out))
+    (ev/sleep 0.01)
+    (def s1 (lane0))
+    (def big 20)
+    (for i 0 big (proc/spawn-local (fn [] (ev/give out (length (seq [j :range [0 2000]] @[j]))))))
+    (repeat big (ev/take out))
+    (ev/sleep 0.01)
+    (def s2 (lane0))
+    (printf "%d %d %d %d"
+            (- (ran s1) (ran s0)) (- (or (s1 :cm-skipped) 0) (or (s0 :cm-skipped) 0))
+            (- (ran s2) (ran s1)) (- (or (s2 :cm-skipped) 0) (or (s1 :cm-skipped) 0))))
+  (= mode "wave")
+  (do
+    (defn wave [n]
+      (def done (ev/chan 1))
+      (def e0 (debug/gc-env-queue-stats))
+      (def sink (proc/spawn-local (fn [] (ev/give done (proc/recv)))))
+      (var head sink)
+      (for i 0 n
+        (def downstream head)
+        (set head (proc/spawn-local (fn [] (proc/send downstream (+ 1 (proc/recv)))))))
+      (proc/send head 0)
+      (assert (= n (ev/take done)))
+      (/ (- ((debug/gc-env-queue-stats) :absorbs) (e0 :absorbs)) n))
+    (printf "%.2f %.2f" (wave 2000) (wave 8000))))
+```)
+(def script (string "/tmp/bender-gc-lazy-attach-" (os/getpid) ".ben"))
+(spit script body)
+(defn run-child [env mode]
+  (def outf (string script ".out"))
+  (def code (os/execute ["/bin/sh" "-c"
+                         (string "env -u BENDER_LANES -u BENDER_GC_LAZY_ATTACH -u BENDER_GC_ATTACH_BYTES "
+                                 "BENDER_NO_PROFILE=1 " env " perl -e 'alarm 300; exec @ARGV' "
+                                 (dyn :executable) " " script " " mode " > " outf " 2>/dev/null")] :p))
+  (def text (string/trim (slurp outf)))
+  (os/rm outf)
+  (assert (= 0 code) (string mode " child (" env ") exits cleanly (exit " code ")"))
+  (map scan-number (string/split " " text)))
+
+# 1 + 2: default switches.
+(def [small-ran small-skip big-ran big-skip] (run-child "" "deaths"))
+(assert (= 0 small-ran) (string "small procs run no completion minor (" small-ran ")"))
+(assert (= 2000 small-skip) (string "every small proc's skip is counted (" small-skip ")"))
+(assert (= 20 big-ran) (string "procs past the threshold still run their completion minor (" big-ran ")"))
+(assert (= 0 big-skip) (string "attached procs are not skipped (" big-skip ")"))
+
+# 3: the local wave is not quadratic in marking.
+(def [a2k a8k] (run-child "" "wave"))
+(assert (< a8k (+ 2 (* 1.5 a2k)))
+        (string "env absorbs per proc stay flat from 2K to 8K procs (" a2k " -> " a8k ")"))
+
+# 4: switches.
+(def [r0 s0] (run-child "BENDER_GC_LAZY_ATTACH=0" "deaths"))
+(assert (= 2000 r0) (string "LAZY_ATTACH=0: every small proc runs its completion minor (" r0 ")"))
+(assert (= 0 s0) (string "LAZY_ATTACH=0: nothing is skipped (" s0 ")"))
+(def [rm sm] (run-child "BENDER_GC_LAZY_ATTACH=minor-only" "deaths"))
+(assert (and (= 0 rm) (= 2000 sm)) (string "LAZY_ATTACH=minor-only keeps the skip (" rm " " sm ")"))
+(def [rb sb] (run-child "BENDER_GC_ATTACH_BYTES=1" "deaths"))
+(assert (and (= 2000 rb) (= 0 sb)) (string "ATTACH_BYTES=1 attaches every proc (" rb " " sb ")"))
+
+(os/rm script)
+(end-suite)
