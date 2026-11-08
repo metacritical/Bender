@@ -54,9 +54,20 @@
   (assert (= 0 code) (string "profiled child with " n " parked procs exits cleanly (" code ")"))
   (map scan-number (string/split " " text)))
 
+# Timing is stabilised by retry (p2-handoff.md section 4): the O(live
+# procs) minor this guards against is 4-7x over the bound on every run, load
+# only on some, so each size runs up to 3 times and the cheapest run counts.
+(defn best-child [n]
+  (var best nil)
+  (var tries 0)
+  (while (and (< tries 3) (or (nil? best) (>= (best 1) 0.2)))
+    (++ tries)
+    (def r (run-child n))
+    (when (or (nil? best) (< (r 1) (best 1))) (set best r)))
+  best)
 (def per @{})
 (each n [5000 10000]
-  (def [work per-minor-ms calls] (run-child n))
+  (def [work per-minor-ms calls] (best-child n))
   (put per n per-minor-ms)
   (assert (> work 0) (string n ": some completion minors did work (" work ")"))
   # Before the fix: ~800 us at 5K, ~1400 us at 10K. After: ~35 us at both

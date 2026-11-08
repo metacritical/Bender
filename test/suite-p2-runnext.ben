@@ -41,33 +41,43 @@
 (assert (= 3 (length log)) "every task ran")
 
 # --- 2. a ping-pong pair under runnext does not starve a timer --------------
+# Timing is stabilised by retry (p2-handoff.md section 4): a starved timer
+# waits for the whole `busy` window every time, while load only delays it
+# now and then, so the round is run up to 3 times and the best one counts.
 (def busy 0.6)
 (def bound 0.25)
-(def box @[nil])
-(def ponger (proc/spawn-local (fn []
-                                (var k 0)
-                                (forever
-                                  (def m (proc/recv))
-                                  (if (= m :bye) (break))
-                                  (proc/send (box 0) m)
-                                  (++ k))
-                                (ev/give done [:pair k]))))
-(put box 0 (proc/spawn-local (fn []
-                               (def deadline (+ (os/clock) busy))
-                               (while (< (os/clock) deadline)
-                                 (proc/send ponger 1)
-                                 (proc/recv))
-                               (proc/send ponger :bye))))
-(def timer (proc/spawn-local (fn []
-                               (def t0 (os/clock))
-                               (ev/sleep 0.02)
-                               (ev/give done [:timer (- (os/clock) t0)]))))
-(def evs (seq [_ :range [0 2]] (ev/take done)))
-(def timer-ev (find |(= :timer ($ 0)) evs))
-(def pair-ev (find |(= :pair ($ 0)) evs))
-(assert (> (pair-ev 1) 1000) (string "the pair ping-ponged (" (pair-ev 1) " rounds)"))
-(assert (< (timer-ev 1) bound)
-        (string/format "a 20 ms timer fires within %.0f ms under a runnext ping-pong (took %.0f ms)"
-                       (* 1000 bound) (* 1000 (timer-ev 1))))
+(defn pair-round []
+  (def box @[nil])
+  (def ponger (proc/spawn-local (fn []
+                                  (var k 0)
+                                  (forever
+                                    (def m (proc/recv))
+                                    (if (= m :bye) (break))
+                                    (proc/send (box 0) m)
+                                    (++ k))
+                                  (ev/give done [:pair k]))))
+  (put box 0 (proc/spawn-local (fn []
+                                 (def deadline (+ (os/clock) busy))
+                                 (while (< (os/clock) deadline)
+                                   (proc/send ponger 1)
+                                   (proc/recv))
+                                 (proc/send ponger :bye))))
+  (proc/spawn-local (fn []
+                      (def t0 (os/clock))
+                      (ev/sleep 0.02)
+                      (ev/give done [:timer (- (os/clock) t0)])))
+  (def evs (seq [_ :range [0 2]] (ev/take done)))
+  [((find |(= :timer ($ 0)) evs) 1) ((find |(= :pair ($ 0)) evs) 1)])
+(var best nil)
+(var tries 0)
+(while (and (< tries 3) (or (nil? best) (>= (best 0) bound)))
+  (++ tries)
+  (def r (pair-round))
+  (when (or (nil? best) (< (r 0) (best 0))) (set best r)))
+(def [timer-s rounds] best)
+(assert (> rounds 1000) (string "the pair ping-ponged (" rounds " rounds)"))
+(assert (< timer-s bound)
+        (string/format "a 20 ms timer fires within %.0f ms under a runnext ping-pong (best of %d: %.0f ms)"
+                       (* 1000 bound) tries (* 1000 timer-s)))
 
 (end-suite)

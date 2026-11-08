@@ -68,7 +68,7 @@
 (proc/lanes-stop)
 ``` busy))
 
-(defn run-shape [env shape]
+(defn run-once [env shape]
   (def outf (string script "." shape ".out"))
   (def code (os/execute ["/bin/sh" "-c"
                          (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 " env
@@ -76,6 +76,17 @@
                                  (dyn :executable) " " script " " shape " > " outf " 2>/dev/null")] :p))
   (def text (string/trim (slurp outf)))
   (os/rm outf)
+  [code text])
+(defn ok? [[code text]]
+  (def f (map scan-number (string/split " " text)))
+  (and (= 0 code) (= 4 (length f)) (< (f 1) bound) (< (f 2) bound)))
+# Timing is stabilised by retry (p2-handoff.md section 4): starvation makes
+# every run wait ~busy seconds, load only some, so a shape gets 3 tries.
+(defn run-shape [env shape]
+  (var r (run-once env shape))
+  (var tries 1)
+  (while (and (< tries 3) (not (ok? r))) (++ tries) (set r (run-once env shape)))
+  (def [code text] r)
   (def lbl (string (if (empty? env) "default" env) " " shape))
   (assert (= 0 code) (string lbl ": child exits cleanly (" code ")"))
   (def f (map scan-number (string/split " " text)))

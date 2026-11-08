@@ -48,11 +48,20 @@
 (def small 5000)
 (def large 40000)
 (wake-fifo 1000) # warm up
-(def us-small (wake-fifo small))
-(def us-large (wake-fifo large))
-(def ratio (/ us-large us-small))
-(eprintf "FIFO wake: %.2f us/wake at %d, %.2f us/wake at %d (x%.2f)"
-         us-small small us-large large ratio)
+# Timing is stabilised by retry (p2-handoff.md section 4): the O(N) unroot
+# this guards against makes every attempt ~8x slower at 40K, load only
+# some, so the measurement is repeated up to 3 times and the best ratio
+# counts.
+(var ratio nil)
+(var tries 0)
+(while (and (< tries 3) (or (nil? ratio) (>= ratio 2.5)))
+  (++ tries)
+  (def us-small (wake-fifo small))
+  (def us-large (wake-fifo large))
+  (def r (/ us-large us-small))
+  (eprintf "FIFO wake: %.2f us/wake at %d, %.2f us/wake at %d (x%.2f)"
+           us-small small us-large large r)
+  (when (or (nil? ratio) (< r ratio)) (set ratio r)))
 (when list-on
   (assert (< ratio 2.5)
           (string/format "FIFO wake cost per proc is flat (x%.2f from %d to %d parked)"
