@@ -1014,6 +1014,8 @@ static void handle_timeout_worker(BenderTimeout to, int cancel) {
 /* Common deinit code */
 void bender_ev_deinit_common(void) {
     BenderTimeout to;
+    /* P2 C inbox: never stay a ctl's drainer past this VM's life. */
+    bender_proc_inbox_detach_all();
     while (peek_timeout(&to)) {
         handle_timeout_worker(to, 1);
         pop_timeout(0);

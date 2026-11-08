@@ -4511,6 +4511,44 @@ static void bender_inbox_stop(void) {
     bender_inbox_stop_finish();
 }
 
+/* Rare-op guard (BENDER_INBOX_RARE_GUARD, default on, read once). The Bender
+ * side of proc/lane-worker answers :proc-monitor and :alive-query with
+ * ev/give, outside any error guard (invariant 3 forbids a Bender try
+ * there). A reply target that is not a channel -- a proc handle as the
+ * watcher of a monitor on a dead serial, an alive-query reply of 42 --
+ * panicked the dispatcher fiber; an idle lane's thread then exited with
+ * its ctl still published and itself as drainer, so the next push posted a
+ * wakeup into freed thread state (test/suite-p2-rare-op-guard.ben). Such
+ * ops are now dropped here with a message: a monitor needs a numeric
+ * serial and a channel, proc handle or pid tuple watcher; an alive-query
+ * needs a numeric serial and a nil or channel reply. */
+static int bender_rare_guard_on(void) {
+    static volatile int on = -1;
+    if (on < 0) {
+        const char *v = getenv("BENDER_INBOX_RARE_GUARD");
+        on = !(v && v[0] == '0' && v[1] == 0);
+    }
+    return on;
+}
+
+static int bender_is_channel_value(Bender x) {
+    return bender_checktype(x, BENDER_ABSTRACT) &&
+           bender_abstract_type(bender_unwrap_abstract(x)) == &bender_channel_type;
+}
+
+static int bender_inbox_rare_valid(Bender op, int32_t len, Bender serial, Bender watcher, Bender reply) {
+    if (bender_inbox_op_is(op, "proc-monitor")) {
+        if (len < 4 || !bender_checktype(serial, BENDER_NUMBER)) return 0;
+        return bender_is_channel_value(watcher) || bender_proc_is_handle(watcher) ||
+               bender_proc_is_pid_tuple(watcher);
+    }
+    if (bender_inbox_op_is(op, "alive-query")) {
+        if (len < 2 || !bender_checktype(serial, BENDER_NUMBER)) return 0;
+        return bender_checktype(reply, BENDER_NIL) || bender_is_channel_value(reply);
+    }
+    return 1;
+}
+
 static void bender_inbox_dispatch(Bender msg) {
     if (!bender_checktype(msg, BENDER_TUPLE)) return;
     const Bender *tup = bender_unwrap_tuple(msg);
@@ -4551,6 +4589,10 @@ static void bender_inbox_dispatch(Bender msg) {
         /* :steal is refused (P0.6): nothing to pull. */
     } else {
         /* :proc-monitor, :alive-query, anything else: the Bender side. */
+        if (bender_rare_guard_on() && !bender_inbox_rare_valid(op, len, a1, a3, a2)) {
+            bender_eprintf("lane %d: dropped malformed op %v\n", (int) bender_inbox_lane, msg);
+            return;
+        }
         (void) bender_channel_push(bender_inbox_rare, msg, 2);
     }
 }
@@ -4669,6 +4711,24 @@ static void bender_inbox_maybe_collect(void) {
                + (size_t) bender_vm.block_count * 256) {
         bender_collect_minor();
     }
+}
+
+/* VM teardown (ev.c bender_ev_deinit_common): a VM that exits while still
+ * attached as some ctl's drainer -- its dispatcher fiber died, or it never
+ * got to :stop -- detaches from every inbox first, under each ctl's lock,
+ * so no later push posts a wakeup into this VM's freed state. Pushes after
+ * this only queue. Part of the rare-op guard (BENDER_INBOX_RARE_GUARD). */
+void bender_proc_inbox_detach_all(void) {
+    if (!bender_rare_guard_on()) return;
+    for (int i = 0; i < bender_inbox_nslots; i++) {
+        if (NULL != bender_inbox_slots[i].ctl) bender_channel_set_drainer(bender_inbox_slots[i].ctl, NULL);
+    }
+    bender_inbox_nslots = 0;
+    bender_inbox_ctl = NULL;
+    bender_inbox_rare = NULL;
+    bender_inbox_env = NULL;
+    bender_inbox_stop_ctl = NULL;
+    bender_inbox_stop_locals = NULL;
 }
 
 /* Pre-sleep test for bender_loop1: does any attached inbox have a wakeup

@@ -139,6 +139,7 @@ void bender_proc_mailbox_retire(BenderProcess *proc);
 /* P2 C lane inbox: drain this VM's lane ctl (ev.c bender_loop1, between
  * tasks). No-op unless this VM attached one. */
 void bender_proc_inbox_drain(void);
+void bender_proc_inbox_detach_all(void);
 /* GC: mark this VM's procs parked in recv (P2 park list; global
  * collections and per-proc majors, alongside the root array). */
 void bender_proc_parked_mark(void);

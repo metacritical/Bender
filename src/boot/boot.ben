@@ -3794,6 +3794,9 @@
   (when-let [rare (proc/lane-inbox-attach ctl lane-id)]
     (while true
       (def [op serial x y] (ev/take rare))
+      # C validated these (proc.c bender_inbox_rare_valid): a monitor's
+      # watcher is a channel or a proc handle, an alive-query's reply a
+      # channel or nil. Answer each the way it can take it.
       (case op
         :proc-monitor (if-let [p (proc/lane-lookup serial)]
                         (do
@@ -3808,11 +3811,12 @@
                               (if (= :core/channel (type ch))
                                 (ev/give ch [:down tag reason])
                                 (proc/send ch [:down tag reason])))))
-                        (ev/give y [:down x (or (proc/lane-exit serial) :noproc)]))
+                        (let [down [:down x (or (proc/lane-exit serial) :noproc)]]
+                          (if (= :core/channel (type y)) (ev/give y down) (proc/send y down))))
         :alive-query (do
                        (def p (proc/lane-lookup serial))
                        (def alive (if p (try (proc/alive?-local p) ([_] false)) false))
-                       (if (and x (not (nil? x))) (ev/give x alive)))
+                       (if (= :core/channel (type x)) (ev/give x alive)))
         :stop (break)
         nil))
     (break))
@@ -3874,7 +3878,9 @@
       # the exit reason, deliver [:down tag reason] to the watcher
       # channel (a threaded push marshals across VMs). Unknown
       # serial: :noproc.
-      :proc-monitor (do (if-let [p (proc/lane-lookup serial)]
+      :proc-monitor (when (and (number? serial)
+                               (or (= :core/channel (type y)) (proc/pid? y)))
+                      (if-let [p (proc/lane-lookup serial)]
                       (do
                         (def sup (proc/sup-of p))
                         (def ch y)
@@ -3893,7 +3899,8 @@
                       # reused, the directory still says how it ended --
                       # :normal, :error or :killed (not the error value) --
                       # else :noproc.
-                      (ev/give y [:down x (or (proc/lane-exit serial) :noproc)])))
+                      (let [down [:down x (or (proc/lane-exit serial) :noproc)]]
+                        (if (= :core/channel (type y)) (ev/give y down) (proc/send y down)))))
       # [:kill serial reason] -- apply the kill to the LOCAL proc.
       :kill (if-let [p (proc/lane-lookup serial)]
               (proc/kill p x))
@@ -3903,7 +3910,7 @@
                      (def p (proc/lane-lookup serial))
                      (def alive (if p (try (proc/alive?-local p) ([_] false)) false))
                      (def reply x)
-                     (if (and reply (not (nil? reply))) (ev/give reply alive)))
+                     (if (= :core/channel (type reply)) (ev/give reply alive)))
       :stop (do
               # Milestone 2a: wake locally-parked procs so the worker's
               # event loop can drain and the lane thread can be joined.
