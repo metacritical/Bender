@@ -1,0 +1,27 @@
+# prof-probe.ben -- GC-attribution counters for same-VM sends to N parked
+# procs, with the PGO type profiler on or off (counts, not a benchmark).
+#   BENDER_NO_PROFILE=1 bender tmp/p2fin/prof-probe.ben N on|off
+(def n (or (scan-number (get (dyn :args) 1 "")) 5000))
+(def on (= "on" (get (dyn :args) 2 "off")))
+(if on (debug/profile-start) (debug/profile-stop))
+(defn stats [] (get-in (proc/lanes-stats) [:lanes 0]))
+(def keys [:scoped-minors :scoped-minor-ms :scoped-minors-other :scoped-minor-ms-other
+           :completion-minors :cm-nothing :cm-work :cm-global :cm-ms-work :cm-ms-global
+           :global-minors :global-minor-ms :majors :major-ms :proc-collects :proc-collect-ms])
+(defn run [n]
+  (def ready (ev/chan n))
+  (def ps (seq [_ :range [0 n]]
+            (proc/spawn-local (fn [] (ev/give ready 1) (proc/recv)))))
+  (repeat n (ev/take ready))
+  (def done0 ((stats) :procs-done))
+  (gccollect)
+  (def s0 (stats))
+  (each p ps (proc/send p 1))
+  (def s1 (stats))
+  (while (< (- ((stats) :procs-done) done0) n) (ev/sleep 0.001))
+  (def s2 (stats))
+  (printf "profile=%v n=%d" on n)
+  (each k keys
+    (printf "  %-22s send-loop %10.2f  completion %10.2f" k
+            (- (or (s1 k) 0) (or (s0 k) 0)) (- (or (s2 k) 0) (or (s1 k) 0)))))
+(run n)

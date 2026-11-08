@@ -1,0 +1,10 @@
+{
+  "base": {
+    "path": "tmp/p2-base-a319ce98/bender",
+    "sha256": "8fa53d9702fce0e471c14f9f57dc10bc83f40b8cd1dec27d7f658ce695f2d3e4"
+  },
+  "head": {
+    "path": "tmp/p2-head-14d123fd/bender",
+    "sha256": "878a49725b3fd3364fac645bc96e10ba2cb6ed97b8645c5ca9187dbcb725e1a2"
+  }
+}

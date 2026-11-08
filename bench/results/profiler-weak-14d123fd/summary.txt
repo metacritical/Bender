@@ -1,0 +1,13 @@
+flagged: [] failed: [] load1: 4.21 - 4.4
+comms same-lane base profiler-on: median 4.95M msgs/s range 2.23-5.07
+comms same-lane base profiler-off: median 5.65M msgs/s range 5.41-5.68
+comms same-lane head profiler-on: median 4.81M msgs/s range 2.26-4.82
+comms same-lane head profiler-off: median 5.56M msgs/s range 5.47-5.68
+probe n=5000 base profiler-on: per work-minor 804.05 us [768.65..811.30], per send 64.324 us
+probe n=5000 base profiler-off: per work-minor 0.38 us [0.33..0.40], per send 0.030 us
+probe n=5000 head profiler-on: per work-minor 33.15 us [33.10..36.60], per send 2.652 us
+probe n=5000 head profiler-off: per work-minor 0.38 us [0.33..0.38], per send 0.030 us
+probe n=10000 base profiler-on: per work-minor 1345.29 us [1334.91..1383.34], per send 109.103 us
+probe n=10000 base profiler-off: per work-minor 0.36 us [0.35..0.37], per send 0.029 us
+probe n=10000 head profiler-on: per work-minor 33.37 us [33.22..33.62], per send 2.703 us
+probe n=10000 head profiler-off: per work-minor 0.38 us [0.36..0.40], per send 0.031 us

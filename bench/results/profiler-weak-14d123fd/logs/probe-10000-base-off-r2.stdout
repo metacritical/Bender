@@ -1,0 +1,17 @@
+profile=false n=10000
+  scoped-minors          send-loop       0.00  completion       0.00
+  scoped-minor-ms        send-loop       0.00  completion       0.00
+  scoped-minors-other    send-loop       0.00  completion       0.00
+  scoped-minor-ms-other  send-loop       0.00  completion       0.00
+  completion-minors      send-loop    9940.00  completion      60.00
+  cm-nothing             send-loop    9131.00  completion      55.00
+  cm-work                send-loop     809.00  completion       5.00
+  cm-global              send-loop       0.00  completion       0.00
+  cm-ms-work             send-loop       0.30  completion       0.00
+  cm-ms-global           send-loop       0.00  completion       0.00
+  global-minors          send-loop       0.00  completion       0.00
+  global-minor-ms        send-loop       0.00  completion       0.00
+  majors                 send-loop       0.00  completion       0.00
+  major-ms               send-loop       0.00  completion       0.00
+  proc-collects          send-loop       0.00  completion       0.00
+  proc-collect-ms        send-loop       0.00  completion       0.00
