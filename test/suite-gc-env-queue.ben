@@ -10,7 +10,8 @@
 # realloc calls at 100K procs with BENDER_LANES=0
 # (bench/results/alloc-census-fb62f304).
 #
-# A 12K-proc wave of local procs on this VM; debug/gc-env-queue-stats counts
+# A 12K-proc chain of local procs on this VM, marked by one major before the
+# wave runs; debug/gc-env-queue-stats counts
 # the drain's absorbs and work-list reallocs. With geometric growth the
 # reallocs are a small fraction of the absorbs.
 (import ./helper :prefix "" :exit true)
@@ -23,6 +24,10 @@
   (repeat n
     (def downstream head)
     (set head (proc/spawn-local (fn [] (proc/send downstream (+ 1 (proc/recv)))))))
+  # One major marks the whole parked chain through the captured envs. (The
+  # completion minors used to walk it too, once per working death; P3a skips
+  # them for unattached procs.)
+  (gccollect)
   (proc/send head 0)
   (ev/take done))
 
