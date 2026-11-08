@@ -1,0 +1,60 @@
+# suite-p2-drain-build-bound.ben -- one inbox drain builds a bounded number
+# of procs
+#
+# The C lane inbox drains at most 4096 ctl ops per pass (proc.c
+# bender_proc_inbox_drain_one), but with BENDER_SPAWN_BATCH=64 one op is a
+# [:spawn-batch] of 64 spawns, so one drain could build 4096 x 64 procs and
+# queue them all before any of them ran -- and every completion minor walks
+# the run queue (bender_ev_mark_shallow).
+#
+# Child, BENDER_SPAWN_BATCH=64: a proc on lane 1 blocks its lane until the
+# main VM has queued ~100K batched spawns on lane 1's ctl, then the lane
+# drains. Its run-queue maximum must stay near one drain's bound (4096
+# built procs), not the burst size.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def script (string "/tmp/bender-p2-drain-build-bound-" (os/getpid) ".ben"))
+(spit script ```
+(proc/lanes-start 1)
+(def ready (ev/thread-chan 1))
+(def ctlch (ev/thread-chan 1))
+(def fence (ev/thread-chan 1))
+(def n 100000)
+(defn make-blocker [ready ctlch]
+  (proc/spawn (fn []
+                (def ctl (ev/take ctlch))
+                (ev/give ready :ok)
+                (var waited 0)
+                (while (and (< (ev/count ctl) (- (div n 64) 8)) (< waited 2000))
+                  (os/sleep 0.005) (++ waited)))))
+(defn filler [] (proc/spawn (fn [] nil)))
+(defn make-fence [fence] (proc/spawn (fn [] (ev/give fence :built))))
+(def b (make-blocker ready ctlch))
+(ev/give ctlch (proc/lane-ctl b))
+(ev/take ready)
+(repeat n (filler))
+(make-fence fence)
+(ev/take fence)
+(def l1 (get-in (proc/lanes-stats) [:lanes 1]))
+(printf "%d %d" (l1 :runq-max) (l1 :procs-spawned))
+(proc/lanes-stop)
+```)
+(def outf (string script ".out"))
+(def code (os/execute ["/bin/sh" "-c"
+                       (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 BENDER_SPAWN_BATCH=64 "
+                               "perl -e 'alarm 120; exec @ARGV' "
+                               (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+(def text (string/trim (slurp outf)))
+(os/rm script)
+(os/rm outf)
+(assert (= 0 code) (string "child exits cleanly (" code ")"))
+(def f (map scan-number (string/split " " text)))
+(assert (= 2 (length f)) (string "child reported (" text ")"))
+(when (= 2 (length f))
+  (def [runq-max spawned] f)
+  (assert (>= spawned 100000) (string "the burst was built on lane 1 (" spawned " procs)"))
+  (assert (<= runq-max 12000)
+          (string "the run queue stays near one drain's build bound during a batched burst (max "
+                  runq-max ")")))
+(end-suite)
