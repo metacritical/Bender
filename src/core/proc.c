@@ -4478,8 +4478,41 @@ typedef struct {
     int32_t lane;
     BenderTable *env;
 } BenderInboxSlot;
-static BENDER_THREAD_LOCAL BenderInboxSlot bender_inbox_slots[BENDER_INBOX_SLOTS];
+/* Lane-0 inbox slots (BENDER_INBOX_SLOTS_GROW, default on, read once). The
+ * main VM attaches one slot per lanes-start, and an old slot goes only when
+ * a drain processes its [:stop] -- which needs a loop turn. With a fixed
+ * table of 4, a fifth start/stop cycle without an await made the attach
+ * panic and left lane 0 without a dispatcher
+ * (test/suite-p2-lane0-inbox-slots.ben). The table now grows; it is only
+ * resized by an attach, which runs on a fiber, never inside a drain. */
 static BENDER_THREAD_LOCAL int bender_inbox_nslots = 0;
+static BENDER_THREAD_LOCAL BenderInboxSlot bender_inbox_slots_fixed[BENDER_INBOX_SLOTS];
+static BENDER_THREAD_LOCAL BenderInboxSlot *bender_inbox_slots = NULL;
+static BENDER_THREAD_LOCAL int bender_inbox_slots_cap = 0;
+static int bender_inbox_slots_grow_on(void) {
+    static volatile int on = -1;
+    if (on < 0) {
+        const char *v = getenv("BENDER_INBOX_SLOTS_GROW");
+        on = !(v && v[0] == '0' && v[1] == 0);
+    }
+    return on;
+}
+static int bender_inbox_slot_reserve(void) {
+    if (NULL == bender_inbox_slots) {
+        bender_inbox_slots = bender_inbox_slots_fixed;
+        bender_inbox_slots_cap = BENDER_INBOX_SLOTS;
+    }
+    if (bender_inbox_nslots < bender_inbox_slots_cap) return 1;
+    if (!bender_inbox_slots_grow_on()) return 0;
+    int cap = bender_inbox_slots_cap * 2;
+    BenderInboxSlot *grown = bender_malloc(sizeof(BenderInboxSlot) * (size_t) cap);
+    if (NULL == grown) BENDER_OUT_OF_MEMORY;
+    memcpy(grown, bender_inbox_slots, sizeof(BenderInboxSlot) * (size_t) bender_inbox_nslots);
+    if (bender_inbox_slots != bender_inbox_slots_fixed) bender_free(bender_inbox_slots);
+    bender_inbox_slots = grown;
+    bender_inbox_slots_cap = cap;
+    return 1;
+}
 
 static int bender_inbox_op_is(Bender op, const char *name) {
     return bender_checktype(op, BENDER_KEYWORD) &&
@@ -5002,7 +5035,7 @@ BENDER_CORE_FN(cfun_proc_lane_inbox_attach,
     bender_fixarity(argc, 2);
     if (!bender_p2_inbox_on()) return bender_wrap_nil();
     BenderChannel *ctl = (BenderChannel *) bender_getabstract(argv, 0, &bender_channel_type);
-    if (bender_inbox_nslots >= BENDER_INBOX_SLOTS) bender_panic("too many lane inboxes attached on this VM");
+    if (!bender_inbox_slot_reserve()) bender_panic("too many lane inboxes attached on this VM");
     int32_t lane = (int32_t) bender_getinteger(argv, 1);
     BenderChannel *rare = bender_channel_make(64);
     bender_gcroot(bender_wrap_abstract(rare));
