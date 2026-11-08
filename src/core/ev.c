@@ -1755,6 +1755,13 @@ void bender_channel_drain_begin(BenderChannel *channel) {
     __atomic_store_n(&channel->drain_signal, 0, __ATOMIC_SEQ_CST);
 }
 
+/* P2 inbox wakeup fix: nonzero when a push since the last drain began may
+ * have relied on a wakeup that was consumed without a drain (see proc.c
+ * bender_p2_inbox_recheck_on). 0 means every push since then posted one. */
+int bender_channel_drain_pending(BenderChannel *channel) {
+    return __atomic_load_n(&channel->drain_signal, __ATOMIC_SEQ_CST);
+}
+
 static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int mode) {
     BenderChannelPending reader;
     int is_empty;
@@ -2914,8 +2921,9 @@ BenderFiber *bender_loop1(void) {
              * was consumed by a poll inside a task is not slept on. Work it
              * made runnable runs first; the loop comes back here after. */
             extern int bender_p2_inbox_recheck_on(void);
+            extern int bender_proc_inbox_pending(void);
             int skip_poll = 0;
-            if (bender_p2_inbox_recheck_on()) {
+            if (bender_p2_inbox_recheck_on() && bender_proc_inbox_pending()) {
                 int32_t before = bender_q_count(&bender_vm.spawn);
                 bender_proc_inbox_drain();
                 /* Only work this drain queued skips the wait: a queue left
