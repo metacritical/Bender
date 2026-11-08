@@ -1,0 +1,65 @@
+# suite-p2-inbox-wakeup.ben -- a push to a C-inbox ctl is never left
+# undrained while its VM sleeps
+#
+# The C lane inbox coalesces wakeups: a push posts an event only when the
+# ctl's drain_signal flips 0 -> 1, and the drain clears the flag when it
+# starts. A push that lands after the drain's last pop sees the flag still
+# set by an earlier push in the same drain and posts nothing; if that earlier
+# event was already consumed, the drainer VM sleeps on a non-empty ctl until
+# some unrelated wakeup -- on the main VM the 50 ms root-fiber poll bound.
+# bench/lanes-comms.ben's fan-out (2000 routed senders -> one collector on
+# the main VM) lost ~10 messages per run to that, 132K -> 31K msgs/s.
+#
+# Child interpreter, so the lane pool and env are its own. Each sender sends
+# its send time; the collector records the worst send->recv latency.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def script (string "/tmp/bender-p2-inbox-wakeup-" (os/getpid) ".ben"))
+(spit script ```
+(def actors 2000)
+(proc/lanes-start 4)
+(defn one []
+  (def result (ev/thread-chan 4))
+  (def ready (ev/thread-chan 1))
+  (def collector
+    (proc/spawn-local
+      (fn []
+        (ev/give ready (proc/self-pid))
+        (var got 0)
+        (var worst 0)
+        (while (< got actors)
+          (def m (proc/recv))
+          (set worst (max worst (- (os/clock) m)))
+          (++ got))
+        (ev/give result worst)
+        (proc/recv))))
+  (def rpid (ev/take ready))
+  (var i 0)
+  (while (< i actors)
+    (proc/spawn (fn [] (proc/send rpid (os/clock))))
+    (++ i))
+  (def worst (ev/take result))
+  (proc/send collector :bye)
+  worst)
+(def worsts (seq [_ :range [0 5]] (one)))
+(print (string/join (map |(string/format "%.6f" $) worsts) " "))
+(proc/lanes-stop)
+```)
+(def outf (string script ".out"))
+(def code (os/execute ["/bin/sh" "-c"
+                       (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 perl -e 'alarm 120; exec @ARGV' "
+                               (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+(def text (string/trim (slurp outf)))
+(os/rm script)
+(os/rm outf)
+(assert (= 0 code) (string "fan-out child exits cleanly (" code ")"))
+(def worsts (map scan-number (string/split " " text)))
+(assert (= 5 (length worsts)) (string "five fan-out rounds ran (" text ")"))
+# A lost wakeup shows as a ~50 ms worst case in every round; a delivered one
+# is a few ms. Allow two slow rounds for a loaded machine.
+(def slow (count |(>= $ 0.04) worsts))
+(assert (<= slow 2)
+        (string "no fan-out message waits for an unrelated wakeup: worst send->recv per round "
+                (string/join (map |(string/format "%.1fms" (* 1000 $)) worsts) " ")))
+(end-suite)
