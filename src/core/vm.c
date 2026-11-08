@@ -1095,6 +1095,42 @@ static void bender_profile_cache_fill(BenderTable *pt, BenderFuncDef *def, Bende
     c->live = 1;
 }
 
+/* A dead def's cache line (BENDER_PROFILE_DEF_FLUSH, default on, read
+ * once). bender_profile_hit matches on the def pointer alone, and nothing
+ * invalidated a line when its def died, so once the weak :func (below) let
+ * a def be freed and its address be reused, the new def's calls hit the old
+ * line and were counted into the dead def's entry; the new def never got
+ * an entry (test/suite-profile-def-reuse.ben). The sweep now calls this for
+ * every freed def: a line naming it is flushed into its own entry and
+ * emptied. Must not allocate. */
+static int bender_profile_def_flush_on(void) {
+    static volatile int on = -1;
+    if (on < 0) {
+        const char *v = getenv("BENDER_PROFILE_DEF_FLUSH");
+        on = !(v && v[0] == '0' && v[1] == 0);
+    }
+    return on;
+}
+
+void bender_profile_def_freed(BenderFuncDef *def) {
+    uint32_t ln = bender_profile_line(def);
+    BenderProfileCache *c = &bender_profile_cache[ln];
+    if (c->def != def || !c->live || !bender_profile_def_flush_on()) return;
+    /* VM teardown frees everything, entries included: just forget the
+     * line. So does a line of a table that is no longer the live one. */
+    if (bender_vm.gc_teardown_inline || c->pt != bender_vm.profile_table) {
+        c->live = 0;
+        c->def = NULL;
+        return;
+    }
+    /* Write the counts back now, while the entry is surely alive (the live
+     * pt is a root of every collection and holds it; a later miss on a
+     * reused address replaces it in pt). Existing keys, integer values: no
+     * allocation. */
+    bender_profile_flush_line(ln);
+    c->def = NULL;
+}
+
 static BENDER_THREAD_LOCAL unsigned long long bender_profile_hits;
 static BENDER_THREAD_LOCAL unsigned long long bender_profile_misses;
 

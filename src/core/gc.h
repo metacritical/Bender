@@ -220,6 +220,8 @@ uint64_t bender_probe_now_ns(void);
 BenderLaneProbe *bender_lane_probe_self(void);
 /* maybe_collect's scoped collections, counted and timed in the lane probe. */
 void bender_collect_fiber_minor_probed(BenderFiber *f);
+/* vm.c: drop the profiler fast-path cache line of a def being freed. */
+void bender_profile_def_freed(BenderFuncDef *def);
 void bender_collect_process_probed(struct BenderProcess *proc);
 
 #endif

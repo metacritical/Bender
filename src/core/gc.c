@@ -896,6 +896,8 @@ static void bender_deinit_block(BenderGCObject *mem) {
         break;
         case BENDER_MEMORY_FUNCDEF: {
             BenderFuncDef *def = (BenderFuncDef *)mem;
+            /* The profiler's fast-path cache must not outlive its def. */
+            bender_profile_def_freed(def);
             /* TODO - get this all with one alloc and one free */
             bender_free(def->defs);
             bender_free(def->environments);
