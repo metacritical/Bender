@@ -781,12 +781,47 @@ static int bender_runnext_on(void) {
     return v;
 }
 
+/* Runnext streak cap. Inheriting the slice bounds a ping-pong pair only
+ * while there is a quantum: under BENDER_TIMESLICE=0 (or any shape whose
+ * hops spend no polls) two procs could hand the head back and forth
+ * forever, and whatever the fairness tick queued at the tail -- expired
+ * timers, cross-lane deliveries, :lane-stop wakes -- never ran
+ * (test/suite-p2-runnext-fair.ben). After BENDER_SCHED_RUNNEXT_CAP
+ * consecutive handoffs (default 64; 0 = no cap, read once) the next woken
+ * receiver goes to the tail instead. The streak resets whenever the loop
+ * runs a task that was not the run-next, and a fairness tick that fires
+ * forces the next handoff to the tail so the work it just queued runs
+ * after at most one more hop. */
+#define BENDER_SCHED_RUNNEXT_CAP_DEFAULT 64
+static BENDER_THREAD_LOCAL uint32_t bender_runnext_streak = 0;
+static volatile int32_t bender_runnext_cap_v = -1;
+static uint32_t bender_runnext_cap(void) {
+    int32_t v = bender_runnext_cap_v;
+    if (v < 0) {
+        const char *e = getenv("BENDER_SCHED_RUNNEXT_CAP");
+        v = BENDER_SCHED_RUNNEXT_CAP_DEFAULT;
+        if (NULL != e) {
+            long n = strtol(e, NULL, 10);
+            v = (n <= 0) ? 0 : (n > 1000000 ? 1000000 : (int32_t) n);
+        }
+        bender_runnext_cap_v = v;
+    }
+    return (uint32_t) v;
+}
+
 void bender_schedule_runnext(BenderFiber *fiber, Bender value) {
     if (!bender_runnext_on()) {
         bender_schedule_general(fiber, value, BENDER_SIGNAL_OK, 0);
         return;
     }
     BenderLaneProbe *pr = bender_lane_probe_self();
+    uint32_t cap = bender_runnext_cap();
+    if (0 != cap && ++bender_runnext_streak > cap) {
+        bender_runnext_streak = 0;
+        pr->handoff_capped += 1;
+        bender_schedule_general(fiber, value, BENDER_SIGNAL_OK, 0);
+        return;
+    }
     if (NULL != bender_runnext_fiber && bender_vm.spawn.head != bender_vm.spawn.tail) {
         BenderTask *head = ((BenderTask *) bender_vm.spawn.data) + bender_vm.spawn.head;
         if (head->fiber == bender_runnext_fiber &&
@@ -2750,6 +2785,9 @@ BenderFiber *bender_loop1(void) {
                 bender_lane_probe_self()->fair_ticks += 1;
                 bender_loop1_poll_now(); /* stamps bender_sched_last_poll_ns */
                 bender_proc_inbox_drain();
+                /* Whatever the tick queued is at the tail: the next
+                 * runnext handoff goes behind it (streak cap above). */
+                if (0 != bender_runnext_cap()) bender_runnext_streak = bender_runnext_cap();
             }
         }
         BenderTask task = {NULL, bender_wrap_nil(), BENDER_SIGNAL_OK, 0};
@@ -2758,6 +2796,9 @@ BenderFiber *bender_loop1(void) {
         if (NULL != bender_runnext_fiber && task.fiber == bender_runnext_fiber) {
             inherit = (task.expected_sched_id == bender_runnext_sched);
             bender_runnext_fiber = NULL;
+        } else {
+            /* A task that is not the run-next ran: the tail is moving. */
+            if (bender_runnext_streak < bender_runnext_cap()) bender_runnext_streak = 0;
         }
         {
             /* P0 occupancy probe: depth left behind by this pop. */

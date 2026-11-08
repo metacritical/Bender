@@ -2192,7 +2192,8 @@ static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
     BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
         : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
-    BenderKV *kv = bender_struct_begin(44);
+    BenderKV *kv = bender_struct_begin(45);
+    bender_struct_put(kv, bender_ckeywordv("handoff-capped"), bender_wrap_number(pr->handoff_capped));
     bender_struct_put(kv, bender_ckeywordv("handoffs"), bender_wrap_number(pr->handoffs));
     bender_struct_put(kv, bender_ckeywordv("handoff-demotes"), bender_wrap_number(pr->handoff_demotes));
     bender_struct_put(kv, bender_ckeywordv("handoff-inherits"), bender_wrap_number(pr->handoff_inherits));

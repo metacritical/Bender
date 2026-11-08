@@ -3566,7 +3566,54 @@ void bender_fiber_trampoline(void) {
     }
 }
 
+/* Nested-resume quantum charge. Every resume refills the poll budget (see
+ * below), including NESTED ones: try / protect / defer / with / with-dyns
+ * resume a child fiber inside the running task, as does the parked child
+ * chain of a task woken inside one of those. Nothing restored the outer
+ * budget afterwards, so a task whose loop goes through a nested resume
+ * never exhausted its slice: a runnext ping-pong pair (ev.c
+ * bender_schedule_runnext) kept the run-queue head forever and the tail --
+ * expired timers, cross-lane deliveries, :lane-stop wakes -- never ran
+ * (test/suite-p2-runnext-fair.ben). Now a nested resume still starts its
+ * child with a full budget (the child's behaviour is unchanged), but the
+ * polls the child spent are charged to the outer budget on return, which is
+ * left at >= 1 so an exhausted outer yields at its next poll.
+ * bender_resume_depth counts no_check frames whose child is running on this
+ * thread. BENDER_QUANTUM_CHARGE_NESTED=0 (read once at init) refills
+ * nested resumes as before. */
+static BENDER_THREAD_LOCAL int32_t bender_resume_depth = 0;
+static volatile int bender_quantum_charge_nested = -1;
+static void bender_quantum_charge_init(void) {
+    if (bender_quantum_charge_nested < 0) {
+        const char *e = getenv("BENDER_QUANTUM_CHARGE_NESTED");
+        bender_quantum_charge_nested = (NULL != e && 0 == strcmp(e, "0")) ? 0 : 1;
+    }
+}
+
+static BenderSignal bender_continue_no_check_inner(BenderFiber *fiber, Bender in, Bender *out);
+
 static BenderSignal bender_continue_no_check(BenderFiber *fiber, Bender in, Bender *out) {
+    /* Nested resume: remember the outer task's budget and charge it with
+     * what the child spent, on every return path of the inner resume. */
+    int32_t outer_left = 0;
+    int charge = 0;
+    if (bender_resume_depth > 0 && bender_quantum_charge_nested > 0 && bender_vm.quantum) {
+        outer_left = bender_vm.quantum_remaining;
+        charge = outer_left > 0;
+    }
+    bender_resume_depth++;
+    BenderSignal sig = bender_continue_no_check_inner(fiber, in, out);
+    bender_resume_depth--;
+    if (charge) {
+        int32_t used = BENDER_QUANTUM_BUDGET - bender_vm.quantum_remaining;
+        if (used < 0) used = 0;
+        int32_t left = outer_left - used;
+        bender_vm.quantum_remaining = left > 0 ? left : 1;
+    }
+    return sig;
+}
+
+static BenderSignal bender_continue_no_check_inner(BenderFiber *fiber, Bender in, Bender *out) {
 
     /* M4b-2 quantum driver: every resume — loop-scheduled or direct —
      * starts with a fresh poll budget. UNCONDITIONAL (not gated on
@@ -3913,6 +3960,7 @@ int bender_init(void) {
      * scheduling per process, ev/timeslice toggles per VM. */
     bender_vm.quantum = 0;
     bender_vm.quantum_remaining = 0;
+    bender_quantum_charge_init();
     {
         const char *tsenv = getenv("BENDER_TIMESLICE");
         if (NULL == tsenv || strcmp(tsenv, "0") != 0) {

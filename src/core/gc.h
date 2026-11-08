@@ -206,7 +206,7 @@ typedef struct BenderLaneProbe {
     double recv_ready_yields, recv_fast;
     /* P2 runnext (ev.c): wakes put in the run-next slot, previous run-next
      * tasks demoted to the tail, and resumes that inherited a quantum. */
-    double handoffs, handoff_demotes, handoff_inherits;
+    double handoffs, handoff_demotes, handoff_inherits, handoff_capped;
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global
