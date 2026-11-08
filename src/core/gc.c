@@ -472,10 +472,12 @@ static void bender_mark_funcenv(BenderFuncEnv *env) {
 static void bender_drain_env_queue(void) {
     BenderFuncEnv **outer_queue;
     size_t outer_count;
+    size_t outer_cap;
     if (env_queue_draining) return;
     /* Take ownership of what is queued so far. */
     outer_queue = env_queue;
     outer_count = env_queue_count;
+    outer_cap = env_queue_capacity;
     /* Install a fresh private queue for this drain. */
     env_queue = NULL;
     env_queue_count = 0;
@@ -489,11 +491,19 @@ static void bender_drain_env_queue(void) {
         if (env_queue_count) {
             size_t need = outer_count + env_queue_count;
             bender_env_queue_absorbs++;
-            if (need > outer_count) {
+            /* Grow geometrically. Regrowing to exactly `need` cost one
+             * realloc (and a copy of the whole list) per absorbed env: a
+             * single-VM wave's completion minors walk a long env chain,
+             * 412.8M reallocs at 100K procs
+             * (bench/results/alloc-census-fb62f304). */
+            if (need > outer_cap) {
+                size_t newcap = outer_cap ? outer_cap * 2 : 64;
+                if (newcap < need) newcap = need;
                 bender_env_queue_grows++;
-                BenderFuncEnv **grown = bender_realloc(outer_queue, sizeof(BenderFuncEnv *) * need);
+                BenderFuncEnv **grown = bender_realloc(outer_queue, sizeof(BenderFuncEnv *) * newcap);
                 if (NULL == grown) BENDER_OUT_OF_MEMORY;
                 outer_queue = grown;
+                outer_cap = newcap;
             }
             memcpy(outer_queue + outer_count, env_queue, sizeof(BenderFuncEnv *) * env_queue_count);
             outer_count += env_queue_count;
@@ -504,7 +514,7 @@ static void bender_drain_env_queue(void) {
     bender_free(env_queue);
     env_queue = outer_queue;
     env_queue_count = outer_count;
-    env_queue_capacity = outer_count;
+    env_queue_capacity = outer_cap;
     env_queue_draining = 0;
 }
 
