@@ -4795,7 +4795,12 @@ static void bender_inbox_maybe_collect(void);
  * per slot). The drain clears the flag before popping, so after it the flag
  * is 0 with the ctl empty, and any later push flips it and posts a wakeup
  * the wait will see. A flag of 0 already means exactly that, so the common
- * case costs no lock. */
+ * case costs no lock.
+ *
+ * BENDER_P2_INBOX_RECHECK=0 is a debug-only switch, for reproducing the
+ * lost wakeup: the main VM then falls back on its 50 ms root-fiber poll
+ * bound, but a worker lane has no such bound and can sleep on a non-empty
+ * ctl until some unrelated event arrives (unbounded). Do not run with it. */
 int bender_p2_inbox_recheck_on(void) {
     static int on = -1;
     if (on < 0) {
