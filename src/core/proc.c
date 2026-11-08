@@ -4501,6 +4501,7 @@ static void bender_inbox_dispatch(Bender msg) {
     }
 }
 
+static void bender_inbox_maybe_collect(void);
 static void bender_proc_inbox_drain_one(void) {
     BenderChannel *ctl = bender_inbox_ctl;
     if (NULL != bender_inbox_stop_ctl && ctl == bender_inbox_stop_ctl) {
@@ -4528,12 +4529,34 @@ static void bender_proc_inbox_drain_one(void) {
             got = 1;
         }
         if (!got) break;
+        if (255 == (n & 255)) bender_inbox_maybe_collect();
     }
     if (n >= 4096 && NULL != bender_inbox_ctl && ctl != bender_inbox_stop_ctl) {
         /* Budget spent with items left: keep this VM from sleeping on them. */
         BenderEVGenericMessage m;
         memset(&m, 0, sizeof(m));
         bender_ev_post_internal(&bender_vm, NULL, m);
+    }
+}
+
+/* Collection checks for the inbox's own allocation. The drain decodes and
+ * builds procs with no fiber running, so nothing it allocates passes through
+ * vm.c maybe_collect -- which runs only at a running fiber's instruction
+ * boundaries -- and a lane that builds procs faster than they run never
+ * reached a major: rss-flat grew to 820 MB at 400K short-lived procs. (The
+ * Bender dispatcher's own allocation used to trip those checks, and its
+ * scoped minors also freed the proc fibers it had allocated.) So the drain
+ * runs maybe_collect's two global tests itself, unchanged: the major test,
+ * then the global-minor test. Same policy, same thresholds; only the call
+ * site is new. Called every 256 ops and at the end of a drain. */
+static void bender_inbox_maybe_collect(void) {
+    if (bender_vm.gc_suspend) return;
+    if (bender_vm.next_collection >= bender_vm.gc_interval
+            + bender_vm.gc_major_live_blocks * 1024) {
+        bender_collect();
+    } else if (bender_vm.gc_young_bytes >= bender_vm.gc_minor_threshold
+               + (size_t) bender_vm.block_count * 256) {
+        bender_collect_minor();
     }
 }
 
@@ -4557,6 +4580,7 @@ void bender_proc_inbox_drain(void) {
     }
     bender_inbox_ctl = NULL;
     bender_inbox_rare = NULL;
+    bender_inbox_maybe_collect();
     /* Spawns built outside a drain (none today) see the newest lane env. */
     bender_inbox_env = (bender_inbox_nslots > 0) ? bender_inbox_slots[bender_inbox_nslots - 1].env : NULL;
     bender_inbox_draining = 0;
