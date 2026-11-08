@@ -1,0 +1,110 @@
+# suite-p2-inbox.ben -- the C lane inbox replaces the Bender dispatcher (P2 step 2)
+#
+# gmp-scheduler-design.md section 4.4 / P2. Each lane's control channel was
+# read by a Bender dispatcher fiber (proc/lane-worker). Every routed spawn and
+# every cross-lane message was decoded on that fiber's heap, so the
+# dispatcher accumulated garbage and paid scoped minors over a growing live
+# set (933 ms in one minor at 1M, bench/results/code-cache-e79472dd/
+# attribution/stall/), and each [:proc-fwd] was decoded there and then
+# marshalled again into the mailbox.
+#
+# The lane loop now drains the control channel in C between tasks: spawns,
+# batched spawns, [:proc-fwd] and [:kill] are handled with no fiber
+# running, and a forwarded message goes into the mailbox as decoded (it is a
+# fresh copy already). So a worker lane runs no non-proc fiber minors at all
+# during a routed spawn burst (:scoped-minors-other), which fails before.
+#
+# The rest pins what the inbox must keep: spawn-before-message for a send
+# right after a routed spawn, per-sender FIFO across lanes with several
+# senders, cross-lane kill, remote monitors (still served by the Bender
+# side), and the :stop wake of a lane's parked procs.
+#
+# BENDER_P2_INBOX=0 keeps the Bender dispatcher; the no-minor assertion is
+# skipped under it.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(var inbox-on (not= "0" (os/getenv "BENDER_P2_INBOX")))
+(proc/lanes-start 2)
+(defn lanes [] ((proc/lanes-stats) :lanes))
+(defn worker-sum [k] (sum (map |(get $ k 0) (slice (lanes) 1))))
+
+# --- 1. a routed spawn burst runs no dispatcher minors on the workers -------
+(def n 60000)
+(def out (ev/thread-chan 1024))
+(defn burst [count]
+  (repeat count
+    (proc/spawn (fn [] (ev/give out 1))))
+  (var got 0)
+  (repeat count (+= got (ev/take out)))
+  got)
+(def other0 (worker-sum :scoped-minors-other))
+(assert (= n (burst n)) "every routed proc ran")
+(def other1 (worker-sum :scoped-minors-other))
+(def spawned (worker-sum :procs-spawned))
+(assert (> spawned (* 0.4 n)) (string "the burst really went to the workers (" spawned ")"))
+(when inbox-on
+  (assert (= 0 (- other1 other0))
+          (string "worker lanes ran no non-proc fiber minors during the burst (got "
+                  (- other1 other0) ")")))
+
+# --- 2. spawn-before-message: sends right after a routed spawn arrive ------
+(def got-ch (ev/thread-chan 16))
+(defn counter [k reply]
+  (proc/spawn (fn []
+                (var acc 0)
+                (repeat k (+= acc (proc/recv)))
+                (ev/give reply acc))))
+(def c (counter 100 got-ch))
+(assert (pos? (proc/lane c)) "the counter is on a worker lane")
+(for i 0 100 (proc/send c i))
+(assert (= 4950 (ev/take got-ch)) "100 sends right after the spawn all arrive")
+
+# --- 3. per-sender FIFO across lanes with several senders -------------------
+(def per-sender 500)
+(defn checker [senders k reply]
+  (proc/spawn (fn []
+                (def seen @{})
+                (var ok true)
+                (repeat (* senders k)
+                  (def [who i] (proc/recv))
+                  (def prev (get seen who -1))
+                  (unless (= i (+ prev 1)) (set ok false))
+                  (put seen who i))
+                (ev/give reply ok))))
+(def chk (checker 3 per-sender got-ch))
+(defn sender [who target k]
+  (proc/spawn (fn [] (for i 0 k (proc/send target [who i])))))
+(sender :a chk per-sender)
+(sender :b chk per-sender)
+(for i 0 per-sender (proc/send chk [:main i]))
+(assert (ev/take got-ch) "every sender's messages arrive in its own order")
+
+# --- 4. cross-lane kill and a remote monitor --------------------------------
+(defn sleeper [] (proc/spawn (fn [] (proc/recv))))
+(def victim (sleeper))
+(assert (pos? (proc/lane victim)) "the victim is on a worker lane")
+(def mon (ev/thread-chan 4))
+# What examples/proc.ben monitor-chan sends for a remote watch.
+(ev/give (proc/lane-ctl victim) [:proc-monitor (proc/serial victim) :t mon])
+(ev/sleep 0.05)
+(proc/kill victim :bye)
+(def down (try (ev/with-deadline 5 (ev/take mon)) ([_] :no-down)))
+(assert (and (tuple? down) (= :down (down 0)))
+        (string/format "the monitor saw the killed proc go down (%q)" down))
+(ev/sleep 0.05)
+(assert (not (proc/alive? victim)) "the killed proc is dead")
+
+# --- 5. lanes-stop wakes parked procs on the workers ------------------------
+(defn parker [reply]
+  (proc/spawn (fn [] (ev/give reply (proc/recv)))))
+(def stop-ch (ev/thread-chan 16))
+(def parked (seq [_ :range [0 4]] (parker stop-ch)))
+(assert (all |(pos? (proc/lane $)) parked) "the parked procs are on worker lanes")
+(ev/sleep 0.05)
+(proc/lanes-stop)
+(def woken (seq [_ :range [0 4]] (try (ev/with-deadline 5 (ev/take stop-ch)) ([_] :timeout))))
+(assert (all |(= :lane-stop $) woken)
+        (string/format "lanes-stop woke every parked worker proc (%q)" woken))
+
+(end-suite)
