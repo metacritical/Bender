@@ -1,0 +1,99 @@
+# suite-p2-runnext-fair.ben -- a runnext ping-pong cannot starve its lane
+#
+# P2 runnext (ev.c bender_schedule_runnext) puts a receiver woken by a
+# same-VM send at the HEAD of the run queue and lets it inherit the sender's
+# remaining quantum, so a ping-pong pair shares one slice. Two holes let the
+# pair keep the head forever, so whatever the fairness tick queued at the
+# tail (an expired timer, a cross-lane message from the lane inbox) never ran:
+#
+#   * every nested fiber resume (try / protect / defer / with / with-dyns are
+#     nested resumes, boot.ben `try`) refilled the poll budget to the full
+#     quantum and nothing charged it back to the outer task, so a pair whose
+#     loop uses `try` never exhausted its inherited slice;
+#   * under BENDER_TIMESLICE=0 there is no quantum at all, so even a plain
+#     ping-pong handed the head back and forth forever.
+#
+# Each shape runs in a child interpreter (the env is read at startup) on a
+# worker lane: a driver spawns a ping-pong pair for `busy` seconds, a timer
+# proc, and answers one cross-lane message from the main VM. The timer and
+# the cross-lane round trip must finish while the pair is still running.
+# Before the fix both waited for the pair to stop (~busy seconds).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def busy 1.5)
+(def bound 0.5)
+
+(def script (string "/tmp/bender-p2-runnext-fair-" (os/getpid) ".ben"))
+(spit script (string/format ```
+(def busy %q)
+(def shape (keyword (get (dyn :args) 1 "plain")))
+(proc/lanes-start 2)
+(def echo-ch (ev/thread-chan 4))
+(def timer-ch (ev/thread-chan 4))
+(def pair-ch (ev/thread-chan 4))
+(defn hop [f] (if (= shape :try) (try (f) ([e] (error e))) (f)))
+(def driver
+  (proc/spawn
+    (fn []
+      (def box @[nil])
+      (def ponger (proc/spawn (fn []
+                                (var n 0)
+                                (forever
+                                  (def m (hop (fn [] (proc/recv))))
+                                  (if (= m :bye) (break))
+                                  (hop (fn [] (proc/send (box 0) m)))
+                                  (++ n))
+                                (ev/give pair-ch n))))
+      (put box 0 (proc/spawn (fn []
+                               (def deadline (+ (os/clock) busy))
+                               (while (< (os/clock) deadline)
+                                 (hop (fn [] (proc/send ponger 1) (proc/recv))))
+                               (proc/send ponger :bye))))
+      (proc/spawn (fn []
+                    (def t0 (os/clock))
+                    (ev/sleep 0.05)
+                    (ev/give timer-ch (- (os/clock) t0))))
+      (ev/give echo-ch :ready)
+      (proc/recv)
+      (ev/give echo-ch (os/clock)))))
+(ev/take echo-ch)
+(ev/sleep 0.1)
+(def t-send (os/clock))
+(proc/send driver :hi)
+(def echo-latency (- (ev/take echo-ch) t-send))
+(def timer-elapsed (ev/take timer-ch))
+(def rounds (ev/take pair-ch))
+(printf "%%d %%.6f %%.6f %%d" (proc/lane driver) timer-elapsed echo-latency rounds)
+(proc/lanes-stop)
+``` busy))
+
+(defn run-shape [env shape]
+  (def outf (string script "." shape ".out"))
+  (def code (os/execute ["/bin/sh" "-c"
+                         (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 " env
+                                 " perl -e 'alarm 60; exec @ARGV' "
+                                 (dyn :executable) " " script " " shape " > " outf " 2>/dev/null")] :p))
+  (def text (string/trim (slurp outf)))
+  (os/rm outf)
+  (def lbl (string (if (empty? env) "default" env) " " shape))
+  (assert (= 0 code) (string lbl ": child exits cleanly (" code ")"))
+  (def f (map scan-number (string/split " " text)))
+  (when (= 4 (length f))
+    (def [lane timer echo rounds] f)
+    (assert (pos? lane) (string lbl ": the driver runs on a worker lane"))
+    (assert (> rounds 1000) (string lbl ": the pair really ping-ponged (" rounds " rounds)"))
+    (assert (< timer bound)
+            (string/format "%s: a 50 ms timer fires within %.0f ms under a runnext ping-pong (took %.0f ms)"
+                           lbl (* 1000 bound) (* 1000 timer)))
+    (assert (< echo bound)
+            (string/format "%s: a cross-lane message is serviced within %.0f ms under a runnext ping-pong (took %.0f ms)"
+                           lbl (* 1000 bound) (* 1000 echo))))
+  (assert (= 4 (length f)) (string lbl ": child reported (" text ")")))
+
+(run-shape "" "plain")
+(run-shape "" "try")
+(run-shape "BENDER_TIMESLICE=0" "plain")
+(run-shape "BENDER_TIMESLICE=0" "try")
+(os/rm script)
+(end-suite)
