@@ -3249,8 +3249,15 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * scoped collector only needs to keep a queued fiber's OWN block
      * from being swept if it happens to live on THIS heap, not to
      * prove its full reachability (that is whichever collection
-     * actually owns and sweeps it) -- use the shallow variant. */
-    bender_ev_mark_shallow();
+     * actually owns and sweeps it) -- use the shallow variant.
+     *
+     * ORDER: the shallow mark runs after bender_xfb_mark_owned below, as
+     * the last marking step. It sets the same epoch stamp that
+     * bender_mark_fiber's early-out tests, so a deep mark after it skips
+     * the stamped fiber's frames: a queued proc reached only through this
+     * owner's bucket (lane registry -> proc -> fiber) then lost the young
+     * closure the dispatcher had just unmarshalled for it (a :spawn-batch
+     * use-after-free; test/suite-gc-shallow-mark-order.ben). */
     /* Erlang-parity messaging fix, part 3 (final form: true owner-
      * bucketing, see docs/internals/proc-lanes.md): bender_xfb_mark_owned
      * marks only this owner's bucket (O(1) hash lookup + O(this
@@ -3261,6 +3268,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * sweep regardless of marking, so there is no premature-free
      * risk from bucketing by it. */
     bender_xfb_mark_owned(ss, f->gc_owner);
+    bender_ev_mark_shallow();
     bender_vm.gc_mark_phase = 0;
     /* Erlang-parity messaging fix (docs/internals/proc-lanes.md): the
      * real O(n^2) root cause, confirmed by direct code inspection (no
