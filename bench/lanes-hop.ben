@@ -1,0 +1,74 @@
+# bench/lanes-hop.ben -- same-lane vs cross-lane message hop latency
+#
+# Two procs ping-pong R round trips (2R hops) and the cost per hop is
+# reported, once with both procs on ONE worker lane and once with them on
+# TWO different worker lanes. Each hop is a dependent proc/send + proc/recv,
+# so this is latency, not throughput: a cross-lane hop pays the lane
+# control channel, the receiving lane's wakeup and its inbox drain.
+#
+# Placement (the traps in docs/internals/p2-handoff.md section 3): the
+# pinger is a routed spawn; the same-lane ponger is spawned BY the pinger
+# (lane-local); the cross-lane ponger is a second routed spawn, which
+# round-robin puts on the other lane, and gets the pinger's handle in a
+# message (handles marshal; captured handles would give affinity). Both
+# lanes are asserted.
+#
+#   BENDER_NO_PROFILE=1 bender bench/lanes-hop.ben [rounds]
+# Prints one `hop same_us=.. cross_us=.. ratio=..` line on stderr.
+(def rounds (scan-number (or (get (dyn :args) 1) "100000")))
+(proc/lanes-start 2)
+(def out (ev/thread-chan 4))
+
+(defn ponger-body []
+  (def peer (proc/recv))
+  (forever
+    (def m (proc/recv))
+    (if (= m :bye) (break))
+    (proc/send peer m)))
+
+# Same lane: the ponger is spawned by the pinger, so it is lane-local; a
+# local proc object cannot travel in a message, so they share a box.
+(defn same-lane [r reply]
+  (proc/spawn
+    (fn []
+      (def box @[nil])
+      (def p (proc/spawn (fn []
+                           (forever
+                             (def m (proc/recv))
+                             (if (= m :bye) (break))
+                             (proc/send (box 0) m)))))
+      (put box 0 (proc/spawn (fn []
+                               (def t0 (os/clock))
+                               (repeat r (proc/send p 1) (proc/recv))
+                               (def dt (- (os/clock) t0))
+                               (proc/send p :bye)
+                               (ev/give reply [(proc/self-lane) dt]))))))
+  (ev/take reply))
+
+# Cross lane: two routed spawns (round-robin: different lanes); main hands
+# each one the other's handle.
+(defn pinger-body [r reply]
+  (fn []
+    (def p (proc/recv))
+    (def t0 (os/clock))
+    (repeat r (proc/send p 1) (proc/recv))
+    (def dt (- (os/clock) t0))
+    (proc/send p :bye)
+    (ev/give reply [(proc/self-lane) dt])))
+
+(def [s-lane s-dt] (same-lane rounds out))
+(assert (pos? s-lane) "the same-lane pair is on a worker lane")
+(def pinger (proc/spawn (pinger-body rounds out)))
+(def ponger (proc/spawn ponger-body))
+(assert (and (pos? (proc/lane pinger)) (pos? (proc/lane ponger))
+             (not= (proc/lane pinger) (proc/lane ponger)))
+        "the cross-lane pair is on two worker lanes")
+(proc/send ponger pinger)
+(proc/send pinger ponger)
+(def [c-lane c-dt] (ev/take out))
+(def same-us (/ (* 1e6 s-dt) (* 2 rounds)))
+(def cross-us (/ (* 1e6 c-dt) (* 2 rounds)))
+(printf "rounds=%d" rounds)
+(eprintf "hop rounds=%d same_us=%.3f cross_us=%.3f ratio=%.2f"
+         rounds same-us cross-us (/ cross-us same-us))
+(proc/lanes-stop)
