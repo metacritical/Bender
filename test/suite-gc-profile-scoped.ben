@@ -54,14 +54,22 @@
   (assert (= 0 code) (string "profiled child with " n " parked procs exits cleanly (" code ")"))
   (map scan-number (string/split " " text)))
 
+(def per @{})
 (each n [5000 10000]
   (def [work per-minor-ms calls] (run-child n))
+  (put per n per-minor-ms)
   (assert (> work 0) (string n ": some completion minors did work (" work ")"))
-  (assert (< per-minor-ms 0.05)
+  # Before the fix: ~800 us at 5K, ~1400 us at 10K. After: ~35 us at both
+  # (O(profile entries), independent of live procs). 200 us leaves room
+  # for a loaded machine.
+  (assert (< per-minor-ms 0.2)
           (string n " parked procs: a profiled completion minor costs "
-                  (* 1000 per-minor-ms) " us, must be < 50 us (O(1), not O(live procs))"))
+                  (* 1000 per-minor-ms) " us, must be < 200 us (O(1), not O(live procs))"))
   (assert (= n calls)
           (string n ": the profiler still records every call made by the procs (" calls ")")))
+(assert (< (/ (per 10000) (per 5000)) 1.4)
+        (string "per-minor cost does not grow with live procs (x"
+                (/ (per 10000) (per 5000)) " from 5K to 10K)"))
 
 (os/rm script)
 (os/rm outf)
