@@ -1,0 +1,73 @@
+# suite-p2-runnext.ben -- a same-lane send to a parked receiver runs it next
+#
+# gmp-scheduler-design.md section 5.2 (runnext / direct handoff, Go's
+# runnext with inheritTime). A proc/send that wakes a receiver parked in
+# recv on the same VM used to append the receiver to the run queue tail, so
+# a chain of handoffs walked the whole queue between hops and lost the
+# cache. Now the woken receiver goes to the run-next slot (the queue head);
+# a previous run-next is demoted to the tail, and the receiver inherits the
+# sender's remaining quantum, so a ping-pong pair shares one time slice and
+# then goes to the back of the queue: the fairness tick and the quantum
+# keep the lane's timers and other tasks running.
+#
+# Cross-VM deliveries (the lane dispatcher's [:proc-fwd]) still append.
+#
+# BENDER_SCHED_RUNNEXT=0 restores tail scheduling; the order assertion is
+# skipped under it.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(var runnext-on (not= "0" (os/getenv "BENDER_SCHED_RUNNEXT")))
+(defn stat [k] (get-in (proc/lanes-stats) [:lanes 0 k] 0))
+(def done (ev/chan 16))
+
+# --- 1. the woken receiver runs before tasks queued earlier -----------------
+(def log @[])
+(def receiver (proc/spawn-local (fn []
+                                  (proc/recv)
+                                  (array/push log :receiver)
+                                  (ev/give done :r))))
+(ev/sleep 0)
+(def h0 (stat :handoffs))
+(def sender (proc/spawn-local (fn []
+                                (proc/spawn-local (fn [] (array/push log :t1) (ev/give done :t)))
+                                (proc/spawn-local (fn [] (array/push log :t2) (ev/give done :t)))
+                                (proc/send receiver :go))))
+(repeat 3 (ev/take done))
+(when runnext-on
+  (assert (deep= log @[:receiver :t1 :t2])
+          (string/format "the woken receiver ran before earlier-queued tasks (%q)" log))
+  (assert (pos? (- (stat :handoffs) h0)) "the send counted as a direct handoff"))
+(assert (= 3 (length log)) "every task ran")
+
+# --- 2. a ping-pong pair under runnext does not starve a timer --------------
+(def busy 0.6)
+(def bound 0.25)
+(def box @[nil])
+(def ponger (proc/spawn-local (fn []
+                                (var k 0)
+                                (forever
+                                  (def m (proc/recv))
+                                  (if (= m :bye) (break))
+                                  (proc/send (box 0) m)
+                                  (++ k))
+                                (ev/give done [:pair k]))))
+(put box 0 (proc/spawn-local (fn []
+                               (def deadline (+ (os/clock) busy))
+                               (while (< (os/clock) deadline)
+                                 (proc/send ponger 1)
+                                 (proc/recv))
+                               (proc/send ponger :bye))))
+(def timer (proc/spawn-local (fn []
+                               (def t0 (os/clock))
+                               (ev/sleep 0.02)
+                               (ev/give done [:timer (- (os/clock) t0)]))))
+(def evs (seq [_ :range [0 2]] (ev/take done)))
+(def timer-ev (find |(= :timer ($ 0)) evs))
+(def pair-ev (find |(= :pair ($ 0)) evs))
+(assert (> (pair-ev 1) 1000) (string "the pair ping-ponged (" (pair-ev 1) " rounds)"))
+(assert (< (timer-ev 1) bound)
+        (string/format "a 20 ms timer fires within %.0f ms under a runnext ping-pong (took %.0f ms)"
+                       (* 1000 bound) (* 1000 (timer-ev 1))))
+
+(end-suite)
