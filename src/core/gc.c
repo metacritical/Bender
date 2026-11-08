@@ -2971,11 +2971,17 @@ static int bender_gc_verify_minor(void) {
                     if (!bender_gc_verify_young_marked("table-proto", bender_wrap_table(t->proto))) bad = 1;
                 }
                 BenderKV *end = t->data + t->capacity;
+                /* Weak edges are not marking edges (bender_mark_table): a
+                 * young weak referent may be unmarked and quarantined; the
+                 * next major's weak-drop clears the entry before the
+                 * quarantine drains. */
+                int weak_keys = (type == BENDER_MEMORY_TABLE_WEAKK || type == BENDER_MEMORY_TABLE_WEAKKV);
+                int weak_vals = (type == BENDER_MEMORY_TABLE_WEAKV || type == BENDER_MEMORY_TABLE_WEAKKV);
                 for (BenderKV *kv = t->data; kv < end; kv++) {
-                    if (!bender_gc_verify_young_marked("table-key", kv->key)) bad = 1;
-                    if (!bender_gc_verify_young_marked("table-value", kv->value)) bad = 1;
+                    if (!weak_keys && !bender_gc_verify_young_marked("table-key", kv->key)) bad = 1;
+                    if (!weak_vals && !bender_gc_verify_young_marked("table-value", kv->value)) bad = 1;
                 }
-            } else if (type == BENDER_MEMORY_ARRAY || type == BENDER_MEMORY_ARRAY_WEAK) {
+            } else if (type == BENDER_MEMORY_ARRAY) {
                 BenderArray *a = (BenderArray *) m;
                 for (int32_t i = 0; i < a->count; i++) {
                     if (!bender_gc_verify_young_marked("array-elem", a->data[i])) bad = 1;
