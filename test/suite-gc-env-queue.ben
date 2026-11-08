@@ -1,0 +1,39 @@
+# suite-gc-env-queue.ben -- the GC's closure-env drain list grows
+# geometrically
+#
+# bender_drain_env_queue (gc.c) marks closure environments iteratively: each
+# env it marks may queue more on a private queue, which the drain absorbs
+# into its own work list. That list was regrown with realloc to the exact
+# new size on every absorb: one realloc (and a copy of the list) per env. A
+# single-VM trampoline wave (bench/cross-runtime/wave.ben: each proc
+# captures the next) walks such a chain in every completion minor: 412.8M
+# realloc calls at 100K procs with BENDER_LANES=0
+# (bench/results/alloc-census-fb62f304).
+#
+# A 12K-proc wave of local procs on this VM; debug/gc-env-queue-stats counts
+# the drain's absorbs and work-list reallocs. With geometric growth the
+# reallocs are a small fraction of the absorbs.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn wave [n]
+  (def done (ev/chan 1))
+  (def sink (proc/spawn-local (fn [] (ev/give done (proc/recv)))))
+  (var head sink)
+  (repeat n
+    (def downstream head)
+    (set head (proc/spawn-local (fn [] (proc/send downstream (+ 1 (proc/recv)))))))
+  (proc/send head 0)
+  (ev/take done))
+
+(def s0 (debug/gc-env-queue-stats))
+(def r (wave 12000))
+(def s1 (debug/gc-env-queue-stats))
+(def absorbs (- (s1 :absorbs) (s0 :absorbs)))
+(def grows (- (s1 :grows) (s0 :grows)))
+(assert (= r 12000) "the wave reached the sink")
+(assert (> absorbs 10000) (string "the wave's minors walked long env chains (" absorbs " absorbs)"))
+(assert (< (* 100 grows) absorbs)
+        (string "the env drain's work list grows geometrically (" grows " reallocs for "
+                absorbs " absorbs)"))
+(end-suite)
