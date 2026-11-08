@@ -181,6 +181,17 @@ Flush triggers:
   test must parse only the child's stdout.
 - **check-lanes:** `python3 tools/check-lanes.py --output tmp/<globally-unique-name>`.
   Reusing a name raises FileExistsError.
+- **Timed assertions retry.** The regressions the timing checks guard
+  (starved timers, lost wakeups, O(N) wakes or minors) make every run slow;
+  load makes only some slow. So suite-p2-runnext, -runnext-fair, -parkroot,
+  -inbox-wakeup and suite-gc-profile-scoped repeat a failing timed
+  measurement up to 3 times and keep the best one; thresholds are
+  unchanged. New timed checks should follow the same pattern, or count
+  events instead of timing them (suite-p2-stop-pace, -drain-build-bound).
+- **Kill-switch matrix:** `tools/p2-killswitch-matrix.sh NEW BASE OUTDIR`
+  runs the P2 suites under every pair of the seven P2 switches and all-off,
+  on both binaries, and reports any config that passes on BASE and fails on
+  NEW.
 - **Load gate:** read load1 before every timed run. Above 6, wait up to 5 min;
   if it is still high, run anyway, flag the run and exclude it from medians.
   Never time anything concurrently with builds or suites.
@@ -292,3 +303,72 @@ Open:
 - the hop gates;
 - lanes-comms fan-out is −77% (132K → 31K msgs/s), not investigated;
 - the profiler root in (a).
+
+## 6.1 Review fixes (f2471c93 → HEAD)
+
+Each fix has its own failing-first test and a kill switch read once.
+
+| item | fix | switch | test |
+|---|---|---|---|
+| H1 runnext starvation | nested resumes charge the polls they spent to the outer quantum (vm.c); after 64 consecutive handoffs, or right after a fairness tick, the woken receiver goes to the tail (ev.c; probe `:handoff-capped`) | `BENDER_QUANTUM_CHARGE_NESTED=0`, `BENDER_SCHED_RUNNEXT_CAP=0` | suite-p2-runnext-fair |
+| H2 1M density stop | the `:stop` wake steps only while < 256 tasks are queued, or 10 ms after the last step | `BENDER_INBOX_STOP_PACE=0` | suite-p2-stop-pace |
+| M1 dead drainer | rare ops are validated in C; a lane VM detaches every inbox at deinit; replies go by `ev/give` to channels, by `proc/send` to procs | `BENDER_INBOX_RARE_GUARD=0` | suite-p2-rare-op-guard |
+| M2 self-forward FIFO | a same-lane forward to an unbuilt proc is `[:proc-fwd-self]`, counted per serial; later sends follow it while the count is non-zero | `BENDER_P2_SELF_FIFO=0` | suite-p2-self-fwd-fifo |
+| M3 drain build bound | a drain stops after 4096 built procs; with ≥ 4096 queued it waits while the queue shrinks (10 ms without progress: 256-build drain) | `BENDER_INBOX_BUILD_BOUND=0` | suite-p2-drain-build-bound |
+| M4 profiler cache | a freed def's cache line is flushed and emptied at sweep | `BENDER_PROFILE_DEF_FLUSH=0` | suite-profile-def-reuse |
+| LOW roots | a panicking inbox op drops the roots it took (`:gc-roots` probe; `BENDER_INBOX_DEBUG_PANIC=1` injects one) | `BENDER_INBOX_ROOT_FIX=0` | suite-p2-inbox-root-leak |
+| LOW lane-0 slots | the inbox slot table grows | `BENDER_INBOX_SLOTS_GROW=0` | suite-p2-lane0-inbox-slots |
+| LOW profile-stop | under `gc_suspend` no `:func` copy-back (weak `:funcref` stays) | `BENDER_PROFILE_STOP_SUSPENDED=0` | suite-profile-stop-suspended |
+| LOW park list | a finalized proc unlinks only itself (teardown still abandons) | `BENDER_P2_PARK_UNLINK=0` | none (no shipped path) |
+| LOW recheck | `BENDER_P2_INBOX_RECHECK=0` documented as debug-only | — | — |
+| EXTRA env queue | `bender_drain_env_queue` doubles its work list (`debug/gc-env-queue-stats`) | — | suite-gc-env-queue |
+
+**H2 measurements** (1M density probe, 4 lanes, load1 4.4–6.0; per lane over
+the stop window, `BENDER_STOP_TRACE=1`). Before: default arm bimodal, 5 of 10
+slow (57–62 s real; `lanes-stop` returns at ~8 s after the 2 s join grace
+detaches the lanes, which finish ~50 s later) and 5 fast (6.3–7.3 s);
+`BENDER_SCHED_FAIRTICK=0` 10 of 10 fast (5.7–7.3 s). A slow lane: wake 13–14 s,
+977 steps, run queue at a step avg ~90K max ~187K, 3.7–3.8K fair ticks,
+cm-work 19.8K taking 49–53 s (~2.5 ms each), cm-nothing 230K in 0.14 s, no
+global minor or major in the window. A sample of a slow stop: bender_mark +
+bender_ev_mark_shallow are ~76% of samples, all under bender_collect_fiber_minor
+→ bender_ev_mark_shallow (the run-queue walk). After: 10 of 10 fast on two
+separate runs (5.8–6.6 s; run queue at a wake step ≤ 731; stop 0.37–0.88 s).
+
+**Not reproduced: the deep-mark skip.** procat_mark's shallow mark at chain
+depth 16 followed by an early-returning park-list visit was not observed:
+with 20–24-proc chains, global minors forced (gcsetinterval) and
+`BENDER_GC_VERIFY=1`, every proc kept its values (suite-gc-proc-chain-depth
+covers the shape). Global minors here are preceded by scoped minors that age
+the chain, and no shape tried made a young parked proc reachable first
+through ≥ 16 hops in a minor. Code unchanged.
+
+**Residual O(N²) for P3a** (after the env-queue fix, one VM, local wave):
+10K 0.70 s, 20K 2.31 s, 40K 8.73 s; env absorbs per proc 413 / 827 / 1652
+(∝ N); working completion minors 824 / 1649 / 3300 taking 0.69 / 2.29 / 8.71 s,
+i.e. ~all of the wave. wave.ben 100K with `BENDER_LANES=0`: 55.7–55.9 s →
+49.2–49.4 s (the realloc was ~12%); suite-lazy 0.52–0.77 s either way.
+
+**Bench vs fb62f304** (3 alternating reps, load1 3.2–4.7, medians):
+- wave 1M (`BENDER_LANES=11`): total 6265 vs 6089 ms (wave phase 1110 vs
+  1030; it swings 0.6–1.4 s in both arms).
+- lanes-comms same-lane 5.28M vs 5.53M msgs/s (−4.5%), cross-lane 4.90M vs
+  5.40M, fan-out 145.5K vs 142.9K msgs/s.
+- lanes-hop same-lane 0.185 vs 0.167 µs (+11%), cross-lane 3.01 vs 3.01 µs.
+  The same-lane step lands with H1 (adb43f59) and the kill switches do not
+  remove it, nor did moving its thread-locals into the VM struct or
+  inlining the resume wrapper; open.
+- 1M density: see H2 above.
+
+Verification at HEAD: full suite matrix 56 suites × unset/0/2 168/168, plus
+lane-stop-straggler 3/3; `make test` 122 suites, exit 0; check-lanes 528 PASS;
+GC suites under `BENDER_GC_VERIFY=1` 10/10 (after the chain-depth child fix);
+kill-switch matrix (`tools/p2-killswitch-matrix.sh`, 11 P2 suites × 21 pairs
++ all-off) 264 runs, 0 regressions against fb62f304; 41 runs fail on both
+binaries alike (e.g. `BENDER_P2_WAKE=0` with `BENDER_P2_INBOX=0` or
+`BENDER_P2_MAILBOX=0` aborts suite-p2-inbox and suite-p2-parkroot with exit
+134), pre-existing.
+
+Also pre-existing, open: under `BENDER_GC_VERIFY=1`, a script that calls
+`proc/lanes-stats` and then runs global minors with parked procs aborts with
+"young unmarked … via struct-key" (fb62f304 too).
