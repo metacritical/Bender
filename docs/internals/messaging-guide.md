@@ -464,6 +464,44 @@ isolated heaps for density + per-proc collection.
 * `proc/lane` of a proc object you hold locally is 0 ("this VM"); of a handle
   or tuple, the worker lane it names.
 
+**Mailbox behaviour (P2).**
+
+* **Same lane: no lock, copy only what needs one.** A proc's mailbox is
+  owned by its lane, and a send from the same lane takes no lock. (Once a pid
+  tuple has had to carry the mailbox itself -- `proc/pid`/`proc/self-pid`
+  with no lane pool running, or a proc on an ev/thread VM -- sends to that
+  proc go through a threaded channel again.)
+  - Immediates (numbers, booleans, nil) are delivered without a copy. So are
+    strings, symbols and keywords that no per-proc collection can free.
+  - Everything else is still marshal-copied: mutating an array after sending
+    it never changes the receiver's copy, and sending a local proc object
+    still raises "cannot marshal a local proc".
+* **Receive.** `proc/recv` returns a queued message without yielding to the
+  scheduler. The quantum still counts down, so a proc draining a long mailbox
+  cannot starve its lane.
+* **Waking a parked receiver.** A same-lane send from a proc to a receiver
+  parked in `recv` runs it next. The receiver inherits the sender's remaining
+  time slice, so a ping-pong pair shares one slice and then yields to the rest
+  of the lane. A send from outside any proc, or a cross-lane delivery, queues
+  the receiver at the tail as before.
+* **Capacity.**
+  - A same-lane `proc/send` still blocks at capacity, and `proc/try-send`
+    still returns false.
+  - A cross-lane send never blocks the receiving lane. The lane enqueues the
+    message even past the capacity. Before P2, one full mailbox stalled that
+    lane's whole dispatcher (still the case with `BENDER_P2_INBOX=0`).
+* **Order is unchanged.** Messages from one sender arrive in send order, on
+  one lane or across lanes, and a message to a routed spawn never arrives
+  before the proc is built.
+* **Kill switches,** each read once per process, on first use:
+  - `BENDER_P2_MAILBOX=0`: mailbox back to a threaded channel (this also
+    turns off the run-next handoff and the park list);
+  - `BENDER_P2_RECVFAST=0`: `recv` yields again;
+  - `BENDER_SCHED_RUNNEXT=0`: a woken receiver goes to the queue tail;
+  - `BENDER_P2_INBOX=0`: the Bender lane dispatcher returns;
+  - `BENDER_P2_WAKE=0`: every cross-VM event goes through the self-pipe;
+  - `BENDER_P2_PARKROOT=0`: parked receivers are gcrooted again.
+
 ## 11b. Named behaviours: `defproc`
 
 Name an actor's behaviour once, then spawn it by calling it with data, the way

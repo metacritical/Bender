@@ -58,14 +58,72 @@ Three layers:
    `BENDER_THREAD_LOCAL`. Process-global since P1: the pid directory and the
    lane-id -> ctl table (`bender_pid_lane_ctl`), see "Cross-lane process
    identity" below.
-3. **Residency (boot.ben).** Each lane runs `proc/lane-worker` — a resident
-   dispatcher looping on its control channel:
-   * `[:spawn serial cap entry]` → `proc/lane-spawn`: build the proc under the
-     pid the spawner reserved, register it
-   * `[:proc-fwd serial msg]` (legacy name `:deliver`) → `proc/lane-lookup`,
-     `proc/send` into the local mbox; an unregistered serial is a dead proc,
-     dropped
-   * `[:stop]` → wake registered procs, exit the dispatcher
+3. **Residency.** Since P2 the lane loop drains its control channel in C, the
+   *C lane inbox* (`bender_proc_inbox_drain`, proc.c). It runs between tasks,
+   at the top of `bender_loop1` and at the fairness tick, with no fiber
+   running, at most 4096 ops per drain (with items left it posts itself a
+   wakeup). `proc/lane-worker` (boot.ben) attaches the ctl
+   (`proc/lane-inbox-attach`) and then serves only the ops that need Bender.
+   The ctl is still the one FIFO queue, so per-sender FIFO and
+   spawn-before-message hold as before.
+   * `[:spawn serial cap entry]` and `[:spawn-batch ...]` (each entry in
+     order) → `proc/lane-spawn`: build the proc under the pid the spawner
+     reserved, and register it.
+   * `[:proc-fwd serial msg]` (legacy name `:deliver`): look up the local proc
+     and deliver into its mailbox, past the mailbox limit (never parks the
+     lane). The decoded message is already a private copy, so it is not
+     copied again. An unregistered serial, or a proc whose fiber has
+     finished, is a dead proc, so the message is dropped.
+   * `[:kill serial reason]` → `proc/kill` of the local proc.
+   * `[:stop]` → on a worker lane, try-send `:lane-stop` to every live proc of
+     the VM (`proc/lane-locals`; never on lane 0), in chunks of 256, one chunk
+     per drain, so woken procs run between chunks. No further ctl item is
+     read while the stop is in progress. Then detach the ctl and pass `[:stop]`
+     to `proc/lane-worker`, which exits.
+   * `[:proc-monitor ...]`, `[:alive-query ...]` and any unknown op are handed
+     to `proc/lane-worker` on a side channel: a monitor's reaper fiber needs
+     `ev/take`. `[:overflow]` and `[:pull]` are ignored (`:steal` is refused).
+
+   The drain allocates with no fiber running, so its allocation never reaches
+   vm.c `maybe_collect`. It runs `maybe_collect`'s two global tests itself
+   (major, then global minor; same thresholds) every 256 ops and at the end of
+   each drain. Without this, a lane that builds procs faster than they run
+   never reached a major.
+
+   With `BENDER_P2_INBOX=0`, `proc/lane-worker` is the Bender dispatcher
+   again, as before P2. See "P2: mailbox, C inbox, runnext, wake" below.
+
+### P2: mailbox, C inbox, runnext, wake
+
+The plan is the P2 row of [gmp-scheduler-design.md](gmp-scheduler-design.md)
+§11 (its rollback column predates the switch names below); the benchmarks are
+in `bench/results/p2-df7e82a2/`. Each change has a kill switch, read once per
+process, on first use:
+
+| switch (`=0` disables) | what it turns off | where |
+|---|---|---|
+| `BENDER_P2_WAKE` | The per-VM in-memory MPSC event queue for internal cross-VM posts. A post signals the target (EVFILT_USER on kqueue, eventfd on epoll, a pipe event under poll) only when the target is asleep in its poller, so a busy lane takes posts with no syscall and there is no capacity limit. Signal handlers, the public `bender_ev_post_event` (and `bender_loop1_interrupt`), timeout threads and `bender_ev_threaded_call` bodies keep the self-pipe. | ev.c `bender_ev_post_internal` |
+| `BENDER_P2_MAILBOX` | The dedicated mailbox. Same-VM delivery takes no lock; values that are safe to share go in uncopied (immediates, and strings/symbols/keywords on shared or old pages, `bender_gc_scoped_immune`); everything else is marshal-copied and decoded by the receiver. The threaded channel remains as the *face* a pid tuple carries (lane 65, no-pool tuples): once minted, sends go to it and `recv` drains the ring first. Runnext and the park list live in this mailbox, so `=0` turns them off too. | proc.c "P2 dedicated mailbox" |
+| `BENDER_P2_RECVFAST` | `proc/recv` returning a queued message without yielding (ring or channel) | proc.c `cfun_proc_recv` |
+| `BENDER_SCHED_RUNNEXT` | Direct handoff: a same-VM send from a proc to a parked receiver puts it at the run-queue head, and when popped it inherits the remaining quantum of the task that ran before it (normally the sender). A previous handoff not yet run is demoted to the tail. Deliveries with no proc running (the C inbox, `:lane-stop`) append | ev.c `bender_schedule_runnext` |
+| `BENDER_P2_INBOX` | The C lane inbox (above) | proc.c "P2 C lane inbox" |
+| `BENDER_P2_PARKROOT` | Parked receivers' procs on an intrusive per-VM list, marked where the root array is (global collections and per-proc majors) and unlinked in O(1), instead of `bender_gcroot` of the fiber with its linear `bender_gcunroot` | proc.c "P2 park list" |
+
+Counters in `proc/lanes-stats` (per lane):
+- `:pipe-writes`, `:event-posts`, `:wake-signals`;
+- `:mbox-locked-sends`, `:mbox-marshals`, `:mbox-shared`;
+- `:recv-fast`, `:recv-ready-yields`;
+- `:handoffs`, `:handoff-demotes`, `:handoff-inherits`.
+
+Behaviour changes:
+- A cross-lane delivery is enqueued past the mailbox limit instead of parking
+  the lane's dispatcher.
+- A marshal-copied message for a parked same-VM receiver is decoded at send
+  time under `gc_alloc_ctx` = the receiver, so the copy lives on the
+  receiver's heap.
+- A recv interrupted by a deadline leaves a stale reader record that the next
+  recv or send drops; on the threaded channel the stale entry swallowed the
+  next message's wakeup.
 
 ### Launch protocol
 
