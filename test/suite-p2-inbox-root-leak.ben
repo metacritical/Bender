@@ -1,0 +1,51 @@
+# suite-p2-inbox-root-leak.ben -- an inbox op that panics leaves no GC roots
+#
+# The C lane inbox runs each ctl op under a C error guard
+# (proc.c bender_proc_inbox_drain_one): it roots the decoded message,
+# dispatches it, and unroots it. An op that panicked skipped the unroot, and
+# kept any roots the op itself had taken: every failed op leaked roots
+# (pinning their values) and lengthened every later bender_gcunroot scan.
+#
+# The ops shipped today guard their own failures, so a child enables the
+# BENDER_INBOX_DEBUG_PANIC=1 fault-injection op [:debug-panic value reason],
+# which roots `value` and panics. 300 of them go to lane 1; :gc-roots (the
+# lane's root count after its latest drain, proc/lanes-stats) must not grow.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def script (string "/tmp/bender-p2-inbox-root-leak-" (os/getpid) ".ben"))
+(spit script ```
+(proc/lanes-start 1)
+(def done (ev/thread-chan 4))
+(defn ping [] (proc/spawn (fn [] (ev/give done (proc/self-lane)))))
+(defn roots [] (get-in (proc/lanes-stats) [:lanes 1 :gc-roots]))
+(def p (ping))
+(ev/take done)
+(ev/sleep 0.05)
+(def ctl (proc/lane-ctl p))
+(def r0 (roots))
+(repeat 300 (ev/give ctl [:debug-panic @[1 2 3] "injected"]))
+(ev/sleep 0.1)
+(ping)
+(def lane (ev/take done))
+(ev/sleep 0.05)
+(printf "%d %d %d" lane r0 (roots))
+(proc/lanes-stop)
+```)
+(def outf (string script ".out"))
+(def code (os/execute ["/bin/sh" "-c"
+                       (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 BENDER_INBOX_DEBUG_PANIC=1 "
+                               "perl -e 'alarm 60; exec @ARGV' "
+                               (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+(def text (string/trim (slurp outf)))
+(os/rm script)
+(os/rm outf)
+(assert (= 0 code) (string "child exits cleanly (" code ")"))
+(def f (map scan-number (string/split " " text)))
+(assert (= 3 (length f)) (string "child reported (" text ")"))
+(when (= 3 (length f))
+  (def [lane r0 r1] f)
+  (assert (= 1 lane) "lane 1 keeps serving after the failed ops")
+  (assert (< (- r1 r0) 30)
+          (string "failed inbox ops leave no roots behind (" r0 " -> " r1 ")")))
+(end-suite)
