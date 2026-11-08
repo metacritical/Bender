@@ -4384,7 +4384,11 @@ static void bender_inbox_deliver(BenderProcess *p, Bender msg) {
     }
 }
 
+/* Procs built by the current drain pass (see bender_inbox_build_bound_on). */
+static BENDER_THREAD_LOCAL int32_t bender_inbox_built = 0;
+
 static void bender_inbox_spawn(Bender serial, Bender cap, Bender entry, Bender origin, int has_origin) {
+    bender_inbox_built++;
     Bender argv[4];
     argv[0] = serial;
     argv[1] = bender_checktype(cap, BENDER_NUMBER) ? cap : bender_wrap_number(64);
@@ -4644,6 +4648,29 @@ static int bender_inbox_stop_pace_on(void) {
     return on;
 }
 
+/* Drain build bound (BENDER_INBOX_BUILD_BOUND, default on, read once). The
+ * drain budget counts ctl ops, and with BENDER_SPAWN_BATCH=64 one op is a
+ * [:spawn-batch] of 64 spawns: one drain could build 4096 x 64 procs and
+ * queue them all before any ran, and every completion minor walks the run
+ * queue (bender_ev_mark_shallow). A drain now also stops once it has built
+ * BENDER_INBOX_BUILD_MAX procs (a batch in progress finishes), and a drain
+ * that finds that many tasks already queued waits for them to run while the
+ * queue keeps shrinking; after BENDER_INBOX_STOP_MAX_DEFER_NS without
+ * progress it drains anyway with a small build budget, so deliveries and
+ * :stop on the same ctl still move (test/suite-p2-drain-build-bound.ben). */
+#define BENDER_INBOX_BUILD_MAX 4096
+#define BENDER_INBOX_BUILD_SLOW 256
+static BENDER_THREAD_LOCAL uint64_t bender_inbox_gate_since_ns = 0;
+static BENDER_THREAD_LOCAL int32_t bender_inbox_gate_low = 0;
+static int bender_inbox_build_bound_on(void) {
+    static volatile int on = -1;
+    if (on < 0) {
+        const char *v = getenv("BENDER_INBOX_BUILD_BOUND");
+        on = !(v && v[0] == '0' && v[1] == 0);
+    }
+    return on;
+}
+
 static void bender_proc_inbox_drain_one(void) {
     BenderChannel *ctl = bender_inbox_ctl;
     if (NULL != bender_inbox_stop_ctl && ctl == bender_inbox_stop_ctl) {
@@ -4661,9 +4688,38 @@ static void bender_proc_inbox_drain_one(void) {
         (void) bender_inbox_stop_step();
         return;
     }
+    int bound = bender_inbox_build_bound_on();
+    int32_t build_max = BENDER_INBOX_BUILD_MAX;
+    if (bound) {
+        int32_t q = bender_ev_runq_count();
+        if (q >= BENDER_INBOX_BUILD_MAX) {
+            /* Enough built and not yet run: let the run queue drain first.
+             * While it shrinks, keep waiting; once it has not shrunk for
+             * BENDER_INBOX_STOP_MAX_DEFER_NS (long-running tasks), drain
+             * anyway so deliveries and :stop on this ctl move, building at
+             * most BENDER_INBOX_BUILD_SLOW procs. */
+            uint64_t now = bender_probe_now_ns();
+            if (0 == bender_inbox_gate_since_ns || q < bender_inbox_gate_low) {
+                bender_inbox_gate_since_ns = now;
+                bender_inbox_gate_low = q;
+            }
+            if (now - bender_inbox_gate_since_ns < BENDER_INBOX_STOP_MAX_DEFER_NS) {
+                BenderEVGenericMessage m;
+                memset(&m, 0, sizeof(m));
+                bender_ev_post_internal(&bender_vm, NULL, m);
+                return;
+            }
+            build_max = BENDER_INBOX_BUILD_SLOW;
+            bender_inbox_gate_since_ns = now;
+        } else {
+            bender_inbox_gate_since_ns = 0;
+        }
+    }
+    bender_inbox_built = 0;
     bender_channel_drain_begin(ctl);
     int n;
-    for (n = 0; n < 4096 && NULL != bender_inbox_ctl && ctl != bender_inbox_stop_ctl; n++) {
+    for (n = 0; n < 4096 && NULL != bender_inbox_ctl && ctl != bender_inbox_stop_ctl &&
+            (!bound || bender_inbox_built < build_max); n++) {
         Bender msg = bender_wrap_nil();
         int got = 0;
         BenderTryState ts;
@@ -4684,7 +4740,8 @@ static void bender_proc_inbox_drain_one(void) {
         if (!got) break;
         if (255 == (n & 255)) bender_inbox_maybe_collect();
     }
-    if (n >= 4096 && NULL != bender_inbox_ctl && ctl != bender_inbox_stop_ctl) {
+    if ((n >= 4096 || (bound && bender_inbox_built >= build_max)) &&
+            NULL != bender_inbox_ctl && ctl != bender_inbox_stop_ctl) {
         /* Budget spent with items left: keep this VM from sleeping on them. */
         BenderEVGenericMessage m;
         memset(&m, 0, sizeof(m));
