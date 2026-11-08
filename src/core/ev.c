@@ -1332,6 +1332,21 @@ int bender_channel_cancel_reader(BenderChannel *channel, BenderFiber *fiber, Ben
     return cancelled;
 }
 
+void bender_channel_adopt_reader(BenderChannel *channel, BenderFiber *fiber, uint32_t sched_id) {
+    bender_chan_lock(channel);
+    BenderChannelPending pending;
+    pending.thread = &bender_vm;
+    pending.fiber = fiber;
+    pending.sched_id = sched_id;
+    pending.mode = BENDER_CP_MODE_READ;
+    pending.reg = bender_chanpend_register(fiber, channel, 0);
+    bender_q_push(&channel->read_pending, &pending, sizeof(pending));
+    bender_chan_unlock(channel);
+    if (bender_chan_is_threaded(channel)) {
+        bender_gcroot(bender_wrap_fiber(fiber));
+    }
+}
+
 /* Milestone 2c: current item depth of a channel (the :steal policy's
  * high-water check on lane control channels). */
 BENDER_API int32_t bender_channel_count(void *chan) {
@@ -2684,6 +2699,8 @@ BenderFiber *bender_loop1(void) {
             if (NULL != task.fiber->proc && NULL != task.fiber->proc->mbox) {
                 bender_channel_set_proc_alive(task.fiber->proc->mbox, 0);
             }
+            /* P2: drop queued messages, wake blocked senders. */
+            if (NULL != task.fiber->proc) bender_proc_mailbox_retire(task.fiber->proc);
             /* Phase 1 density: one final own-heap minor at completion.
              * The global minor no longer walks fibers' lists (the 1M
              * quadratic), so a dead fiber's young garbage frees HERE —

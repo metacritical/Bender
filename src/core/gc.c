@@ -2401,6 +2401,18 @@ static void bender_census_remove(BenderFiber *f) {
     }
 }
 
+/* P2 mailbox (proc.c): 1 when no scoped collection (fiber minor, per-proc
+ * collect) can free the slab object holding `ptr`: its page is shared
+ * (owner 0, which includes mixed and hybrid-shy pages) or old (scoped
+ * collections sweep young blocks only). Global collections still free it
+ * once it is unreachable, so the holder must keep marking it. Malloc-large
+ * objects (no page) answer 0. */
+int bender_gc_scoped_immune(void *ptr) {
+    BenderSlabPage *page = bender_slab_page_for(ptr);
+    if (NULL == page) return 0;
+    return page->mixed || 0 == page->owner || page->age >= BENDER_SLAB_OLD_AGE;
+}
+
 /* P3.4 bookkeeping touch (see gc.h): old containers go dirty, and
  * nothing else happens. Used by raw table puts for marshal identity
  * maps (never the value graph). */
@@ -3467,6 +3479,7 @@ void bender_collect_process(BenderProcess *proc) {
     bender_mark_fiber(f);
     if (NULL != f->env) bender_mark(bender_wrap_table(f->env));
     if (NULL != proc->mbox) bender_mark(bender_wrap_abstract(proc->mbox));
+    bender_proc_mailbox_mark(proc);
     if (NULL != proc->sup) bender_mark(bender_wrap_abstract(proc->sup));
     if (NULL != proc->stash) bender_mark(bender_wrap_array(proc->stash));
     if (NULL != proc->monitors) bender_mark(bender_wrap_array(proc->monitors));

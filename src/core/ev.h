@@ -16,6 +16,10 @@
 int bender_channel_push(BenderChannel *channel, Bender x, int mode);
 /* proc/kill support: cancel a recv-parked reader with an error. */
 int bender_channel_cancel_reader(BenderChannel *channel, BenderFiber *fiber, Bender reason);
+/* P2 mailbox: park a suspended same-VM fiber as a plain reader on channel,
+ * exactly as its own pop would have (pending entry, registration, and a
+ * gcroot on a threaded channel). sched_id is the value it parked with. */
+void bender_channel_adopt_reader(BenderChannel *channel, BenderFiber *fiber, uint32_t sched_id);
 /* Blocking take (mode 0), choice variants, supervisor drain (mode 2).
  * Nonzero = item obtained now (caller schedules root fiber with it);
  * zero = caller must bender_await. */

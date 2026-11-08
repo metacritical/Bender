@@ -9,6 +9,9 @@
 #include <bender.h>
 #endif
 
+/* P2 dedicated mailbox (proc.c): same-VM delivery without a lock. */
+typedef struct BenderMailbox BenderMailbox;
+
 typedef struct BenderProcess {
     /* B6 spawn-cost: the mailbox is LAZY — mbox is NULL at birth and
      * materialized on first real use (proc/send, proc/recv, proc/pid —
@@ -55,6 +58,11 @@ typedef struct BenderProcess {
     int registered;            /* local object: present in this VM's lane registry */
     int retired;               /* local object: died (bender_proc_retire); never re-registered */
     int remote_killed;         /* local mirror: a kill was dispatched */
+    /* P2 dedicated mailbox, lazy (NULL until first send/recv). Home-VM
+     * only. While `mbox` (the threaded face a pid tuple carries) is NULL it
+     * is the whole mailbox; once a face is minted, sends go to the face and
+     * recv drains this ring first. BENDER_P2_MAILBOX=0 never uses it. */
+    BenderMailbox *mailbox;
 } BenderProcess;
 
 /* Depth cap for transitive proc->fiber->env->proc marking inside a SCOPED
@@ -124,6 +132,12 @@ extern uint64_t bender_p2_pipe_writes[65];
 extern uint64_t bender_p2_wake_signals[65];
 extern uint64_t bender_p2_event_posts[65];
 void bender_p2_wake_counters_reset(void);
+
+/* P2 mailbox: the proc died (ev.c completion hook) -- drop queued
+ * messages, wake blocked senders, clear the parked reader. */
+void bender_proc_mailbox_retire(BenderProcess *proc);
+/* GC: mark the mailbox's queued (uncopied) values. */
+void bender_proc_mailbox_mark(BenderProcess *proc);
 
 /* Abstract type (defined in proc.c, registered with the core). */
 extern const BenderAbstractType bender_proc_type;

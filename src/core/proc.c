@@ -2610,9 +2610,350 @@ static BenderProcess *bender_getproc(const Bender *argv, int32_t n) {
  * proc->mbox makes the channel reachable through the proc (which the
  * caller's argv/registry already roots) for any GC the subsequent
  * channel push may trigger. */
+/* ===== P2 dedicated mailbox ==========================================
+ * gmp-scheduler-design.md section 3.3 / P2. The mailbox used to be a
+ * threaded channel, so every same-VM proc/send took its mutex and an
+ * in-flight refcount, and marshalled every non-immediate value, which the
+ * receiver then unmarshalled. A local proc's mailbox is now this struct,
+ * touched only by its home VM (the core/proc object never leaves it):
+ *
+ *   ring     queued messages. A value that is safe to share sits there
+ *            uncopied; anything else as a malloc'd marshal buffer, decoded
+ *            by the receiver when it pops (so the copy is born on the
+ *            receiver's heap, exactly as with the channel).
+ *   reader   the proc's own fiber, parked in recv, with the sched_id it
+ *            parked under (stale when anything else resumed it: a kill, a
+ *            deadline). Rooted while recorded; whoever clears the record
+ *            unroots it, exactly once.
+ *   writers  senders parked because the ring passed the limit (blocking
+ *            proc/send at capacity), FIFO, rooted the same way.
+ *
+ * Safe to share (no copy, and no observable difference from a copy):
+ * immediates, and strings/symbols/keywords on a slab page that no scoped
+ * collection can sweep (shared or old: bender_gc_scoped_immune). The
+ * receiver keeps them alive by marking the ring (bender_procat_mark) and
+ * then by holding them. Everything else -- including young strings owned by
+ * the sender, whose next scoped minor would free them under the receiver --
+ * is marshal-copied, which also keeps every marshal error (a local proc in a
+ * message) unchanged.
+ *
+ * A message for a PARKED receiver is decoded right away, under
+ * gc_alloc_ctx = the receiver's fiber, so the copy is filed on the
+ * receiver's heap rather than on the sender's (whose scoped sweeps do not
+ * see the receiver's stack).
+ *
+ * Staleness replaces the channel's pending-entry discipline: a recv that a
+ * deadline interrupted leaves a stale record, which the proc's next recv (or
+ * the next send) simply drops. On the threaded channel the stale entry
+ * swallowed the next message's wakeup (suite-p2-mailbox section 7).
+ *
+ * The threaded channel survives as a "face": proc->mbox, minted only when a
+ * pid tuple has to carry a channel (proc/pid or proc/self-pid with no lane
+ * pool). Once it exists, sends go to it and recv drains the ring first; a
+ * reader parked in the ring when the face is minted is moved onto the face.
+ * BENDER_P2_MAILBOX=0 (read once) uses only the threaded channel, as
+ * before. */
+typedef struct {
+    Bender value;          /* the message when packed == NULL */
+    BenderBuffer *packed;  /* malloc'd marshal copy, decoded at pop */
+} BenderMailItem;
+
+typedef struct {
+    BenderFiber *fiber;
+    uint32_t sched_id;
+} BenderMailWaiter;
+
+struct BenderMailbox {
+    BenderMailItem *items;
+    int32_t head, count, cap;
+    int32_t limit;
+    BenderFiber *reader;
+    uint32_t reader_sched;
+    BenderMailWaiter *writers;
+    int32_t whead, wcount, wcap;
+};
+
+static volatile int bender_p2_mailbox_flag = -1;
+static int bender_p2_mailbox_on(void) {
+    int v = bender_p2_mailbox_flag;
+    if (v < 0) {
+        const char *e = getenv("BENDER_P2_MAILBOX");
+        v = (NULL != e && 0 == strcmp(e, "0")) ? 0 : 1;
+        bender_p2_mailbox_flag = v;
+    }
+    return v;
+}
+
+static BenderMailbox *bender_mb_ensure(BenderProcess *proc) {
+    if (NULL == proc->mailbox) {
+        BenderMailbox *mb = bender_calloc(1, sizeof(BenderMailbox));
+        if (NULL == mb) BENDER_OUT_OF_MEMORY;
+        mb->limit = proc->mbox_cap;
+        proc->mailbox = mb;
+    }
+    return proc->mailbox;
+}
+
+static int bender_mb_shareable(Bender x) {
+    switch (bender_type(x)) {
+        case BENDER_NIL:
+        case BENDER_NUMBER:
+        case BENDER_POINTER:
+        case BENDER_BOOLEAN:
+        case BENDER_CFUNCTION:
+            return 1;
+        case BENDER_STRING:
+        case BENDER_SYMBOL:
+        case BENDER_KEYWORD:
+            return bender_gc_scoped_immune((void *) bender_string_head(bender_unwrap_string(x)));
+        default:
+            return 0;
+    }
+}
+
+/* Marshal msg into a malloc'd buffer; a marshal panic frees it and
+ * re-raises the same error the channel pack raised. */
+static BenderBuffer *bender_mb_pack(Bender msg) {
+    BenderBuffer *buf = bender_malloc(sizeof(BenderBuffer));
+    if (NULL == buf) BENDER_OUT_OF_MEMORY;
+    bender_buffer_init(buf, 10);
+    BenderTryState ts;
+    BenderSignal sig = bender_try(&ts);
+    if (!sig) {
+        bender_marshal(buf, msg, NULL, BENDER_MARSHAL_UNSAFE);
+        bender_restore(&ts);
+    } else {
+        bender_restore(&ts);
+        bender_buffer_deinit(buf);
+        bender_free(buf);
+        bender_panicv(ts.payload);
+    }
+    return buf;
+}
+
+static void bender_mb_free_buf(BenderBuffer *buf) {
+    bender_buffer_deinit(buf);
+    bender_free(buf);
+}
+
+/* Decode and free a packed message. owner != NULL attributes the copy to
+ * that fiber's heap (a parked receiver); NULL decodes as the running fiber. */
+static Bender bender_mb_unpack(BenderBuffer *buf, BenderFiber *owner) {
+    BenderFiber *saved = bender_vm.gc_alloc_ctx;
+    if (NULL != owner) bender_vm.gc_alloc_ctx = owner;
+    Bender v = bender_wrap_nil();
+    BenderTryState ts;
+    BenderSignal sig = bender_try(&ts);
+    if (!sig) {
+        v = bender_unmarshal(buf->data, buf->count, BENDER_MARSHAL_UNSAFE, NULL, NULL);
+        bender_restore(&ts);
+    } else {
+        bender_restore(&ts);
+        bender_vm.gc_alloc_ctx = saved;
+        bender_mb_free_buf(buf);
+        bender_panicv(ts.payload);
+    }
+    bender_vm.gc_alloc_ctx = saved;
+    bender_mb_free_buf(buf);
+    return v;
+}
+
+static void bender_mb_ring_push(BenderMailbox *mb, BenderMailItem item) {
+    if (mb->count == mb->cap) {
+        int32_t ncap = mb->cap ? mb->cap * 2 : 4;
+        BenderMailItem *n = bender_malloc(sizeof(BenderMailItem) * (size_t) ncap);
+        if (NULL == n) BENDER_OUT_OF_MEMORY;
+        for (int32_t i = 0; i < mb->count; i++) n[i] = mb->items[(mb->head + i) % mb->cap];
+        bender_free(mb->items);
+        mb->items = n;
+        mb->head = 0;
+        mb->cap = ncap;
+    }
+    mb->items[(mb->head + mb->count) % mb->cap] = item;
+    mb->count++;
+}
+
+static BenderMailItem bender_mb_ring_pop(BenderMailbox *mb) {
+    BenderMailItem item = mb->items[mb->head];
+    mb->items[mb->head].value = bender_wrap_nil();
+    mb->items[mb->head].packed = NULL;
+    mb->head = (mb->head + 1) % mb->cap;
+    mb->count--;
+    return item;
+}
+
+/* Clear the parked-reader record (stale or not) and drop its root. */
+static BenderFiber *bender_mb_take_reader(BenderMailbox *mb, uint32_t *sched) {
+    BenderFiber *rf = mb->reader;
+    if (NULL == rf) return NULL;
+    *sched = mb->reader_sched;
+    mb->reader = NULL;
+    bender_gcunroot(bender_wrap_fiber(rf));
+    return rf;
+}
+
+static void bender_mb_park_writer(BenderMailbox *mb) {
+    if (mb->wcount == mb->wcap) {
+        int32_t ncap = mb->wcap ? mb->wcap * 2 : 2;
+        BenderMailWaiter *n = bender_malloc(sizeof(BenderMailWaiter) * (size_t) ncap);
+        if (NULL == n) BENDER_OUT_OF_MEMORY;
+        for (int32_t i = 0; i < mb->wcount; i++) n[i] = mb->writers[(mb->whead + i) % mb->wcap];
+        bender_free(mb->writers);
+        mb->writers = n;
+        mb->whead = 0;
+        mb->wcap = ncap;
+    }
+    BenderMailWaiter w;
+    w.fiber = bender_vm.root_fiber;
+    w.sched_id = bender_vm.root_fiber->sched_id;
+    mb->writers[(mb->whead + mb->wcount) % mb->wcap] = w;
+    mb->wcount++;
+    bender_gcroot(bender_wrap_fiber(w.fiber));
+}
+
+/* Wake up to `max` live parked writers (stale records are dropped). */
+static void bender_mb_wake_writers(BenderProcess *proc, BenderMailbox *mb, int32_t max) {
+    while (max > 0 && mb->wcount > 0) {
+        BenderMailWaiter w = mb->writers[mb->whead];
+        mb->whead = (mb->whead + 1) % mb->wcap;
+        mb->wcount--;
+        bender_gcunroot(bender_wrap_fiber(w.fiber));
+        if (w.fiber->sched_id == w.sched_id && bender_fiber_can_resume(w.fiber)) {
+            bender_schedule(w.fiber, bender_wrap_abstract(proc));
+            max--;
+        }
+    }
+}
+
+/* Same-VM delivery into a live local proc's mailbox (no face). Returns 0
+ * only for a try-mode send refused at capacity. A blocking send past the
+ * limit parks the sender (bender_await does not return here). */
+static int bender_mb_send(BenderProcess *proc, Bender msg, int try_mode) {
+    BenderMailbox *mb = bender_mb_ensure(proc);
+    BenderLaneProbe *pr = bender_lane_probe_self();
+    int share = bender_mb_shareable(msg);
+    if (NULL != mb->reader) {
+        BenderFiber *rf = mb->reader;
+        if (rf->sched_id == mb->reader_sched && bender_fiber_can_resume(rf)) {
+            /* Copy first: a marshal panic must leave the reader parked. */
+            Bender v = msg;
+            if (!share) {
+                pr->mb_marshal += 1;
+                v = bender_mb_unpack(bender_mb_pack(msg), rf);
+            } else {
+                pr->mb_shared += 1;
+            }
+            uint32_t sid;
+            (void) bender_mb_take_reader(mb, &sid);
+            bender_schedule(rf, v);
+            return 1;
+        }
+        uint32_t sid;
+        (void) bender_mb_take_reader(mb, &sid); /* stale record */
+    }
+    if (try_mode && mb->count >= mb->limit) return 0;
+    BenderMailItem item;
+    if (share) {
+        pr->mb_shared += 1;
+        item.value = msg;
+        item.packed = NULL;
+    } else {
+        pr->mb_marshal += 1;
+        item.value = bender_wrap_nil();
+        item.packed = bender_mb_pack(msg);
+    }
+    bender_mb_ring_push(mb, item);
+    if (!try_mode && mb->count > mb->limit && NULL != bender_vm.root_fiber) {
+        bender_mb_park_writer(mb);
+        bender_await();
+    }
+    return 1;
+}
+
+/* recv on the mailbox: 1 and *out when a message was queued, else 0. */
+static int bender_mb_pop(BenderProcess *proc, Bender *out) {
+    BenderMailbox *mb = proc->mailbox;
+    if (NULL == mb) return 0;
+    if (NULL != mb->reader) {
+        /* The proc is running, so a reader record is stale (a deadline or
+         * an error resumed it): drop it. */
+        uint32_t sid;
+        (void) bender_mb_take_reader(mb, &sid);
+    }
+    if (0 == mb->count) return 0;
+    BenderMailItem item = bender_mb_ring_pop(mb);
+    *out = (NULL != item.packed) ? bender_mb_unpack(item.packed, NULL) : item.value;
+    bender_mb_wake_writers(proc, mb, 1);
+    return 1;
+}
+
+static void bender_mb_park_reader(BenderProcess *proc) {
+    BenderMailbox *mb = bender_mb_ensure(proc);
+    BenderFiber *f = bender_vm.root_fiber;
+    mb->reader = f;
+    mb->reader_sched = f->sched_id;
+    bender_gcroot(bender_wrap_fiber(f));
+}
+
+void bender_proc_mailbox_retire(BenderProcess *proc) {
+    if (NULL == proc) return;
+    BenderMailbox *mb = proc->mailbox;
+    if (NULL == mb) return;
+    uint32_t sid;
+    (void) bender_mb_take_reader(mb, &sid);
+    while (mb->count > 0) {
+        BenderMailItem item = bender_mb_ring_pop(mb);
+        if (NULL != item.packed) bender_mb_free_buf(item.packed);
+    }
+    /* Senders blocked on a dead mailbox resume (their message is dropped,
+     * as any send to a dead proc is). */
+    bender_mb_wake_writers(proc, mb, INT32_MAX);
+}
+
+void bender_proc_mailbox_mark(BenderProcess *proc) {
+    BenderMailbox *mb = proc->mailbox;
+    if (NULL == mb) return;
+    for (int32_t i = 0; i < mb->count; i++) {
+        BenderMailItem *it = &mb->items[(mb->head + i) % mb->cap];
+        if (NULL == it->packed) bender_mark(it->value);
+    }
+}
+
+/* Abstract finalizer: the mailbox is malloc'd. A dead proc's queue was
+ * already emptied at retire; a proc collected without dying (never run, or
+ * its VM torn down) can still hold packed buffers. Records cannot remain: a
+ * recorded reader or writer is rooted, and roots keep the proc alive. */
+static int bender_procat_gc(void *p, size_t size) {
+    (void) size;
+    BenderProcess *proc = (BenderProcess *) p;
+    BenderMailbox *mb = proc->mailbox;
+    if (NULL == mb) return 0;
+    proc->mailbox = NULL;
+    while (mb->count > 0) {
+        BenderMailItem item = bender_mb_ring_pop(mb);
+        if (NULL != item.packed) bender_mb_free_buf(item.packed);
+    }
+    bender_free(mb->items);
+    bender_free(mb->writers);
+    bender_free(mb);
+    return 0;
+}
+
 static BenderChannel *bender_proc_ensure_mbox(BenderProcess *proc) {
     if (NULL == proc->mbox) {
         proc->mbox = bender_channel_make_threaded_c(proc->mbox_cap);
+        /* P2: the face is born while the proc may be parked in its ring
+         * mailbox. From now on deliveries go to the face, so move the
+         * reader there (its root moves with it). */
+        BenderMailbox *mb = proc->mailbox;
+        if (NULL != mb && NULL != mb->reader) {
+            BenderFiber *rf = mb->reader;
+            uint32_t sid = mb->reader_sched;
+            if (rf->sched_id == sid && bender_fiber_can_resume(rf)) {
+                bender_channel_adopt_reader(proc->mbox, rf, sid);
+            }
+            (void) bender_mb_take_reader(mb, &sid);
+        }
     }
     return proc->mbox;
 }
@@ -2702,6 +3043,7 @@ static int bender_procat_mark(void *p, size_t size) {
     if (NULL != proc->stash) bender_mark(bender_wrap_array(proc->stash));
     if (NULL != proc->monitors) bender_mark(bender_wrap_array(proc->monitors));
     bender_mark(proc->exit_reason);
+    bender_proc_mailbox_mark(proc);
     return 0;
 }
 
@@ -2798,7 +3140,7 @@ static void bender_procat_tostring(void *p, BenderBuffer *buffer) {
 
 const BenderAbstractType bender_proc_type = {
     "core/proc",
-    NULL, /* gc: the fiber marks the proc (see bender_mark fiber case) */
+    bender_procat_gc, /* frees the P2 mailbox; the fiber marks the proc */
     bender_procat_mark,
     NULL, /* get */
     NULL, /* put */
@@ -2912,6 +3254,7 @@ static Bender cfun_proc_spawn_impl_pid(BenderFunction *func, int32_t cap, int is
              * (suite-proc test 11) needs that event buffered in the
              * channel even when nobody monitored during the life. */
             proc->mbox = NULL;
+            proc->mailbox = NULL;
             proc->mbox_cap = (int32_t) cap;
             proc->sup = bender_channel_make(8);
             /* P1.2 fields, lazily allocated (density: most procs never
@@ -3195,6 +3538,9 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
      * (a straggler past the join grace): those wakeups must still land. */
     if (NULL != local) {
         if (NULL != local->fiber && !bender_fiber_can_resume(local->fiber)) return 1;
+        if (bender_p2_mailbox_on() && NULL == local->mbox) {
+            return bender_mb_send(local, payload, try_mode);
+        }
         dest = bender_proc_ensure_mbox(local);
         bender_mb_count_channel(payload);
         if (try_mode) return 0 == bender_channel_push(dest, payload, 3);
@@ -3205,6 +3551,10 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
     if (lane < 0) return 1;
     if (lane == bender_self_lane()) local = bender_lane_registry_get(pid);
     if (NULL != local) {
+        if (bender_p2_mailbox_on() && NULL == local->mbox) {
+            if (NULL != local->fiber && !bender_fiber_can_resume(local->fiber)) return 1;
+            return bender_mb_send(local, payload, try_mode);
+        }
         dest = bender_proc_ensure_mbox(local);
         bender_mb_count_channel(payload);
     } else if (BENDER_PID_AUX_LANE == lane) {
@@ -3347,8 +3697,20 @@ BENDER_CORE_FN(cfun_proc_recv,
      * an unallocated one are behaviorally identical: no push site can
      * exist without the channel pointer, which only this, send, or
      * pid-of mint). */
-    BenderChannel *mbox = bender_proc_ensure_mbox(proc);
     Bender item;
+    if (bender_p2_mailbox_on()) {
+        /* P2: the ring first (everything sent before a face existed), then
+         * the threaded face if one was minted, else park in the ring. */
+        if (bender_mb_pop(proc, &item)) {
+            bender_schedule(bender_vm.root_fiber, item);
+            bender_await();
+        }
+        if (NULL == proc->mbox) {
+            bender_mb_park_reader(proc);
+            bender_await();
+        }
+    }
+    BenderChannel *mbox = bender_proc_ensure_mbox(proc);
     if (bender_channel_pop(mbox, &item, 0)) {
         bender_schedule(bender_vm.root_fiber, item);
     }
@@ -3421,6 +3783,12 @@ BENDER_CORE_FN(cfun_proc_kill,
     if (NULL != fiber && bender_fiber_can_resume(fiber)) {
         proc->killed = 1;
         bender_cancel(fiber, reason);
+        /* P2: a recv-parked victim's ring record is stale now (the cancel
+         * bumped its sched_id); drop it and its root right away. */
+        if (NULL != proc->mailbox && proc->mailbox->reader == fiber) {
+            uint32_t sid;
+            (void) bender_mb_take_reader(proc->mailbox, &sid);
+        }
         /* P3.5c: retire the mailbox now (purge the victim's pendings —
          * it may be parked in recv — and go quiet so later sends drop
          * silently, Erlang parity). Both objects are listed-valid here

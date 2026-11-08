@@ -160,6 +160,10 @@ int bender_gc_page_info(void *obj, uint32_t *owner, int *mixed, int *old);
  * code-cache pinning does for a cached funcdef graph. */
 void bender_gc_pin_obj_shared_for_test(void *obj);
 
+/* P2 mailbox: 1 when no scoped (owner-filtered) collection can free the slab
+ * object holding ptr -- its page is shared or old. */
+int bender_gc_scoped_immune(void *ptr);
+
 /* P0 per-lane GC probe (gmp-scheduler-design.md §16.1). One slot per lane id
  * (0 = main VM, 1..64 workers); each slot is written only by its own lane's
  * thread and read, as an approximate snapshot, by proc/lanes-stats. Zeroed
