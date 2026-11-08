@@ -95,6 +95,10 @@ static BENDER_THREAD_LOCAL size_t env_queue_capacity = 0;
 static BENDER_THREAD_LOCAL int env_queue_draining = 0;
 
 static void bender_drain_env_queue(void);
+/* debug/gc-env-queue-stats: work-list reallocs and absorbs of
+ * bender_drain_env_queue on this thread. */
+BENDER_THREAD_LOCAL uint64_t bender_env_queue_grows = 0;
+BENDER_THREAD_LOCAL uint64_t bender_env_queue_absorbs = 0;
 
 static void bender_env_queue_push(BenderFuncEnv *env) {
     size_t newcount = env_queue_count + 1;
@@ -484,7 +488,9 @@ static void bender_drain_env_queue(void) {
         /* Absorb whatever the private queue accumulated. */
         if (env_queue_count) {
             size_t need = outer_count + env_queue_count;
+            bender_env_queue_absorbs++;
             if (need > outer_count) {
+                bender_env_queue_grows++;
                 BenderFuncEnv **grown = bender_realloc(outer_queue, sizeof(BenderFuncEnv *) * need);
                 if (NULL == grown) BENDER_OUT_OF_MEMORY;
                 outer_queue = grown;

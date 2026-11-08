@@ -493,6 +493,22 @@ BENDER_CORE_FN(cfun_debug_profile_dump,
     return bender_wrap_nil();
 }
 
+extern BENDER_THREAD_LOCAL uint64_t bender_env_queue_grows;
+extern BENDER_THREAD_LOCAL uint64_t bender_env_queue_absorbs;
+BENDER_CORE_FN(cfun_debug_gc_env_queue_stats,
+              "(debug/gc-env-queue-stats)",
+              "GC introspection: {:absorbs n :grows n} for this thread. The "
+              "closure-env mark drain absorbs each env's newly queued envs "
+              "into its work list (:absorbs) and reallocates that list "
+              "(:grows) when it runs out of room.") {
+    bender_fixarity(argc, 0);
+    (void) argv;
+    BenderKV *kv = bender_struct_begin(2);
+    bender_struct_put(kv, bender_ckeywordv("absorbs"), bender_wrap_number((double) bender_env_queue_absorbs));
+    bender_struct_put(kv, bender_ckeywordv("grows"), bender_wrap_number((double) bender_env_queue_grows));
+    return bender_wrap_struct(bender_struct_end(kv));
+}
+
 BENDER_CORE_FN(cfun_debug_slab_stats,
               "(debug/slab-stats)",
               "Step 1 (process heaps) introspection: per-owner slab page "
@@ -649,6 +665,7 @@ void bender_lib_debug(BenderTable *env) {
         BENDER_CORE_REG("debug/profile-reset", cfun_debug_profile_reset),
         BENDER_CORE_REG("debug/profile-dump", cfun_debug_profile_dump),
         BENDER_CORE_REG("debug/slab-stats", cfun_debug_slab_stats),
+        BENDER_CORE_REG("debug/gc-env-queue-stats", cfun_debug_gc_env_queue_stats),
         BENDER_CORE_REG("debug/fiber-owner", cfun_debug_fiber_owner),
         BENDER_CORE_REG("debug/fiber-nursery", cfun_debug_fiber_nursery),
         BENDER_CORE_REG("debug/collect-fiber", cfun_debug_collect_fiber),
