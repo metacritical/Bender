@@ -1,0 +1,40 @@
+# suite-p2-lane0-inbox-slots.ben -- repeated lanes-start/stop cycles without
+# a loop turn keep lane 0's C inbox
+#
+# Every lanes-start attaches lane 0's new ctl to the main VM's C inbox (the
+# lane-0 proc/lane-worker fiber calls proc/lane-inbox-attach), and the old
+# ctl's slot is dropped only when a drain processes its [:stop] -- which
+# needs a loop turn. The slot table held 4: a fifth start/stop cycle with no
+# await between made the attach panic ("too many lane inboxes"), and lane 0
+# was left without a dispatcher, so cross-lane sends to main-VM procs were
+# never delivered.
+#
+# Child: 6 start/stop cycles with no await, a final start, then a worker-lane
+# proc sends to a main-VM proc.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def script (string "/tmp/bender-p2-lane0-slots-" (os/getpid) ".ben"))
+(spit script ```
+(repeat 6 (proc/lanes-start 1) (proc/lanes-stop))
+(proc/lanes-start 1)
+(def got (ev/chan 1))
+(def ready (ev/chan 1))
+(def collector (proc/spawn-local (fn [] (ev/give ready (proc/self-pid)) (ev/give got (proc/recv)))))
+(def me (ev/take ready))
+(defn sender [to] (proc/spawn (fn [] (proc/send to [:hi (proc/self-lane)]))))
+(sender me)
+(printf "%q" (ev/take got))
+(proc/lanes-stop)
+```)
+(def outf (string script ".out"))
+(def code (os/execute ["/bin/sh" "-c"
+                       (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 "
+                               "perl -e 'alarm 30; exec @ARGV' "
+                               (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+(def text (string/trim (slurp outf)))
+(os/rm script)
+(os/rm outf)
+(assert (= 0 code) (string "child exits cleanly (" code ")"))
+(assert (= "(:hi 1)" text) (string "a worker-lane send reaches a main-VM proc after the cycles (" text ")"))
+(end-suite)
