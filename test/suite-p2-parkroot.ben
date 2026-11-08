@@ -1,0 +1,69 @@
+# suite-p2-parkroot.ben -- waking parked procs costs O(1) each, in any order
+#
+# gmp-scheduler-design.md section 14 and P2 test (1). A proc parked in recv
+# was kept alive by bender_gcroot, and its wakeup released that root with
+# bender_gcunroot, a linear search from the top of the VM's root array. That
+# is cheap only for LIFO wake orders: waking parked procs oldest-first (FIFO,
+# the natural order of a fan-out reply or a supervisor restart) cost O(N)
+# per wake, O(N^2) in total.
+#
+# P2 keeps parked mailbox procs alive through an intrusive per-VM list that
+# the GC marks (unlinking is O(1)) instead of the root array. Here N procs
+# park, are woken in spawn order, and the per-wake time at 8N must stay
+# within 2.5x of the time at N (it grew about 6x before).
+#
+# BENDER_P2_PARKROOT=0 restores gcroot parking; the flatness assertion is
+# skipped under it.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(var list-on (not= "0" (os/getenv "BENDER_P2_PARKROOT")))
+# The default PGO type-profile collector adds a per-send cost that grows
+# with the number of live fibers and would swamp what this measures; timing
+# runs use BENDER_NO_PROFILE=1, and this suite stops it the same way.
+(debug/profile-stop)
+(def done (ev/chan 1024))
+(defn stat [k] (get-in (proc/lanes-stats) [:lanes 0 k] 0))
+
+(defn wake-fifo
+  "Park n procs in recv, then wake them oldest-first. Returns the wake loop's
+  time per wake in microseconds."
+  [n]
+  (def ready (ev/chan n))
+  (def ps (seq [_ :range [0 n]]
+            (proc/spawn-local (fn [] (ev/give ready 1) (proc/recv)))))
+  # Each proc signals, then parks in the same turn: once all n signals are
+  # in, every proc is parked in recv.
+  (repeat n (ev/take ready))
+  (def done0 (stat :procs-done))
+  # Start from a fresh allocation budget so no collection lands inside the
+  # timed loop (a major over n parked procs would swamp the wake cost).
+  (gccollect)
+  (def t0 (os/clock))
+  (each p ps (proc/send p 1))
+  (def dt (- (os/clock) t0))
+  (while (< (- (stat :procs-done) done0) n) (ev/sleep 0.001))
+  (/ (* 1e6 dt) n))
+
+(def small 5000)
+(def large 40000)
+(wake-fifo 1000) # warm up
+(def us-small (wake-fifo small))
+(def us-large (wake-fifo large))
+(def ratio (/ us-large us-small))
+(eprintf "FIFO wake: %.2f us/wake at %d, %.2f us/wake at %d (x%.2f)"
+         us-small small us-large large ratio)
+(when list-on
+  (assert (< ratio 2.5)
+          (string/format "FIFO wake cost per proc is flat (x%.2f from %d to %d parked)"
+                         ratio small large)))
+
+# A parked proc must survive full collections (the park list marks it).
+(def lonely (proc/spawn-local (fn [] (ev/give done [:lonely (proc/recv)]))))
+(ev/sleep 0)
+(gccollect)
+(gccollect)
+(proc/send lonely :still-here)
+(assert (= [:lonely :still-here] (ev/take done)) "a parked proc survives full collections")
+
+(end-suite)
