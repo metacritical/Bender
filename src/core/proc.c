@@ -4781,6 +4781,37 @@ static int bender_inbox_stop_pace_on(void) {
     return on;
 }
 
+/* A failed inbox op's roots (BENDER_INBOX_ROOT_FIX, default on, read once).
+ * An op that panicked left its gcroot(msg) behind, plus whatever roots it
+ * had taken inside dispatch (a construction's temporaries): one leaked root
+ * per bad op, each pinning its message, and a longer linear scan for every
+ * later bender_gcunroot (test/suite-p2-inbox-root-leak.ben). gcunroot
+ * swap-removes by moving the LAST root into the hole, so roots older than
+ * the op never move above roots0: everything at or above roots0 was taken
+ * by this op and is dropped. A root an older unroot moved below roots0 is
+ * missed (rare: only if the op itself unrooted an older root), as is msg
+ * then, which is removed by value. A :stop wake that this op started keeps
+ * its locals array rooted. */
+static int bender_inbox_root_fix_on(void) {
+    static volatile int on = -1;
+    if (on < 0) {
+        const char *v = getenv("BENDER_INBOX_ROOT_FIX");
+        on = !(v && v[0] == '0' && v[1] == 0);
+    }
+    return on;
+}
+
+static void bender_inbox_unroot_failed(size_t roots0, Bender msg, BenderArray *stop0) {
+    if (bender_vm.root_count > roots0) {
+        bender_vm.root_count = roots0;
+    } else if (bender_vm.root_count < roots0 && !bender_checktype(msg, BENDER_NIL)) {
+        (void) bender_gcunroot(msg);
+    }
+    if (NULL != bender_inbox_stop_locals && bender_inbox_stop_locals != stop0) {
+        bender_gcroot(bender_wrap_array(bender_inbox_stop_locals));
+    }
+}
+
 /* Drain build bound (BENDER_INBOX_BUILD_BOUND, default on, read once). The
  * drain budget counts ctl ops, and with BENDER_SPAWN_BATCH=64 one op is a
  * [:spawn-batch] of 64 spawns: one drain could build 4096 x 64 procs and
@@ -4855,6 +4886,10 @@ static void bender_proc_inbox_drain_one(void) {
             (!bound || bender_inbox_built < build_max); n++) {
         Bender msg = bender_wrap_nil();
         int got = 0;
+        /* Roots before this op, and whether a :stop wake was already
+         * running (its locals array is the one root an op keeps). */
+        size_t roots0 = bender_vm.root_count;
+        BenderArray *stop0 = bender_inbox_stop_locals;
         BenderTryState ts;
         BenderSignal sig = bender_try(&ts);
         if (!sig) {
@@ -4869,6 +4904,7 @@ static void bender_proc_inbox_drain_one(void) {
             bender_restore(&ts);
             bender_eprintf("lane %d: inbox op failed: %v\n", (int) bender_inbox_lane, ts.payload);
             got = 1;
+            if (bender_inbox_root_fix_on()) bender_inbox_unroot_failed(roots0, msg, stop0);
         }
         if (!got) break;
         if (255 == (n & 255)) bender_inbox_maybe_collect();
