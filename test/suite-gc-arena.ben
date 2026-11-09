@@ -1,0 +1,118 @@
+# test/suite-gc-arena.ben
+#
+# G1a: slab pages come from a per-VM reserved arena (docs/internals/
+# g1-arena-implementation-plan.md). The arena is address space reserved up
+# front and committed in chunks; a slab pointer's page is found by a range
+# check plus a mask instead of a hash probe. Pages outside the arena (the
+# arena refused, exhausted, or switched off with BENDER_GC_ARENA=0) still use
+# the hash directory, so both kinds of page must work, alone and mixed.
+#
+# A wrong lookup is silent corruption, not a crash: an object misread as
+# old/foreign is kept as garbage or freed while live. So every mode runs the
+# same workload and checks contents across collections, in a fresh child
+# process (the arena is created at a VM's first page claim).
+#
+# Run: BENDER_NO_PROFILE=1 ./build/bender test/suite-gc-arena.ben
+
+(defn check [ok msg] (unless ok (eprintf "FAIL: %s" msg) (os/exit 1)))
+
+(def stats (debug/arena-stats))
+(check (table? stats) "debug/arena-stats returns a table")
+(each k [:compiled :on :reserve :hw :committed :listed-pages :fallback-pages
+         :unit-bytes :os-resident]
+  (check (not (nil? (get stats k))) (string "arena stats carry " k)))
+
+# Expectation for THIS process: the arena is on unless switched off or not
+# compiled in (32-bit, iOS, AddressSanitizer builds default it off).
+(def env-off (= "0" (os/getenv "BENDER_GC_ARENA")))
+(def compiled (stats :compiled))
+(def expect-on (and compiled (not env-off) (not (stats :asan-default-off))))
+(check (= expect-on (stats :on)) "arena on exactly when compiled in and not switched off")
+(when (stats :on)
+  (check (>= (stats :reserve) (* 64 1024 1024)) "default reservation is at least 64 MiB")
+  (check (> (stats :hw) 0) "boot already took pages from the arena")
+  (check (>= (stats :committed) (stats :hw)) "committed bytes cover every handed-out page")
+  (check (> (stats :listed-pages) 0) "listed slab pages live in the arena")
+  (check (= 0 (stats :fallback-pages)) "no fallback pages while the arena has room"))
+(unless (stats :on)
+  (check (= 0 (stats :hw)) "no arena pages when the arena is off")
+  (check (> (stats :fallback-pages) 0) "pages come from the fallback path when off"))
+(check (> (stats :os-resident) 0) "os-resident is reported")
+
+# page-info sees a fresh table on a young page either way.
+(def t @{:a 1})
+(def info (debug/page-info t))
+(check (and info (not (info :old))) "a fresh table is on a young slab page")
+
+# --- the shared workload, run in children under each mode -------------------
+(def child-code ``
+(defn check [ok msg] (unless ok (eprintf "FAIL: %s" msg) (os/exit 1)))
+(def live @[])
+(for len 0 300
+  (def a @[])
+  (for i 0 len (array/push a (string "p" len "-" i)))
+  (array/push live a)
+  (array/push live @{:len len :k (keyword "k" len)})
+  (array/push live [len (string len)]))
+(gccollect)
+(for round 0 4
+  (var scratch @[])
+  (for len 0 200
+    (def a @[])
+    (for i 0 len (array/push a (string "churn" round "-" len "-" i)))
+    (array/push scratch a))
+  (set scratch @[])
+  (gccollect))
+# young/old mixing across minors: old containers, young values
+(def olds (seq [i :range [0 2000]] @[]))
+(gccollect)
+(for i 0 2000 (array/push (olds i) @{:v i}))
+(for i 0 2000 (check (= i (((olds i) 0) :v)) "old container keeps its young value"))
+(for len 0 300
+  (def a (live (* 3 len)))
+  (check (= len (length a)) "container kept its length")
+  (for i 0 len (check (= (string "p" len "-" i) (a i)) "element kept its value"))
+  (check (= len ((live (+ 1 (* 3 len))) :len)) "table kept its value")
+  (check (= (string len) ((live (+ 2 (* 3 len))) 1)) "tuple kept its value"))
+(def s (debug/arena-stats))
+(print (string/format "%j" {:on (s :on) :hw (s :hw) :listed (s :listed-pages)
+                            :fallback (s :fallback-pages)}))
+``)
+
+(def script (string "/tmp/bender-arena-" (os/getpid) ".ben"))
+(spit script child-code)
+(defn run-child [label extra]
+  (def out-file (string "/tmp/bender-arena-" (os/getpid) "-" label ".out"))
+  (def f (file/open out-file :w))
+  (def env (merge (os/environ) {"BENDER_NO_PROFILE" "1"} extra))
+  (def status (os/execute [(dyn *executable*) script] :ep (merge env {:out f})))
+  (file/close f)
+  (check (= 0 status) (string label " child exits cleanly"))
+  (def r (parse (string/trim (slurp out-file))))
+  (os/rm out-file)
+  r)
+
+(def base (run-child "default" {}))
+(def off (run-child "off" {"BENDER_GC_ARENA" "0"}))
+(check (not (off :on)) "BENDER_GC_ARENA=0 switches the arena off")
+(check (= 0 (off :hw)) "off: no arena pages")
+(check (> (off :fallback) 0) "off: every page is a fallback page")
+(when (base :on)
+  (check (= 0 (base :fallback)) "default: no fallback pages")
+  # A one-chunk reservation fills at once; later pages fall back, so arena
+  # and directory pages are live together (the mixed lookup path).
+  (def tiny (run-child "tiny" {"BENDER_GC_ARENA_RESERVE" "65536"}))
+  (check (tiny :on) "tiny reservation is still an arena")
+  (check (> (tiny :listed) 0) "tiny: some pages in the arena")
+  (check (> (tiny :fallback) 0) "tiny: overflow pages fall back")
+  # Verified marking and the heap/page-table verifier over the same workload.
+  (run-child "verify" {"BENDER_GC_VERIFY" "1" "BENDER_HEAP_VERIFY" "1"})
+  (run-child "verify-tiny" {"BENDER_GC_VERIFY" "1" "BENDER_HEAP_VERIFY" "1"
+                            "BENDER_GC_ARENA_RESERVE" "65536"})
+  # Teardown keeps the address space PROT_NONE instead of unmapping it, so
+  # any access after the VM is gone faults deterministically.
+  (run-child "protect" {"BENDER_GC_ARENA_TEARDOWN" "protect"})
+  # Lanes: every lane VM reserves its own arena and tears it down at stop.
+  (run-child "lanes" {"BENDER_LANES" "2" "BENDER_GC_ARENA_TEARDOWN" "protect"}))
+(os/rm script)
+(print "suite-gc-arena: ok")
