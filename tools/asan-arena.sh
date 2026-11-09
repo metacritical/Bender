@@ -2,7 +2,7 @@
 # G1a AddressSanitizer matrix (`make asan-arena`). Builds the current tree
 # with ASan in a disposable copy (never touching the caller's build/), then
 # runs the GC and lane suites twice:
-#   off  - the ASan default: the arena is off, ASan's allocator sees pages
+#   off  - the default: the arena is off, ASan's allocator sees pages
 #   on   - BENDER_GC_ARENA=1: arena pages, with the slab poisoning fresh slot
 #          areas and free slot bodies itself (gc.c BENDER_SLAB_POISON)
 # Usage: sh tools/asan-arena.sh [suite-basename ...]   (default list below)

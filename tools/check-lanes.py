@@ -21,17 +21,26 @@ parser.add_argument("--default-policy", choices=["off", "auto"], default="off",
 parser.add_argument("--only", nargs="*", help="suite/example basenames for focused retries")
 parser.add_argument("--density", action="store_true", help="include the 1M constructed-actor gate")
 parser.add_argument("--timeout", type=float, default=180)
+parser.add_argument("--env", nargs="*", default=[], metavar="KEY=VALUE",
+                    help="variables set in every case after BENDER_*/JANET_* are cleared "
+                         "(e.g. BENDER_GC_ARENA=1)")
 args = parser.parse_args()
 root = Path(__file__).resolve().parent.parent
 os.chdir(root)
 args.output.mkdir(parents=True, exist_ok=False)
 base_env = {k: v for k, v in os.environ.items()
             if not k.startswith(("BENDER_", "JANET_"))}
+for item in args.env:
+    key, sep, value = item.partition("=")
+    if not sep:
+        parser.error("--env expects KEY=VALUE, got " + item)
+    base_env[key] = value
 provenance = {
     "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
     "diff": subprocess.check_output(["git", "diff"], text=True),
     "binary_sha256": hashlib.sha256(Path("build/bender").read_bytes()).hexdigest(),
     "environment": "BENDER_* and JANET_* cleared; isolated AOT roots and caches",
+    "extra_env": args.env,
     "modes": args.modes, "default_policy": args.default_policy, "timeout_s": args.timeout,
 }
 (args.output / "run.json").write_text(json.dumps(provenance, indent=2) + "\n")
