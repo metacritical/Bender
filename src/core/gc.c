@@ -235,11 +235,96 @@ static void bender_clear_all_reachable_bits(void);
  * cannot resurrect a dead block as a false reachable verdict. */
 static BENDER_THREAD_LOCAL int32_t bender_gc_epoch = 0;
 
+/* Stamp log. A collection that sweeps only some lists (a fiber-scoped
+ * minor, a strict per-proc collection, a global minor, which skips the
+ * fibers' lists) used to leave its stamps on the marked blocks of the
+ * lists it did not sweep. 14 epoch-taking collections later, a stale stamp
+ * equals the current epoch: bender_mark early-returns on the block, its
+ * children go untraversed, and a sweep frees a young child that is still
+ * reachable (test/c/test-gc-scoped-stale-stamp.c; on one VM the shape is
+ * an owner-0 container recorded in an owner's xfb bucket, and, under lazy
+ * GC attachment, any object a proc allocated before it attached).
+ *
+ * Such a collection now logs every header it stamps and zeroes those
+ * stamps after its sweep. Every logged block was marked, and a sweep never
+ * frees a marked block, so each entry is live when it is zeroed. That
+ * restores "no listed block carries a stamp out of a collection" for every
+ * kind; majors keep pre-clearing and sweep every list. Cost: one pointer per
+ * marked block and a second pass over them. If the log cannot grow, the
+ * collection falls back to clearing every listed stamp. Nested collections
+ * (re-entered from inside marking) zero only their own segment.
+ * BENDER_GC_STAMP_LOG=0 (read once) disables it. */
+static BENDER_THREAD_LOCAL BenderGCObject **bender_stamp_log = NULL;
+static BENDER_THREAD_LOCAL size_t bender_stamp_log_n = 0;
+static BENDER_THREAD_LOCAL size_t bender_stamp_log_cap = 0;
+static BENDER_THREAD_LOCAL int bender_stamp_log_depth = 0;
+static BENDER_THREAD_LOCAL int bender_stamp_log_overflow = 0;
+static volatile int bender_stamp_log_slot = -1;
+static int bender_stamp_log_enabled(void) {
+    int v = bender_stamp_log_slot;
+    if (v < 0) {
+        const char *e = getenv("BENDER_GC_STAMP_LOG");
+        v = !(NULL != e && 0 == strcmp(e, "0"));
+        bender_stamp_log_slot = v;
+    }
+    return v;
+}
+static void bender_stamp_log_push(BenderGCObject *h) {
+    if (bender_stamp_log_n == bender_stamp_log_cap) {
+        size_t ncap = bender_stamp_log_cap ? bender_stamp_log_cap * 2 : 4096;
+        BenderGCObject **nl = realloc(bender_stamp_log, ncap * sizeof(*nl));
+        if (NULL == nl) {
+            bender_stamp_log_overflow = 1;
+            return;
+        }
+        bender_stamp_log = nl;
+        bender_stamp_log_cap = ncap;
+    }
+    bender_stamp_log[bender_stamp_log_n++] = h;
+}
+static inline void bender_gc_stamp(BenderGCObject *h, int32_t epoch) {
+    h->flags = (h->flags & ~BENDER_MEM_EPOCH_MASK) | (epoch << BENDER_MEM_EPOCH_SHIFT);
+    if (bender_stamp_log_depth) bender_stamp_log_push(h);
+}
+/* Start logging for a partial-sweep collection; returns its segment start,
+ * or (size_t) -1 when disabled. */
+static size_t bender_stamp_log_begin(void) {
+    if (!bender_stamp_log_enabled()) return (size_t) -1;
+    /* A top-level collection (not re-entered from marking) drops whatever a
+     * collection that longjmp'd out of marking left behind; those blocks may
+     * be gone, so they are not touched. */
+    if (!bender_vm.gc_mark_phase) {
+        bender_stamp_log_n = 0;
+        bender_stamp_log_depth = 0;
+    }
+    bender_stamp_log_depth++;
+    return bender_stamp_log_n;
+}
+static void bender_clear_all_reachable_bits(void);
+/* After the collection's sweep: zero the stamps it logged. */
+static void bender_stamp_log_end(size_t start) {
+    if ((size_t) -1 == start) return;
+    for (size_t i = start; i < bender_stamp_log_n; i++)
+        bender_stamp_log[i]->flags &= ~BENDER_MEM_EPOCH_MASK;
+    bender_stamp_log_n = start;
+    bender_stamp_log_depth--;
+    if (0 == bender_stamp_log_depth) {
+        if (bender_stamp_log_overflow) {
+            bender_stamp_log_overflow = 0;
+            bender_clear_all_reachable_bits();
+        }
+        /* Keep a modest buffer between collections. */
+        if (bender_stamp_log_cap > (1u << 20)) {
+            free(bender_stamp_log);
+            bender_stamp_log = NULL;
+            bender_stamp_log_cap = 0;
+        }
+    }
+}
+
 #undef bender_gc_mark
 #undef bender_gc_reachable
-#define bender_gc_mark(m) (bender_gc_header(m)->flags = \
-    ((bender_gc_header(m)->flags & ~BENDER_MEM_EPOCH_MASK) \
-     | (bender_gc_epoch << BENDER_MEM_EPOCH_SHIFT)))
+#define bender_gc_mark(m) bender_gc_stamp((BenderGCObject *) bender_gc_header(m), bender_gc_epoch)
 #define bender_gc_reachable(m) \
     (((bender_gc_header(m)->flags & BENDER_MEM_EPOCH_MASK) >> BENDER_MEM_EPOCH_SHIFT) \
      == bender_gc_epoch)
@@ -3256,6 +3341,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
     }
     bender_fiber_minor_last_kind = 2;
     BENDER_GC_WORK_TICK(work_gc_fiber_minor);
+    size_t stamp_seg = bender_stamp_log_begin();
     bender_gc_epoch_next();
     depth = BENDER_RECURSION_GUARD;
     bender_vm.gc_mark_phase = 1;
@@ -3379,6 +3465,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
     } else {
         bender_sweep_heaps_owned(f);
     }
+    bender_stamp_log_end(stamp_seg);
     if (BENDER_ROOT_TRACE_ON()) {
         static long cfmi = 0;
         if (++cfmi <= 12 || 0 == cfmi % 2000)
@@ -3566,6 +3653,7 @@ void bender_collect_process(BenderProcess *proc) {
         return;
     }
     BENDER_GC_WORK_TICK(work_gc_process_minor);
+    size_t stamp_seg = bender_stamp_log_begin();
     bender_gc_epoch_next();
     depth = BENDER_RECURSION_GUARD;
     bender_vm.gc_mark_phase = 1;
@@ -3617,6 +3705,7 @@ void bender_collect_process(BenderProcess *proc) {
     /* P3.5b Slice B: strict process collections sweep O(own) (narrow
      * marking already scoped them; see sweep_proc_owned). */
     bender_sweep_proc_owned(f);
+    bender_stamp_log_end(stamp_seg);
 #ifdef BENDER_GC_COUNT
     g_n_proc++;
 #endif
@@ -3780,6 +3869,7 @@ static void bender_collect_minor_body(void) {
      * be stale-set here; a conservative minor that early-returns on a
      * stale old container orphans every young object reachable only
      * through it (proven: closures mid-suite swept while live). */
+    size_t stamp_seg = bender_stamp_log_begin();
     bender_gc_epoch_next();
     depth = BENDER_RECURSION_GUARD;
     bender_vm.gc_mark_phase = 1;
@@ -3794,6 +3884,7 @@ static void bender_collect_minor_body(void) {
         }
     }
     bender_sweep_heaps(0);
+    bender_stamp_log_end(stamp_seg);
     bender_vm.gc_minor_phase = 0;
     /* Age surviving young pages. Dirty flags deliberately persist until
      * the next major: a young referee needs several minors to age out,
