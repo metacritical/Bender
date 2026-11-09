@@ -237,9 +237,9 @@ void bender_collect_process_probed(struct BenderProcess *proc);
 #define BENDER_GC_SCOPED_FULL 1
 #define BENDER_GC_SCOPED_GLOBAL 2
 int bender_gc_scoped_mode(void);
-/* A completed fiber that skips its completion minor: move its heap lists to
- * the global lists (global collections reclaim them) and count its nursery
- * as global young. O(its lists). */
+/* A completed fiber that skips its completion minor: count its nursery as
+ * global young and, past the attach threshold, move its heap lists to the
+ * global lists so global collections reclaim them (O(its lists)). */
 void bender_fiber_gc_retire_lists(BenderFiber *f);
 
 /* P3a/P3b lazy per-proc GC attachment (gmp-scheduler-design.md §16).

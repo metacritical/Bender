@@ -3353,6 +3353,17 @@ int bender_gc_scoped_mode(void) {
 }
 
 void bender_fiber_gc_retire_lists(BenderFiber *f) {
+    /* Nursery to global young: O(1), for every death. */
+    bender_vm.gc_young_bytes += f->gc_nursery_bytes;
+    f->gc_nursery_bytes = 0;
+    /* The splice walks each list to its tail, touching every block the fiber
+     * still lists. For a small fiber (below the P3a attach threshold) that is
+     * one cold-cache walk per death for almost nothing to reclaim: the 1M
+     * single-VM wave lost ~170 ms to it. Its lists stay on the dead fiber,
+     * as on the P3a skip path, and are reclaimed when the fiber object is
+     * swept (deinit moves them to the globals) or by a major. A fiber past
+     * the threshold pays a walk proportional to what it allocated. */
+    if (f->gc_total_bytes < bender_gc_attach_bytes()) return;
     void **globals[3] = {(void **) &bender_vm.blocks, (void **) &bender_vm.string_blocks,
                          (void **) &bender_vm.weak_blocks};
     for (int k = 0; k < 3; k++) {
@@ -3364,8 +3375,6 @@ void bender_fiber_gc_retire_lists(BenderFiber *f) {
         *globals[k] = (void *) fl;
         f->heap_lists[k] = NULL;
     }
-    bender_vm.gc_young_bytes += f->gc_nursery_bytes;
-    f->gc_nursery_bytes = 0;
 }
 
 void bender_collect_fiber_minor(BenderFiber *f) {
