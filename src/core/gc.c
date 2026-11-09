@@ -1500,18 +1500,17 @@ static void bender_xfb_buckets_free(BenderSlabState *ss) {
     ss->xfb_buckets = NULL;
 }
 
-/* G1a kill switch: BENDER_GC_ARENA=0 keeps every slab page on the
- * posix_memalign + hash-directory path. AddressSanitizer builds default the
- * arena OFF (ASan's allocator then sees every page) and accept
- * BENDER_GC_ARENA=1 to turn it on with slot poisoning (make asan-arena). */
+/* G1a switch. The arena is OFF by default: the G1a go/no-go gate
+ * (bench/results/g1a-arena/README.md) passed the barrier, end-to-end and
+ * wave criteria but missed the lookup-at-16K-pages and minor-collection
+ * micro thresholds; the user accepted G1a with those relaxed, opt-in.
+ * BENDER_GC_ARENA=1 turns it on (under AddressSanitizer with slab slot
+ * poisoning, make asan-arena); unset or 0 keeps every slab page on the
+ * posix_memalign + hash-directory path. */
 static int bender_gc_arena_wanted(void) {
     if (!bender_arena_compiled()) return 0;
     const char *e = getenv("BENDER_GC_ARENA");
-#ifdef BENDER_ARENA_ASAN
     return NULL != e && 0 == strcmp(e, "1");
-#else
-    return !(NULL != e && 0 == strcmp(e, "0"));
-#endif
 }
 
 /* G1a: is `p` inside this VM's handed-out arena pages? One subtraction and
@@ -1851,10 +1850,7 @@ void bender_gc_arena_stats(BenderGcArenaStats *out) {
     memset(out, 0, sizeof(*out));
     out->compiled = bender_arena_compiled();
 #ifdef BENDER_ARENA_ASAN
-    {
-        const char *e = getenv("BENDER_GC_ARENA");
-        out->asan_default_off = !(NULL != e && 0 == strcmp(e, "1"));
-    }
+    out->asan_default_off = 1;
 #endif
     out->budget_used = bender_arena_budget_used();
     out->budget_cap = bender_arena_budget_cap();

@@ -22,11 +22,12 @@
          :unit-bytes :os-resident]
   (check (not (nil? (get stats k))) (string "arena stats carry " k)))
 
-# Expectation for THIS process: the arena is on unless switched off or not
-# compiled in (32-bit, iOS, AddressSanitizer builds default it off).
-(def env-off (= "0" (os/getenv "BENDER_GC_ARENA")))
+# Expectation for THIS process: the arena is off by default (the G1a gate
+# left it opt-in) and on with BENDER_GC_ARENA=1 where it is compiled in
+# (not 32-bit or iOS).
+(def env-on (= "1" (os/getenv "BENDER_GC_ARENA")))
 (def compiled (stats :compiled))
-(def expect-on (and compiled (not env-off) (not (stats :asan-default-off))))
+(def expect-on (and compiled env-on))
 (check (= expect-on (stats :on)) "arena on exactly when compiled in and not switched off")
 (when (stats :on)
   (check (>= (stats :reserve) (* 64 1024 1024)) "default reservation is at least 64 MiB")
@@ -92,27 +93,31 @@
   (os/rm out-file)
   r)
 
-(def base (run-child "default" {}))
+(def dflt (run-child "default" (if env-on {} {"BENDER_GC_ARENA" ""})))
 (def off (run-child "off" {"BENDER_GC_ARENA" "0"}))
 (check (not (off :on)) "BENDER_GC_ARENA=0 switches the arena off")
 (check (= 0 (off :hw)) "off: no arena pages")
 (check (> (off :fallback) 0) "off: every page is a fallback page")
+(unless env-on (check (not (dflt :on)) "the arena is off by default"))
+(def base (run-child "on" {"BENDER_GC_ARENA" "1"}))
+(check (= compiled (base :on)) "BENDER_GC_ARENA=1 turns the arena on where compiled")
 (when (base :on)
-  (check (= 0 (base :fallback)) "default: no fallback pages")
+  (check (= 0 (base :fallback)) "on: no fallback pages")
   # A one-chunk reservation fills at once; later pages fall back, so arena
   # and directory pages are live together (the mixed lookup path).
-  (def tiny (run-child "tiny" {"BENDER_GC_ARENA_RESERVE" "65536"}))
+  (def tiny (run-child "tiny" {"BENDER_GC_ARENA" "1" "BENDER_GC_ARENA_RESERVE" "65536"}))
   (check (tiny :on) "tiny reservation is still an arena")
   (check (> (tiny :listed) 0) "tiny: some pages in the arena")
   (check (> (tiny :fallback) 0) "tiny: overflow pages fall back")
   # Verified marking and the heap/page-table verifier over the same workload.
-  (run-child "verify" {"BENDER_GC_VERIFY" "1" "BENDER_HEAP_VERIFY" "1"})
-  (run-child "verify-tiny" {"BENDER_GC_VERIFY" "1" "BENDER_HEAP_VERIFY" "1"
+  (run-child "verify" {"BENDER_GC_ARENA" "1" "BENDER_GC_VERIFY" "1" "BENDER_HEAP_VERIFY" "1"})
+  (run-child "verify-tiny" {"BENDER_GC_ARENA" "1" "BENDER_GC_VERIFY" "1" "BENDER_HEAP_VERIFY" "1"
                             "BENDER_GC_ARENA_RESERVE" "65536"})
   # Teardown keeps the address space PROT_NONE instead of unmapping it, so
   # any access after the VM is gone faults deterministically.
-  (run-child "protect" {"BENDER_GC_ARENA_TEARDOWN" "protect"})
+  (run-child "protect" {"BENDER_GC_ARENA" "1" "BENDER_GC_ARENA_TEARDOWN" "protect"})
   # Lanes: every lane VM reserves its own arena and tears it down at stop.
-  (run-child "lanes" {"BENDER_LANES" "2" "BENDER_GC_ARENA_TEARDOWN" "protect"}))
+  (run-child "lanes" {"BENDER_GC_ARENA" "1" "BENDER_LANES" "2"
+                      "BENDER_GC_ARENA_TEARDOWN" "protect"}))
 (os/rm script)
 (print "suite-gc-arena: ok")
