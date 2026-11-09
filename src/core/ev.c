@@ -1012,6 +1012,20 @@ static void handle_timeout_worker(BenderTimeout to, int cancel) {
 }
 
 /* Common deinit code */
+/* P1 M1: procs still alive on this VM die with it -- free their pids so no
+ * handle or tuple reads them alive forever. bender_deinit calls this before
+ * it frees the heap, while the fibers and procs in active_tasks are still
+ * valid (reading them from bender_ev_deinit_common, after
+ * bender_clear_memory, read freed memory). */
+void bender_ev_retire_live_procs(void) {
+    for (int32_t i = 0; i < bender_vm.active_tasks.capacity; i++) {
+        Bender k = bender_vm.active_tasks.data[i].key;
+        if (bender_checktype(k, BENDER_FIBER) && NULL != bender_unwrap_fiber(k)->proc) {
+            bender_proc_vm_exit_retire(bender_unwrap_fiber(k)->proc);
+        }
+    }
+}
+
 void bender_ev_deinit_common(void) {
     BenderTimeout to;
     /* P2 C inbox: never stay a ctl's drainer past this VM's life. */
@@ -1023,14 +1037,9 @@ void bender_ev_deinit_common(void) {
     bender_q_deinit(&bender_vm.spawn);
     bender_free(bender_vm.tq);
     bender_table_deinit(&bender_vm.threaded_abstracts);
-    /* P1 M1: procs still alive on this VM die with it -- free their pids so
-     * no handle or tuple reads them alive forever. */
-    for (int32_t i = 0; i < bender_vm.active_tasks.capacity; i++) {
-        Bender k = bender_vm.active_tasks.data[i].key;
-        if (bender_checktype(k, BENDER_FIBER) && NULL != bender_unwrap_fiber(k)->proc) {
-            bender_proc_vm_exit_retire(bender_unwrap_fiber(k)->proc);
-        }
-    }
+    /* The active_tasks keys are dangling here: bender_deinit freed the heap
+     * (bender_clear_memory) before this runs. Their live procs' pids were
+     * freed earlier, by bender_ev_retire_live_procs. */
     bender_table_deinit(&bender_vm.active_tasks);
     bender_table_deinit(&bender_vm.signal_handlers);
 #ifndef BENDER_WINDOWS

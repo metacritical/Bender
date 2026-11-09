@@ -4337,6 +4337,10 @@ void bender_deinit(void) {
     }
     bender_profile_auto_output(NULL);
     bender_auto_workload_free();
+#ifdef BENDER_EV
+    /* Before the heap goes: it reads the live tasks' fibers and procs. */
+    bender_ev_retire_live_procs();
+#endif
     bender_clear_memory();
     bender_symcache_deinit();
     bender_free(bender_vm.roots);

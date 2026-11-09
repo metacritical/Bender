@@ -311,6 +311,7 @@ void bender_ev_mark(void);
  * no stack walk) instead of fully marking them. See gc.h's
  * bender_gc_mark_fiber_shallow and docs/internals/proc-lanes.md. */
 void bender_ev_mark_shallow(void);
+void bender_ev_retire_live_procs(void);
 /* Drain ready I/O and expired timers once, without blocking or running tasks. */
 void bender_loop1_poll_now(void);
 void bender_async_start_fiber(BenderFiber *fiber, BenderStream *stream, BenderAsyncMode mode, BenderEVCallback callback, void *state);
