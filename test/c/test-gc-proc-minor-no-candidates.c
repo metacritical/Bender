@@ -16,6 +16,12 @@
  *    branch of bender_slab_obj_old (gc.c:1421-1422: no slab page => old) is
  *    used instead: a string larger than the biggest slab class (512, see
  *    gc.c:1175) is malloc'd, filed on heap_lists[1], and always reads old.
+ *  - P3b lazy attachment: a fresh fiber has no GC side struct (gcx) and
+ *    files its births globally until it has allocated
+ *    BENDER_GC_ATTACH_BYTES. fixture() attaches explicitly so the scoped
+ *    paths below run on an owned fiber; A3 instead starts unattached and
+ *    pins the attach transition (births before it are global, births after
+ *    it are listed and owned, and the scoped minor then has a candidate).
  */
 #include "state.h"
 #include "gc.h"
@@ -40,8 +46,9 @@ static int pending_empty(void) {
 
 static size_t listed(BenderFiber *f) {
     size_t n = 0;
+    if (NULL == f->gcx) return 0;
     for (int k = 0; k < 3; k++)
-        for (BenderGCObject *cur = f->heap_lists[k]; cur; cur = cur->data.next) n++;
+        for (BenderGCObject *cur = f->gcx->heap_lists[k]; cur; cur = cur->data.next) n++;
     return n;
 }
 
@@ -87,8 +94,9 @@ static Bender alloc_global(const BenderAbstractType *type, size_t size) {
     return x;
 }
 
-/* A REAL proc abstract: heap-allocated, zeroed, minimal live fields. */
-static Fixture fixture(BenderFunction *fn) {
+/* A REAL proc abstract: heap-allocated, zeroed, minimal live fields. The
+ * fiber stays unattached (lazy GC attachment) unless `attach`. */
+static Fixture fixture_lazy(BenderFunction *fn, int attach) {
     Fixture fx;
     fx.fiber = bender_fiber(fn, 16, 0, NULL);
     assert(NULL != fx.fiber);
@@ -100,8 +108,12 @@ static Fixture fixture(BenderFunction *fn) {
     fx.proc->serial = 1;
     bender_gcroot(bender_wrap_abstract(fx.proc));
     fx.fiber->proc = fx.proc;
-    assert(fx.fiber->gc_owner != 0);
+    if (attach) bender_fiber_gc_attach(fx.fiber);
+    assert(!attach || fx.fiber->gcx->gc_owner != 0);
     return fx;
+}
+static Fixture fixture(BenderFunction *fn) {
+    return fixture_lazy(fn, 1);
 }
 
 /* Detach the fake proc before any global collection (real deinit). */
@@ -140,10 +152,10 @@ int main(void) {
         Fixture fx = fixture(fn);
         assert(0 == listed(fx.fiber));
         uint64_t base = c_fiber();
-        fx.fiber->gc_nursery_bytes = 100;
+        fx.fiber->gcx->gc_nursery_bytes = 100;
         bender_collect_fiber_minor(fx.fiber);
         assert(c_fiber() == base);
-        assert(fx.fiber->gc_nursery_bytes == 0);
+        assert(fx.fiber->gcx->gc_nursery_bytes == 0);
         assert(pending_empty());
         release(&fx);
     }
@@ -156,26 +168,33 @@ int main(void) {
         alloc_owned(fx.fiber, 1);
         assert(listed(fx.fiber) > 0);
         uint64_t base = c_fiber();
-        fx.fiber->gc_nursery_bytes = 100;
+        fx.fiber->gcx->gc_nursery_bytes = 100;
         bender_collect_fiber_minor(fx.fiber);
         uint64_t delta = c_fiber() - base;
         assert(delta == 0 || delta == 1); /* both legitimate */
-        assert(fx.fiber->gc_nursery_bytes == 0);
+        assert(fx.fiber->gcx->gc_nursery_bytes == 0);
         assert(pending_empty());
         release(&fx);
     }
 
-    /* ---- A3: enough volume to exhaust recycled slots and claim a fresh
-     *          OWNED page -> a real candidate exists, full path runs. ---- */
+    /* ---- A3: an UNATTACHED fiber's construction births file globally
+     *          (P3b): nothing is listed and it has no owner. Enough volume
+     *          then attaches it (BENDER_GC_ATTACH_BYTES, one slab page by
+     *          default), exhausts recycled slots and claims a fresh OWNED
+     *          page -> a real candidate exists, full path runs. ---- */
     {
-        Fixture fx = fixture(fn);
+        Fixture fx = fixture_lazy(fn, 0);
+        alloc_owned(fx.fiber, 8);
+        assert(NULL == fx.fiber->gcx);
+        assert(0 == listed(fx.fiber));
         alloc_owned(fx.fiber, 4096);
+        assert(NULL != fx.fiber->gcx && 0 != fx.fiber->gcx->gc_owner);
         assert(listed(fx.fiber) > 0);
         uint64_t base = c_fiber();
-        fx.fiber->gc_nursery_bytes = 100;
+        fx.fiber->gcx->gc_nursery_bytes = 100;
         bender_collect_fiber_minor(fx.fiber);
         assert(c_fiber() == base + 1);
-        assert(fx.fiber->gc_nursery_bytes == 0);
+        assert(fx.fiber->gcx->gc_nursery_bytes == 0);
         assert(pending_empty());
         release(&fx);
     }
@@ -194,10 +213,10 @@ int main(void) {
         bender_gcroot(s);
         assert(listed(fx.fiber) > 0);
         uint64_t base = c_fiber();
-        fx.fiber->gc_nursery_bytes = 33;
+        fx.fiber->gcx->gc_nursery_bytes = 33;
         bender_collect_fiber_minor(fx.fiber);
         assert(c_fiber() == base); /* old => fast path */
-        assert(fx.fiber->gc_nursery_bytes == 0);
+        assert(fx.fiber->gcx->gc_nursery_bytes == 0);
         assert(pending_empty());
         release(&fx);
     }
@@ -208,16 +227,16 @@ int main(void) {
         alloc_owned(fx.fiber, 4);
         assert(listed(fx.fiber) > 0);
         for (int k = 0; k < 3; k++)
-            for (BenderGCObject *cur = fx.fiber->heap_lists[k]; cur; cur = cur->data.next)
+            for (BenderGCObject *cur = fx.fiber->gcx->heap_lists[k]; cur; cur = cur->data.next)
                 cur->flags |= BENDER_MEM_DISABLED;
         uint64_t base = c_fiber();
-        fx.fiber->gc_nursery_bytes = 55;
+        fx.fiber->gcx->gc_nursery_bytes = 55;
         bender_collect_fiber_minor(fx.fiber);
         assert(c_fiber() == base);
-        assert(fx.fiber->gc_nursery_bytes == 0);
+        assert(fx.fiber->gcx->gc_nursery_bytes == 0);
         assert(pending_empty());
         for (int k = 0; k < 3; k++)
-            for (BenderGCObject *cur = fx.fiber->heap_lists[k]; cur; cur = cur->data.next)
+            for (BenderGCObject *cur = fx.fiber->gcx->heap_lists[k]; cur; cur = cur->data.next)
                 cur->flags &= ~(BENDER_MEM_DISABLED | BENDER_MEM_EPOCH_MASK);
         release(&fx);
     }
@@ -227,9 +246,9 @@ int main(void) {
         Fixture fx = fixture(fn);
         int handle = bender_gclock();
         uint64_t base = c_fiber();
-        fx.fiber->gc_nursery_bytes = 42;
+        fx.fiber->gcx->gc_nursery_bytes = 42;
         bender_collect_fiber_minor(fx.fiber);
-        assert(fx.fiber->gc_nursery_bytes == 42);
+        assert(fx.fiber->gcx->gc_nursery_bytes == 42);
         assert(c_fiber() == base);
         bender_gcunlock(handle);
         release(&fx);
@@ -239,15 +258,27 @@ int main(void) {
      *          work_gc_minor, not work_gc_fiber_minor. ---- */
     {
         Fixture fx = fixture(fn);
-        uint32_t saved_owner = fx.fiber->gc_owner;
-        fx.fiber->gc_owner = 0;
+        uint32_t saved_owner = fx.fiber->gcx->gc_owner;
+        fx.fiber->gcx->gc_owner = 0;
         uint64_t fib0 = c_fiber(), min0 = c_minor();
-        fx.fiber->gc_nursery_bytes = 12;
+        fx.fiber->gcx->gc_nursery_bytes = 12;
         bender_collect_fiber_minor(fx.fiber);
-        assert(fx.fiber->gc_nursery_bytes == 0);
+        assert(fx.fiber->gcx->gc_nursery_bytes == 0);
         assert(c_fiber() == fib0);      /* scoped counter untouched */
         assert(c_minor() == min0 + 1);  /* global minor actually ran */
-        fx.fiber->gc_owner = saved_owner;
+        fx.fiber->gcx->gc_owner = saved_owner;
+        release(&fx);
+    }
+
+    /* ---- C3: an unattached fiber owns nothing a scoped sweep could free:
+     *          the global minor fallback runs and it stays unattached. ---- */
+    {
+        Fixture fx = fixture_lazy(fn, 0);
+        uint64_t fib0 = c_fiber(), min0 = c_minor();
+        bender_collect_fiber_minor(fx.fiber);
+        assert(c_fiber() == fib0);
+        assert(c_minor() == min0 + 1);
+        assert(NULL == fx.fiber->gcx);
         release(&fx);
     }
 
@@ -304,7 +335,7 @@ int main(void) {
         bender_collect_fiber_minor(fx.fiber);
         assert(pending_empty());
         alloc_owned(fx.fiber, 4096);
-        fx.fiber->gc_nursery_bytes = 8;
+        fx.fiber->gcx->gc_nursery_bytes = 8;
         bender_collect_fiber_minor(fx.fiber);
         assert(pending_empty());
         release(&fx);

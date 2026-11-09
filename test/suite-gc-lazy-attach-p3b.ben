@@ -1,0 +1,158 @@
+# suite-gc-lazy-attach-p3b.ben -- P3b: per-fiber GC state is a side struct
+# created at attach; unattached fibers file globally and count as global
+# young (gmp-scheduler-design.md §16.3 option C, §16.7)
+#
+# Before P3b every fiber carried its owner id, eight nursery cursors, the
+# nursery counters and three heap-list heads inline (BenderFiber ~400 B, the
+# 512 slab class) from birth. Every proc fiber's births filed on its own
+# lists, and proc allocation was excluded from the global young bytes, so
+# a dead small proc's garbage could only be freed by its completion minor
+# or by a major.
+#
+# Now the fields live in a BenderFiberGC allocated at attach: when the
+# fiber has allocated BENDER_GC_ATTACH_BYTES (4096) in total, or at birth
+# for strict procs, or for every fiber under BENDER_GC_LAZY_ATTACH=0 or
+# =minor-only. Before attach, births file on the global lists, read owner
+# 0 and count toward the global young bytes, so global minors reclaim
+# small procs' garbage.
+#
+# Checks, each in a child process (BENDER_NO_PROFILE=1):
+#   1. sizeof(BenderFiber) fits the 384 slab class (<= 368 B);
+#   2. a small proc is unattached (owner 0); past 4 KiB it is attached with
+#      a fresh owner; a strict proc is attached from birth; LAZY_ATTACH=0
+#      and =minor-only attach at birth;
+#   3. small procs' allocation triggers global minors: many more than with
+#      =minor-only, which does not count it;
+#   4. guards (pass before and after): the attach transition keeps a value
+#      stored before it; values escaping a dead small proc (sup channel, a
+#      shared table, proc/register, a plain channel, an error value) read
+#      intact after global minors and a major, under BENDER_GC_VERIFY=1.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def body ```
+(def mode (get (dyn :args) 1))
+# Resolved at run time, so a runtime without it still runs the guards.
+(def gc-info-fn (get-in root-env ['debug/fiber-gc-info :value]))
+(defn info [] (if gc-info-fn (gc-info-fn) {:attached :na :owner -1 :fiber-bytes -1}))
+(defn lane0 [] (get-in (proc/lanes-stats) [:lanes 0]))
+(defn churn [n]
+  (var acc 0)
+  (for i 0 n
+    (def junk (seq [j :range [0 64]] (string "x" j i)))
+    (+= acc (length junk)))
+  acc)
+(cond
+  (= mode "attach")
+  (do
+    (def out (ev/chan 8))
+    (proc/spawn-local (fn [] (ev/give out (info))))
+    (proc/spawn-local (fn []
+                        (def before (info))
+                        (def junk (seq [j :range [0 400]] @[j j]))
+                        (ev/give out [before (info) (length junk)])))
+    (proc/spawn-isolated (fn [] (ev/give out (info))))
+    (def small (ev/take out))
+    (def [b a _] (ev/take out))
+    (def strict (ev/take out))
+    (printf "%d %j %d %j %j %d %j"
+            (small :fiber-bytes) (small :attached) (small :owner)
+            (b :attached) (a :attached) (if (pos? (a :owner)) 1 0) (strict :attached)))
+  (= mode "young")
+  (do
+    (gcsetinterval 4000000000)
+    (def n 6000)
+    (def out (ev/chan n))
+    (def g0 ((lane0) :global-minors))
+    (for i 0 n
+      (proc/spawn-local (fn [] (def junk (seq [j :range [0 60]] @[j])) (ev/give out (length junk)))))
+    (repeat n (ev/take out))
+    (printf "%d" (- ((lane0) :global-minors) g0)))
+  (= mode "transition")
+  (do
+    (gcsetinterval 4000000000)
+    (def keep @[])
+    (def out (ev/chan 1))
+    (defn worker [k]
+      (proc/spawn-local
+        (fn []
+          (def pre (seq [j :range [0 20]] @[j]))
+          (def t @{:k "kept-before-attach"})
+          (array/push k t)
+          (def a0 ((info) :attached))
+          (var held nil)
+          (for j 0 30000 (set held @[j j j]))
+          (ev/give out [a0 ((info) :attached) (length pre)]))))
+    (worker keep)
+    (def [a0 a1 _] (ev/take out))
+    (churn 30000)
+    (gccollect)
+    (churn 30000)
+    (gccollect)
+    (printf "%j %j %s" a0 a1 (get-in keep [0 :k])))
+  (= mode "escape")
+  (do
+    (gcsetinterval 4000000000)
+    (def shared @{})
+    (def ch (ev/chan 4))
+    (defn mk [tag] @{:tag (string tag "-" (math/random))})
+    (def p1 (proc/spawn-local (fn [] (put shared :t (mk "table")) (ev/give ch (mk "chan")) :done)))
+    (def p2 (proc/spawn-local (fn [] (proc/register :p3b-esc (proc/self)) (error (mk "err")))))
+    # Reaper path: the sup event carries the dead fiber, whose last value is
+    # the error; record it as the exit reason, as boot's monitor reaper does.
+    (def e (ev/take (proc/sup-of p2)))
+    (proc/record-exit p2 (fiber/last-value (e 1)))
+    (def from-chan (ev/take ch))
+    (churn 30000)
+    (churn 30000)
+    (churn 30000)
+    (gccollect)
+    (def r2 (proc/exit-reason p2))
+    (def ok (and (string/has-prefix? "table-" (get-in shared [:t :tag]))
+                 (string/has-prefix? "chan-" (from-chan :tag))))
+    (printf "%j %j" ok (if (string/has-prefix? "err-" (get r2 :tag "")) :err-kept (type r2)))))
+```)
+(def script (string "/tmp/bender-gc-lazy-attach-p3b-" (os/getpid) ".ben"))
+(spit script body)
+(defn run-child [env mode]
+  (def outf (string script ".out"))
+  (def code (os/execute ["/bin/sh" "-c"
+                         (string "env -u BENDER_LANES -u BENDER_GC_LAZY_ATTACH -u BENDER_GC_ATTACH_BYTES "
+                                 "-u BENDER_GC_VERIFY BENDER_NO_PROFILE=1 " env " perl -e 'alarm 300; exec @ARGV' "
+                                 (dyn :executable) " " script " " mode " > " outf " 2>/dev/null")] :p))
+  (def text (string/trim (slurp outf)))
+  (os/rm outf)
+  (assert (= 0 code) (string mode " child (" env ") exits cleanly (exit " code ")"))
+  (map |(let [n (scan-number $)] (if (nil? n) $ n)) (string/split " " text)))
+
+# 1 + 2: attachment and size.
+(def [fbytes small-att small-owner pre-att post-att post-owner strict-att] (run-child "" "attach"))
+(assert (and (number? fbytes) (<= fbytes 368)) (string "BenderFiber fits the 384 slab class (" fbytes " B)"))
+(assert (= "false" small-att) (string "a small proc is unattached (" small-att ")"))
+(assert (= 0 small-owner) (string "an unattached proc has no owner id (" small-owner ")"))
+(assert (= "false" pre-att) "a proc starts unattached")
+(assert (= "true" post-att) "a proc that allocated past 4 KiB is attached")
+(assert (= 1 post-owner) "an attached proc has an owner id")
+(assert (= "true" strict-att) "a strict proc is attached from birth")
+(each sw ["BENDER_GC_LAZY_ATTACH=0" "BENDER_GC_LAZY_ATTACH=minor-only"]
+  (def r (run-child sw "attach"))
+  (assert (= "true" (get r 1)) (string sw ": a small proc is attached at birth"))
+  (assert (and (number? (get r 2)) (pos? (get r 2))) (string sw ": it has an owner id")))
+
+# 3: global young accounting.
+(def [g-full] (run-child "" "young"))
+(def [g-minor] (run-child "BENDER_GC_LAZY_ATTACH=minor-only" "young"))
+(assert (> g-full (+ 2 (* 2 g-minor)))
+        (string "small procs' allocation triggers global minors (" g-full " vs " g-minor " under minor-only)"))
+
+# 4: guards.
+(each env ["" "BENDER_GC_VERIFY=1"]
+  (def [a0 a1 kept] (run-child env "transition"))
+  (assert (and (= "false" a0) (= "true" a1)) (string "transition child attaches mid-life (" env ")"))
+  (assert (= "kept-before-attach" kept) (string "a value stored before attach survives (" env ")"))
+  (def [ok r2] (run-child env "escape"))
+  (assert (= "true" ok) (string "values escaping dead small procs read intact (" env ")"))
+  (assert (= ":err-kept" r2) (string "the error value is kept as the exit reason (" env " " r2 ")")))
+
+(os/rm script)
+(end-suite)
