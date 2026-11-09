@@ -341,6 +341,12 @@ test-lane-stop: $(BENDER_TARGET)
 
 # Full default/off/explicit lane matrix, with per-process watchdogs and logs.
 # Select a fresh evidence directory on each run.
+# G1a: AddressSanitizer runs in a disposable tree, arena off (the ASan
+# default) and on with slab slot poisoning (BENDER_GC_ARENA=1).
+.PHONY: asan-arena
+asan-arena:
+	@sh tools/asan-arena.sh
+
 .PHONY: test-lanes-matrix
 test-lanes-matrix: $(BENDER_TARGET)
 	python3 tools/check-lanes.py --output build/lane-matrix-$$(date +%Y%m%d-%H%M%S)

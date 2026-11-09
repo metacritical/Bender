@@ -1514,6 +1514,25 @@ static int bender_gc_arena_wanted(void) {
 #endif
 }
 
+/* G1a: is `p` inside this VM's handed-out arena pages? One subtraction and
+ * one compare; false for every pointer when the arena is off (base NULL,
+ * hw 0). */
+#define BENDER_SLAB_IN_ARENA(ss, p) \
+    ((uintptr_t) (p) - (uintptr_t) (ss)->arena.base < (uintptr_t) (ss)->arena.hw)
+
+/* asan-arena: arena pages are invisible to ASan's allocator, so the slab
+ * poisons them itself: a fresh page's slot area, every free slot's body (the
+ * GC header stays readable: freelists link through data.next). Fallback
+ * pages are malloc memory that ASan already tracks; they are left alone. */
+#ifdef BENDER_ARENA_ASAN
+#include <sanitizer/asan_interface.h>
+#define BENDER_SLAB_POISON(p, n) ASAN_POISON_MEMORY_REGION((p), (n))
+#define BENDER_SLAB_UNPOISON(p, n) ASAN_UNPOISON_MEMORY_REGION((p), (n))
+#else
+#define BENDER_SLAB_POISON(p, n) ((void) 0)
+#define BENDER_SLAB_UNPOISON(p, n) ((void) 0)
+#endif
+
 static BenderSlabState *bender_slab_state(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL == ss) {
@@ -1541,7 +1560,14 @@ static int bender_slab_class_for(size_t size) {
     return -1;
 }
 
-static void *bender_slab_page_alloc(void) {
+static void *bender_slab_page_alloc(BenderSlabState *ss) {
+    /* G1a: carve from the arena while it has room; a NULL (reservation
+     * exhausted, or the OS refused a commit) falls back to the malloc page
+     * below, which joins the hash directory. */
+    if (ss->arena_on) {
+        void *ap = bender_arena_page(&ss->arena);
+        if (NULL != ap) return ap;
+    }
 #ifdef BENDER_WINDOWS
     return _aligned_malloc(BENDER_SLAB_PAGE_SIZE, BENDER_SLAB_PAGE_SIZE);
 #else
@@ -1553,7 +1579,9 @@ static void *bender_slab_page_alloc(void) {
 #endif
 }
 
-static void bender_slab_page_free(void *page) {
+static void bender_slab_page_free(BenderSlabState *ss, void *page) {
+    /* Arena pages are released with the whole reservation at teardown. */
+    if (BENDER_SLAB_IN_ARENA(ss, page)) return;
 #ifdef BENDER_WINDOWS
     _aligned_free(page);
 #else
@@ -1660,10 +1688,20 @@ static BenderSlabPage *bender_slab_page_for(void *ptr) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     BenderSlabPage *page;
     uintptr_t base;
-    if (NULL == ss || 0 == ss->dir_count) return NULL;
+    if (NULL == ss) return NULL;
     base = (uintptr_t) ptr & BENDER_SLAB_PAGE_MASK;
-    page = bender_slab_dir_lookup(ss, base);
-    if (NULL == page) return NULL;
+    if (BENDER_SLAB_IN_ARENA(ss, ptr)) {
+        /* G1a: membership by address. Every page below hw was handed out
+         * as a slab page and stays committed, so the header read is safe;
+         * the checks below keep the answer exact. */
+        page = (BenderSlabPage *) base;
+    } else {
+        /* Fallback pages (arena off, refused or full): the hash directory,
+         * consulted only when it has entries. */
+        if (0 == ss->dir_count) return NULL;
+        page = bender_slab_dir_lookup(ss, base);
+        if (NULL == page) return NULL;
+    }
     if (page->magic != BENDER_SLAB_MAGIC) return NULL;
     if (page->class_index < 0 || page->class_index >= BENDER_SLAB_NCLASSES) return NULL;
     if (page->bump < 0 || (size_t) page->bump > (size_t) BENDER_SLAB_USABLE) return NULL;
@@ -1892,6 +1930,7 @@ static void *bender_slab_alloc(int class_index) {
             }
             /* TEMPORARY 2b-iii bisect: zero recycled slots to test for
              * uninitialized-field reads. */
+            BENDER_SLAB_UNPOISON(slot_obj, slot);
             memset(slot_obj, 0, slot);
             return slot_obj;
         }
@@ -1968,10 +2007,11 @@ static void *bender_slab_alloc(int class_index) {
     BenderSlabPage *page = *curp;
     if (NULL == page || page->age >= BENDER_SLAB_OLD_AGE ||
             (size_t) page->bump + slot > (size_t) BENDER_SLAB_USABLE) {
-        page = bender_slab_page_alloc();
+        page = bender_slab_page_alloc(ss);
         if (NULL == page) {
             return NULL;
         }
+        BENDER_SLAB_UNPOISON(page, BENDER_SLAB_PAGE_SIZE);
         page->next = ss->pages[class_index];
         page->magic = BENDER_SLAB_MAGIC;
         page->class_index = (int32_t) class_index;
@@ -1996,14 +2036,19 @@ static void *bender_slab_alloc(int class_index) {
         page->mixed = shared_page ? 1 : 0;
         /* P3.3: claiming fiber's strict flag rides with the owner. */
         page->isolated = (NULL != req && req->heap_strict) ? 1 : 0;
-        if (!bender_slab_dir_insert(page)) {
-            bender_slab_page_free(page);
+        /* Arena pages are found by address; only fallback pages need a
+         * directory entry. */
+        if (!BENDER_SLAB_IN_ARENA(ss, page) && !bender_slab_dir_insert(page)) {
+            bender_slab_page_free(ss, page);
             return NULL;
         }
+        if (BENDER_SLAB_IN_ARENA(ss, page))
+            BENDER_SLAB_POISON(BENDER_SLAB_SLOTS(page), BENDER_SLAB_USABLE);
         ss->pages[class_index] = page;
         *curp = page;
     }
     void *out = (char *) BENDER_SLAB_SLOTS(page) + page->bump;
+    BENDER_SLAB_UNPOISON(out, slot);
     page->bump += (int32_t) slot;
     if (NULL != req) {
         req->gc_nursery_bytes += slot;
@@ -2040,6 +2085,9 @@ void bender_gc_release(BenderGCObject *mem) {
         BenderSlabPage *page = bender_slab_page_for(mem);
         if (NULL != page) {
             int cls = page->class_index;
+            if (BENDER_SLAB_IN_ARENA(ss, page))
+                BENDER_SLAB_POISON((char *) mem + sizeof(BenderGCObject),
+                                   bender_slab_classes[cls] - sizeof(BenderGCObject));
             if (page->age < BENDER_SLAB_OLD_AGE) {
                 /* P3.3b: pure-strict young slots segregate (see state). */
                 if (!page->mixed && page->isolated && 0 != page->owner) {
@@ -2068,7 +2116,7 @@ static void bender_slab_free_pages(void) {
         BenderSlabPage *page = ss->pages[i];
         while (NULL != page) {
             BenderSlabPage *next = page->next;
-            bender_slab_page_free(page);
+            bender_slab_page_free(ss, page);
             page = next;
         }
         ss->pages[i] = NULL;
@@ -2308,7 +2356,28 @@ static void bender_slab_dir_verify(const char *where) {
     for (cls = 0; cls < BENDER_SLAB_NCLASSES; cls++) {
         BenderSlabPage *page;
         for (page = ss->pages[cls]; NULL != page; page = page->next) {
+            if (BENDER_SLAB_IN_ARENA(ss, page)) {
+                /* G1a: an arena page is page-aligned, carries the magic,
+                 * resolves to itself by address and is NOT in the
+                 * directory (fallback and arena sets are disjoint). */
+                if (((uintptr_t) page & ~BENDER_SLAB_PAGE_MASK) != 0 ||
+                        page->magic != BENDER_SLAB_MAGIC ||
+                        (page->bump > 0 &&
+                         bender_slab_page_for(BENDER_SLAB_SLOTS(page)) != page) ||
+                        (0 != ss->dir_cap &&
+                         bender_slab_dir_lookup(ss, (uintptr_t) page) == page)) {
+                    fprintf(stderr, "slab-dir(%s): arena page %p class %d inconsistent\n",
+                            where, (void *) page, cls);
+                    abort();
+                }
+                continue;
+            }
             listed++;
+            if (bender_slab_page_for(BENDER_SLAB_SLOTS(page)) != page && page->bump > 0) {
+                fprintf(stderr, "slab-dir(%s): fallback page %p class %d lookup mismatch\n",
+                        where, (void *) page, cls);
+                abort();
+            }
             if (bender_slab_dir_lookup(ss, (uintptr_t) page) != page) {
                 fprintf(stderr,
                         "slab-dir(%s): page %p class %d NOT findable\n",

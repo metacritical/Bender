@@ -27,6 +27,7 @@
 #include "state.h"
 #include "gc.h"
 #include "util.h"
+#include "arena.h"
 #endif
 
 #ifndef BENDER_WINDOWS
@@ -210,6 +211,10 @@ static void bender_growstack_segv(int sig, siginfo_t *info, void *uctx) {
         goto chain;
     }
 chain:
+    if (NULL != fault && bender_arena_fault_is_ours(fault)) {
+        static const char amsg[] = "bender: access to uncommitted or released GC arena\n";
+        (void) write(STDERR_FILENO, amsg, sizeof(amsg) - 1);
+    }
     if (bender_growstack_oldact.sa_flags & SA_SIGINFO) {
         if (NULL != bender_growstack_oldact.sa_sigaction) {
             bender_growstack_oldact.sa_sigaction(sig, info, uctx);

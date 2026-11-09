@@ -81,13 +81,13 @@
 
 (def script (string "/tmp/bender-arena-" (os/getpid) ".ben"))
 (spit script child-code)
-(defn run-child [label extra]
-  (def out-file (string "/tmp/bender-arena-" (os/getpid) "-" label ".out"))
+(defn run-child [lbl extra]
+  (def out-file (string "/tmp/bender-arena-" (os/getpid) "-" lbl ".out"))
   (def f (file/open out-file :w))
   (def env (merge (os/environ) {"BENDER_NO_PROFILE" "1"} extra))
   (def status (os/execute [(dyn *executable*) script] :ep (merge env {:out f})))
   (file/close f)
-  (check (= 0 status) (string label " child exits cleanly"))
+  (check (= 0 status) (string lbl " child exits cleanly"))
   (def r (parse (string/trim (slurp out-file))))
   (os/rm out-file)
   r)
