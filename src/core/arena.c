@@ -390,9 +390,14 @@ int bender_arena_init(BenderLaneArena *a, size_t want) {
     if (a->chunk > want) a->chunk = want;
     a->unit = osp;
     {
+        /* macOS default: MADV_FREE_REUSABLE. The G1b-4 bench
+         * (bench/results/g1b-trim/README.md) found both methods drop
+         * phys_footprint at once, but MAP_FIXED leaves one VM map entry per
+         * trimmed run (2056 after 100 fragmented cycles, against 8) and
+         * cycles 2.6x slower; it stays selectable for comparison. */
         const char *m = getenv("BENDER_GC_ARENA_TRIM_METHOD");
-        a->method = (NULL != m && 0 == strcmp(m, "reusable"))
-                    ? BENDER_ARENA_TRIM_REUSABLE : BENDER_ARENA_TRIM_FIXED;
+        a->method = (NULL != m && 0 == strcmp(m, "fixed"))
+                    ? BENDER_ARENA_TRIM_FIXED : BENDER_ARENA_TRIM_REUSABLE;
     }
     bender_arena_reg_add(a);
     return 1;

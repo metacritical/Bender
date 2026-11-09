@@ -1,0 +1,2 @@
+{:method "reusable" :size-mib 1024 :trim-ms 33.84 :footprint-mib [1024 0 0] :resident-mib [464 415 16] :retouch-ms 402.9 :cycles 100 :cycle-ms 333.7 :vm-entries 8}
+{:method "fixed" :size-mib 1024 :trim-ms 26.22 :footprint-mib [1024 0 0] :resident-mib [770 0 0] :retouch-ms 291.1 :cycles 100 :cycle-ms 865.1 :vm-entries 2056}

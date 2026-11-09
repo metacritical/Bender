@@ -94,9 +94,10 @@ typedef struct BenderLaneArena {
     int method;          /* BENDER_ARENA_TRIM_FIXED / _REUSABLE (macOS) */
 } BenderLaneArena;
 
-/* macOS trim methods (BENDER_GC_ARENA_TRIM_METHOD=fixed|reusable): replace
- * the range with a fresh MAP_FIXED anonymous mapping, or
- * madvise(MADV_FREE_REUSABLE) plus MADV_FREE_REUSE before reuse. Linux
+/* macOS trim methods (BENDER_GC_ARENA_TRIM_METHOD=reusable|fixed):
+ * madvise(MADV_FREE_REUSABLE) plus MADV_FREE_REUSE before reuse (the
+ * default, chosen by the G1b-4 bench), or replace the range with a fresh
+ * MAP_FIXED anonymous mapping. Linux
  * always uses MADV_DONTNEED and Windows MEM_DECOMMIT. */
 #define BENDER_ARENA_TRIM_FIXED 0
 #define BENDER_ARENA_TRIM_REUSABLE 1
