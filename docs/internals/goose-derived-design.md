@@ -998,3 +998,18 @@ Baseline for every measurement: `30a6cc18`.
   unconditionally. Tests: suite-gc-verify-large-holder, and
   suite-gc-proc-chain-depth's GC_VERIFY child now calls `proc/lanes-stats`.
 
+- **Step 1, P3a: an unattached proc skips its completion minor** (tests
+  a1046967 and a848a0fc, change 8dd6b6f7). A proc fiber that is not strict
+  and has allocated less than `BENDER_GC_ATTACH_BYTES` (default 4096) runs
+  no scoped minor at death; `proc/lanes-stats` counts it as `:cm-skipped`.
+  `BENDER_GC_LAZY_ATTACH=0` restores the minor; `=minor-only` keeps only
+  this part. Single-VM wave (`wave.ben`, `BENDER_LANES=0`, medians of 3,
+  load1 4.8-5.9), total ms before → after: 10K 555 → 15, 20K 2,239 → 40,
+  40K 8,999 → 58, 100K 57,880 → 146. Env absorbs per proc: 165 at 4K
+  before, 0.7 / 1.1 at 10K / 40K after. Unchanged within noise: wave 1M at
+  11 lanes (6,582 → 6,518 ms; peak footprint 2,097 → 2,098 MB), 1M density
+  (10/10 fast, 6.0-10.7 s), rss-flat (23.4 MB flat at 100K-400K), lanes-comms,
+  lanes-hop (0.186 / 2.81 vs 2.86 µs), ttfx, strings, compile-boot, suites.
+  Deliberate test updates: suite-lane-probe counts `:cm-skipped`;
+  suite-gc-profile-scoped measures with `BENDER_GC_LAZY_ATTACH=0`;
+  suite-gc-env-queue marks the chain with one major.
