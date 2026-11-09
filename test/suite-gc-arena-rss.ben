@@ -71,10 +71,14 @@
          (string "two majors trim >= 60% of the peak arena ("
                  (math/round (/ (r :trimmed) mib)) " of "
                  (math/round (/ (r :peak-committed) mib)) " MiB)"))
-  (assert (<= (r :res) (* 0.6 (r :peak-res)))
-         (string "resident memory falls to <= 60% of its peak ("
-                 (math/round (/ (r :res) mib)) " of "
-                 (math/round (/ (r :peak-res) mib)) " MiB)"))
+  # Under AddressSanitizer the malloc quarantine keeps freed table buffers
+  # resident and poisoning dirties shadow pages, so only the trim itself
+  # (above) is meaningful there.
+  (unless ((debug/arena-stats) :asan-default-off)
+    (assert (<= (r :res) (* 0.6 (r :peak-res)))
+           (string "resident memory falls to <= 60% of its peak ("
+                   (math/round (/ (r :res) mib)) " of "
+                   (math/round (/ (r :peak-res) mib)) " MiB)")))
   (assert (<= (r :hw2) (* 1.1 (r :peak-hw)))
          (string "rebuilding reuses freed pages: hw "
                  (math/round (/ (r :peak-hw) mib)) " -> "
