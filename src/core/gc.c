@@ -213,6 +213,9 @@ static uint32_t bender_slab_obj_owner(void *ptr);
 static void bender_slab_major_reset(void);
 /* Step 1.3 census removal at sweep-free; defined with the slab code. */
 static void bender_census_remove(BenderFiber *f);
+static void bender_fiber_drop_cursors(BenderFiber *f);
+static int bender_heap_verify_on(void);
+static void bender_slab_live_verify(const char *where);
 static void bender_sweep_heaps(int walk_fibers);
 static void bender_sweep_fiber_owned(BenderFiber *f);
 static void bender_sweep_proc_owned(BenderFiber *f);
@@ -963,6 +966,9 @@ static void bender_deinit_block(BenderGCObject *mem) {
             }
             /* Step 1.3: leave the live-fiber census before release. */
             bender_census_remove(f);
+            /* G1b: its nursery pages stop being cursors, so a later major
+             * may free them once they empty. */
+            bender_fiber_drop_cursors(f);
 #ifdef BENDER_ASAN_UAF_TRACE
             {
                 extern int backtrace(void **, int);
@@ -1391,6 +1397,16 @@ typedef struct BenderSlabPage {
      * page owners in agreement — sweep filters by owner, the barrier
      * by header bit). */
     int32_t isolated;
+    /* G1b: occupied slots (bump handouts + freelist pops - releases). A
+     * page with live == 0 holds only free slots; with the arena on, a major
+     * hands it back (bender_slab_trim_pages). Exact because every
+     * whole-object free goes through bender_gc_release (gc.h). Recounted
+     * against the heap lists under BENDER_HEAP_VERIFY. */
+    int32_t live;
+    /* G1b: 1 while a bump cursor (ss->cur, ss->shy_cur or a fiber's
+     * nursery_cur) points here. A cursor page is never freed: the next bump
+     * would hand out a slot on a recycled or trimmed page. */
+    int32_t cursor;
 } BenderSlabPage;
 
 #define BENDER_SLAB_USABLE (BENDER_SLAB_PAGE_SIZE - sizeof(BenderSlabPage))
@@ -1913,6 +1929,7 @@ static void *bender_slab_alloc(int class_index) {
         BenderSlabPage *page = bender_slab_page_for(slot_obj);
         if (NULL != page && page->age < BENDER_SLAB_OLD_AGE) {
             if (0 != page->owner && page->owner != reqid) page->mixed = 1;
+            page->live++;
             if (NULL != req) {
                 req->gc_nursery_bytes += slot;
                 req->gc_total_bytes += slot;
@@ -2014,6 +2031,8 @@ static void *bender_slab_alloc(int class_index) {
         page->age = 0;
         page->dirty = 0;
         page->bump = 0;
+        page->live = 0;
+        page->cursor = 0;
         /* Step 1: claiming fiber's owner id (0 when host-allocated).
          * A HYBRID page (shy_cur) is multi-owner by construction, so it is
          * stamped shared rather than with whichever fiber claimed it first:
@@ -2041,11 +2060,16 @@ static void *bender_slab_alloc(int class_index) {
         if (BENDER_SLAB_IN_ARENA(ss, page))
             BENDER_SLAB_POISON(BENDER_SLAB_SLOTS(page), BENDER_SLAB_USABLE);
         ss->pages[class_index] = page;
+        /* G1b: the replaced cursor page becomes freeable; the new one is
+         * pinned until it is replaced or its fiber dies. */
+        if (NULL != *curp) (*curp)->cursor = 0;
+        page->cursor = 1;
         *curp = page;
     }
     void *out = (char *) BENDER_SLAB_SLOTS(page) + page->bump;
     BENDER_SLAB_UNPOISON(out, slot);
     page->bump += (int32_t) slot;
+    page->live++;
     if (NULL != req) {
         req->gc_nursery_bytes += slot;
         req->gc_total_bytes += slot;
@@ -2081,6 +2105,7 @@ void bender_gc_release(BenderGCObject *mem) {
         BenderSlabPage *page = bender_slab_page_for(mem);
         if (NULL != page) {
             int cls = page->class_index;
+            page->live--;
             if (BENDER_SLAB_IN_ARENA(ss, page))
                 BENDER_SLAB_POISON((char *) mem + sizeof(BenderGCObject),
                                    bender_slab_classes[cls] - sizeof(BenderGCObject));
@@ -2101,6 +2126,19 @@ void bender_gc_release(BenderGCObject *mem) {
         }
     }
     bender_free(mem);
+}
+
+/* G1b: a dying fiber's nursery pages stop being cursors (plan §3.2). Its
+ * pages are still listed here: a flagged page is never freed, so the
+ * header write is safe. P3b (cursors in f->gcx) must call this where it
+ * frees gcx. */
+static void bender_fiber_drop_cursors(BenderFiber *f) {
+    for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
+        BenderSlabPage *p = f->nursery_cur[i];
+        if (NULL == p) continue;
+        p->cursor = 0;
+        f->nursery_cur[i] = NULL;
+    }
 }
 
 
@@ -2177,6 +2215,7 @@ static void bender_slab_major_reset(void) {
             p->dirty = 0;
         }
     }
+    if (bender_heap_verify_on()) bender_slab_live_verify("major");
     bender_slab_merge_free();
     bender_vm.gc_young_bytes = 0;
     /* P3.1 cross-fiber epoch: a major saw every edge, so the set
@@ -2398,13 +2437,83 @@ static void bender_slab_dir_verify(const char *where) {
     }
 }
 
-static void bender_heap_verify(const char *where) {
+static int bender_heap_verify_on(void) {
     static int verify = -1;
+    if (-1 == verify) verify = (NULL != getenv("BENDER_HEAP_VERIFY")) ? 1 : 0;
+    return verify;
+}
+
+static void bender_slab_count_list(BenderGCObject *cur) {
+    for (; NULL != cur; cur = cur->data.next) {
+        BenderSlabPage *p = bender_slab_page_for(cur);
+        if (NULL != p) p->dirty++;
+    }
+}
+
+static int bender_slab_cursor_ref(BenderSlabPage *p, const char *where, const char *who) {
+    if (NULL == p) return 0;
+    if (p->magic != BENDER_SLAB_MAGIC || !p->cursor) {
+        fprintf(stderr, "slab-live(%s): %s cursor %p magic %x cursor-flag %d\n",
+                where, who, (void *) p, (unsigned) p->magic, (int) p->cursor);
+        abort();
+    }
+    return 1;
+}
+
+/* G1b (BENDER_HEAP_VERIFY): every page's `live` equals the number of
+ * listed objects on it, counted over every list a block can be on at a
+ * major's end: the globals, every census fiber's heap_lists (dead but
+ * unswept fibers keep theirs, 7d9adcd9), the death-migration chains and the
+ * quarantine. Every cursor pointer reaches a flagged page and every flagged
+ * page is some cursor. Runs in bender_slab_major_reset, where `dirty` was
+ * just cleared on every page; it is borrowed as the recount and left 0. */
+static void bender_slab_live_verify(const char *where) {
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    size_t flagged = 0, refs = 0;
+    int k;
+    if (NULL == ss) return;
+    for (k = 0; k < BENDER_SLAB_NCLASSES; k++)
+        for (BenderSlabPage *p = ss->pages[k]; NULL != p; p = p->next) p->dirty = 0;
+    bender_slab_count_list((BenderGCObject *) bender_vm.blocks);
+    bender_slab_count_list((BenderGCObject *) bender_vm.string_blocks);
+    bender_slab_count_list((BenderGCObject *) bender_vm.weak_blocks);
+    for (k = 0; k < 3; k++) {
+        bender_slab_count_list((BenderGCObject *) bender_vm.sweep_pending[k]);
+        bender_slab_count_list(bender_vm.gc_quarantine[k]);
+    }
+    for (size_t fi = 0; fi < ss->fibers_count; fi++) {
+        BenderFiber *f = ss->fibers[fi];
+        for (k = 0; k < 3; k++) bender_slab_count_list((BenderGCObject *) f->heap_lists[k]);
+        for (k = 0; k < BENDER_SLAB_NCLASSES; k++)
+            refs += bender_slab_cursor_ref(f->nursery_cur[k], where, "fiber");
+    }
+    for (k = 0; k < BENDER_SLAB_NCLASSES; k++) {
+        refs += bender_slab_cursor_ref(ss->cur[k], where, "shared");
+        refs += bender_slab_cursor_ref(ss->shy_cur[k], where, "hybrid");
+    }
+    for (k = 0; k < BENDER_SLAB_NCLASSES; k++) {
+        for (BenderSlabPage *p = ss->pages[k]; NULL != p; p = p->next) {
+            if (p->dirty != p->live) {
+                fprintf(stderr, "slab-live(%s): page %p class %d live %d, listed %d\n",
+                        where, (void *) p, k, (int) p->live, (int) p->dirty);
+                abort();
+            }
+            p->dirty = 0;
+            if (p->cursor) flagged++;
+        }
+    }
+    if (flagged != refs) {
+        fprintf(stderr, "slab-live(%s): %zu pages flagged cursor, %zu cursor pointers\n",
+                where, flagged, refs);
+        abort();
+    }
+}
+
+static void bender_heap_verify(const char *where) {
     size_t total = 0;
     size_t kindtot[3] = {0, 0, 0};
     int kind;
-    if (-1 == verify) verify = (NULL != getenv("BENDER_HEAP_VERIFY")) ? 1 : 0;
-    if (!verify) return;
+    if (!bender_heap_verify_on()) return;
     bender_slab_dir_verify(where);
     for (kind = 0; kind < 3; kind++) {
         BenderGCObject *ghead;
