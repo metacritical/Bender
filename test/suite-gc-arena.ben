@@ -22,12 +22,16 @@
          :unit-bytes :os-resident]
   (check (not (nil? (get stats k))) (string "arena stats carry " k)))
 
-# Expectation for THIS process: the arena is off by default (the G1a gate
-# left it opt-in) and on with BENDER_GC_ARENA=1 where it is compiled in
-# (not 32-bit or iOS).
-(def env-on (= "1" (os/getenv "BENDER_GC_ARENA")))
+# Expectation for THIS process, where the arena is compiled in (not 32-bit or
+# iOS): BENDER_GC_ARENA=1 forces it on and =0 off; unset or empty takes the
+# platform default -- on for macOS (G1b trims its pages there), off elsewhere
+# until those trim paths are tested, and off in AddressSanitizer builds
+# (make asan-arena opts in).
+(def env (os/getenv "BENDER_GC_ARENA"))
+(def env-on (= "1" env))
 (def compiled (stats :compiled))
-(def expect-on (and compiled env-on))
+(def default-on (and (= :macos (os/which)) (not (stats :asan-default-off))))
+(def expect-on (and compiled (or env-on (and (not= "0" env) default-on))))
 (check (= expect-on (stats :on)) "arena on exactly when compiled in and not switched off")
 (when (stats :on)
   (check (>= (stats :reserve) (* 64 1024 1024)) "default reservation is at least 64 MiB")
@@ -93,12 +97,14 @@
   (os/rm out-file)
   r)
 
-(def dflt (run-child "default" (if env-on {} {"BENDER_GC_ARENA" ""})))
+(def dflt (run-child "default" {"BENDER_GC_ARENA" ""}))
 (def off (run-child "off" {"BENDER_GC_ARENA" "0"}))
 (check (not (off :on)) "BENDER_GC_ARENA=0 switches the arena off")
 (check (= 0 (off :hw)) "off: no arena pages")
 (check (> (off :fallback) 0) "off: every page is a fallback page")
-(unless env-on (check (not (dflt :on)) "the arena is off by default"))
+(check (= (and compiled default-on) (dflt :on))
+       (if default-on "the arena is on by default on macOS"
+         "the arena is off by default off macOS and under ASan"))
 (def base (run-child "on" {"BENDER_GC_ARENA" "1"}))
 (check (= compiled (base :on)) "BENDER_GC_ARENA=1 turns the arena on where compiled")
 (when (base :on)
