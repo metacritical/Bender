@@ -1,0 +1,20 @@
+error: invalid upvalue environment
+  intime: command terminated abnormally
+       35.20 real        34.84 user         0.31 sys
+           566951936  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               35032  page reclaims
+                   5  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   1  signals received
+                   2  voluntary context switches
+                4280  involuntary context switches
+        470564975553  instructions retired
+        119450976596  cycles elapsed
+           512426776  peak memory footprint

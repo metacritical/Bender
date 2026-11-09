@@ -1,0 +1,23 @@
+/Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/wave-thread.rb:47:in 'Thread#initialize': can't create Thread: Resource temporarily unavailable (ThreadError)
+	from /Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/wave-thread.rb:47:in 'Thread.new'
+	from /Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/wave-thread.rb:47:in 'block in <main>'
+	from /Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/wave-thread.rb:44:in 'Integer#times'
+	from /Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/wave-thread.rb:44:in '<main>'
+        0.57 real         0.32 user         0.79 sys
+           322830336  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               24132  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+               12772  involuntary context switches
+          3514138112  instructions retired
+          3421907849  cycles elapsed
+           319396632  peak memory footprint

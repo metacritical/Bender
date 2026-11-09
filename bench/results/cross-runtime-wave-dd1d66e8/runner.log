@@ -1,0 +1,128 @@
+{'kind': 'meta', 'at': '2026-11-09T11:01:47+05:30', 'artifacts': {'go': 'fresh', 'erlang': 'fresh'}, 'swap_start': 'total = 11264.00M  used = 10703.19M  free = 560.81M  (encrypted)', 'mem_level_start': 48, 'rerun_noisy': False}
+ruby-thread       n=1000     r0 total=      68ms wall=0.24s rss=89MiB load=5.59 OK
+ruby-thread       n=1000     r1 total=      49ms wall=0.08s rss=88MiB load=5.59 OK
+ruby-thread       n=1000     r2 total=      48ms wall=0.08s rss=89MiB load=5.59 OK
+ruby-thread       n=4000     r0 total=     511ms wall=0.56s rss=301MiB load=5.59 OK
+ruby-thread       n=4000     r1 total=     498ms wall=0.55s rss=301MiB load=5.59 OK
+ruby-thread       n=4000     r2 total=     529ms wall=0.58s rss=301MiB load=5.59 OK
+bender-procs-l0   n=10000    r0 total=      14ms wall=0.02s rss=24MiB load=5.59 OK
+bender-procs-l11  n=10000    r0 total=      52ms wall=0.05s rss=33MiB load=5.59 OK
+bender-fibers     n=10000    r0 total=       -ms wall=1.63s rss=23MiB load=5.59 FAIL(exit=-11,None,result=None)
+go                n=10000    r0 total=      10ms wall=0.06s rss=32MiB load=5.38 OK
+erlang            n=10000    r0 total=      17ms wall=0.19s rss=211MiB load=5.38 OK
+python-asyncio    n=10000    r0 total=     188ms wall=0.33s rss=76MiB load=5.38 OK
+python-gen        n=10000    r0 total=       2ms wall=0.02s rss=16MiB load=5.38 OK
+ruby-fiber        n=10000    r0 total=      40ms wall=0.07s rss=31MiB load=5.38 OK
+ruby-fiber-eager  n=10000    r0 total=     213ms wall=0.28s rss=503MiB load=5.38 OK
+ruby-ractor       n=10000    r0 total=    2544ms wall=2.63s rss=532MiB load=5.38 OK
+ruby-thread       n=10000    r0 total=       -ms wall=0.54s rss=308MiB load=5.38 FAIL(exit=1,None,result=None)
+go                n=10000    r1 total=       8ms wall=0.01s rss=32MiB load=5.19 OK
+erlang            n=10000    r1 total=      16ms wall=0.15s rss=211MiB load=5.19 OK
+python-asyncio    n=10000    r1 total=     185ms wall=0.28s rss=76MiB load=5.19 OK
+python-gen        n=10000    r1 total=       1ms wall=0.02s rss=16MiB load=5.19 OK
+ruby-fiber        n=10000    r1 total=      43ms wall=0.07s rss=31MiB load=5.19 OK
+ruby-fiber-eager  n=10000    r1 total=     158ms wall=0.21s rss=503MiB load=5.19 OK
+ruby-ractor       n=10000    r1 total=    2382ms wall=2.47s rss=533MiB load=5.19 OK
+ruby-thread       n=10000    r1 total=       -ms wall=0.57s rss=308MiB load=5.19 FAIL(exit=1,None,result=None)
+bender-procs-l0   n=10000    r1 total=      13ms wall=0.02s rss=24MiB load=5.19 OK
+bender-procs-l11  n=10000    r1 total=      51ms wall=0.05s rss=33MiB load=5.19 OK
+bender-fibers     n=10000    r1 total=       -ms wall=1.64s rss=23MiB load=5.19 FAIL(exit=-11,None,result=None)
+python-gen        n=10000    r2 total=       1ms wall=0.02s rss=16MiB load=5.02 OK
+ruby-fiber        n=10000    r2 total=      42ms wall=0.08s rss=31MiB load=5.02 OK
+ruby-fiber-eager  n=10000    r2 total=     202ms wall=0.27s rss=503MiB load=5.02 OK
+ruby-ractor       n=10000    r2 total=    2461ms wall=2.55s rss=533MiB load=5.02 OK
+ruby-thread       n=10000    r2 total=       -ms wall=0.56s rss=308MiB load=5.02 FAIL(exit=1,None,result=None)
+bender-procs-l0   n=10000    r2 total=      14ms wall=0.02s rss=24MiB load=5.02 OK
+bender-procs-l11  n=10000    r2 total=      52ms wall=0.05s rss=33MiB load=5.02 OK
+bender-fibers     n=10000    r2 total=       -ms wall=1.62s rss=23MiB load=5.02 FAIL(exit=-11,None,result=None)
+go                n=10000    r2 total=       9ms wall=0.01s rss=32MiB load=5.02 OK
+erlang            n=10000    r2 total=      15ms wall=0.14s rss=212MiB load=5.02 OK
+python-asyncio    n=10000    r2 total=     204ms wall=0.31s rss=76MiB load=5.02 OK
+bender-procs-l0   n=100000   r0 total=     146ms wall=0.19s rss=185MiB load=5.02 OK
+bender-procs-l11  n=100000   r0 total=     609ms wall=0.62s rss=231MiB load=5.02 OK
+bender-fibers     n=100000   r0 total=       -ms wall=600.17s rss=139MiB load=5.02 FAIL(exit=1,timeout,result=None)
+go                n=100000   r0 total=     117ms wall=0.13s rss=279MiB load=4.46 OK
+erlang            n=100000   r0 total=     175ms wall=0.35s rss=441MiB load=4.46 OK
+python-asyncio    n=100000   r0 total=    2185ms wall=2.35s rss=499MiB load=4.46 OK
+python-gen        n=100000   r0 total=      15ms wall=0.03s rss=36MiB load=4.18 OK
+ruby-fiber        n=100000   r0 total=     384ms wall=0.45s rss=143MiB load=4.18 OK
+ruby-fiber-eager  n=100000   r0 total=    5644ms wall=5.87s rss=2745MiB load=4.18 OK
+ruby-ractor       n=100000   r0 total=  128648ms wall=129.18s rss=3256MiB load=4.17 OK
+go                n=100000   r1 total=      91ms wall=0.10s rss=279MiB load=5.19 OK
+erlang            n=100000   r1 total=     140ms wall=0.28s rss=440MiB load=5.19 OK
+python-asyncio    n=100000   r1 total=    2142ms wall=2.27s rss=499MiB load=5.19 OK
+python-gen        n=100000   r1 total=      15ms wall=0.03s rss=36MiB load=5.19 OK
+ruby-fiber        n=100000   r1 total=     402ms wall=0.45s rss=143MiB load=5.19 OK
+ruby-fiber-eager  n=100000   r1 total=    4074ms wall=4.33s rss=3192MiB load=5.19 OK
+ruby-ractor       n=100000   r1 total=  116911ms wall=117.44s rss=3083MiB load=4.85 OK
+bender-procs-l0   n=100000   r1 total=     129ms wall=0.17s rss=185MiB load=3.75 OK
+bender-procs-l11  n=100000   r1 total=     572ms wall=0.58s rss=231MiB load=3.75 OK
+bender-fibers     n=100000   r1 SKIPPED (rep 0 hit timeout at this size)
+python-gen        n=100000   r2 total=      15ms wall=0.04s rss=36MiB load=3.75 OK
+ruby-fiber        n=100000   r2 total=     383ms wall=0.44s rss=143MiB load=3.75 OK
+ruby-fiber-eager  n=100000   r2 total=    3853ms wall=4.07s rss=3181MiB load=3.75 OK
+ruby-ractor       n=100000   r2 total=  113139ms wall=113.65s rss=3341MiB load=3.93 OK
+bender-procs-l0   n=100000   r2 total=     122ms wall=0.16s rss=185MiB load=2.9 OK
+bender-procs-l11  n=100000   r2 total=     539ms wall=0.54s rss=231MiB load=2.9 OK
+bender-fibers     n=100000   r2 SKIPPED (rep 0 hit timeout at this size)
+go                n=100000   r2 total=      89ms wall=0.09s rss=279MiB load=2.9 OK
+erlang            n=100000   r2 total=     139ms wall=0.29s rss=440MiB load=2.9 OK
+python-asyncio    n=100000   r2 total=    2143ms wall=2.28s rss=499MiB load=2.9 OK
+bender-procs-l0   n=500000   r0 total=     748ms wall=0.93s rss=890MiB load=2.9 OK
+bender-procs-l11  n=500000   r0 total=    2947ms wall=2.96s rss=1060MiB load=2.9 OK
+bender-fibers     n=500000   r0 total=       -ms wall=35.20s rss=541MiB load=2.83 FAIL(exit=-11,None,result=None)
+go                n=500000   r0 total=     648ms wall=0.68s rss=1375MiB load=2.28 OK
+erlang            n=500000   r0 total=     775ms wall=0.93s rss=1457MiB load=2.28 OK
+python-asyncio    n=500000   r0 total=   12752ms wall=12.95s rss=2379MiB load=2.28 OK
+python-gen        n=500000   r0 total=      84ms wall=0.11s rss=127MiB load=1.92 OK
+ruby-fiber        n=500000   r0 total=    2273ms wall=2.39s rss=662MiB load=1.92 OK
+ruby-ractor       n=500000   r0 total=       -ms wall=601.62s rss=3711MiB load=1.92 FAIL(exit=1,timeout,result=None)
+go                n=500000   r1 total=     736ms wall=0.76s rss=1362MiB load=8.39 OK NOISY
+erlang            n=500000   r1 total=    1011ms wall=1.20s rss=959MiB load=5.72 OK
+python-asyncio    n=500000   r1 total=   13257ms wall=13.52s rss=2364MiB load=5.72 OK
+python-gen        n=500000   r1 total=      86ms wall=0.11s rss=127MiB load=4.68 OK
+ruby-fiber        n=500000   r1 total=    2313ms wall=2.43s rss=662MiB load=4.68 OK
+ruby-ractor       n=500000   r1 SKIPPED (rep 0 hit timeout at this size)
+bender-procs-l0   n=500000   r1 total=     747ms wall=0.93s rss=890MiB load=4.68 OK
+bender-procs-l11  n=500000   r1 total=    2970ms wall=2.99s rss=1060MiB load=4.39 OK
+bender-fibers     n=500000   r1 total=       -ms wall=35.57s rss=541MiB load=4.39 FAIL(exit=-11,None,result=None)
+python-gen        n=500000   r2 total=      98ms wall=0.13s rss=127MiB load=3.52 OK
+ruby-fiber        n=500000   r2 total=    2633ms wall=2.75s rss=662MiB load=3.52 OK
+ruby-ractor       n=500000   r2 SKIPPED (rep 0 hit timeout at this size)
+bender-procs-l0   n=500000   r2 total=     802ms wall=1.00s rss=890MiB load=3.63 OK
+bender-procs-l11  n=500000   r2 total=    3093ms wall=3.11s rss=1051MiB load=3.63 OK
+bender-fibers     n=500000   r2 total=       -ms wall=35.56s rss=541MiB load=3.82 FAIL(exit=-11,None,result=None)
+go                n=500000   r2 total=     626ms wall=0.66s rss=1368MiB load=3.57 OK
+erlang            n=500000   r2 total=     774ms wall=0.93s rss=1457MiB load=3.57 OK
+python-asyncio    n=500000   r2 total=   13209ms wall=13.48s rss=2369MiB load=3.57 OK
+bender-procs-l0   n=1000000  r0 total=    2232ms wall=2.66s rss=1745MiB load=3.24 OK
+bender-procs-l11  n=1000000  r0 total=    5762ms wall=5.79s rss=2018MiB load=3.24 OK
+bender-fibers     n=1000000  r0 total=       -ms wall=600.19s rss=1087MiB load=3.05 FAIL(exit=1,timeout,result=None)
+go                n=1000000  r0 total=    2231ms wall=2.28s rss=2662MiB load=3.28 OK
+erlang            n=1000000  r0 total=    1660ms wall=1.83s rss=2607MiB load=3.28 OK
+python-asyncio    n=1000000  r0 total=   30478ms wall=30.87s rss=2913MiB load=3.28 OK
+python-gen        n=1000000  r0 total=     226ms wall=0.27s rss=238MiB load=3.29 OK
+ruby-fiber        n=1000000  r0 total=    6640ms wall=6.85s rss=1358MiB load=3.29 OK
+ruby-ractor       n=1000000  r0 total=       -ms wall=601.08s rss=3832MiB load=3.5 FAIL(exit=1,timeout,result=None)
+go                n=1000000  r1 total=    1170ms wall=1.21s rss=2736MiB load=5.86 OK
+erlang            n=1000000  r1 total=    1865ms wall=2.04s rss=2406MiB load=5.86 OK
+python-asyncio    n=1000000  r1 total=   26643ms wall=27.01s rss=3904MiB load=5.47 OK
+python-gen        n=1000000  r1 total=     221ms wall=0.26s rss=238MiB load=4.47 OK
+ruby-fiber        n=1000000  r1 total=    5789ms wall=5.97s rss=1357MiB load=4.47 OK
+ruby-ractor       n=1000000  r1 SKIPPED (rep 0 hit timeout at this size)
+bender-procs-l0   n=1000000  r1 total=    1687ms wall=2.05s rss=1769MiB load=4.75 OK
+bender-procs-l11  n=1000000  r1 total=    5509ms wall=5.53s rss=2096MiB load=4.53 OK
+bender-fibers     n=1000000  r1 SKIPPED (rep 0 hit timeout at this size)
+python-gen        n=1000000  r2 total=     221ms wall=0.26s rss=238MiB load=4.41 OK
+ruby-fiber        n=1000000  r2 total=    5834ms wall=5.99s rss=1358MiB load=4.41 OK
+ruby-ractor       n=1000000  r2 SKIPPED (rep 0 hit timeout at this size)
+bender-procs-l0   n=1000000  r2 total=    1658ms wall=2.02s rss=1769MiB load=4.38 OK
+bender-procs-l11  n=1000000  r2 total=    5562ms wall=5.58s rss=2095MiB load=4.27 OK
+bender-fibers     n=1000000  r2 SKIPPED (rep 0 hit timeout at this size)
+go                n=1000000  r2 total=    1207ms wall=1.26s rss=2721MiB load=4.17 OK
+erlang            n=1000000  r2 total=    1343ms wall=1.50s rss=2729MiB load=4.17 OK
+python-asyncio    n=1000000  r2 total=   26747ms wall=27.11s rss=3681MiB load=4.17 OK
+swap_end: total = 12288.00M  used = 11039.69M  free = 1248.31M  (encrypted)
+{'kind': 'meta', 'at': '2026-11-09T12:01:59+05:30', 'artifacts': {'go': 'fresh', 'erlang': 'fresh'}, 'swap_start': 'total = 12288.00M  used = 11007.69M  free = 1280.31M  (encrypted)', 'mem_level_start': 62, 'rerun_noisy': True}
+go                n=500000   r1 total=     730ms wall=0.76s rss=1368MiB load=3.45 OK
+swap_end: total = 12288.00M  used = 11007.69M  free = 1280.31M  (encrypted)

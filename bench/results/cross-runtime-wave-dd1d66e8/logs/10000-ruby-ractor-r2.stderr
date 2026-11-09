@@ -1,0 +1,20 @@
+/Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/wave-ractor.rb:43: warning: Ractor API is experimental and may change in future versions of Ruby.
+procs=10000 result=10000 spawn_ms=2420 wave_ms=42 total_ms=2461
+        2.55 real         2.32 user         0.33 sys
+           558776320  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               34383  page reclaims
+                  19  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   2  voluntary context switches
+               41399  involuntary context switches
+         18819555743  instructions retired
+          8591151074  cycles elapsed
+           561331536  peak memory footprint

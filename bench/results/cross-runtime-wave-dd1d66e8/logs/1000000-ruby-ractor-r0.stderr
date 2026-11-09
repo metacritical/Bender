@@ -1,0 +1,21 @@
+/Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/wave-ractor.rb:43: warning: Ractor API is experimental and may change in future versions of Ruby.
+time: command terminated abnormally
+      601.08 real       134.30 user       291.23 sys
+          4018077696  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+           106555991  page reclaims
+                   2  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  31  voluntary context switches
+             3485346  involuntary context switches
+       1722896584276  instructions retired
+       1382932486803  cycles elapsed
+         15858590232  peak memory footprint
+time: signal: Invalid argument
