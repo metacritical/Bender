@@ -32,15 +32,18 @@ suite-process-heaps suite-fiber-capture suite-marsh suite-lazy suite-proc
 suite-lanes suite-lane-stop-wake suite-ev"
 fi
 export BENDER_NO_PROFILE=1 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0}
+# macOS has no GNU timeout; perl's alarm gives the same 20-minute cap
+# (SIGALRM kills the suite, a nonzero exit) everywhere.
+limit() { perl -e 'alarm 1200; exec @ARGV or die "exec $ARGV[0]: $!\n"' "$@"; }
 status=0
 for mode in off on; do
     pass=0; fail=0; failed=""
     for s in $suites; do
         [ -f "test/$s.ben" ] || continue
         if [ "$mode" = on ]; then
-            BENDER_GC_ARENA=1 timeout 1200 ./build/bender "test/$s.ben" > "$out/$mode.$s.log" 2>&1
+            limit env BENDER_GC_ARENA=1 ./build/bender "test/$s.ben" > "$out/$mode.$s.log" 2>&1
         else
-            timeout 1200 ./build/bender "test/$s.ben" > "$out/$mode.$s.log" 2>&1
+            limit ./build/bender "test/$s.ben" > "$out/$mode.$s.log" 2>&1
         fi
         r=$?
         if [ $r -eq 0 ] && ! grep -q "ERROR: AddressSanitizer" "$out/$mode.$s.log"; then
