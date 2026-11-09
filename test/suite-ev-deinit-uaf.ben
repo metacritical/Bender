@@ -1,0 +1,28 @@
+# suite-ev-deinit-uaf.ben -- VM teardown must not read fibers after the heap
+# is freed
+#
+# bender_deinit frees every slab page (bender_clear_memory) before it tears
+# down the event loop (bender_ev_deinit). bender_ev_deinit_common then walked
+# active_tasks and read fiber->proc of each key, to free the pids of procs
+# still alive on the VM: a read of freed memory for every live task at exit,
+# including the root task of a plain `bender -e`. ASAN reports it in
+# suite-ev's "os/shell simple" child. With freed memory scribbled
+# (MallocScribble on macOS, MALLOC_PERTURB_ on glibc) the stale proc pointer
+# is non-NULL garbage and the exit crashes.
+#
+# Each child exits with freed memory scribbled and must exit 0: a bare exit,
+# one with a live ev task, and one with a live parked proc.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn run-child [code]
+  (def cmd (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 MallocScribble=1 MALLOC_PERTURB_=85 "
+                   "perl -e 'alarm 60; exec @ARGV' " (dyn :executable) " -e '" code "' > /dev/null 2>&1"))
+  (os/execute ["/bin/sh" "-c" cmd] :p))
+
+(assert (= 0 (run-child "(os/exit 0)")) "a bare exit tears down cleanly")
+(assert (= 0 (run-child "(ev/go (fn [] (ev/sleep 10))) (ev/sleep 0) (os/exit 0)"))
+        "an exit with a live ev task tears down cleanly")
+(assert (= 0 (run-child "(proc/spawn-local (fn [] (proc/recv))) (ev/sleep 0) (os/exit 0)"))
+        "an exit with a live parked proc tears down cleanly")
+(end-suite)
