@@ -27,6 +27,25 @@ Bender emits deterministic `procs/result` on stdout and phase timings on stderr,
 so PGO parity compares results rather than nondeterministic clock readings.
 See `pgo-results.md` for the three-training-run release experiment and limits.
 
+### Python and Ruby variants
+
+Same chain, same output shape (`procs=N result=N` on stdout, phase timings on
+stderr), stdlib only -- no gems, no uvloop. Each file's header says what it
+measures and how it maps to `wave.ben`.
+
+| file | primitive | notes |
+|---|---|---|
+| `wave.py` | asyncio Task + `Queue(maxsize=1)` | one thread, one event loop: concurrent, not parallel |
+| `wave-gen.py` | plain generators + driver loop | **not actors**; floor cost of a suspended Python frame |
+| `wave.rb` | Fiber + one-slot mailbox, tiny run-queue scheduler | lazy start by default; `WAVE_RB_EAGER=1` parks every fiber (~30 KB each) |
+| `wave-ractor.rb` | Ractor + `Ractor.receive` / `Ractor::Port` | real parallel actors; heavyweight, large N may fail |
+| `wave-thread.rb` | Thread + `Thread::SizedQueue(1)` | native threads; macOS caps a process at 4096, so small N only |
+
+```
+python3 bench/cross-runtime/wave.py 1000000
+ruby bench/cross-runtime/wave.rb 1000000
+```
+
 ### Startup-boundary diagnostics (Bender only)
 
 `wave-fenced.ben` keeps the one-shot chain bodies but inserts a same-lane
