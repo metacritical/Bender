@@ -1,0 +1,23 @@
+# bench/gc-barrier.ben -- G1a end-to-end barrier sanity (case S).
+#
+# Stores heap values into arrays in a loop: every `put` runs
+# bender_gc_barrier, which looks up the container's and the value's slab
+# pages. Allocation-free inside the timed loop, so the store path dominates.
+#   ./build/bender bench/gc-barrier.ben [stores] [containers]
+# Prints "stores=.. ns_per_store=.." on stdout.
+
+(def stores (scan-number (or (get (dyn :args) 1) "10000000")))
+(def ncont (scan-number (or (get (dyn :args) 2) "65536")))
+(def conts (seq [i :range [0 ncont]] (array/new-filled 4 nil)))
+(def vals (seq [i :range [0 1024]] @{:i i}))
+(def mask (- ncont 1))
+(defn run []
+  (var i 0)
+  (def t0 (os/clock))
+  (while (< i stores)
+    (put (get conts (band i mask)) (band i 3) (get vals (band i 1023)))
+    (++ i))
+  (- (os/clock) t0))
+(run) # warm-up
+(def t (run))
+(printf "stores=%d ns_per_store=%.3f" stores (/ (* t 1e9) stores))
