@@ -1,0 +1,89 @@
+# suite-gc-arena-rss.ben -- G1b: resident memory falls after a peak
+#
+# With the slab arena on (BENDER_GC_ARENA=1), a major collection that empties
+# arena pages hands them back to the arena and returns whole OS-page units
+# beyond a hot reserve to the kernel (docs/internals/
+# g1-arena-implementation-plan.md section 3). Here a child builds ~256 MiB of
+# small tables, drops them and runs two majors:
+#  - the trimmed bytes are at least 60% of the peak committed arena bytes;
+#  - the process's resident footprint falls to at most 60% of its peak
+#    (polled for up to 2 s: macOS may reclaim lazily);
+#  - building the same heap again reuses the freed pages: the arena's
+#    high-water mark grows by at most 10%.
+# BENDER_GC_ARENA_TRIM=0 keeps every page committed, so the same child must
+# show no trimming at all.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def child-code ``
+(def mib (* 1024 1024))
+(defn stats [] (debug/arena-stats))
+(when (not ((stats) :on)) (print "{:on false}") (os/exit 0))
+(defn build [target]
+  # Own frame, so no dead stack slot keeps the array alive after return.
+  (def keep @[])
+  (var n 0)
+  (while (< ((stats) :hw) target)
+    (for i 0 65536 (array/push keep @{}))
+    (+= n 65536))
+  [n ((stats) :hw) ((stats) :committed) ((stats) :os-resident)])
+(defn rebuild [n]
+  (def keep @[])
+  (for i 0 n (array/push keep @{}))
+  ((stats) :hw))
+(def [n peak-hw peak-committed peak-res] (build (* 256 mib)))
+(gccollect)
+(gccollect)
+(var res ((stats) :os-resident))
+(var polls 0)
+(while (and (> res (* 0.6 peak-res)) (< polls 20))
+  (ev/sleep 0.1)
+  (++ polls)
+  (set res ((stats) :os-resident)))
+(def after (stats))
+(def hw2 (rebuild n))
+(print (string/format "%j"
+  {:on true :n n :peak-hw peak-hw :peak-committed peak-committed
+   :peak-res peak-res :res res
+   :trimmed (or (after :trimmed-bytes) 0)
+   :free-pages (or (after :free-pages) 0)
+   :hw2 hw2}))
+``)
+
+(def script (string "/tmp/bender-arena-rss-" (os/getpid) ".ben"))
+(spit script child-code)
+(defn run-child [lbl extra]
+  (def out-file (string "/tmp/bender-arena-rss-" (os/getpid) "-" lbl ".out"))
+  (def f (file/open out-file :w))
+  (def env (merge (os/environ) {"BENDER_NO_PROFILE" "1" "BENDER_GC_ARENA" "1"} extra))
+  (def status (os/execute [(dyn *executable*) script] :ep (merge env {:out f})))
+  (file/close f)
+  (assert (= 0 status) (string lbl " child exits cleanly"))
+  (def r (parse (string/trim (slurp out-file))))
+  (os/rm out-file)
+  r)
+
+(def r (run-child "trim" {}))
+(when (r :on)
+  (def mib (* 1024 1024))
+  (assert (>= (r :peak-committed) (* 250 mib)) "the peak committed ~256 MiB of arena pages")
+  (assert (>= (r :trimmed) (* 0.6 (r :peak-committed)))
+         (string "two majors trim >= 60% of the peak arena ("
+                 (math/round (/ (r :trimmed) mib)) " of "
+                 (math/round (/ (r :peak-committed) mib)) " MiB)"))
+  (assert (<= (r :res) (* 0.6 (r :peak-res)))
+         (string "resident memory falls to <= 60% of its peak ("
+                 (math/round (/ (r :res) mib)) " of "
+                 (math/round (/ (r :peak-res) mib)) " MiB)"))
+  (assert (<= (r :hw2) (* 1.1 (r :peak-hw)))
+         (string "rebuilding reuses freed pages: hw "
+                 (math/round (/ (r :peak-hw) mib)) " -> "
+                 (math/round (/ (r :hw2) mib)) " MiB")))
+
+(def off (run-child "trim-off" {"BENDER_GC_ARENA_TRIM" "0"}))
+(when (off :on)
+  (assert (= 0 (off :trimmed)) "BENDER_GC_ARENA_TRIM=0 trims nothing")
+  (assert (= 0 (off :free-pages)) "BENDER_GC_ARENA_TRIM=0 frees no pages"))
+
+(os/rm script)
+(end-suite)
