@@ -1,0 +1,93 @@
+# suite-gc-arena-trim.ben -- G1b: freeing and trimming arena pages is safe
+#
+# With the arena on, a major hands empty pages back to the arena and trims
+# whole units to the OS (docs/internals/g1-arena-implementation-plan.md
+# section 3). A page still holding a free slot on a freelist, or still a bump
+# cursor, must never be freed: the next allocation would land on a recycled
+# or zero-filled page. The child below:
+#  - parks 200 fibers that each earned a private nursery page (> 4 KiB
+#    allocated) and keep a few live tables on it;
+#  - runs majors over 100K dropped tables while they park, so many pages
+#    empty and are freed or trimmed around the fibers' cursor pages;
+#  - wakes the fibers, which bump more tables onto their cursor pages and
+#    check every value;
+#  - rebuilds a large heap on the freed and trimmed pages and checks it.
+# It runs with BENDER_GC_ARENA_TRIM=always (no hot reserve, every major) and
+# BENDER_GC_VERIFY + BENDER_HEAP_VERIFY, whose recount and trim audit abort
+# on a wrong live count or on a freelist slot or cursor on a free page.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def child-code ``
+(when (not ((debug/arena-stats) :on)) (print "{:on false}") (os/exit 0))
+(def n 200)
+(def chans (seq [i :range [0 n]] (ev/chan 1)))
+(def done (ev/chan n))
+(for i 0 n
+  (ev/go (fn []
+    (var junk nil)
+    (for j 0 100 (set junk @{:j j}))
+    (def keep @[])
+    (for j 0 20 (array/push keep @{:i i :j j}))
+    (ev/take (chans i))
+    (for j 20 60 (array/push keep @{:i i :j j}))
+    (var ok true)
+    (for j 0 60
+      (unless (and (= i ((keep j) :i)) (= j ((keep j) :j))) (set ok false)))
+    (ev/give done ok))))
+(ev/sleep 0)
+(defn churn [m]
+  (def g @[])
+  (for k 0 m (array/push g @{:k k}))
+  (length g))
+(repeat 3 (churn 100000) (gccollect))
+(def freed ((debug/arena-stats) :free-pages))
+(each c chans (ev/give c :go))
+(var fibers-ok true)
+(repeat n (unless (ev/take done) (set fibers-ok false)))
+(gccollect)
+(gccollect)
+(def again @[])
+(for k 0 100000 (array/push again @{:k k :s (string "v" k)}))
+(var heap-ok true)
+(for k 0 100000
+  (def t (again k))
+  (unless (and (= k (t :k)) (= (string "v" k) (t :s))) (set heap-ok false)))
+(def s (debug/arena-stats))
+(print (string/format "%j" {:on true :freed (or freed 0) :fibers-ok fibers-ok
+                            :heap-ok heap-ok :trims (or (s :trims) 0)
+                            :untrims (or (s :untrims) 0)}))
+``)
+
+(def script (string "/tmp/bender-arena-trim-" (os/getpid) ".ben"))
+(spit script child-code)
+(defn run-child [lbl extra]
+  (def out-file (string "/tmp/bender-arena-trim-" (os/getpid) "-" lbl ".out"))
+  (def f (file/open out-file :w))
+  (def env (merge (os/environ) {"BENDER_NO_PROFILE" "1" "BENDER_GC_ARENA" "1"} extra))
+  (def status (os/execute [(dyn *executable*) script] :ep (merge env {:out f})))
+  (file/close f)
+  (assert (= 0 status) (string lbl ": child exits cleanly (" status ")"))
+  (def text (string/trim (slurp out-file)))
+  (os/rm out-file)
+  (if (empty? text) {:on false :failed true} (parse text)))
+
+(each [lbl extra]
+      [["always-verify" {"BENDER_GC_ARENA_TRIM" "always" "BENDER_GC_VERIFY" "1"
+                         "BENDER_HEAP_VERIFY" "1"}]
+       ["default" {}]
+       ["always-protect" {"BENDER_GC_ARENA_TRIM" "always"
+                          "BENDER_GC_ARENA_TEARDOWN" "protect"}]]
+  (def r (run-child lbl extra))
+  (when (r :on)
+    (assert (> (r :freed) 0) (string lbl ": majors over dropped tables free arena pages"))
+    (assert (r :fibers-ok) (string lbl ": parked fibers' cursor pages survive the trim"))
+    (assert (r :heap-ok) (string lbl ": a heap rebuilt on freed pages keeps its values"))))
+
+(def r (run-child "always-counts" {"BENDER_GC_ARENA_TRIM" "always"}))
+(when (r :on)
+  (assert (> (r :trims) 0) "TRIM=always returns units to the OS")
+  (assert (> (r :untrims) 0) "a rebuilt heap brings trimmed units back"))
+
+(os/rm script)
+(end-suite)
