@@ -105,7 +105,7 @@ static Fixture fixture_lazy(BenderFunction *fn, int attach) {
     memset(fx.proc, 0, sizeof(*fx.proc));
     fx.proc->exit_reason = bender_wrap_nil();
     fx.proc->fiber = fx.fiber;
-    fx.proc->serial = 1;
+    /* P1: the pid stays 0 (memset); a fixture proc is never in the directory. */
     bender_gcroot(bender_wrap_abstract(fx.proc));
     fx.fiber->proc = fx.proc;
     if (attach) bender_fiber_gc_attach(fx.fiber);
