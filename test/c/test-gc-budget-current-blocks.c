@@ -26,14 +26,6 @@
  */
 #include <bender.h>
 #include "state.h"
-#ifdef BENDER_FIBER_GCX
-/* P3b: the nursery counter lives in the fiber's GC side struct, which the
- * fiber gets at attach; the armed fiber must be attached to be checked. */
-#include "gc.h"
-#define FIBER_NURSERY(f) (bender_fiber_gc_attach(f)->gc_nursery_bytes)
-#else
-#define FIBER_NURSERY(f) ((f)->gc_nursery_bytes)
-#endif
 #include <assert.h>
 #include <stdio.h>
 
@@ -54,7 +46,7 @@ static Bender arm(int32_t argc, Bender *argv) {
     /* Nursery gate taken but never satisfied: a tree with the old check ORDER
      * cannot fall through to the major branch. */
     bender_vm.gc_minor_threshold = 1;
-    FIBER_NURSERY(f) = 1;
+    f->gc_nursery_bytes = 1;
     bender_vm.next_collection = arm_value;
     return argv[0];
 }

@@ -14,14 +14,6 @@
  */
 #include <bender.h>
 #include "state.h"
-#ifdef BENDER_FIBER_GCX
-/* P3b: the nursery counter lives in the fiber's GC side struct, which the
- * fiber gets at attach; the armed fiber must be attached to be checked. */
-#include "gc.h"
-#define FIBER_NURSERY(f) (bender_fiber_gc_attach(f)->gc_nursery_bytes)
-#else
-#define FIBER_NURSERY(f) ((f)->gc_nursery_bytes)
-#endif
 #include <assert.h>
 #include <stdio.h>
 
@@ -46,8 +38,8 @@ static Bender arm(int32_t argc, Bender *argv) {
     armed_fiber = f;         /* the fiber the VM will check next */
     armed_scaled = bender_vm.gc_minor_threshold +
                    bender_vm.block_count * MINOR_SCALE;
-    FIBER_NURSERY(f) = bender_vm.gc_minor_threshold;   /* outer gate: yes */
-    assert((size_t) FIBER_NURSERY(f) < armed_scaled); /* inner gate: no  */
+    f->gc_nursery_bytes = bender_vm.gc_minor_threshold;   /* outer gate: yes */
+    assert((size_t) f->gc_nursery_bytes < armed_scaled); /* inner gate: no  */
     bender_vm.gc_interval = bender_vm.block_count * sizeof(BenderGCObject);
     armed_limit = bender_vm.gc_interval + bender_vm.block_count * FULL_SCALE;
     bender_vm.next_collection = armed_limit;
