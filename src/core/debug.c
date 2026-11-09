@@ -595,6 +595,38 @@ BENDER_CORE_FN(cfun_debug_page_info,
     return bender_wrap_struct(bender_struct_end(kv));
 }
 
+BENDER_CORE_FN(cfun_debug_arena_stats,
+              "(debug/arena-stats)",
+              "GC introspection: this VM's slab arena (G1a) as a table: "
+              ":compiled, :on, :reserve, :hw (bytes handed out as pages), "
+              ":committed, :listed-pages (slab pages in the arena), "
+              ":fallback-pages (posix_memalign pages on the hash directory), "
+              ":refused (halvings), :commit-fail, :unit-bytes (slab page "
+              "size), :budget-used, :budget-cap, :asan-default-off and "
+              ":os-resident (bytes the process has resident; the physical "
+              "footprint on macOS).") {
+    bender_fixarity(argc, 0);
+    (void) argv;
+    BenderGcArenaStats s;
+    bender_gc_arena_stats(&s);
+    BenderTable *t = bender_table(16);
+    bender_table_put(t, bender_ckeywordv("compiled"), bender_wrap_boolean(s.compiled));
+    bender_table_put(t, bender_ckeywordv("on"), bender_wrap_boolean(s.on));
+    bender_table_put(t, bender_ckeywordv("asan-default-off"), bender_wrap_boolean(s.asan_default_off));
+    bender_table_put(t, bender_ckeywordv("reserve"), bender_wrap_number((double) s.reserve));
+    bender_table_put(t, bender_ckeywordv("hw"), bender_wrap_number((double) s.hw));
+    bender_table_put(t, bender_ckeywordv("committed"), bender_wrap_number((double) s.committed));
+    bender_table_put(t, bender_ckeywordv("refused"), bender_wrap_number((double) s.refused));
+    bender_table_put(t, bender_ckeywordv("commit-fail"), bender_wrap_number((double) s.commit_fail));
+    bender_table_put(t, bender_ckeywordv("listed-pages"), bender_wrap_number((double) s.listed_pages));
+    bender_table_put(t, bender_ckeywordv("fallback-pages"), bender_wrap_number((double) s.fallback_pages));
+    bender_table_put(t, bender_ckeywordv("unit-bytes"), bender_wrap_number(4096.0));
+    bender_table_put(t, bender_ckeywordv("budget-used"), bender_wrap_number((double) s.budget_used));
+    bender_table_put(t, bender_ckeywordv("budget-cap"), bender_wrap_number((double) s.budget_cap));
+    bender_table_put(t, bender_ckeywordv("os-resident"), bender_wrap_number((double) s.os_resident));
+    return bender_wrap_table(t);
+}
+
 BENDER_CORE_FN(cfun_debug_block_count,
               "(debug/block-count)",
               "GC introspection: the number of live heap blocks this VM "
@@ -671,6 +703,7 @@ void bender_lib_debug(BenderTable *env) {
         BENDER_CORE_REG("debug/collect-fiber", cfun_debug_collect_fiber),
         BENDER_CORE_REG("debug/collect-proc", cfun_debug_collect_proc),
         BENDER_CORE_REG("debug/page-info", cfun_debug_page_info),
+        BENDER_CORE_REG("debug/arena-stats", cfun_debug_arena_stats),
         BENDER_CORE_REG("debug/pin-page", cfun_debug_pin_page),
         BENDER_CORE_REG("debug/block-count", cfun_debug_block_count),
         BENDER_REG_END

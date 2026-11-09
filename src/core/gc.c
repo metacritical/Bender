@@ -34,6 +34,7 @@
 #include "ev.h"
 #include "vector.h"
 #include "compile.h"
+#include "arena.h"
 #endif
 
 /* Debug switches on per-collection paths, read once (bender_env_flag_once). */
@@ -1396,6 +1397,11 @@ typedef struct BenderSlabPage {
 #define BENDER_SLAB_SLOTS(p) ((void *)((char *)(p) + sizeof(BenderSlabPage)))
 
 typedef struct {
+    /* G1a per-VM reserved arena (arena.h). Kept first so
+     * bender_slab_page_for reads base/hw from the same cache line as the
+     * directory count. arena_on is decided once, at slab-state creation. */
+    BenderLaneArena arena;
+    int arena_on;
     BenderSlabPage *pages[BENDER_SLAB_NCLASSES];
     BenderSlabPage *cur[BENDER_SLAB_NCLASSES];
     /* Shared bump pages for the HYBRID route (a fiber that has not yet
@@ -1494,6 +1500,20 @@ static void bender_xfb_buckets_free(BenderSlabState *ss) {
     ss->xfb_buckets = NULL;
 }
 
+/* G1a kill switch: BENDER_GC_ARENA=0 keeps every slab page on the
+ * posix_memalign + hash-directory path. AddressSanitizer builds default the
+ * arena OFF (ASan's allocator then sees every page) and accept
+ * BENDER_GC_ARENA=1 to turn it on with slot poisoning (make asan-arena). */
+static int bender_gc_arena_wanted(void) {
+    if (!bender_arena_compiled()) return 0;
+    const char *e = getenv("BENDER_GC_ARENA");
+#ifdef BENDER_ARENA_ASAN
+    return NULL != e && 0 == strcmp(e, "1");
+#else
+    return !(NULL != e && 0 == strcmp(e, "0"));
+#endif
+}
+
 static BenderSlabState *bender_slab_state(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL == ss) {
@@ -1503,6 +1523,12 @@ static BenderSlabState *bender_slab_state(void) {
         }
         memset(ss, 0, sizeof(BenderSlabState));
         bender_vm.slab_state = ss;
+        /* G1a: reserve this VM's arena at its first page claim (inside
+         * bender_init), so a VM that never allocates reserves nothing. */
+        if (bender_gc_arena_wanted() &&
+                bender_arena_init(&ss->arena, bender_arena_want(bender_vm.lane_id > 0))) {
+            ss->arena_on = 1;
+        }
     }
     return ss;
 }
@@ -1783,6 +1809,35 @@ void bender_gc_pin_funcdef_shared(BenderFuncDef *def) {
     bender_gc_pin_def_shared(def, 0);
 }
 
+void bender_gc_arena_stats(BenderGcArenaStats *out) {
+    memset(out, 0, sizeof(*out));
+    out->compiled = bender_arena_compiled();
+#ifdef BENDER_ARENA_ASAN
+    {
+        const char *e = getenv("BENDER_GC_ARENA");
+        out->asan_default_off = !(NULL != e && 0 == strcmp(e, "1"));
+    }
+#endif
+    out->budget_used = bender_arena_budget_used();
+    out->budget_cap = bender_arena_budget_cap();
+    out->os_resident = bender_arena_os_resident();
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    if (NULL == ss) return;
+    out->on = ss->arena_on;
+    out->reserve = ss->arena.reserve;
+    out->hw = ss->arena.hw;
+    out->committed = ss->arena.committed;
+    out->refused = ss->arena.refused;
+    out->commit_fail = ss->arena.commit_fail;
+    for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
+        for (BenderSlabPage *p = ss->pages[i]; NULL != p; p = p->next) {
+            uintptr_t off = (uintptr_t) p - (uintptr_t) ss->arena.base;
+            if (NULL != ss->arena.base && off < ss->arena.hw) out->listed_pages++;
+            else out->fallback_pages++;
+        }
+    }
+}
+
 int bender_gc_page_info(void *obj, uint32_t *owner, int *mixed, int *old) {
     BenderSlabPage *page = bender_slab_page_for(obj);
     if (NULL == page) return 0;
@@ -2030,6 +2085,10 @@ static void bender_slab_free_pages(void) {
     ss->dir = NULL;
     ss->dir_count = 0;
     ss->dir_cap = 0;
+    /* G1a: the whole arena goes back in one call (or is protected with
+     * BENDER_GC_ARENA_TEARDOWN=protect). */
+    bender_arena_destroy(&ss->arena);
+    ss->arena_on = 0;
     /* Step 1.2: remembered set dies with the pages. */
     bender_free(ss->xfb);
     ss->xfb = NULL;
