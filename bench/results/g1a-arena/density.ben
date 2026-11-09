@@ -1,0 +1,23 @@
+# Parked-proc density probe for the G1a gate. bench/proc-footprint.ben reads
+# RSS through `ps`, which this sandbox blocks, so this variant reads the
+# process's resident bytes (phys footprint on macOS) from debug/arena-stats.
+#   ./build/bender bench/results/g1a-arena/density.ben <n>
+# Prints "procs=.. resident_before=.. resident_after=.." on stdout; the
+# runner takes the marginal bytes per proc between two sizes.
+(def n (scan-number (or (get (dyn :args) 1) "100000")))
+(defn resident [] ((debug/arena-stats) :os-resident))
+(gccollect)
+(def before (resident))
+(def keep @[])
+(var i 0)
+(while (< i n)
+  (array/push keep (proc/spawn (fn [] (proc/recv)) 8))
+  (set i (+ i 1)))
+(ev/sleep 0.05) # let every proc run up to its recv and park
+(gccollect)
+(def after (resident))
+(printf "procs=%d resident_before=%d resident_after=%d alive=%d"
+        n before after (length keep))
+(flush)
+# Parked procs keep the event loop alive forever; leave explicitly.
+(os/exit 0)
