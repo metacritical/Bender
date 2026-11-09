@@ -274,10 +274,88 @@ static void bender_arena_os_protect(char *p, size_t n) {
 #endif
 }
 
+/* G1b: give a committed range's memory back to the OS, keeping the address
+ * range reserved by this arena. */
+static int bender_arena_os_trim(BenderLaneArena *a, char *p, size_t n) {
+#if defined(BENDER_WINDOWS)
+    (void) a;
+    return 0 != VirtualFree(p, n, MEM_DECOMMIT);
+#elif defined(__APPLE__)
+    if (BENDER_ARENA_TRIM_REUSABLE == a->method)
+        return 0 == madvise(p, n, MADV_FREE_REUSABLE);
+    /* "On macOS MADV_DONTNEED reclaims nothing reliably; MAP_FIXED replaces
+     * the range atomically" (Goose runtime_impl.h). */
+    return MAP_FAILED != mmap(p, n, PROT_READ | PROT_WRITE,
+                              MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+#elif defined(MADV_DONTNEED)
+    (void) a;
+    return 0 == madvise(p, n, MADV_DONTNEED);
+#else
+    (void) a; (void) p; (void) n;
+    return 0;
+#endif
+}
+
+/* G1b: make a trimmed unit usable again before its first page is reused. */
+static int bender_arena_os_untrim(BenderLaneArena *a, char *p, size_t n) {
+#if defined(BENDER_WINDOWS)
+    (void) a;
+    return NULL != VirtualAlloc(p, n, MEM_COMMIT, PAGE_READWRITE);
+#elif defined(__APPLE__)
+    if (BENDER_ARENA_TRIM_REUSABLE == a->method)
+        madvise(p, n, MADV_FREE_REUSE);
+    return 1;
+#else
+    (void) a; (void) p; (void) n;
+    return 1;
+#endif
+}
+
+static int bender_arena_ctz64(uint64_t x) {
+#ifdef _MSC_VER
+    unsigned long i;
+    _BitScanForward64(&i, x);
+    return (int) i;
+#else
+    return __builtin_ctzll(x);
+#endif
+}
+
 /* ---- arena ------------------------------------------------------------- */
 
 static size_t bender_arena_round_up(size_t n, size_t q) {
     return (n + q - 1) / q * q;
+}
+
+#define BENDER_ARENA_PAGE_INDEX(a, p) ((size_t) ((const char *) (p) - (a)->base) / BENDER_ARENA_PAGE)
+#define BENDER_ARENA_BIT(bits, i) (((bits)[(i) / 64] >> ((i) % 64)) & 1u)
+
+/* Grow a bitmap to at least `need` words (doubling), zero-filling. */
+static int bender_arena_bits_grow(uint64_t **bits, size_t *words, size_t need) {
+    if (need <= *words) return 1;
+    size_t n = (*words < 64) ? 64 : *words;
+    while (n < need) n *= 2;
+    uint64_t *nb = (uint64_t *) realloc(*bits, n * sizeof(uint64_t));
+    if (NULL == nb) return 0;
+    memset(nb + *words, 0, (n - *words) * sizeof(uint64_t));
+    *bits = nb;
+    *words = n;
+    return 1;
+}
+
+static int bender_arena_unit_trimmed(const BenderLaneArena *a, size_t u) {
+    return u / 64 < a->trim_words && BENDER_ARENA_BIT(a->trim_bits, u);
+}
+
+int bender_arena_page_is_free(const BenderLaneArena *a, const void *page) {
+    if (NULL == a->base) return 0;
+    size_t i = BENDER_ARENA_PAGE_INDEX(a, page);
+    return i / 64 < a->free_words && BENDER_ARENA_BIT(a->free_bits, i);
+}
+
+int bender_arena_page_is_trimmed(const BenderLaneArena *a, const void *page) {
+    if (NULL == a->base || 0 == a->unit) return 0;
+    return bender_arena_unit_trimmed(a, (size_t) ((const char *) page - a->base) / a->unit);
 }
 
 int bender_arena_init(BenderLaneArena *a, size_t want) {
@@ -310,13 +388,115 @@ int bender_arena_init(BenderLaneArena *a, size_t want) {
     a->chunk = bender_arena_round_up(
                    (want < BENDER_ARENA_CHUNK) ? want : BENDER_ARENA_CHUNK, osp);
     if (a->chunk > want) a->chunk = want;
+    a->unit = osp;
+    {
+        const char *m = getenv("BENDER_GC_ARENA_TRIM_METHOD");
+        a->method = (NULL != m && 0 == strcmp(m, "reusable"))
+                    ? BENDER_ARENA_TRIM_REUSABLE : BENDER_ARENA_TRIM_FIXED;
+    }
     bender_arena_reg_add(a);
     return 1;
 #endif
 }
 
+/* G1b: the lowest handed-back page, or NULL. A page in a trimmed unit brings
+ * the whole unit back (its other pages stay free, now committed). */
+static void *bender_arena_page_reuse(BenderLaneArena *a) {
+    for (size_t w = a->free_hint / 64; w < a->free_words; w++) {
+        uint64_t x = a->free_bits[w];
+        if (0 == x) continue;
+        size_t i = w * 64 + (size_t) bender_arena_ctz64(x);
+        char *page = a->base + i * BENDER_ARENA_PAGE;
+        size_t u = (size_t) (page - a->base) / a->unit;
+        if (bender_arena_unit_trimmed(a, u)) {
+            if (!bender_arena_os_untrim(a, a->base + u * a->unit, a->unit)) {
+                a->commit_fail++;
+                return NULL;
+            }
+            a->trim_bits[u / 64] &= ~((uint64_t) 1 << (u % 64));
+            a->trimmed_units--;
+            a->untrims++;
+        }
+        a->free_bits[w] &= ~((uint64_t) 1 << (i % 64));
+        a->free_pages--;
+        a->free_hint = i + 1;
+        return page;
+    }
+    a->free_hint = a->free_words * 64;
+    return NULL;
+}
+
+int bender_arena_page_put(BenderLaneArena *a, void *page) {
+    size_t i = BENDER_ARENA_PAGE_INDEX(a, page);
+    if (!bender_arena_bits_grow(&a->free_bits, &a->free_words, i / 64 + 1)) return 0;
+    if (BENDER_ARENA_BIT(a->free_bits, i)) {
+        fprintf(stderr, "bender arena: page %p handed back twice\n", page);
+        abort();
+    }
+    a->free_bits[i / 64] |= (uint64_t) 1 << (i % 64);
+    a->free_pages++;
+    if (i < a->free_hint) a->free_hint = i;
+    return 1;
+}
+
+/* 1 when every page of unit u is handed back. */
+static int bender_arena_unit_free(const BenderLaneArena *a, size_t u, size_t ppu) {
+    size_t first = u * ppu;
+    if ((first + ppu - 1) / 64 >= a->free_words) return 0;
+    if (ppu <= 64 && 64 % ppu == 0) {
+        uint64_t mask = (64 == ppu) ? ~(uint64_t) 0 : (((uint64_t) 1 << ppu) - 1) << (first % 64);
+        return (a->free_bits[first / 64] & mask) == mask;
+    }
+    for (size_t i = first; i < first + ppu; i++)
+        if (!BENDER_ARENA_BIT(a->free_bits, i)) return 0;
+    return 1;
+}
+
+size_t bender_arena_trim(BenderLaneArena *a, size_t hot_pages) {
+    if (NULL == a->base || 0 == a->free_pages || 0 == a->unit) return 0;
+    size_t ppu = a->unit / BENDER_ARENA_PAGE;
+    size_t hot = a->free_pages - a->trimmed_units * ppu;
+    if (hot < hot_pages + ppu) return 0;
+    /* Only units wholly below hw: the page above hw in a partial unit is
+     * handed out by bumping, without the untrim step. */
+    size_t nunits = a->hw / a->unit;
+    if (!bender_arena_bits_grow(&a->trim_bits, &a->trim_words, nunits / 64 + 1)) return 0;
+    size_t done = 0, run_lo = 0, run_hi = 0;
+    for (size_t u = nunits; u-- > 0 && hot >= hot_pages + ppu;) {
+        /* Skip a run of units whose pages share an all-busy bitmap word. */
+        size_t w = (u * ppu) / 64;
+        int take = (w < a->free_words && 0 != a->free_bits[w] &&
+                    !bender_arena_unit_trimmed(a, u) && bender_arena_unit_free(a, u, ppu));
+        if (!take) {
+            if (run_hi > run_lo) {
+                bender_arena_os_trim(a, a->base + run_lo * a->unit, (run_hi - run_lo) * a->unit);
+                run_hi = run_lo = 0;
+            }
+            if (ppu < 64 && (w >= a->free_words || 0 == a->free_bits[w])) {
+                size_t first_u = (w * 64) / ppu;   /* first unit in this word */
+                if (first_u < u) u = first_u;      /* loop decrements past it */
+            }
+            continue;
+        }
+        if (run_hi == run_lo) run_hi = u + 1;
+        run_lo = u;
+        a->trim_bits[u / 64] |= (uint64_t) 1 << (u % 64);
+        a->trimmed_units++;
+        a->trims++;
+        hot -= ppu;
+        done++;
+    }
+    if (run_hi > run_lo)
+        bender_arena_os_trim(a, a->base + run_lo * a->unit, (run_hi - run_lo) * a->unit);
+    return done;
+}
+
 void *bender_arena_page(BenderLaneArena *a) {
     if (NULL == a->base) return NULL;
+    if (a->free_pages > 0) {
+        void *p = bender_arena_page_reuse(a);
+        if (NULL != p) return p;
+    }
     if (a->hw + BENDER_ARENA_PAGE > a->reserve) return NULL;
     if (a->hw + BENDER_ARENA_PAGE > a->committed) {
         size_t n = a->chunk;
@@ -358,6 +538,8 @@ void bender_arena_destroy(BenderLaneArena *a) {
         bender_arena_os_unreserve(a->base, a->reserve);
         bender_arena_atomic_sub(&bender_arena_used, a->reserve);
     }
+    free(a->free_bits);
+    free(a->trim_bits);
     memset(a, 0, sizeof(*a));
 }
 

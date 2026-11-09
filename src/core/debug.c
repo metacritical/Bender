@@ -624,6 +624,15 @@ BENDER_CORE_FN(cfun_debug_arena_stats,
     bender_table_put(t, bender_ckeywordv("budget-used"), bender_wrap_number((double) s.budget_used));
     bender_table_put(t, bender_ckeywordv("budget-cap"), bender_wrap_number((double) s.budget_cap));
     bender_table_put(t, bender_ckeywordv("os-resident"), bender_wrap_number((double) s.os_resident));
+    bender_table_put(t, bender_ckeywordv("free-pages"), bender_wrap_number((double) s.free_pages));
+    bender_table_put(t, bender_ckeywordv("trimmed-units"), bender_wrap_number((double) s.trimmed_units));
+    bender_table_put(t, bender_ckeywordv("trim-unit-bytes"), bender_wrap_number((double) s.trim_unit));
+    bender_table_put(t, bender_ckeywordv("trimmed-bytes"),
+                     bender_wrap_number((double) s.trimmed_units * (double) s.trim_unit));
+    bender_table_put(t, bender_ckeywordv("trims"), bender_wrap_number((double) s.trims));
+    bender_table_put(t, bender_ckeywordv("untrims"), bender_wrap_number((double) s.untrims));
+    bender_table_put(t, bender_ckeywordv("trim-method"),
+                     bender_ckeywordv(s.trim_method == 1 ? "reusable" : "fixed"));
     return bender_wrap_table(t);
 }
 

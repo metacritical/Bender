@@ -1710,6 +1710,12 @@ static BenderSlabPage *bender_slab_page_for(void *ptr) {
          * as a slab page and stays committed, so the header read is safe;
          * the checks below keep the answer exact. */
         page = (BenderSlabPage *) base;
+#ifdef BENDER_WINDOWS
+        /* G1b: a trimmed unit is decommitted on Windows; its header read
+         * would fault (POSIX trims keep the range readable, zero-filled). */
+        if (ss->arena.trimmed_units > 0 &&
+                bender_arena_page_is_trimmed(&ss->arena, page)) return NULL;
+#endif
     } else {
         /* Fallback pages (arena off, refused or full): the hash directory,
          * consulted only when it has entries. */
@@ -1879,6 +1885,12 @@ void bender_gc_arena_stats(BenderGcArenaStats *out) {
     out->committed = ss->arena.committed;
     out->refused = ss->arena.refused;
     out->commit_fail = ss->arena.commit_fail;
+    out->free_pages = ss->arena.free_pages;
+    out->trimmed_units = ss->arena.trimmed_units;
+    out->trim_unit = ss->arena.unit;
+    out->trims = ss->arena.trims;
+    out->untrims = ss->arena.untrims;
+    out->trim_method = ss->arena.method;
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
         for (BenderSlabPage *p = ss->pages[i]; NULL != p; p = p->next) {
             uintptr_t off = (uintptr_t) p - (uintptr_t) ss->arena.base;
@@ -2203,6 +2215,137 @@ static void bender_slab_merge_free(void) {
     }
 }
 
+/* G1b switch: BENDER_GC_ARENA_TRIM=0 never frees pages (counts are still
+ * kept), =always frees every empty page and trims with no hot reserve at
+ * every major (testing), anything else is the default (free empty pages,
+ * keep a hot reserve). Only active when the arena is on. */
+#define BENDER_TRIM_OFF 0
+#define BENDER_TRIM_MAJOR 1
+#define BENDER_TRIM_ALWAYS 2
+static int bender_gc_arena_trim_mode(void) {
+    static int mode = -1;
+    if (mode < 0) {
+        const char *e = getenv("BENDER_GC_ARENA_TRIM");
+        if (NULL != e && 0 == strcmp(e, "0")) mode = BENDER_TRIM_OFF;
+        else if (NULL != e && 0 == strcmp(e, "always")) mode = BENDER_TRIM_ALWAYS;
+        else mode = BENDER_TRIM_MAJOR;
+    }
+    return mode;
+}
+
+/* Drop every slot on a just-unlinked page (magic 0) from one freelist. The
+ * header read is safe: the slot's page is in the arena and committed. */
+static void bender_slab_purge_list(BenderSlabState *ss, BenderGCObject **pp) {
+    while (NULL != *pp) {
+        BenderGCObject *s = *pp;
+        if (BENDER_SLAB_IN_ARENA(ss, s) &&
+                ((BenderSlabPage *) ((uintptr_t) s & BENDER_SLAB_PAGE_MASK))->magic
+                != BENDER_SLAB_MAGIC) {
+            *pp = s->data.next;
+        } else {
+            pp = &s->data.next;
+        }
+    }
+}
+
+/* G1b trim pass (plan §3.3), at the end of a major: the quarantine has been
+ * drained and old_free merged, so `live` is exact and every free slot is on
+ * young_free or strict_free.
+ *  1. unlink empty, non-cursor arena pages and clear their magic;
+ *  2. purge the freelists of slots on those pages -- before any page is
+ *     handed back, or the next pop would land on a recycled/trimmed page;
+ *  3. hand the pages back to the arena (lowest address is reused first);
+ *  4. return whole units beyond a hot reserve of max(64, listed/8) free
+ *     pages to the OS, highest address first. */
+static void bender_slab_trim_pages(BenderSlabState *ss) {
+    int mode = bender_gc_arena_trim_mode();
+    BenderSlabPage *dead = NULL;
+    size_t listed = 0, freed = 0;
+    if (!ss->arena_on || BENDER_TRIM_OFF == mode) return;
+    for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
+        BenderSlabPage **prev = &ss->pages[i];
+        while (NULL != *prev) {
+            BenderSlabPage *p = *prev;
+            if (0 == p->live && !p->cursor && BENDER_SLAB_IN_ARENA(ss, p)) {
+                *prev = p->next;
+                p->magic = 0;
+                p->next = dead;
+                dead = p;
+                freed++;
+            } else {
+                prev = &p->next;
+                listed++;
+            }
+        }
+    }
+    if (freed > 0) {
+        for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
+            bender_slab_purge_list(ss, &ss->young_free[i]);
+            bender_slab_purge_list(ss, &ss->strict_free[i]);
+            bender_slab_purge_list(ss, &ss->old_free[i]);
+        }
+        while (NULL != dead) {
+            BenderSlabPage *next = dead->next;
+            BENDER_SLAB_POISON(BENDER_SLAB_SLOTS(dead), BENDER_SLAB_USABLE);
+            /* On bitmap OOM the page just stays out of use (magic 0). */
+            (void) bender_arena_page_put(&ss->arena, dead);
+            dead = next;
+        }
+    }
+    size_t hot;
+    if (BENDER_TRIM_ALWAYS == mode) {
+        hot = 0;
+    } else {
+        const char *e = getenv("BENDER_GC_ARENA_HOT");
+        hot = (NULL != e && '\0' != e[0]) ? (size_t) strtoull(e, NULL, 10)
+              : ((listed / 8 > 64) ? listed / 8 : 64);
+    }
+    bender_arena_trim(&ss->arena, hot);
+}
+
+/* G1b (BENDER_HEAP_VERIFY): after the trim pass, no freelist slot, cursor or
+ * listed page lies on a handed-back page. */
+static void bender_slab_trim_verify(BenderSlabState *ss) {
+    if (!ss->arena_on) return;
+    for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
+        BenderGCObject *lists[3] = {ss->young_free[i], ss->strict_free[i], ss->old_free[i]};
+        BenderSlabPage *curs[2] = {ss->cur[i], ss->shy_cur[i]};
+        for (BenderSlabPage *p = ss->pages[i]; NULL != p; p = p->next) {
+            if (BENDER_SLAB_IN_ARENA(ss, p) && bender_arena_page_is_free(&ss->arena, p)) {
+                fprintf(stderr, "slab-trim: listed page %p is free\n", (void *) p);
+                abort();
+            }
+        }
+        for (int l = 0; l < 3; l++) {
+            for (BenderGCObject *s = lists[l]; NULL != s; s = s->data.next) {
+                if (BENDER_SLAB_IN_ARENA(ss, s) &&
+                        (bender_arena_page_is_free(&ss->arena, s) ||
+                         NULL == bender_slab_page_for(s))) {
+                    fprintf(stderr, "slab-trim: freelist slot %p on a free page\n", (void *) s);
+                    abort();
+                }
+            }
+        }
+        for (int c = 0; c < 2; c++) {
+            if (NULL != curs[c] && BENDER_SLAB_IN_ARENA(ss, curs[c]) &&
+                    bender_arena_page_is_free(&ss->arena, curs[c])) {
+                fprintf(stderr, "slab-trim: cursor %p on a free page\n", (void *) curs[c]);
+                abort();
+            }
+        }
+    }
+    for (size_t fi = 0; fi < ss->fibers_count; fi++) {
+        for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
+            BenderSlabPage *p = ss->fibers[fi]->nursery_cur[i];
+            if (NULL != p && BENDER_SLAB_IN_ARENA(ss, p) &&
+                    bender_arena_page_is_free(&ss->arena, p)) {
+                fprintf(stderr, "slab-trim: fiber cursor %p on a free page\n", (void *) p);
+                abort();
+            }
+        }
+    }
+}
+
 /* Reset generational state after a full sweep: all pages back to young
  * (conservative restart -- the next minors re-segregate), dirty flags
  * clear, freelists merged, nursery counter restarted. O(pages). */
@@ -2217,6 +2360,8 @@ static void bender_slab_major_reset(void) {
     }
     if (bender_heap_verify_on()) bender_slab_live_verify("major");
     bender_slab_merge_free();
+    bender_slab_trim_pages(ss);
+    if (bender_heap_verify_on()) bender_slab_trim_verify(ss);
     bender_vm.gc_young_bytes = 0;
     /* P3.1 cross-fiber epoch: a major saw every edge, so the set
      * restarts empty (stale entries would pin dead containers as

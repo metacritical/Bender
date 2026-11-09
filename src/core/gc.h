@@ -162,6 +162,10 @@ typedef struct {
     size_t reserve, hw, committed, refused, commit_fail;
     size_t listed_pages, fallback_pages;
     size_t budget_used, budget_cap, os_resident;
+    /* G1b: handed-back pages, units returned to the OS (now / cumulative),
+     * trimmed units brought back, unit bytes, macOS method. */
+    size_t free_pages, trimmed_units, trims, untrims, trim_unit;
+    int trim_method;
 } BenderGcArenaStats;
 void bender_gc_arena_stats(BenderGcArenaStats *out);
 /* Test hook (debug/pin-page): mark obj's slab page shared, exactly as
