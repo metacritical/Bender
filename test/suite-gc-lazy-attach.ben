@@ -19,6 +19,10 @@
 #   4. switches: BENDER_GC_LAZY_ATTACH=0 restores the minor for every
 #      proc, =minor-only keeps the skip, BENDER_GC_ATTACH_BYTES=1 attaches
 #      every proc.
+# Completion minors exist only with narrow scoped marking now (scoped
+# collections mark the full root set by default and every death skips its
+# completion minor; gc.c bender_gc_scoped_mode), so the children run with
+# BENDER_GC_SCOPED_FULLROOTS=0.
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
@@ -65,7 +69,7 @@
   (def outf (string script ".out"))
   (def code (os/execute ["/bin/sh" "-c"
                          (string "env -u BENDER_LANES -u BENDER_GC_LAZY_ATTACH -u BENDER_GC_ATTACH_BYTES "
-                                 "BENDER_NO_PROFILE=1 " env " perl -e 'alarm 300; exec @ARGV' "
+                                 "BENDER_NO_PROFILE=1 BENDER_GC_SCOPED_FULLROOTS=0 " env " perl -e 'alarm 300; exec @ARGV' "
                                  (dyn :executable) " " script " " mode " > " outf " 2>/dev/null")] :p))
   (def text (string/trim (slurp outf)))
   (os/rm outf)

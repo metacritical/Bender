@@ -3,7 +3,10 @@
 # Gates (gmp-scheduler-design.md §11 P0, §16.1):
 #   * one probe struct per lane (0 = this VM, then each worker)
 #   * completion minors counted per lane and split by outcome
-#     (nothing / work / global / skipped), with times. P3a: a proc that never
+#     (nothing / work / global / skipped), with times. By default every
+#     death is :cm-skipped (full-root scoped marking, gc.c
+#     bender_gc_scoped_mode); the other outcomes need
+#     BENDER_GC_SCOPED_FULLROOTS=0. P3a: a proc that never
 #     attached to per-proc GC (below BENDER_GC_ATTACH_BYTES) skips its
 #     completion minor and counts as :cm-skipped.
 #   * global collections counted per lane
@@ -40,11 +43,17 @@
                               :global-minor-ms :major-ms])
           (string "lane " (l :lane) ": times are non-negative")))
 (assert (>= (total workers :completion-minors) n) "every routed proc's death is counted on its lane")
-(assert (pos? (total workers :cm-work)) "attached procs' completion minors do scoped work")
-(if (= "0" (os/getenv "BENDER_GC_LAZY_ATTACH"))
-  (assert (pos? (total workers :cm-nothing)) "LAZY_ATTACH=0: tiny procs' completion minors find nothing")
-  (assert (pos? (total workers :cm-skipped)) "tiny (unattached) procs skip their completion minor"))
-(assert (pos? (total workers :cm-ms-work)) "scoped work is timed")
+# Completion minors run only with narrow scoped marking
+# (BENDER_GC_SCOPED_FULLROOTS=0); by default scoped collections mark the full
+# root set and every death skips its completion minor (:cm-skipped).
+(if (= "0" (os/getenv "BENDER_GC_SCOPED_FULLROOTS"))
+  (do
+    (assert (pos? (total workers :cm-work)) "attached procs' completion minors do scoped work")
+    (if (= "0" (os/getenv "BENDER_GC_LAZY_ATTACH"))
+      (assert (pos? (total workers :cm-nothing)) "LAZY_ATTACH=0: tiny procs' completion minors find nothing")
+      (assert (pos? (total workers :cm-skipped)) "tiny (unattached) procs skip their completion minor"))
+    (assert (pos? (total workers :cm-ms-work)) "scoped work is timed"))
+  (assert (>= (total workers :cm-skipped) n) "every death skips its completion minor"))
 
 # --- global collections ------------------------------------------------------
 (def majors-before ((get s1 0) :majors))

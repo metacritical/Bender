@@ -16,6 +16,10 @@
 # function each proc calls after its recv (profile data must still be collected).
 # The procs here are tiny, so P3a would skip their completion minors; the
 # child runs with BENDER_GC_LAZY_ATTACH=0 to keep measuring the minor itself.
+# This guards the NARROW scoped minor's cost (O(profile entries), not
+# O(live procs)). By default scoped collections mark the full root set,
+# O(live) by design and amortized by their trigger, and completion minors are
+# skipped; the child runs with BENDER_GC_SCOPED_FULLROOTS=0 to measure it.
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
@@ -50,7 +54,7 @@
 (def outf (string script ".out"))
 (defn run-child [n]
   (def code (os/execute ["/bin/sh" "-c"
-                         (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 BENDER_GC_LAZY_ATTACH=0 perl -e 'alarm 300; exec @ARGV' "
+                         (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 BENDER_GC_LAZY_ATTACH=0 BENDER_GC_SCOPED_FULLROOTS=0 perl -e 'alarm 300; exec @ARGV' "
                                  (dyn :executable) " " script " " n " > " outf " 2>/dev/null")] :p))
   (def text (string/trim (slurp outf)))
   (assert (= 0 code) (string "profiled child with " n " parked procs exits cleanly (" code ")"))
