@@ -1,5 +1,32 @@
 # Cross-runtime comparison on the default-on build
 
+> **Superseded (2026-11-09).** These numbers are from an early lanes build,
+> before the code cache, the pid directory (P1), the C inbox/mailbox (P2) and
+> the single-VM GC fix (P3a). Don't quote them. The current comparison is
+> [cross-runtime-wave-dd1d66e8](../cross-runtime-wave-dd1d66e8/README.md),
+> tagged `erlang-parity-single-vm`. At 1M actors, medians of 3:
+>
+> | runtime | spawn ms | wave ms | total ms | peak RSS MiB | spawn per actor |
+> |---|---:|---:|---:|---:|---:|
+> | Bender, single VM (`BENDER_LANES=0`) | 1,371 | 323 | 1,687 | 1,769 | ~1.4 µs |
+> | Bender, 11 lanes | 5,063 | 499 | 5,562 | 2,095 | ~5.1 µs |
+> | Erlang | 690 | 970 | 1,660 | 2,607 | ~0.69 µs |
+> | Go | 738 | 505 | 1,207 | 2,721 | ~0.74 µs |
+>
+> Against this page: Bender at 1M went from 14.0 s / 11.5 s total to 1.7 s
+> (single VM) and 5.6 s (11 lanes), and its spawn cost went from ~8.2 µs to
+> ~1.4 µs (single VM) or ~5.1 µs (lanes). Memory is now the lowest of the
+> three runtimes.
+>
+> The "1.31 KB per proc at 1M" figure that appears elsewhere counts procs
+> *spawned* with recycled pages, not procs alive at once. A live parked proc
+> cost about 2.8 KB at the time (see
+> [gmp-scheduler-design.md §3.1](../../../docs/internals/gmp-scheduler-design.md)).
+> The whole wave peaking at 1,769 MiB for 1M live actors works out to about
+> 1.8 KB per actor, including the GC heap.
+>
+> The tables below are kept unchanged as a historical record.
+
 Full trampoline wave (N-hop dependency chain, one token). Bender commit at HEAD, default -O2 build, lanes default-on (11 on a 12-core machine), no env vars. Erlang: OTP 29.1.2, ERTS 17.1.1, +S 11:11 +P 8000000. Go: go1.27.3, GOMAXPROCS default (12). Two rotated repetitions per size; all runs correct (result=N) and clean exit.
 
 | N | runtime | spawn ms | wave ms | total ms | wall s | RSS MiB |

@@ -160,6 +160,18 @@ sample was replaced. Peak RSS is the median `maximum resident set size`.
 
 ## wave-fiber regression
 
+> **Fixed (2026-11-09).** A bisect found the first bad commit, e8fb4781. It
+> made a fresh fiber's first scoped minor collection fire about 10× sooner,
+> which exposed an older GC hole: the minor marked queued, not-yet-started
+> fibers only shallowly, then freed the closures and environments they still
+> held. Fixed on master in ade5f77d..7d9adcd9: scoped collections now mark the
+> full root set before their owner-only sweep. Post-fix, `wave-fiber.ben`
+> passes at every size: 5K passes, 100K takes 178 ms and 1M takes 1,852 ms
+> (1.77 GB peak), against a hang or SIGSEGV before. These are single
+> measurements from the fix's benchmark pass, not this table's 3-rep method.
+> The ~170 µs per hop noted below was the old hang-prone path, and is gone on
+> post-fix builds. The original evidence follows unchanged.
+
 `wave-fiber.ben` (fibers + `ev/chan`) does not complete at any benchmarked
 size at HEAD. Evidence comes from small runs only (N ≤ 10K), taken after the
 timing set. Raw output is in
