@@ -894,7 +894,14 @@ void bender_ev_mark(void) {
     }
 }
 
-/* Erlang-parity messaging fix (docs/internals/proc-lanes.md): a scoped
+/* Only for BENDER_GC_SCOPED_FULLROOTS=0. The claim below is false: a queued
+ * or sleeping fiber's frame holds unbarriered references (its spawner's
+ * entry closure and env, values handed to it by other fibers), so a scoped
+ * sweep of their owner that marks the fiber only shallowly frees live
+ * objects (test/suite-gc-queued-fiber-mark.ben). Scoped collections now mark
+ * the full root set, bender_ev_mark included (gc.c bender_gc_scoped_mode).
+ *
+ * Original rationale: Erlang-parity messaging fix (docs/internals/proc-lanes.md): a scoped
  * fiber/process minor's narrow defensive need is only to keep a QUEUED
  * fiber's OWN block from being swept if it happens to live on the
  * heap being collected -- NOT to prove that fiber's full reachability
@@ -2882,7 +2889,15 @@ BenderFiber *bender_loop1(void) {
              * made the local wave O(N^2). Skipping a collection never frees
              * anything early; the garbage waits for a global collection
              * (gmp-scheduler-design.md §16.3, option C). */
-            if (bender_gc_fiber_unattached(task.fiber)) {
+            if (BENDER_GC_SCOPED_NARROW != bender_gc_scoped_mode()) {
+                /* Scoped collections mark the full root set now (gc.c
+                 * bender_gc_scoped_mode), O(live) each: far too much once
+                 * per death. The dead fiber's blocks go to the global lists
+                 * and its nursery to the global young bytes, so global
+                 * collections reclaim them. */
+                bender_fiber_gc_retire_lists(task.fiber);
+                bender_lane_probe_self()->cm_skipped += 1;
+            } else if (bender_gc_fiber_unattached(task.fiber)) {
                 bender_lane_probe_self()->cm_skipped += 1;
             } else {
                 /* P0 probe: count and time this completion minor by outcome

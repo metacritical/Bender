@@ -228,6 +228,20 @@ void bender_collect_fiber_minor_probed(BenderFiber *f);
 void bender_profile_def_freed(BenderFuncDef *def);
 void bender_collect_process_probed(struct BenderProcess *proc);
 
+/* Scoped-collection marking mode (gc.c bender_gc_scoped_mode), read once:
+ * FULL (default) marks a global minor's full root set before the owner-
+ * filtered sweep and skips completion minors; GLOBAL
+ * (BENDER_GC_SCOPED_MODE=global) runs a global minor instead;
+ * NARROW (BENDER_GC_SCOPED_FULLROOTS=0) is the old own-world marking. */
+#define BENDER_GC_SCOPED_NARROW 0
+#define BENDER_GC_SCOPED_FULL 1
+#define BENDER_GC_SCOPED_GLOBAL 2
+int bender_gc_scoped_mode(void);
+/* A completed fiber that skips its completion minor: move its heap lists to
+ * the global lists (global collections reclaim them) and count its nursery
+ * as global young. O(its lists). */
+void bender_fiber_gc_retire_lists(BenderFiber *f);
+
 /* P3a/P3b lazy per-proc GC attachment (gmp-scheduler-design.md §16).
  * BENDER_GC_LAZY_ATTACH, read once: "0" attaches every proc at birth
  * (behavior before P3), "minor-only" enables only P3a (skip the completion

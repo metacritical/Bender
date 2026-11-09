@@ -3311,9 +3311,73 @@ static void bender_proc_minor_clear_stamps(BenderFiber *f) {
     bender_heap_verify("proc-owned-no-young");
 }
 
+/* Scoped-collection marking (gc.h BENDER_GC_SCOPED_*), read once.
+ *
+ * A scoped collection (fiber minor, strict per-proc collection) sweeps only
+ * its owner's lists, but it used to mark only its own fiber, its xfb bucket
+ * and a few C roots, with the run and timer queues marked shallowly and the
+ * park list and I/O-parked fibers not at all. Any young object of the owner
+ * that only another, non-running fiber could reach was freed: a spawner's
+ * closure in a queued or sleeping child's frame, a producer's handoff to a
+ * consumer that took it and sleeps, and after any major (which empties the
+ * buckets and makes every page young) anything a bucket entry had kept
+ * (test/suite-gc-queued-fiber-mark.ben).
+ *
+ * Now a scoped collection marks the full root set of a global minor
+ * (bender_mark_roots: the root fiber, every queued, timer-parked and parked
+ * fiber deep, roots, the code cache, xfb) before its owner-filtered sweep.
+ * That is the same marking BENDER_GC_VERIFY proves complete for young
+ * objects in global minors, so every block the sweep frees is unreachable:
+ * correct by construction. The cost is O(live) per scoped collection, which
+ * the proportional trigger amortizes for nursery-pressure minors
+ * (gc_minor_blocks, vm.c maybe_collect). Completion minors are unscaled (one
+ * per death), so they are skipped instead (ev.c bender_loop1): the dead
+ * fiber's lists move to the global lists and its nursery counts as global
+ * young (bender_fiber_gc_retire_lists).
+ *
+ * BENDER_GC_SCOPED_MODE=global makes every scoped collection a global minor
+ * instead. BENDER_GC_SCOPED_FULLROOTS=0 restores the old narrow marking and
+ * the completion minor. */
+static volatile int bender_gc_scoped_mode_slot = -1;
+int bender_gc_scoped_mode(void) {
+    int v = bender_gc_scoped_mode_slot;
+    if (v < 0) {
+        const char *off = getenv("BENDER_GC_SCOPED_FULLROOTS");
+        const char *mode = getenv("BENDER_GC_SCOPED_MODE");
+        if (NULL != off && 0 == strcmp(off, "0")) v = BENDER_GC_SCOPED_NARROW;
+        else if (NULL != mode && 0 == strcmp(mode, "global")) v = BENDER_GC_SCOPED_GLOBAL;
+        else v = BENDER_GC_SCOPED_FULL;
+        bender_gc_scoped_mode_slot = v;
+    }
+    return v;
+}
+
+void bender_fiber_gc_retire_lists(BenderFiber *f) {
+    void **globals[3] = {(void **) &bender_vm.blocks, (void **) &bender_vm.string_blocks,
+                         (void **) &bender_vm.weak_blocks};
+    for (int k = 0; k < 3; k++) {
+        BenderGCObject *fl = (BenderGCObject *) f->heap_lists[k];
+        if (NULL == fl) continue;
+        BenderGCObject *tail = fl;
+        while (NULL != tail->data.next) tail = tail->data.next;
+        tail->data.next = (BenderGCObject *) *globals[k];
+        *globals[k] = (void *) fl;
+        f->heap_lists[k] = NULL;
+    }
+    bender_vm.gc_young_bytes += f->gc_nursery_bytes;
+    f->gc_nursery_bytes = 0;
+}
+
 void bender_collect_fiber_minor(BenderFiber *f) {
     BenderSlabState *ss;
     if (bender_vm.gc_suspend) return;
+    if (BENDER_GC_SCOPED_GLOBAL == bender_gc_scoped_mode()) {
+        bender_fiber_minor_last_kind = 0;
+        bender_collect_minor();
+        bender_fiber_minor_reset(f);
+        return;
+    }
+    int fullroots = (BENDER_GC_SCOPED_FULL == bender_gc_scoped_mode());
     /* Fallbacks delegate to the global minor; count only actual scopes. */
     if (NULL == f || 0 == f->gc_owner) {
         /* D1 (plain-fiber form): the global minor never clears the
@@ -3358,7 +3422,12 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * recorded in xfb, marked here; a stuck remember set already
      * degraded to a global minor above. Registered fibers prune
      * synchronously at deinit (census_remove), so no dangling
-     * registry reads. */
+     * registry reads.
+     * That soundness argument was wrong: fiber frames and stacks are not
+     * barriered. With BENDER_GC_SCOPED_FULL (the default) the full root set
+     * is marked here; see bender_gc_scoped_mode. */
+    bender_gc_minor_pruned = 0;
+    if (fullroots) bender_mark_roots();
     bender_mark_fiber(f);
 #ifdef BENDER_EV
     /* Pending routed spawns are C-owned, not on the producer stack. Mark
@@ -3434,8 +3503,16 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * sweep regardless of marking, so there is no premature-free
      * risk from bucketing by it. */
     bender_xfb_mark_owned(ss, f->gc_owner);
-    bender_ev_mark_shallow();
+    if (!fullroots) bender_ev_mark_shallow();
     bender_vm.gc_mark_phase = 0;
+    /* Full-root marking is a global minor's marking, so the same verifier
+     * applies before the owner-filtered sweep. */
+    if (fullroots && BENDER_GC_VERIFY_ON()) {
+        if (bender_gc_verify_minor()) {
+            fprintf(stderr, "gc-verify: scoped minor mark incomplete, aborting\n");
+            abort();
+        }
+    }
     /* Erlang-parity messaging fix (docs/internals/proc-lanes.md): the
      * real O(n^2) root cause, confirmed by direct code inspection (no
      * profiling ambiguity) -- bender_sweep_heaps_owned's wide path
@@ -3640,6 +3717,11 @@ void bender_collect_process(BenderProcess *proc) {
             return;
         }
     }
+    if (BENDER_GC_SCOPED_GLOBAL == bender_gc_scoped_mode()) {
+        if (NULL != proc && NULL != (f = proc->fiber)) bender_fiber_minor_reset(f);
+        bender_collect_minor();
+        return;
+    }
     if (NULL == proc || NULL == (f = proc->fiber) || 0 == f->gc_owner ||
             !proc->isolated_heap || !bender_fiber_can_resume(f)) {
         /* Phase 1.1 D1: the global minor never clears the caller's
@@ -3658,7 +3740,12 @@ void bender_collect_process(BenderProcess *proc) {
     depth = BENDER_RECURSION_GUARD;
     bender_vm.gc_mark_phase = 1;
     bender_vm.gc_minor_phase = 1;
-    bender_mark_proc_shared(f->gc_owner);
+    /* Full roots by default (bender_gc_scoped_mode): a strict proc's young
+     * value can still sit on another fiber's stack (a coroutine it resumed),
+     * and fibers are what the narrow shared set skips. */
+    bender_gc_minor_pruned = 0;
+    if (BENDER_GC_SCOPED_FULL == bender_gc_scoped_mode()) bender_mark_roots();
+    else bender_mark_proc_shared(f->gc_owner);
     bender_mark_fiber(f);
     if (NULL != f->env) bender_mark(bender_wrap_table(f->env));
     if (NULL != proc->mbox) bender_mark(bender_wrap_abstract(proc->mbox));
