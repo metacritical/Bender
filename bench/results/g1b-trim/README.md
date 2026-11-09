@@ -46,3 +46,45 @@ The child builds ~256 MiB of small tables, drops them and runs 2 majors.
 | trim, (a) reusable | 380 MiB | 20 MiB | 256 of 257 MiB | 257 → 257 MiB |
 | trim, (b) fixed | 380 MiB | 20 MiB | 256 of 257 MiB | 257 → 257 MiB |
 | `BENDER_GC_ARENA_TRIM=0` | 380 MiB | 276 MiB | 0 | 257 → 257 MiB |
+
+## Master vs G1b, both with the arena on
+
+Runner: [run-bench.py](run-bench.py), master 137bb952 against this branch,
+both with `BENDER_GC_ARENA=1`. Each trial is a fresh process, the arms
+alternate, and every trial was load-gated (load1 < 6; none were noisy).
+Medians are in [summary.md](summary.md) and the raw trials in
+[trials.jsonl](trials.jsonl).
+
+| case | master | G1b | G1b/master |
+|---|---|---|---|
+| 1M single-VM wave, total ms (`BENDER_LANES=0`, 7 pairs) | 1714 | 1751 | 1.022 |
+| density 100K parked, resident bytes after | 177.4 MB | 177.3 MB | 0.999 |
+| density 300K parked, resident bytes after | 530.5 MB | 530.5 MB | 1.000 |
+| churn 100K, footprint after / post-boot baseline | 5.22× | 2.47× | 0.47 |
+| churn 200K, footprint after / baseline | 5.16× | 3.18× | 0.62 |
+| churn 400K, footprint after / baseline | 5.25× | 4.60× | 0.88 |
+| RSS after a 256 MiB peak, resident after / peak | 0.726 | 0.052 | 0.07 |
+
+- **Wave:** the paired ratios were 0.983, 0.995, 1.023, 1.006, 1.024, 1.026
+  and 1.023. A second interleaved run of 5 reps gave master 1820 ms, G1b
+  1818 ms and G1b with `BENDER_GC_ARENA_TRIM=0` 1814 ms, so the difference
+  is within run-to-run noise.
+- **Density:** unchanged. The parked heap is live, so there is nothing to
+  free.
+- **Churn** ([rss-after-churn.ben](rss-after-churn.ben), the rss-flat
+  workload measured after the churn instead of at its peak): G1b roughly
+  halves what is left at 100K, but does **not** meet the plan's
+  "baseline + 10%". The per-VM arena stats at 100K show why: the main VM
+  trims 661 of its 16 KiB units (10.3 MiB) and keeps 176 live pages plus
+  its 64-page hot reserve, and the lane trims 224 units (3.5 MiB). The
+  remaining ~6.4 MiB above the 3.9 MiB baseline, which grows with n, is
+  memory outside the slab arena: malloc'd fiber stacks, table and array
+  buffers, and registries, which the system allocator keeps. Bringing those
+  under the arena is G1c (pool refills from the lane page provider).
+
+Reproduce:
+
+```sh
+make -j4
+python3 bench/results/g1b-trim/run-bench.py OUTDIR MASTER/build/bender
+```
