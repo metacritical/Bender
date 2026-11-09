@@ -21,8 +21,8 @@
 #   2. a small proc is unattached (owner 0); past 4 KiB it is attached with
 #      a fresh owner; a strict proc is attached from birth; LAZY_ATTACH=0
 #      and =minor-only attach at birth;
-#   3. small procs' allocation triggers global minors: many more than with
-#      =minor-only, which does not count it;
+#   3. small procs' births count toward the global young bytes, unlike
+#      under =minor-only;
 #   4. guards (pass before and after): the attach transition keeps a value
 #      stored before it; values escaping a dead small proc (sup channel, a
 #      shared table, proc/register, a plain channel, an error value) read
@@ -34,7 +34,7 @@
 (def mode (get (dyn :args) 1))
 # Resolved at run time, so a runtime without it still runs the guards.
 (def gc-info-fn (get-in root-env ['debug/fiber-gc-info :value]))
-(defn info [] (if gc-info-fn (gc-info-fn) {:attached :na :owner -1 :fiber-bytes -1}))
+(defn info [] (if gc-info-fn (gc-info-fn) {:attached :na :owner -1 :fiber-bytes -1 :vm-young-bytes 0}))
 (defn lane0 [] (get-in (proc/lanes-stats) [:lanes 0]))
 (defn churn [n]
   (var acc 0)
@@ -42,32 +42,39 @@
     (def junk (seq [j :range [0 64]] (string "x" j i)))
     (+= acc (length junk)))
   acc)
+# A strict proc's entry is marshal-copied, so it captures only a copying
+# channel (built in its own small frame).
+(defn strict-probe [sout] (proc/spawn-isolated (fn [] (ev/give sout (info)))))
 (cond
   (= mode "attach")
   (do
+    (def sout (ev/thread-chan 1))
+    (strict-probe sout)
+    (def strict (ev/take sout))
     (def out (ev/chan 8))
     (proc/spawn-local (fn [] (ev/give out (info))))
     (proc/spawn-local (fn []
                         (def before (info))
                         (def junk (seq [j :range [0 400]] @[j j]))
                         (ev/give out [before (info) (length junk)])))
-    (proc/spawn-isolated (fn [] (ev/give out (info))))
     (def small (ev/take out))
     (def [b a _] (ev/take out))
-    (def strict (ev/take out))
     (printf "%d %j %d %j %j %d %j"
             (small :fiber-bytes) (small :attached) (small :owner)
             (b :attached) (a :attached) (if (pos? (a :owner)) 1 0) (strict :attached)))
   (= mode "young")
   (do
     (gcsetinterval 4000000000)
-    (def n 6000)
+    (def n 2000)
     (def out (ev/chan n))
     (def g0 ((lane0) :global-minors))
+    (def y0 ((info) :vm-young-bytes))
     (for i 0 n
-      (proc/spawn-local (fn [] (def junk (seq [j :range [0 60]] @[j])) (ev/give out (length junk)))))
+      (proc/spawn-local (fn [] (def junk (seq [j :range [0 40]] @[j])) (ev/give out (length junk)))))
     (repeat n (ev/take out))
-    (printf "%d" (- ((lane0) :global-minors) g0)))
+    (def y1 ((info) :vm-young-bytes))
+    # A global collection in between would reset the counter.
+    (printf "%d %d" (- (or y1 0) (or y0 0)) (- ((lane0) :global-minors) g0)))
   (= mode "transition")
   (do
     (gcsetinterval 4000000000)
@@ -139,11 +146,17 @@
   (assert (= "true" (get r 1)) (string sw ": a small proc is attached at birth"))
   (assert (and (number? (get r 2)) (pos? (get r 2))) (string sw ": it has an owner id")))
 
-# 3: global young accounting.
-(def [g-full] (run-child "" "young"))
-(def [g-minor] (run-child "BENDER_GC_LAZY_ATTACH=minor-only" "young"))
-(assert (> g-full (+ 2 (* 2 g-minor)))
-        (string "small procs' allocation triggers global minors (" g-full " vs " g-minor " under minor-only)"))
+# 3: global young accounting. (The global minor trigger scales with the
+# block count, 256 B per block, so all-garbage churn of small blocks rarely
+# reaches it before a major; the counter itself is what P3b changes.)
+(def [y-full gm-full] (run-child "" "young"))
+(def [y-minor gm-minor] (run-child "BENDER_GC_LAZY_ATTACH=minor-only" "young"))
+(assert (and (= 0 gm-full) (= 0 gm-minor)) "no global collection reset the counter mid-run")
+# Both runs count the driver's own spawn-loop births; only the default
+# also counts the 2000 procs' 40 arrays each.
+(assert (> (- y-full y-minor) (* 2000 40 32))
+        (string "small procs' births count as global young bytes, unlike under minor-only ("
+                y-full " vs " y-minor ")"))
 
 # 4: guards.
 (each env ["" "BENDER_GC_VERIFY=1"]
