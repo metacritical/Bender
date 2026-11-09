@@ -1,7 +1,13 @@
 # G1 per-lane GC arena: implementation plan (G1a, G1b, G1c)
 
-Status: plan only. Every `file:line` is at **`4936721d`** unless marked
-otherwise. Parent design: [goose-derived-design.md](goose-derived-design.md)
+Status: G1a and G1b are implemented. The arena is **on by default on
+macOS** and off by default on Linux, Windows, other platforms and
+AddressSanitizer builds, until their trim paths are tested.
+`BENDER_GC_ARENA=0|1` overrides the default everywhere. Results:
+[g1a-arena](../../bench/results/g1a-arena/README.md),
+[g1b-trim](../../bench/results/g1b-trim/README.md). G1c is still a plan.
+The text below is the original plan: every `file:line` is at
+**`4936721d`** unless marked otherwise. Parent design: [goose-derived-design.md](goose-derived-design.md)
 §1.1 and §2. Its resolved decisions (`f2471c93`) fix:
 
 - 64 GiB per lane, halving on refusal down to 64 MiB, then malloc pages;

@@ -4,6 +4,9 @@ The plan is [g1-arena-implementation-plan.md](../../../docs/internals/g1-arena-i
 Measured on macOS arm64 (16 KiB OS pages) with the arena on
 (`BENDER_GC_ARENA=1`).
 
+**Note:** after these results the user made the arena the default on macOS
+only. It stays off by default elsewhere and under ASan.
+
 ## macOS trim method (G1b-4, plan §3.5)
 
 Runner: [bench-gc-arena-trim.c](../../../test/c/bench-gc-arena-trim.c),

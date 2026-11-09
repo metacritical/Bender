@@ -1516,17 +1516,23 @@ static void bender_xfb_buckets_free(BenderSlabState *ss) {
     ss->xfb_buckets = NULL;
 }
 
-/* G1a switch. The arena is OFF by default: the G1a go/no-go gate
- * (bench/results/g1a-arena/README.md) passed the barrier, end-to-end and
- * wave criteria but missed the lookup-at-16K-pages and minor-collection
- * micro thresholds; the user accepted G1a with those relaxed, opt-in.
- * BENDER_GC_ARENA=1 turns it on (under AddressSanitizer with slab slot
- * poisoning, make asan-arena); unset or 0 keeps every slab page on the
- * posix_memalign + hash-directory path. */
+/* Arena switch. BENDER_GC_ARENA=1 forces the arena on (under
+ * AddressSanitizer with slab slot poisoning, make asan-arena), =0 keeps
+ * every slab page on the posix_memalign + hash-directory path. Unset or
+ * empty takes the platform default: ON on macOS, where G1b's trim path is
+ * built and measured (bench/results/g1b-trim/README.md); OFF on Linux,
+ * Windows and everything else until their trim paths are tested, and OFF in
+ * AddressSanitizer builds, whose allocator should see every page. */
 static int bender_gc_arena_wanted(void) {
     if (!bender_arena_compiled()) return 0;
     const char *e = getenv("BENDER_GC_ARENA");
-    return NULL != e && 0 == strcmp(e, "1");
+    if (NULL != e && 0 == strcmp(e, "1")) return 1;
+    if (NULL != e && '\0' != e[0]) return 0;
+#if defined(__APPLE__) && !defined(BENDER_ARENA_ASAN)
+    return 1;
+#else
+    return 0;
+#endif
 }
 
 /* G1a: is `p` inside this VM's handed-out arena pages? One subtraction and
