@@ -82,6 +82,8 @@ typedef struct BenderLaneArena {
      * returned to the OS (bender_arena_trim). Reuse takes the lowest free
      * page first so the live heap stays compact and high units empty out. */
     uint64_t *free_bits; /* one bit per page below hw: handed back */
+    uint64_t *pool_bits; /* G1c raw pool ownership; check before slab header */
+    size_t pool_words;
     uint64_t *trim_bits; /* one bit per unit: returned to the OS */
     size_t free_words;   /* words allocated in free_bits */
     size_t trim_words;   /* words allocated in trim_bits */
@@ -120,6 +122,22 @@ int bender_arena_init(BenderLaneArena *a, size_t want);
  * committing a chunk when needed. NULL when the reservation is exhausted or
  * the OS refuses the commit. A reused page's contents are undefined. */
 void *bender_arena_page(BenderLaneArena *a);
+void *bender_arena_pages(BenderLaneArena *a, size_t npages);
+int bender_arena_pool_claim(BenderLaneArena *a, void *p, size_t npages);
+int bender_arena_page_is_pool(const BenderLaneArena *a, const void *page);
+void bender_arena_pool_put(BenderLaneArena *a, void *p, size_t npages);
+
+/* Owning VM thread only. Raw pages contain no GC objects or slab magic.
+ * get returns NULL on allocation failure; put requires the exact live run. */
+#define BENDER_LPG_ZERO 1
+#define BENDER_POOL_MAGIC 0x504F4F4Cu
+typedef struct {
+    size_t pages, arena_pages, fallback_pages, gets, puts;
+} BenderLanePageStats;
+void *bender_lane_page_get(size_t npages, int flags);
+void bender_lane_page_put(void *p, size_t npages);
+size_t bender_lane_page_stats(BenderLanePageStats *out);
+
 
 /* G1b: take back a page the caller no longer uses. 1 on success; 0 when the
  * free bitmap cannot grow, in which case the page simply stays out of use. */

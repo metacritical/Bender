@@ -160,7 +160,7 @@ int bender_gc_page_info(void *obj, uint32_t *owner, int *mixed, int *old);
 typedef struct {
     int compiled, on, asan_default_off;
     size_t reserve, hw, committed, refused, commit_fail;
-    size_t listed_pages, fallback_pages;
+    size_t listed_pages, fallback_pages, pool_pages;
     size_t budget_used, budget_cap, os_resident;
     /* G1b: handed-back pages, units returned to the OS (now / cumulative),
      * trimmed units brought back, unit bytes, macOS method. */

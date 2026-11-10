@@ -519,6 +519,78 @@ void *bender_arena_page(BenderLaneArena *a) {
     return page;
 }
 
+
+/* G1c contiguous first-fit runs. Untrim BEFORE exposing a reused page.
+ * Every free bit is cleared before pool ownership can be installed. */
+void *bender_arena_pages(BenderLaneArena *a, size_t n) {
+    if (!n || !a->base || n > a->reserve / BENDER_ARENA_PAGE) return NULL;
+    if (n == 1) return bender_arena_page(a);
+    size_t run = 0, first = 0, pages = a->hw / BENDER_ARENA_PAGE;
+    for (size_t i = a->free_hint; i < pages; i++) {
+        if (i / 64 < a->free_words && BENDER_ARENA_BIT(a->free_bits, i)) {
+            if (!run) first = i;
+            if (++run == n) {
+                for (size_t j = first; j < first + n; j++) {
+                    size_t u = j * BENDER_ARENA_PAGE / a->unit;
+                    if (bender_arena_unit_trimmed(a, u)) {
+                        if (!bender_arena_os_untrim(a, a->base + u * a->unit, a->unit)) {
+                            a->commit_fail++;
+                            return NULL;
+                        }
+                        a->trim_bits[u / 64] &= ~((uint64_t) 1 << (u % 64));
+                        a->trimmed_units--; a->untrims++;
+                    }
+                }
+                for (size_t j = first; j < first + n; j++)
+                    a->free_bits[j / 64] &= ~((uint64_t) 1 << (j % 64));
+                a->free_pages -= n;
+                /* Earlier smaller holes still matter to single-page get. */
+                return a->base + first * BENDER_ARENA_PAGE;
+            }
+        } else run = 0;
+    }
+    size_t bytes = n * BENDER_ARENA_PAGE;
+    if (bytes > a->reserve - a->hw) return NULL;
+    if (a->hw + bytes > a->committed) {
+        size_t target = bender_arena_round_up(a->hw + bytes, a->chunk);
+        if (target > a->reserve) target = a->reserve;
+        if (!bender_arena_os_commit(a->base + a->committed, target - a->committed)) {
+            a->commit_fail++; return NULL;
+        }
+        a->committed = target;
+        BenderArenaReg *r = bender_arena_reg_find(a->base);
+        if (r) r->committed = target;
+    }
+    void *p = a->base + a->hw;
+    a->hw += bytes;
+    return p;
+}
+
+int bender_arena_page_is_pool(const BenderLaneArena *a, const void *p) {
+    size_t i = BENDER_ARENA_PAGE_INDEX(a, p);
+    return a->base && i / 64 < a->pool_words && BENDER_ARENA_BIT(a->pool_bits, i);
+}
+
+int bender_arena_pool_claim(BenderLaneArena *a, void *p, size_t n) {
+    size_t first = BENDER_ARENA_PAGE_INDEX(a, p);
+    if (!bender_arena_bits_grow(&a->pool_bits, &a->pool_words, (first + n - 1) / 64 + 1)) return 0;
+    for (size_t i = first; i < first + n; i++) {
+        if (BENDER_ARENA_BIT(a->pool_bits, i) || bender_arena_page_is_free(a, a->base + i * BENDER_ARENA_PAGE)) abort();
+        a->pool_bits[i / 64] |= (uint64_t) 1 << (i % 64);
+    }
+    return 1;
+}
+
+void bender_arena_pool_put(BenderLaneArena *a, void *p, size_t n) {
+    size_t first = BENDER_ARENA_PAGE_INDEX(a, p);
+    for (size_t i = first; i < first + n; i++) {
+        if (i / 64 >= a->pool_words || !BENDER_ARENA_BIT(a->pool_bits, i)) abort();
+        a->pool_bits[i / 64] &= ~((uint64_t) 1 << (i % 64));
+        /* Bitmap OOM is fail-safe: never reused/trimmed, no live pointer. */
+        (void) bender_arena_page_put(a, a->base + i * BENDER_ARENA_PAGE);
+    }
+}
+
 static volatile int bender_arena_protect_mode = -1;
 
 void bender_arena_destroy(BenderLaneArena *a) {
@@ -543,6 +615,7 @@ void bender_arena_destroy(BenderLaneArena *a) {
         bender_arena_os_unreserve(a->base, a->reserve);
         bender_arena_atomic_sub(&bender_arena_used, a->reserve);
     }
+    free(a->pool_bits);
     free(a->free_bits);
     free(a->trim_bits);
     memset(a, 0, sizeof(*a));

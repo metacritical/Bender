@@ -618,6 +618,7 @@ BENDER_CORE_FN(cfun_debug_arena_stats,
     bender_table_put(t, bender_ckeywordv("committed"), bender_wrap_number((double) s.committed));
     bender_table_put(t, bender_ckeywordv("refused"), bender_wrap_number((double) s.refused));
     bender_table_put(t, bender_ckeywordv("commit-fail"), bender_wrap_number((double) s.commit_fail));
+    bender_table_put(t, bender_ckeywordv("pool-pages"), bender_wrap_number((double) s.pool_pages));
     bender_table_put(t, bender_ckeywordv("listed-pages"), bender_wrap_number((double) s.listed_pages));
     bender_table_put(t, bender_ckeywordv("fallback-pages"), bender_wrap_number((double) s.fallback_pages));
     bender_table_put(t, bender_ckeywordv("unit-bytes"), bender_wrap_number(4096.0));

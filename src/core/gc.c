@@ -1413,12 +1413,21 @@ typedef struct BenderSlabPage {
 #define BENDER_SLAB_USABLE (BENDER_SLAB_PAGE_SIZE - sizeof(BenderSlabPage))
 #define BENDER_SLAB_SLOTS(p) ((void *)((char *)(p) + sizeof(BenderSlabPage)))
 
+typedef struct BenderLaneRun {
+    struct BenderLaneRun *next;
+    void *base;
+    size_t pages;
+} BenderLaneRun;
+
 typedef struct {
     /* G1a per-VM reserved arena (arena.h). Kept first so
      * bender_slab_page_for reads base/hw from the same cache line as the
      * directory count. arena_on is decided once, at slab-state creation. */
     BenderLaneArena arena;
     int arena_on;
+    int lane_pages_on;
+    BenderLanePageStats pool_stats;
+    BenderLaneRun *pool_runs;
     BenderSlabPage *pages[BENDER_SLAB_NCLASSES];
     BenderSlabPage *cur[BENDER_SLAB_NCLASSES];
     /* Shared bump pages for the HYBRID route (a fiber that has not yet
@@ -1564,6 +1573,8 @@ static BenderSlabState *bender_slab_state(void) {
         }
         memset(ss, 0, sizeof(BenderSlabState));
         bender_vm.slab_state = ss;
+        const char *lp = getenv("BENDER_LANE_PAGES");
+        ss->lane_pages_on = !lp || strcmp(lp, "0");
         /* G1a: reserve this VM's arena at its first page claim (inside
          * bender_init), so a VM that never allocates reserves nothing. */
         if (bender_gc_arena_wanted() &&
@@ -1717,6 +1728,10 @@ static BenderSlabPage *bender_slab_page_for(void *ptr) {
          * as a slab page and stays committed, so the header read is safe;
          * the checks below keep the answer exact. */
         page = (BenderSlabPage *) base;
+        /* Raw pool bytes may imitate slab magic. Never read their header;
+         * handed-back/trimmed pages may be inaccessible on Windows. */
+        if (bender_arena_page_is_pool(&ss->arena, page) ||
+                bender_arena_page_is_free(&ss->arena, page)) return NULL;
 #ifdef BENDER_WINDOWS
         /* G1b: a trimmed unit is decommitted on Windows; its header read
          * would fault (POSIX trims keep the range readable, zero-filled). */
@@ -1736,6 +1751,73 @@ static BenderSlabPage *bender_slab_page_for(void *ptr) {
     if ((char *) ptr < (char *) BENDER_SLAB_SLOTS(page)) return NULL;
     if ((char *) ptr >= (char *) base + BENDER_SLAB_PAGE_SIZE) return NULL;
     return page;
+}
+
+/* G1c raw pages share the arena free/trim set but NEVER a slab class,
+ * directory or freelist. Side ownership is installed before returning. */
+void *bender_lane_page_get(size_t n, int flags) {
+    if (!n || n > SIZE_MAX / BENDER_ARENA_PAGE) return NULL;
+    BenderSlabState *ss = bender_slab_state();
+    void *p = ss->arena_on ? bender_arena_pages(&ss->arena, n) : NULL;
+    if (p && !bender_arena_pool_claim(&ss->arena, p, n)) {
+        for (size_t i = 0; i < n; i++)
+            (void) bender_arena_page_put(&ss->arena, (char *) p + i * BENDER_ARENA_PAGE);
+        p = NULL;
+    }
+    if (p) {
+        ss->pool_stats.arena_pages += n;
+        BENDER_SLAB_UNPOISON(p, n * BENDER_ARENA_PAGE);
+    } else {
+#ifdef BENDER_WINDOWS
+        p = _aligned_malloc(n * BENDER_ARENA_PAGE, BENDER_ARENA_PAGE);
+#else
+        if (posix_memalign(&p, BENDER_ARENA_PAGE, n * BENDER_ARENA_PAGE)) p = NULL;
+#endif
+        if (!p) return NULL;
+        ss->pool_stats.fallback_pages += n;
+    }
+    BenderLaneRun *r = bender_malloc(sizeof(*r));
+    if (!r) BENDER_OUT_OF_MEMORY;
+    r->base = p; r->pages = n; r->next = ss->pool_runs;
+    ss->pool_runs = r;
+    ss->pool_stats.pages += n;
+    ss->pool_stats.gets++;
+    if (flags & BENDER_LPG_ZERO) memset(p, 0, n * BENDER_ARENA_PAGE);
+    else *(uint32_t *) p = BENDER_POOL_MAGIC;
+    return p;
+}
+
+void bender_lane_page_put(void *p, size_t n) {
+    if (!p) return;
+    BenderSlabState *ss = bender_slab_state();
+    BenderLaneRun **link = &ss->pool_runs;
+    while (*link && (*link)->base != p) link = &(*link)->next;
+    if (!*link || (*link)->pages != n) abort();
+    BenderLaneRun *run = *link;
+    *link = run->next;
+    bender_free(run);
+    if (!n || n > ss->pool_stats.pages) abort();
+    ss->pool_stats.pages -= n;
+    ss->pool_stats.puts++;
+    if (BENDER_SLAB_IN_ARENA(ss, p)) {
+        ss->pool_stats.arena_pages -= n;
+        BENDER_SLAB_UNPOISON(p, n * BENDER_ARENA_PAGE);
+        memset(p, 0, sizeof(uint32_t));
+        bender_arena_pool_put(&ss->arena, p, n);
+    } else {
+        ss->pool_stats.fallback_pages -= n;
+#ifdef BENDER_WINDOWS
+        _aligned_free(p);
+#else
+        bender_free(p);
+#endif
+    }
+}
+
+size_t bender_lane_page_stats(BenderLanePageStats *out) {
+    BenderSlabState *ss = bender_slab_state();
+    *out = ss->pool_stats;
+    return out->pages;
 }
 
 /* Object age for GC purposes: young pages hold only young objects (see
@@ -1898,6 +1980,7 @@ void bender_gc_arena_stats(BenderGcArenaStats *out) {
     out->trims = ss->arena.trims;
     out->untrims = ss->arena.untrims;
     out->trim_method = ss->arena.method;
+    out->pool_pages = ss->pool_stats.pages;
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
         for (BenderSlabPage *p = ss->pages[i]; NULL != p; p = p->next) {
             uintptr_t off = (uintptr_t) p - (uintptr_t) ss->arena.base;
@@ -2186,6 +2269,12 @@ static void bender_slab_free_pages(void) {
     ss->dir = NULL;
     ss->dir_count = 0;
     ss->dir_cap = 0;
+    /* Every fiber has returned its stack before arena teardown. Raw C API
+     * clients that omitted put are reclaimed with VM state as well. */
+    while (ss->pool_runs) {
+        BenderLaneRun *r = ss->pool_runs;
+        bender_lane_page_put(r->base, r->pages);
+    }
     /* G1a: the whole arena goes back in one call (or is protected with
      * BENDER_GC_ARENA_TEARDOWN=protect). */
     bender_arena_destroy(&ss->arena);
