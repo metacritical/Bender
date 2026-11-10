@@ -48,7 +48,7 @@
 
 # A yield is not a join: wait for the mutation, even under fairness ticks.
 (def collected (ev/chan 1))
-(defproc collect [log done] (array/push log :ran) (ev/give done true))
+(defproc collect [log complete] (array/push log :ran) (ev/give complete true))
 (def shared-log @[])
 (def local-proc (collect shared-log collected))
 (assert (= 0 (proc/lane local-proc)) "mutable argument forces local placement")

@@ -2,8 +2,15 @@
 # Run in a fresh process with BENDER_LANES=0.
 # A single yield is not a parking barrier: a fairness tick can resume the
 # observer with work still queued. Wait until the target actually parks.
+# :interrupted is a quantum yield, not a park. This proves parking, not
+# scheduling order; a broken scheduler must fail rather than hang here.
 (defn await-park [f]
+  (def deadline (+ (os/clock) 5))
+  (var attempts 0)
   (while (or (= :new (fiber/status f)) (= :interrupted (fiber/status f)))
+    (assert (and (< attempts 5000) (< (os/clock) deadline))
+            (string "timed out waiting for park, last status: " (fiber/status f)))
+    (++ attempts)
     (ev/sleep 0)))
 (def ready (ev/thread-chan 1))
 (def gate (ev/thread-chan 1))
