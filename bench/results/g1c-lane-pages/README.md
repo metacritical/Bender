@@ -104,3 +104,16 @@ churn improves~5%. Investigate/fix channel finalizer/queue release first:
 pooling memory whose destructor is skipped only moves a leak into the arena.
 No mailboxes/directories/registries were added to this branch after the stop
 scope; the residual probes are standalone untimed tools,not shipping hooks.
+
+## Wave cost: PROVISIONAL, not a measured cost
+
+The two paired wave A/B runs (+0.22% and +1.23% paired medians, combined
++1.09%) were taken while the machine was swapping heavily: 3.46 GiB of a
+4 GiB swap file in use, 5-minute load average 10.26 on 12 cores. Under
+sustained swap, allocation-heavy phases are dominated by page-fault and
+reclaim latency, so a sub-2% difference cannot be attributed to the stack
+pool. Treat the wave number as **unmeasured** until it is rerun on a
+non-swapping host. The churn, flat-peak and density results are ratios
+between two arms of the same workload and are less sensitive to this, but
+they were also taken on the same host and should be re-confirmed at the
+same time.
