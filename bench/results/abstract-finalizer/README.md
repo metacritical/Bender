@@ -1,6 +1,9 @@
 # Plain abstract finalizer investigation
 
-Base: `19a1501e`; regression: `08e35dff`; fix: `80b3bd73`.
+Base: `19a1501e`; regression: `63d7ceef`; fix: `60bb1830`.
+Originally tested as `08e35dff` / `80b3bd73`; parent rebased the identical
+patches onto master (the only extra change was an unrelated G1c README note).
+The lane-checker provenance retains the original pre-rebase fix revision.
 Branch: `fix/abstract-finalizer`, worktree `tmp/wt-fin`.
 
 ## Semantics and root cause
