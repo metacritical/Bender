@@ -1,0 +1,37 @@
+# G1c small value stacks are raw lane pages, never GC slab objects.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def enabled (not= "0" (os/getenv "BENDER_LANE_PAGES")))
+(def before (debug/arena-stats))
+(assert (number? (before :pool-pages)) "lane provider reports pool pages")
+(assert (number? (before :stack-slots)) "stack pool reports occupied slots")
+(var live @[])
+(repeat 1000 (array/push live (fiber/new (fn [x] (yield x) (+ x 1)))))
+(def held (debug/arena-stats))
+(when enabled
+  (assert (> (held :stack-slots) (before :stack-slots)) "small stacks use pool slots")
+  (assert (> (held :pool-pages) (before :pool-pages)) "stack pool owns raw pages"))
+(each f live
+  (assert (= 41 (resume f 41)) "yield keeps stack live")
+  (assert (= 42 (resume f)) "resume keeps stack contents"))
+(gccollect)
+# Grow repeatedly beyond every small class, retain captured stack bindings.
+(defn recurse [n x]
+  (if (zero? n) x (+ 1 (recurse (- n 1) x))))
+(defn capture [x] (fn [] x))
+(def captures (seq [i :range [0 100]] (capture i)))
+(assert (= 1007 (recurse 1000 7)) "stack growth copies contents")
+(for i 0 100
+  (assert (= i ((captures i))) "closure survives copied stacks"))
+# Both stack constructors initialize their allocation handle.
+(var suspended (fiber/new (fn [x] (yield x) (+ x 2))))
+(assert (= 40 (resume suspended 40)) "marshal source suspended")
+(var copied (unmarshal (marshal suspended)))
+(assert (= 42 (resume copied)) "unmarshaled stack resumes")
+(set live nil)
+(set suspended nil)
+(set copied nil)
+(gccollect)
+(gccollect)
+(assert (>= (held :stack-slots) ((debug/arena-stats) :stack-slots)) "dead slots returned")
+(end-suite)
