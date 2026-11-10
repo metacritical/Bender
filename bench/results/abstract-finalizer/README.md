@@ -148,7 +148,12 @@ birth instrumentation was added.
   raw-mark claim passed. Native-counter major-pressure/budget/proc-minor
   fixtures initially failed against a non-native archive (ABI mismatch);
   rebuilt standalone native amalgam with DBENDER_NATIVE_EXECUTORS, all 3 pass.
-- Full tools/check-lanes.py matrix: pending; recorded separately once done.
+- `python3 tools/check-lanes.py --output tmp/fin-lanes-20261011`: exit 0,
+  **552/552 passed** (184 per unset/0/2 mode), no timeouts or failures.
+  Includes all 135 suite files, 47 examples, lane-stop-straggler and implicit
+  exit per mode. Raw per-case exits and provenance are archived alongside.
+- Final `make -j8` after the parent integration rebase: exit 0; production
+  source/tests/tools/Makefile compare byte-for-byte with the tested fix.
 
 Defence in depth (proposal, not implemented): explicitly initialize the
 threaded-only control fields on every abstract birth, a few stores per object
