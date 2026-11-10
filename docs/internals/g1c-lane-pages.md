@@ -27,8 +27,13 @@ an explicit opaque allocation handle for pool ownership; large stacks use
 malloc. Both ordinary allocation and unmarshal initialize this handle.
 
 Growth allocates the next fitting class or large malloc block, copies the
-old contents, updates fiber->data, then frees the old slot; growth semantics
-are unchanged. VM interior stack pointers are transient and reloaded after
+old contents, frees the old slot, and immediately swaps fiber->data and its
+handle; growth semantics are unchanged. No callback, GC, yield, or recoverable
+panic can occur between free and swap, so a fiber cannot die mid-grow. On
+allocation failure the old slot remains intact and OOM is fatal. Debug
+refresh follows the same protocol even when the source page is full; the
+new slot is marked occupied before the old slot is returned. The explicit
+handle always identifies the allocation currently owned by the fiber. VM interior stack pointers are transient and reloaded after
 growth; closures retain (fiber, offset), not an interior data pointer. No
 allocation path here collects or yields, so relocation cannot race a GC or
 expose a half-transitioned slot to the verifier.
@@ -42,6 +47,12 @@ ownership. Thus occupancy, raw-page ownership and trim state agree: an
 occupied slot cannot be handed back or trimmed, and a returned page has no
 remaining stack-pool pointers. Slabs and pools may reuse each other's fully
 returned pages only after their respective ownership/list removal completes.
+The authoritative pool/free/trim bitmaps are external malloc metadata, never
+inside a returned OS page, so trimming cannot erase ownership information.
+Raw runs are tracked with exact base/length records and a hashed put lookup;
+wrong-length/double puts abort rather than silently returning a partial run.
+A stack page can become a slab page (or vice versa) only after all former
+occupancy and list references are gone and the free/trim protocol completes.
 
 HEAP_VERIFY audits each pool page and slot against every census fiber,
 including dead-but-unswept fibers, checks uniqueness and capacity fit, verifies
