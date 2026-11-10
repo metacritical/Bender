@@ -32,7 +32,7 @@ All inherited BENDER*/JANET* controls cleared forverification; supported private
 - API checks ordered137inputs/chunk1/7/64/4096,empty/single,invalidoptions,capture/inputmutabilitysequentialdifference,normalroot/sharedtask/mainproc/privatecaller,nestedworkerfallback,no globalpoolchange/unrelatedactorinterference.
 - Lifecycle actualshared `ev/go FUNCTION`,mainlaneprockill,privatefiber,rootcatchingdeadlineandcontinuing; exactcallercancelreason; callbackawait/false/nil; forcedworker/coordinatorfault; latebufferedreplyafterabandon; genericcallback/resultencodingfail; initialization/taskencodingfailure. No productionfault hooks(coordinator identified usingexistingev/all-tasks/debugstack).
 - Resource evidence: no NEW active task IDs (remaining set is a subset of baseline) and PID baseline after40success+40errors,not justPIDcount; watchdog/yield observesactualtasktermination(not sleepreadiness).
-- Saturatedctl: explicittry-givekillrefusal whilecallbacknativeblockedbounded; callerreturnspropererrorwithoutwaiting;cooperativereturneventuallyworkersdie. No claimthatkilldelivered/instanttermination.
+- Saturatedctl historical evidence: manual try-give kill refusal; caller canceled before blocker release; eventual workers settle. This does NOT observe the API's own cleanup kill refusing while full or coordinator/watcher exiting before release. The original sleep-window fixture later timed out; its cause remains unknown. Deterministic fixture replacement and final exact-tree verification are separately recorded in sibling parallel-map-api-review-f016e8b2 and parallel-map-api-final-585305fc; do not treat this historical result as stronger saturation proof.
 
 ### ASan: overall16/18, baseline issue unresolved
 

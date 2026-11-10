@@ -1,0 +1,3 @@
+Starting suite test/suite-gc-major-log.ben...
+Finished suite test/suite-gc-major-log.ben in 0.040 seconds - 21 of 21 tests passed (0 skipped).
+profile-merge: 112 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-cache/bender/pgo/interpreter/source--910826252/cumulative-69519.pending (run=112)

@@ -1,0 +1,4 @@
+Starting suite test/suite-proc-map-resources.ben...
+test/suite-proc-map-resources.ben:15:1: compile warning (strict): binding count is shadowing a top-level binding
+Finished suite test/suite-proc-map-resources.ben in 1.035 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 142 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-cache/bender/pgo/interpreter/source-296294898/cumulative-70220.pending (run=142)

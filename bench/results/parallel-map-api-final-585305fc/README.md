@@ -1,0 +1,45 @@
+# Final AI-authored proc/map review verification
+
+User-directed agent-implemented library/test/docs remedy; final frozen executable/test source revision585305fcfe0e49446113062921f702e140dd7275. Algorithm c6e0032c unchanged; public docstring/docs remedy5278a4bc, deterministic fixture68da3bb9, preserved review evidence585305fc. This final commit adds only docs/evidence; no runtime/compiler/API/test algorithm change after these gates.
+
+## Final gates on the exact frozen tree
+
+|Gate|Result|
+|---|---|
+|Targeted GC verifier, six feature suites × lanesunset/0/2 × arena0/1|36/36 exits0|
+|Feature ASan, six suites × arena0/1|12/12 passed|
+|Overall sampled ASan incl known baseline stop-pacing|12/14; two stop-pacing assertion failures retained|
+|Full `make test`|exit0,383.990609s|
+|Full serial `tools/check-lanes.py`|573/573 exit0,1104.488107s|
+
+Full checker191cases/mode default/0/2, including all six API/review suites and example. Fullmake actualassertcounts API51,lifecycle23,resources4,saturated14,yieldcontract2,livenesschild1(internalassertionsmustcompletechildexit0). Saturated14 includes compilation plus deliberatebefore/aftererrorcontrols and positive saturation outcome with expectedexit1/1/0+nativeverdict+settlement+shutdown+watchdog0—not success based on exit alone. Yieldcontractchildrenexplicitshared1/0,validate direct/singleprotectawait positive,nesteddeferprotect sequentialpositive,parallelshared1genericfailure/shared0success; doesnotrecommendglobalsharedoffasnormalfix.
+
+Allgateworkloadsstrictlyserial,clearedinheritedBENDER*/JANET*,supportedprivateAOT/cachepaths; no NO_PROFILE duringfullmake/checker(PGOdumpsretained). ASanbuildseparateimmutablegitarchive585305fc,matchingheader/archivefeatureABI; ASAN_OPTIONSdetect_leaks=0:abort_on_error=0,GCverifierarena0/1,flags-O1-g-fsanitize=address-fno-omit-frame-pointer-mllvm-asan-stack=0. Featurefixturescompiledagainstthatarchive withoutrebuildingnormalartifact. No `ERROR: AddressSanitizer`;stack-switchwarningsretained. Leak detection disabled; no memory/transitreclamationproof.
+
+Two ASanstop-pacingcasesfailmax4864>1024,exit1botharenas,asprevioussampled16/18andreview12/14. Earliermatchedmaster9ec05edeonecontrolperarenareproducedsame4864;seeoriginalevidence. SupportsbaselineissuebutNOTproofuniversallyunrelated; overallASanNOTgreen,neverloosenedthreshold orretryuntilgreen. No scheduler/runtimefix included.
+
+## Setup failure preserved, not a runtime failure or pass
+
+Firstcheckerinvocation hereusedoutputbasenamecheck-lanes,collidingwitholdderivedbuild/lane-checks/check-lanes/default-aot. It abortedbeforeanycase: FileExistsError,exit1,0cases;`full-lanes.log/json` preserved. Readcheck-lanes.py52–55establishesoutput.basename-derivedscratch. ParentauthorizedONEoperationalretrywithfreshuniqueoutput,verifiedbothoutputandderivedscratchabsent; no deletion/codechange. `check-lanes-final-585305fc-20261111a` passed573/573; `full-lanes-unique.log/json`/summary/trialsarefinalcheckerresult. No confusingpreflightfailurewithruntimefailure.
+
+## Fixture evidence scope, not overclaim
+
+Rootbaselineobservationseparatelyprovedembeddingactualrootabsentbeforefirstschedulerawait,presentafter. Finalfixtureadmits only baselineIDs OR exactlythisroot,notallnewtasks; requiresPIDbaselineandnonewotheractiveIDs. Notexactset equality,totalmemory ortransitrefreclamation.
+
+Two nativeblockers mustenteractualdistinctlanes1/2,atomiccount2/mask6withduplicatedetection. No taskfilluntilbothentered; boundedcapacity+1writes,actualnonblockingmanualkillrefusal; intendedcallercancelreasonobservedbeforesystemindependentexplicitblockerrelease; eventualsubset/PIDsettlement andshutdownmandatory. **Measured order: manual kill refused; caller canceled before release; eventual resources settle.** It doesnotproveAPIcoordinator/watchercleanupattempteditsownkillorcompletedwhilequeuefull: itmaytickafterexplicitreleaseanddraining. No newstrongersaturationclaim/testaddedafterfreeze.
+
+Isolatedcallbackmakeractivationcapturesannouncementchannelonly,avoidsliveembeddingfibercaptureconfigfailure. Announcementwaitsalsoobservecallersupervisorandaredeadlinebounded. Privateembeddingroot/protectedoutcome,nativereleaseFIRSTafteranyguardedoutcome,beforecleanupawait; shutdownregardlessoriginalresult. Explicitnativecompletion/verdictrejectsabsentmarker/watchdog/unknownerror/failedsettle/shutdown evenifdostringstatus0missespostawaitrooterror. Expectedintentionalerrorsclassifiedexactly,recordedandexit1;infrastructurefailureexit2. Independentwatchdog5salwaysmarksfailure/releasesblockers;outer10sprocessboundnevercountedaspass.
+
+Historicalreviewfailurespreserved siblingparallel-map-api-review-f016e8b2: original5278fullmakeexit2old0.3ssleepwindowtimeoutcauseUNKNOWN; oneannotatedoldprobePASSdoesnotabsolveit. InitialCfixturemulti-top-formeventsequencingerror;latergiantscopefiberencodingerror/protectedPID%jloggingerror/dostringstatusfalsegreenandselfrootbaselinedetectedindependently,notAPIdefects. Theircontrolsfailed/stoppedbeforeiterations,allrawretained. Finalcorrectionnotclaimedtoestablishtheoriginaltimeoutcause.
+
+## Artifact/source provenance
+
+NormalbinarySHA256`bcdc2a6d1f44eeda71d200464c1748e551da67850a91cbe8608da8e21e40628f`;archive`9df73da659a9c2747b581469585518bb2e91b7a9ea208acaf87fe987b138236c`. Identicalbefore/aftertargeted/ASan/fullmake/checker;exactJSONhashesretained. No heldstreamingimports/noC/runtime/compileredits; parentmasterAGENTSonly84407506notrebasedduringgates.
+
+PreviousactualAPI96trialperformancebelongsolder370064a8source/e9333845binary. DocstringimagebcdcNOTbenchmarkrerun; normalizedboottextminuspublicdocstringparityproofinhistoricalreviewdir,possiblelayoutdifferencesacknowledged. No newperfclaim/tuning. Benchmarkfindingsremain~11msfloor,medium~2xSLOWERseq,largebenefitsundermeasuredconditions—notuniversalprofitability.
+
+Publicdocsdocumentcallbacksharedstackconstraint,genericremotefailure,copy/referencefallbackdifferences,cooperativeasynccleanup,nativeblocking/nonterminalcoroutine/customdecoder/sourceencodingresiduals. Staticexistingpackbuffer/partialtransitrefleakpaths ev.c1176–1188/1887–1902,marsh.c485–499;errordeliverydoesnotprovefullreclamation/noquantitymeasurement. Startup parkedspawn/external-userchannelcancellation remaincoveragegaps,notdemonstrateddefects.
+
+## Integration handoff
+
+Feature-specificrequestedreviewgatesresolved; recommendparentindependentreviewandconditionalexplicitoptinAPIintegration. BaselineASanpacingissueremainsunresolved,notautomaticgreen. No push/rebase/mergebyworker. RootAGENTSparentartifactuntouched;untrackedreview-remedy-plan.mdistheworker'sknownscratchleftinplace(notuserfiledeleted/moved).

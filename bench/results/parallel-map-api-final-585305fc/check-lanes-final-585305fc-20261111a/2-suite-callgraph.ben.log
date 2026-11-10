@@ -1,0 +1,1038 @@
+Starting suite test/suite-callgraph.ben...
+profile-merge: 393 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73216.pending (run=393)
+profile-merge: 396 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73219.pending (run=776)
+profile-merge: 398 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73222.pending (run=1148)
+profile-merge: 402 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73229.pending (run=1913)
+profile-merge: 402 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73232.pending (run=2298)
+profile-merge: 405 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73235.pending (run=2687)
+profile-merge: 407 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73238.pending (run=3072)
+profile-merge: 407 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73241.pending (run=3456)
+profile-merge: 407 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73244.pending (run=3842)
+profile-merge: 407 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73248.pending (run=4227)
+profile-merge: 410 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73260.pending (run=4584)
+profile-merge: 411 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73263.pending (run=4976)
+profile-merge: 413 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73266.pending (run=5368)
+test/suite-callgraph.ben:250:1: compile warning (strict): top-level binding htext is shadowing another top-level binding
+profile-merge: 458 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73273.pending (run=5805)
+hint 1 long -> long
+hint 4 number double -> double
+def 0 thunk arity 0 slots 5 instrs 10
+def 1 inc-l arity 1 slots 2 instrs 2
+def 2 twice arity 1 slots 3 instrs 6
+def 3 quad arity 1 slots 3 instrs 6
+def 4 scale arity 2 slots 5 instrs 4
+def 5 main arity 0 slots 4 instrs 16
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+calls 2 1
+calls 2 1
+calls 3 2
+calls 3 2
+calls 5 3
+calls 5 4
+calls 5 2
+extern 5 print
+stats 6 8 7 1 0
+reach 0 1 2 3 4 5
+callers 1 1 2
+callers 2 2 3 5
+callers 3 1 5
+callers 4 1 5
+fix 6 0 0
+called-as 1 1
+called-as 2 1
+called-as 3 1
+called-as 4 2
+arity 0 0
+hints 2 0
+hint-call 1 4
+ret 1 long
+ret 2 long
+ret 3 long
+ret 4 double
+ptypes 1 long
+ptypes 2 long
+ptypes 3 long
+ptypes 4 number double
+rets 3 1 0 rounds 2
+dce safe reachable 0 1 2 3 4 5 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 5 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 4 fns 31 samples /tmp/cg-em
+profile-merge: 465 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73286.pending (run=6242)
+hint 1 long -> long
+hint 3 long long long -> long
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 iabs arity 1 slots 4 instrs 6
+def 2 maxi arity 2 slots 3 instrs 4
+def 3 clamp arity 3 slots 5 instrs 7
+def 4 main arity 0 slots 5 instrs 18
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+calls 4 1
+calls 4 2
+calls 4 3
+extern 4 print
+stats 5 4 3 1 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 1
+called-as 2 2
+called-as 3 3
+arity 0 0
+hints 2 0
+hint-call 1 3
+ret 1 long
+ret 2 long
+ret 3 long
+ptypes 1 long
+ptypes 2 long long
+ptypes 3 long long long
+rets 3 0 0 rounds 3
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 155 samples /tmp/cg-br
+test/suite-callgraph.ben:286:1: compile warning (strict): top-level binding btext is shadowing another top-level binding
+emit-native: no emittable functions
+profile-merge: 471 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73300.pending (run=6676)
+hint 1 long -> long
+hint 2 long -> long
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 sum-to arity 1 slots 4 instrs 8
+def 2 fact arity 1 slots 4 instrs 8
+def 3 main arity 0 slots 3 instrs 11
+contains 0 1
+contains 0 2
+contains 0 3
+calls 3 1
+calls 3 2
+extern 3 print
+stats 4 3 2 1 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 1 1
+called-as 2 1
+arity 0 0
+hints 2 0
+hint-call 1 2
+ret 1 long
+ret 2 long
+ptypes 1 long
+ptypes 2 long
+rets 2 0 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 10 samples /tmp/cg-lp
+profile-merge: 476 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73310.pending (run=7105)
+hint 1 double double -> double
+hint 2 double double -> double
+hint 3 double double -> double
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 fdiv arity 2 slots 3 instrs 2
+def 2 fmod arity 2 slots 3 instrs 2
+def 3 frem arity 2 slots 3 instrs 2
+def 4 main arity 0 slots 8 instrs 41
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+calls 4 1
+calls 4 2
+calls 4 3
+calls 4 2
+calls 4 3
+calls 4 2
+extern 4 print
+stats 5 7 6 1 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 2
+called-as 2 2
+called-as 3 2
+arity 0 0
+hints 3 0
+hint-call 1 2 3
+ret 1 double
+ret 2 double
+ret 3 double
+ptypes 1 double double
+ptypes 2 double double
+ptypes 3 double double
+rets 0 3 0 rounds 1
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 48 samples /tmp/cg-fm
+profile-merge: 479 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73320.pending (run=7520)
+emit-native: no emittable functions
+profile-merge: 480 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73339.pending (run=7933)
+hint 1 double -> double
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 halve arity 1 slots 2 instrs 2
+def 2 main arity 0 slots 2 instrs 7
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 1
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 double
+ptypes 1 double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 4 samples /tmp/cg-di
+emit-native: no emittable functions
+profile-merge: 481 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73355.pending (run=8355)
+hint 1 long double -> double
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 fdivm arity 2 slots 3 instrs 2
+def 2 main arity 0 slots 2 instrs 8
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 double
+ptypes 1 long double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 20 samples /tmp/cg-dc
+bender --aot: pgo collect: /tmp/cg-nneg.ben 
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=half calls=2 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/cg-nn-bin.rev-73365-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /tmp/cg-nn-bin
+hint 1 long long -> long
+def 0 thunk arity 0 slots 4 instrs 14
+def 1 half arity 2 slots 3 instrs 2
+contains 0 1
+calls 0 1
+calls 0 1
+extern 0 print
+stats 2 3 2 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+profile 18 rows
+ret 1 long
+ptypes 1 long long
+rets 1 0 0 rounds 1
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/cg-nn-bin-native
+mkimage: 201 bytes, 852 registry names -> /tmp/cg-nn-bin.c
+profile-merge: 491 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73379.pending (run=8797)
+hint 1 array -> double
+hint 2 tuple -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 asum-c arity 1 slots 6 instrs 12
+def 2 tfirst arity 1 slots 2 instrs 3
+def 3 main arity 0 slots 4 instrs 18
+contains 0 1
+contains 0 2
+contains 0 3
+extern 1 a
+extern 2 t
+calls 3 1
+arity-unknown 3
+extern 3 tuple
+calls 3 2
+extern 3 print
+stats 4 6 2 4 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 2 1
+arity 0 1
+hints 2 0
+hint-call 2
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 4 samples /tmp/cg-sh
+profile-merge: 491 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73393.pending (run=9239)
+hint 1 array -> double
+hint 2 tuple -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 asum-c arity 1 slots 6 instrs 12
+def 2 tfirst arity 1 slots 2 instrs 3
+def 3 main arity 0 slots 4 instrs 18
+contains 0 1
+contains 0 2
+contains 0 3
+extern 1 a
+extern 2 t
+calls 3 1
+arity-unknown 3
+extern 3 tuple
+calls 3 2
+extern 3 print
+stats 4 6 2 4 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 2 1
+arity 0 1
+hints 2 0
+hint-call 2
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 4 samples /tmp/cg-el
+profile-merge: 493 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73397.pending (run=9682)
+hint 1 double -> double
+hint 2 array -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 inc1 arity 1 slots 2 instrs 2
+def 2 nsum arity 1 slots 8 instrs 15
+def 3 main arity 0 slots 3 instrs 10
+contains 0 1
+contains 0 2
+contains 0 3
+extern 2 a
+calls 2 1
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 4 2 2 0
+reach 0 1 2 3
+callers 1 1 2
+callers 2 1 3
+fix 4 0 0
+called-as 1 1
+arity 0 1
+hints 2 0
+hint-call 1
+ret 1 double
+ret 2 double
+ptypes 1 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-ne
+profile-merge: 512 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73442.pending (run=11370)
+hint 1 double -> double
+hint 2 double double -> double
+hint 3 double -> double
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 fl arity 1 slots 2 instrs 3
+def 2 hy arity 2 slots 5 instrs 6
+def 3 blogd arity 1 slots 6 instrs 11
+def 4 main arity 0 slots 4 instrs 16
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+extern 1 math/floor
+extern 2 math/sqrt
+extern 3 math/floor
+calls 4 1
+calls 4 2
+calls 4 3
+extern 4 print
+stats 5 7 3 4 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 1
+called-as 2 2
+called-as 3 1
+arity 0 0
+hints 3 0
+hint-call 1 2 3
+ret 1 double
+ret 2 double
+ret 3 double
+ptypes 1 double
+ptypes 2 double double
+ptypes 3 double
+rets 0 3 0 rounds 1
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 24 samples /tmp/cg-pu
+profile-merge: 514 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73455.pending (run=11813)
+hint 1 double -> double
+hint 2 array -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 dbl arity 1 slots 2 instrs 2
+def 2 usen arity 1 slots 8 instrs 15
+def 3 main arity 0 slots 3 instrs 10
+contains 0 1
+contains 0 2
+contains 0 3
+extern 2 a
+calls 2 1
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 4 2 2 0
+reach 0 1 2 3
+callers 1 1 2
+callers 2 1 3
+fix 4 0 0
+called-as 1 1
+arity 0 1
+hints 2 0
+hint-call 1
+ret 1 double
+ret 2 double
+ptypes 1 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-co
+profile-merge: 526 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73474.pending (run=12278)
+hint 2 array array array array -> array
+hint 3 double array array array array array array array -> array
+hint 4 array array array array array array array -> double
+def 0 thunk arity 0 slots 20 instrs 124
+def 1 make-vec arity 1 slots 8 instrs 19
+def 2 offset-momentum arity 4 slots 13 instrs 40
+def 3 advance arity 8 slots 23 instrs 120
+def 4 energy arity 7 slots 24 instrs 72
+def 5 main arity 0 slots 10 instrs 76
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+calls 0 1
+arity-unknown 0
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 5
+extern 0 os/exit
+extern 1 array/new-filled
+extern 1 init-data
+unknown 1 7
+extern 2 vxs
+extern 2 ms
+extern 2 vys
+extern 2 ms
+extern 2 vzs
+extern 2 ms
+extern 3 xs
+extern 3 xs
+extern 3 ys
+extern 3 ys
+extern 3 zs
+extern 3 zs
+extern 3 math/sqrt
+extern 3 vxs
+extern 3 ms
+extern 3 vys
+arity-unknown 3
+extern 3 ms
+extern 3 vzs
+arity-unknown 3
+extern 3 ms
+extern 3 vxs
+arity-unknown 3
+extern 3 ms
+extern 3 vys
+arity-unknown 3
+extern 3 ms
+extern 3 vzs
+arity-unknown 3
+extern 3 ms
+extern 3 xs
+extern 3 vxs
+extern 3 ys
+arity-unknown 3
+extern 3 vys
+extern 3 zs
+arity-unknown 3
+extern 3 vzs
+extern 4 ms
+extern 4 vxs
+extern 4 vxs
+extern 4 vys
+extern 4 vys
+extern 4 vzs
+extern 4 vzs
+extern 4 xs
+extern 4 xs
+extern 4 ys
+extern 4 ys
+extern 4 zs
+extern 4 zs
+extern 4 ms
+extern 4 ms
+extern 4 math/sqrt
+extern 5 dyn
+extern 5 scan-number
+calls 5 2
+calls 5 4
+extern 5 string/format
+extern 5 print
+calls 5 3
+calls 5 4
+extern 5 string/format
+extern 5 print
+stats 6 69 12 56 1
+reach 0 1 2 3 4 5
+callers 1 1 0
+callers 2 1 5
+callers 3 1 5
+callers 4 1 5
+callers 5 1 0
+fix 6 0 0
+called-as 1 1
+called-as 2 4
+called-as 3 8
+called-as 4 7
+called-as 5 0
+arity 0 8
+hints 3 0
+hint-call 2 3 4
+ret 4 double
+ptypes 1 long
+rets 0 1 0 rounds 2
+dce safe reachable 0 1 2 3 4 5 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 make-vec return type not proven: ?: params [long] ret ?
+native-skip 5 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 offset-momentum div needs float-compatible operands and dest (policy TBD)
+native 2 fns 640 samples /tmp/cg-nb
+profile-merge: 542 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73485.pending (run=12711)
+hint 2 double double double double -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 game-clamp arity 3 slots 5 instrs 7
+def 2 physics arity 4 slots 6 instrs 6
+def 3 main arity 0 slots 2 instrs 10
+contains 0 1
+contains 0 2
+contains 0 3
+unknown-edge <tuple 0x00700016B8D0>
+calls 3 2
+extern 3 print
+stats 4 3 1 1 0
+reach 0 1 2 3
+callers 2 1 3
+fix 4 0 0
+called-as 2 4
+arity 0 0
+hints 1 0
+hint-call 2
+ret 2 double
+ptypes 2 double double double double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 game-clamp param type not in the ABI set: unknown: params [? ? ?] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 256 samples /tmp/cg-ex
+profile-merge: 545 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73504.pending (run=13141)
+hint 1 i32 i32 -> i32
+hint 2 float float -> float
+hint 3 i32 double -> double
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 add-i32 arity 2 slots 3 instrs 2
+def 2 mulf arity 2 slots 3 instrs 2
+def 3 mix arity 2 slots 3 instrs 2
+def 4 main arity 0 slots 4 instrs 21
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+calls 4 1
+calls 4 2
+calls 4 3
+extern 4 print
+stats 5 4 3 1 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 2
+called-as 2 2
+called-as 3 2
+arity 0 0
+hints 3 0
+hint-call 1 2 3
+ret 1 i32
+ret 2 float
+ret 3 double
+ptypes 1 i32 i32
+ptypes 2 float float
+ptypes 3 i32 double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 61 samples /tmp/cg-w
+profile-merge: 548 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73525.pending (run=13581)
+hint 1 array -> double
+hint 2 array double -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 asum arity 1 slots 6 instrs 11
+def 2 ascale arity 2 slots 7 instrs 13
+def 3 main arity 0 slots 4 instrs 19
+contains 0 1
+contains 0 2
+contains 0 3
+calls 3 1
+arity-unknown 3
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 3 2 1 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+arity 0 2
+hints 2 0
+hint-call
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 10 samples /tmp/cg-arr
+test/suite-callgraph.ben:741:1: compile warning (strict): top-level binding atext is shadowing another top-level binding
+profile-merge: 549 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73538.pending (run=14004)
+hint 1 long long -> long
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 padd arity 2 slots 3 instrs 2
+def 2 main arity 0 slots 2 instrs 8
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 long
+ptypes 1 long long
+rets 1 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 25 samples /tmp/cg-pr
+profile-merge: 549 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73549.pending (run=14427)
+hint 1 long long -> long
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 padd arity 2 slots 3 instrs 2
+def 2 main arity 0 slots 2 instrs 8
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 long
+ptypes 1 long long
+rets 1 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 25 samples /tmp/cg-wr
+profile-merge: 554 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73579.pending (run=14865)
+hint 1 array array array -> array
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-xor8 arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-bit
+profile-merge: 555 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73589.pending (run=15303)
+hint 1 array array array -> array
+def 0 thunk arity 0 slots 2 instrs 9
+def 1 k-xor8o arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+extern 0 setdyn
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 3 1 2 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-opt1
+profile-merge: 558 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73612.pending (run=16170)
+hint 1 array array long -> array
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-shl2 arity 3 slots 14 instrs 39
+def 2 main arity 0 slots 4 instrs 22
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-shl
+profile-merge: 559 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73622.pending (run=16605)
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-xor8u arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 0 0
+hint-call
+rets 0 0 0 rounds 3
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-wide
+profile-merge: 582 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73635.pending (run=17061)
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-xor8u arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 0 0
+hint-call
+profile 19 rows
+rets 0 0 0 rounds 2
+profile-seed k-xor8u 0 array home
+profile-seed k-xor8u 1 array home
+profile-seed k-xor8u 2 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-widep
+profile-merge: 584 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73653.pending (run=17504)
+hint 1 tuple tuple -> double
+hint 2 tuple -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 k-dot arity 2 slots 10 instrs 13
+def 2 k-first arity 1 slots 3 instrs 3
+def 3 main arity 0 slots 4 instrs 29
+contains 0 1
+contains 0 2
+contains 0 3
+extern 3 tuple
+extern 3 tuple
+calls 3 1
+extern 3 print
+extern 3 tuple
+calls 3 2
+extern 3 print
+stats 4 7 2 5 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 1 2
+called-as 2 1
+arity 0 0
+hints 2 0
+hint-call 1 2
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-tup
+profile-merge: 620 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73665.pending (run=17990)
+hint 3 pointer -> double
+hint 4 pointer double -> double
+hint 5 pointer -> double
+hint 6 pointer double -> double
+hint 7 pointer double double -> double
+def 0 thunk arity 0 slots 12 instrs 16
+def 1 Point/malloc arity 2 slots 5 instrs 19
+def 2 Point/free arity 1 slots 2 instrs 3
+def 3 Point/x arity 1 slots 3 instrs 5
+def 4 Point/set-x arity 2 slots 4 instrs 7
+def 5 Point/y arity 1 slots 3 instrs 5
+def 6 Point/set-y arity 2 slots 4 instrs 7
+def 7 k-move arity 3 slots 8 instrs 22
+def 8 main arity 0 slots 5 instrs 16
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+contains 0 7
+contains 0 8
+extern 1 unsafe/calloc
+extern 1 unsafe/poke
+extern 1 unsafe/poke
+extern 2 unsafe/free
+extern 3 ffi/read
+extern 4 unsafe/poke
+extern 5 ffi/read
+extern 6 unsafe/poke
+calls 7 3
+calls 7 4
+calls 7 5
+calls 7 6
+calls 7 3
+calls 7 5
+calls 8 1
+calls 8 7
+extern 8 print
+calls 8 2
+stats 9 18 9 9 0
+reach 0 1 2 3 4 5 6 7 8
+callers 1 1 8
+callers 2 1 8
+callers 3 1 7
+callers 4 1 7
+callers 5 1 7
+callers 6 1 7
+callers 7 1 8
+fix 9 0 0
+called-as 1 2
+called-as 2 1
+called-as 3 1
+called-as 4 2
+called-as 5 1
+called-as 6 2
+called-as 7 3
+arity 0 0
+hints 5 0
+hint-call 3 4 5 6 7
+ret 3 double
+ret 4 double
+ret 5 double
+ret 6 double
+ret 7 double
+ptypes 1 long long
+rets 0 5 0 rounds 2
+dce unsafe pattern 1 def 1 (Point/malloc) pc 8: function value pending across non-consuming op ldi -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 Point/malloc return type not proven: ?: params [long long] ret ?
+native-skip 2 Point/free param type not in the ABI set: unknown: params [?] ret ?
+native-skip 8 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 Point/x call to non-native or type mismatch
+native-skip 4 Point/set-x call to non-native or type mismatch
+native-skip 5 Point/y call to non-native or type mismatch
+native-skip 6 Point/set-y call to non-native or type mismatch
+native 1 fns 32 samples /tmp/cg-st
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=k_double calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 623 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73722.pending (run=18420)
+hint 1 array -> double
+hint 2 array long -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 k-sum3 arity 1 slots 5 instrs 6
+def 2 k-sumv arity 2 slots 5 instrs 4
+def 3 main arity 0 slots 4 instrs 21
+contains 0 1
+contains 0 2
+contains 0 3
+calls 3 1
+arity-unknown 3
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 3 2 1 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+arity 0 2
+hints 2 0
+hint-call
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce unsafe pattern 4 def 1 (k-sum3) pc 0: unrecognized op inim -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-in
+profile-merge: 626 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73739.pending (run=18848)
+hint 1 array array -> number
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-u64 arity 2 slots 10 instrs 28
+def 2 main arity 0 slots 4 instrs 13
+contains 0 1
+contains 0 2
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/to-number
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 7 1 6 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+ret 1 number
+rets 0 0 1 rounds 1
+dce unsafe pattern 4 def 1 (k-u64) pc 0: unrecognized op inim -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 4 samples /tmp/cg-u64
+profile-merge: 627 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--862172592/cumulative-73763.pending (run=19279)
+hint 1 array array -> array
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-x64 arity 2 slots 12 instrs 132
+def 2 main arity 0 slots 4 instrs 25
+contains 0 1
+contains 0 2
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 26 1 25 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 8
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce unsafe pattern 4 def 1 (k-x64) pc 0: unrecognized op inim -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 4 samples /tmp/cg-xor64
+Finished suite test/suite-callgraph.ben in 109.273 seconds - 256 of 256 tests passed (0 skipped).
+profile-merge: 431 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--1220479713/cumulative-73214.pending (run=431)

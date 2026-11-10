@@ -1,0 +1,4 @@
+Starting suite test/suite-pid-aux.ben...
+test/suite-pid-aux.ben:19:3: compile warning (strict): binding p is unused
+Finished suite test/suite-pid-aux.ben in 0.057 seconds - 7 of 7 tests passed (0 skipped).
+profile-merge: 104 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-cache/bender/pgo/interpreter/source-2143603033/cumulative-70169.pending (run=104)

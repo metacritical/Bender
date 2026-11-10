@@ -1,0 +1,3 @@
+Starting suite test/suite-p2-inbox-root-leak.ben...
+Finished suite test/suite-p2-inbox-root-leak.ben in 0.226 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 86 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/0-cache/bender/pgo/interpreter/source-561532269/cumulative-72373.pending (run=86)

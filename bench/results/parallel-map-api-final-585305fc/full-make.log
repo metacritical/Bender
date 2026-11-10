@@ -1,0 +1,3066 @@
+sh test/suite-lane-stop-straggler.sh
+--- BENDER_SPAWN_BATCH=1 ---
+suite-lane-stop-straggler PASSED
+PASS batch=1: marker and clean exit
+--- BENDER_SPAWN_BATCH=4 ---
+suite-lane-stop-straggler PASSED
+PASS batch=4: marker and clean exit
+--- BENDER_SPAWN_BATCH=16 ---
+suite-lane-stop-straggler PASSED
+PASS batch=16: marker and clean exit
+for f in test/suite*.ben; do  ./build/bender "$f" || exit; done
+Starting suite test/suite-aot-multiseed.ben...
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben 42
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/cache/bender/pgo/app.rev-65684-0/aggregate.jdn (home=22)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-seed varied 0 number home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native
+mkimage: 610 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.c
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben 7
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native/profile.joined.jdn (home=44)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+bender --aot: PGO PARITY FAILED workload 0 argv=42 (artifacts in /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native)
+bender --aot: PGO workload parity failed; no binary installed
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native
+mkimage: 610 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.c
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben 7
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native/profile.joined.jdn (home=44)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/cache/bender/pgo/app.rev-65703-0/aggregate.jdn (home=44)
+bender --aot: cached PGO profiles for 2 workloads
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native
+mkimage: 610 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.c
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben 42
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 2 "sample"] workload 1 vs 2 elems @[@[:string] @[] @[] @[] @[] @[] @[] @[]] != @[@[:number] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 1 vs 2 rets @[] != @[:number]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native/profile.joined.jdn (home=66)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/cache/bender/pgo/app.rev-65716-0/profile.jdn (home=44)
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/cache/bender/pgo/app.rev-65716-0/aggregate.jdn (home=44)
+bender --aot: cached PGO profiles for 2 workloads
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native
+mkimage: 610 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.c
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native/profile.jdn (home=44)
+bender --aot: verifying 2 cached workloads
+native_init: registered 1 wrappers
+native_init: registered 1 wrappers
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native
+mkimage: 610 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.c
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben 42
+bender --aot: corrupt compatible v3 PGO cache; refusing collection
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben 42
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 2 "sample"] workload 1 vs 2 elems @[@[:string] @[] @[] @[] @[] @[] @[] @[]] != @[@[:number] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 1 vs 2 rets @[] != @[:number]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native/profile.joined.jdn (home=66)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/cache/bender/pgo/app.rev-65740-0/profile.jdn (home=44)
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/cache/bender/pgo/app.rev-65740-0/aggregate.jdn (home=44)
+bender --aot: cached PGO profiles for 2 workloads
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native
+mkimage: 610 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.c
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben 42
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 2 "sample"] workload 1 vs 2 elems @[@[:string] @[] @[] @[] @[] @[] @[] @[]] != @[@[:number] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 1 vs 2 rets @[] != @[:number]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native/profile.joined.jdn (home=66)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/cache/bender/pgo/app.rev-65754-0/profile.jdn (home=44)
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/cache/bender/pgo/app.rev-65754-0/aggregate.jdn (home=44)
+bender --aot: PGO cache publication failed: injected pre-manifest PGO cache failure
+bender --aot: PGO cache publication failed; no binary installed
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native
+mkimage: 610 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.c
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native/profile.jdn (home=44)
+bender --aot: verifying 2 cached workloads
+native_init: registered 1 wrappers
+native_init: registered 1 wrappers
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native
+mkimage: 610 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.c
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+profile-merge: 22 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native/profile.jdn (home=44)
+bender --aot: verifying 2 cached workloads
+native_init: registered 1 wrappers
+native_init: registered 1 wrappers
+bender --aot: PGO PARITY FAILED workload 1 argv=7 (artifacts in /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native)
+bender --aot: PGO workload parity failed; no binary installed
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app-native
+mkimage: 610 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.c
+bender --aot: cached profile has no replayable workload; pass --pgo once
+bender --aot: --release needs compatible cached PGO evidence and a replayable workload; run --pgo first
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben 
+bender --aot: pgo collected profile
+profile-merge: 14 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/cache/bender/pgo/stdin-app.rev-65787-0/aggregate.jdn (home=14)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/stdin-app
+def 0 thunk arity 0 slots 1 instrs 4
+extern 0 print
+stats 1 1 0 1 0
+reach 0
+fix 1 0 0
+arity 0 0
+hints 0 0
+hint-call
+profile 14 rows
+rets 0 0 0 rounds 1
+dce safe reachable 0 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/stdin-app-native
+mkimage: 188 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/stdin-app.c
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/app.ben 
+profile-merge: 14 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/stdin-app-native/profile.joined.jdn (home=28)
+bender --aot: pgo collected profile
+profile-merge: 14 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/cache/bender/pgo/stdin-app.rev-65795-0/aggregate.jdn (home=28)
+bender --aot: cached PGO profiles for 2 workloads
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/stdin-app
+def 0 thunk arity 0 slots 1 instrs 4
+extern 0 print
+stats 1 1 0 1 0
+reach 0
+fix 1 0 0
+arity 0 0
+hints 0 0
+hint-call
+profile 14 rows
+rets 0 0 0 rounds 1
+dce safe reachable 0 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/stdin-app-native
+mkimage: 188 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/stdin-app.c
+profile-merge: 14 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/stdin-app-native/profile.jdn (home=28)
+bender --aot: verifying 2 cached workloads
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/stdin-app
+def 0 thunk arity 0 slots 1 instrs 4
+extern 0 print
+stats 1 1 0 1 0
+reach 0
+fix 1 0 0
+arity 0 0
+hints 0 0
+hint-call
+profile 14 rows
+rets 0 0 0 rounds 1
+dce safe reachable 0 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/stdin-app-native
+mkimage: 188 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-multiseed-suite-65683/stdin-app.c
+Finished suite test/suite-aot-multiseed.ben in 8.585 seconds - 36 of 36 tests passed (0 skipped).
+profile-merge: 123 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--173480664/cumulative-65683.pending (run=123)
+Starting suite test/suite-aot-profile-env.ben...
+mkimage: 364 bytes, 852 registry names -> /tmp/bender-aot-profile-env-binary.c
+built /tmp/bender-aot-profile-env-binary
+mkimage: 407 bytes, 852 registry names -> /tmp/bender-aot-profile-env-exit-binary.c
+built /tmp/bender-aot-profile-env-exit-binary
+Finished suite test/suite-aot-profile-env.ben in 1.214 seconds - 16 of 16 tests passed (0 skipped).
+profile-merge: 109 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--184965143/cumulative-65837.pending (run=109)
+Starting suite test/suite-aot-quantum.ben...
+def 0 thunk arity 0 slots 7 instrs 26
+def 1 loop-sum arity 1 slots 4 instrs 8
+def 2 caller arity 1 slots 2 instrs 3
+def 3 straight arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+contains 0 3
+calls 0 2
+calls 0 3
+calls 2 1
+stats 4 3 3 0 0
+reach 0 1 2 3
+callers 1 1 2
+callers 2 1 0
+callers 3 1 0
+fix 4 0 0
+called-as 1 1
+called-as 2 1
+called-as 3 1
+arity 0 0
+hints 0 0
+hint-call
+ret 1 long
+ret 2 long
+ret 3 long
+ptypes 1 long
+ptypes 2 long
+ptypes 3 long
+rets 3 0 0 rounds 2
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 1 loop-sum loop requires resumable VM quantum polls
+native-skip 2 caller call to non-native or type mismatch
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-aot-quantum-65858/app-native
+mkimage: 683 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-aot-quantum-65858/app.c
+built /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-aot-quantum-65858/app
+native_init: registered 1 wrappers
+native-telemetry id=00000003 name=straight calls=1 arity-guard-failures=0 type-guard-failures=0
+Finished suite test/suite-aot-quantum.ben in 0.622 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 88 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1863265337/cumulative-65858.pending (run=88)
+Starting suite test/suite-aot-release.ben...
+bender --aot: --release requires --native
+bender --aot: --release requires existing verified PGO evidence; incompatible with --pgo/--pgo-auto/--no-auto-pgo/-c/-S/-E
+bender --aot: cached profile has no replayable workload; pass --pgo once
+bender --aot: --release needs compatible cached PGO evidence and a replayable workload; run --pgo first
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app.ben 
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=hot calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/cache/bender/pgo/app.rev-65871-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app-native
+mkimage: 272 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app.c
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app-native/profile.jdn (home=18)
+bender --aot: verifying 1 cached workloads
+native_init: registered 1 wrappers
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app-native
+mkimage: 272 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app.c
+native_init: registered 1 wrappers
+42
+bender --aot: applying cached PGO profile; verifying with recorded workload
+native_init: registered 1 wrappers
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app-native
+mkimage: 272 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app.c
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app.ben 
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app-native/profile.joined.jdn (home=36)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=hot calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=hot calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/cache/bender/pgo/app.rev-65894-0/profile.jdn (home=36)
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/cache/bender/pgo/app.rev-65894-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app-native
+mkimage: 272 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-release-suite-65867/app.c
+bender --aot: cached profile has no replayable workload; pass --pgo once
+bender --aot: --release needs compatible cached PGO evidence and a replayable workload; run --pgo first
+Finished suite test/suite-aot-release.ben in 2.678 seconds - 14 of 14 tests passed (0 skipped).
+profile-merge: 116 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1139955644/cumulative-65867.pending (run=116)
+Starting suite test/suite-aot-size.ben...
+mkimage: 165 bytes, 852 registry names -> /tmp/bender-aot-size-regular.c
+built /tmp/bender-aot-size-regular
+bender --aot: -Oz binary /tmp/bender-aot-size-small.size-tmp 1789360 bytes
+mkimage: 165 bytes, 852 registry names -> /tmp/bender-aot-size-small.c
+built /tmp/bender-aot-size-small
+bender --aot: -Oz binary /tmp/bender-aot-size-hybrid.size-tmp 1806384 bytes
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 twice arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/bender-aot-size-hybrid-native
+mkimage: 178 bytes, 852 registry names -> /tmp/bender-aot-size-hybrid.c
+built /tmp/bender-aot-size-hybrid
+bender --aot: pgo collect: /tmp/bender-aot-size-source.ben 
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=twice calls=1 arity-guard-failures=0 type-guard-failures=0
+bender --aot: -Oz binary /tmp/bender-aot-size-gated.pgo-tmp 1806384 bytes
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/bender-aot-size-gated.rev-65929-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /tmp/bender-aot-size-gated
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 twice arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed twice 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/bender-aot-size-gated-native
+mkimage: 178 bytes, 852 registry names -> /tmp/bender-aot-size-gated.c
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=twice calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=twice calls=1 arity-guard-failures=0 type-guard-failures=0
+bender --aot: -Oz needs a real binary build (no -c/-S/-E)
+bender --aot: --upx requires a supported Linux ELF target
+Finished suite test/suite-aot-size.ben in 3.299 seconds - 13 of 13 tests passed (0 skipped).
+profile-merge: 98 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-426569095/cumulative-65909.pending (run=98)
+Starting suite test/suite-array.ben...
+Finished suite test/suite-array.ben in 0.002 seconds - 49 of 49 tests passed (0 skipped).
+profile-merge: 130 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1657219822/cumulative-65951.pending (run=130)
+Starting suite test/suite-asm.ben...
+Finished suite test/suite-asm.ben in 0.001 seconds - 7 of 7 tests passed (0 skipped).
+profile-merge: 93 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1777973718/cumulative-65953.pending (run=94)
+Starting suite test/suite-atom.ben...
+Finished suite test/suite-atom.ben in 0.000 seconds - 20 of 20 tests passed (0 skipped).
+profile-merge: 93 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1418768029/cumulative-65955.pending (run=93)
+Starting suite test/suite-autopgo.ben...
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=half calls=500 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=half calls=500 arity-guard-failures=0 type-guard-failures=0
+Finished suite test/suite-autopgo.ben in 8.674 seconds - 98 of 98 tests passed (0 skipped).
+profile-merge: 223 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-515588093/cumulative-65957.pending (run=223)
+Starting suite test/suite-boot.ben...
+Finished suite test/suite-boot.ben in 0.024 seconds - 1629 of 1629 tests passed (0 skipped).
+profile-merge: 628 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1212401074/cumulative-66115.pending (run=631)
+Starting suite test/suite-buffer.ben...
+Finished suite test/suite-buffer.ben in 0.002 seconds - 77 of 77 tests passed (0 skipped).
+profile-merge: 182 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1560366471/cumulative-66117.pending (run=182)
+Starting suite test/suite-bundle.ben...
+Finished suite test/suite-bundle.ben in 0.025 seconds - 46 of 46 tests passed (0 skipped).
+profile-merge: 227 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1776410247/cumulative-66119.pending (run=233)
+Starting suite test/suite-callgraph.ben...
+profile-merge: 386 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66123.pending (run=386)
+profile-merge: 391 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66127.pending (run=764)
+profile-merge: 395 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66130.pending (run=1132)
+profile-merge: 402 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66137.pending (run=1889)
+profile-merge: 402 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66140.pending (run=2269)
+profile-merge: 405 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66143.pending (run=2653)
+profile-merge: 408 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66146.pending (run=3033)
+profile-merge: 408 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66158.pending (run=3413)
+profile-merge: 408 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66161.pending (run=3795)
+profile-merge: 408 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66164.pending (run=4175)
+profile-merge: 410 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66167.pending (run=4529)
+profile-merge: 411 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66170.pending (run=4917)
+profile-merge: 413 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66173.pending (run=5304)
+test/suite-callgraph.ben:250:1: compile warning (strict): top-level binding htext is shadowing another top-level binding
+profile-merge: 458 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66177.pending (run=5736)
+hint 1 long -> long
+hint 4 number double -> double
+def 0 thunk arity 0 slots 5 instrs 10
+def 1 inc-l arity 1 slots 2 instrs 2
+def 2 twice arity 1 slots 3 instrs 6
+def 3 quad arity 1 slots 3 instrs 6
+def 4 scale arity 2 slots 5 instrs 4
+def 5 main arity 0 slots 4 instrs 16
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+calls 2 1
+calls 2 1
+calls 3 2
+calls 3 2
+calls 5 3
+calls 5 4
+calls 5 2
+extern 5 print
+stats 6 8 7 1 0
+reach 0 1 2 3 4 5
+callers 1 1 2
+callers 2 2 3 5
+callers 3 1 5
+callers 4 1 5
+fix 6 0 0
+called-as 1 1
+called-as 2 1
+called-as 3 1
+called-as 4 2
+arity 0 0
+hints 2 0
+hint-call 1 4
+ret 1 long
+ret 2 long
+ret 3 long
+ret 4 double
+ptypes 1 long
+ptypes 2 long
+ptypes 3 long
+ptypes 4 number double
+rets 3 1 0 rounds 2
+dce safe reachable 0 1 2 3 4 5 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 5 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 4 fns 31 samples /tmp/cg-em
+profile-merge: 465 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66188.pending (run=6168)
+hint 1 long -> long
+hint 3 long long long -> long
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 iabs arity 1 slots 4 instrs 6
+def 2 maxi arity 2 slots 3 instrs 4
+def 3 clamp arity 3 slots 5 instrs 7
+def 4 main arity 0 slots 5 instrs 18
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+calls 4 1
+calls 4 2
+calls 4 3
+extern 4 print
+stats 5 4 3 1 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 1
+called-as 2 2
+called-as 3 3
+arity 0 0
+hints 2 0
+hint-call 1 3
+ret 1 long
+ret 2 long
+ret 3 long
+ptypes 1 long
+ptypes 2 long long
+ptypes 3 long long long
+rets 3 0 0 rounds 3
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 155 samples /tmp/cg-br
+test/suite-callgraph.ben:286:1: compile warning (strict): top-level binding btext is shadowing another top-level binding
+emit-native: no emittable functions
+profile-merge: 471 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66202.pending (run=6597)
+hint 1 long -> long
+hint 2 long -> long
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 sum-to arity 1 slots 4 instrs 8
+def 2 fact arity 1 slots 4 instrs 8
+def 3 main arity 0 slots 3 instrs 11
+contains 0 1
+contains 0 2
+contains 0 3
+calls 3 1
+calls 3 2
+extern 3 print
+stats 4 3 2 1 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 1 1
+called-as 2 1
+arity 0 0
+hints 2 0
+hint-call 1 2
+ret 1 long
+ret 2 long
+ptypes 1 long
+ptypes 2 long
+rets 2 0 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 10 samples /tmp/cg-lp
+profile-merge: 476 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66212.pending (run=7022)
+hint 1 double double -> double
+hint 2 double double -> double
+hint 3 double double -> double
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 fdiv arity 2 slots 3 instrs 2
+def 2 fmod arity 2 slots 3 instrs 2
+def 3 frem arity 2 slots 3 instrs 2
+def 4 main arity 0 slots 8 instrs 41
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+calls 4 1
+calls 4 2
+calls 4 3
+calls 4 2
+calls 4 3
+calls 4 2
+extern 4 print
+stats 5 7 6 1 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 2
+called-as 2 2
+called-as 3 2
+arity 0 0
+hints 3 0
+hint-call 1 2 3
+ret 1 double
+ret 2 double
+ret 3 double
+ptypes 1 double double
+ptypes 2 double double
+ptypes 3 double double
+rets 0 3 0 rounds 1
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 48 samples /tmp/cg-fm
+profile-merge: 479 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66231.pending (run=7433)
+emit-native: no emittable functions
+profile-merge: 480 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66241.pending (run=7842)
+hint 1 double -> double
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 halve arity 1 slots 2 instrs 2
+def 2 main arity 0 slots 2 instrs 7
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 1
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 double
+ptypes 1 double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 4 samples /tmp/cg-di
+emit-native: no emittable functions
+profile-merge: 481 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66260.pending (run=8259)
+hint 1 long double -> double
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 fdivm arity 2 slots 3 instrs 2
+def 2 main arity 0 slots 2 instrs 8
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 double
+ptypes 1 long double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 20 samples /tmp/cg-dc
+bender --aot: pgo collect: /tmp/cg-nneg.ben 
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=half calls=2 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/cg-nn-bin.rev-66272-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /tmp/cg-nn-bin
+hint 1 long long -> long
+def 0 thunk arity 0 slots 4 instrs 14
+def 1 half arity 2 slots 3 instrs 2
+contains 0 1
+calls 0 1
+calls 0 1
+extern 0 print
+stats 2 3 2 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+profile 18 rows
+ret 1 long
+ptypes 1 long long
+rets 1 0 0 rounds 1
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/cg-nn-bin-native
+mkimage: 201 bytes, 852 registry names -> /tmp/cg-nn-bin.c
+profile-merge: 491 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66286.pending (run=8695)
+hint 1 array -> double
+hint 2 tuple -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 asum-c arity 1 slots 6 instrs 12
+def 2 tfirst arity 1 slots 2 instrs 3
+def 3 main arity 0 slots 4 instrs 18
+contains 0 1
+contains 0 2
+contains 0 3
+extern 1 a
+extern 2 t
+calls 3 1
+arity-unknown 3
+extern 3 tuple
+calls 3 2
+extern 3 print
+stats 4 6 2 4 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 2 1
+arity 0 1
+hints 2 0
+hint-call 2
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 4 samples /tmp/cg-sh
+profile-merge: 491 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66301.pending (run=9131)
+hint 1 array -> double
+hint 2 tuple -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 asum-c arity 1 slots 6 instrs 12
+def 2 tfirst arity 1 slots 2 instrs 3
+def 3 main arity 0 slots 4 instrs 18
+contains 0 1
+contains 0 2
+contains 0 3
+extern 1 a
+extern 2 t
+calls 3 1
+arity-unknown 3
+extern 3 tuple
+calls 3 2
+extern 3 print
+stats 4 6 2 4 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 2 1
+arity 0 1
+hints 2 0
+hint-call 2
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 4 samples /tmp/cg-el
+profile-merge: 493 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66324.pending (run=9568)
+hint 1 double -> double
+hint 2 array -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 inc1 arity 1 slots 2 instrs 2
+def 2 nsum arity 1 slots 8 instrs 15
+def 3 main arity 0 slots 3 instrs 10
+contains 0 1
+contains 0 2
+contains 0 3
+extern 2 a
+calls 2 1
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 4 2 2 0
+reach 0 1 2 3
+callers 1 1 2
+callers 2 1 3
+fix 4 0 0
+called-as 1 1
+arity 0 1
+hints 2 0
+hint-call 1
+ret 1 double
+ret 2 double
+ptypes 1 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-ne
+profile-merge: 512 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66349.pending (run=11239)
+hint 1 double -> double
+hint 2 double double -> double
+hint 3 double -> double
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 fl arity 1 slots 2 instrs 3
+def 2 hy arity 2 slots 5 instrs 6
+def 3 blogd arity 1 slots 6 instrs 11
+def 4 main arity 0 slots 4 instrs 16
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+extern 1 math/floor
+extern 2 math/sqrt
+extern 3 math/floor
+calls 4 1
+calls 4 2
+calls 4 3
+extern 4 print
+stats 5 7 3 4 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 1
+called-as 2 2
+called-as 3 1
+arity 0 0
+hints 3 0
+hint-call 1 2 3
+ret 1 double
+ret 2 double
+ret 3 double
+ptypes 1 double
+ptypes 2 double double
+ptypes 3 double
+rets 0 3 0 rounds 1
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 24 samples /tmp/cg-pu
+profile-merge: 514 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66371.pending (run=11676)
+hint 1 double -> double
+hint 2 array -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 dbl arity 1 slots 2 instrs 2
+def 2 usen arity 1 slots 8 instrs 15
+def 3 main arity 0 slots 3 instrs 10
+contains 0 1
+contains 0 2
+contains 0 3
+extern 2 a
+calls 2 1
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 4 2 2 0
+reach 0 1 2 3
+callers 1 1 2
+callers 2 1 3
+fix 4 0 0
+called-as 1 1
+arity 0 1
+hints 2 0
+hint-call 1
+ret 1 double
+ret 2 double
+ptypes 1 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-co
+profile-merge: 526 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66381.pending (run=12136)
+hint 2 array array array array -> array
+hint 3 double array array array array array array array -> array
+hint 4 array array array array array array array -> double
+def 0 thunk arity 0 slots 20 instrs 124
+def 1 make-vec arity 1 slots 8 instrs 19
+def 2 offset-momentum arity 4 slots 13 instrs 40
+def 3 advance arity 8 slots 23 instrs 120
+def 4 energy arity 7 slots 24 instrs 72
+def 5 main arity 0 slots 10 instrs 76
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+calls 0 1
+arity-unknown 0
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 5
+extern 0 os/exit
+extern 1 array/new-filled
+extern 1 init-data
+unknown 1 7
+extern 2 vxs
+extern 2 ms
+extern 2 vys
+extern 2 ms
+extern 2 vzs
+extern 2 ms
+extern 3 xs
+extern 3 xs
+extern 3 ys
+extern 3 ys
+extern 3 zs
+extern 3 zs
+extern 3 math/sqrt
+extern 3 vxs
+extern 3 ms
+extern 3 vys
+arity-unknown 3
+extern 3 ms
+extern 3 vzs
+arity-unknown 3
+extern 3 ms
+extern 3 vxs
+arity-unknown 3
+extern 3 ms
+extern 3 vys
+arity-unknown 3
+extern 3 ms
+extern 3 vzs
+arity-unknown 3
+extern 3 ms
+extern 3 xs
+extern 3 vxs
+extern 3 ys
+arity-unknown 3
+extern 3 vys
+extern 3 zs
+arity-unknown 3
+extern 3 vzs
+extern 4 ms
+extern 4 vxs
+extern 4 vxs
+extern 4 vys
+extern 4 vys
+extern 4 vzs
+extern 4 vzs
+extern 4 xs
+extern 4 xs
+extern 4 ys
+extern 4 ys
+extern 4 zs
+extern 4 zs
+extern 4 ms
+extern 4 ms
+extern 4 math/sqrt
+extern 5 dyn
+extern 5 scan-number
+calls 5 2
+calls 5 4
+extern 5 string/format
+extern 5 print
+calls 5 3
+calls 5 4
+extern 5 string/format
+extern 5 print
+stats 6 69 12 56 1
+reach 0 1 2 3 4 5
+callers 1 1 0
+callers 2 1 5
+callers 3 1 5
+callers 4 1 5
+callers 5 1 0
+fix 6 0 0
+called-as 1 1
+called-as 2 4
+called-as 3 8
+called-as 4 7
+called-as 5 0
+arity 0 8
+hints 3 0
+hint-call 2 3 4
+ret 4 double
+ptypes 1 long
+rets 0 1 0 rounds 2
+dce safe reachable 0 1 2 3 4 5 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 make-vec return type not proven: ?: params [long] ret ?
+native-skip 5 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 offset-momentum div needs float-compatible operands and dest (policy TBD)
+native 2 fns 640 samples /tmp/cg-nb
+profile-merge: 540 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66402.pending (run=12564)
+hint 2 double double double double -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 game-clamp arity 3 slots 5 instrs 7
+def 2 physics arity 4 slots 6 instrs 6
+def 3 main arity 0 slots 2 instrs 10
+contains 0 1
+contains 0 2
+contains 0 3
+unknown-edge <tuple 0x007000168410>
+calls 3 2
+extern 3 print
+stats 4 3 1 1 0
+reach 0 1 2 3
+callers 2 1 3
+fix 4 0 0
+called-as 2 4
+arity 0 0
+hints 1 0
+hint-call 2
+ret 2 double
+ptypes 2 double double double double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 game-clamp param type not in the ABI set: unknown: params [? ? ?] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 256 samples /tmp/cg-ex
+profile-merge: 543 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66413.pending (run=12990)
+hint 1 i32 i32 -> i32
+hint 2 float float -> float
+hint 3 i32 double -> double
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 add-i32 arity 2 slots 3 instrs 2
+def 2 mulf arity 2 slots 3 instrs 2
+def 3 mix arity 2 slots 3 instrs 2
+def 4 main arity 0 slots 4 instrs 21
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+calls 4 1
+calls 4 2
+calls 4 3
+extern 4 print
+stats 5 4 3 1 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 2
+called-as 2 2
+called-as 3 2
+arity 0 0
+hints 3 0
+hint-call 1 2 3
+ret 1 i32
+ret 2 float
+ret 3 double
+ptypes 1 i32 i32
+ptypes 2 float float
+ptypes 3 i32 double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 61 samples /tmp/cg-w
+profile-merge: 546 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66428.pending (run=13424)
+hint 1 array -> double
+hint 2 array double -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 asum arity 1 slots 6 instrs 11
+def 2 ascale arity 2 slots 7 instrs 13
+def 3 main arity 0 slots 4 instrs 19
+contains 0 1
+contains 0 2
+contains 0 3
+calls 3 1
+arity-unknown 3
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 3 2 1 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+arity 0 2
+hints 2 0
+hint-call
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 10 samples /tmp/cg-arr
+test/suite-callgraph.ben:741:1: compile warning (strict): top-level binding atext is shadowing another top-level binding
+profile-merge: 547 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66441.pending (run=13842)
+hint 1 long long -> long
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 padd arity 2 slots 3 instrs 2
+def 2 main arity 0 slots 2 instrs 8
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 long
+ptypes 1 long long
+rets 1 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 25 samples /tmp/cg-pr
+profile-merge: 547 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66470.pending (run=14260)
+hint 1 long long -> long
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 padd arity 2 slots 3 instrs 2
+def 2 main arity 0 slots 2 instrs 8
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 long
+ptypes 1 long long
+rets 1 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 25 samples /tmp/cg-wr
+profile-merge: 552 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66481.pending (run=14692)
+hint 1 array array array -> array
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-xor8 arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-bit
+profile-merge: 553 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66500.pending (run=15124)
+hint 1 array array array -> array
+def 0 thunk arity 0 slots 2 instrs 9
+def 1 k-xor8o arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+extern 0 setdyn
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 3 1 2 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-opt1
+profile-merge: 556 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66514.pending (run=15980)
+hint 1 array array long -> array
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-shl2 arity 3 slots 14 instrs 39
+def 2 main arity 0 slots 4 instrs 22
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-shl
+profile-merge: 557 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66535.pending (run=16410)
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-xor8u arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 0 0
+hint-call
+rets 0 0 0 rounds 3
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-wide
+profile-merge: 580 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66547.pending (run=16861)
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-xor8u arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 0 0
+hint-call
+profile 19 rows
+rets 0 0 0 rounds 2
+profile-seed k-xor8u 0 array home
+profile-seed k-xor8u 1 array home
+profile-seed k-xor8u 2 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-widep
+profile-merge: 582 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66556.pending (run=17298)
+hint 1 tuple tuple -> double
+hint 2 tuple -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 k-dot arity 2 slots 10 instrs 13
+def 2 k-first arity 1 slots 3 instrs 3
+def 3 main arity 0 slots 4 instrs 29
+contains 0 1
+contains 0 2
+contains 0 3
+extern 3 tuple
+extern 3 tuple
+calls 3 1
+extern 3 print
+extern 3 tuple
+calls 3 2
+extern 3 print
+stats 4 7 2 5 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 1 2
+called-as 2 1
+arity 0 0
+hints 2 0
+hint-call 1 2
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-tup
+profile-merge: 619 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66587.pending (run=17779)
+hint 3 pointer -> double
+hint 4 pointer double -> double
+hint 5 pointer -> double
+hint 6 pointer double -> double
+hint 7 pointer double double -> double
+def 0 thunk arity 0 slots 12 instrs 16
+def 1 Point/malloc arity 2 slots 5 instrs 19
+def 2 Point/free arity 1 slots 2 instrs 3
+def 3 Point/x arity 1 slots 3 instrs 5
+def 4 Point/set-x arity 2 slots 4 instrs 7
+def 5 Point/y arity 1 slots 3 instrs 5
+def 6 Point/set-y arity 2 slots 4 instrs 7
+def 7 k-move arity 3 slots 8 instrs 22
+def 8 main arity 0 slots 5 instrs 16
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+contains 0 7
+contains 0 8
+extern 1 unsafe/calloc
+extern 1 unsafe/poke
+extern 1 unsafe/poke
+extern 2 unsafe/free
+extern 3 ffi/read
+extern 4 unsafe/poke
+extern 5 ffi/read
+extern 6 unsafe/poke
+calls 7 3
+calls 7 4
+calls 7 5
+calls 7 6
+calls 7 3
+calls 7 5
+calls 8 1
+calls 8 7
+extern 8 print
+calls 8 2
+stats 9 18 9 9 0
+reach 0 1 2 3 4 5 6 7 8
+callers 1 1 8
+callers 2 1 8
+callers 3 1 7
+callers 4 1 7
+callers 5 1 7
+callers 6 1 7
+callers 7 1 8
+fix 9 0 0
+called-as 1 2
+called-as 2 1
+called-as 3 1
+called-as 4 2
+called-as 5 1
+called-as 6 2
+called-as 7 3
+arity 0 0
+hints 5 0
+hint-call 3 4 5 6 7
+ret 3 double
+ret 4 double
+ret 5 double
+ret 6 double
+ret 7 double
+ptypes 1 long long
+rets 0 5 0 rounds 2
+dce unsafe pattern 1 def 1 (Point/malloc) pc 8: function value pending across non-consuming op ldi -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 Point/malloc return type not proven: ?: params [long long] ret ?
+native-skip 2 Point/free param type not in the ABI set: unknown: params [?] ret ?
+native-skip 8 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 Point/x call to non-native or type mismatch
+native-skip 4 Point/set-x call to non-native or type mismatch
+native-skip 5 Point/y call to non-native or type mismatch
+native-skip 6 Point/set-y call to non-native or type mismatch
+native 1 fns 32 samples /tmp/cg-st
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=k_double calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 622 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66622.pending (run=18203)
+hint 1 array -> double
+hint 2 array long -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 k-sum3 arity 1 slots 5 instrs 6
+def 2 k-sumv arity 2 slots 5 instrs 4
+def 3 main arity 0 slots 4 instrs 21
+contains 0 1
+contains 0 2
+contains 0 3
+calls 3 1
+arity-unknown 3
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 3 2 1 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+arity 0 2
+hints 2 0
+hint-call
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce unsafe pattern 4 def 1 (k-sum3) pc 0: unrecognized op inim -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-in
+profile-merge: 625 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66641.pending (run=18626)
+hint 1 array array -> number
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-u64 arity 2 slots 10 instrs 28
+def 2 main arity 0 slots 4 instrs 13
+contains 0 1
+contains 0 2
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/to-number
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 7 1 6 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+ret 1 number
+rets 0 0 1 rounds 1
+dce unsafe pattern 4 def 1 (k-u64) pc 0: unrecognized op inim -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 4 samples /tmp/cg-u64
+profile-merge: 626 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--862172592/cumulative-66655.pending (run=19052)
+hint 1 array array -> array
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-x64 arity 2 slots 12 instrs 132
+def 2 main arity 0 slots 4 instrs 25
+contains 0 1
+contains 0 2
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 26 1 25 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 8
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce unsafe pattern 4 def 1 (k-x64) pc 0: unrecognized op inim -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 4 samples /tmp/cg-xor64
+Finished suite test/suite-callgraph.ben in 116.432 seconds - 256 of 256 tests passed (0 skipped).
+profile-merge: 427 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1220479713/cumulative-66121.pending (run=427)
+Starting suite test/suite-capi.ben...
+Finished suite test/suite-capi.ben in 0.000 seconds - 9 of 9 tests passed (0 skipped).
+profile-merge: 89 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1711817948/cumulative-66720.pending (run=89)
+Starting suite test/suite-cfuns.ben...
+Finished suite test/suite-cfuns.ben in 0.000 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 77 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-890775900/cumulative-66722.pending (run=77)
+Starting suite test/suite-chan-pack-panic.ben...
+Finished suite test/suite-chan-pack-panic.ben in 0.002 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 101 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1203012992/cumulative-66724.pending (run=101)
+Starting suite test/suite-compile.ben...
+Finished suite test/suite-compile.ben in 0.006 seconds - 196 of 196 tests passed (0 skipped).
+profile-merge: 209 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--425347735/cumulative-66726.pending (run=255)
+Starting suite test/suite-corelib.ben...
+Finished suite test/suite-corelib.ben in 0.007 seconds - 114 of 114 tests passed (0 skipped).
+profile-merge: 267 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1216893830/cumulative-66728.pending (run=267)
+Starting suite test/suite-dce-harness.ben...
+mkimage: 180 bytes, 852 registry names -> /tmp/bender-dce-harness-suite/correct/orig.c
+built /tmp/bender-dce-harness-suite/correct/orig
+mkimage: 192 bytes, 852 registry names -> /tmp/bender-dce-harness-suite/correct/stripped.c
+built /tmp/bender-dce-harness-suite/correct/stripped
+PASS: identical output with unused-fn stripped
+mkimage: 180 bytes, 852 registry names -> /tmp/bender-dce-harness-suite/wrong/orig.c
+built /tmp/bender-dce-harness-suite/wrong/orig
+/tmp/bender-dce-harness-suite/wrong/stripped-src.ben: compile error: unknown symbol used-fn
+FAIL: stripped source did not build (stripping broke compilation -- this is itself evidence the stripped names were load-bearing)
+Finished suite test/suite-dce-harness.ben in 1.307 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 84 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-457045743/cumulative-66730.pending (run=84)
+Starting suite test/suite-dce-reachable.ben...
+mkimage: 285 bytes, 852 registry names -> /tmp/bender-dce-reachable-suite/xcheck/orig.c
+built /tmp/bender-dce-reachable-suite/xcheck/orig
+mkimage: 292 bytes, 852 registry names -> /tmp/bender-dce-reachable-suite/xcheck/stripped.c
+built /tmp/bender-dce-reachable-suite/xcheck/stripped
+PASS: identical output with unused-fn stripped
+Finished suite test/suite-dce-reachable.ben in 21.110 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 97 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--766432276/cumulative-66756.pending (run=97)
+Starting suite test/suite-dce-strip.ben...
+mkimage: 247 bytes, 852 registry names -> /tmp/bender-dce-strip-suite/xcheck/orig.c
+built /tmp/bender-dce-strip-suite/xcheck/orig
+mkimage: 189 bytes, 852 registry names -> /tmp/bender-dce-strip-suite/xcheck/stripped.c
+built /tmp/bender-dce-strip-suite/xcheck/stripped
+PASS: identical output with zzdeadmarker,zzdeadcaller stripped
+Finished suite test/suite-dce-strip.ben in 4.344 seconds - 61 of 61 tests passed (0 skipped).
+profile-merge: 209 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-502278710/cumulative-66804.pending (run=209)
+Starting suite test/suite-debug.ben...
+Finished suite test/suite-debug.ben in 0.000 seconds - 1 of 1 tests passed (0 skipped).
+profile-merge: 80 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-558138247/cumulative-66913.pending (run=80)
+Starting suite test/suite-defproc.ben...
+Finished suite test/suite-defproc.ben in 0.029 seconds - 28 of 28 tests passed (0 skipped).
+profile-merge: 179 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--753288791/cumulative-66915.pending (run=179)
+Starting suite test/suite-destructure.ben...
+Finished suite test/suite-destructure.ben in 0.001 seconds - 13 of 13 tests passed (0 skipped).
+profile-merge: 87 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1017997436/cumulative-66917.pending (run=87)
+Starting suite test/suite-dev-profile.ben...
+profile-merge: 20 rows -> /tmp/bender-development-profile-suite/cache/bender/pgo/interpreter/source--1750271882/cumulative-66921.pending (run=20)
+profile-merge: 20 rows -> /tmp/bender-development-profile-suite/cache/bender/pgo/interpreter/source--1750271882/cumulative-66925.pending (run=40)
+profile-merge: 20 rows -> /tmp/bender-development-profile-suite/cache/bender/pgo/interpreter/source--1750271882/cumulative-66928.pending (run=80)
+Finished suite test/suite-dev-profile.ben in 0.085 seconds - 24 of 24 tests passed (0 skipped).
+profile-merge: 137 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--173756684/cumulative-66919.pending (run=137)
+Starting suite test/suite-ev-deinit-uaf.ben...
+Finished suite test/suite-ev-deinit-uaf.ben in 0.045 seconds - 3 of 3 tests passed (0 skipped).
+profile-merge: 77 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1683883756/cumulative-66932.pending (run=77)
+Starting suite test/suite-ev-render-loop.ben...
+Finished suite test/suite-ev-render-loop.ben in 0.058 seconds - 10 of 10 tests passed (0 skipped).
+profile-merge: 130 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-282593992/cumulative-66940.pending (run=130)
+Starting suite test/suite-ev.ben...
+Finished suite test/suite-ev.ben in 0.961 seconds - 776 of 776 tests passed (0 skipped).
+profile-merge: 248 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1408186077/cumulative-66942.pending (run=248)
+Starting suite test/suite-ev2.ben...
+Finished suite test/suite-ev2.ben in 0.801 seconds - 13 of 13 tests passed (0 skipped).
+profile-merge: 167 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--73309383/cumulative-67001.pending (run=168)
+Starting suite test/suite-ffi.ben...
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/descriptor is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/size is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/offsets is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/new is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/malloc is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/free is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/x is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-x is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/y is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-y is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/n is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-n is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/descriptor is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/size is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/offsets is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/new is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/malloc is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/free is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/x is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-x is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/y is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-y is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/n is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-n is unused
+Finished suite test/suite-ffi.ben in 0.002 seconds - 35 of 35 tests passed (0 skipped).
+profile-merge: 143 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1924421899/cumulative-67003.pending (run=158)
+Starting suite test/suite-fiber-capture.ben...
+Finished suite test/suite-fiber-capture.ben in 0.372 seconds - 7 of 7 tests passed (0 skipped).
+profile-merge: 97 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--585855227/cumulative-67005.pending (run=97)
+Starting suite test/suite-filewatch.ben...
+Finished suite test/suite-filewatch.ben in 0.007 seconds - 23 of 23 tests passed (0 skipped).
+profile-merge: 101 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--128436633/cumulative-67007.pending (run=101)
+examples/pool.ben:93:1: compile warning (strict): top-level binding map is shadowing another top-level binding
+examples/future.ben:106:35: compile warning (strict): binding cache is shadowing a binding
+examples/future.ben:145:1: compile warning (strict): top-level binding deref is shadowing another top-level binding
+Starting suite test/suite-future.ben...
+Finished suite test/suite-future.ben in 0.660 seconds - 21 of 21 tests passed (0 skipped).
+profile-merge: 152 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-810639572/cumulative-67009.pending (run=152)
+Starting suite test/suite-gc-arena-rss.ben...
+Finished suite test/suite-gc-arena-rss.ben in 4.390 seconds - 8 of 8 tests passed (0 skipped).
+profile-merge: 87 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1142552720/cumulative-67012.pending (run=87)
+Starting suite test/suite-gc-arena-trim.ben...
+Finished suite test/suite-gc-arena-trim.ben in 0.521 seconds - 15 of 15 tests passed (0 skipped).
+profile-merge: 86 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1861639737/cumulative-67017.pending (run=86)
+profile-merge: 59 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1924935416/cumulative-67023.pending (run=59)
+suite-gc-arena: ok
+Starting suite test/suite-gc-env-queue.ben...
+Finished suite test/suite-gc-env-queue.ben in 0.022 seconds - 3 of 3 tests passed (0 skipped).
+profile-merge: 84 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1260606412/cumulative-67042.pending (run=84)
+Starting suite test/suite-gc-lazy-attach.ben...
+Finished suite test/suite-gc-lazy-attach.ben in 0.244 seconds - 14 of 14 tests passed (0 skipped).
+profile-merge: 96 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--2140920900/cumulative-67044.pending (run=96)
+Starting suite test/suite-gc-major-log.ben...
+Finished suite test/suite-gc-major-log.ben in 0.049 seconds - 21 of 21 tests passed (0 skipped).
+profile-merge: 112 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--910826252/cumulative-67056.pending (run=112)
+Starting suite test/suite-gc-minor.ben...
+Finished suite test/suite-gc-minor.ben in 0.057 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 85 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--635228428/cumulative-67065.pending (run=85)
+Starting suite test/suite-gc-owner0-barrier.ben...
+Finished suite test/suite-gc-owner0-barrier.ben in 0.264 seconds - 24 of 24 tests passed (0 skipped).
+profile-merge: 87 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--739629835/cumulative-67067.pending (run=87)
+Starting suite test/suite-gc-proc-chain-depth.ben...
+Finished suite test/suite-gc-proc-chain-depth.ben in 1.472 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 86 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--672319550/cumulative-67073.pending (run=86)
+Starting suite test/suite-gc-profile-scoped.ben...
+Finished suite test/suite-gc-profile-scoped.ben in 0.124 seconds - 9 of 9 tests passed (0 skipped).
+profile-merge: 90 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-71610533/cumulative-67079.pending (run=90)
+Starting suite test/suite-gc-queued-fiber-mark.ben...
+Finished suite test/suite-gc-queued-fiber-mark.ben in 0.404 seconds - 16 of 16 tests passed (0 skipped).
+profile-merge: 86 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-739247843/cumulative-67085.pending (run=86)
+Starting suite test/suite-gc-shallow-mark-order.ben...
+Finished suite test/suite-gc-shallow-mark-order.ben in 0.306 seconds - 6 of 6 tests passed (0 skipped).
+profile-merge: 82 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-968862022/cumulative-67103.pending (run=82)
+profile-merge: 25 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--256733143/cumulative-67111.pending (run=25)
+suite-gc-slab-pages PASSED
+Starting suite test/suite-gc-stress.ben...
+Finished suite test/suite-gc-stress.ben in 0.049 seconds - 25 of 25 tests passed (0 skipped).
+profile-merge: 97 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1403107087/cumulative-67113.pending (run=97)
+Starting suite test/suite-gc-verify-large-holder.ben...
+Finished suite test/suite-gc-verify-large-holder.ben in 1.465 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 86 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1395446952/cumulative-67115.pending (run=86)
+Starting suite test/suite-hinted-export.ben...
+Finished suite test/suite-hinted-export.ben in 0.007 seconds - 81 of 81 tests passed (0 skipped).
+profile-merge: 110 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--506213523/cumulative-67121.pending (run=124)
+Starting suite test/suite-infer-union.ben...
+Finished suite test/suite-infer-union.ben in 0.000 seconds - 8 of 8 tests passed (0 skipped).
+profile-merge: 110 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--178818113/cumulative-67123.pending (run=110)
+Starting suite test/suite-interrupt.ben...
+Finished suite test/suite-interrupt.ben in 0.118 seconds - 15 of 15 tests passed (0 skipped).
+profile-merge: 88 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1371451942/cumulative-67125.pending (run=88)
+Starting suite test/suite-inttypes.ben...
+Finished suite test/suite-inttypes.ben in 0.006 seconds - 381 of 381 tests passed (0 skipped).
+profile-merge: 186 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-198860832/cumulative-67127.pending (run=186)
+Starting suite test/suite-io.ben...
+Finished suite test/suite-io.ben in 0.001 seconds - 13 of 13 tests passed (0 skipped).
+profile-merge: 100 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-777857752/cumulative-67129.pending (run=100)
+Starting suite test/suite-lane-chan.ben...
+Finished suite test/suite-lane-chan.ben in 1.514 seconds - 9 of 9 tests passed (0 skipped).
+profile-merge: 121 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-497455682/cumulative-67131.pending (run=121)
+Starting suite test/suite-lane-code-cache.ben...
+Finished suite test/suite-lane-code-cache.ben in 0.691 seconds - 66 of 66 tests passed (0 skipped).
+profile-merge: 175 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--945346215/cumulative-67134.pending (run=8245)
+Starting suite test/suite-lane-pages.ben...
+Finished suite test/suite-lane-pages.ben in 0.017 seconds - 2108 of 2108 tests passed (0 skipped).
+profile-merge: 95 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-295696129/cumulative-67283.pending (run=95)
+Starting suite test/suite-lane-pool-owner.ben...
+Finished suite test/suite-lane-pool-owner.ben in 0.002 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 106 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1359629931/cumulative-67285.pending (run=106)
+Starting suite test/suite-lane-probe.ben...
+Finished suite test/suite-lane-probe.ben in 0.443 seconds - 35 of 35 tests passed (0 skipped).
+profile-merge: 180 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1251869318/cumulative-67287.pending (run=180)
+Starting suite test/suite-lane-steal.ben...
+Finished suite test/suite-lane-steal.ben in 0.065 seconds - 10 of 10 tests passed (0 skipped).
+profile-merge: 105 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-667341973/cumulative-67289.pending (run=105)
+Starting suite test/suite-lane-stop-wake.ben...
+Finished suite test/suite-lane-stop-wake.ben in 0.058 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 80 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1718274860/cumulative-67291.pending (run=80)
+density at200000
+density at400000
+density at600000
+density section passed
+join after 640k-park stop in0.383851051330566s
+suite-lanes: all assertions passed (including policy section)
+profile-merge: 113 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1233919636/cumulative-67305.pending (run=113)
+Starting suite test/suite-lazy.ben...
+Finished suite test/suite-lazy.ben in 0.804 seconds - 37 of 37 tests passed (0 skipped).
+profile-merge: 173 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-403309831/cumulative-67330.pending (run=173)
+Starting suite test/suite-mailbox.ben...
+examples/mailbox.ben:161:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+error: went-bad
+  in <anonymous> [test/suite-mailbox.ben] on line 120, column 28
+error: seed-boom
+  in <anonymous> [test/suite-mailbox.ben] on line 245, column 48
+error: pair-boom
+  in <anonymous> [test/suite-mailbox.ben] on line 260, column 48
+error: pair-boom
+  in while [examples/mailbox.ben] on line 108, column 17
+  in <anonymous> [examples/mailbox.ben] on line 78, column 9
+error: pair-boom
+  in while [examples/mailbox.ben] on line 108, column 17
+  in <anonymous> [examples/mailbox.ben] on line 78, column 9
+error: deep
+  in <anonymous> [test/suite-mailbox.ben] on line 277, column 48
+error: deep
+  in while [examples/mailbox.ben] on line 108, column 17
+  in <anonymous> [examples/mailbox.ben] on line 78, column 9
+error: deep
+  in while [examples/mailbox.ben] on line 108, column 17
+  in <anonymous> [examples/mailbox.ben] on line 78, column 9
+error: deep
+  in while [examples/mailbox.ben] on line 108, column 17
+  in <anonymous> [examples/mailbox.ben] on line 78, column 9
+error: plain-boom
+  in <anonymous> [test/suite-mailbox.ben] on line 418, column 48
+Finished suite test/suite-mailbox.ben in 1.361 seconds - 76 of 76 tests passed (0 skipped).
+profile-merge: 157 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1182917449/cumulative-67332.pending (run=157)
+Starting suite test/suite-marsh.ben...
+Finished suite test/suite-marsh.ben in 0.017 seconds - 73 of 73 tests passed (0 skipped).
+profile-merge: 194 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1880253504/cumulative-67338.pending (run=196)
+Starting suite test/suite-math.ben...
+Finished suite test/suite-math.ben in 0.022 seconds - 158 of 158 tests passed (0 skipped).
+profile-merge: 108 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1319509788/cumulative-67340.pending (run=108)
+Starting suite test/suite-multimethod.ben...
+test/suite-multimethod.ben:61:1: compile warning (strict): binding x is unused
+Finished suite test/suite-multimethod.ben in 0.001 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 120 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--249870176/cumulative-67342.pending (run=124)
+examples/proc.ben:210:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+Starting suite test/suite-named-registry.ben...
+Finished suite test/suite-named-registry.ben in 1.686 seconds - 11 of 11 tests passed (0 skipped).
+profile-merge: 154 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1948251789/cumulative-67344.pending (run=154)
+Starting suite test/suite-native-abi-types.ben...
+hint 1 bool -> bool
+hint 4 table -> table
+hint 5 struct -> struct
+hint 6 tuple -> tuple
+hint 7 string -> string
+hint 8 keyword -> keyword
+hint 9 symbol -> symbol
+hint 10 buffer -> buffer
+hint 11 function -> function
+hint 12 cfunction -> cfunction
+hint 13 fiber -> fiber
+def 0 thunk arity 0 slots 43 instrs 274
+def 1 bool-flip arity 1 slots 2 instrs 5
+def 2 bool-int arity 1 slots 2 instrs 5
+def 3 bool-int-caller arity 1 slots 3 instrs 4
+def 4 table-id arity 1 slots 1 instrs 1
+def 5 struct-id arity 1 slots 1 instrs 1
+def 6 tuple-id arity 1 slots 1 instrs 1
+def 7 string-id arity 1 slots 1 instrs 1
+def 8 keyword-id arity 1 slots 1 instrs 1
+def 9 symbol-id arity 1 slots 1 instrs 1
+def 10 buffer-id arity 1 slots 1 instrs 1
+def 11 function-id arity 1 slots 1 instrs 1
+def 12 cfunction-id arity 1 slots 1 instrs 1
+def 13 fiber-id arity 1 slots 1 instrs 1
+def 14 <anon-14> arity 1 slots 2 instrs 2
+def 15 <anon-15> arity 1 slots 2 instrs 2
+def 16 <anon-16> arity 0 slots 1 instrs 2
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+contains 0 7
+contains 0 8
+contains 0 9
+contains 0 10
+contains 0 11
+contains 0 12
+contains 0 13
+contains 0 14
+contains 0 15
+contains 0 16
+calls 0 1
+calls 0 1
+calls 0 1
+extern 0 type
+unknown 0 2
+unknown 0 2
+calls 0 3
+calls 0 3
+calls 0 4
+arity-unknown 0
+extern 0 tbl
+arity-unknown 0
+calls 0 5
+calls 0 5
+calls 0 6
+calls 0 6
+calls 0 7
+calls 0 8
+calls 0 9
+extern 0 buffer
+calls 0 10
+calls 0 10
+calls 0 11
+unknown 0 34
+calls 0 11
+unknown 0 38
+calls 0 12
+unknown 0 38
+extern 0 fiber/new
+calls 0 13
+extern 0 fiber/status
+calls 3 2
+stats 17 30 20 5 5
+reach 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+callers 1 1 0
+callers 2 1 3
+callers 3 1 0
+callers 4 1 0
+callers 5 1 0
+callers 6 1 0
+callers 7 1 0
+callers 8 1 0
+callers 9 1 0
+callers 10 1 0
+callers 11 1 0
+callers 12 1 0
+callers 13 1 0
+fix 17 0 0
+called-as 1 1
+called-as 2 1
+called-as 3 1
+called-as 5 1
+called-as 6 1
+called-as 7 1
+called-as 8 1
+called-as 9 1
+called-as 10 1
+called-as 11 1
+called-as 12 1
+called-as 13 1
+arity 0 2
+hints 11 0
+hint-call 1 5 6 7 8 9 10 11 12 13
+table-open 0 thunk slot 20 at pc 104
+table-open 0 thunk slot 21 at pc 119
+ret 2 long
+ret 3 long
+ret 16 long
+ptypes 3 long
+rets 3 0 0 rounds 2
+dce unsafe pattern 2 def 0 (thunk) pc 200: function value pending as call argument -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 14  param type not in the ABI set: unknown: params [?] ret ?
+native-skip 15  param type not in the ABI set: unknown: params [?] ret ?
+native-skip 16  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret long
+native-lib 13 kernels /tmp/bender-aot-native-abi-suite/app-native
+mkimage: 3658 bytes, 852 registry names -> /tmp/bender-aot-native-abi-suite/app.c
+built /tmp/bender-aot-native-abi-suite/app
+native_init: registered 13 wrappers
+native-telemetry id=00000001 name=bool_flip calls=3 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000002 name=bool_int calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000003 name=bool_int_caller calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000004 name=table_id calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000005 name=struct_id calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000006 name=tuple_id calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000007 name=string_id calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000008 name=keyword_id calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000009 name=symbol_id calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=0000000A name=buffer_id calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=0000000B name=function_id calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=0000000C name=cfunction_id calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=0000000D name=fiber_id calls=1 arity-guard-failures=0 type-guard-failures=0
+hint 1 bool -> bool
+hint 2 table -> table
+hint 3 string -> string
+def 0 thunk arity 0 slots 14 instrs 84
+def 1 bool-flip arity 1 slots 2 instrs 5
+def 2 table-id arity 1 slots 1 instrs 1
+def 3 string-id arity 1 slots 1 instrs 1
+def 4 protect arity 0 slots 1 instrs 4
+def 5 protect arity 0 slots 1 instrs 4
+def 6 protect arity 0 slots 1 instrs 4
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+extern 0 fiber/new
+extern 0 fiber/status
+extern 0 not
+arity-unknown 0
+extern 0 fiber/new
+extern 0 fiber/status
+extern 0 not
+arity-unknown 0
+extern 0 fiber/new
+extern 0 fiber/status
+extern 0 not
+arity-unknown 0
+calls 4 1
+calls 5 2
+calls 6 3
+stats 7 12 3 9 0
+reach 0 1 2 3 4 5 6
+callers 1 1 4
+callers 2 1 5
+callers 3 1 6
+fix 7 0 0
+called-as 1 1
+called-as 2 1
+called-as 3 1
+arity 0 3
+hints 3 0
+hint-call 1 2 3
+rets 0 0 0 rounds 2
+dce unsafe pattern 2 def 0 (thunk) pc 10: function value pending as call argument -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 protect zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 5 protect zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret table
+native-skip 6 protect zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret string
+native-lib 3 kernels /tmp/bender-aot-native-abi-suite/guard-native
+mkimage: 1316 bytes, 852 registry names -> /tmp/bender-aot-native-abi-suite/guard.c
+built /tmp/bender-aot-native-abi-suite/guard
+native_init: registered 3 wrappers
+native-telemetry id=00000001 name=bool_flip calls=0 arity-guard-failures=0 type-guard-failures=1
+native-telemetry id=00000002 name=table_id calls=0 arity-guard-failures=0 type-guard-failures=1
+native-telemetry id=00000003 name=string_id calls=0 arity-guard-failures=0 type-guard-failures=1
+Finished suite test/suite-native-abi-types.ben in 1.506 seconds - 18 of 18 tests passed (0 skipped).
+profile-merge: 92 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-834485134/cumulative-67355.pending (run=92)
+Starting suite test/suite-native-array-result.ben...
+hint 1 array double -> array
+hint 2 array array double -> array
+hint 3 array double -> double
+hint 4 array array double -> double
+hint 5 array double -> array
+hint 8 array double -> double
+hint 9 array -> double
+def 0 thunk arity 0 slots 33 instrs 270
+def 1 mut-return arity 2 slots 4 instrs 5
+def 2 fresh-return arity 3 slots 3 instrs 2
+def 3 composed arity 2 slots 6 instrs 7
+def 4 distinct arity 3 slots 8 instrs 8
+def 5 exact-tail arity 2 slots 3 instrs 3
+def 6 mut-nil arity 2 slots 2 instrs 2
+def 7 incompatible arity 1 slots 2 instrs 4
+def 8 mixed-slot arity 2 slots 6 instrs 12
+def 9 fold-limbs arity 1 slots 9 instrs 47
+def 10 try arity 0 slots 2 instrs 5
+def 11 try arity 0 slots 2 instrs 8
+def 12 try arity 0 slots 1 instrs 4
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+contains 0 7
+contains 0 8
+contains 0 9
+contains 0 10
+contains 0 11
+contains 0 12
+calls 0 3
+arity-unknown 0
+extern 0 a
+calls 0 4
+arity-unknown 0
+extern 0 b
+extern 0 other
+calls 0 5
+arity-unknown 0
+extern 0 c
+calls 0 8
+arity-unknown 0
+calls 0 8
+arity-unknown 0
+calls 0 9
+arity-unknown 0
+calls 0 9
+arity-unknown 0
+calls 0 9
+arity-unknown 0
+extern 0 fiber/new
+extern 0 fiber/status
+extern 0 fiber/new
+extern 0 fiber/status
+extern 0 fiber/new
+extern 0 fiber/status
+calls 3 1
+calls 4 2
+calls 5 1
+calls 7 6
+calls 8 1
+extern 9 math/floor
+calls 10 1
+calls 11 1
+arity-unknown 11
+calls 12 7
+hint-bad 6 bad-returns-hint
+hint-bad 7 bad-returns-hint
+stats 13 27 16 11 0
+reach 0 1 2 3 4 5 6 7 8 9 10 11 12
+callers 1 5 3 5 8 10 11
+callers 2 1 4
+callers 3 1 0
+callers 4 1 0
+callers 5 1 0
+callers 6 1 7
+callers 7 1 12
+callers 8 1 0
+callers 9 1 0
+fix 13 0 0
+called-as 1 2
+called-as 2 3
+called-as 6 2
+called-as 7 1
+arity 0 9
+hints 9 2
+hint-call 1 2 6 7
+ret 3 double
+ret 4 double
+ret 8 double
+ret 9 double
+ptypes 7 double
+rets 0 4 0 rounds 2
+dce unsafe pattern 2 def 0 (thunk) pc 199: function value pending as call argument -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 10 try zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret array
+native-skip 11 try zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret array
+native-skip 12 try zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret nil
+native-skip 7 incompatible call to non-native or type mismatch
+native-skip 8 mixed-slot slot s2 mixes u64ok/array
+native-lib 7 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-native-array-result-suite-67371/app-native
+mkimage: 3881 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-native-array-result-suite-67371/app.c
+built /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-aot/bender-native-array-result-suite-67371/app
+native_init: registered 7 wrappers
+native-telemetry id=00000001 name=mut_return calls=1 arity-guard-failures=1 type-guard-failures=1
+native-telemetry id=00000003 name=composed calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000004 name=distinct calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000005 name=exact_tail calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000006 name=mut_nil calls=0 arity-guard-failures=0 type-guard-failures=1
+native-telemetry id=00000009 name=fold_limbs calls=3 arity-guard-failures=0 type-guard-failures=0
+Finished suite test/suite-native-array-result.ben in 0.659 seconds - 16 of 16 tests passed (0 skipped).
+profile-merge: 94 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1598698700/cumulative-67371.pending (run=94)
+Starting suite test/suite-native-dispatch.ben...
+bender --aot: pgo collect: /tmp/bender-aot-native-dispatch-suite/app.ben train
+bender --aot: pgo collected profile
+native_init: registered 2 wrappers
+native-telemetry id=00000001 name=flip_scale calls=200 boxed-fallbacks=0
+native-telemetry id=00000002 name=flip_cmp calls=2 boxed-fallbacks=0
+profile-merge: 32 rows -> /tmp/bender-aot-native-dispatch-suite/cache/bender/pgo/app.rev-67383-0/aggregate.jdn (home=32)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /tmp/bender-aot-native-dispatch-suite/app
+profile-merge: 30 rows -> /tmp/bender-aot-native-dispatch-suite/cache/bender/pgo/interpreter/source-1676972764/cumulative-67391.pending (run=30)
+native_init: registered 2 wrappers
+native-telemetry id=00000001 name=flip_scale calls=200 boxed-fallbacks=0
+native-telemetry id=00000002 name=flip_cmp calls=2 boxed-fallbacks=0
+profile-merge: 30 rows -> /tmp/bender-aot-native-dispatch-suite/cache/bender/pgo/interpreter/source-1676972764/cumulative-67394.pending (run=59)
+native_init: registered 2 wrappers
+native-telemetry id=00000001 name=flip_scale calls=0 boxed-fallbacks=1
+native-telemetry id=00000002 name=flip_cmp calls=0 boxed-fallbacks=1
+profile-merge: 30 rows -> /tmp/bender-aot-native-dispatch-suite/cache/bender/pgo/interpreter/source-1676972764/cumulative-67397.pending (run=89)
+native_init: registered 2 wrappers
+native-telemetry id=00000001 name=flip_scale calls=2 boxed-fallbacks=1
+native-telemetry id=00000002 name=flip_cmp calls=2 boxed-fallbacks=1
+profile-merge: 25 rows -> /tmp/bender-aot-native-dispatch-suite/cache/bender/pgo/interpreter/source--621756638/cumulative-67405.pending (run=25)
+Finished suite test/suite-native-dispatch.ben in 0.969 seconds - 24 of 24 tests passed (0 skipped).
+profile-merge: 135 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-110152268/cumulative-67380.pending (run=135)
+Starting suite test/suite-native-fiber.ben...
+Finished suite test/suite-native-fiber.ben in 0.006 seconds - 52 of 52 tests passed (0 skipped).
+profile-merge: 135 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--222360945/cumulative-67408.pending (run=136)
+Starting suite test/suite-native-joint-dispatch.ben...
+Finished suite test/suite-native-joint-dispatch.ben in 0.887 seconds - 28 of 28 tests passed (0 skipped).
+profile-merge: 136 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--221731452/cumulative-67410.pending (run=136)
+Starting suite test/suite-native-keyword.ben...
+def 0 thunk arity 0 slots 7 instrs 57
+def 1 kw-eq-count arity 5 slots 8 instrs 13
+contains 0 1
+calls 0 1
+arity-unknown 0
+extern 0 a
+calls 0 1
+extern 0 a
+calls 0 1
+extern 0 a
+stats 2 6 3 3 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 5
+arity 0 1
+hints 0 0
+hint-call
+rets 0 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-lib 1 kernels /tmp/bender-aot-native-keyword-suite/kw-param-eq-native
+mkimage: 690 bytes, 852 registry names -> /tmp/bender-aot-native-keyword-suite/kw-param-eq.c
+built /tmp/bender-aot-native-keyword-suite/kw-param-eq
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=kw_eq_count calls=3 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 7 instrs 63
+def 1 sym-eq-count arity 5 slots 8 instrs 13
+contains 0 1
+calls 0 1
+arity-unknown 0
+extern 0 a
+extern 0 symbol
+extern 0 symbol
+calls 0 1
+extern 0 a
+calls 0 1
+extern 0 a
+stats 2 8 3 5 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 5
+arity 0 1
+hints 0 0
+hint-call
+rets 0 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-lib 1 kernels /tmp/bender-aot-native-keyword-suite/sym-param-eq-native
+mkimage: 740 bytes, 852 registry names -> /tmp/bender-aot-native-keyword-suite/sym-param-eq.c
+built /tmp/bender-aot-native-keyword-suite/sym-param-eq
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=sym_eq_count calls=3 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 6 instrs 32
+def 1 kw-rank arity 1 slots 5 instrs 17
+contains 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+stats 2 3 3 0 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+ret 1 long
+rets 1 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 1 kw-rank slot s1 mixes bool/keyword/u64ok
+native-lib 0 kernels /tmp/bender-aot-native-keyword-suite/kw-dispatch-native
+mkimage: 516 bytes, 852 registry names -> /tmp/bender-aot-native-keyword-suite/kw-dispatch.c
+built /tmp/bender-aot-native-keyword-suite/kw-dispatch
+Finished suite test/suite-native-keyword.ben in 1.920 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 97 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-2091403688/cumulative-67436.pending (run=97)
+Starting suite test/suite-native-string.ben...
+def 0 thunk arity 0 slots 7 instrs 57
+def 1 eq-count arity 5 slots 8 instrs 13
+contains 0 1
+calls 0 1
+arity-unknown 0
+extern 0 a
+calls 0 1
+extern 0 a
+calls 0 1
+extern 0 a
+stats 2 6 3 3 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 5
+arity 0 1
+hints 0 0
+hint-call
+rets 0 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-lib 1 kernels /tmp/bender-aot-native-string-suite/param-eq-native
+mkimage: 695 bytes, 852 registry names -> /tmp/bender-aot-native-string-suite/param-eq.c
+built /tmp/bender-aot-native-string-suite/param-eq
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=eq_count calls=3 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 5 instrs 22
+def 1 flag-for arity 1 slots 3 instrs 7
+contains 0 1
+calls 0 1
+calls 0 1
+stats 2 2 2 0 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+ret 1 long
+rets 1 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 1 flag-for slot s1 mixes string/u64ok
+native-lib 0 kernels /tmp/bender-aot-native-string-suite/literal-reuse-native
+mkimage: 415 bytes, 852 registry names -> /tmp/bender-aot-native-string-suite/literal-reuse.c
+built /tmp/bender-aot-native-string-suite/literal-reuse
+Finished suite test/suite-native-string.ben in 1.251 seconds - 8 of 8 tests passed (0 skipped).
+profile-merge: 92 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-14523061/cumulative-67462.pending (run=92)
+Starting suite test/suite-native-struct-shape.ben...
+test/suite-native-struct-shape.ben:53:3: compile warning (normal): binding match is shadowing a macro
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 flat-sum arity 1 slots 6 instrs 19
+def 2 main arity 0 slots 4 instrs 21
+contains 0 1
+contains 0 2
+unknown 1 1
+arity-unknown 1
+unknown 1 1
+calls 2 1
+extern 2 print
+calls 2 1
+extern 2 print
+calls 2 1
+extern 2 print
+stats 3 8 3 3 2
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+table-flat 1 flat-sum slot 1 x:double,y:double
+ret 1 double
+ptypes 1 double
+rets 0 1 0 rounds 8
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/bender-aot-native-struct-shape-suite/flat-doubles-native
+mkimage: 413 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/flat-doubles.c
+built /tmp/bender-aot-native-struct-shape-suite/flat-doubles
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=flat_sum calls=3 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 tail-get arity 1 slots 7 instrs 27
+def 2 tail-read arity 1 slots 4 instrs 12
+def 3 main arity 0 slots 5 instrs 28
+contains 0 1
+contains 0 2
+contains 0 3
+unknown 1 1
+arity-unknown 1
+unknown 1 1
+arity-unknown 1
+unknown 1 1
+unknown 1 1
+unknown 2 1
+arity-unknown 2
+calls 3 1
+extern 3 print
+calls 3 2
+extern 3 print
+calls 3 2
+extern 3 print
+calls 3 1
+extern 3 print
+stats 4 13 4 4 5
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 1 1
+called-as 2 1
+arity 0 3
+hints 0 0
+hint-call
+table-flat 1 tail-get slot 1 n:long,v:double,w:double
+table-flat 2 tail-read slot 1 v:double,w:double
+ret 1 double
+ret 2 double
+ptypes 1 double
+ptypes 2 double
+rets 0 2 0 rounds 3
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 2 kernels /tmp/bender-aot-native-struct-shape-suite/flat-mixed-native
+mkimage: 537 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/flat-mixed.c
+built /tmp/bender-aot-native-struct-shape-suite/flat-mixed
+native_init: registered 2 wrappers
+native-telemetry id=00000001 name=tail_get calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000002 name=tail_read calls=2 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 mixed-use arity 1 slots 7 instrs 15
+def 2 main arity 0 slots 4 instrs 21
+contains 0 1
+contains 0 2
+unknown 1 1
+arity-unknown 1
+calls 2 1
+extern 2 print
+calls 2 1
+extern 2 print
+calls 2 1
+extern 2 print
+stats 3 7 3 3 1
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+table-flat 1 mixed-use slot 1 x:double
+ret 1 double
+rets 0 1 0 rounds 2
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/bender-aot-native-struct-shape-suite/live-kw-coexist-native
+mkimage: 410 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/live-kw-coexist.c
+built /tmp/bender-aot-native-struct-shape-suite/live-kw-coexist
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=mixed_use calls=3 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 two-sites arity 2 slots 6 instrs 20
+def 2 main arity 0 slots 3 instrs 16
+contains 0 1
+contains 0 2
+unknown 1 4
+arity-unknown 1
+calls 2 1
+extern 2 print
+calls 2 1
+extern 2 print
+stats 3 5 2 2 1
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 2
+arity 0 1
+hints 0 0
+hint-call
+table-open 1 two-sites slot 2 at pc 13
+table-open 1 two-sites slot 4 at pc 17
+rets 0 0 0 rounds 2
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 two-sites return type not proven: ?: params [bool long] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /tmp/bender-aot-native-struct-shape-suite/two-sites-native
+mkimage: 497 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/two-sites.c
+built /tmp/bender-aot-native-struct-shape-suite/two-sites
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 reflected arity 1 slots 5 instrs 13
+def 2 closed arity 1 slots 6 instrs 16
+def 3 main arity 0 slots 2 instrs 7
+contains 0 1
+contains 0 2
+contains 0 3
+extern 1 keys
+calls 2 1
+arity-unknown 2
+unknown 2 1
+calls 3 2
+extern 3 print
+stats 4 5 2 2 1
+reach 0 1 2 3
+callers 1 1 2
+callers 2 1 3
+fix 4 0 0
+called-as 2 1
+arity 0 1
+hints 0 0
+hint-call
+table-open 2 closed slot 1 at pc 12
+ret 1 long
+ptypes 2 long
+rets 1 0 0 rounds 2
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 reflected loop requires resumable VM quantum polls
+native-skip 2 closed return type not proven: ?: params [long] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /tmp/bender-aot-native-struct-shape-suite/reflection-escape-native
+mkimage: 596 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/reflection-escape.c
+built /tmp/bender-aot-native-struct-shape-suite/reflection-escape
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 str-field arity 1 slots 5 instrs 12
+def 2 main arity 0 slots 2 instrs 7
+contains 0 1
+contains 0 2
+unknown 1 1
+arity-unknown 1
+calls 2 1
+extern 2 print
+stats 3 3 1 1 1
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+ptypes 1 double
+rets 0 0 0 rounds 2
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 str-field return type not proven: ?: params [double] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /tmp/bender-aot-native-struct-shape-suite/string-field-native
+mkimage: 400 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/string-field.c
+built /tmp/bender-aot-native-struct-shape-suite/string-field
+Finished suite test/suite-native-struct-shape.ben in 3.915 seconds - 30 of 30 tests passed (0 skipped).
+profile-merge: 120 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--145696349/cumulative-67482.pending (run=120)
+Starting suite test/suite-native-void.ben...
+def 0 thunk arity 0 slots 15 instrs 102
+def 1 mixed-nil-returns arity 1 slots 2 instrs 4
+def 2 numeric-params-explicit-nil arity 3 slots 4 instrs 3
+def 3 array-param-explicit-nil arity 3 slots 4 instrs 3
+def 4 numeric-only-caller arity 3 slots 5 instrs 5
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+calls 0 1
+calls 0 1
+calls 0 1
+extern 0 type
+unknown 0 2
+arity-unknown 0
+extern 0 a1
+calls 0 3
+arity-unknown 0
+extern 0 a2
+extern 0 a2
+calls 0 4
+arity-unknown 0
+extern 0 a3
+calls 4 2
+stats 5 12 6 5 1
+reach 0 1 2 3 4
+callers 1 1 0
+callers 2 1 4
+callers 3 1 0
+callers 4 1 0
+fix 5 0 0
+called-as 1 1
+called-as 2 3
+arity 0 3
+hints 0 0
+hint-call
+ret 4 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-lib 4 kernels /tmp/bender-aot-native-void-suite/app-native
+mkimage: 1318 bytes, 852 registry names -> /tmp/bender-aot-native-void-suite/app.c
+built /tmp/bender-aot-native-void-suite/app
+native_init: registered 4 wrappers
+native-telemetry id=00000001 name=mixed_nil_returns calls=3 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000002 name=numeric_params_explicit_nil calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000003 name=array_param_explicit_nil calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000004 name=numeric_only_caller calls=1 arity-guard-failures=0 type-guard-failures=0
+Finished suite test/suite-native-void.ben in 0.624 seconds - 7 of 7 tests passed (0 skipped).
+profile-merge: 90 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-709113045/cumulative-67554.pending (run=90)
+Starting suite test/suite-net.ben...
+Finished suite test/suite-net.ben in 0.001 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 80 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-2028202772/cumulative-67564.pending (run=80)
+Starting suite test/suite-os.ben...
+Finished suite test/suite-os.ben in 0.065 seconds - 61 of 61 tests passed (0 skipped).
+profile-merge: 182 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--221024739/cumulative-67566.pending (run=182)
+Starting suite test/suite-p2-drain-build-bound.ben...
+Finished suite test/suite-p2-drain-build-bound.ben in 0.271 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 86 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-128518724/cumulative-67582.pending (run=86)
+Starting suite test/suite-p2-inbox-root-leak.ben...
+Finished suite test/suite-p2-inbox-root-leak.ben in 0.229 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 86 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-561532269/cumulative-67586.pending (run=86)
+Starting suite test/suite-p2-inbox-wakeup.ben...
+Finished suite test/suite-p2-inbox-wakeup.ben in 0.172 seconds - 6 of 6 tests passed (0 skipped).
+profile-merge: 104 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--430944719/cumulative-67590.pending (run=104)
+Starting suite test/suite-p2-inbox.ben...
+Finished suite test/suite-p2-inbox.ben in 1.130 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 185 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1380007154/cumulative-67596.pending (run=185)
+Starting suite test/suite-p2-lane0-inbox-slots.ben...
+Finished suite test/suite-p2-lane0-inbox-slots.ben in 0.020 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 83 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1906150428/cumulative-67598.pending (run=83)
+Starting suite test/suite-p2-mailbox.ben...
+Finished suite test/suite-p2-mailbox.ben in 0.026 seconds - 17 of 17 tests passed (0 skipped).
+profile-merge: 151 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-2036079317/cumulative-67602.pending (run=151)
+Starting suite test/suite-p2-parkroot.ben...
+FIFO wake: 0.32 us/wake at 5000, 0.37 us/wake at 40000 (x1.15)
+Finished suite test/suite-p2-parkroot.ben in 0.128 seconds - 2 of 2 tests passed (0 skipped).
+Starting suite test/suite-p2-rare-op-guard.ben...
+Finished suite test/suite-p2-rare-op-guard.ben in 0.377 seconds - 3 of 3 tests passed (0 skipped).
+profile-merge: 84 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-822522627/cumulative-67605.pending (run=84)
+Starting suite test/suite-p2-recvfast.ben...
+Finished suite test/suite-p2-recvfast.ben in 0.026 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 101 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1278546973/cumulative-67609.pending (run=101)
+Starting suite test/suite-p2-runnext-fair.ben...
+Finished suite test/suite-p2-runnext-fair.ben in 6.072 seconds - 24 of 24 tests passed (0 skipped).
+profile-merge: 92 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1294229847/cumulative-67611.pending (run=92)
+Starting suite test/suite-p2-runnext.ben...
+Finished suite test/suite-p2-runnext.ben in 0.601 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 123 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1756933562/cumulative-67643.pending (run=124)
+Starting suite test/suite-p2-self-fwd-fifo.ben...
+Finished suite test/suite-p2-self-fwd-fifo.ben in 0.277 seconds - 6 of 6 tests passed (0 skipped).
+profile-merge: 89 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1985265384/cumulative-67645.pending (run=89)
+Starting suite test/suite-p2-stop-pace.ben...
+Finished suite test/suite-p2-stop-pace.ben in 0.345 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 89 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1936983782/cumulative-67654.pending (run=89)
+Starting suite test/suite-p2-wake.ben...
+Finished suite test/suite-p2-wake.ben in 1.202 seconds - 8 of 8 tests passed (0 skipped).
+profile-merge: 114 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1462575622/cumulative-67658.pending (run=114)
+Starting suite test/suite-parse.ben...
+Finished suite test/suite-parse.ben in 0.003 seconds - 60 of 60 tests passed (0 skipped).
+profile-merge: 180 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1394608952/cumulative-67663.pending (run=180)
+Starting suite test/suite-peg.ben...
+Finished suite test/suite-peg.ben in 0.012 seconds - 366 of 366 tests passed (0 skipped).
+profile-merge: 385 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-863723681/cumulative-67665.pending (run=387)
+Starting suite test/suite-pgo-cache-migration.ben...
+Finished suite test/suite-pgo-cache-migration.ben in 2.055 seconds - 14 of 14 tests passed (0 skipped).
+profile-merge: 141 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1399311287/cumulative-67667.pending (run=141)
+Starting suite test/suite-pgo-seed.ben...
+Finished suite test/suite-pgo-seed.ben in 0.001 seconds - 19 of 19 tests passed (0 skipped).
+profile-merge: 155 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1473761995/cumulative-67701.pending (run=155)
+Starting suite test/suite-pid-aux.ben...
+test/suite-pid-aux.ben:19:3: compile warning (strict): binding p is unused
+Finished suite test/suite-pid-aux.ben in 0.058 seconds - 7 of 7 tests passed (0 skipped).
+profile-merge: 106 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-2143603033/cumulative-67703.pending (run=106)
+Starting suite test/suite-pid-collision.ben...
+Finished suite test/suite-pid-collision.ben in 0.002 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 137 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--2056506219/cumulative-67705.pending (run=137)
+Starting suite test/suite-pid-directory.ben...
+Finished suite test/suite-pid-directory.ben in 4.210 seconds - 32 of 32 tests passed (0 skipped).
+profile-merge: 222 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-662305180/cumulative-67707.pending (run=222)
+Starting suite test/suite-pid-generation.ben...
+Finished suite test/suite-pid-generation.ben in 0.025 seconds - 8 of 8 tests passed (0 skipped).
+profile-merge: 127 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-484929745/cumulative-67721.pending (run=127)
+Starting suite test/suite-pid-lane-exit.ben...
+Finished suite test/suite-pid-lane-exit.ben in 0.053 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 110 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1557835555/cumulative-67723.pending (run=110)
+examples/proc.ben:210:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+Starting suite test/suite-pid-lane0.ben...
+Finished suite test/suite-pid-lane0.ben in 0.067 seconds - 11 of 11 tests passed (0 skipped).
+profile-merge: 192 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1079546232/cumulative-67725.pending (run=192)
+Starting suite test/suite-pid-registered-agg.ben...
+test/suite-pid-registered-agg.ben:12:1: compile warning (strict): top-level binding keep is shadowing another top-level binding
+Finished suite test/suite-pid-registered-agg.ben in 0.066 seconds - 3 of 3 tests passed (0 skipped).
+profile-merge: 99 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1029154860/cumulative-67727.pending (run=99)
+Starting suite test/suite-pid-registry.ben...
+lane 2: routed spawn failed: "entry must be a function, got :not-a-function"
+error: stop
+  in ev/give [src/core/ev.c] on line 2234
+  in proc/spawn [boot.ben] on line 3663, column 9
+  in while [test/suite-pid-registry.ben] (tail call) on line 69, column 14
+  in <anonymous> [test/suite-pid-registry.ben] on line 68, column 12
+examples/proc.ben:210:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+Finished suite test/suite-pid-registry.ben in 3.158 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 190 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1557815726/cumulative-67729.pending (run=190)
+Starting suite test/suite-pid-stress.ben...
+Finished suite test/suite-pid-stress.ben in 0.038 seconds - 9 of 9 tests passed (0 skipped).
+profile-merge: 157 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1507704067/cumulative-67731.pending (run=158)
+Starting suite test/suite-pool.ben...
+examples/pool.ben:93:1: compile warning (strict): top-level binding map is shadowing another top-level binding
+error: kaboom
+  in <anonymous> [test/suite-pool.ben] on line 106, column 26
+error: nope
+  in <anonymous> [test/suite-pool.ben] on line 138, column 34
+error: nope
+  in <anonymous> [test/suite-pool.ben] on line 141, column 42
+error: pool used from non-owner thread
+  in pool/acquire [src/core/ev.c] on line 6495
+  in pool/call [boot.ben] (tail call) on line 5332, column 5
+Finished suite test/suite-pool.ben in 3.912 seconds - 56 of 56 tests passed (0 skipped).
+profile-merge: 153 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1753501819/cumulative-67733.pending (run=153)
+Starting suite test/suite-pp.ben...
+Finished suite test/suite-pp.ben in 0.001 seconds - 32 of 32 tests passed (0 skipped).
+profile-merge: 126 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1904152095/cumulative-67735.pending (run=126)
+phase=lanes=1
+phase=table type=:core/proc
+phase=abstract-only type=:core/proc
+phase=done lanes=0
+profile-merge: 52 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--473775705/cumulative-67737.pending (run=52)
+suite-proc-capture-locality PASSED
+Starting suite test/suite-proc-map-lifecycle.ben...
+Finished suite test/suite-proc-map-lifecycle.ben in 0.198 seconds - 23 of 23 tests passed (0 skipped).
+profile-merge: 142 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1395405042/cumulative-67739.pending (run=144)
+Starting suite test/suite-proc-map-liveness.ben...
+proc-map-liveness-ok
+Finished suite test/suite-proc-map-liveness.ben in 0.225 seconds - 1 of 1 tests passed (0 skipped).
+profile-merge: 76 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1385552611/cumulative-67741.pending (run=76)
+Starting suite test/suite-proc-map-resources.ben...
+test/suite-proc-map-resources.ben:15:1: compile warning (strict): binding count is shadowing a top-level binding
+Finished suite test/suite-proc-map-resources.ben in 1.041 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 142 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-296294898/cumulative-67744.pending (run=142)
+Starting suite test/suite-proc-map-saturated.ben...
+test/suite-proc-map-saturated.ben:14:1: compile warning (strict): dead code, consider removing (do (array/concat command ["-fsanitize=address" "-fno-omit-frame-pointer" "-mllvm" "-asan-stack=0"]))
+explicit-release count=0 mask=0
+workers-and-new-tasks-settled
+shutdown-begin
+shutdown-complete
+intentional-before-workers
+native-verdict=2 settled=1 shutdown=1
+fixture-final status=0 verdict=2 watchdog=0
+native-entered lane=1 count=1 mask=2
+native-entered lane=2 count=2 mask=6
+announced lane1=1 serial1=16777216 lane2=2 serial2=16777216
+native-confirmed count=2 mask=6
+both-native-entered
+explicit-release count=2 mask=6
+workers-and-new-tasks-settled
+shutdown-begin
+shutdown-complete
+intentional-after-entered
+native-verdict=3 settled=1 shutdown=1
+fixture-final status=0 verdict=3 watchdog=0
+native-entered lane=1 count=1 mask=2
+native-entered lane=2 count=2 mask=6
+announced lane1=1 serial1=16777216 lane2=2 serial2=16777216
+native-confirmed count=2 mask=6
+both-native-entered
+full-and-kill-refused
+caller-canceled-before-release
+explicit-release count=2 mask=6
+workers-and-new-tasks-settled
+shutdown-begin
+shutdown-complete
+native-verdict=1 settled=1 shutdown=1
+fixture-final status=0 verdict=1 watchdog=0
+Finished suite test/suite-proc-map-saturated.ben in 0.634 seconds - 14 of 14 tests passed (0 skipped).
+profile-merge: 90 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1700301739/cumulative-67746.pending (run=90)
+Starting suite test/suite-proc-map-yield-contract.ben...
+yield-contract-ok
+yield-contract-ok
+Finished suite test/suite-proc-map-yield-contract.ben in 0.103 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 75 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1448740547/cumulative-67767.pending (run=75)
+Starting suite test/suite-proc-map.ben...
+Finished suite test/suite-proc-map.ben in 0.276 seconds - 51 of 51 tests passed (0 skipped).
+profile-merge: 177 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--758630289/cumulative-67771.pending (run=177)
+profile-merge: 58 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1237272707/cumulative-67773.pending (run=58)
+suite-proc-spawn-return PASSED
+Starting suite test/suite-proc-uniform.ben...
+Finished suite test/suite-proc-uniform.ben in 0.015 seconds - 29 of 29 tests passed (0 skipped).
+profile-merge: 101 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--646619424/cumulative-67775.pending (run=101)
+Starting suite test/suite-proc.ben...
+examples/proc.ben:210:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+examples/tasklet.ben:67:1: compile warning (strict): binding pid is unused
+examples/tasklet.ben:234:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+test/suite-proc.ben:275:32: compile warning (strict): binding tag is unused
+test/suite-proc.ben:275:32: compile warning (strict): binding payload is unused
+test/suite-proc.ben:295:27: compile warning (strict): binding tag is unused
+test/suite-proc.ben:295:27: compile warning (strict): binding payload is unused
+test/suite-proc.ben:307:29: compile warning (strict): binding tag is unused
+test/suite-proc.ben:307:29: compile warning (strict): binding payload is unused
+test/suite-proc.ben:324:32: compile warning (strict): binding tag is unused
+test/suite-proc.ben:324:32: compile warning (strict): binding payload is unused
+test/suite-proc.ben:354:34: compile warning (strict): binding tag is unused
+test/suite-proc.ben:379:41: compile warning (strict): binding tag is unused
+test/suite-proc.ben:381:13: compile warning (strict): binding tag is unused
+test/suite-proc.ben:381:13: compile warning (strict): binding payload is unused
+test/suite-proc.ben:569:11: compile warning (strict): binding t is unused
+test/suite-proc.ben:663:3: compile warning (strict): binding chk is unused
+test/suite-proc.ben:705:33: compile warning (strict): binding tag is unused
+Finished suite test/suite-proc.ben in 8.137 seconds - 110 of 110 tests passed (0 skipped).
+Starting suite test/suite-process-heaps.ben...
+Finished suite test/suite-process-heaps.ben in 0.017 seconds - 28 of 28 tests passed (0 skipped).
+profile-merge: 94 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1787268710/cumulative-67778.pending (run=94)
+Starting suite test/suite-profile-def-reuse.ben...
+Finished suite test/suite-profile-def-reuse.ben in 0.166 seconds - 4 of 4 tests passed (0 skipped).
+Starting suite test/suite-profile-merge.ben...
+Finished suite test/suite-profile-merge.ben in 34.701 seconds - 57 of 57 tests passed (0 skipped).
+profile-merge: 183 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-645647630/cumulative-67781.pending (run=183)
+Starting suite test/suite-profile-stop-suspended.ben...
+test/suite-profile-stop-suspended.ben:16:1: compile warning (strict): binding f is unused
+test/suite-profile-stop-suspended.ben:41:9: compile warning (strict): dead code, consider removing _000018
+Finished suite test/suite-profile-stop-suspended.ben in 0.001 seconds - 5 of 5 tests passed (0 skipped).
+Starting suite test/suite-profile-uaf.ben...
+test/suite-profile-uaf.ben:34:1: compile warning (strict): binding i is unused
+Finished suite test/suite-profile-uaf.ben in 0.003 seconds - 14 of 14 tests passed (0 skipped).
+Starting suite test/suite-profile.ben...
+Finished suite test/suite-profile.ben in 0.010 seconds - 62 of 62 tests passed (0 skipped).
+Starting suite test/suite-quantum.ben...
+Finished suite test/suite-quantum.ben in 11.685 seconds - 16 of 16 tests passed (0 skipped).
+error: done
+  in <anonymous> [test/suite-quantum.ben] on line 138, column 37
+profile-merge: 110 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-189532432/cumulative-67879.pending (run=110)
+Starting suite test/suite-sched-fairness.ben...
+Finished suite test/suite-sched-fairness.ben in 1.503 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 96 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--445654928/cumulative-67890.pending (run=96)
+Starting suite test/suite-shared.ben...
+SKIP suite-shared.ben (needs BENDER_SHARED_STACKS=1)
+Starting suite test/suite-spawn-batch-order.ben...
+Finished suite test/suite-spawn-batch-order.ben in 0.034 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 83 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1291702563/cumulative-67893.pending (run=83)
+Starting suite test/suite-specials.ben...
+Finished suite test/suite-specials.ben in 0.002 seconds - 69 of 69 tests passed (0 skipped).
+profile-merge: 171 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-279306723/cumulative-67898.pending (run=171)
+Starting suite test/suite-string.ben...
+Finished suite test/suite-string.ben in 0.001 seconds - 69 of 69 tests passed (0 skipped).
+profile-merge: 147 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-2133956198/cumulative-67900.pending (run=147)
+Starting suite test/suite-strtod.ben...
+Finished suite test/suite-strtod.ben in 0.000 seconds - 3 of 3 tests passed (0 skipped).
+profile-merge: 76 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1524353980/cumulative-67902.pending (run=77)
+Starting suite test/suite-struct.ben...
+Finished suite test/suite-struct.ben in 0.001 seconds - 32 of 32 tests passed (0 skipped).
+profile-merge: 120 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1332183777/cumulative-67904.pending (run=120)
+examples/proc.ben:210:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+examples/supervisor.ben:218:13: compile warning (strict): binding next is shadowing a top-level binding
+Starting suite test/suite-supervisor.ben...
+Finished suite test/suite-supervisor.ben in 2.420 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 193 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-265032595/cumulative-67906.pending (run=193)
+Starting suite test/suite-symcache.ben...
+Finished suite test/suite-symcache.ben in 0.001 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 77 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--2054224812/cumulative-67917.pending (run=77)
+Starting suite test/suite-table.ben...
+Finished suite test/suite-table.ben in 0.001 seconds - 15 of 15 tests passed (0 skipped).
+profile-merge: 98 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1521610860/cumulative-67919.pending (run=98)
+examples/tasklet.ben:67:1: compile warning (strict): binding pid is unused
+examples/tasklet.ben:234:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+Starting suite test/suite-tasklet.ben...
+test/suite-tasklet.ben:20:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:46:49: compile warning (strict): binding m is unused
+test/suite-tasklet.ben:46:1: compile warning (strict): binding t is unused
+test/suite-tasklet.ben:48:52: compile warning (strict): binding m is unused
+test/suite-tasklet.ben:67:30: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:77:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:77:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:93:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:93:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:103:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:132:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:132:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:144:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:144:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:168:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:168:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:189:35: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:189:35: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:221:44: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:221:44: compile warning (strict): binding payload is unused
+Finished suite test/suite-tasklet.ben in 3.489 seconds - 32 of 32 tests passed (0 skipped).
+profile-merge: 201 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--1660794635/cumulative-67921.pending (run=203)
+Starting suite test/suite-thread.ben...
+error: kablam
+  in <anonymous> [test/suite-thread.ben] on line 48, column 35
+error: done
+  in ev/take [src/core/ev.c] on line 2249
+  in <anonymous> [test/suite-thread.ben] on line 113, column 29
+Finished suite test/suite-thread.ben in 0.768 seconds - 30 of 30 tests passed (0 skipped).
+profile-merge: 107 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--2028578179/cumulative-67923.pending (run=107)
+Starting suite test/suite-trace-env.ben...
+Finished suite test/suite-trace-env.ben in 0.066 seconds - 11 of 11 tests passed (0 skipped).
+profile-merge: 98 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--761163582/cumulative-67925.pending (run=98)
+Starting suite test/suite-tuple.ben...
+Finished suite test/suite-tuple.ben in 0.000 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 76 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-887887572/cumulative-67934.pending (run=76)
+Starting suite test/suite-unknown.ben...
+Finished suite test/suite-unknown.ben in 0.004 seconds - 67 of 67 tests passed (0 skipped).
+profile-merge: 209 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-1642230687/cumulative-67936.pending (run=212)
+Starting suite test/suite-value.ben...
+Finished suite test/suite-value.ben in 0.001 seconds - 23 of 23 tests passed (0 skipped).
+profile-merge: 100 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source--203296978/cumulative-67938.pending (run=100)
+Starting suite test/suite-vm.ben...
+Finished suite test/suite-vm.ben in 0.001 seconds - 36 of 36 tests passed (0 skipped).
+profile-merge: 148 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/final-585305fc-cache/bender/pgo/interpreter/source-998084240/cumulative-67940.pending (run=148)
+for f in examples/*.ben; do  ./build/bender -k "$f"; done

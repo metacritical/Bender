@@ -1,0 +1,13 @@
+Starting suite test/suite-pool.ben...
+examples/pool.ben:93:1: compile warning (strict): top-level binding map is shadowing another top-level binding
+error: kaboom
+  in <anonymous> [test/suite-pool.ben] on line 106, column 26
+error: nope
+  in <anonymous> [test/suite-pool.ben] on line 138, column 34
+error: nope
+  in <anonymous> [test/suite-pool.ben] on line 141, column 42
+error: pool used from non-owner thread
+  in pool/acquire [src/core/ev.c] on line 6495
+  in pool/call [boot.ben] (tail call) on line 5332, column 5
+Finished suite test/suite-pool.ben in 3.933 seconds - 56 of 56 tests passed (0 skipped).
+profile-merge: 153 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-cache/bender/pgo/interpreter/source-1753501819/cumulative-70209.pending (run=153)

@@ -1,0 +1,3 @@
+Starting suite test/suite-corelib.ben...
+Finished suite test/suite-corelib.ben in 0.006 seconds - 114 of 114 tests passed (0 skipped).
+profile-merge: 267 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/0-cache/bender/pgo/interpreter/source-1216893830/cumulative-71562.pending (run=267)

@@ -1,0 +1,3 @@
+Starting suite test/suite-ev-deinit-uaf.ben...
+Finished suite test/suite-ev-deinit-uaf.ben in 0.041 seconds - 3 of 3 tests passed (0 skipped).
+profile-merge: 77 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-cache/bender/pgo/interpreter/source-1683883756/cumulative-69396.pending (run=77)

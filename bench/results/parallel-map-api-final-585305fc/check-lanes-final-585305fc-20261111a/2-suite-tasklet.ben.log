@@ -1,0 +1,25 @@
+examples/tasklet.ben:67:1: compile warning (strict): binding pid is unused
+examples/tasklet.ben:234:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+Starting suite test/suite-tasklet.ben...
+test/suite-tasklet.ben:20:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:46:49: compile warning (strict): binding m is unused
+test/suite-tasklet.ben:46:1: compile warning (strict): binding t is unused
+test/suite-tasklet.ben:48:52: compile warning (strict): binding m is unused
+test/suite-tasklet.ben:67:30: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:77:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:77:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:93:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:93:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:103:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:132:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:132:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:144:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:144:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:168:24: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:168:24: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:189:35: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:189:35: compile warning (strict): binding payload is unused
+test/suite-tasklet.ben:221:44: compile warning (strict): binding tag is unused
+test/suite-tasklet.ben:221:44: compile warning (strict): binding payload is unused
+Finished suite test/suite-tasklet.ben in 3.485 seconds - 32 of 32 tests passed (0 skipped).
+profile-merge: 201 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--1660794635/cumulative-74961.pending (run=203)
