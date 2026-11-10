@@ -1,0 +1,35 @@
+{
+  "strings": {
+    "off_seconds": 0.17318512500000005,
+    "on_seconds": 0.16432308299999976,
+    "wall_percent": -5.117091898048576,
+    "off_gc": 0,
+    "on_gc": 0,
+    "gc_removed": 0,
+    "gc_reduction_percent": null,
+    "off_buffers": 0,
+    "on_buffers": 0
+  },
+  "suites": {
+    "off_seconds": 10.074166335000044,
+    "on_seconds": 10.032901211000002,
+    "wall_percent": -0.4096132883638859,
+    "off_gc": 0,
+    "on_gc": 0,
+    "gc_removed": 0,
+    "gc_reduction_percent": null,
+    "off_buffers": 0,
+    "on_buffers": 0
+  },
+  "ttfx": {
+    "off_seconds": 2.7775530829999866,
+    "on_seconds": 2.7668846669999994,
+    "wall_percent": -0.38409404541296377,
+    "off_gc": 0,
+    "on_gc": 0,
+    "gc_removed": 0,
+    "gc_reduction_percent": null,
+    "off_buffers": 0,
+    "on_buffers": 0
+  }
+}
