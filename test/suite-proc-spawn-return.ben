@@ -1,5 +1,10 @@
 # Full control channel, real parked calls and rooted Bender continuations.
 # Run in a fresh process with BENDER_LANES=0.
+# A single yield is not a parking barrier: a fairness tick can resume the
+# observer with work still queued. Wait until the target actually parks.
+(defn await-park [f]
+  (while (or (= :new (fiber/status f)) (= :interrupted (fiber/status f)))
+    (ev/sleep 0)))
 (def ready (ev/thread-chan 1))
 (def gate (ev/thread-chan 1))
 (def returned (ev/thread-chan 2))
@@ -27,7 +32,8 @@
     (def pid (proc/spawn (fn [] (ev/give (proc/recv) :ok)) 8))
     (ev/give returned [:ordinary pid]))))
 (def tail (ev/go (fn [] (ev/give returned [:tail (spawn-tail)]))))
-(ev/sleep 0)
+(await-park ordinary)
+(await-park tail)
 (assert (= :suspended (fiber/status ordinary)))
 (assert (= :suspended (fiber/status tail)))
 (gccollect)
@@ -38,7 +44,7 @@
     (try
       (do (spawn-tail) (ev/give canceled :unexpected-success))
       ([err] (ev/give canceled err))))))
-(ev/sleep 0)
+(await-park cancel-target)
 (assert (= :suspended (fiber/status cancel-target)))
 (ev/cancel cancel-target :spawn-canceled)
 (assert (= :spawn-canceled (ev/take canceled)))

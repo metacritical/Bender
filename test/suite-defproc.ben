@@ -46,12 +46,13 @@
 (assert (= (proc/lane anchor) (proc/lane pinned)) "handle argument gives lane affinity")
 (proc/send pinned 1)
 
-(defproc collect [log] (array/push log :ran))
+# A yield is not a join: wait for the mutation, even under fairness ticks.
+(def collected (ev/chan 1))
+(defproc collect [log done] (array/push log :ran) (ev/give done true))
 (def shared-log @[])
-(def local-proc (collect shared-log))
+(def local-proc (collect shared-log collected))
 (assert (= 0 (proc/lane local-proc)) "mutable argument forces local placement")
-(ev/sleep 0)
-(ev/sleep 0)
+(ev/take collected)
 (assert (deep= @[:ran] shared-log) "local process shares the caller's array")
 
 # --- 3. &opt, & rest, &keys and destructuring forward correctly -------------
