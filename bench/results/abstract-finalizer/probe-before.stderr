@@ -1,0 +1,173 @@
+SIZES fiber=424 proc=112 abstract_head=64 proc_total=176 channel=192 channel_total=256 mailbox=88 mailitem=16 waiter=16 pending=32 pid_chunk=131072
+VECTORS lane=1 threaded_count=2 threaded_object_bytes=512 threaded_registry_count=2 threaded_registry_capacity=8 threaded_registry_bytes=128 active_tasks_count=3 active_tasks_capacity=8 active_tasks_bytes=128 fiber_census_capacity=16 fiber_census_bytes=128 xfb_capacity=0 xfb_bytes=0 native_committed=65536
+MALLOC lane=1 blocks=9673 in_use=1982128 allocated=16777216 max_in_use=0
+RESIDUAL lane=1 snapshot=1 footprint=5472736 pool_pages=8 stack_slots=3 arena_hw=65536 arena_trimmed=0 pid_chunks=1 pid_chunk_bytes=131072 pid_free_capacity=0 pid_free_bytes=0 pid_fresh=2 lane_registry_count=2 lane_registry_capacity=4 lane_registry_bytes=64 inbox_count=1 inbox_capacity=4 inbox_bytes=128 c_registry_count=450 c_registry_capacity=450 c_registry_bytes=18000 spawn_capacity=4 spawn_bytes=96
+PAYLOAD lane=1 channels=5 sup_refs=2 channel_queue_bytes=288 queued_marshal_count=0 queued_marshal_bytes=0 processes=3 mailboxes=1 mailbox_bytes=88 native_stacks=1 native_reserved=2162688 malloc_stack_and_scratch=0 detached_env_count=1 detached_env_bytes=24 array_bytes=0 table_bytes=784 gc_buffer_bytes=0
+KIND lane=1 type=1 count=10 object_bytes=544
+KIND lane=1 type=2 count=88 object_bytes=3584
+KIND lane=1 type=4 count=1 object_bytes=64
+KIND lane=1 type=5 count=6 object_bytes=384
+KIND lane=1 type=7 count=3 object_bytes=1536
+KIND lane=1 type=9 count=7 object_bytes=256
+KIND lane=1 type=10 count=6 object_bytes=1344
+KIND lane=1 type=11 count=2 object_bytes=64
+KIND lane=1 type=12 count=13 object_bytes=2496
+ALLOCSITE file=src/core/symcache.c line=42 live=1 bytes=8192 births=2
+ALLOCSITE file=src/core/gc.c line=1588 live=2 bytes=17856 births=2
+ALLOCSITE file=src/core/util.c line=1221 live=3731 bytes=683228 births=4757
+ALLOCSITE file=src/core/util.c line=503 live=1 bytes=20480 births=1
+ALLOCSITE file=src/core/symcache.c line=122 live=1 bytes=65536 births=3
+ALLOCSITE file=src/core/gc.c line=3529 live=65 bytes=60272 births=79
+ALLOCSITE file=src/core/buffer.c line=127 live=1 bytes=36612 births=16
+ALLOCSITE file=src/core/proc.c line=882 live=1 bytes=16464 births=1
+ALLOCSITE file=src/core/ev.c line=5012 live=1 bytes=18000 births=1
+ALLOCSITE file=src/core/proc.c line=658 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=659 live=1 bytes=16384 births=1
+ALLOCSITE file=src/core/proc.c line=660 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=737 live=1 bytes=32768 births=1
+VECTORS lane=0 threaded_count=4 threaded_object_bytes=1024 threaded_registry_count=4 threaded_registry_capacity=8 threaded_registry_bytes=128 active_tasks_count=1 active_tasks_capacity=4 active_tasks_bytes=64 fiber_census_capacity=16 fiber_census_bytes=128 xfb_capacity=0 xfb_bytes=0 native_committed=262144
+MALLOC lane=0 blocks=9678 in_use=1986368 allocated=16777216 max_in_use=0
+RESIDUAL lane=0 snapshot=1 footprint=5538272 pool_pages=4 stack_slots=5 arena_hw=724992 arena_trimmed=0 pid_chunks=1 pid_chunk_bytes=131072 pid_free_capacity=1024 pid_free_bytes=4096 pid_fresh=2 lane_registry_count=0 lane_registry_capacity=0 lane_registry_bytes=0 inbox_count=0 inbox_capacity=0 inbox_bytes=0 c_registry_count=450 c_registry_capacity=512 c_registry_bytes=20480 spawn_capacity=4 spawn_bytes=96
+PAYLOAD lane=0 channels=4 sup_refs=0 channel_queue_bytes=160 queued_marshal_count=0 queued_marshal_bytes=0 processes=1 mailboxes=0 mailbox_bytes=0 native_stacks=4 native_reserved=8650752 malloc_stack_and_scratch=0 detached_env_count=8 detached_env_bytes=728 array_bytes=216 table_bytes=213360 gc_buffer_bytes=4
+KIND lane=0 type=1 count=1967 object_bytes=298496
+KIND lane=0 type=2 count=2768 object_bytes=119840
+KIND lane=0 type=3 count=7 object_bytes=224
+KIND lane=0 type=4 count=920 object_bytes=58944
+KIND lane=0 type=5 count=890 object_bytes=56960
+KIND lane=0 type=6 count=8 object_bytes=2816
+KIND lane=0 type=7 count=5 object_bytes=2560
+KIND lane=0 type=8 count=1 object_bytes=32
+KIND lane=0 type=9 count=476 object_bytes=16608
+KIND lane=0 type=10 count=5 object_bytes=672
+KIND lane=0 type=11 count=8 object_bytes=256
+KIND lane=0 type=12 count=729 object_bytes=139968
+ALLOCSITE file=src/core/symcache.c line=42 live=1 bytes=8192 births=2
+ALLOCSITE file=src/core/gc.c line=1588 live=2 bytes=17856 births=2
+ALLOCSITE file=src/core/util.c line=1221 live=3731 bytes=683228 births=4757
+ALLOCSITE file=src/core/util.c line=503 live=1 bytes=20480 births=1
+ALLOCSITE file=src/core/symcache.c line=122 live=1 bytes=65536 births=3
+ALLOCSITE file=src/core/gc.c line=3529 live=65 bytes=60272 births=79
+ALLOCSITE file=src/core/buffer.c line=127 live=1 bytes=36612 births=16
+ALLOCSITE file=src/core/proc.c line=882 live=1 bytes=16464 births=1
+ALLOCSITE file=src/core/ev.c line=5012 live=1 bytes=18000 births=1
+ALLOCSITE file=src/core/proc.c line=658 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=659 live=1 bytes=16384 births=1
+ALLOCSITE file=src/core/proc.c line=660 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=737 live=1 bytes=32768 births=1
+VECTORS lane=1 threaded_count=2 threaded_object_bytes=512 threaded_registry_count=2 threaded_registry_capacity=8 threaded_registry_bytes=128 active_tasks_count=3 active_tasks_capacity=16 active_tasks_bytes=256 fiber_census_capacity=4096 fiber_census_bytes=32768 xfb_capacity=0 xfb_bytes=0 native_committed=65536
+MALLOC lane=1 blocks=779620 in_use=27007360 allocated=50331648 max_in_use=0
+RESIDUAL lane=1 snapshot=2 footprint=44139024 pool_pages=64 stack_slots=946 arena_hw=4636672 arena_trimmed=2801664 pid_chunks=1 pid_chunk_bytes=131072 pid_free_capacity=1024 pid_free_bytes=4096 pid_fresh=678 lane_registry_count=2 lane_registry_capacity=8 lane_registry_bytes=128 inbox_count=1 inbox_capacity=4 inbox_bytes=128 c_registry_count=450 c_registry_capacity=450 c_registry_bytes=18000 spawn_capacity=766 spawn_bytes=18384
+PAYLOAD lane=1 channels=948 sup_refs=945 channel_queue_bytes=33488 queued_marshal_count=0 queued_marshal_bytes=0 processes=1888 mailboxes=1 mailbox_bytes=88 native_stacks=1 native_reserved=2162688 malloc_stack_and_scratch=0 detached_env_count=943 detached_env_bytes=22632 array_bytes=0 table_bytes=61200 gc_buffer_bytes=0
+KIND lane=1 type=1 count=12 object_bytes=736
+KIND lane=1 type=2 count=93 object_bytes=3808
+KIND lane=1 type=4 count=1885 object_bytes=150752
+KIND lane=1 type=5 count=949 object_bytes=60736
+KIND lane=1 type=7 count=946 object_bytes=484352
+KIND lane=1 type=9 count=950 object_bytes=60576
+KIND lane=1 type=10 count=2834 object_bytes=604672
+KIND lane=1 type=11 count=944 object_bytes=30208
+KIND lane=1 type=12 count=15 object_bytes=2880
+ALLOCSITE file=src/core/gc.c line=1588 live=2 bytes=17856 births=2
+ALLOCSITE file=src/core/util.c line=1221 live=5627 bytes=766748 births=1778588
+ALLOCSITE file=src/core/util.c line=503 live=1 bytes=20480 births=1
+ALLOCSITE file=src/core/symcache.c line=122 live=2 bytes=67584 births=9
+ALLOCSITE file=src/core/gc.c line=3529 live=69 bytes=68624 births=97
+ALLOCSITE file=src/core/gc.c line=3171 live=2 bytes=32896 births=10
+ALLOCSITE file=src/core/buffer.c line=127 live=1 bytes=36612 births=800020
+ALLOCSITE file=src/core/fiber.c line=847 live=30696 bytes=736704 births=400019
+ALLOCSITE file=src/core/proc.c line=882 live=1 bytes=16464 births=1
+ALLOCSITE file=src/core/ev.c line=353 live=350188 bytes=11227648 births=400019
+ALLOCSITE file=src/core/ev.c line=5012 live=1 bytes=18000 births=1
+ALLOCSITE file=src/core/proc.c line=658 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=659 live=1 bytes=16384 births=1
+ALLOCSITE file=src/core/proc.c line=660 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=737 live=1 bytes=32768 births=1
+VECTORS lane=0 threaded_count=4 threaded_object_bytes=1024 threaded_registry_count=4 threaded_registry_capacity=8 threaded_registry_bytes=128 active_tasks_count=2 active_tasks_capacity=4 active_tasks_bytes=64 fiber_census_capacity=16 fiber_census_bytes=128 xfb_capacity=0 xfb_bytes=0 native_committed=458752
+MALLOC lane=0 blocks=779621 in_use=27007408 allocated=50331648 max_in_use=0
+RESIDUAL lane=0 snapshot=2 footprint=44155408 pool_pages=4 stack_slots=8 arena_hw=11743232 arena_trimmed=0 pid_chunks=1 pid_chunk_bytes=131072 pid_free_capacity=1024 pid_free_bytes=4096 pid_fresh=678 lane_registry_count=0 lane_registry_capacity=0 lane_registry_bytes=0 inbox_count=0 inbox_capacity=0 inbox_bytes=0 c_registry_count=450 c_registry_capacity=512 c_registry_bytes=20480 spawn_capacity=4 spawn_bytes=96
+PAYLOAD lane=0 channels=4 sup_refs=0 channel_queue_bytes=3184 queued_marshal_count=0 queued_marshal_bytes=0 processes=30698 mailboxes=0 mailbox_bytes=0 native_stacks=7 native_reserved=15138816 malloc_stack_and_scratch=0 detached_env_count=30704 detached_env_bytes=737432 array_bytes=240 table_bytes=213552 gc_buffer_bytes=4
+KIND lane=0 type=1 count=1970 object_bytes=298592
+KIND lane=0 type=2 count=2820 object_bytes=122912
+KIND lane=0 type=3 count=11 object_bytes=352
+KIND lane=0 type=4 count=31634 object_bytes=3006912
+KIND lane=0 type=5 count=893 object_bytes=57152
+KIND lane=0 type=6 count=14 object_bytes=13824
+KIND lane=0 type=7 count=8 object_bytes=4096
+KIND lane=0 type=8 count=1 object_bytes=32
+KIND lane=0 type=9 count=31176 object_bytes=999008
+KIND lane=0 type=10 count=30702 object_bytes=5894496
+KIND lane=0 type=11 count=30704 object_bytes=982528
+KIND lane=0 type=12 count=733 object_bytes=140736
+ALLOCSITE file=src/core/gc.c line=1588 live=2 bytes=17856 births=2
+ALLOCSITE file=src/core/util.c line=1221 live=5627 bytes=766748 births=1778588
+ALLOCSITE file=src/core/util.c line=503 live=1 bytes=20480 births=1
+ALLOCSITE file=src/core/symcache.c line=122 live=2 bytes=67584 births=9
+ALLOCSITE file=src/core/gc.c line=3529 live=69 bytes=68624 births=97
+ALLOCSITE file=src/core/gc.c line=3171 live=2 bytes=32896 births=10
+ALLOCSITE file=src/core/buffer.c line=127 live=1 bytes=36612 births=800020
+ALLOCSITE file=src/core/fiber.c line=847 live=30696 bytes=736704 births=400019
+ALLOCSITE file=src/core/proc.c line=882 live=1 bytes=16464 births=1
+ALLOCSITE file=src/core/ev.c line=353 live=350189 bytes=11227680 births=400020
+ALLOCSITE file=src/core/ev.c line=5012 live=1 bytes=18000 births=1
+ALLOCSITE file=src/core/proc.c line=658 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=659 live=1 bytes=16384 births=1
+ALLOCSITE file=src/core/proc.c line=660 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=737 live=1 bytes=32768 births=1
+VECTORS lane=1 threaded_count=2 threaded_object_bytes=512 threaded_registry_count=2 threaded_registry_capacity=8 threaded_registry_bytes=128 active_tasks_count=3 active_tasks_capacity=16 active_tasks_bytes=256 fiber_census_capacity=4096 fiber_census_bytes=32768 xfb_capacity=0 xfb_bytes=0 native_committed=65536
+MALLOC lane=1 blocks=775973 in_use=26865488 allocated=50331648 max_in_use=0
+RESIDUAL lane=1 snapshot=3 footprint=42779152 pool_pages=12 stack_slots=3 arena_hw=4636672 arena_trimmed=4259840 pid_chunks=1 pid_chunk_bytes=131072 pid_free_capacity=1024 pid_free_bytes=4096 pid_fresh=678 lane_registry_count=2 lane_registry_capacity=8 lane_registry_bytes=128 inbox_count=1 inbox_capacity=4 inbox_bytes=128 c_registry_count=450 c_registry_capacity=450 c_registry_bytes=18000 spawn_capacity=766 spawn_bytes=18384
+PAYLOAD lane=1 channels=5 sup_refs=2 channel_queue_bytes=3312 queued_marshal_count=0 queued_marshal_bytes=0 processes=3 mailboxes=1 mailbox_bytes=88 native_stacks=1 native_reserved=2162688 malloc_stack_and_scratch=0 detached_env_count=1 detached_env_bytes=24 array_bytes=0 table_bytes=848 gc_buffer_bytes=0
+KIND lane=1 type=1 count=12 object_bytes=736
+KIND lane=1 type=2 count=89 object_bytes=3616
+KIND lane=1 type=4 count=1 object_bytes=64
+KIND lane=1 type=5 count=6 object_bytes=384
+KIND lane=1 type=7 count=3 object_bytes=1536
+KIND lane=1 type=9 count=7 object_bytes=256
+KIND lane=1 type=10 count=6 object_bytes=1344
+KIND lane=1 type=11 count=2 object_bytes=64
+KIND lane=1 type=12 count=15 object_bytes=2880
+ALLOCSITE file=src/core/gc.c line=1588 live=2 bytes=17856 births=2
+ALLOCSITE file=src/core/util.c line=1221 live=3739 bytes=682700 births=1778617
+ALLOCSITE file=src/core/util.c line=503 live=1 bytes=20480 births=1
+ALLOCSITE file=src/core/symcache.c line=122 live=2 bytes=67584 births=9
+ALLOCSITE file=src/core/gc.c line=3529 live=67 bytes=64448 births=97
+ALLOCSITE file=src/core/gc.c line=3171 live=2 bytes=32896 births=10
+ALLOCSITE file=src/core/buffer.c line=127 live=1 bytes=36612 births=800022
+ALLOCSITE file=src/core/fiber.c line=847 live=30611 bytes=734664 births=400020
+ALLOCSITE file=src/core/proc.c line=882 live=1 bytes=16464 births=1
+ALLOCSITE file=src/core/ev.c line=353 live=349891 bytes=11218144 births=400020
+ALLOCSITE file=src/core/ev.c line=5012 live=1 bytes=18000 births=1
+ALLOCSITE file=src/core/proc.c line=658 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=659 live=1 bytes=16384 births=1
+ALLOCSITE file=src/core/proc.c line=660 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=737 live=1 bytes=32768 births=1
+VECTORS lane=0 threaded_count=4 threaded_object_bytes=1024 threaded_registry_count=4 threaded_registry_capacity=8 threaded_registry_bytes=128 active_tasks_count=3 active_tasks_capacity=8 active_tasks_bytes=128 fiber_census_capacity=16 fiber_census_bytes=128 xfb_capacity=0 xfb_bytes=0 native_committed=720896
+MALLOC lane=0 blocks=714718 in_use=24900096 allocated=50331648 max_in_use=0
+RESIDUAL lane=0 snapshot=3 footprint=32031248 pool_pages=4 stack_slots=12 arena_hw=11747328 arena_trimmed=10731520 pid_chunks=1 pid_chunk_bytes=131072 pid_free_capacity=1024 pid_free_bytes=4096 pid_fresh=678 lane_registry_count=0 lane_registry_capacity=0 lane_registry_bytes=0 inbox_count=0 inbox_capacity=0 inbox_bytes=0 c_registry_count=450 c_registry_capacity=512 c_registry_bytes=20480 spawn_capacity=4 spawn_bytes=96
+PAYLOAD lane=0 channels=4 sup_refs=0 channel_queue_bytes=3184 queued_marshal_count=0 queued_marshal_bytes=0 processes=1 mailboxes=0 mailbox_bytes=0 native_stacks=11 native_reserved=23789568 malloc_stack_and_scratch=0 detached_env_count=8 detached_env_bytes=728 array_bytes=304 table_bytes=213744 gc_buffer_bytes=4
+KIND lane=0 type=1 count=1973 object_bytes=298752
+KIND lane=0 type=2 count=2771 object_bytes=119936
+KIND lane=0 type=3 count=13 object_bytes=416
+KIND lane=0 type=4 count=947 object_bytes=60736
+KIND lane=0 type=5 count=896 object_bytes=57344
+KIND lane=0 type=6 count=8 object_bytes=2816
+KIND lane=0 type=7 count=12 object_bytes=6144
+KIND lane=0 type=8 count=2 object_bytes=64
+KIND lane=0 type=9 count=481 object_bytes=16768
+KIND lane=0 type=10 count=5 object_bytes=672
+KIND lane=0 type=11 count=8 object_bytes=256
+KIND lane=0 type=12 count=735 object_bytes=141120
+ALLOCSITE file=src/core/gc.c line=1588 live=2 bytes=17856 births=2
+ALLOCSITE file=src/core/util.c line=1221 live=3747 bytes=684060 births=1778680
+ALLOCSITE file=src/core/util.c line=503 live=1 bytes=20480 births=1
+ALLOCSITE file=src/core/symcache.c line=122 live=2 bytes=67584 births=9
+ALLOCSITE file=src/core/gc.c line=3529 live=65 bytes=60272 births=97
+ALLOCSITE file=src/core/gc.c line=3171 live=2 bytes=32896 births=10
+ALLOCSITE file=src/core/buffer.c line=127 live=1 bytes=36612 births=800025
+ALLOCSITE file=src/core/proc.c line=882 live=1 bytes=16464 births=1
+ALLOCSITE file=src/core/ev.c line=353 live=349892 bytes=11218176 births=400021
+ALLOCSITE file=src/core/ev.c line=5012 live=1 bytes=18000 births=1
+ALLOCSITE file=src/core/proc.c line=658 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=659 live=1 bytes=16384 births=1
+ALLOCSITE file=src/core/proc.c line=660 live=1 bytes=32768 births=1
+ALLOCSITE file=src/core/proc.c line=737 live=1 bytes=32768 births=1

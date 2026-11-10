@@ -1,0 +1,54 @@
+diff --git a/build/c/bender.c b/tmp/fin/instrumented-amalgam.c
+index 4c0e4098..0eb2f747 100644
+--- a/build/c/bender.c
++++ b/tmp/fin/instrumented-amalgam.c
+@@ -2341,9 +2341,17 @@ void bender_symbol_deinit(const uint8_t *sym);
+ #endif
+ 
+ /* Create new userdata */
++static BENDER_THREAD_LOCAL int fin_alloc_path, fin_trace_queue;
++static BENDER_THREAD_LOCAL size_t fin_births[5], fin_dirty[5];
+ void *bender_abstract_begin(const BenderAbstractType *atype, size_t size) {
+     BenderAbstractHead *header = bender_gcalloc(BENDER_MEMORY_NONE,
+         sizeof(BenderAbstractHead) + size);
++    if (atype == &bender_channel_type) {
++        unsigned int raw;
++        memcpy(&raw, &header->teardown_started, sizeof(raw));
++        fin_births[fin_alloc_path]++;
++        if (raw) fin_dirty[fin_alloc_path]++;
++    }
+     header->size = size;
+     header->type = atype;
+     return (void *) & (header->data);
+@@ -14101,6 +14109,7 @@ static int bender_q_maybe_resize(BenderQueue *q, size_t itemsize) {
+         int32_t newcap = (count + 2) * 2;
+         if (newcap > BENDER_MAX_Q_CAPACITY) newcap = BENDER_MAX_Q_CAPACITY;
+         q->data = bender_realloc(q->data, itemsize * newcap);
++        if (fin_trace_queue) fprintf(stderr,"QRESIZE lane=%d q=%p data=%p bytes=%zu\n",bender_vm.lane_id,(void*)q,q->data,itemsize*newcap);
+         if (NULL == q->data) {
+             BENDER_OUT_OF_MEMORY;
+         }
+@@ -28723,6 +28732,7 @@ static void *bender_slab_alloc(int class_index) {
+              * uninitialized-field reads. */
+             BENDER_SLAB_UNPOISON(slot_obj, slot);
+             memset(slot_obj, 0, slot);
++            fin_alloc_path = 1;
+             return slot_obj;
+         }
+         slot_obj->data.next = (BenderGCObject *) ss->old_free[class_index];
+@@ -28871,6 +28881,7 @@ static void *bender_slab_alloc(int class_index) {
+          * plain-fiber bump still counts. */
+         bender_vm.gc_young_bytes += slot;
+     }
++    fin_alloc_path = BENDER_SLAB_IN_ARENA(ss, page) ? 2 : 3;
+     return out;
+ }
+ 
+@@ -30002,6 +30013,7 @@ void *bender_gcalloc(enum BenderMemoryType type, size_t size) {
+     if (slab_class >= 0) {
+         mem = bender_slab_alloc(slab_class);
+     } else {
++        fin_alloc_path = 4;
+         mem = bender_malloc(size);
+     }
+ 
