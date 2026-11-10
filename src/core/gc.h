@@ -160,7 +160,7 @@ int bender_gc_page_info(void *obj, uint32_t *owner, int *mixed, int *old);
 typedef struct {
     int compiled, on, asan_default_off;
     size_t reserve, hw, committed, refused, commit_fail;
-    size_t listed_pages, fallback_pages, pool_pages;
+    size_t listed_pages, fallback_pages, pool_pages, stack_slots;
     size_t budget_used, budget_cap, os_resident;
     /* G1b: handed-back pages, units returned to the OS (now / cumulative),
      * trimmed units brought back, unit bytes, macOS method. */
@@ -168,6 +168,12 @@ typedef struct {
     int trim_method;
 } BenderGcArenaStats;
 void bender_gc_arena_stats(BenderGcArenaStats *out);
+/* G1c byte size classes for fiber value stacks. Allocation never collects.
+ * The opaque handle is mandatory: no interior-pointer/header guessing. */
+Bender *bender_fiber_stack_alloc(int32_t capacity, void **handle);
+void bender_fiber_stack_free(Bender *data, void *handle);
+void bender_fiber_stack_resize(BenderFiber *fiber, int32_t capacity);
+
 /* Test hook (debug/pin-page): mark obj's slab page shared, exactly as
  * code-cache pinning does for a cached funcdef graph. */
 void bender_gc_pin_obj_shared_for_test(void *obj);

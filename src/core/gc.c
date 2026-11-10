@@ -1000,7 +1000,7 @@ static void bender_deinit_block(BenderGCObject *mem) {
             }
 #endif
             bender_free(f->string_scratch);
-            bender_free(f->data);
+            bender_fiber_stack_free(f->data, f->value_stack_page);
             bender_fiber_native_stack_free(f);
         }
         break;
@@ -1413,6 +1413,20 @@ typedef struct BenderSlabPage {
 #define BENDER_SLAB_USABLE (BENDER_SLAB_PAGE_SIZE - sizeof(BenderSlabPage))
 #define BENDER_SLAB_SLOTS(p) ((void *)((char *)(p) + sizeof(BenderSlabPage)))
 
+#define BENDER_STACK_POOL_CLASSES 4
+#define BENDER_STACK_POOL_PAGES 4
+#define BENDER_STACK_POOL_OFFSET 256
+/* No linked slot freelists: every free slot is solely a bit in this header.
+ * Last-slot free unlinks both page lists BEFORE returning any raw pages. */
+typedef struct BenderStackPoolPage {
+    uint32_t magic;
+    int cls, count, slots;
+    uint64_t used, seen;
+    void *owner;
+    struct BenderStackPoolPage *next, *prev;
+    struct BenderStackPoolPage *avail_next, *avail_prev;
+} BenderStackPoolPage;
+
 typedef struct BenderLaneRun {
     struct BenderLaneRun *next;
     void *base;
@@ -1428,6 +1442,9 @@ typedef struct {
     int lane_pages_on;
     BenderLanePageStats pool_stats;
     BenderLaneRun *pool_runs;
+    BenderStackPoolPage *stack_pages;
+    BenderStackPoolPage *stack_avail[BENDER_STACK_POOL_CLASSES];
+    size_t stack_slots;
     BenderSlabPage *pages[BENDER_SLAB_NCLASSES];
     BenderSlabPage *cur[BENDER_SLAB_NCLASSES];
     /* Shared bump pages for the HYBRID route (a fiber that has not yet
@@ -1820,6 +1837,154 @@ size_t bender_lane_page_stats(BenderLanePageStats *out) {
     return out->pages;
 }
 
+static int bender_stack_class(size_t bytes) {
+    for (int c = 0; c < BENDER_STACK_POOL_CLASSES; c++)
+        if (bytes <= ((size_t) 256 << c)) return c;
+    return -1;
+}
+
+static void bender_stack_avail_remove(BenderSlabState *ss, BenderStackPoolPage *p) {
+    if (p->avail_prev) p->avail_prev->avail_next = p->avail_next;
+    else ss->stack_avail[p->cls] = p->avail_next;
+    if (p->avail_next) p->avail_next->avail_prev = p->avail_prev;
+    p->avail_next = p->avail_prev = NULL;
+}
+
+static void bender_stack_avail_add(BenderSlabState *ss, BenderStackPoolPage *p) {
+    p->avail_prev = NULL;
+    p->avail_next = ss->stack_avail[p->cls];
+    if (p->avail_next) p->avail_next->avail_prev = p;
+    ss->stack_avail[p->cls] = p;
+}
+
+Bender *bender_fiber_stack_alloc(int32_t capacity, void **handle) {
+    BenderSlabState *ss = bender_slab_state();
+    size_t bytes = (size_t) capacity * sizeof(Bender);
+    int cls = ss->lane_pages_on ? bender_stack_class(bytes) : -1;
+    *handle = NULL;
+    if (cls < 0) return bender_malloc(bytes);
+    BenderStackPoolPage *p = ss->stack_avail[cls];
+    if (!p) {
+        p = bender_lane_page_get(BENDER_STACK_POOL_PAGES, 0);
+        if (!p) return bender_malloc(bytes); /* backend refusal is fail-safe */
+        memset(p, 0, sizeof(*p));
+        p->magic = BENDER_POOL_MAGIC;
+        p->cls = cls;
+        p->slots = (BENDER_STACK_POOL_PAGES * BENDER_ARENA_PAGE - BENDER_STACK_POOL_OFFSET) / (256 << cls);
+        p->owner = ss;
+        p->next = ss->stack_pages;
+        if (p->next) p->next->prev = p;
+        ss->stack_pages = p;
+        bender_stack_avail_add(ss, p);
+        BENDER_SLAB_POISON((char *) p + BENDER_STACK_POOL_OFFSET,
+                BENDER_STACK_POOL_PAGES * BENDER_ARENA_PAGE - BENDER_STACK_POOL_OFFSET);
+    }
+    int slot = 0;
+    while (p->used & ((uint64_t) 1 << slot)) slot++;
+    if (slot >= p->slots) abort();
+    p->used |= (uint64_t) 1 << slot;
+    p->count++; ss->stack_slots++;
+    if (p->count == p->slots) bender_stack_avail_remove(ss, p);
+    Bender *data = (Bender *) ((char *) p + BENDER_STACK_POOL_OFFSET + ((size_t) slot * (256 << cls)));
+    BENDER_SLAB_UNPOISON(data, (size_t) 256 << cls);
+    *handle = p;
+    return data;
+}
+
+void bender_fiber_stack_free(Bender *data, void *handle) {
+    if (!handle) { bender_free(data); return; }
+    BenderSlabState *ss = bender_slab_state();
+    BenderStackPoolPage *p = handle;
+    if (p->magic != BENDER_POOL_MAGIC || p->owner != ss) abort();
+    size_t bytes = (size_t) 256 << p->cls;
+    size_t off = (size_t) ((char *) data - (char *) p - BENDER_STACK_POOL_OFFSET);
+    size_t slot = off / bytes;
+    if (off % bytes || slot >= (size_t) p->slots || !(p->used & ((uint64_t) 1 << slot))) abort();
+    if (p->count == p->slots) bender_stack_avail_add(ss, p);
+    p->used &= ~((uint64_t) 1 << slot);
+    p->count--; ss->stack_slots--;
+    BENDER_SLAB_POISON(data, bytes);
+    if (!p->count) {
+        /* No slot pointer or freelist link may survive backend put. */
+        bender_stack_avail_remove(ss, p);
+        if (p->prev) p->prev->next = p->next;
+        else ss->stack_pages = p->next;
+        if (p->next) p->next->prev = p->prev;
+        BENDER_SLAB_UNPOISON(p, BENDER_STACK_POOL_PAGES * BENDER_ARENA_PAGE);
+        p->magic = 0;
+        bender_lane_page_put(p, BENDER_STACK_POOL_PAGES);
+    }
+}
+
+void bender_fiber_stack_resize(BenderFiber *f, int32_t capacity) {
+    BenderSlabState *ss = bender_slab_state();
+    size_t bytes = (size_t) capacity * sizeof(Bender);
+    if (!f->value_stack_page && (!ss->lane_pages_on || bender_stack_class(bytes) < 0)) {
+        Bender *data = bender_realloc(f->data, bytes);
+        if (!data) BENDER_OUT_OF_MEMORY;
+        f->data = data;
+        return;
+    }
+    void *page;
+    Bender *data = bender_fiber_stack_alloc(capacity, &page);
+    if (!data) BENDER_OUT_OF_MEMORY;
+    int32_t count = capacity < f->capacity ? capacity : f->capacity;
+    if (count) memcpy(data, f->data, (size_t) count * sizeof(Bender));
+    bender_fiber_stack_free(f->data, f->value_stack_page);
+    f->data = data;
+    f->value_stack_page = page;
+}
+
+/* Audit includes dead-but-unswept census fibers. A one-to-one recount proves
+ * every occupied slot has exactly one fiber; returned pages have NO list
+ * node, free slot link or fiber handle. Runs at every HEAP_VERIFY boundary. */
+static void bender_stack_pool_verify(BenderSlabState *ss, const char *where) {
+    size_t live = 0;
+    for (BenderStackPoolPage *p = ss->stack_pages; p; p = p->next) {
+        if (p->magic != BENDER_POOL_MAGIC || p->owner != ss || p->count <= 0 || p->count > p->slots) abort();
+        if (p->next && p->next->prev != p) abort();
+        p->seen = 0;
+        if (BENDER_SLAB_IN_ARENA(ss, p)) {
+            for (size_t i = 0; i < BENDER_STACK_POOL_PAGES; i++) {
+                char *raw = (char *) p + i * BENDER_ARENA_PAGE;
+                if (!bender_arena_page_is_pool(&ss->arena, raw) ||
+                    bender_arena_page_is_free(&ss->arena, raw) ||
+                    bender_arena_page_is_trimmed(&ss->arena, raw)) abort();
+            }
+        }
+    }
+    for (size_t i = 0; i < ss->fibers_count; i++) {
+        BenderFiber *f = ss->fibers[i];
+        BenderStackPoolPage *p = f->value_stack_page;
+        if (!p) continue;
+        if (p->magic != BENDER_POOL_MAGIC || p->owner != ss) abort();
+        size_t bytes = (size_t) 256 << p->cls;
+        size_t off = (size_t) ((char *) f->data - (char *) p - BENDER_STACK_POOL_OFFSET);
+        size_t slot = off / bytes;
+        if (off % bytes || slot >= (size_t) p->slots || (size_t) f->capacity * sizeof(Bender) > bytes) abort();
+        uint64_t bit = (uint64_t) 1 << slot;
+        if (!(p->used & bit) || (p->seen & bit)) abort();
+        p->seen |= bit; live++;
+    }
+    size_t available = 0, expected = 0;
+    for (BenderStackPoolPage *p = ss->stack_pages; p; p = p->next) {
+        if (p->seen != p->used) {
+            fprintf(stderr, "stack-pool(%s): occupied slots disagree with fiber census\n", where);
+            abort();
+        }
+        if (p->count < p->slots) expected++;
+    }
+    for (int c = 0; c < BENDER_STACK_POOL_CLASSES; c++) {
+        BenderStackPoolPage *prev = NULL;
+        for (BenderStackPoolPage *p = ss->stack_avail[c]; p; p = p->avail_next) {
+            if (p->avail_prev != prev || p->cls != c || p->count >= p->slots || !p->count) abort();
+            prev = p;
+            if (++available > expected) abort();
+        }
+    }
+    if (available != expected || live != ss->stack_slots) abort();
+}
+
 /* Object age for GC purposes: young pages hold only young objects (see
  * the header comment); anything else counts as old. */
 static int bender_slab_obj_old(void *ptr) {
@@ -1981,6 +2146,7 @@ void bender_gc_arena_stats(BenderGcArenaStats *out) {
     out->untrims = ss->arena.untrims;
     out->trim_method = ss->arena.method;
     out->pool_pages = ss->pool_stats.pages;
+    out->stack_slots = ss->stack_slots;
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
         for (BenderSlabPage *p = ss->pages[i]; NULL != p; p = p->next) {
             uintptr_t off = (uintptr_t) p - (uintptr_t) ss->arena.base;
@@ -2271,6 +2437,7 @@ static void bender_slab_free_pages(void) {
     ss->dir_cap = 0;
     /* Every fiber has returned its stack before arena teardown. Raw C API
      * clients that omitted put are reclaimed with VM state as well. */
+    if (ss->stack_pages || ss->stack_slots) abort();
     while (ss->pool_runs) {
         BenderLaneRun *r = ss->pool_runs;
         bender_lane_page_put(r->base, r->pages);
@@ -2756,6 +2923,7 @@ static void bender_heap_verify(const char *where) {
     int kind;
     if (!bender_heap_verify_on()) return;
     bender_slab_dir_verify(where);
+    bender_stack_pool_verify((BenderSlabState *) bender_vm.slab_state, where);
     for (kind = 0; kind < 3; kind++) {
         BenderGCObject *ghead;
         BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;

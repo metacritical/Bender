@@ -1021,6 +1021,7 @@ struct BenderFiber {
     int32_t maxstack; /* Arbitrary defined limit for stack overflow */
     BenderTable *env; /* Dynamic bindings table (usually current environment). */
     Bender *data; /* Dynamically resized stack memory */
+    void *value_stack_page; /* G1c pool handle, NULL for malloc stacks */
     BenderFiber *child; /* Keep linked list of fibers for restarting pending fibers */
     Bender last_value; /* Last returned value from a fiber */
     /* G0a idle byte cache, not a GC object. Active borrows detach it. */

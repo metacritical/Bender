@@ -1254,6 +1254,7 @@ static const uint8_t *unmarshal_one_fiber(
      * fibers get a fresh owner id (Step 1): the origin VM's ids are
      * meaningless here, and reuse would misattribute. */
     BenderFiber *fiber = bender_gcalloc(BENDER_MEMORY_FIBER, sizeof(BenderFiber));
+    fiber->value_stack_page = NULL;
     fiber->string_scratch = NULL;
     fiber->string_scratch_capacity = 0;
     bender_fiber_init_owner(fiber);
@@ -1343,7 +1344,7 @@ static const uint8_t *unmarshal_one_fiber(
         /* Extra capacity is usually nice to avoid immediately reallocing on pushed arguments, but not needed */
         fiber->capacity = INT32_MAX;
     }
-    fiber->data = array_allocate(sizeof(Bender), fiber->capacity);
+    fiber->data = bender_fiber_stack_alloc(fiber->capacity, &fiber->value_stack_page);
     if (!fiber->data) {
         BENDER_OUT_OF_MEMORY;
     }

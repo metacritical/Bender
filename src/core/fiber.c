@@ -508,6 +508,7 @@ static BenderFiber *fiber_alloc(int32_t capacity) {
         capacity = 32;
     }
     fiber->capacity = capacity;
+    fiber->value_stack_page = NULL;
     fiber->string_scratch = NULL;
     fiber->string_scratch_capacity = 0;
     bender_fiber_init_owner(fiber);
@@ -548,7 +549,7 @@ static BenderFiber *fiber_alloc(int32_t capacity) {
         fiber->gc_minor_blocks = 0;
         fiber->gc_total_bytes = 0;
     }
-    data = array_allocate(sizeof(Bender), capacity);
+    data = bender_fiber_stack_alloc(capacity, &fiber->value_stack_page);
     if (NULL == data) {
         BENDER_OUT_OF_MEMORY;
     }
@@ -689,12 +690,14 @@ BenderFiber *bender_fiber(BenderFunction *callee, int32_t capacity, int32_t argc
 static void bender_fiber_refresh_memory(BenderFiber *fiber) {
     int32_t n = fiber->capacity;
     if (n) {
-        Bender *newData = array_allocate(sizeof(Bender), n);
+        void *page;
+        Bender *newData = bender_fiber_stack_alloc(n, &page);
         if (NULL == newData) {
             BENDER_OUT_OF_MEMORY;
         }
         memcpy(newData, fiber->data, n * sizeof(Bender));
-        bender_free(fiber->data);
+        bender_fiber_stack_free(fiber->data, fiber->value_stack_page);
+        fiber->value_stack_page = page;
         fiber->data = newData;
     }
 }
@@ -704,11 +707,7 @@ static void bender_fiber_refresh_memory(BenderFiber *fiber) {
 void bender_fiber_setcapacity(BenderFiber *fiber, int32_t n) {
     int32_t old_size = fiber->capacity;
     int32_t diff = n - old_size;
-    Bender *newData = bender_realloc(fiber->data, sizeof(Bender) * n);
-    if (NULL == newData) {
-        BENDER_OUT_OF_MEMORY;
-    }
-    fiber->data = newData;
+    bender_fiber_stack_resize(fiber, n);
     fiber->capacity = n;
     bender_vm.next_collection += sizeof(Bender) * diff;
 }
