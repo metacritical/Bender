@@ -91,3 +91,14 @@ After implementation both controls exit 0: enabled births are
 1000/1000/0/0/1000 (zero temporary GC buffers), disabled births exactly match
 the original 2000/2000/1000/1000/2000. First targeted suite gate passed:
 string 69, corelib 114, value 23, pp 32, compile 196, marsh 73 (507 assertions).
+
+Adversarial public-API C fixture `test/c/test-scratch-reentry.c` passes with
+scratch enabled and disabled: nested builders, explicit collection during
+borrow, 8192-byte growth, retained string results, repeated tostring panics,
+recovery, and actual yielding from tostring with another fiber building
+strings while suspended. The forced-collection legacy control roots its GC
+destination in the callback: without that root the original path segfaults
+(the exact legacy constructors do not root their temporary buffers). The
+optimized stack destination is never wrapped or rooted; it survives GC by
+malloc ownership, not by tracing. Panic-root leaks in the legacy fixture are
+confined to its 20-iteration control; G0a deliberately preserves old fallback.
