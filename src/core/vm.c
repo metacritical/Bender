@@ -4281,11 +4281,20 @@ static void bender_auto_workload_write(const char *profile) {
 void bender_deinit(void) {
 #ifdef BENDER_ALLOC_COUNT
     /* Debug-only exact per-VM GC births, without backtrace/census overhead. */
-    if (getenv("BENDER_ALLOC_COUNT"))
-        fprintf(stderr, "alloc-count gc=%llu buffers=%llu bytes=%llu\n",
-                (unsigned long long) bender_vm.work_allocations,
-                (unsigned long long) bender_vm.alloc_count_buffers,
-                (unsigned long long) bender_vm.work_alloc_bytes);
+    if (getenv("BENDER_ALLOC_COUNT")) {
+        /* A private file avoids contaminating merged child stdout/stderr
+         * (suite-ev asserts exact subprocess output). Open append per dump
+         * so subprocesses and lane VMs contribute to the same workload. */
+        const char *path = getenv("BENDER_ALLOC_COUNT_OUT");
+        FILE *out = path ? fopen(path, "a") : stderr;
+        if (out) {
+            fprintf(out, "alloc-count gc=%llu buffers=%llu bytes=%llu\n",
+                    (unsigned long long) bender_vm.work_allocations,
+                    (unsigned long long) bender_vm.alloc_count_buffers,
+                    (unsigned long long) bender_vm.work_alloc_bytes);
+            if (path) fclose(out);
+        }
+    }
 #endif
 #ifdef BENDER_TTFX_SITE_PROFILE
     bender_site_dump();
