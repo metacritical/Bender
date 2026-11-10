@@ -151,6 +151,7 @@ struct BenderVM {
 #ifdef BENDER_ALLOC_COUNT
     uint64_t alloc_count_buffers;
 #endif
+    int scratch_buffers; /* G0a switch, read once at VM initialization */
     uint64_t work_allocations;
     uint64_t work_alloc_bytes;
     uint64_t work_barrier_calls;

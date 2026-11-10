@@ -579,10 +579,13 @@ BENDER_CORE_FN(cfun_string_format,
               "* `q`, `Q` - pretty format on one line, truncating if needed\n"
               "* `n`, `N` - pretty format on one line without truncation") {
     bender_arity(argc, 1, -1);
-    BenderBuffer *buffer = bender_buffer(0);
+    BenderStringScratch scratch;
+    BenderBuffer *buffer = bender_string_scratch(&scratch, 0, 1);
     const char *strfrmt = (const char *) bender_getstring(argv, 0);
     bender_buffer_format(buffer, strfrmt, 0, argc, argv);
-    return bender_stringv(buffer->data, buffer->count);
+    Bender result = bender_stringv(buffer->data, buffer->count);
+    bender_string_scratch_end(&scratch);
+    return result;
 }
 
 static int trim_help_checkset(BenderByteView set, uint8_t x) {

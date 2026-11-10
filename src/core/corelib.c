@@ -322,10 +322,13 @@ BENDER_CORE_FN(bender_core_describe,
               "`x`. For indexed, dictionary, fiber, pointer, and some "
               "abstract types, the string returned contains a pointer "
               "value from which the identity of `x` can be determined.") {
-    BenderBuffer *b = bender_buffer(0);
+    BenderStringScratch scratch;
+    BenderBuffer *b = bender_string_scratch(&scratch, 0, 1);
     for (int32_t i = 0; i < argc; ++i)
         bender_description_b(b, argv[i]);
-    return bender_stringv(b->data, b->count);
+    Bender result = bender_stringv(b->data, b->count);
+    bender_string_scratch_end(&scratch);
+    return result;
 }
 
 BENDER_CORE_FN(bender_core_string,
@@ -333,10 +336,13 @@ BENDER_CORE_FN(bender_core_string,
               "Creates a string by concatenating the elements of `xs` together. If an "
               "element is not a byte sequence, it is converted to bytes via `describe`. "
               "Returns the new string.") {
-    BenderBuffer *b = bender_buffer(0);
+    BenderStringScratch scratch;
+    BenderBuffer *b = bender_string_scratch(&scratch, 0, 1);
     for (int32_t i = 0; i < argc; ++i)
         bender_to_string_b(b, argv[i]);
-    return bender_stringv(b->data, b->count);
+    Bender result = bender_stringv(b->data, b->count);
+    bender_string_scratch_end(&scratch);
+    return result;
 }
 
 BENDER_CORE_FN(bender_core_symbol,
@@ -344,10 +350,13 @@ BENDER_CORE_FN(bender_core_symbol,
               "Creates a symbol by concatenating the elements of `xs` together. If an "
               "element is not a byte sequence, it is converted to bytes via `describe`. "
               "Returns the new symbol.") {
-    BenderBuffer *b = bender_buffer(0);
+    BenderStringScratch scratch;
+    BenderBuffer *b = bender_string_scratch(&scratch, 0, 1);
     for (int32_t i = 0; i < argc; ++i)
         bender_to_string_b(b, argv[i]);
-    return bender_symbolv(b->data, b->count);
+    Bender result = bender_symbolv(b->data, b->count);
+    bender_string_scratch_end(&scratch);
+    return result;
 }
 
 BENDER_CORE_FN(bender_core_keyword,
@@ -355,10 +364,13 @@ BENDER_CORE_FN(bender_core_keyword,
               "Creates a keyword by concatenating the elements of `xs` together. If an "
               "element is not a byte sequence, it is converted to bytes via `describe`. "
               "Returns the new keyword.") {
-    BenderBuffer *b = bender_buffer(0);
+    BenderStringScratch scratch;
+    BenderBuffer *b = bender_string_scratch(&scratch, 0, 1);
     for (int32_t i = 0; i < argc; ++i)
         bender_to_string_b(b, argv[i]);
-    return bender_keywordv(b->data, b->count);
+    Bender result = bender_keywordv(b->data, b->count);
+    bender_string_scratch_end(&scratch);
+    return result;
 }
 
 BENDER_CORE_FN(bender_core_buffer,

@@ -1254,6 +1254,8 @@ static const uint8_t *unmarshal_one_fiber(
      * fibers get a fresh owner id (Step 1): the origin VM's ids are
      * meaningless here, and reuse would misattribute. */
     BenderFiber *fiber = bender_gcalloc(BENDER_MEMORY_FIBER, sizeof(BenderFiber));
+    fiber->string_scratch = NULL;
+    fiber->string_scratch_capacity = 0;
     bender_fiber_init_owner(fiber);
     bender_census_add(fiber);
     {

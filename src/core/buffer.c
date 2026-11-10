@@ -743,3 +743,51 @@ void bender_lib_buffer(BenderTable *env) {
     };
     bender_core_cfuns_ext(env, NULL, buffer_cfuns);
 }
+
+/* Borrow by TRANSFERRING ownership into this C frame, not by aliasing a
+ * persistent BenderBuffer. Nested calls get a distinct allocation. Abstract
+ * tostring callbacks may collect, reenter or yield: only bytes live here,
+ * never GC values; no heap object points at the active block. The fiber's
+ * saved native C frame keeps it alive across suspension. A panic/longjmp
+ * leaks only this detached block (accepted G0a behavior, like MAKE_STRING),
+ * leaving the idle cache empty or containing a different nested block. */
+BenderBuffer *bender_string_scratch(BenderStringScratch *s, int32_t capacity, int gc_fallback) {
+    s->owner = bender_vm.scratch_buffers ? bender_vm.fiber : NULL;
+    if (!bender_vm.scratch_buffers && gc_fallback) {
+        s->active = bender_buffer(capacity);
+    } else {
+        BenderBuffer *b = &s->buffer;
+        s->active = b;
+        if (s->owner && s->owner->string_scratch) {
+            b->data = s->owner->string_scratch;
+            b->capacity = s->owner->string_scratch_capacity;
+            b->count = 0;
+            b->gc.data.next = NULL;
+            b->gc.flags = BENDER_MEM_DISABLED;
+            s->owner->string_scratch = NULL;
+            s->owner->string_scratch_capacity = 0;
+            bender_buffer_ensure(b, capacity, 1);
+        } else {
+            bender_buffer_init(b, capacity);
+        }
+    }
+    return s->active;
+}
+
+/* Call only AFTER copying the result to a GC string or interned symbol.
+ * Reuse the larger block after nested returns. Captured owner, not the VM's
+ * current fiber, owns this idle cache. No pointer to this C frame survives. */
+void bender_string_scratch_end(BenderStringScratch *s) {
+    BenderBuffer *b = s->active;
+    if (b != &s->buffer) return; /* legacy GC buffer owns its bytes */
+    BenderFiber *owner = s->owner;
+    if (owner && b->capacity > owner->string_scratch_capacity) {
+        bender_free(owner->string_scratch);
+        owner->string_scratch = b->data;
+        owner->string_scratch_capacity = b->capacity;
+        b->data = NULL;
+    } else {
+        bender_buffer_deinit(b);
+    }
+    b->count = 0;
+}

@@ -508,6 +508,8 @@ static BenderFiber *fiber_alloc(int32_t capacity) {
         capacity = 32;
     }
     fiber->capacity = capacity;
+    fiber->string_scratch = NULL;
+    fiber->string_scratch_capacity = 0;
     bender_fiber_init_owner(fiber);
     /* P3.3: strict heaps are opt-in per fiber (spawn-isolated sets it
      * after alloc; unmarshal leaves it clear). */

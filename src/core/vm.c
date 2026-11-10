@@ -3892,6 +3892,10 @@ int bender_init(void) {
     bender_site_enabled = getenv("BENDER_TTFX_SITE_PROFILE") != NULL;
 #endif
 
+    {
+        const char *e = getenv("BENDER_SCRATCH_BUFFERS");
+        bender_vm.scratch_buffers = !e || strcmp(e, "0");
+    }
     bender_vm.trace_strict = getenv("BENDER_TRACE_STRICT") != NULL;
 #ifdef BENDER_NATIVE_EXECUTORS
     /* Linked descriptor registrations can survive bender_deinit; an explicit

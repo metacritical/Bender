@@ -86,3 +86,8 @@ Failing-first evidence: probe build succeeded; new-path assertion on old core
 exited 134: `string gc=2000 temp-buffers=1000 expected=1000`. The old-path
 control exited 0 with GC births 2000/2000/1000/1000/2000 and exactly 1000
 buffer births for each of string/describe/symbol/keyword/format respectively.
+
+After implementation both controls exit 0: enabled births are
+1000/1000/0/0/1000 (zero temporary GC buffers), disabled births exactly match
+the original 2000/2000/1000/1000/2000. First targeted suite gate passed:
+string 69, corelib 114, value 23, pp 32, compile 196, marsh 73 (507 assertions).

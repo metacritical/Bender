@@ -341,11 +341,11 @@ void bender_description_b(BenderBuffer *buffer, Bender x) {
 }
 
 const uint8_t *bender_description(Bender x) {
-    BenderBuffer b;
-    bender_buffer_init(&b, 10);
-    bender_description_b(&b, x);
-    const uint8_t *ret = bender_string(b.data, b.count);
-    bender_buffer_deinit(&b);
+    BenderStringScratch scratch;
+    BenderBuffer *b = bender_string_scratch(&scratch, 10, 0);
+    bender_description_b(b, x);
+    const uint8_t *ret = bender_string(b->data, b->count);
+    bender_string_scratch_end(&scratch);
     return ret;
 }
 
@@ -354,11 +354,11 @@ const uint8_t *bender_description(Bender x) {
 const uint8_t *bender_to_string(Bender x) {
     switch (bender_type(x)) {
         default: {
-            BenderBuffer b;
-            bender_buffer_init(&b, 10);
-            bender_to_string_b(&b, x);
-            const uint8_t *ret = bender_string(b.data, b.count);
-            bender_buffer_deinit(&b);
+            BenderStringScratch scratch;
+            BenderBuffer *b = bender_string_scratch(&scratch, 10, 0);
+            bender_to_string_b(b, x);
+            const uint8_t *ret = bender_string(b->data, b->count);
+            bender_string_scratch_end(&scratch);
             return ret;
         }
         case BENDER_BUFFER:
@@ -1102,22 +1102,22 @@ void bender_formatbv(BenderBuffer *b, const char *format, va_list args) {
 const uint8_t *bender_formatc(const char *format, ...) {
     va_list args;
     const uint8_t *ret;
-    BenderBuffer buffer;
+    BenderStringScratch scratch;
     int32_t len = 0;
 
     /* Calculate length, init buffer and args */
     while (format[len]) len++;
-    bender_buffer_init(&buffer, len);
+    BenderBuffer *buffer = bender_string_scratch(&scratch, len, 0);
     va_start(args, format);
 
     /* Run format */
-    bender_formatbv(&buffer, format, args);
+    bender_formatbv(buffer, format, args);
 
     /* Iterate length */
     va_end(args);
 
-    ret = bender_string(buffer.data, buffer.count);
-    bender_buffer_deinit(&buffer);
+    ret = bender_string(buffer->data, buffer->count);
+    bender_string_scratch_end(&scratch);
     return ret;
 }
 

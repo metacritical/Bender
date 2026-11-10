@@ -79,6 +79,16 @@ void bender_atomic_store_release(BenderAtomicInt volatile *x, BenderAtomicInt v)
 #define bender_bitwise_same(x, y) ((x).type == (y).type && bender_u64(x) == bender_u64(y))
 #endif
 
+/* G0a byte-only scratch. Never wrap buffer as a Bender value or let it escape.
+ * gc_fallback selects the original GC-buffer path when the switch is off. */
+typedef struct {
+    BenderBuffer buffer;
+    BenderBuffer *active;
+    BenderFiber *owner;
+} BenderStringScratch;
+BenderBuffer *bender_string_scratch(BenderStringScratch *s, int32_t capacity, int gc_fallback);
+void bender_string_scratch_end(BenderStringScratch *s);
+
 /* Compare a stored key with a lookup key. Most types are equal only when bitwise identical, so
  * bender_equals only runs for zero (since 0.0 and -0.0 are equal), strings, tuples, structs and abstract
  * types. NaN is never stored as a key, so we skip it. */

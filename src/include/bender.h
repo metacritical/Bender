@@ -1023,6 +1023,9 @@ struct BenderFiber {
     Bender *data; /* Dynamically resized stack memory */
     BenderFiber *child; /* Keep linked list of fibers for restarting pending fibers */
     Bender last_value; /* Last returned value from a fiber */
+    /* G0a idle byte cache, not a GC object. Active borrows detach it. */
+    uint8_t *string_scratch;
+    int32_t string_scratch_capacity;
     /* Native-stack state for fibers: this fiber's VM entries run
      * on native_stack, suspending is a context switch out via ctx, and
      * resume_ctx is where the switch returns control to. in_value,

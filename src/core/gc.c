@@ -999,6 +999,7 @@ static void bender_deinit_block(BenderGCObject *mem) {
                 }
             }
 #endif
+            bender_free(f->string_scratch);
             bender_free(f->data);
             bender_fiber_native_stack_free(f);
         }
