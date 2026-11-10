@@ -1,0 +1,11 @@
+Starting suite test/suite-proc-map-liveness.ben...
+error: proc-map-finished
+  in proc/map-watch [boot.ben] on line 5187, column 27
+error: cleanup preserved caller cancellation
+  in thunk [eval] (tail call) on line 41, column 1
+  in eval-string [boot.ben] on line 3644, column 36
+  in e-switch [boot.ben] (tail call) on line 7335, column 12
+  in while [boot.ben] on line 7390, column 13
+  in cli-main [boot.ben] on line 7387, column 3
+[31m✘[0m test/suite-proc-map-liveness.ben:75: "liveness and cancellation child exits cleanly": false
+Finished suite test/suite-proc-map-liveness.ben in 25.018 seconds - 0 of 1 tests passed (0 skipped).

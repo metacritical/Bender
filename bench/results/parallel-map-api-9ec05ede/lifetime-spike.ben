@@ -1,0 +1,33 @@
+# Bounded primitive spike, not proposed API implementation.
+(def report (ev/chan 16))
+# Explicit fibers retain private stack when ev/go schedules them. A nested
+# protect with actual await succeeds, unlike an ev/go FUNCTION shared stack.
+(def private (fiber/new (fn [] (protect (ev/sleep 0) :yield-ok)) :it))
+(ev/go private nil report)
+(def event (ev/take report))
+(assert (= :ok (event 0)))
+(assert (deep= [true :yield-ok] (fiber/last-value private)))
+(print "private-yield-ok")
+# A reference to actual INVOKING child, not root. Root catches deadline then
+# remains alive. Observe exact invoker/root status after unwind.
+(var invoking nil)
+(def [ok err] (protect
+                (ev/with-deadline 0.02
+                  (set invoking (fiber/current))
+                  (ev/take (ev/chan 1)))))
+(assert (not ok))
+(printf "caught-deadline invoking=%q root=%q err=%q" (fiber/status invoking) (fiber/status (fiber/root)) err)
+(assert (= :error (fiber/status invoking)))
+(assert (not= :error (fiber/status (fiber/root))))
+# Separately scheduled task cancelled while its parent/root remains alive.
+(def entered (ev/chan 1))
+(def task (fiber/new (fn [] (ev/give entered true) (ev/take (ev/chan 1))) :it))
+(ev/go task nil report)
+(ev/take entered)
+(ev/cancel task :canceled-child)
+(def down (ev/take report))
+(assert (= :error (down 0)))
+(assert (= :error (fiber/status task)))
+(assert (not= :error (fiber/status (fiber/root))))
+(print "canceled-child-live-root-ok")
+(print "spike-exit-ok")

@@ -1,0 +1,6 @@
+Starting suite test/suite-dev-profile.ben...
+profile-merge: 20 rows -> /tmp/bender-development-profile-suite/cache/bender/pgo/interpreter/source--1750271882/cumulative-69385.pending (run=20)
+profile-merge: 20 rows -> /tmp/bender-development-profile-suite/cache/bender/pgo/interpreter/source--1750271882/cumulative-69389.pending (run=40)
+profile-merge: 20 rows -> /tmp/bender-development-profile-suite/cache/bender/pgo/interpreter/source--1750271882/cumulative-69392.pending (run=80)
+Finished suite test/suite-dev-profile.ben in 0.081 seconds - 24 of 24 tests passed (0 skipped).
+profile-merge: 137 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-cache/bender/pgo/interpreter/source--173756684/cumulative-69383.pending (run=137)

@@ -1,0 +1,3 @@
+Starting suite test/suite-pgo-seed.ben...
+Finished suite test/suite-pgo-seed.ben in 0.001 seconds - 19 of 19 tests passed (0 skipped).
+profile-merge: 155 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/0-cache/bender/pgo/interpreter/source-1473761995/cumulative-14553.pending (run=155)

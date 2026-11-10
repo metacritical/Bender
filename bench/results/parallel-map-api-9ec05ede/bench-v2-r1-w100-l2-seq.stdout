@@ -1,0 +1,2 @@
+correct=true mode=seq jobs=4096 rounds=100 checksum=206408619 
+proc-map-api-exit-ok

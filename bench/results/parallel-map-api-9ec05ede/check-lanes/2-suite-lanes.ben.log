@@ -1,0 +1,7 @@
+density at200000
+density at400000
+density at600000
+density section passed
+join after 640k-park stop in0.296088933944702s
+suite-lanes: all assertions passed (including policy section)
+profile-merge: 113 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/2-cache/bender/pgo/interpreter/source--1233919636/cumulative-16514.pending (run=113)

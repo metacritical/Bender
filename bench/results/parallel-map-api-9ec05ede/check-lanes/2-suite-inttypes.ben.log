@@ -1,0 +1,3 @@
+Starting suite test/suite-inttypes.ben...
+Finished suite test/suite-inttypes.ben in 0.006 seconds - 381 of 381 tests passed (0 skipped).
+profile-merge: 186 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/2-cache/bender/pgo/interpreter/source-198860832/cumulative-16388.pending (run=186)

@@ -1,0 +1,90 @@
+# Yield-safe coordinator lifetime from real task/proc callers. All handshakes
+# prove entry; elapsed deadlines are only cancellation stimulus/watchdogs.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(proc/lanes-start 2)
+(def baseline ((proc/lanes-stats) :pid-live))
+(def entered (ev/thread-chan 2))
+(defn settle []
+  (ev/with-deadline 3
+    (while (> ((proc/lanes-stats) :pid-live) baseline) (ev/sleep 0)))
+  (while (> (ev/count entered) 0) (ev/take entered)))
+(assert (deep= @[nil false nil false]
+               (proc/map (fn [x] (ev/sleep 0) (if (even? x) nil false)) [0 1 2 3] {:workers 2 :chunk 1})))
+# A private-task caller may use protected waits; actual normal shared task
+# cancellation is observed by its supervisor (not protect nested under shared).
+(def gate (ev/thread-chan 2))
+(def supervisor (ev/chan 8))
+(defn make-call []
+  (proc/map (fn [x] (ev/give entered (proc/self-pid)) (ev/take gate) x)
+            [1 2] {:workers 2 :chunk 1}))
+(def invoking (ev/go make-call nil supervisor))
+(def owned (ev/take entered))
+(ev/cancel invoking :caller-cancel)
+(def event (ev/take supervisor))
+(assert (= :error (event 0)))
+(assert (= :caller-cancel (fiber/last-value invoking)))
+(settle)
+(assert (not (proc/alive? owned)))
+# Deadline caught by root, which keeps doing work; ACTUAL invoking child
+# terminal state must trigger asynchronous ownership cleanup.
+(def caught (protect (ev/with-deadline 0.03 (make-call))))
+(assert (= false (caught 0)))
+(assert (= "deadline expired" (caught 1)))
+(settle)
+(assert (deep= @[3 4] (proc/map inc [2 3] {:workers 2 :chunk 1})))
+# Main lane proc caller termination, root remains alive.
+(def actor (proc/spawn-local (fn [] (make-call))))
+(def worker (ev/take entered))
+(proc/kill actor :caller-proc-killed)
+(settle)
+(assert (not (proc/alive? actor)))
+(assert (not (proc/alive? worker)))
+# Independent worker kill during yielding callback: no per-chunk task to orphan.
+(def mapping (ev/go (fiber/new make-call :it) nil supervisor))
+(def victim (ev/take entered))
+(proc/kill victim :worker-killed)
+(def failure (ev/take supervisor))
+(assert (= :error (failure 0)))
+(assert (string/find "worker failed" (string (fiber/last-value mapping))))
+(settle)
+# Coordinator death while a worker waits: watcher must fail caller, not hang.
+(def canceled-map (ev/go (fiber/new make-call :it) nil supervisor))
+(ev/take entered)
+(def coordinator
+  (find (fn [task]
+          (some (fn [frame] (= "proc/map-coordinator" (get frame :name)))
+                (debug/stack task)))
+        (ev/all-tasks)))
+(assert coordinator "owned coordinator observable while blocked")
+(ev/cancel coordinator :coordinator-fault)
+(def coordinator-failure (ev/take supervisor))
+(assert (= :error (coordinator-failure 0)))
+(assert (= :coordinator-fault (fiber/last-value canceled-map)))
+(settle)
+# Watcher fault while pending: its guarded error must fail the caller and
+# request coordinator/worker cleanup, rather than silently strand the call.
+(def watched-map (ev/go (fiber/new make-call :it) nil supervisor))
+(ev/take entered)
+(def watcher
+  (find (fn [task]
+          (some (fn [frame] (= "proc/map-watch" (get frame :name)))
+                (debug/stack task)))
+        (ev/all-tasks)))
+(assert watcher "owned watcher observable while pending")
+(ev/cancel watcher :watcher-fault)
+(def watcher-failure (ev/take supervisor))
+(assert (= :error (watcher-failure 0)))
+(assert (= :watcher-fault (fiber/last-value watched-map)))
+(settle)
+# Repeated cancellation/error/success; no requirement to invoke map again to
+# clean abandoned call. Directory live count returns before next iteration.
+(repeat 5
+  (def task (ev/go make-call nil supervisor))
+  (ev/take entered)
+  (ev/cancel task :repeated-cancel)
+  (ev/take supervisor)
+  (settle)
+  (assert (deep= @[2 3] (proc/map inc [1 2] {:workers 2 :chunk 1}))))
+(assert (= 2 (proc/lanes)))
+(end-suite)

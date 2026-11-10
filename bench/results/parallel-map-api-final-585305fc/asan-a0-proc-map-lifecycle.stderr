@@ -1,0 +1,5 @@
+Starting suite test/suite-proc-map-lifecycle.ben...
+==65534==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016da8b000; bottom 0x000110e80000; size: 0x00005cc0b000 (1556131840)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-proc-map-lifecycle.ben in 0.185 seconds - 23 of 23 tests passed (0 skipped).

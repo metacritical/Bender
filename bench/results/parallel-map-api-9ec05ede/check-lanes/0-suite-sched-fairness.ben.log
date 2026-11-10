@@ -1,0 +1,3 @@
+Starting suite test/suite-sched-fairness.ben...
+Finished suite test/suite-sched-fairness.ben in 1.502 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 96 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/0-cache/bender/pgo/interpreter/source--445654928/cumulative-14746.pending (run=96)

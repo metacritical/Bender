@@ -1,0 +1,20 @@
+Starting suite test/suite-proc.ben...
+examples/proc.ben:210:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+examples/tasklet.ben:67:1: compile warning (strict): binding pid is unused
+examples/tasklet.ben:234:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+test/suite-proc.ben:275:32: compile warning (strict): binding tag is unused
+test/suite-proc.ben:275:32: compile warning (strict): binding payload is unused
+test/suite-proc.ben:295:27: compile warning (strict): binding tag is unused
+test/suite-proc.ben:295:27: compile warning (strict): binding payload is unused
+test/suite-proc.ben:307:29: compile warning (strict): binding tag is unused
+test/suite-proc.ben:307:29: compile warning (strict): binding payload is unused
+test/suite-proc.ben:324:32: compile warning (strict): binding tag is unused
+test/suite-proc.ben:324:32: compile warning (strict): binding payload is unused
+test/suite-proc.ben:354:34: compile warning (strict): binding tag is unused
+test/suite-proc.ben:379:41: compile warning (strict): binding tag is unused
+test/suite-proc.ben:381:13: compile warning (strict): binding tag is unused
+test/suite-proc.ben:381:13: compile warning (strict): binding payload is unused
+test/suite-proc.ben:569:11: compile warning (strict): binding t is unused
+test/suite-proc.ben:663:3: compile warning (strict): binding chk is unused
+test/suite-proc.ben:705:33: compile warning (strict): binding tag is unused
+Finished suite test/suite-proc.ben in 8.140 seconds - 95 of 95 tests passed (0 skipped).

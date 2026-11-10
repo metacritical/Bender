@@ -1,0 +1,3 @@
+Starting suite test/suite-struct.ben...
+Finished suite test/suite-struct.ben in 0.001 seconds - 32 of 32 tests passed (0 skipped).
+profile-merge: 120 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/0-cache/bender/pgo/interpreter/source--1332183777/cumulative-14761.pending (run=120)

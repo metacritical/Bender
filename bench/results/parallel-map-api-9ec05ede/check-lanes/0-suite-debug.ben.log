@@ -1,0 +1,3 @@
+Starting suite test/suite-debug.ben...
+Finished suite test/suite-debug.ben in 0.000 seconds - 1 of 1 tests passed (0 skipped).
+profile-merge: 80 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/0-cache/bender/pgo/interpreter/source-558138247/cumulative-13785.pending (run=80)

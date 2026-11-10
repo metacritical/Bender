@@ -1,0 +1,11 @@
+Starting suite test/suite-proc-map-yield-contract.ben...
+==65614==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f9f4000; bottom 0x00010eb3c000; size: 0x000060eb8000 (1626046464)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==65615==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d647000; bottom 0x00010a800000; size: 0x000062e47000 (1659138048)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==65616==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016afcb000; bottom 0x00010cf40000; size: 0x00005e08b000 (1577627648)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-proc-map-yield-contract.ben in 0.131 seconds - 2 of 2 tests passed (0 skipped).

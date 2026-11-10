@@ -1,0 +1,35 @@
+Starting suite test/suite-proc-map-saturated.ben...
+test/suite-proc-map-saturated.ben:14:1: compile warning (strict): dead code, consider removing (do (array/concat command ["-fsanitize=address" "-fno-omit-frame-pointer" "-mllvm" "-asan-stack=0"]))
+explicit-release count=0 mask=0
+workers-and-new-tasks-settled
+shutdown-begin
+shutdown-complete
+intentional-before-workers
+native-verdict=2 settled=1 shutdown=1
+fixture-final status=0 verdict=2 watchdog=0
+native-entered lane=1 count=1 mask=2
+native-entered lane=2 count=2 mask=6
+announced lane1=1 serial1=16777216 lane2=2 serial2=16777216
+native-confirmed count=2 mask=6
+both-native-entered
+explicit-release count=2 mask=6
+workers-and-new-tasks-settled
+shutdown-begin
+shutdown-complete
+intentional-after-entered
+native-verdict=3 settled=1 shutdown=1
+fixture-final status=0 verdict=3 watchdog=0
+native-entered lane=1 count=1 mask=2
+native-entered lane=2 count=2 mask=6
+announced lane1=1 serial1=16777216 lane2=2 serial2=16777216
+native-confirmed count=2 mask=6
+both-native-entered
+full-and-kill-refused
+caller-canceled-before-release
+explicit-release count=2 mask=6
+workers-and-new-tasks-settled
+shutdown-begin
+shutdown-complete
+native-verdict=1 settled=1 shutdown=1
+fixture-final status=0 verdict=1 watchdog=0
+Finished suite test/suite-proc-map-saturated.ben in 0.374 seconds - 14 of 14 tests passed (0 skipped).

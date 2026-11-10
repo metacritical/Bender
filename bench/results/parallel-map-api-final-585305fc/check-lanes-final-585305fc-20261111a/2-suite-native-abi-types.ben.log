@@ -1,0 +1,195 @@
+Starting suite test/suite-native-abi-types.ben...
+hint 1 bool -> bool
+hint 4 table -> table
+hint 5 struct -> struct
+hint 6 tuple -> tuple
+hint 7 string -> string
+hint 8 keyword -> keyword
+hint 9 symbol -> symbol
+hint 10 buffer -> buffer
+hint 11 function -> function
+hint 12 cfunction -> cfunction
+hint 13 fiber -> fiber
+def 0 thunk arity 0 slots 43 instrs 274
+def 1 bool-flip arity 1 slots 2 instrs 5
+def 2 bool-int arity 1 slots 2 instrs 5
+def 3 bool-int-caller arity 1 slots 3 instrs 4
+def 4 table-id arity 1 slots 1 instrs 1
+def 5 struct-id arity 1 slots 1 instrs 1
+def 6 tuple-id arity 1 slots 1 instrs 1
+def 7 string-id arity 1 slots 1 instrs 1
+def 8 keyword-id arity 1 slots 1 instrs 1
+def 9 symbol-id arity 1 slots 1 instrs 1
+def 10 buffer-id arity 1 slots 1 instrs 1
+def 11 function-id arity 1 slots 1 instrs 1
+def 12 cfunction-id arity 1 slots 1 instrs 1
+def 13 fiber-id arity 1 slots 1 instrs 1
+def 14 <anon-14> arity 1 slots 2 instrs 2
+def 15 <anon-15> arity 1 slots 2 instrs 2
+def 16 <anon-16> arity 0 slots 1 instrs 2
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+contains 0 7
+contains 0 8
+contains 0 9
+contains 0 10
+contains 0 11
+contains 0 12
+contains 0 13
+contains 0 14
+contains 0 15
+contains 0 16
+calls 0 1
+calls 0 1
+calls 0 1
+extern 0 type
+unknown 0 2
+unknown 0 2
+calls 0 3
+calls 0 3
+calls 0 4
+arity-unknown 0
+extern 0 tbl
+arity-unknown 0
+calls 0 5
+calls 0 5
+calls 0 6
+calls 0 6
+calls 0 7
+calls 0 8
+calls 0 9
+extern 0 buffer
+calls 0 10
+calls 0 10
+calls 0 11
+unknown 0 34
+calls 0 11
+unknown 0 38
+calls 0 12
+unknown 0 38
+extern 0 fiber/new
+calls 0 13
+extern 0 fiber/status
+calls 3 2
+stats 17 30 20 5 5
+reach 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+callers 1 1 0
+callers 2 1 3
+callers 3 1 0
+callers 4 1 0
+callers 5 1 0
+callers 6 1 0
+callers 7 1 0
+callers 8 1 0
+callers 9 1 0
+callers 10 1 0
+callers 11 1 0
+callers 12 1 0
+callers 13 1 0
+fix 17 0 0
+called-as 1 1
+called-as 2 1
+called-as 3 1
+called-as 5 1
+called-as 6 1
+called-as 7 1
+called-as 8 1
+called-as 9 1
+called-as 10 1
+called-as 11 1
+called-as 12 1
+called-as 13 1
+arity 0 2
+hints 11 0
+hint-call 1 5 6 7 8 9 10 11 12 13
+table-open 0 thunk slot 20 at pc 104
+table-open 0 thunk slot 21 at pc 119
+ret 2 long
+ret 3 long
+ret 16 long
+ptypes 3 long
+rets 3 0 0 rounds 2
+dce unsafe pattern 2 def 0 (thunk) pc 200: function value pending as call argument -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 14  param type not in the ABI set: unknown: params [?] ret ?
+native-skip 15  param type not in the ABI set: unknown: params [?] ret ?
+native-skip 16  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret long
+native-lib 13 kernels /tmp/bender-aot-native-abi-suite/app-native
+mkimage: 3658 bytes, 852 registry names -> /tmp/bender-aot-native-abi-suite/app.c
+built /tmp/bender-aot-native-abi-suite/app
+native_init: registered 13 wrappers
+native-telemetry id=00000001 name=bool_flip calls=3 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000002 name=bool_int calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000003 name=bool_int_caller calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000004 name=table_id calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000005 name=struct_id calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000006 name=tuple_id calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000007 name=string_id calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000008 name=keyword_id calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000009 name=symbol_id calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=0000000A name=buffer_id calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=0000000B name=function_id calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=0000000C name=cfunction_id calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=0000000D name=fiber_id calls=1 arity-guard-failures=0 type-guard-failures=0
+hint 1 bool -> bool
+hint 2 table -> table
+hint 3 string -> string
+def 0 thunk arity 0 slots 14 instrs 84
+def 1 bool-flip arity 1 slots 2 instrs 5
+def 2 table-id arity 1 slots 1 instrs 1
+def 3 string-id arity 1 slots 1 instrs 1
+def 4 protect arity 0 slots 1 instrs 4
+def 5 protect arity 0 slots 1 instrs 4
+def 6 protect arity 0 slots 1 instrs 4
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+extern 0 fiber/new
+extern 0 fiber/status
+extern 0 not
+arity-unknown 0
+extern 0 fiber/new
+extern 0 fiber/status
+extern 0 not
+arity-unknown 0
+extern 0 fiber/new
+extern 0 fiber/status
+extern 0 not
+arity-unknown 0
+calls 4 1
+calls 5 2
+calls 6 3
+stats 7 12 3 9 0
+reach 0 1 2 3 4 5 6
+callers 1 1 4
+callers 2 1 5
+callers 3 1 6
+fix 7 0 0
+called-as 1 1
+called-as 2 1
+called-as 3 1
+arity 0 3
+hints 3 0
+hint-call 1 2 3
+rets 0 0 0 rounds 2
+dce unsafe pattern 2 def 0 (thunk) pc 10: function value pending as call argument -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 protect zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 5 protect zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret table
+native-skip 6 protect zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret string
+native-lib 3 kernels /tmp/bender-aot-native-abi-suite/guard-native
+mkimage: 1316 bytes, 852 registry names -> /tmp/bender-aot-native-abi-suite/guard.c
+built /tmp/bender-aot-native-abi-suite/guard
+native_init: registered 3 wrappers
+native-telemetry id=00000001 name=bool_flip calls=0 arity-guard-failures=0 type-guard-failures=1
+native-telemetry id=00000002 name=table_id calls=0 arity-guard-failures=0 type-guard-failures=1
+native-telemetry id=00000003 name=string_id calls=0 arity-guard-failures=0 type-guard-failures=1
+Finished suite test/suite-native-abi-types.ben in 1.447 seconds - 18 of 18 tests passed (0 skipped).
+profile-merge: 92 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source-834485134/cumulative-74377.pending (run=92)

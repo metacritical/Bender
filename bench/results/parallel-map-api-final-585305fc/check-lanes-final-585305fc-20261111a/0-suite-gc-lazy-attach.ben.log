@@ -1,0 +1,3 @@
+Starting suite test/suite-gc-lazy-attach.ben...
+Finished suite test/suite-gc-lazy-attach.ben in 0.219 seconds - 14 of 14 tests passed (0 skipped).
+profile-merge: 96 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/0-cache/bender/pgo/interpreter/source--2140920900/cumulative-71880.pending (run=96)

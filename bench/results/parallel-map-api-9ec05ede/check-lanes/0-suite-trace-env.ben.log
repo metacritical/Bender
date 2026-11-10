@@ -1,0 +1,3 @@
+Starting suite test/suite-trace-env.ben...
+Finished suite test/suite-trace-env.ben in 0.063 seconds - 11 of 11 tests passed (0 skipped).
+profile-merge: 98 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/0-cache/bender/pgo/interpreter/source--761163582/cumulative-14817.pending (run=98)

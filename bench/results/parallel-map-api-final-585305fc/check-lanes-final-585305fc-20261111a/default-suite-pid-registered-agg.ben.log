@@ -1,0 +1,4 @@
+Starting suite test/suite-pid-registered-agg.ben...
+test/suite-pid-registered-agg.ben:12:1: compile warning (strict): top-level binding keep is shadowing another top-level binding
+Finished suite test/suite-pid-registered-agg.ben in 0.065 seconds - 3 of 3 tests passed (0 skipped).
+profile-merge: 99 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-cache/bender/pgo/interpreter/source-1029154860/cumulative-70203.pending (run=99)

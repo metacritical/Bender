@@ -1,0 +1,3 @@
+Starting suite test/suite-pid-generation.ben...
+Finished suite test/suite-pid-generation.ben in 0.023 seconds - 8 of 8 tests passed (0 skipped).
+profile-merge: 127 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/default-cache/bender/pgo/interpreter/source-484929745/cumulative-12239.pending (run=127)

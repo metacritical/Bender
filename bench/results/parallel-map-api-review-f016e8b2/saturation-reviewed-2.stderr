@@ -1,0 +1,12 @@
+native-entered lane=1 count=1 mask=2
+native-entered lane=2 count=2 mask=6
+announced lane1=1 serial1=16777216 lane2=2 serial2=16777216
+native-confirmed count=2 mask=6
+both-native-entered
+explicit-release count=2 mask=6
+workers-and-new-tasks-settled
+shutdown-begin
+shutdown-complete
+intentional-after-entered
+native-verdict=3 settled=1 shutdown=1
+fixture-final status=0 verdict=3 watchdog=0

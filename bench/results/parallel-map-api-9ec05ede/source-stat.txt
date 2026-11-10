@@ -1,0 +1,9 @@
+ docs/parallel-map.md              |  72 +++++++++++++++
+ examples/parallel-map.ben         |  17 ++++
+ src/boot/boot.ben                 | 186 ++++++++++++++++++++++++++++++++++++++
+ test/suite-proc-map-lifecycle.ben |  75 +++++++++++++++
+ test/suite-proc-map-liveness.ben  |  77 ++++++++++++++++
+ test/suite-proc-map-resources.ben |  33 +++++++
+ test/suite-proc-map-saturated.ben |  35 +++++++
+ test/suite-proc-map.ben           |  67 ++++++++++++++
+ 8 files changed, 562 insertions(+)

@@ -1,0 +1,9 @@
+Starting suite test/suite-proc-map-liveness.ben...
+error: unexpected end of source, ( opened at line 62, column 1
+  in parse-all [boot.ben] on line 3636, column 7
+  in eval-string [boot.ben] on line 3644, column 11
+  in e-switch [boot.ben] (tail call) on line 7335, column 12
+  in while [boot.ben] on line 7390, column 13
+  in cli-main [boot.ben] on line 7387, column 3
+[31m✘[0m test/suite-proc-map-liveness.ben:75: "liveness and cancellation child exits cleanly": false
+Finished suite test/suite-proc-map-liveness.ben in 0.011 seconds - 0 of 1 tests passed (0 skipped).

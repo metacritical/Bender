@@ -1,0 +1,2 @@
+correct=true mode=api16 jobs=4096 rounds=100 checksum=206408619 diagnostic_distribution=@{7 496 1 480 3 528 2 448 6 544 4 496 8 608 5 496}
+proc-map-api-exit-ok

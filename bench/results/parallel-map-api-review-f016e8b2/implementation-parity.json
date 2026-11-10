@@ -1,0 +1,8 @@
+{
+  "baseline": "f016e8b2",
+  "method": "literal whole boot file comparison replacing only proc/map public docstring",
+  "equal": true,
+  "normalized_sha256": "c2803fc8a50a6d9ad17435a81a301880507cc78e63fbc2a8bcc8b5e8fc068c27",
+  "baseline_boot_sha256": "706748d4736140811a419198f520585420e579bf23c29a62984867e2253f0bac",
+  "remedy_boot_sha256": "bc1fc45f328d23737007d6fb2374f78d228fc39f6455d97417112de17cedefe0"
+}

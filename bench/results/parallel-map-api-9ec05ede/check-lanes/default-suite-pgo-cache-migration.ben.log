@@ -1,0 +1,3 @@
+Starting suite test/suite-pgo-cache-migration.ben...
+Finished suite test/suite-pgo-cache-migration.ben in 2.124 seconds - 14 of 14 tests passed (0 skipped).
+profile-merge: 141 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/default-cache/bender/pgo/interpreter/source-1399311287/cumulative-12186.pending (run=141)

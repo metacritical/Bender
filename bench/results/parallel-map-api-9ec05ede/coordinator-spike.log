@@ -1,0 +1,2 @@
+error: assert failure in (not ok)
+  in thunk [bench/results/parallel-map-api-9ec05ede/coordinator-spike.ben] (tail call) on line 33, column 1

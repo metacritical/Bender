@@ -1,0 +1,6 @@
+examples/pool.ben:93:1: compile warning (strict): top-level binding map is shadowing another top-level binding
+examples/future.ben:106:35: compile warning (strict): binding cache is shadowing a binding
+examples/future.ben:145:1: compile warning (strict): top-level binding deref is shadowing another top-level binding
+Starting suite test/suite-future.ben...
+Finished suite test/suite-future.ben in 0.656 seconds - 21 of 21 tests passed (0 skipped).
+profile-merge: 152 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/default-cache/bender/pgo/interpreter/source-810639572/cumulative-11580.pending (run=152)

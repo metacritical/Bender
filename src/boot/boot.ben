@@ -5127,6 +5127,202 @@
     [& bodies]
     ~(,ev/go-gather ,(seq [body :in bodies] ~(fn :ev/gather [] ,body)))))
 
+  # Actor callbacks run directly: no nested protected fiber around an await
+  # on a shared process stack. Unexpected worker death is a generic failure.
+  (defn- proc-map-worker [config tasks replies]
+    (proc/spawn
+      (fn :proc/map-worker []
+        (def f (ev/take config))
+        (while true
+          (def task (ev/take tasks))
+          (if (nil? task) (break))
+          (def [first values] task)
+          (ev/give replies [:ok first (map f values)])))))
+
+  (defn- proc-map-cleanup [state]
+    # Both private tasks may request cleanup; claim it before any fallible op.
+    (unless (state :cleaned)
+      (put state :cleaned true)
+      (each ch (state :channels) (protect (ev/chan-close ch)))
+      (each p (state :workers)
+        (when (proc/alive? p)
+          # proc/kill's remote mode-0 push is historically not a blocking
+          # wrapper. Avoid it here: a nonblocking supervisor-style ctl give
+          # cannot park cleanup or leave an unmatched caller continuation.
+          (protect (ev/try-give (proc/lane-ctl p)
+                               [:kill (proc/serial p) :proc-map-finished]))))))
+
+  (defn- proc-map-result [replies ticks workers]
+    (var value nil)
+    (var received false)
+    (while (not received)
+      (def selected (ev/select replies ticks))
+      (when (= :close (selected 0)) (error "proc/map: owned channel closed"))
+      (if (= replies (selected 1))
+        (do (set value (selected 2)) (set received true))
+        (unless (all proc/alive? workers)
+          (error "proc/map: worker failed before completing a chunk"))))
+    value)
+
+  (defn- proc-map-work [f input workers-count chunk state]
+    (def workers (state :workers))
+    (def tasks (ev/thread-chan workers-count))
+    (def replies (ev/thread-chan workers-count))
+    (def config (ev/thread-chan workers-count))
+    (def ticks (state :ticks))
+    # Record ownership before first config encode/spawn; setup failure cleans.
+    (array/concat (state :channels) [tasks replies config])
+    (repeat workers-count (ev/give config f))
+    (repeat workers-count
+      (array/push workers (proc-map-worker config tasks replies)))
+    (def n (length input))
+    (def result (array/new-filled n))
+    (var next 0)
+    (var outstanding 0)
+    (var complete 0)
+    (while (< complete n)
+      # Capacity W and <=W outstanding chunks: producer cannot need to wait
+      # for task space while it must drain replies, even after worker death.
+      (while (and (< next n) (< outstanding workers-count))
+        (def stop (min n (+ next chunk)))
+        (ev/give tasks [next (array/slice input next stop)])
+        (set next stop)
+        (++ outstanding))
+      (def [_ first values] (proc-map-result replies ticks workers))
+      (for i 0 (length values) (put result (+ first i) (values i)))
+      (+= complete (length values))
+      (-- outstanding))
+    (repeat workers-count (ev/give tasks nil))
+    (while (some proc/alive? workers) (ev/take ticks))
+    result)
+
+  (defn- proc-map-invoker-live? [invoker]
+    # Pending/debug/interrupted/suspended are NOT abandonment. Dead/error are
+    # terminal (cannot be resumed). Keep this exact invocation fiber rooted.
+    (not (or (= :dead (fiber/status invoker)) (= :error (fiber/status invoker)))))
+
+  (defn- proc-map-run [f input workers-count chunk]
+    (def invoker (fiber/current))
+    (def reply (ev/chan 1))
+    (def ticks (ev/chan 1))
+    (def supervisor (ev/chan 2))
+    (def state @{:phase :pending :cleaned false :workers @[]
+                 :channels @[ticks] :ticks ticks :coordinator nil :watcher nil})
+    (def coordinator
+      (fiber/new
+        (fn :proc/map-coordinator []
+          # Private task with NO shared resume ancestor. Existing defer and
+          # protect may therefore suspend safely; caller waits outside them.
+          (defer (do (proc-map-cleanup state)
+                     (when (state :watcher)
+                       (protect (ev/cancel (state :watcher) :proc-map-finished))))
+            (def outcome (protect (proc-map-work f input workers-count chunk state)))
+            (unless (= :abandoned (state :phase))
+              # Local buffered1, no transport/formatting of error objects.
+              # Cleanup/join on success precedes publishing normal result.
+              (proc-map-cleanup state)
+              (put state :phase :result-published)
+              (ev/give reply outcome)))) :it))
+    (put state :coordinator coordinator)
+    (def watcher
+      (fiber/new
+        (fn :proc/map-watch []
+          (def [ok err]
+            (protect
+              (while (= :pending (state :phase))
+                (ev/sleep 0.01)
+                (when (= :pending (state :phase))
+                  (cond
+                    (not (proc-map-invoker-live? invoker))
+                      (do (put state :phase :abandoned)
+                          (proc-map-cleanup state)
+                          (protect (ev/cancel coordinator :proc-map-abandoned)))
+                    (not (proc-map-invoker-live? coordinator))
+                      (do (proc-map-cleanup state)
+                          (put state :phase :result-published)
+                          (ev/give reply [false "proc/map: coordinator terminated"]))
+                    (ev/try-give ticks true))))))
+          # Expected cancellation follows publication/abandonment. A watcher
+          # bug while pending must fail the call, not silently strand it.
+          (when (and (not ok) (= :pending (state :phase)))
+            (proc-map-cleanup state)
+            (put state :phase :result-published)
+            (protect (ev/cancel coordinator :proc-map-watch-failed))
+            (ev/give reply [false err]))) :it))
+    (put state :watcher watcher)
+    # Explicit supplied fibers keep their private stacks. O(1) two tasks/call,
+    # not per chunk; supervisor buffers both terminal events without printing.
+    (ev/go coordinator nil supervisor)
+    (ev/go watcher nil supervisor)
+    (def [ok value] (ev/take reply))
+    (if ok value (error value)))
+
+  (defn proc/map
+    ``Map unary `f` over an array/tuple, returning an ordered array.
+
+    Explicit independent work only: ordered results DO NOT order effects.
+    Options (struct/table): :workers 1..64 (default active lanes, clamped 1..64),
+    :chunk 1..4096 (default 16), :sequential boolean (default false).
+    Unknown keys are errors. Uses only an ALREADY ACTIVE lane pool, never
+    starts/stops it. Empty returns @[]; single input, workers=1, no lanes,
+    :sequential=true or calls from a worker lane use ordinary `map` semantics
+    BY REFERENCE. Such fallback is NOT an isolated-copy equivalent.
+
+    Otherwise <=workers reusable actors receive per-worker callback copies;
+    mutable captures persist privately across that worker's jobs, not in the
+    caller. Inputs copy per chunk at SUBMISSION, not one atomic input snapshot;
+    do not mutate the input during this call. Outputs copy back. Threaded
+    abstracts/handles retain existing shared identity semantics. All values
+    must support existing threaded-channel encoding; arbitrary custom decoder
+    failure has runtime limitations. Do not rely on mutable capture state,
+    effect order or worker assignment. At most workers*chunk values in flight
+    (not a byte bound), plus O(n) input/output and callback copies.
+
+    Callback awaits obey the existing shared-stack ancestor constraint.
+    Direct awaits and a single protect guard are supported examples; nested
+    defer/protect/with-style guards around an await can fail on shared worker
+    stacks even for independent callbacks, reported as generic worker failure.
+    This is not a blanket ban on protected awaits or a guarantee that every
+    guarded-await composition works. Sequential execution can behave differently.
+    Existing source-encoding panics and custom decoder failures may leak raw
+    transport buffers/partial transit claims; delivered errors do not prove
+    complete reclamation. No transport exception-safety repair is provided.
+
+    Local argument/submission encoding errors re-raise in caller. Callback
+    or remote encoding failure reports generic worker failure (not original
+    exception). Worker death is checked while awaiting results. Cleanup closes owned channels and requests
+    owned worker cancellation, never unrelated actors/global lanes. Error or
+    caller cancellation is asynchronous/best-effort/cooperative and does NOT
+    wait for arbitrary callbacks. The actual invoking fiber becoming dead/error
+    requests cleanup; a manually abandoned nonterminal coroutine/debugger pause
+    does not. Polling is not a time bound if the scheduler is blocked. A native
+    blocking/nonreturning callback may outlive the call.
+    Use existing ev/with-deadline for a caller time bound; it cannot forcibly
+    terminate arbitrary foreign-thread code. Nested calls from worker lanes
+    take the sequential path to avoid waiting on their own lane.``
+    [f input &opt opts]
+    (unless (function? f) (error "proc/map: f must be a function"))
+    (unless (or (array? input) (tuple? input))
+      (error "proc/map: input must be an array or tuple"))
+    (default opts {})
+    (unless (or (struct? opts) (table? opts))
+      (error "proc/map: options must be a struct or table"))
+    (eachk key opts
+      (unless (or (= key :workers) (= key :chunk) (= key :sequential))
+        (errorf "proc/map: unknown option %q" key)))
+    (def workers (get opts :workers (min 64 (max 1 (proc/lanes)))))
+    (def chunk (get opts :chunk 16))
+    (def sequential (get opts :sequential false))
+    (unless (and (int? workers) (<= 1 workers 64))
+      (error "proc/map: :workers must be an integer in [1,64]"))
+    (unless (and (int? chunk) (<= 1 chunk 4096))
+      (error "proc/map: :chunk must be an integer in [1,4096]"))
+    (unless (boolean? sequential) (error "proc/map: :sequential must be boolean"))
+    (if (or sequential (= workers 1) (<= (length input) 1)
+            (= 0 (proc/lanes)) (> (proc/self-lane) 0))
+      (map f input)
+      (proc-map-run f input (min workers (math/ceil (/ (length input) chunk))) chunk)))
+
   (defn pool/call
     ``Run `(apply func args)` on a worker of the C pool `p` (see `pool/spawn`)
     and wait for the result. Task errors re-raise in the caller; the worker

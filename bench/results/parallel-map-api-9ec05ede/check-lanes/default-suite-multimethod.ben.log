@@ -1,0 +1,4 @@
+Starting suite test/suite-multimethod.ben...
+test/suite-multimethod.ben:61:1: compile warning (strict): binding x is unused
+Finished suite test/suite-multimethod.ben in 0.001 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 120 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/default-cache/bender/pgo/interpreter/source--249870176/cumulative-11884.pending (run=124)

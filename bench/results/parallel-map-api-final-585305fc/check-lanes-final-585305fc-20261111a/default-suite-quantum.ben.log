@@ -1,0 +1,5 @@
+Starting suite test/suite-quantum.ben...
+Finished suite test/suite-quantum.ben in 11.683 seconds - 16 of 16 tests passed (0 skipped).
+error: done
+  in <anonymous> [test/suite-quantum.ben] on line 138, column 37
+profile-merge: 110 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-cache/bender/pgo/interpreter/source-189532432/cumulative-70371.pending (run=110)

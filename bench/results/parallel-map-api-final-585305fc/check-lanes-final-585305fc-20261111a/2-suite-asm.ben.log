@@ -1,0 +1,3 @@
+Starting suite test/suite-asm.ben...
+Finished suite test/suite-asm.ben in 0.001 seconds - 7 of 7 tests passed (0 skipped).
+profile-merge: 93 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source-1777973718/cumulative-73066.pending (run=94)

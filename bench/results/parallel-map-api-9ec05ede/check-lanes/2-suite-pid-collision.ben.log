@@ -1,0 +1,3 @@
+Starting suite test/suite-pid-collision.ben...
+Finished suite test/suite-pid-collision.ben in 0.002 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 137 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/2-cache/bender/pgo/interpreter/source--2056506219/cumulative-16903.pending (run=137)

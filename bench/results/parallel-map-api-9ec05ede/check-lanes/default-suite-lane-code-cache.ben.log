@@ -1,0 +1,3 @@
+Starting suite test/suite-lane-code-cache.ben...
+Finished suite test/suite-lane-code-cache.ben in 0.645 seconds - 66 of 66 tests passed (0 skipped).
+profile-merge: 179 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/default-cache/bender/pgo/interpreter/source--945346215/cumulative-11725.pending (run=8230)

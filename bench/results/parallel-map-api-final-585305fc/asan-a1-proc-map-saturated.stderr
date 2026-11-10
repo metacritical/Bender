@@ -1,0 +1,46 @@
+Starting suite test/suite-proc-map-saturated.ben...
+==65602==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d4c0000; bottom 0x000111dd8000; size: 0x00005b6e8000 (1533968384)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==65610==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b47f000; bottom 0x0001123b4000; size: 0x0000590cb000 (1494003712)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+explicit-release count=0 mask=0
+workers-and-new-tasks-settled
+shutdown-begin
+shutdown-complete
+intentional-before-workers
+native-verdict=2 settled=1 shutdown=1
+fixture-final status=0 verdict=2 watchdog=0
+==65611==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d84b000; bottom 0x00010fbe4000; size: 0x00005dc67000 (1573285888)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+native-entered lane=1 count=1 mask=2
+native-entered lane=2 count=2 mask=6
+announced lane1=1 serial1=16777216 lane2=2 serial2=16777216
+native-confirmed count=2 mask=6
+both-native-entered
+explicit-release count=2 mask=6
+workers-and-new-tasks-settled
+shutdown-begin
+shutdown-complete
+intentional-after-entered
+native-verdict=3 settled=1 shutdown=1
+fixture-final status=0 verdict=3 watchdog=0
+==65612==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f6eb000; bottom 0x00010de04000; size: 0x0000618e7000 (1636724736)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+native-entered lane=1 count=1 mask=2
+native-entered lane=2 count=2 mask=6
+announced lane1=1 serial1=16777216 lane2=2 serial2=16777216
+native-confirmed count=2 mask=6
+both-native-entered
+full-and-kill-refused
+caller-canceled-before-release
+explicit-release count=2 mask=6
+workers-and-new-tasks-settled
+shutdown-begin
+shutdown-complete
+native-verdict=1 settled=1 shutdown=1
+fixture-final status=0 verdict=1 watchdog=0
+Finished suite test/suite-proc-map-saturated.ben in 0.472 seconds - 14 of 14 tests passed (0 skipped).

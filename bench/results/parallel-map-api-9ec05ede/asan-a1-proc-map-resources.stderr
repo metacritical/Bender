@@ -1,0 +1,6 @@
+Starting suite test/suite-proc-map-resources.ben...
+==17571==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f333000; bottom 0x00010f76c000; size: 0x00005fbc7000 (1606184960)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+test/suite-proc-map-resources.ben:14:1: compile warning (strict): binding count is shadowing a top-level binding
+Finished suite test/suite-proc-map-resources.ben in 1.100 seconds - 4 of 4 tests passed (0 skipped).

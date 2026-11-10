@@ -1,0 +1,79 @@
+Starting suite test/suite-native-keyword.ben...
+def 0 thunk arity 0 slots 7 instrs 57
+def 1 kw-eq-count arity 5 slots 8 instrs 13
+contains 0 1
+calls 0 1
+arity-unknown 0
+extern 0 a
+calls 0 1
+extern 0 a
+calls 0 1
+extern 0 a
+stats 2 6 3 3 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 5
+arity 0 1
+hints 0 0
+hint-call
+rets 0 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-lib 1 kernels /tmp/bender-aot-native-keyword-suite/kw-param-eq-native
+mkimage: 690 bytes, 852 registry names -> /tmp/bender-aot-native-keyword-suite/kw-param-eq.c
+built /tmp/bender-aot-native-keyword-suite/kw-param-eq
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=kw_eq_count calls=3 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 7 instrs 63
+def 1 sym-eq-count arity 5 slots 8 instrs 13
+contains 0 1
+calls 0 1
+arity-unknown 0
+extern 0 a
+extern 0 symbol
+extern 0 symbol
+calls 0 1
+extern 0 a
+calls 0 1
+extern 0 a
+stats 2 8 3 5 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 5
+arity 0 1
+hints 0 0
+hint-call
+rets 0 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-lib 1 kernels /tmp/bender-aot-native-keyword-suite/sym-param-eq-native
+mkimage: 740 bytes, 852 registry names -> /tmp/bender-aot-native-keyword-suite/sym-param-eq.c
+built /tmp/bender-aot-native-keyword-suite/sym-param-eq
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=sym_eq_count calls=3 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 6 instrs 32
+def 1 kw-rank arity 1 slots 5 instrs 17
+contains 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+stats 2 3 3 0 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+ret 1 long
+rets 1 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 1 kw-rank slot s1 mixes bool/keyword/u64ok
+native-lib 0 kernels /tmp/bender-aot-native-keyword-suite/kw-dispatch-native
+mkimage: 516 bytes, 852 registry names -> /tmp/bender-aot-native-keyword-suite/kw-dispatch.c
+built /tmp/bender-aot-native-keyword-suite/kw-dispatch
+Finished suite test/suite-native-keyword.ben in 1.822 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 97 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/0-cache/bender/pgo/interpreter/source-2091403688/cumulative-72216.pending (run=97)

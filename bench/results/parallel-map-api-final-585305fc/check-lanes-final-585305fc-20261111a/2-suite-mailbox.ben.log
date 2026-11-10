@@ -1,0 +1,29 @@
+Starting suite test/suite-mailbox.ben...
+examples/mailbox.ben:161:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+error: went-bad
+  in <anonymous> [test/suite-mailbox.ben] on line 120, column 28
+error: seed-boom
+  in <anonymous> [test/suite-mailbox.ben] on line 245, column 48
+error: pair-boom
+  in <anonymous> [test/suite-mailbox.ben] on line 260, column 48
+error: pair-boom
+  in while [examples/mailbox.ben] on line 108, column 17
+  in <anonymous> [examples/mailbox.ben] on line 78, column 9
+error: pair-boom
+  in while [examples/mailbox.ben] on line 108, column 17
+  in <anonymous> [examples/mailbox.ben] on line 78, column 9
+error: deep
+  in <anonymous> [test/suite-mailbox.ben] on line 277, column 48
+error: deep
+  in while [examples/mailbox.ben] on line 108, column 17
+  in <anonymous> [examples/mailbox.ben] on line 78, column 9
+error: deep
+  in while [examples/mailbox.ben] on line 108, column 17
+  in <anonymous> [examples/mailbox.ben] on line 78, column 9
+error: deep
+  in while [examples/mailbox.ben] on line 108, column 17
+  in <anonymous> [examples/mailbox.ben] on line 78, column 9
+error: plain-boom
+  in <anonymous> [test/suite-mailbox.ben] on line 418, column 48
+Finished suite test/suite-mailbox.ben in 1.349 seconds - 76 of 76 tests passed (0 skipped).
+profile-merge: 161 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--1182917449/cumulative-74358.pending (run=161)

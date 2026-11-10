@@ -1,0 +1,3 @@
+Starting suite test/suite-process-heaps.ben...
+Finished suite test/suite-process-heaps.ben in 0.014 seconds - 28 of 28 tests passed (0 skipped).
+profile-merge: 94 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/0-cache/bender/pgo/interpreter/source--1787268710/cumulative-14634.pending (run=94)

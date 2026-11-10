@@ -1,0 +1,20 @@
+# Explicit independent work, bounded reusable workers, ordered values.
+# The APPLICATION owns lanes. proc/map never starts/stops the global pool.
+(def owned? (= 0 (proc/lanes)))
+(when owned? (proc/lanes-start 2))
+(defn checksum [id]
+  (var total 0)
+  (for i 0 1000 (+= total (% (+ id i) 1009)))
+  total)
+(def inputs (range 32))
+(def expected (map checksum inputs))
+(def actual (proc/map checksum inputs {:workers 2 :chunk 4}))
+(assert (deep= expected actual))
+# Ordered results do NOT order effects. Use independent callbacks, not shared
+# counters. Sequential fallback is by-reference; parallel captures are copies.
+# Callback awaits obey existing shared-stack ancestry: direct/single-guard
+# awaits are supported examples, but nested defer+protect/with guards around
+# awaits can fail remotely even for independent work. See docs/parallel-map.md.
+(assert (deep= @[2 3 4] (proc/map inc [1 2 3] {:sequential true})))
+(print "parallel-map: ordered checksums verified")
+(when owned? (proc/lanes-stop))

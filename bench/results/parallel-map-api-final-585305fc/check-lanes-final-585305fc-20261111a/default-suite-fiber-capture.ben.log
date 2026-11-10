@@ -1,0 +1,3 @@
+Starting suite test/suite-fiber-capture.ben...
+Finished suite test/suite-fiber-capture.ben in 0.373 seconds - 7 of 7 tests passed (0 skipped).
+profile-merge: 97 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-cache/bender/pgo/interpreter/source--585855227/cumulative-69469.pending (run=97)

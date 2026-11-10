@@ -1,0 +1,7 @@
+Starting suite test/suite-autopgo.ben...
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=half calls=500 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=half calls=500 arity-guard-failures=0 type-guard-failures=0
+Finished suite test/suite-autopgo.ben in 9.039 seconds - 98 of 98 tests passed (0 skipped).
+profile-merge: 215 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/0-cache/bender/pgo/interpreter/source-515588093/cumulative-12836.pending (run=215)

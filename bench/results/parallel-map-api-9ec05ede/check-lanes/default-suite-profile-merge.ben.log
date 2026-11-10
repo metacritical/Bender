@@ -1,0 +1,3 @@
+Starting suite test/suite-profile-merge.ben...
+Finished suite test/suite-profile-merge.ben in 33.228 seconds - 57 of 57 tests passed (0 skipped).
+profile-merge: 183 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/default-cache/bender/pgo/interpreter/source-645647630/cumulative-12307.pending (run=183)

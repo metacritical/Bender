@@ -1,0 +1,19 @@
+lane_start_ms=0.176 work_ms=10.679 total_before_validation_ms=10.855 validation_diagnostic_ms=11.877 shutdown_ms=0.230 end_to_end_ms=22.962
+        0.02 real         0.00 user         0.00 sys
+             8863744  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                 715  page reclaims
+                  37  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 633  involuntary context switches
+           109881867  instructions retired
+            35988955  cycles elapsed
+             7258736  peak memory footprint

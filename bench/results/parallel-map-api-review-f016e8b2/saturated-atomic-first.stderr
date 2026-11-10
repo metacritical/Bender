@@ -1,0 +1,6 @@
+Starting suite test/suite-proc-map-saturated.ben...
+test/suite-proc-map-saturated.ben:14:1: compile warning (strict): dead code, consider removing (do (array/concat command ["-fsanitize=address" "-fno-omit-frame-pointer" "-mllvm" "-asan-stack=0"]))
+error: assert failure in (not= (proc/lane first) (proc/lane second))
+  in thunk [saturated-fixture] on line 1, column 389
+[31m✘[0m test/suite-proc-map-saturated.ben:19: "atomic entered/full-refusal/cancel/release/settle fixture exits cleanly": false
+Finished suite test/suite-proc-map-saturated.ben in 10.191 seconds - 1 of 2 tests passed (0 skipped).

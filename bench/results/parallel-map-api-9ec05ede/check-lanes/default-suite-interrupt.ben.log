@@ -1,0 +1,3 @@
+Starting suite test/suite-interrupt.ben...
+Finished suite test/suite-interrupt.ben in 0.114 seconds - 15 of 15 tests passed (0 skipped).
+profile-merge: 88 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/default-cache/bender/pgo/interpreter/source--1371451942/cumulative-11715.pending (run=88)

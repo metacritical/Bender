@@ -1,0 +1,124 @@
+Starting suite test/suite-aot-release.ben...
+bender --aot: --release requires --native
+bender --aot: --release requires existing verified PGO evidence; incompatible with --pgo/--pgo-auto/--no-auto-pgo/-c/-S/-E
+bender --aot: cached profile has no replayable workload; pass --pgo once
+bender --aot: --release needs compatible cached PGO evidence and a replayable workload; run --pgo first
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app.ben 
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=hot calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/cache/bender/pgo/app.rev-68329-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app-native
+mkimage: 315 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app.c
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app-native/profile.jdn (home=18)
+bender --aot: verifying 1 cached workloads
+native_init: registered 1 wrappers
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app-native
+mkimage: 315 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app.c
+native_init: registered 1 wrappers
+42
+bender --aot: applying cached PGO profile; verifying with recorded workload
+native_init: registered 1 wrappers
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app-native
+mkimage: 315 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app.c
+bender --aot: pgo collect: /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app.ben 
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app-native/profile.joined.jdn (home=36)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=hot calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=hot calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/cache/bender/pgo/app.rev-68354-0/profile.jdn (home=36)
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/cache/bender/pgo/app.rev-68354-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app-native
+mkimage: 315 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-aot/bender-release-suite-68325/app.c
+bender --aot: cached profile has no replayable workload; pass --pgo once
+bender --aot: --release needs compatible cached PGO evidence and a replayable workload; run --pgo first
+Finished suite test/suite-aot-release.ben in 2.645 seconds - 14 of 14 tests passed (0 skipped).
+profile-merge: 116 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/default-cache/bender/pgo/interpreter/source-1139955644/cumulative-68325.pending (run=116)

@@ -1,0 +1,6 @@
+error: proc-map-finished
+  in proc/map-watch [boot.ben] on line 5187, column 27
+CANCEL-ACTUAL=(false "nested fiber suspended under a shared-stack ancestor (await outside protect, or use private fibers for coroutines)")
+error: owned workers leaked after cooperative cleanup
+  in wait-baseline [build/map-cancel-probe.ben] on line 7, column 5
+  in thunk [build/map-cancel-probe.ben] (tail call) on line 43, column 1

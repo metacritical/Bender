@@ -1,0 +1,77 @@
+# Bounded children cover worker death, initialization/submission failures,
+# cancellation and repeated cleanup. Watchdog bounds failures, never readiness.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def script ```
+(proc/lanes-start 2)
+(var base-pids ((proc/lanes-stats) :pid-live))
+(defn wait-baseline []
+  (def stop (+ (os/clock) 3))
+  (while (> ((proc/lanes-stats) :pid-live) base-pids)
+    (assert (< (os/clock) stop) "owned workers leaked after cooperative cleanup")
+    (ev/sleep 0)))
+(defn check-error [thunk]
+  (def [ok err] (protect (ev/with-deadline 2 (thunk))))
+  (assert (not ok))
+  (assert (not (string/find "deadline" (string err))) "worker failure hung until deadline")
+  (wait-baseline))
+# Killing self bypasses callback protect and must be detected by coordinator.
+(check-error (fn [] (proc/map (fn [x]
+                              (if (= x 0) (proc/kill (proc/self) :self-stop))
+                              x) (range 10000) {:workers 2 :chunk 1})))
+# Function config encoding fails before spawning; unsupported task/result
+# values fail after actors exist, without waiting for a missing result.
+(def unsafe (ev/chan 1))
+# A LOCAL process is explicitly unmarshalable across lane boundaries.
+(def local (proc/spawn-local (fn [] (proc/recv))))
+(set base-pids ((proc/lanes-stats) :pid-live))
+(check-error (fn [] (proc/map (fn [_] local) [1 2] {:workers 2 :chunk 1})))
+(check-error (fn [] (proc/map identity [local local] {:workers 2 :chunk 1})))
+(proc/send local :done)
+(wait-baseline)
+# Cancellation after callback entered, proven by channel handshake not sleep.
+(def entered (ev/thread-chan 1))
+(def blocked (ev/thread-chan 1))
+(def outcome (ev/chan 1))
+(def task (ev/go (fn []
+                   (def [ok err] (protect
+                                   (proc/map (fn [x]
+                                               (ev/give entered x)
+                                               (ev/take blocked)) [1 2] {:workers 2 :chunk 1})))
+                   (ev/give outcome [ok err]))))
+(ev/take entered)
+(ev/cancel task :caller-cancel)
+(def got (ev/take outcome))
+(assert (= false (got 0)))
+(assert (= :caller-cancel (got 1)) "cleanup preserved caller cancellation")
+(wait-baseline)
+# Capacity-W outstanding chunks bound job execution before coordinator can
+# observe result. Callback gate makes worker progress observable exactly.
+(def running (ev/thread-chan 8))
+(def release (ev/thread-chan 8))
+(def result (ev/chan 1))
+(def mapper (ev/go (fn []
+                     (ev/give result
+                       (proc/map (fn [x] (ev/give running x) (ev/take release) x)
+                                 (range 9) {:workers 2 :chunk 1})))))
+(ev/take running)
+(ev/take running)
+(assert (= 0 (ev/count running)) "no more than two in-flight callbacks")
+(repeat 9 (ev/give release true))
+(assert (deep= (range 9) (ev/take result)))
+(wait-baseline)
+# Ordinary local actor remains responsive while workers are gated.
+(def ping (ev/chan 1))
+(def p (proc/spawn-local (fn [] (ev/give ping :responsive))))
+(assert (= :responsive (ev/take ping)))
+(repeat 15
+  (assert (deep= @[1 2 3] (proc/map inc [0 1 2] {:workers 2 :chunk 1}))))
+(wait-baseline)
+(assert (= 2 (proc/lanes)))
+(proc/lanes-stop)
+(print :proc-map-liveness-ok)
+```)
+(def env (merge (os/environ) {"BENDER_LANES" "0"}))
+(assert (= 0 (os/execute ["perl" "-e" "alarm 25; exec @ARGV" (dyn :executable) "-e" script] :ep env))
+        "liveness and cancellation child exits cleanly")
+(end-suite)

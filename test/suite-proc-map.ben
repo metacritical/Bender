@@ -1,0 +1,67 @@
+# Explicit bounded actor map; no lane pool ownership or optimizer magic.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(assert (= :function (type proc/map)) "proc/map is a library function")
+(assert (deep= @[] (proc/map inc [])))
+(assert (deep= @[2] (proc/map inc [1])))
+(assert (deep= @[2 3 4] (proc/map inc @[1 2 3] {:workers 1})))
+(each opts [{:workers 0} {:workers -1} {:workers 65} {:workers 1.5}
+            {:chunk 0} {:chunk 4097} {:chunk 1.5} {:sequential :yes}
+            {:chunck 3} @[]]
+  (assert-error "invalid options rejected, including empty input" (proc/map inc [] opts)))
+(assert-error "only tuple/array input" (proc/map inc "123"))
+(assert-error "function required even empty" (proc/map 3 []))
+# Do not implicitly start a pool even if autostart is configured.
+(proc/lanes-stop)
+(assert (deep= @[0 0] (proc/map (fn [_] (proc/self-lane)) [1 2])))
+(assert (= 0 (proc/lanes)) "lanes-off path does not autostart")
+(proc/lanes-start 2)
+(def generation ((proc/code-cache-stats) :generation))
+(defn square [x] (* x x))
+(def input (seq [i :range [0 137]] i))
+(each chunk [1 7 64 4096]
+  (assert (deep= (map square input) (proc/map square input {:workers 2 :chunk chunk}))
+          (string "ordered coverage nondivisible chunk " chunk)))
+(def lane-results (proc/map (fn [_] (proc/self-lane)) (range 64) {:workers 2 :chunk 1}))
+(assert (all pos? lane-results) "actual callbacks execute on workers")
+(assert (deep= @[0 0] (proc/map (fn [_] (proc/self-lane)) [1 2] {:workers 1})))
+(assert (deep= @[0 0] (proc/map (fn [_] (proc/self-lane)) [1 2] {:sequential true})))
+(assert (= 2 (proc/lanes)) "caller owns global pool")
+(assert (= generation ((proc/code-cache-stats) :generation)) "no global pool restart")
+# Mutable arguments are copied per submitted chunk, never written on caller.
+(def objects (seq [i :range [0 31]] @{:x i}))
+(defn change [x] (put x :x (inc (x :x))) (x :x))
+(assert (deep= (range 1 32) (proc/map change objects {:workers 2 :chunk 3})))
+(assert (deep= (range 31) (map |($ :x) objects)))
+# A callback with mutable capture is delivered by config channel, not spawn
+# placement: it must execute remotely; original counter remains untouched.
+(def counter @{:n 0})
+(defn captured [_] (put counter :n (inc (counter :n))) [(proc/self-lane) (counter :n)])
+(def captured-results (proc/map captured (range 20) {:workers 2 :chunk 2}))
+(assert (all |(pos? ($ 0)) captured-results))
+(assert (= 0 (counter :n)))
+# Serial fallback deliberately has ordinary by-reference semantics.
+(proc/map captured [0] {:workers 1})
+(assert (= 1 (counter :n)))
+# Error, result marshal failure and task/function marshal failure are bounded
+# child cases; worker failure must not leave coordinator awaiting replies.
+(assert-error "callback errors propagate" (proc/map (fn [x] (if (= x 9) (error :map-boom) x)) input {:workers 2 :chunk 4}))
+(assert-error "unmarshallable result raises" (proc/map (fn [_] (fiber/current)) [1 2] {:workers 2 :chunk 1}))
+# Nested calls inside worker lane choose sequential, no child pool deadlock.
+(assert (deep= @[@[2 3] @[3 4]]
+               (proc/map (fn [x] (proc/map inc [x (inc x)])) [1 2] {:workers 2 :chunk 1})))
+# Main-lane process and ordinary ev task do not consume caller mailbox.
+(def reply (ev/chan 2))
+(def owner (proc/spawn-local (fn []
+                              (proc/send (proc/self) :untouched)
+                              (ev/give reply [(proc/map square [2 3] {:workers 2}) (proc/recv)]))))
+(assert (deep= [@[4 9] :untouched] (ev/take reply)))
+(ev/go (fn [] (ev/give reply (proc/map square [4 5] {:workers 2}))))
+(assert (deep= @[16 25] (ev/take reply)))
+# Repeated calls and successful/error exits do not stop unrelated actor.
+(def unrelated (proc/spawn (fn [] (while (not= :done (proc/recv))))))
+(repeat 12 (assert (deep= @[2 3 4] (proc/map inc [1 2 3] {:workers 2 :chunk 1}))))
+(assert (proc/alive? unrelated))
+(proc/send unrelated :done)
+(assert (= 2 (proc/lanes)))
+(end-suite)

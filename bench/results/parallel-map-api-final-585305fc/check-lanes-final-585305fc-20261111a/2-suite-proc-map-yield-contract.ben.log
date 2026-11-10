@@ -1,0 +1,5 @@
+Starting suite test/suite-proc-map-yield-contract.ben...
+yield-contract-ok
+yield-contract-ok
+Finished suite test/suite-proc-map-yield-contract.ben in 0.099 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 75 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes-final-585305fc-20261111a/2-cache/bender/pgo/interpreter/source--1448740547/cumulative-74796.pending (run=75)

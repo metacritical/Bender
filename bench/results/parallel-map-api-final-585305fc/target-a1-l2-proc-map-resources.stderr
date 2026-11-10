@@ -1,0 +1,3 @@
+Starting suite test/suite-proc-map-resources.ben...
+test/suite-proc-map-resources.ben:15:1: compile warning (strict): binding count is shadowing a top-level binding
+Finished suite test/suite-proc-map-resources.ben in 0.964 seconds - 4 of 4 tests passed (0 skipped).

@@ -1,0 +1,68 @@
+# Minimal independent prototype: private coordinator owns workers, captures
+# exact invoking fiber reference. This does not modify proc/map implementation.
+(defn spawn-blocker [entered release]
+  (proc/spawn (fn [] (ev/give entered (proc/self-pid)) (ev/take release))))
+(defn observe [invoker]
+  (not (or (= :dead (fiber/status invoker)) (= :error (fiber/status invoker)))))
+(defn start-spike [entered release cleaned]
+  (def invoker (fiber/current))
+  (def reply (ev/chan 1))
+  (def coordinator
+    (fiber/new
+      (fn []
+        (var worker nil)
+        (defer (do (when worker (protect (proc/kill worker :spike-cleanup)))
+                   (ev/give cleaned :cleanup-requested))
+          (set worker (spawn-blocker entered release))
+          (while (and (observe invoker) (proc/alive? worker)) (ev/sleep 0.005))
+          # Buffer1 permits completion even when original caller abandoned.
+          (ev/give reply :coordinator-finished))) :it))
+  (ev/go coordinator nil cleaned)
+  (ev/take reply))
+(defn await-death [p]
+  (ev/with-deadline 1
+    (while (proc/alive? p) (ev/sleep 0))))
+(proc/lanes-start 2)
+(def base ((proc/lanes-stats) :pid-live))
+# Invocation deadline caught by live parent root; coordinator notices actual
+# invoking child error and requests cleanup independently after it unwinds.
+(def entered (ev/thread-chan 1))
+(def release (ev/thread-chan 1))
+(def cleaned (ev/chan 4))
+(def [ok err] (protect (ev/with-deadline 0.03 (start-spike entered release cleaned))))
+(assert (not ok))
+(def p (ev/take entered))
+(assert (= :cleanup-requested (ev/take cleaned)))
+(await-death p)
+(assert (not= :error (fiber/status (fiber/root))))
+(print "caught-deadline-cleaned-with-live-root")
+# Cancel a distinct invoking task while root lives; not root-status polling.
+(def entered2 (ev/thread-chan 1))
+(def release2 (ev/thread-chan 1))
+(def cleaned2 (ev/chan 4))
+(def parent-sup (ev/chan 1))
+(def invoking (fiber/new (fn [] (start-spike entered2 release2 cleaned2)) :it))
+(ev/go invoking nil parent-sup)
+(def p2 (ev/take entered2))
+(ev/cancel invoking :abandoned)
+(assert (= :error ((ev/take parent-sup) 0)))
+(assert (= :cleanup-requested (ev/take cleaned2)))
+(await-death p2)
+(print "canceled-invoker-cleaned-with-live-root")
+# Abnormal worker death before caller subscribed/result published still ends
+# coordinator and does not consume caller mailbox or block its reply.
+(def entered3 (ev/thread-chan 1))
+(def release3 (ev/thread-chan 1))
+(def cleaned3 (ev/chan 4))
+(def outcome (ev/chan 1))
+(def inv3 (fiber/new (fn [] (ev/give outcome (start-spike entered3 release3 cleaned3))) :it))
+(ev/go inv3 nil parent-sup)
+(def p3 (ev/take entered3))
+(proc/kill p3 :forced)
+(assert (= :coordinator-finished (ev/take outcome)))
+(assert (= :cleanup-requested (ev/take cleaned3)))
+(await-death p3)
+(print "worker-death-coordinator-finished")
+(assert (= base ((proc/lanes-stats) :pid-live)))
+(proc/lanes-stop)
+(print "coordinator-spike-exit-ok")

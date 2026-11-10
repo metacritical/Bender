@@ -1,0 +1,7 @@
+{
+  "revision": "5278a4bc51a87f2f4e87c105f7363511d7a50638",
+  "binary_sha256": "bcdc2a6d1f44eeda71d200464c1748e551da67850a91cbe8608da8e21e40628f",
+  "archive_sha256": "9df73da659a9c2747b581469585518bb2e91b7a9ea208acaf87fe987b138236c",
+  "benchmark": "not rerun; previous performance belongs e9333845 binary; executable boot text identical after replacing only proc/map docstring",
+  "environment": "all inherited BENDER*/JANET* cleared; private supported AOT/cache; no NO_PROFILE full suite"
+}

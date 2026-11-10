@@ -1,0 +1,40 @@
+# AI-authored deterministic native-blocker fixture. No elapsed sleep window
+# proves saturation. Current feature/sanitizer ABI, no production rebuild.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def scratch (string "build/proc-map-saturated-" (os/getpid)))
+(os/mkdir scratch)
+(def exe (string scratch "/fixture"))
+(def command @["cc" "-O1" "-Isrc/include" "-Isrc/conf"])
+(def mode (string/trim (slurp "build/.native-executors-mode")))
+(when (string/has-prefix? "enabled" mode) (array/push command "-DBENDER_NATIVE_EXECUTORS"))
+# Detect the archive actually linked, not arbitrary caller environment flags.
+# Explicit sanitizer mode is needed for both instrumented fixture and link.
+(def asan? (= 0 (os/execute ["sh" "-c" "nm build/libbender.a 2>/dev/null | grep -q __asan_init"] :p)))
+(when asan?
+  (array/concat command ["-fsanitize=address" "-fno-omit-frame-pointer" "-mllvm" "-asan-stack=0"]))
+(array/concat command ["test/c/test-proc-map-saturated.c" "build/libbender.a"
+                       "-lm" "-lpthread" "-ldl" "-o" exe])
+(assert (= 0 (os/execute command :p)) "fixture compiles against current feature/sanitizer ABI")
+(each stage [1 2 0]
+  (def log (string scratch "/stage-" stage ".log"))
+  (def file (file/open log :w))
+  (def code (os/execute ["perl" "-e" "alarm 10; exec @ARGV" exe (string stage)]
+                       :ep (merge (os/environ) {:out file :err file})))
+  (file/close file)
+  (def text (string (slurp log)))
+  (file/write stderr text)
+  (assert (= (if (= stage 0) 0 1) code) "real case exits0, deliberate errors exit1 not infrastructure2")
+  (assert (string/find (string "native-verdict=" (inc stage) " settled=1 shutdown=1") text)
+          "C verdict proves intended outcome and cleanup/shutdown completion")
+  (assert (string/find "watchdog=0" text) "watchdog cannot turn failure into pass")
+  (when (> stage 0)
+    (assert (string/find (if (= stage 1) "intentional-before-workers" "intentional-after-entered") text)
+            "original deliberate error marker preserved"))
+  (when (= stage 0)
+    (assert (string/find "full-and-kill-refused" text))
+    (assert (string/find "caller-canceled-before-release" text)))
+  (os/rm log))
+(os/rm exe)
+(os/rmdir scratch)
+(end-suite)

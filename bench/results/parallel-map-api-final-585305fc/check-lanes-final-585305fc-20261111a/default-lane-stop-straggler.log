@@ -1,0 +1,9 @@
+--- BENDER_SPAWN_BATCH=1 ---
+suite-lane-stop-straggler PASSED
+PASS batch=1: marker and clean exit
+--- BENDER_SPAWN_BATCH=4 ---
+suite-lane-stop-straggler PASSED
+PASS batch=4: marker and clean exit
+--- BENDER_SPAWN_BATCH=16 ---
+suite-lane-stop-straggler PASSED
+PASS batch=16: marker and clean exit

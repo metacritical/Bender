@@ -1,0 +1,8 @@
+Starting suite test/suite-lane-code-cache.ben...
+==17562==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f7fb000; bottom 0x00010f59c000; size: 0x00006025f000 (1613099008)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==17563==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f0ef000; bottom 0x000108f1c000; size: 0x0000661d3000 (1713188864)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-lane-code-cache.ben in 0.621 seconds - 66 of 66 tests passed (0 skipped).
