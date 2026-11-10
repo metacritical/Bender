@@ -1,0 +1,13 @@
+{
+  "summary_lines": 129,
+  "assertions_passed": 8612,
+  "assertions_total": 8612,
+  "skipped": 0,
+  "make_test_exit": 0,
+  "affected_passed": 78,
+  "kill_switch_affected_passed": 26,
+  "gc_verify_passed": 30,
+  "asan_passed": 28,
+  "finalizer_fixture_passed": 12,
+  "control_fixture_passed": 3
+}

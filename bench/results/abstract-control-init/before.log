@@ -1,0 +1,2 @@
+controls=7/7/7 disabled=0
+Assertion failed: (h->teardown_started == (off ? 7 : 0)), function check, file test-abstract-control-init.c, line 16.

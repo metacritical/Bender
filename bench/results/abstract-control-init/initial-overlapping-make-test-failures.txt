@@ -1,0 +1,4 @@
+[31m✘[0m test/suite-callgraph.ben:811: "bitwise+puti+array-return parity": false
+[31m✘[0m test/suite-callgraph.ben:984: "pgo pipeline exits 0": false
+[31m✘[0m test/suite-callgraph.ben:988: "pgo parity gate passed": false
+Finished suite test/suite-callgraph.ben in 111.323 seconds - 253 of 256 tests passed (0 skipped).
