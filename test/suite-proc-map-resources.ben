@@ -1,5 +1,6 @@
 # Existing ev/all-tasks exposes private coordinator/watch task lifetime.
-# Bound wait is watchdog; exact task membership, not sleep, proves cleanup.
+# Bound wait is watchdog; no NEW active task IDs (subset of baseline), not
+# exact task-set equality or total memory/transit reclamation.
 (import ./helper :prefix "" :exit true)
 (start-suite)
 (proc/lanes-start 2)
@@ -24,10 +25,10 @@
 (settle)
 (calls 3)
 (settle)
-(assert (settled?) "warmup task ownership returns to baseline")
+(assert (settled?) "warmup has no new active task IDs and PID baseline restored")
 (calls 40)
 (settle)
-(assert (settled?) "80 maps leave no private coordinator/watch tasks or workers")
+(assert (settled?) "80 maps leave no new active task IDs and restore PID baseline")
 (gccollect)
 (assert (= 2 (proc/lanes)))
 (end-suite)

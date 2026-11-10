@@ -39,7 +39,7 @@ In parallel mode:
 - Each input chunk is copied when submitted. This is not an atomic snapshot of the entire input at call entry. Do not mutate the input or its reachable data concurrently with the call. Aliasing is preserved within one encoded chunk, not guaranteed across chunks/workers.
 - Results are copied back per chunk. Values returned in sequential mode are ordinary direct values instead.
 - Threaded abstracts, process handles and other existing shared identity values retain their transport semantics; this API does not provide a sandbox or a general deep-isolation guarantee.
-- Normal transport-supported values are accepted. Unsupported values can raise on source encoding; arbitrary user-defined abstract decoder failures have existing transport exception-safety limitations and are not made safe by this API. Do not use this API to transport untrusted bytecode/custom decoders.
+- Normal transport-supported values are accepted. Unsupported values can raise on source encoding. **Existing source-encoding panic paths can also strand a raw transport buffer and already-acquired partial transit references**, not only arbitrary custom decoder failures. Receiving the error does not prove complete transport cleanup. The current pack path allocates before marshal (`src/core/ev.c:1176–1188`); its catch releases the channel lock/inflight claim but not the interrupted pack buffer (`ev.c:1887–1902`); threaded abstract encoding increments transit references before later encoding may fail (`src/core/marsh.c:485–499`). This is a static existing residual, not a quantitative leak measurement. Arbitrary user-defined abstract decoder failure has additional existing exception-safety limitations. Neither is repaired by this API; do not transport untrusted bytecode/custom decoders.
 
 ## Bounded work and results
 
@@ -52,6 +52,21 @@ Extra transit values are O(workers × chunk), plus callback copies, O(workers) a
 Local validation/configuration/submission encoding errors re-raise in the caller. Callback errors or remote result encoding failures can terminate the worker and are reported as a **generic `proc/map: worker failed before completing a chunk`**, not the original remote exception. No replay/retry of jobs; no exactly-once effect guarantee on cancellation. A callback may have performed effects before another worker fails.
 
 Normal completion waits for all owned worker actors to exit before publishing the result. Cleanup closes only owned channels and requests cancellation only of owned workers/tasks; unrelated actors and caller-owned lanes remain untouched.
+
+### Callback await scope: existing shared-stack ancestor constraint
+
+Callback awaits remain subject to the runtime's existing **shared-stack ancestor constraint**. Direct awaits and one `protect` around an await are supported examples in the registered regression. This is **not a blanket ban on protected awaits**. However, a common composition such as nested `defer` + `protect` (and other nested guard/`with` expansions) around an await can fail on the default shared worker stacks even when the callback is independent. The failure is surfaced as the generic remote worker error.
+
+```bender
+(defn nested-await [x]
+  (defer nil
+    (def [ok value] (protect (ev/sleep 0.001) (inc x)))
+    (if ok value (error value))))
+# proc/map nested-await in parallel can fail with generic worker failure;
+# its sequential path succeeds in the pinned regression.
+```
+
+The bounded test also runs an explicitly private-stack diagnostic control to pin the runtime distinction; **changing global shared-stack settings is not the recommended normal API fix**. No private per-worker execution redesign or runtime fix is included. Check the actual callback's guard composition rather than assuming all yielding callbacks are supported.
 
 The coordinator/watch tasks use explicit private fibers because nested protected waits under shared-stack actor/task ancestors are unsupported by the current runtime. The caller waits outside nested guard fibers. The watcher holds the **actual invoking fiber**, not just its root. If that invocation becomes terminal (`:dead`/`:error`), it requests asynchronous cleanup even when the root catches a deadline and continues running.
 
@@ -72,3 +87,9 @@ A full control queue can refuse this cancellation request. Closed task/config/re
 - The API is synchronous from the caller's perspective; worker scheduling is concurrent. Parallel mode uses an existing lane pool. It does not promise a chosen lane for a job or automatic optimal chunk/lane selection.
 
 See `examples/parallel-map.ben` and the benchmark evidence for actual API measurements. Earlier worker-pool experiments are motivation, not this API's performance guarantee. This change does not depend on held spawn streaming code or enable any runtime optimization by default.
+
+## Scope of resource evidence and remaining coverage gaps
+
+The resource regression observes **no new active task IDs** (the remaining active set is a subset of its baseline) and return to the PID baseline. It does not assert exact task-set equality: unrelated baseline tasks can finish. It also does **not** prove total memory, malloc-buffer or transit-reference reclamation; ASan leak detection was disabled in recorded runs. The source-encoding and custom-decoder residuals above remain.
+
+A focused watcher-fault regression cancels the actual pending watcher using existing task/stack introspection and verifies caller failure plus eventual owned-worker cleanup. Startup parked-spawn cancellation and cancellation of callbacks waiting on external user-owned channels remain independent-review coverage gaps, not demonstrated defects and not claimed covered by the existing owned-channel/lane tests.

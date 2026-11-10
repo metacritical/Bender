@@ -12,6 +12,9 @@
 (assert (deep= expected actual))
 # Ordered results do NOT order effects. Use independent callbacks, not shared
 # counters. Sequential fallback is by-reference; parallel captures are copies.
+# Callback awaits obey existing shared-stack ancestry: direct/single-guard
+# awaits are supported examples, but nested defer+protect/with guards around
+# awaits can fail remotely even for independent work. See docs/parallel-map.md.
 (assert (deep= @[2 3 4] (proc/map inc [1 2 3] {:sequential true})))
 (print "parallel-map: ordered checksums verified")
 (when owned? (proc/lanes-stop))

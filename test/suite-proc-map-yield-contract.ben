@@ -1,0 +1,42 @@
+# AI-authored bounded contract regression from independent review.
+# Direct and one protect await are supported examples, NOT a blanket ban on
+# protected awaits. Nested guards remain subject to shared-stack ancestry.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def child ```
+(proc/lanes-start 2)
+(def tasks0 (ev/all-tasks))
+(def pids0 ((proc/lanes-stats) :pid-live))
+(defn direct [x] (ev/sleep 0.001) (inc x))
+(defn one-guard [x]
+  (def [ok value] (protect (ev/sleep 0.001) (inc x)))
+  (if ok value (error value)))
+(defn nested-guards [x]
+  (defer nil
+    (def [ok value] (protect (ev/sleep 0.001) (inc x)))
+    (if ok value (error value))))
+(assert (deep= @[2 3] (proc/map direct [1 2] {:workers 2 :chunk 1})))
+(assert (deep= @[2 3] (proc/map one-guard [1 2] {:workers 2 :chunk 1})))
+(assert (deep= @[2 3] (proc/map nested-guards [1 2] {:sequential true})))
+(def result (protect (proc/map nested-guards [1 2] {:workers 2 :chunk 1})))
+(if (= "0" (os/getenv "BENDER_SHARED_STACKS"))
+  (assert (deep= [true @[2 3]] result))
+  (do
+    (assert (= false (result 0)))
+    (assert (string/find "worker failed before completing a chunk" (string (result 1))))))
+(ev/with-deadline 2
+  (while (or (> ((proc/lanes-stats) :pid-live) pids0)
+             (not (all (fn [f] (some |(= $ f) tasks0)) (ev/all-tasks))))
+    (ev/sleep 0)))
+# Subset baseline proves no NEW active task IDs, not task-set equality or
+# allocation/transit-reference reclamation. Baseline tasks can legitimately end.
+(assert (= pids0 ((proc/lanes-stats) :pid-live)))
+(assert (all (fn [f] (some |(= $ f) tasks0)) (ev/all-tasks)))
+(proc/lanes-stop)
+(print :yield-contract-ok)
+```)
+(each shared ["1" "0"]
+  (def env (merge (os/environ) {"BENDER_SHARED_STACKS" shared "BENDER_LANES" "0"}))
+  (assert (= 0 (os/execute ["perl" "-e" "alarm 15; exec @ARGV" (dyn :executable) "-e" child] :ep env))
+          (string "callback yield constraints/control shared-stacks=" shared)))
+(end-suite)

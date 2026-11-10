@@ -62,6 +62,21 @@
 (assert (= :error (coordinator-failure 0)))
 (assert (= :coordinator-fault (fiber/last-value canceled-map)))
 (settle)
+# Watcher fault while pending: its guarded error must fail the caller and
+# request coordinator/worker cleanup, rather than silently strand the call.
+(def watched-map (ev/go (fiber/new make-call :it) nil supervisor))
+(ev/take entered)
+(def watcher
+  (find (fn [task]
+          (some (fn [frame] (= "proc/map-watch" (get frame :name)))
+                (debug/stack task)))
+        (ev/all-tasks)))
+(assert watcher "owned watcher observable while pending")
+(ev/cancel watcher :watcher-fault)
+(def watcher-failure (ev/take supervisor))
+(assert (= :error (watcher-failure 0)))
+(assert (= :watcher-fault (fiber/last-value watched-map)))
+(settle)
 # Repeated cancellation/error/success; no requirement to invoke map again to
 # clean abandoned call. Directory live count returns before next iteration.
 (repeat 5
