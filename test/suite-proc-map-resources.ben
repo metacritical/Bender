@@ -1,0 +1,33 @@
+# Existing ev/all-tasks exposes private coordinator/watch task lifetime.
+# Bound wait is watchdog; exact task membership, not sleep, proves cleanup.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(proc/lanes-start 2)
+(def baseline (ev/all-tasks))
+(def pid-base ((proc/lanes-stats) :pid-live))
+(defn settled? []
+  (and (<= ((proc/lanes-stats) :pid-live) pid-base)
+       (all (fn [f] (some |(= $ f) baseline)) (ev/all-tasks))))
+(defn settle []
+  (ev/with-deadline 3
+    (while (not (settled?)) (ev/sleep 0))))
+(defn calls [count]
+  (repeat count
+    (proc/map inc [1 2 3 4] {:workers 2 :chunk 1})
+    (protect (proc/map (fn [_] (error :expected)) [1 2] {:workers 2 :chunk 1}))))
+# Private helpers remain hidden from public env, but partial startup errors
+# are covered through real source-side encoding failure before first spawn.
+(def local (proc/spawn-local (fn [] (proc/recv))))
+(def bad-config (protect (proc/map (fn [_] local) [1 2] {:workers 2 :chunk 1})))
+(assert (= false (bad-config 0)))
+(proc/send local :done)
+(settle)
+(calls 3)
+(settle)
+(assert (settled?) "warmup task ownership returns to baseline")
+(calls 40)
+(settle)
+(assert (settled?) "80 maps leave no private coordinator/watch tasks or workers")
+(gccollect)
+(assert (= 2 (proc/lanes)))
+(end-suite)

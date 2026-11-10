@@ -1,0 +1,35 @@
+# Cleanup kill is a nonblocking best-effort control write. Force refusal with
+# an owned worker whose lane is in native blocking code and a full ctl. Caller
+# and private tasks must return/exit without claiming that callback stopped.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def child ```
+(proc/lanes-start 2)
+(def entered (ev/thread-chan 2))
+(def supervisor (ev/chan 1))
+(def task (ev/go
+            (fn []
+              (proc/map (fn [x]
+                          (ev/give entered (proc/self-pid))
+                          (os/sleep 0.3)
+                          x) [1 2] {:workers 2 :chunk 1})) nil supervisor))
+(def first (ev/take entered))
+(def second (ev/take entered))
+(def ctl (proc/lane-ctl first))
+(while (< (ev/count ctl) (ev/capacity ctl))
+  (assert (ev/try-give ctl [:pull])))
+(assert (= nil (ev/try-give ctl [:kill (proc/serial first) :probe-refused])))
+(ev/cancel task :cancel-full-ctl)
+(def event (ev/take supervisor))
+(assert (= :error (event 0)))
+(assert (= :cancel-full-ctl (fiber/last-value task)))
+# Callback may still be running: no immediate worker-death assertion.
+# Event-loop progress and bounded callback return eventually permit teardown.
+(ev/with-deadline 3
+  (while (or (proc/alive? first) (proc/alive? second)) (ev/sleep 0)))
+(proc/lanes-stop)
+(print :saturated-cleanup-ok)
+```)
+(assert (= 0 (os/execute ["perl" "-e" "alarm 10; exec @ARGV" (dyn :executable) "-e" child] :p))
+        "saturated cancellation preserves caller error and eventually releases workers")
+(end-suite)
