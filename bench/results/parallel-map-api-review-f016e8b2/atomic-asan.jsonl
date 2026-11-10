@@ -1,0 +1,12 @@
+{"name": "atomic-asan-a0-s1-stage1", "exit": 1, "expected": 1, "valid": true}
+{"name": "atomic-asan-a0-s1-stage2", "exit": 1, "expected": 1, "valid": true}
+{"name": "atomic-asan-a0-s1-stage0", "exit": 0, "expected": 0, "valid": true}
+{"name": "atomic-asan-a0-s0-stage1", "exit": 1, "expected": 1, "valid": true}
+{"name": "atomic-asan-a0-s0-stage2", "exit": 1, "expected": 1, "valid": true}
+{"name": "atomic-asan-a0-s0-stage0", "exit": 0, "expected": 0, "valid": true}
+{"name": "atomic-asan-a1-s1-stage1", "exit": 1, "expected": 1, "valid": true}
+{"name": "atomic-asan-a1-s1-stage2", "exit": 1, "expected": 1, "valid": true}
+{"name": "atomic-asan-a1-s1-stage0", "exit": 0, "expected": 0, "valid": true}
+{"name": "atomic-asan-a1-s0-stage1", "exit": 1, "expected": 1, "valid": true}
+{"name": "atomic-asan-a1-s0-stage2", "exit": 1, "expected": 1, "valid": true}
+{"name": "atomic-asan-a1-s0-stage0", "exit": 0, "expected": 0, "valid": true}

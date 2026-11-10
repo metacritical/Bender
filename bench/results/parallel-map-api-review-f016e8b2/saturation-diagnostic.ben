@@ -1,0 +1,39 @@
+
+(eprint :phase-start)
+(proc/lanes-start 2)
+(eprint :phase-lanes)
+(def entered (ev/thread-chan 2))
+(def supervisor (ev/chan 1))
+(def task (ev/go
+            (fn []
+              (proc/map (fn [x]
+                          (ev/give entered (proc/self-pid))
+                          (os/sleep 0.3)
+                          x) [1 2] {:workers 2 :chunk 1})) nil supervisor))
+(def first (ev/take entered))
+(eprint :phase-first-entered)
+(def second (ev/take entered))
+(eprint :phase-both-entered)
+(def ctl (proc/lane-ctl first))
+(var attempts 0)
+(while (< (ev/count ctl) (ev/capacity ctl))
+ (++ attempts)
+ (when (> attempts 20000) (error "diagnostic failed to saturate within20000gives"))
+  (assert (ev/try-give ctl [:pull])))
+(eprintf "phase-fill attempts=%d count=%d cap=%d alive=%q" attempts (ev/count ctl) (ev/capacity ctl) (proc/alive? first))
+(assert (= nil (ev/try-give ctl [:kill (proc/serial first) :probe-refused])))
+(eprint :phase-confirmed-refused)
+(ev/cancel task :cancel-full-ctl)
+(eprint :phase-cancel-requested)
+(def event (ev/take supervisor))
+(eprint :phase-caller-completed)
+(assert (= :error (event 0)))
+(assert (= :cancel-full-ctl (fiber/last-value task)))
+# Callback may still be running: no immediate worker-death assertion.
+# Event-loop progress and bounded callback return eventually permit teardown.
+(ev/with-deadline 3
+  (while (or (proc/alive? first) (proc/alive? second)) (ev/sleep 0)))
+(eprint :phase-workers-dead)
+(proc/lanes-stop)
+(eprint :phase-stopped)
+(print :saturated-cleanup-ok)

@@ -1,0 +1,21 @@
+diff --git a/src/boot/boot.ben b/src/boot/boot.ben
+index aae2fe89..fbda3979 100644
+--- a/src/boot/boot.ben
++++ b/src/boot/boot.ben
+@@ -5278,6 +5278,16 @@
+     effect order or worker assignment. At most workers*chunk values in flight
+     (not a byte bound), plus O(n) input/output and callback copies.
+ 
++    Callback awaits obey the existing shared-stack ancestor constraint.
++    Direct awaits and a single protect guard are supported examples; nested
++    defer/protect/with-style guards around an await can fail on shared worker
++    stacks even for independent callbacks, reported as generic worker failure.
++    This is not a blanket ban on protected awaits or a guarantee that every
++    guarded-await composition works. Sequential execution can behave differently.
++    Existing source-encoding panics and custom decoder failures may leak raw
++    transport buffers/partial transit claims; delivered errors do not prove
++    complete reclamation. No transport exception-safety repair is provided.
++
+     Local argument/submission encoding errors re-raise in caller. Callback
+     or remote encoding failure reports generic worker failure (not original
+     exception). Worker death is checked while awaiting results. Cleanup closes owned channels and requests

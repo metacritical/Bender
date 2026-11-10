@@ -1,0 +1,14 @@
+{
+  "cases": 14,
+  "passed": 12,
+  "failures": [
+    {
+      "name": "asan-a0-p2-stop-pace",
+      "exit": 1
+    },
+    {
+      "name": "asan-a1-p2-stop-pace",
+      "exit": 1
+    }
+  ]
+}

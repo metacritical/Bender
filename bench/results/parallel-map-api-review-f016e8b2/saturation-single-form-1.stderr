@@ -1,0 +1,7 @@
+explicit-release count=0 mask=0
+workers-and-new-tasks-settled
+shutdown-begin
+shutdown-complete
+error: intentional-before-workers
+  in thunk [saturated-fixture] on line 1, column 1881
+fixture failed: status=1 watchdog=0
