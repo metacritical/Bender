@@ -34,10 +34,34 @@
 #endif
 #endif
 
+/* Default-on defence for plain abstracts: arena bump and malloc-large storage
+ * need not be zeroed. Cache per thread; set switches before starting the VM.
+ * The kill switch restores ONLY the old plain path, never the threaded birth
+ * contract (which has always required these values for lifecycle correctness). */
+static BENDER_THREAD_LOCAL int bender_abstract_ctl_init_slot = -1;
+static int bender_abstract_ctl_init_enabled(void) {
+    if (bender_abstract_ctl_init_slot < 0) {
+        const char *e = getenv("BENDER_ABSTRACT_CTL_INIT");
+        bender_abstract_ctl_init_slot = !(e && !strcmp(e, "0"));
+    }
+    return bender_abstract_ctl_init_slot;
+}
+
+static void bender_abstract_init_controls(BenderAbstractHead *header) {
+    /* No teardown or export has happened at birth. Authorization is
+     * conservative until a complete home major proves unreachability.
+     * Plain abstracts do not read these fields under correct type checks;
+     * matching the threaded defaults makes their state deterministic too. */
+    header->teardown_started = 0;
+    header->exported = 0;
+    header->home_gc_authorized = 1;
+}
+
 /* Create new userdata */
 void *bender_abstract_begin(const BenderAbstractType *atype, size_t size) {
     BenderAbstractHead *header = bender_gcalloc(BENDER_MEMORY_NONE,
         sizeof(BenderAbstractHead) + size);
+    if (bender_abstract_ctl_init_enabled()) bender_abstract_init_controls(header);
     header->size = size;
     header->type = atype;
     return (void *) & (header->data);
@@ -118,12 +142,7 @@ void *bender_abstract_begin_threaded(const BenderAbstractType *atype, size_t siz
     header->type = atype;
     header->home_vm = (void *) &bender_vm;
     header->home_vm_generation = bender_vm.abstract_home_generation;
-    header->teardown_started = 0;
-    header->exported = 0;
-    /* No complete home major has disproved a Bender-visible hold yet.
-     * Partial collections must not authorize destruction of a newly
-     * created abstract whose nested roots have not been traced. */
-    header->home_gc_authorized = 1;
+    bender_abstract_init_controls(header);
     void *abstract = (void *) & (header->data);
     bender_table_put(&bender_vm.threaded_abstracts, bender_wrap_abstract(abstract), bender_wrap_false());
     return abstract;
