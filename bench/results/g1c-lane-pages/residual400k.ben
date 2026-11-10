@@ -1,0 +1,50 @@
+# rss-after-churn.ben -- G1b: resident memory returns to baseline after churn
+#
+#   bender rss-after-churn.ben <n>
+# The rss-flat workload (bench/results/pid-review-gates/rss-flat.ben): n
+# short-lived routed procs on one worker lane, then 2 majors on the lane and
+# 2 here. rss-flat measures the PEAK, which trimming cannot lower; this
+# reports the resident footprint (debug/arena-stats :os-resident, the
+# physical footprint on macOS) after boot and after the churn and majors,
+# polled for up to 2 s. G1b's gate: after <= baseline + 10%.
+(def n 400000)
+(defn res [] ((debug/arena-stats) :os-resident))
+(proc/lanes-start 1)
+(def anchor (proc/spawn (fn [] (proc/recv))))
+(defn near [a] (proc/spawn (fn [] (def _ a) nil) 4))
+(def lane1 |(get (get ((proc/lanes-stats) :lanes) 1) $ 0))
+(def gc-done (ev/thread-chan 1))
+(defn collect-near [a]
+  (proc/spawn (fn [] (def _ a) (gccollect) (gccollect) (residual-dump) (ev/give gc-done true))))
+# Baseline: booted, lane started, both VMs collected once.
+(collect-near anchor)
+(ev/take gc-done)
+(gccollect)
+(def base (res))
+(residual-dump)
+(var i 0)
+(while (< i n)
+  (near anchor)
+  (++ i)
+  (when (zero? (% i 50000))
+    (while (< (lane1 :procs-done) (- i 10000)) (ev/sleep 0.005))))
+(while (< (lane1 :procs-done) n) (ev/sleep 0.01))
+(def peak (res))
+(proc/spawn (fn [] (def _ anchor) (residual-dump) (ev/give gc-done true)))
+(ev/take gc-done)
+(residual-dump)
+(collect-near anchor)
+(ev/take gc-done)
+(gccollect)
+(gccollect)
+(var after (res))
+(var polls 0)
+(while (and (> after (* 1.1 base)) (< polls 20))
+  (ev/sleep 0.1)
+  (++ polls)
+  (set after (res)))
+(printf "n=%d base_mib=%.1f peak_mib=%.1f after_mib=%.1f after_over_base=%.3f"
+        n (/ base 1048576) (/ peak 1048576) (/ after 1048576) (/ after base))
+(residual-dump)
+(proc/send anchor :bye)
+(proc/lanes-stop)

@@ -1,0 +1,1032 @@
+[
+  {
+    "label": "churn100000",
+    "pair": 0,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 2.5143665,
+    "load": [
+      3.3955078125,
+      3.18798828125,
+      3.1796875
+    ],
+    "peak_rss": 27197440,
+    "base_mib": 4.2,
+    "peak_mib": 13.5,
+    "after_mib": 10.5,
+    "value": 2.522
+  },
+  {
+    "label": "churn100000",
+    "pair": 0,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 2.542890458,
+    "load": [
+      3.3955078125,
+      3.18798828125,
+      3.1796875
+    ],
+    "peak_rss": 27508736,
+    "base_mib": 4.3,
+    "peak_mib": 13.5,
+    "after_mib": 10.2,
+    "value": 2.395
+  },
+  {
+    "label": "churn100000",
+    "pair": 1,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 2.5380530409999995,
+    "load": [
+      3.12353515625,
+      3.134765625,
+      3.16064453125
+    ],
+    "peak_rss": 27508736,
+    "base_mib": 4.4,
+    "peak_mib": 13.5,
+    "after_mib": 10.2,
+    "value": 2.303
+  },
+  {
+    "label": "churn100000",
+    "pair": 1,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 2.5429289170000002,
+    "load": [
+      3.12353515625,
+      3.134765625,
+      3.16064453125
+    ],
+    "peak_rss": 27295744,
+    "base_mib": 4.1,
+    "peak_mib": 13.7,
+    "after_mib": 10.6,
+    "value": 2.568
+  },
+  {
+    "label": "churn100000",
+    "pair": 2,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 2.5396330000000003,
+    "load": [
+      3.033203125,
+      3.11572265625,
+      3.15380859375
+    ],
+    "peak_rss": 27459584,
+    "base_mib": 4.2,
+    "peak_mib": 13.8,
+    "after_mib": 10.7,
+    "value": 2.535
+  },
+  {
+    "label": "churn100000",
+    "pair": 2,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 2.5425612920000003,
+    "load": [
+      3.033203125,
+      3.11572265625,
+      3.15380859375
+    ],
+    "peak_rss": 27557888,
+    "base_mib": 4.2,
+    "peak_mib": 13.5,
+    "after_mib": 10.3,
+    "value": 2.429
+  },
+  {
+    "label": "churn200000",
+    "pair": 0,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 3.0100777500000007,
+    "load": [
+      3.0302734375,
+      3.11376953125,
+      3.15283203125
+    ],
+    "peak_rss": 30670848,
+    "base_mib": 4.4,
+    "peak_mib": 20.3,
+    "after_mib": 13.8,
+    "value": 3.142
+  },
+  {
+    "label": "churn200000",
+    "pair": 0,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 3.013705208000001,
+    "load": [
+      2.86767578125,
+      3.07861328125,
+      3.14013671875
+    ],
+    "peak_rss": 30736384,
+    "base_mib": 4.3,
+    "peak_mib": 20.2,
+    "after_mib": 13.3,
+    "value": 3.102
+  },
+  {
+    "label": "churn200000",
+    "pair": 1,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 3.016611417,
+    "load": [
+      2.86767578125,
+      3.07861328125,
+      3.14013671875
+    ],
+    "peak_rss": 30539776,
+    "base_mib": 4.2,
+    "peak_mib": 19.9,
+    "after_mib": 13.0,
+    "value": 3.074
+  },
+  {
+    "label": "churn200000",
+    "pair": 1,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 3.018275292000002,
+    "load": [
+      2.7978515625,
+      3.060546875,
+      3.13330078125
+    ],
+    "peak_rss": 30507008,
+    "base_mib": 4.2,
+    "peak_mib": 20.3,
+    "after_mib": 13.7,
+    "value": 3.253
+  },
+  {
+    "label": "churn200000",
+    "pair": 2,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 2.9995890419999967,
+    "load": [
+      2.7978515625,
+      3.060546875,
+      3.13330078125
+    ],
+    "peak_rss": 30441472,
+    "base_mib": 4.2,
+    "peak_mib": 20.2,
+    "after_mib": 13.6,
+    "value": 3.267
+  },
+  {
+    "label": "churn200000",
+    "pair": 2,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 3.0464819170000013,
+    "load": [
+      2.73388671875,
+      3.04248046875,
+      3.12646484375
+    ],
+    "peak_rss": 30310400,
+    "base_mib": 4.2,
+    "peak_mib": 19.9,
+    "after_mib": 12.9,
+    "value": 3.052
+  },
+  {
+    "label": "churn400000",
+    "pair": 0,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 4.018230417000005,
+    "load": [
+      2.5146484375,
+      2.99169921875,
+      3.10791015625
+    ],
+    "peak_rss": 36274176,
+    "base_mib": 4.2,
+    "peak_mib": 29.3,
+    "after_mib": 19.2,
+    "value": 4.565
+  },
+  {
+    "label": "churn400000",
+    "pair": 0,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 4.0543295000000015,
+    "load": [
+      2.5146484375,
+      2.99169921875,
+      3.10791015625
+    ],
+    "peak_rss": 36290560,
+    "base_mib": 4.3,
+    "peak_mib": 28.9,
+    "after_mib": 18.6,
+    "value": 4.331
+  },
+  {
+    "label": "churn400000",
+    "pair": 1,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 4.025271624999995,
+    "load": [
+      2.79345703125,
+      3.04150390625,
+      3.12451171875
+    ],
+    "peak_rss": 36880384,
+    "base_mib": 4.4,
+    "peak_mib": 29.3,
+    "after_mib": 19.2,
+    "value": 4.335
+  },
+  {
+    "label": "churn400000",
+    "pair": 1,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 4.003123250000002,
+    "load": [
+      2.7294921875,
+      3.02392578125,
+      3.11767578125
+    ],
+    "peak_rss": 36634624,
+    "base_mib": 4.1,
+    "peak_mib": 29.4,
+    "after_mib": 19.5,
+    "value": 4.705
+  },
+  {
+    "label": "churn400000",
+    "pair": 2,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 4.029319624999999,
+    "load": [
+      2.5908203125,
+      2.990234375,
+      3.10498046875
+    ],
+    "peak_rss": 36634624,
+    "base_mib": 4.4,
+    "peak_mib": 29.5,
+    "after_mib": 19.5,
+    "value": 4.48
+  },
+  {
+    "label": "churn400000",
+    "pair": 2,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 3.9829872080000044,
+    "load": [
+      2.62353515625,
+      2.990234375,
+      3.10400390625
+    ],
+    "peak_rss": 36782080,
+    "base_mib": 4.5,
+    "peak_mib": 29.1,
+    "after_mib": 19.1,
+    "value": 4.265
+  },
+  {
+    "label": "flat100000",
+    "pair": 0,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.5138974580000024,
+    "load": [
+      2.62353515625,
+      2.990234375,
+      3.10400390625
+    ],
+    "peak_rss": 27295744,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 27295744
+  },
+  {
+    "label": "flat100000",
+    "pair": 0,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.49022920800000236,
+    "load": [
+      2.4931640625,
+      2.95703125,
+      3.09130859375
+    ],
+    "peak_rss": 27394048,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 27394048
+  },
+  {
+    "label": "flat100000",
+    "pair": 1,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.4943740419999969,
+    "load": [
+      2.4931640625,
+      2.95703125,
+      3.09130859375
+    ],
+    "peak_rss": 27181056,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 27181056
+  },
+  {
+    "label": "flat100000",
+    "pair": 1,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.515229374999997,
+    "load": [
+      2.4931640625,
+      2.95703125,
+      3.09130859375
+    ],
+    "peak_rss": 27328512,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 27328512
+  },
+  {
+    "label": "flat100000",
+    "pair": 2,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.49027137499999895,
+    "load": [
+      2.4931640625,
+      2.95703125,
+      3.09130859375
+    ],
+    "peak_rss": 27213824,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 27213824
+  },
+  {
+    "label": "flat100000",
+    "pair": 2,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.48371341700000414,
+    "load": [
+      2.4931640625,
+      2.95703125,
+      3.09130859375
+    ],
+    "peak_rss": 27131904,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 27131904
+  },
+  {
+    "label": "flat200000",
+    "pair": 0,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.968243416,
+    "load": [
+      2.4931640625,
+      2.95703125,
+      3.09130859375
+    ],
+    "peak_rss": 30408704,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 30408704
+  },
+  {
+    "label": "flat200000",
+    "pair": 0,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.974609749999999,
+    "load": [
+      2.4931640625,
+      2.95703125,
+      3.09130859375
+    ],
+    "peak_rss": 30310400,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 30310400
+  },
+  {
+    "label": "flat200000",
+    "pair": 1,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.976805082999995,
+    "load": [
+      2.4931640625,
+      2.95703125,
+      3.09130859375
+    ],
+    "peak_rss": 30375936,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 30375936
+  },
+  {
+    "label": "flat200000",
+    "pair": 1,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.9661481250000037,
+    "load": [
+      2.53369140625,
+      2.95751953125,
+      3.09033203125
+    ],
+    "peak_rss": 30261248,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 30261248
+  },
+  {
+    "label": "flat200000",
+    "pair": 2,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.9728566250000057,
+    "load": [
+      2.53369140625,
+      2.95751953125,
+      3.09033203125
+    ],
+    "peak_rss": 30064640,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 30064640
+  },
+  {
+    "label": "flat200000",
+    "pair": 2,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.9661615830000017,
+    "load": [
+      2.53369140625,
+      2.95751953125,
+      3.09033203125
+    ],
+    "peak_rss": 30654464,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 30654464
+  },
+  {
+    "label": "flat400000",
+    "pair": 0,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 1.9721624590000033,
+    "load": [
+      2.53369140625,
+      2.95751953125,
+      3.09033203125
+    ],
+    "peak_rss": 35913728,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 35913728
+  },
+  {
+    "label": "flat400000",
+    "pair": 0,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 1.9200084590000017,
+    "load": [
+      2.49072265625,
+      2.94140625,
+      3.08349609375
+    ],
+    "peak_rss": 36732928,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 36732928
+  },
+  {
+    "label": "flat400000",
+    "pair": 1,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 1.9270924580000042,
+    "load": [
+      2.49072265625,
+      2.94140625,
+      3.08349609375
+    ],
+    "peak_rss": 36536320,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 36536320
+  },
+  {
+    "label": "flat400000",
+    "pair": 1,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 1.9273304580000001,
+    "load": [
+      2.49072265625,
+      2.94140625,
+      3.08349609375
+    ],
+    "peak_rss": 36732928,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 36732928
+  },
+  {
+    "label": "flat400000",
+    "pair": 2,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 1.9050319170000023,
+    "load": [
+      2.451171875,
+      2.92529296875,
+      3.07666015625
+    ],
+    "peak_rss": 36667392,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 36667392
+  },
+  {
+    "label": "flat400000",
+    "pair": 2,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 1.9448530830000124,
+    "load": [
+      2.451171875,
+      2.92529296875,
+      3.07666015625
+    ],
+    "peak_rss": 36405248,
+    "registered": 1,
+    "pid_live": 1,
+    "lane_majors": 2,
+    "value": 36405248
+  },
+  {
+    "label": "wave1M",
+    "pair": 0,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 2.2741140410000042,
+    "load": [
+      2.451171875,
+      2.92529296875,
+      3.07666015625
+    ],
+    "peak_rss": 1843134464,
+    "result": 1000000,
+    "spawn_ms": 1572,
+    "wave_ms": 371,
+    "value": 1943
+  },
+  {
+    "label": "wave1M",
+    "pair": 0,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 2.2207293330000084,
+    "load": [
+      2.4150390625,
+      2.90966796875,
+      3.0703125
+    ],
+    "peak_rss": 1843118080,
+    "result": 1000000,
+    "spawn_ms": 1520,
+    "wave_ms": 353,
+    "value": 1873
+  },
+  {
+    "label": "wave1M",
+    "pair": 1,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 2.2724298340000075,
+    "load": [
+      2.4150390625,
+      2.90966796875,
+      3.0703125
+    ],
+    "peak_rss": 1847132160,
+    "result": 1000000,
+    "spawn_ms": 1549,
+    "wave_ms": 386,
+    "value": 1935
+  },
+  {
+    "label": "wave1M",
+    "pair": 1,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 2.156101417000002,
+    "load": [
+      2.62158203125,
+      2.9443359375,
+      3.08154296875
+    ],
+    "peak_rss": 1840594944,
+    "result": 1000000,
+    "spawn_ms": 1487,
+    "wave_ms": 329,
+    "value": 1816
+  },
+  {
+    "label": "wave1M",
+    "pair": 2,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 2.1933035419999953,
+    "load": [
+      2.62158203125,
+      2.9443359375,
+      3.08154296875
+    ],
+    "peak_rss": 1842102272,
+    "result": 1000000,
+    "spawn_ms": 1501,
+    "wave_ms": 360,
+    "value": 1860
+  },
+  {
+    "label": "wave1M",
+    "pair": 2,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 2.246278375000003,
+    "load": [
+      2.57177734375,
+      2.92822265625,
+      3.0751953125
+    ],
+    "peak_rss": 1846411264,
+    "result": 1000000,
+    "spawn_ms": 1539,
+    "wave_ms": 359,
+    "value": 1897
+  },
+  {
+    "label": "wave1M",
+    "pair": 3,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 2.1839102089999898,
+    "load": [
+      2.57177734375,
+      2.92822265625,
+      3.0751953125
+    ],
+    "peak_rss": 1844363264,
+    "result": 1000000,
+    "spawn_ms": 1501,
+    "wave_ms": 343,
+    "value": 1844
+  },
+  {
+    "label": "wave1M",
+    "pair": 3,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 2.1678100419999993,
+    "load": [
+      2.52587890625,
+      2.91259765625,
+      3.06884765625
+    ],
+    "peak_rss": 1840562176,
+    "result": 1000000,
+    "spawn_ms": 1502,
+    "wave_ms": 338,
+    "value": 1840
+  },
+  {
+    "label": "wave1M",
+    "pair": 4,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 2.1736943330000003,
+    "load": [
+      2.52587890625,
+      2.91259765625,
+      3.06884765625
+    ],
+    "peak_rss": 1846099968,
+    "result": 1000000,
+    "spawn_ms": 1477,
+    "wave_ms": 352,
+    "value": 1829
+  },
+  {
+    "label": "wave1M",
+    "pair": 4,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 2.6337649170000077,
+    "load": [
+      2.52587890625,
+      2.91259765625,
+      3.06884765625
+    ],
+    "peak_rss": 1817460736,
+    "result": 1000000,
+    "spawn_ms": 1597,
+    "wave_ms": 677,
+    "value": 2274
+  },
+  {
+    "label": "wave1M",
+    "pair": 5,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 2.269690416000003,
+    "load": [
+      2.6435546875,
+      2.93017578125,
+      3.07421875
+    ],
+    "peak_rss": 1846263808,
+    "result": 1000000,
+    "spawn_ms": 1545,
+    "wave_ms": 358,
+    "value": 1902
+  },
+  {
+    "label": "wave1M",
+    "pair": 5,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 2.2612965000000003,
+    "load": [
+      2.6435546875,
+      2.93017578125,
+      3.07421875
+    ],
+    "peak_rss": 1842315264,
+    "result": 1000000,
+    "spawn_ms": 1550,
+    "wave_ms": 373,
+    "value": 1922
+  },
+  {
+    "label": "wave1M",
+    "pair": 6,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 2.3095654170000017,
+    "load": [
+      2.9921875,
+      2.99755859375,
+      3.09716796875
+    ],
+    "peak_rss": 1842429952,
+    "result": 1000000,
+    "spawn_ms": 1563,
+    "wave_ms": 394,
+    "value": 1957
+  },
+  {
+    "label": "wave1M",
+    "pair": 6,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 2.1940307079999997,
+    "load": [
+      2.9921875,
+      2.99755859375,
+      3.09716796875
+    ],
+    "peak_rss": 1845002240,
+    "result": 1000000,
+    "spawn_ms": 1498,
+    "wave_ms": 360,
+    "value": 1859
+  },
+  {
+    "label": "density100000",
+    "pair": 0,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.2620547499999901,
+    "load": [
+      2.91259765625,
+      2.98095703125,
+      3.09033203125
+    ],
+    "peak_rss": 178995200,
+    "resident_before": 3719576,
+    "value": 177308200
+  },
+  {
+    "label": "density100000",
+    "pair": 0,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.25851016600000776,
+    "load": [
+      2.91259765625,
+      2.98095703125,
+      3.09033203125
+    ],
+    "peak_rss": 179568640,
+    "resident_before": 3899800,
+    "value": 177930816
+  },
+  {
+    "label": "density100000",
+    "pair": 1,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.2651227079999927,
+    "load": [
+      2.91259765625,
+      2.98095703125,
+      3.09033203125
+    ],
+    "peak_rss": 179929088,
+    "resident_before": 3719552,
+    "value": 177848872
+  },
+  {
+    "label": "density100000",
+    "pair": 1,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.266957000000005,
+    "load": [
+      2.91259765625,
+      2.98095703125,
+      3.09033203125
+    ],
+    "peak_rss": 179388416,
+    "resident_before": 3703168,
+    "value": 177668648
+  },
+  {
+    "label": "density100000",
+    "pair": 2,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.26482129100000407,
+    "load": [
+      2.91259765625,
+      2.98095703125,
+      3.09033203125
+    ],
+    "peak_rss": 180649984,
+    "resident_before": 3703168,
+    "value": 178962984
+  },
+  {
+    "label": "density100000",
+    "pair": 2,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.260747582999997,
+    "load": [
+      2.91259765625,
+      2.98095703125,
+      3.09033203125
+    ],
+    "peak_rss": 179503104,
+    "resident_before": 3719552,
+    "value": 177848872
+  },
+  {
+    "label": "density300000",
+    "pair": 0,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.7651232089999951,
+    "load": [
+      2.91259765625,
+      2.98095703125,
+      3.09033203125
+    ],
+    "peak_rss": 530890752,
+    "resident_before": 3670400,
+    "value": 528089904
+  },
+  {
+    "label": "density300000",
+    "pair": 0,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.7768503329999987,
+    "load": [
+      2.91259765625,
+      2.98095703125,
+      3.09033203125
+    ],
+    "peak_rss": 533413888,
+    "resident_before": 3719576,
+    "value": 530400048
+  },
+  {
+    "label": "density300000",
+    "pair": 1,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.7582789580000053,
+    "load": [
+      2.91259765625,
+      2.98095703125,
+      3.09033203125
+    ],
+    "peak_rss": 530776064,
+    "resident_before": 3867008,
+    "value": 529285912
+  },
+  {
+    "label": "density300000",
+    "pair": 1,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.7476453750000047,
+    "load": [
+      2.75927734375,
+      2.94775390625,
+      3.07763671875
+    ],
+    "peak_rss": 531005440,
+    "resident_before": 3916160,
+    "value": 528286512
+  },
+  {
+    "label": "density300000",
+    "pair": 2,
+    "lane_pages": 0,
+    "exit": 0,
+    "wall_s": 0.7397394999999989,
+    "load": [
+      2.75927734375,
+      2.94775390625,
+      3.07763671875
+    ],
+    "peak_rss": 529645568,
+    "resident_before": 3703192,
+    "value": 528155440
+  },
+  {
+    "label": "density300000",
+    "pair": 2,
+    "lane_pages": 1,
+    "exit": 0,
+    "wall_s": 0.7865228750000028,
+    "load": [
+      2.75927734375,
+      2.94775390625,
+      3.07763671875
+    ],
+    "peak_rss": 532463616,
+    "resident_before": 3883392,
+    "value": 531006280
+  }
+]

@@ -1,0 +1,54 @@
+SIZES fiber=424 proc=112 abstract_head=64 proc_total=176 channel=192 channel_total=256 mailbox=88 mailitem=16 waiter=16 pending=32 pid_chunk=131072
+RESIDUAL lane=1 snapshot=1 footprint=4800992 pool_pages=8 stack_slots=3 arena_hw=65536 arena_trimmed=0 pid_chunks=1 pid_chunk_bytes=131072 pid_free_capacity=0 pid_free_bytes=0 pid_fresh=2 lane_registry_count=2 lane_registry_capacity=4 lane_registry_bytes=64 inbox_count=1 inbox_capacity=4 inbox_bytes=128 c_registry_count=450 c_registry_capacity=450 c_registry_bytes=18000 spawn_capacity=4 spawn_bytes=96
+PAYLOAD lane=1 channels=0 sup_refs=0 channel_queue_bytes=0 queued_marshal_count=0 queued_marshal_bytes=0 processes=0 mailboxes=0 mailbox_bytes=0 native_stacks=4 native_reserved=8650752 malloc_stack_and_scratch=0 detached_env_count=8 detached_env_bytes=728 array_bytes=216 table_bytes=212336 gc_buffer_bytes=4
+KIND lane=1 type=1 count=762 object_bytes=203488
+KIND lane=1 type=2 count=122 object_bytes=5600
+KIND lane=1 type=3 count=7 object_bytes=224
+KIND lane=1 type=4 count=919 object_bytes=58880
+KIND lane=1 type=5 count=889 object_bytes=56896
+KIND lane=1 type=6 count=8 object_bytes=2816
+KIND lane=1 type=7 count=5 object_bytes=2560
+KIND lane=1 type=8 count=1 object_bytes=32
+KIND lane=1 type=9 count=476 object_bytes=16608
+KIND lane=1 type=10 count=5 object_bytes=672
+KIND lane=1 type=11 count=8 object_bytes=256
+KIND lane=1 type=12 count=729 object_bytes=139968
+RESIDUAL lane=0 snapshot=1 footprint=4817376 pool_pages=4 stack_slots=5 arena_hw=724992 arena_trimmed=0 pid_chunks=1 pid_chunk_bytes=131072 pid_free_capacity=0 pid_free_bytes=0 pid_fresh=2 lane_registry_count=0 lane_registry_capacity=0 lane_registry_bytes=0 inbox_count=0 inbox_capacity=0 inbox_bytes=0 c_registry_count=450 c_registry_capacity=512 c_registry_bytes=20480 spawn_capacity=4 spawn_bytes=96
+PAYLOAD lane=0 channels=0 sup_refs=0 channel_queue_bytes=0 queued_marshal_count=0 queued_marshal_bytes=0 processes=1 mailboxes=0 mailbox_bytes=0 native_stacks=4 native_reserved=8650752 malloc_stack_and_scratch=0 detached_env_count=8 detached_env_bytes=728 array_bytes=216 table_bytes=213360 gc_buffer_bytes=4
+KIND lane=0 type=1 count=1967 object_bytes=298496
+KIND lane=0 type=2 count=2768 object_bytes=119840
+KIND lane=0 type=3 count=7 object_bytes=224
+KIND lane=0 type=4 count=920 object_bytes=58944
+KIND lane=0 type=5 count=890 object_bytes=56960
+KIND lane=0 type=6 count=8 object_bytes=2816
+KIND lane=0 type=7 count=5 object_bytes=2560
+KIND lane=0 type=8 count=1 object_bytes=32
+KIND lane=0 type=9 count=476 object_bytes=16608
+KIND lane=0 type=10 count=5 object_bytes=672
+KIND lane=0 type=11 count=8 object_bytes=256
+KIND lane=0 type=12 count=729 object_bytes=139968
+RESIDUAL lane=1 snapshot=2 footprint=30015992 pool_pages=12 stack_slots=3 arena_hw=4636672 arena_trimmed=4259840 pid_chunks=1 pid_chunk_bytes=131072 pid_free_capacity=1024 pid_free_bytes=4096 pid_fresh=546 lane_registry_count=2 lane_registry_capacity=8 lane_registry_bytes=128 inbox_count=1 inbox_capacity=4 inbox_bytes=128 c_registry_count=450 c_registry_capacity=450 c_registry_bytes=18000 spawn_capacity=766 spawn_bytes=18384
+PAYLOAD lane=1 channels=3 sup_refs=2 channel_queue_bytes=128 queued_marshal_count=0 queued_marshal_bytes=0 processes=3 mailboxes=1 mailbox_bytes=88 native_stacks=1 native_reserved=2162688 malloc_stack_and_scratch=0 detached_env_count=1 detached_env_bytes=24 array_bytes=0 table_bytes=848 gc_buffer_bytes=0
+KIND lane=1 type=1 count=11 object_bytes=640
+KIND lane=1 type=2 count=89 object_bytes=3616
+KIND lane=1 type=4 count=1 object_bytes=64
+KIND lane=1 type=5 count=6 object_bytes=384
+KIND lane=1 type=7 count=3 object_bytes=1536
+KIND lane=1 type=9 count=7 object_bytes=256
+KIND lane=1 type=10 count=6 object_bytes=1344
+KIND lane=1 type=11 count=2 object_bytes=64
+KIND lane=1 type=12 count=14 object_bytes=2688
+RESIDUAL lane=0 snapshot=2 footprint=19350008 pool_pages=4 stack_slots=11 arena_hw=11739136 arena_trimmed=10731520 pid_chunks=1 pid_chunk_bytes=131072 pid_free_capacity=1024 pid_free_bytes=4096 pid_fresh=546 lane_registry_count=0 lane_registry_capacity=0 lane_registry_bytes=0 inbox_count=0 inbox_capacity=0 inbox_bytes=0 c_registry_count=450 c_registry_capacity=512 c_registry_bytes=20480 spawn_capacity=4 spawn_bytes=96
+PAYLOAD lane=0 channels=0 sup_refs=0 channel_queue_bytes=0 queued_marshal_count=0 queued_marshal_bytes=0 processes=1 mailboxes=0 mailbox_bytes=0 native_stacks=10 native_reserved=21626880 malloc_stack_and_scratch=0 detached_env_count=8 detached_env_bytes=728 array_bytes=304 table_bytes=213744 gc_buffer_bytes=4
+KIND lane=0 type=1 count=1972 object_bytes=298720
+KIND lane=0 type=2 count=2771 object_bytes=119936
+KIND lane=0 type=3 count=13 object_bytes=416
+KIND lane=0 type=4 count=947 object_bytes=60736
+KIND lane=0 type=5 count=896 object_bytes=57344
+KIND lane=0 type=6 count=8 object_bytes=2816
+KIND lane=0 type=7 count=11 object_bytes=5632
+KIND lane=0 type=8 count=2 object_bytes=64
+KIND lane=0 type=9 count=480 object_bytes=16736
+KIND lane=0 type=10 count=5 object_bytes=672
+KIND lane=0 type=11 count=8 object_bytes=256
+KIND lane=0 type=12 count=733 object_bytes=140736
