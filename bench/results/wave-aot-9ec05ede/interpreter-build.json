@@ -1,0 +1,13 @@
+{
+  "argv": [
+    "make",
+    "-j4"
+  ],
+  "exit": 0,
+  "wall_s": 9.56646975,
+  "extra_env": {
+    "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-wave-aot/build/wave-cache",
+    "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-wave-aot/build/wave-aot",
+    "BENDER_LANES": "0"
+  }
+}

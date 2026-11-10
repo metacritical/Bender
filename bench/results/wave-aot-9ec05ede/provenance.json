@@ -1,0 +1,26 @@
+{
+  "revision": "9ec05ede34affb0b596de49840788e690a311367",
+  "source": "unchanged master bench/cross-runtime/wave.ben",
+  "environment": {
+    "BENDER_LANES": "0",
+    "BENDER_NO_PROFILE": "1",
+    "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-wave-aot/build/wave-run-cache",
+    "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-wave-aot/build/wave-aot"
+  },
+  "hashes": {
+    "bench/cross-runtime/wave.ben": "55086e879f6f4b437d2779bc49332bd857d135e6e0691031a3a5ddcd2da07cfe",
+    "build/bender": "7ae42f614132800d2ef16660a1b28d8c6f07d1fe3f54846730f7af4b6cdfc86b",
+    "build/libbender.a": "9d5a669b2edc410e3023beb5de59bfa64642cfc1ca3c927bdd1a5781533c186b",
+    "build/wave-image": "df9c2f1be950f6ec74b822f0004235527e6f663fd6b7677c29e327745936b3f7",
+    "build/wave-image.c": "b68667790e03386c6e3f1b76ede9dfa5396594ce24e27b23c599190cf2183fdd",
+    "build/wave-native": "5713d8fa04acda37939be34c5877862c6c315ac33ada4296e74121cfbfe77b44",
+    "build/wave-native.c": "db9afae9bb6baa27bcdbfde506e62cd0b1d84d49f5d414d8db1f8eef34fc10e2",
+    "build/wave-native-native/native.c": "19e4a7a48e578146a57409c53bcd6e3698f9a850b854c28f0a5545a83672a1d6",
+    "build/wave-native-native/native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/wave-native-native/native-executors.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/.native-executors-mode": "b5ea375becd3088862c16fc97fe379532c583079829fcf1fdcb549e6808262fb"
+  },
+  "matrix": "six paired repetitions each order alternates AB/BA: ABBA ABBA ABBA,12runs; no nativefallback timedarm because0kernels/0executors",
+  "profile": "NO_PROFILE runtime only; compiler ran without it; nativeprobe uses documented --no-auto-pgo, empty privatecache",
+  "units": "macOS time maximum resident set size BYTES; real/user/sys seconds; script phases integer ms"
+}

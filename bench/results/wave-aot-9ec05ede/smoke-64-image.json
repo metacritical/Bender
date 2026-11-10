@@ -1,0 +1,13 @@
+{
+  "arm": "image",
+  "size": "64",
+  "argv": [
+    "/usr/bin/time",
+    "-l",
+    "./build/wave-image",
+    "64"
+  ],
+  "exit": 0,
+  "wall_s": 0.440456917,
+  "correct": true
+}

@@ -1,0 +1,13 @@
+{
+  "arm": "native-fallback",
+  "size": "64",
+  "argv": [
+    "/usr/bin/time",
+    "-l",
+    "./build/wave-native",
+    "64"
+  ],
+  "exit": 0,
+  "wall_s": 0.4789688329999999,
+  "correct": true
+}

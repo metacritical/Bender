@@ -1,0 +1,126 @@
+{
+  "load_min_max": [
+    2.3,
+    2.56
+  ],
+  "swap_MiB_min_max": [
+    4231.5,
+    4231.5
+  ],
+  "active_deltas": {
+    "Pageins": 8693,
+    "Pageouts": 56,
+    "Swapins": 152,
+    "Swapouts": 0
+  },
+  "per_run": [
+    {
+      "trial": "pair0-interpreter",
+      "delta": {
+        "Pageins": 144,
+        "Pageouts": 37,
+        "Swapins": 20,
+        "Swapouts": 0
+      }
+    },
+    {
+      "trial": "pair0-image",
+      "delta": {
+        "Pageins": 20,
+        "Pageouts": 0,
+        "Swapins": 0,
+        "Swapouts": 0
+      }
+    },
+    {
+      "trial": "pair1-image",
+      "delta": {
+        "Pageins": 56,
+        "Pageouts": 2,
+        "Swapins": 0,
+        "Swapouts": 0
+      }
+    },
+    {
+      "trial": "pair1-interpreter",
+      "delta": {
+        "Pageins": 295,
+        "Pageouts": 2,
+        "Swapins": 116,
+        "Swapouts": 0
+      }
+    },
+    {
+      "trial": "pair2-interpreter",
+      "delta": {
+        "Pageins": 74,
+        "Pageouts": 0,
+        "Swapins": 0,
+        "Swapouts": 0
+      }
+    },
+    {
+      "trial": "pair2-image",
+      "delta": {
+        "Pageins": 564,
+        "Pageouts": 4,
+        "Swapins": 0,
+        "Swapouts": 0
+      }
+    },
+    {
+      "trial": "pair3-image",
+      "delta": {
+        "Pageins": 2593,
+        "Pageouts": 8,
+        "Swapins": 12,
+        "Swapouts": 0
+      }
+    },
+    {
+      "trial": "pair3-interpreter",
+      "delta": {
+        "Pageins": 99,
+        "Pageouts": 1,
+        "Swapins": 0,
+        "Swapouts": 0
+      }
+    },
+    {
+      "trial": "pair4-interpreter",
+      "delta": {
+        "Pageins": 41,
+        "Pageouts": 2,
+        "Swapins": 4,
+        "Swapouts": 0
+      }
+    },
+    {
+      "trial": "pair4-image",
+      "delta": {
+        "Pageins": 4730,
+        "Pageouts": 0,
+        "Swapins": 0,
+        "Swapouts": 0
+      }
+    },
+    {
+      "trial": "pair5-image",
+      "delta": {
+        "Pageins": 28,
+        "Pageouts": 0,
+        "Swapins": 0,
+        "Swapouts": 0
+      }
+    },
+    {
+      "trial": "pair5-interpreter",
+      "delta": {
+        "Pageins": 49,
+        "Pageouts": 0,
+        "Swapins": 0,
+        "Swapouts": 0
+      }
+    }
+  ]
+}

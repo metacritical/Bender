@@ -1,0 +1,16 @@
+{
+  "argv": [
+    "/usr/bin/time",
+    "-l",
+    "./build/bender",
+    "--aot",
+    "bench/cross-runtime/wave.ben",
+    "--native",
+    "--no-auto-pgo",
+    "-o",
+    "build/wave-native"
+  ],
+  "exit": 0,
+  "wall_s": 0.183822458,
+  "environment": "cleancontrols lanes0 privatecache, no NO_PROFILE duringcompile, explicit no-auto-pgo usesnoexistingprofile"
+}

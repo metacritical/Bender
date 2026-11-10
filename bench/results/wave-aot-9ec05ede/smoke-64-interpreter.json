@@ -1,0 +1,14 @@
+{
+  "arm": "interpreter",
+  "size": "64",
+  "argv": [
+    "/usr/bin/time",
+    "-l",
+    "./build/bender",
+    "bench/cross-runtime/wave.ben",
+    "64"
+  ],
+  "exit": 0,
+  "wall_s": 0.009136708,
+  "correct": true
+}
