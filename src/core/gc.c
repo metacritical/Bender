@@ -1428,7 +1428,7 @@ typedef struct BenderStackPoolPage {
 } BenderStackPoolPage;
 
 typedef struct BenderLaneRun {
-    struct BenderLaneRun *next;
+    struct BenderLaneRun *next, *prev, *hash_next;
     void *base;
     size_t pages;
 } BenderLaneRun;
@@ -1442,6 +1442,7 @@ typedef struct {
     int lane_pages_on;
     BenderLanePageStats pool_stats;
     BenderLaneRun *pool_runs;
+    BenderLaneRun *pool_hash[1024];
     BenderStackPoolPage *stack_pages;
     BenderStackPoolPage *stack_avail[BENDER_STACK_POOL_CLASSES];
     size_t stack_slots;
@@ -1795,8 +1796,12 @@ void *bender_lane_page_get(size_t n, int flags) {
     }
     BenderLaneRun *r = bender_malloc(sizeof(*r));
     if (!r) BENDER_OUT_OF_MEMORY;
-    r->base = p; r->pages = n; r->next = ss->pool_runs;
+    r->base = p; r->pages = n; r->next = ss->pool_runs; r->prev = NULL;
+    if (r->next) r->next->prev = r;
     ss->pool_runs = r;
+    size_t bucket = ((uintptr_t) p >> 12) % 1024;
+    r->hash_next = ss->pool_hash[bucket];
+    ss->pool_hash[bucket] = r;
     ss->pool_stats.pages += n;
     ss->pool_stats.gets++;
     if (flags & BENDER_LPG_ZERO) memset(p, 0, n * BENDER_ARENA_PAGE);
@@ -1807,11 +1812,15 @@ void *bender_lane_page_get(size_t n, int flags) {
 void bender_lane_page_put(void *p, size_t n) {
     if (!p) return;
     BenderSlabState *ss = bender_slab_state();
-    BenderLaneRun **link = &ss->pool_runs;
-    while (*link && (*link)->base != p) link = &(*link)->next;
+    size_t bucket = ((uintptr_t) p >> 12) % 1024;
+    BenderLaneRun **link = &ss->pool_hash[bucket];
+    while (*link && (*link)->base != p) link = &(*link)->hash_next;
     if (!*link || (*link)->pages != n) abort();
     BenderLaneRun *run = *link;
-    *link = run->next;
+    *link = run->hash_next;
+    if (run->next) run->next->prev = run->prev;
+    if (run->prev) run->prev->next = run->next;
+    else ss->pool_runs = run->next;
     bender_free(run);
     if (!n || n > ss->pool_stats.pages) abort();
     ss->pool_stats.pages -= n;
@@ -1939,7 +1948,29 @@ void bender_fiber_stack_resize(BenderFiber *f, int32_t capacity) {
  * every occupied slot has exactly one fiber; returned pages have NO list
  * node, free slot link or fiber handle. Runs at every HEAP_VERIFY boundary. */
 static void bender_stack_pool_verify(BenderSlabState *ss, const char *where) {
-    size_t live = 0;
+    if (!ss) return;
+    size_t live = 0, raw_pages = 0, arena_pages = 0;
+    /* Exact live run membership, including arena-off aligned fallback. */
+    for (BenderLaneRun *r = ss->pool_runs; r; r = r->next) {
+        if (r->next && r->next->prev != r) abort();
+        raw_pages += r->pages;
+        if (BENDER_SLAB_IN_ARENA(ss, r->base)) {
+            arena_pages += r->pages;
+            for (size_t i = 0; i < r->pages; i++) {
+                char *page = (char *) r->base + i * BENDER_ARENA_PAGE;
+                if (!bender_arena_page_is_pool(&ss->arena, page) ||
+                        bender_arena_page_is_free(&ss->arena, page) ||
+                        bender_arena_page_is_trimmed(&ss->arena, page)) abort();
+            }
+        }
+    }
+    size_t bits = 0;
+    for (size_t w = 0; w < ss->arena.pool_words; w++) {
+        uint64_t x = ss->arena.pool_bits[w];
+        while (x) { bits++; x &= x - 1; }
+    }
+    if (raw_pages != ss->pool_stats.pages || arena_pages != ss->pool_stats.arena_pages ||
+            raw_pages - arena_pages != ss->pool_stats.fallback_pages || bits != arena_pages) abort();
     for (BenderStackPoolPage *p = ss->stack_pages; p; p = p->next) {
         if (p->magic != BENDER_POOL_MAGIC || p->owner != ss || p->count <= 0 || p->count > p->slots) abort();
         if (p->next && p->next->prev != p) abort();
@@ -1968,6 +1999,9 @@ static void bender_stack_pool_verify(BenderSlabState *ss, const char *where) {
     }
     size_t available = 0, expected = 0;
     for (BenderStackPoolPage *p = ss->stack_pages; p; p = p->next) {
+        int count = 0;
+        for (uint64_t x = p->used; x; x &= x - 1) count++;
+        if (count != p->count) abort();
         if (p->seen != p->used) {
             fprintf(stderr, "stack-pool(%s): occupied slots disagree with fiber census\n", where);
             abort();
@@ -2624,7 +2658,10 @@ static void bender_slab_major_reset(void) {
     if (bender_heap_verify_on()) bender_slab_live_verify("major");
     bender_slab_merge_free();
     bender_slab_trim_pages(ss);
-    if (bender_heap_verify_on()) bender_slab_trim_verify(ss);
+    if (bender_heap_verify_on()) {
+        bender_slab_trim_verify(ss);
+        bender_stack_pool_verify(ss, "post-trim");
+    }
     bender_vm.gc_young_bytes = 0;
     /* P3.1 cross-fiber epoch: a major saw every edge, so the set
      * restarts empty (stale entries would pin dead containers as
