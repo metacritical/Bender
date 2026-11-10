@@ -526,7 +526,9 @@ void *bender_arena_pages(BenderLaneArena *a, size_t n) {
     if (!n || !a->base || n > a->reserve / BENDER_ARENA_PAGE) return NULL;
     if (n == 1) return bender_arena_page(a);
     size_t run = 0, first = 0, pages = a->hw / BENDER_ARENA_PAGE;
-    for (size_t i = a->free_hint; i < pages; i++) {
+    /* Most density refills have no free run at all. Do not rescan the
+     * entire live prefix for each bump: that makes construction quadratic. */
+    for (size_t i = a->free_hint; a->free_pages >= n && i < pages; i++) {
         if (i / 64 < a->free_words && BENDER_ARENA_BIT(a->free_bits, i)) {
             if (!run) first = i;
             if (++run == n) {
