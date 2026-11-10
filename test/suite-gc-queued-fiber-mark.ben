@@ -9,8 +9,7 @@
 # reachable only from another fiber's frame or stack was freed by O's next
 # scoped minor. That covers:
 #   r4 / r11      ev/go: the spawner's young closure, env and channel sit only
-#                 in queued children's frames (SIGSEGV; r11 silently lost
-#                 29 of 5000 values);
+#                 in queued children's frames (SIGSEGV);
 #   sleep         the same with children that started and sleep on a timer;
 #   chan          a producer task gives a fresh table to a consumer that took
 #                 it and sleeps, then dies (its completion minor freed it);
@@ -20,7 +19,12 @@
 # (gc bisect: e8fb4781 made scoped minors fire early enough to expose it.)
 #
 # Each probe runs in a child (BENDER_NO_PROFILE=1, single VM) and must exit
-# 0 with the exact expected output.
+# 0 with the exact expected output. Completion uses an explicit barrier, not
+# a sleep: a fairness tick can wake the parent before the run queue drains.
+# In r11 that produced e.g. 4971 12497500: length saw 4971, then sum yielded
+# its quantum and the final 29 children ran. No values were lost. Even a
+# positive sleep is only a deadline, not a join. The 120-second child alarm
+# turns a missing completion (or a crashed child fiber) into a hard failure.
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
@@ -28,56 +32,61 @@
   {"r4" ```
 (def n (scan-number (get (dyn :args) 1)))
 (def chans @[])
+(def done (ev/chan n))
 (for i 0 n
   (def c (ev/chan 1))
-  (ev/go (fn [] (ev/take c)))
+  (ev/go (fn [] (ev/take c) (ev/give done true)))
   (array/push chans c))
 (each c chans (ev/give c 1))
-(ev/sleep 0)
+(repeat n (ev/take done))
 (print "ok")
 ```
    "r11" ```
 (def n (scan-number (get (dyn :args) 1)))
 (def out @[])
+(def done (ev/chan n))
 (for i 0 n
   (def c (ev/chan 1))
   (ev/give c i)
-  (ev/go (fn [] (array/push out (ev/take c)))))
-(ev/sleep 0)
+  (ev/go (fn [] (array/push out (ev/take c)) (ev/give done true))))
+(repeat n (ev/take done))
 (print (length out) " " (sum out))
 ```
    "sleep" ```
 (def n (scan-number (get (dyn :args) 1)))
 (def out @[])
+(def done (ev/chan n))
 (for i 0 n
   (def c (ev/chan 1))
   (ev/give c i)
-  (ev/go (fn [] (ev/sleep 0.01) (array/push out (ev/take c)))))
-(ev/sleep 0.3)
+  (ev/go (fn [] (ev/sleep 0.01) (array/push out (ev/take c)) (ev/give done true))))
+(repeat n (ev/take done))
 (print (length out) " " (sum out))
 ```
    "chan" ```
 (def n (scan-number (get (dyn :args) 1)))
 (def out @[])
+(def done (ev/chan n))
 (def chans (seq [i :range [0 n]] (ev/chan 1)))
-(each c chans (ev/go (fn [] (def v (ev/take c)) (ev/sleep 0.01) (array/push out (get v :k)))))
+(each c chans (ev/go (fn [] (def v (ev/take c)) (ev/sleep 0.01) (array/push out (get v :k)) (ev/give done true))))
 (ev/sleep 0)
 (eachp [i c] chans
   (ev/go (fn [] (ev/give c @{:k i :pad (string "p" i)}))))
-(ev/sleep 0.3)
+(repeat n (ev/take done))
 (print (length out) " " (sum (filter number? out)))
 ```
    "proc-major" ```
 (def n (scan-number (get (dyn :args) 1)))
 (def out @[])
+(def done (ev/chan n))
 (for i 0 n
   (def c (ev/chan 1))
   (ev/give c @{:k i})
-  (proc/spawn-local (fn [] (ev/sleep 0.01) (array/push out ((ev/take c) :k)))))
+  (proc/spawn-local (fn [] (ev/sleep 0.01) (array/push out ((ev/take c) :k)) (ev/give done true))))
 (gccollect)
 (var junk nil)
 (for j 0 200000 (set junk @[j j j]))
-(ev/sleep 0.3)
+(repeat n (ev/take done))
 (print (length out) " " (sum out))
 ```})
 
