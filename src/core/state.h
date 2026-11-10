@@ -148,6 +148,9 @@ struct BenderVM {
     uint64_t native_interp_dispatches;
     /* GC diagnostics: timing/scheduling can change these, so they are
      * advisory and never part of the deterministic work vector. */
+#ifdef BENDER_ALLOC_COUNT
+    uint64_t alloc_count_buffers;
+#endif
     uint64_t work_allocations;
     uint64_t work_alloc_bytes;
     uint64_t work_barrier_calls;

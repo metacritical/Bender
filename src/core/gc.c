@@ -3240,9 +3240,12 @@ void *bender_gcalloc(enum BenderMemoryType type, size_t size) {
     }
 
     /* Requested bytes, not slab occupancy or external buffer storage. */
-#if defined(BENDER_NATIVE_EXECUTORS) && BENDER_NATIVE_TELEMETRY
+#if (defined(BENDER_NATIVE_EXECUTORS) && BENDER_NATIVE_TELEMETRY) || defined(BENDER_ALLOC_COUNT)
     bender_vm.work_allocations++;
     bender_vm.work_alloc_bytes += size;
+#endif
+#ifdef BENDER_ALLOC_COUNT
+    if (type == BENDER_MEMORY_BUFFER) bender_vm.alloc_count_buffers++;
 #endif
     /* Configure block */
     mem->flags = type;

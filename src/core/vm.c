@@ -3907,6 +3907,9 @@ int bender_init(void) {
     bender_vm.native_returns = 0;
     bender_vm.native_interp_calls = 0;
     bender_vm.native_interp_dispatches = 0;
+#ifdef BENDER_ALLOC_COUNT
+    bender_vm.alloc_count_buffers = 0;
+#endif
     bender_vm.work_allocations = 0;
     bender_vm.work_alloc_bytes = 0;
     bender_vm.work_barrier_calls = 0;
@@ -4272,6 +4275,14 @@ static void bender_auto_workload_write(const char *profile) {
 
 /* Clear all memory associated with the VM */
 void bender_deinit(void) {
+#ifdef BENDER_ALLOC_COUNT
+    /* Debug-only exact per-VM GC births, without backtrace/census overhead. */
+    if (getenv("BENDER_ALLOC_COUNT"))
+        fprintf(stderr, "alloc-count gc=%llu buffers=%llu bytes=%llu\n",
+                (unsigned long long) bender_vm.work_allocations,
+                (unsigned long long) bender_vm.alloc_count_buffers,
+                (unsigned long long) bender_vm.work_alloc_bytes);
+#endif
 #ifdef BENDER_TTFX_SITE_PROFILE
     bender_site_dump();
     bender_site_enabled = 0;
