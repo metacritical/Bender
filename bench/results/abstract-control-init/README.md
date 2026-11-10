@@ -60,7 +60,9 @@ BENDER_GC_ARENA=1 BENDER_ABSTRACT_CTL_INIT=0 tmp/test-abstract-control-init
   28/28, exit0, no AddressSanitizer errors.
 - make test with private XDG_CACHE_HOME tmp/ctl/full-xdg-serial: exit0;
   135 suite files plus 47 examples; 129 printed suite summaries: 8,612 passed assertions, 0 skipped.
-- Full tools/check-lanes.py standalone serial run: pending.
+- Full tools/check-lanes.py standalone serial run, output
+  tmp/ctl-lanes-serial-20261011: **552/552 passed**, 184 per unset/0/2
+  lane mode, exit0, no failures or timeouts. Per-case exits/provenance archived.
 
 An initial make-test and lane-checker run overlapped suite-callgraph, whose
 fixtures use fixed /tmp/cg-* paths despite isolated XDG caches. Both reported

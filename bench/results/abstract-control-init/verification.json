@@ -9,5 +9,7 @@
   "gc_verify_passed": 30,
   "asan_passed": 28,
   "finalizer_fixture_passed": 12,
-  "control_fixture_passed": 3
+  "control_fixture_passed": 3,
+  "lane_cases_passed": 552,
+  "lane_exit": 0
 }
