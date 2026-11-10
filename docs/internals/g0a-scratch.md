@@ -92,13 +92,23 @@ After implementation both controls exit 0: enabled births are
 the original 2000/2000/1000/1000/2000. First targeted suite gate passed:
 string 69, corelib 114, value 23, pp 32, compile 196, marsh 73 (507 assertions).
 
-Adversarial public-API C fixture `test/c/test-scratch-reentry.c` passes with
-scratch enabled and disabled: nested builders, explicit collection during
-borrow, 8192-byte growth, retained string results, repeated tostring panics,
-recovery, and actual yielding from tostring with another fiber building
-strings while suspended. The forced-collection legacy control roots its GC
-destination in the callback: without that root the original path segfaults
-(the exact legacy constructors do not root their temporary buffers). The
-optimized stack destination is never wrapped or rooted; it survives GC by
-malloc ownership, not by tracing. Panic-root leaks in the legacy fixture are
-confined to its 20-iteration control; G0a deliberately preserves old fallback.
+Adversarial C fixture `test/c/test-scratch-reentry.c` passes with scratch
+enabled: nested builders, explicit collection during borrow, 8192-byte growth,
+retained string results, repeated tostring panics, recovery, and actual yield
+from tostring with another fiber building strings while suspended. Retained
+results also survive explicit collection. No destination is wrapped/rooted by
+the final fixture. After 20 panics the cache is still usable by the next call.
+
+### Separate pre-existing C API hazard (not fixed)
+
+Run the fixture with `BENDER_SCRATCH_BUFFERS=0`: exit 139. The original
+constructor's GC buffer destination is not rooted, so a native abstract
+`tostring` callback calling `bender_collect()` frees the active destination.
+Minimal repro: append to destination, collect, append again, invoked through
+`(string (scratch-object))`. Native extensions using the C API can reach it;
+ordinary Janet-only code cannot install such a callback and built-in tostring
+methods do not force collection. It is not fixed here because the kill switch
+must preserve the exact old path. Do not mask it by rooting the fixture's
+destination (an initial exploration did so; the final fixture does not).
+The allocation regression separately validates all five legacy counts without
+forced collection inside tostring.
