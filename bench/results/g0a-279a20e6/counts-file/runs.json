@@ -1,0 +1,2072 @@
+[
+  {
+    "kind": "strings",
+    "pair": 0,
+    "scratch": 0,
+    "seconds": 0.183726958,
+    "gc": 428006,
+    "buffers": 100006,
+    "bytes": 23319152,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.0830078125,
+      2.638671875,
+      2.43408203125
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bench/results/alloc-census-fb62f304/workloads/strings.ben",
+          "20000"
+        ],
+        "seconds": 0.183726958,
+        "exit": 0,
+        "gc": 428006,
+        "buffers": 100006
+      }
+    ]
+  },
+  {
+    "kind": "strings",
+    "pair": 0,
+    "scratch": 1,
+    "seconds": 0.14889283300000003,
+    "gc": 348005,
+    "buffers": 20005,
+    "bytes": 20759120,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.0830078125,
+      2.638671875,
+      2.43408203125
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bench/results/alloc-census-fb62f304/workloads/strings.ben",
+          "20000"
+        ],
+        "seconds": 0.14889283300000003,
+        "exit": 0,
+        "gc": 348005,
+        "buffers": 20005
+      }
+    ]
+  },
+  {
+    "kind": "strings",
+    "pair": 1,
+    "scratch": 1,
+    "seconds": 0.14957445900000005,
+    "gc": 348005,
+    "buffers": 20005,
+    "bytes": 20759120,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.0830078125,
+      2.638671875,
+      2.43408203125
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bench/results/alloc-census-fb62f304/workloads/strings.ben",
+          "20000"
+        ],
+        "seconds": 0.14957445900000005,
+        "exit": 0,
+        "gc": 348005,
+        "buffers": 20005
+      }
+    ]
+  },
+  {
+    "kind": "strings",
+    "pair": 1,
+    "scratch": 0,
+    "seconds": 0.16576479200000005,
+    "gc": 428006,
+    "buffers": 100006,
+    "bytes": 23319152,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.0830078125,
+      2.638671875,
+      2.43408203125
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bench/results/alloc-census-fb62f304/workloads/strings.ben",
+          "20000"
+        ],
+        "seconds": 0.16576479200000005,
+        "exit": 0,
+        "gc": 428006,
+        "buffers": 100006
+      }
+    ]
+  },
+  {
+    "kind": "strings",
+    "pair": 2,
+    "scratch": 0,
+    "seconds": 0.14881716699999992,
+    "gc": 428006,
+    "buffers": 100006,
+    "bytes": 23319152,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.0830078125,
+      2.638671875,
+      2.43408203125
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bench/results/alloc-census-fb62f304/workloads/strings.ben",
+          "20000"
+        ],
+        "seconds": 0.14881716699999992,
+        "exit": 0,
+        "gc": 428006,
+        "buffers": 100006
+      }
+    ]
+  },
+  {
+    "kind": "strings",
+    "pair": 2,
+    "scratch": 1,
+    "seconds": 0.14182658299999995,
+    "gc": 348005,
+    "buffers": 20005,
+    "bytes": 20759120,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.0830078125,
+      2.638671875,
+      2.43408203125
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bench/results/alloc-census-fb62f304/workloads/strings.ben",
+          "20000"
+        ],
+        "seconds": 0.14182658299999995,
+        "exit": 0,
+        "gc": 348005,
+        "buffers": 20005
+      }
+    ]
+  },
+  {
+    "kind": "suites",
+    "pair": 0,
+    "scratch": 0,
+    "seconds": 10.102651544000004,
+    "gc": 4216151,
+    "buffers": 228477,
+    "bytes": 177353889,
+    "exits": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "load": [
+      2.0830078125,
+      2.638671875,
+      2.43408203125
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-array.ben"
+        ],
+        "seconds": 0.008387499999999992,
+        "exit": 0,
+        "gc": 10549,
+        "buffers": 132
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-boot.ben"
+        ],
+        "seconds": 0.027505834000000062,
+        "exit": 0,
+        "gc": 58199,
+        "buffers": 6304
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-buffer.ben"
+        ],
+        "seconds": 0.008135416000000006,
+        "exit": 0,
+        "gc": 11988,
+        "buffers": 350
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-compile.ben"
+        ],
+        "seconds": 0.011179958999999906,
+        "exit": 0,
+        "gc": 26847,
+        "buffers": 3354
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-corelib.ben"
+        ],
+        "seconds": 0.014216791999999812,
+        "exit": 0,
+        "gc": 34400,
+        "buffers": 10237
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-destructure.ben"
+        ],
+        "seconds": 0.007209499999999869,
+        "exit": 0,
+        "gc": 9188,
+        "buffers": 85
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-ev.ben"
+        ],
+        "seconds": 0.9314019580000001,
+        "exit": 0,
+        "gc": 390746,
+        "buffers": 2986
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-fiber-capture.ben"
+        ],
+        "seconds": 0.3785384999999999,
+        "exit": 0,
+        "gc": 9250,
+        "buffers": 100
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-gc-stress.ben"
+        ],
+        "seconds": 0.11192312500000012,
+        "exit": 0,
+        "gc": 412904,
+        "buffers": 200922
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-lazy.ben"
+        ],
+        "seconds": 0.3847573750000004,
+        "exit": 0,
+        "gc": 3011415,
+        "buffers": 109
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-marsh.ben"
+        ],
+        "seconds": 0.010631999999999753,
+        "exit": 0,
+        "gc": 12855,
+        "buffers": 348
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-math.ben"
+        ],
+        "seconds": 0.016369833000000167,
+        "exit": 0,
+        "gc": 11887,
+        "buffers": 240
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-multimethod.ben"
+        ],
+        "seconds": 0.006910791000000138,
+        "exit": 0,
+        "gc": 9451,
+        "buffers": 91
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-parse.ben"
+        ],
+        "seconds": 0.007351834000000057,
+        "exit": 0,
+        "gc": 12012,
+        "buffers": 297
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-peg.ben"
+        ],
+        "seconds": 0.01525912500000004,
+        "exit": 0,
+        "gc": 25214,
+        "buffers": 1333
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-pp.ben"
+        ],
+        "seconds": 0.00677837499999967,
+        "exit": 0,
+        "gc": 10146,
+        "buffers": 180
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-proc.ben"
+        ],
+        "seconds": 8.076602083000001,
+        "exit": 0,
+        "gc": 87553,
+        "buffers": 532
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-specials.ben"
+        ],
+        "seconds": 0.021883083000000525,
+        "exit": 0,
+        "gc": 11809,
+        "buffers": 199
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-string.ben"
+        ],
+        "seconds": 0.01436875000000093,
+        "exit": 0,
+        "gc": 11343,
+        "buffers": 155
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-struct.ben"
+        ],
+        "seconds": 0.011112084000000522,
+        "exit": 0,
+        "gc": 9902,
+        "buffers": 106
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-table.ben"
+        ],
+        "seconds": 0.009049917000000463,
+        "exit": 0,
+        "gc": 9306,
+        "buffers": 92
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-tuple.ben"
+        ],
+        "seconds": 0.007430292000000449,
+        "exit": 0,
+        "gc": 8833,
+        "buffers": 76
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-value.ben"
+        ],
+        "seconds": 0.007629208999999193,
+        "exit": 0,
+        "gc": 9569,
+        "buffers": 125
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-vm.ben"
+        ],
+        "seconds": 0.008018209000001164,
+        "exit": 0,
+        "gc": 10785,
+        "buffers": 124
+      }
+    ]
+  },
+  {
+    "kind": "suites",
+    "pair": 0,
+    "scratch": 1,
+    "seconds": 10.040158125999998,
+    "gc": 3994256,
+    "buffers": 6585,
+    "bytes": 170253234,
+    "exits": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "load": [
+      2.2109375,
+      2.6494140625,
+      2.43994140625
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-array.ben"
+        ],
+        "seconds": 0.008048500000001013,
+        "exit": 0,
+        "gc": 10435,
+        "buffers": 18
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-boot.ben"
+        ],
+        "seconds": 0.027020291999999557,
+        "exit": 0,
+        "gc": 55052,
+        "buffers": 3157
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-buffer.ben"
+        ],
+        "seconds": 0.007868000000000208,
+        "exit": 0,
+        "gc": 11823,
+        "buffers": 185
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-compile.ben"
+        ],
+        "seconds": 0.01059916700000052,
+        "exit": 0,
+        "gc": 23530,
+        "buffers": 37
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-corelib.ben"
+        ],
+        "seconds": 0.011804040999999543,
+        "exit": 0,
+        "gc": 24198,
+        "buffers": 35
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-destructure.ben"
+        ],
+        "seconds": 0.005945917000000023,
+        "exit": 0,
+        "gc": 9120,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-ev.ben"
+        ],
+        "seconds": 0.907583666999999,
+        "exit": 0,
+        "gc": 389623,
+        "buffers": 1866
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-fiber-capture.ben"
+        ],
+        "seconds": 0.379212334,
+        "exit": 0,
+        "gc": 9171,
+        "buffers": 21
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-gc-stress.ben"
+        ],
+        "seconds": 0.09106466600000118,
+        "exit": 0,
+        "gc": 212007,
+        "buffers": 25
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-lazy.ben"
+        ],
+        "seconds": 0.377386542,
+        "exit": 0,
+        "gc": 3011323,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-marsh.ben"
+        ],
+        "seconds": 0.009912125000001382,
+        "exit": 0,
+        "gc": 12641,
+        "buffers": 134
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-math.ben"
+        ],
+        "seconds": 0.01641200000000076,
+        "exit": 0,
+        "gc": 11668,
+        "buffers": 21
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-multimethod.ben"
+        ],
+        "seconds": 0.0059603749999990185,
+        "exit": 0,
+        "gc": 9377,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-parse.ben"
+        ],
+        "seconds": 0.006798625000000058,
+        "exit": 0,
+        "gc": 11816,
+        "buffers": 101
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-peg.ben"
+        ],
+        "seconds": 0.013686707999999825,
+        "exit": 0,
+        "gc": 24523,
+        "buffers": 642
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-pp.ben"
+        ],
+        "seconds": 0.006582874999999433,
+        "exit": 0,
+        "gc": 10015,
+        "buffers": 49
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-proc.ben"
+        ],
+        "seconds": 8.076515291999998,
+        "exit": 0,
+        "gc": 87108,
+        "buffers": 87
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-specials.ben"
+        ],
+        "seconds": 0.022799249999998494,
+        "exit": 0,
+        "gc": 11636,
+        "buffers": 26
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-string.ben"
+        ],
+        "seconds": 0.015052749999998838,
+        "exit": 0,
+        "gc": 11207,
+        "buffers": 19
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-struct.ben"
+        ],
+        "seconds": 0.010851833000000255,
+        "exit": 0,
+        "gc": 9814,
+        "buffers": 18
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-table.ben"
+        ],
+        "seconds": 0.00843466700000306,
+        "exit": 0,
+        "gc": 9232,
+        "buffers": 18
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-tuple.ben"
+        ],
+        "seconds": 0.0069605830000014635,
+        "exit": 0,
+        "gc": 8774,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-value.ben"
+        ],
+        "seconds": 0.006525374999998945,
+        "exit": 0,
+        "gc": 9483,
+        "buffers": 39
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-vm.ben"
+        ],
+        "seconds": 0.007132541999997244,
+        "exit": 0,
+        "gc": 10680,
+        "buffers": 19
+      }
+    ]
+  },
+  {
+    "kind": "suites",
+    "pair": 1,
+    "scratch": 1,
+    "seconds": 10.026228541999998,
+    "gc": 3994256,
+    "buffers": 6585,
+    "bytes": 170253234,
+    "exits": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "load": [
+      2.1044921875,
+      2.61083984375,
+      2.42822265625
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-array.ben"
+        ],
+        "seconds": 0.007650874999999502,
+        "exit": 0,
+        "gc": 10435,
+        "buffers": 18
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-boot.ben"
+        ],
+        "seconds": 0.024675708000000185,
+        "exit": 0,
+        "gc": 55052,
+        "buffers": 3157
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-buffer.ben"
+        ],
+        "seconds": 0.007764417000000634,
+        "exit": 0,
+        "gc": 11823,
+        "buffers": 185
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-compile.ben"
+        ],
+        "seconds": 0.010438583999999196,
+        "exit": 0,
+        "gc": 23530,
+        "buffers": 37
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-corelib.ben"
+        ],
+        "seconds": 0.011089375000000956,
+        "exit": 0,
+        "gc": 24198,
+        "buffers": 35
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-destructure.ben"
+        ],
+        "seconds": 0.005802750000000856,
+        "exit": 0,
+        "gc": 9120,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-ev.ben"
+        ],
+        "seconds": 0.905655166999999,
+        "exit": 0,
+        "gc": 389623,
+        "buffers": 1866
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-fiber-capture.ben"
+        ],
+        "seconds": 0.37592958300000134,
+        "exit": 0,
+        "gc": 9171,
+        "buffers": 21
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-gc-stress.ben"
+        ],
+        "seconds": 0.08738845899999959,
+        "exit": 0,
+        "gc": 212007,
+        "buffers": 25
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-lazy.ben"
+        ],
+        "seconds": 0.3912858749999977,
+        "exit": 0,
+        "gc": 3011323,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-marsh.ben"
+        ],
+        "seconds": 0.010782290999998168,
+        "exit": 0,
+        "gc": 12641,
+        "buffers": 134
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-math.ben"
+        ],
+        "seconds": 0.017400457999997343,
+        "exit": 0,
+        "gc": 11668,
+        "buffers": 21
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-multimethod.ben"
+        ],
+        "seconds": 0.006514625000001217,
+        "exit": 0,
+        "gc": 9377,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-parse.ben"
+        ],
+        "seconds": 0.007972667000000655,
+        "exit": 0,
+        "gc": 11816,
+        "buffers": 101
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-peg.ben"
+        ],
+        "seconds": 0.014496499999999912,
+        "exit": 0,
+        "gc": 24523,
+        "buffers": 642
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-pp.ben"
+        ],
+        "seconds": 0.006964082999999732,
+        "exit": 0,
+        "gc": 10015,
+        "buffers": 49
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-proc.ben"
+        ],
+        "seconds": 8.065968083000001,
+        "exit": 0,
+        "gc": 87108,
+        "buffers": 87
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-specials.ben"
+        ],
+        "seconds": 0.01274320799999984,
+        "exit": 0,
+        "gc": 11636,
+        "buffers": 26
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-string.ben"
+        ],
+        "seconds": 0.012816084000000671,
+        "exit": 0,
+        "gc": 11207,
+        "buffers": 19
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-struct.ben"
+        ],
+        "seconds": 0.008961207999998777,
+        "exit": 0,
+        "gc": 9814,
+        "buffers": 18
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-table.ben"
+        ],
+        "seconds": 0.00814791700000228,
+        "exit": 0,
+        "gc": 9232,
+        "buffers": 18
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-tuple.ben"
+        ],
+        "seconds": 0.008296291999997152,
+        "exit": 0,
+        "gc": 8774,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-value.ben"
+        ],
+        "seconds": 0.008504333000001196,
+        "exit": 0,
+        "gc": 9483,
+        "buffers": 39
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-vm.ben"
+        ],
+        "seconds": 0.008980000000001098,
+        "exit": 0,
+        "gc": 10680,
+        "buffers": 19
+      }
+    ]
+  },
+  {
+    "kind": "suites",
+    "pair": 1,
+    "scratch": 0,
+    "seconds": 10.059110874000009,
+    "gc": 4216151,
+    "buffers": 228477,
+    "bytes": 177353889,
+    "exits": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "load": [
+      2.09423828125,
+      2.5908203125,
+      2.42236328125
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-array.ben"
+        ],
+        "seconds": 0.008849832999999308,
+        "exit": 0,
+        "gc": 10549,
+        "buffers": 132
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-boot.ben"
+        ],
+        "seconds": 0.029692041999997087,
+        "exit": 0,
+        "gc": 58199,
+        "buffers": 6304
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-buffer.ben"
+        ],
+        "seconds": 0.008088958000001867,
+        "exit": 0,
+        "gc": 11988,
+        "buffers": 350
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-compile.ben"
+        ],
+        "seconds": 0.012832832999997379,
+        "exit": 0,
+        "gc": 26847,
+        "buffers": 3354
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-corelib.ben"
+        ],
+        "seconds": 0.015501458999999329,
+        "exit": 0,
+        "gc": 34400,
+        "buffers": 10237
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-destructure.ben"
+        ],
+        "seconds": 0.006635334000002047,
+        "exit": 0,
+        "gc": 9188,
+        "buffers": 85
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-ev.ben"
+        ],
+        "seconds": 0.8974337920000011,
+        "exit": 0,
+        "gc": 390746,
+        "buffers": 2986
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-fiber-capture.ben"
+        ],
+        "seconds": 0.37698212500000494,
+        "exit": 0,
+        "gc": 9250,
+        "buffers": 100
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-gc-stress.ben"
+        ],
+        "seconds": 0.11599287500000344,
+        "exit": 0,
+        "gc": 412904,
+        "buffers": 200922
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-lazy.ben"
+        ],
+        "seconds": 0.3895343330000003,
+        "exit": 0,
+        "gc": 3011415,
+        "buffers": 109
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-marsh.ben"
+        ],
+        "seconds": 0.012347665999996593,
+        "exit": 0,
+        "gc": 12855,
+        "buffers": 348
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-math.ben"
+        ],
+        "seconds": 0.01629245800000234,
+        "exit": 0,
+        "gc": 11887,
+        "buffers": 240
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-multimethod.ben"
+        ],
+        "seconds": 0.006376750000001152,
+        "exit": 0,
+        "gc": 9451,
+        "buffers": 91
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-parse.ben"
+        ],
+        "seconds": 0.007616917000000001,
+        "exit": 0,
+        "gc": 12012,
+        "buffers": 297
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-peg.ben"
+        ],
+        "seconds": 0.014501707999997393,
+        "exit": 0,
+        "gc": 25214,
+        "buffers": 1333
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-pp.ben"
+        ],
+        "seconds": 0.0065176250000007485,
+        "exit": 0,
+        "gc": 10146,
+        "buffers": 180
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-proc.ben"
+        ],
+        "seconds": 8.067701792000001,
+        "exit": 0,
+        "gc": 87553,
+        "buffers": 532
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-specials.ben"
+        ],
+        "seconds": 0.016721875000001774,
+        "exit": 0,
+        "gc": 11809,
+        "buffers": 199
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-string.ben"
+        ],
+        "seconds": 0.008828249999993432,
+        "exit": 0,
+        "gc": 11343,
+        "buffers": 155
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-struct.ben"
+        ],
+        "seconds": 0.007488375000001213,
+        "exit": 0,
+        "gc": 9902,
+        "buffers": 106
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-table.ben"
+        ],
+        "seconds": 0.007971541000003413,
+        "exit": 0,
+        "gc": 9306,
+        "buffers": 92
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-tuple.ben"
+        ],
+        "seconds": 0.008786750000005839,
+        "exit": 0,
+        "gc": 8833,
+        "buffers": 76
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-value.ben"
+        ],
+        "seconds": 0.007417042000000151,
+        "exit": 0,
+        "gc": 9569,
+        "buffers": 125
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-vm.ben"
+        ],
+        "seconds": 0.008998540999996862,
+        "exit": 0,
+        "gc": 10785,
+        "buffers": 124
+      }
+    ]
+  },
+  {
+    "kind": "suites",
+    "pair": 2,
+    "scratch": 0,
+    "seconds": 10.047440418000008,
+    "gc": 4216151,
+    "buffers": 228477,
+    "bytes": 177353889,
+    "exits": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "load": [
+      2.6142578125,
+      2.68603515625,
+      2.45751953125
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-array.ben"
+        ],
+        "seconds": 0.008779500000002827,
+        "exit": 0,
+        "gc": 10549,
+        "buffers": 132
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-boot.ben"
+        ],
+        "seconds": 0.02730716699999647,
+        "exit": 0,
+        "gc": 58199,
+        "buffers": 6304
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-buffer.ben"
+        ],
+        "seconds": 0.008429833000000997,
+        "exit": 0,
+        "gc": 11988,
+        "buffers": 350
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-compile.ben"
+        ],
+        "seconds": 0.011302458000002957,
+        "exit": 0,
+        "gc": 26847,
+        "buffers": 3354
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-corelib.ben"
+        ],
+        "seconds": 0.01410412500000291,
+        "exit": 0,
+        "gc": 34400,
+        "buffers": 10237
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-destructure.ben"
+        ],
+        "seconds": 0.006534542000004251,
+        "exit": 0,
+        "gc": 9188,
+        "buffers": 85
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-ev.ben"
+        ],
+        "seconds": 0.9041793749999982,
+        "exit": 0,
+        "gc": 390746,
+        "buffers": 2986
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-fiber-capture.ben"
+        ],
+        "seconds": 0.37731383399999885,
+        "exit": 0,
+        "gc": 9250,
+        "buffers": 100
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-gc-stress.ben"
+        ],
+        "seconds": 0.10630091699999866,
+        "exit": 0,
+        "gc": 412904,
+        "buffers": 200922
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-lazy.ben"
+        ],
+        "seconds": 0.381287707999995,
+        "exit": 0,
+        "gc": 3011415,
+        "buffers": 109
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-marsh.ben"
+        ],
+        "seconds": 0.010448166999999842,
+        "exit": 0,
+        "gc": 12855,
+        "buffers": 348
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-math.ben"
+        ],
+        "seconds": 0.016778166999998234,
+        "exit": 0,
+        "gc": 11887,
+        "buffers": 240
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-multimethod.ben"
+        ],
+        "seconds": 0.00648574999999596,
+        "exit": 0,
+        "gc": 9451,
+        "buffers": 91
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-parse.ben"
+        ],
+        "seconds": 0.007195791999997425,
+        "exit": 0,
+        "gc": 12012,
+        "buffers": 297
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-peg.ben"
+        ],
+        "seconds": 0.015162625000002095,
+        "exit": 0,
+        "gc": 25214,
+        "buffers": 1333
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-pp.ben"
+        ],
+        "seconds": 0.006977750000004335,
+        "exit": 0,
+        "gc": 10146,
+        "buffers": 180
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-proc.ben"
+        ],
+        "seconds": 8.064411708000002,
+        "exit": 0,
+        "gc": 87553,
+        "buffers": 532
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-specials.ben"
+        ],
+        "seconds": 0.019232999999999834,
+        "exit": 0,
+        "gc": 11809,
+        "buffers": 199
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-string.ben"
+        ],
+        "seconds": 0.013536999999999466,
+        "exit": 0,
+        "gc": 11343,
+        "buffers": 155
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-struct.ben"
+        ],
+        "seconds": 0.010140665999998077,
+        "exit": 0,
+        "gc": 9902,
+        "buffers": 106
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-table.ben"
+        ],
+        "seconds": 0.009223083000001964,
+        "exit": 0,
+        "gc": 9306,
+        "buffers": 92
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-tuple.ben"
+        ],
+        "seconds": 0.00748691700000137,
+        "exit": 0,
+        "gc": 8833,
+        "buffers": 76
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-value.ben"
+        ],
+        "seconds": 0.00695170900000619,
+        "exit": 0,
+        "gc": 9569,
+        "buffers": 125
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-vm.ben"
+        ],
+        "seconds": 0.007868625000000407,
+        "exit": 0,
+        "gc": 10785,
+        "buffers": 124
+      }
+    ]
+  },
+  {
+    "kind": "suites",
+    "pair": 2,
+    "scratch": 1,
+    "seconds": 10.061257374000007,
+    "gc": 3994256,
+    "buffers": 6585,
+    "bytes": 170253234,
+    "exits": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "load": [
+      2.5869140625,
+      2.6787109375,
+      2.45751953125
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-array.ben"
+        ],
+        "seconds": 0.007658250000005751,
+        "exit": 0,
+        "gc": 10435,
+        "buffers": 18
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-boot.ben"
+        ],
+        "seconds": 0.04987191699999727,
+        "exit": 0,
+        "gc": 55052,
+        "buffers": 3157
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-buffer.ben"
+        ],
+        "seconds": 0.00928249999999764,
+        "exit": 0,
+        "gc": 11823,
+        "buffers": 185
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-compile.ben"
+        ],
+        "seconds": 0.011783417000003737,
+        "exit": 0,
+        "gc": 23530,
+        "buffers": 37
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-corelib.ben"
+        ],
+        "seconds": 0.012019041999998592,
+        "exit": 0,
+        "gc": 24198,
+        "buffers": 35
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-destructure.ben"
+        ],
+        "seconds": 0.00640762500000136,
+        "exit": 0,
+        "gc": 9120,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-ev.ben"
+        ],
+        "seconds": 0.9078164589999957,
+        "exit": 0,
+        "gc": 389623,
+        "buffers": 1866
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-fiber-capture.ben"
+        ],
+        "seconds": 0.3753296249999991,
+        "exit": 0,
+        "gc": 9171,
+        "buffers": 21
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-gc-stress.ben"
+        ],
+        "seconds": 0.0851512079999992,
+        "exit": 0,
+        "gc": 212007,
+        "buffers": 25
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-lazy.ben"
+        ],
+        "seconds": 0.3782069999999962,
+        "exit": 0,
+        "gc": 3011323,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-marsh.ben"
+        ],
+        "seconds": 0.010056374999997786,
+        "exit": 0,
+        "gc": 12641,
+        "buffers": 134
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-math.ben"
+        ],
+        "seconds": 0.01583370800000239,
+        "exit": 0,
+        "gc": 11668,
+        "buffers": 21
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-multimethod.ben"
+        ],
+        "seconds": 0.006445915999996998,
+        "exit": 0,
+        "gc": 9377,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-parse.ben"
+        ],
+        "seconds": 0.007404250000000445,
+        "exit": 0,
+        "gc": 11816,
+        "buffers": 101
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-peg.ben"
+        ],
+        "seconds": 0.01341225000000179,
+        "exit": 0,
+        "gc": 24523,
+        "buffers": 642
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-pp.ben"
+        ],
+        "seconds": 0.006541499999997313,
+        "exit": 0,
+        "gc": 10015,
+        "buffers": 49
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-proc.ben"
+        ],
+        "seconds": 8.079378541000004,
+        "exit": 0,
+        "gc": 87108,
+        "buffers": 87
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-specials.ben"
+        ],
+        "seconds": 0.020400625000000616,
+        "exit": 0,
+        "gc": 11636,
+        "buffers": 26
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-string.ben"
+        ],
+        "seconds": 0.014680415999997365,
+        "exit": 0,
+        "gc": 11207,
+        "buffers": 19
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-struct.ben"
+        ],
+        "seconds": 0.01075454200000081,
+        "exit": 0,
+        "gc": 9814,
+        "buffers": 18
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-table.ben"
+        ],
+        "seconds": 0.00978754200000509,
+        "exit": 0,
+        "gc": 9232,
+        "buffers": 18
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-tuple.ben"
+        ],
+        "seconds": 0.007763250000003552,
+        "exit": 0,
+        "gc": 8774,
+        "buffers": 17
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-value.ben"
+        ],
+        "seconds": 0.007262707999998952,
+        "exit": 0,
+        "gc": 9483,
+        "buffers": 39
+      },
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "test/suite-vm.ben"
+        ],
+        "seconds": 0.008008708000005527,
+        "exit": 0,
+        "gc": 10680,
+        "buffers": 19
+      }
+    ]
+  },
+  {
+    "kind": "ttfx",
+    "pair": 0,
+    "scratch": 0,
+    "seconds": 2.7845234579999953,
+    "gc": 4497261,
+    "buffers": 26262,
+    "bytes": 180268443,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.48974609375,
+      2.6552734375,
+      2.45166015625
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bin/ttfx-cli.ben",
+          "--seed",
+          "42",
+          "--bench",
+          "decrypt"
+        ],
+        "seconds": 2.7845234579999953,
+        "exit": 0,
+        "gc": 4497261,
+        "buffers": 26262
+      }
+    ]
+  },
+  {
+    "kind": "ttfx",
+    "pair": 0,
+    "scratch": 1,
+    "seconds": 2.742497499999999,
+    "gc": 4472373,
+    "buffers": 1372,
+    "bytes": 179472027,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.5302734375,
+      2.66064453125,
+      2.45458984375
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bin/ttfx-cli.ben",
+          "--seed",
+          "42",
+          "--bench",
+          "decrypt"
+        ],
+        "seconds": 2.742497499999999,
+        "exit": 0,
+        "gc": 4472373,
+        "buffers": 1372
+      }
+    ]
+  },
+  {
+    "kind": "ttfx",
+    "pair": 1,
+    "scratch": 1,
+    "seconds": 2.7484187079999884,
+    "gc": 4472373,
+    "buffers": 1372,
+    "bytes": 179472027,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.5302734375,
+      2.66064453125,
+      2.45458984375
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bin/ttfx-cli.ben",
+          "--seed",
+          "42",
+          "--bench",
+          "decrypt"
+        ],
+        "seconds": 2.7484187079999884,
+        "exit": 0,
+        "gc": 4472373,
+        "buffers": 1372
+      }
+    ]
+  },
+  {
+    "kind": "ttfx",
+    "pair": 1,
+    "scratch": 0,
+    "seconds": 2.7979199999999906,
+    "gc": 4497261,
+    "buffers": 26262,
+    "bytes": 180268443,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.64794921875,
+      2.6826171875,
+      2.46337890625
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bin/ttfx-cli.ben",
+          "--seed",
+          "42",
+          "--bench",
+          "decrypt"
+        ],
+        "seconds": 2.7979199999999906,
+        "exit": 0,
+        "gc": 4497261,
+        "buffers": 26262
+      }
+    ]
+  },
+  {
+    "kind": "ttfx",
+    "pair": 2,
+    "scratch": 0,
+    "seconds": 2.7777180830000106,
+    "gc": 4497261,
+    "buffers": 26262,
+    "bytes": 180268443,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.64794921875,
+      2.6826171875,
+      2.46337890625
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bin/ttfx-cli.ben",
+          "--seed",
+          "42",
+          "--bench",
+          "decrypt"
+        ],
+        "seconds": 2.7777180830000106,
+        "exit": 0,
+        "gc": 4497261,
+        "buffers": 26262
+      }
+    ]
+  },
+  {
+    "kind": "ttfx",
+    "pair": 2,
+    "scratch": 1,
+    "seconds": 2.7695074590000104,
+    "gc": 4472373,
+    "buffers": 1372,
+    "bytes": 179472027,
+    "exits": [
+      0
+    ],
+    "load": [
+      2.8359375,
+      2.720703125,
+      2.47802734375
+    ],
+    "commands": [
+      {
+        "command": [
+          "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-g0a/build/bender",
+          "bin/ttfx-cli.ben",
+          "--seed",
+          "42",
+          "--bench",
+          "decrypt"
+        ],
+        "seconds": 2.7695074590000104,
+        "exit": 0,
+        "gc": 4472373,
+        "buffers": 1372
+      }
+    ]
+  }
+]

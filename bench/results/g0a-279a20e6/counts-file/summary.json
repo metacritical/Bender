@@ -1,0 +1,35 @@
+{
+  "strings": {
+    "off_seconds": 0.16576479200000005,
+    "on_seconds": 0.14889283300000003,
+    "wall_percent": -10.17825244820385,
+    "off_gc": 428006,
+    "on_gc": 348005,
+    "gc_removed": 80001,
+    "gc_reduction_percent": 18.691560398686,
+    "off_buffers": 100006,
+    "on_buffers": 20005
+  },
+  "suites": {
+    "off_seconds": 10.059110874000009,
+    "on_seconds": 10.040158125999998,
+    "wall_percent": -0.18841374985734127,
+    "off_gc": 4216151,
+    "on_gc": 3994256,
+    "gc_removed": 221895,
+    "gc_reduction_percent": 5.262975638206502,
+    "off_buffers": 228477,
+    "on_buffers": 6585
+  },
+  "ttfx": {
+    "off_seconds": 2.7845234579999953,
+    "on_seconds": 2.7484187079999884,
+    "wall_percent": -1.296622224398114,
+    "off_gc": 4497261,
+    "on_gc": 4472373,
+    "gc_removed": 24888,
+    "gc_reduction_percent": 0.5534035049333363,
+    "off_buffers": 26262,
+    "on_buffers": 1372
+  }
+}
