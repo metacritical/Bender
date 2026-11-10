@@ -1,0 +1,50 @@
+# Actual public API, same scalar arithmetic kernel in every strategy.
+# Usage: proc-map-api.ben seq|actors|api16|api64 lanes jobs rounds
+# Application starts/stops lanes explicitly; API never owns global lanes.
+(def args (dyn :args))
+(def mode (get args 1))
+(def lanes (scan-number (get args 2)))
+(def jobs (scan-number (get args 3)))
+(def rounds (scan-number (get args 4)))
+(defn kernel [id]
+  (def seed (% (* 17 id) 1009))
+  (var acc 0)
+  (for j 0 rounds (+= acc (% (+ seed j) 1009)))
+  acc)
+(defn prefix [n]
+  (def rem (% n 1009))
+  (+ (* (div n 1009) 508536) (/ (* rem (dec rem)) 2)))
+(def input (range jobs))
+(def expected (map (fn [id] (def seed (% (* 17 id) 1009)) (- (prefix (+ seed rounds)) (prefix seed))) input))
+(def output (ev/thread-chan jobs))
+(defn spawn-job [id out]
+  (proc/spawn (fn [] (ev/give out [id (kernel id) (proc/self-lane)]))))
+(def t0 (os/clock))
+(unless (= mode "seq") (proc/lanes-start lanes))
+(def t-started (os/clock))
+(def actual
+  (case mode
+    "seq" (map kernel input)
+    "api16" (proc/map kernel input {:workers lanes :chunk 16})
+    "api64" (proc/map kernel input {:workers lanes :chunk 64})
+    "actors" (do
+               (each id input (spawn-job id output))
+               (def result (array/new-filled jobs))
+               (repeat jobs
+                 (def [id value lane] (ev/take output))
+                 (assert (> lane 0))
+                 (put result id value))
+               result)
+    (error "bad benchmark mode")))
+(def t-work (os/clock))
+(assert (deep= expected actual) "actual API kernel result/order mismatch")
+# No extra API invocation in timed process. Actual placement verified by
+# separate companion cases, not claimed as measured-trial occupancy.
+(def t-stop (os/clock))
+(when (> (proc/lanes) 0) (proc/lanes-stop))
+(def t-end (os/clock))
+(printf "correct=true mode=%s jobs=%d rounds=%d checksum=%.0f " mode jobs rounds (sum actual) )
+(eprintf "lane_start_ms=%.3f work_ms=%.3f total_before_validation_ms=%.3f validation_ms=%.3f shutdown_ms=%.3f end_to_end_ms=%.3f"
+         (* 1000 (- t-started t0)) (* 1000 (- t-work t-started)) (* 1000 (- t-work t0))
+         (* 1000 (- t-stop t-work)) (* 1000 (- t-end t-stop)) (* 1000 (- t-end t0)))
+(print :proc-map-api-exit-ok)

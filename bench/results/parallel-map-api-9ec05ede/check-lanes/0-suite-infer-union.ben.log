@@ -1,0 +1,3 @@
+Starting suite test/suite-infer-union.ben...
+Finished suite test/suite-infer-union.ben in 0.000 seconds - 8 of 8 tests passed (0 skipped).
+profile-merge: 110 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/0-cache/bender/pgo/interpreter/source--178818113/cumulative-14007.pending (run=110)

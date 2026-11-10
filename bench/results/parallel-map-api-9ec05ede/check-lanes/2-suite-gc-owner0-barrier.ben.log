@@ -1,0 +1,3 @@
+Starting suite test/suite-gc-owner0-barrier.ben...
+Finished suite test/suite-gc-owner0-barrier.ben in 0.252 seconds - 24 of 24 tests passed (0 skipped).
+profile-merge: 87 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/2-cache/bender/pgo/interpreter/source--739629835/cumulative-16328.pending (run=87)

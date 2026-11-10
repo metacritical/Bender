@@ -1,0 +1,50 @@
+Starting suite test/suite-native-string.ben...
+def 0 thunk arity 0 slots 7 instrs 57
+def 1 eq-count arity 5 slots 8 instrs 13
+contains 0 1
+calls 0 1
+arity-unknown 0
+extern 0 a
+calls 0 1
+extern 0 a
+calls 0 1
+extern 0 a
+stats 2 6 3 3 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 5
+arity 0 1
+hints 0 0
+hint-call
+rets 0 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-lib 1 kernels /tmp/bender-aot-native-string-suite/param-eq-native
+mkimage: 695 bytes, 852 registry names -> /tmp/bender-aot-native-string-suite/param-eq.c
+built /tmp/bender-aot-native-string-suite/param-eq
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=eq_count calls=3 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 5 instrs 22
+def 1 flag-for arity 1 slots 3 instrs 7
+contains 0 1
+calls 0 1
+calls 0 1
+stats 2 2 2 0 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+ret 1 long
+rets 1 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 1 flag-for slot s1 mixes string/u64ok
+native-lib 0 kernels /tmp/bender-aot-native-string-suite/literal-reuse-native
+mkimage: 415 bytes, 852 registry names -> /tmp/bender-aot-native-string-suite/literal-reuse.c
+built /tmp/bender-aot-native-string-suite/literal-reuse
+Finished suite test/suite-native-string.ben in 1.442 seconds - 8 of 8 tests passed (0 skipped).
+profile-merge: 92 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/2-cache/bender/pgo/interpreter/source-14523061/cumulative-16662.pending (run=92)

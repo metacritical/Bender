@@ -1,0 +1,14 @@
+{
+  "argv": [
+    "make",
+    "test"
+  ],
+  "exit": 0,
+  "wall_s": 378.473039458,
+  "revision": "370064a859f72da9dcbe38936cadc0be16766f83",
+  "binary_sha256": "e933384514b4a34f1d3b92103cb8b7a9ea012bb22a4c2292636619cea1ca02af",
+  "extra_env": {
+    "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/api-full-aot",
+    "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/api-full-cache"
+  }
+}

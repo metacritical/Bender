@@ -1,0 +1,3 @@
+Starting suite test/suite-p2-drain-build-bound.ben...
+Finished suite test/suite-p2-drain-build-bound.ben in 0.255 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 86 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/2-cache/bender/pgo/interpreter/source-128518724/cumulative-16782.pending (run=86)

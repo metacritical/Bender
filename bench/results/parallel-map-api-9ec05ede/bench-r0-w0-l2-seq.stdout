@@ -1,0 +1,2 @@
+correct=true mode=seq jobs=4096 rounds=0 checksum=0 diagnostic_distribution=nil
+proc-map-api-exit-ok

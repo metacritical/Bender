@@ -1,0 +1,3 @@
+Starting suite test/suite-pid-lane-exit.ben...
+Finished suite test/suite-pid-lane-exit.ben in 0.065 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 110 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/2-cache/bender/pgo/interpreter/source--1557835555/cumulative-16912.pending (run=110)

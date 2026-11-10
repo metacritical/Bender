@@ -1,0 +1,6 @@
+phase=lanes=1
+phase=table type=:core/proc
+phase=abstract-only type=:core/proc
+phase=done lanes=0
+profile-merge: 52 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/default-cache/bender/pgo/interpreter/source--473775705/cumulative-12275.pending (run=52)
+suite-proc-capture-locality PASSED

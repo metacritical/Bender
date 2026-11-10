@@ -1,0 +1,208 @@
+Starting suite test/suite-native-struct-shape.ben...
+test/suite-native-struct-shape.ben:53:3: compile warning (normal): binding match is shadowing a macro
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 flat-sum arity 1 slots 6 instrs 19
+def 2 main arity 0 slots 4 instrs 21
+contains 0 1
+contains 0 2
+unknown 1 1
+arity-unknown 1
+unknown 1 1
+calls 2 1
+extern 2 print
+calls 2 1
+extern 2 print
+calls 2 1
+extern 2 print
+stats 3 8 3 3 2
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+table-flat 1 flat-sum slot 1 x:double,y:double
+ret 1 double
+ptypes 1 double
+rets 0 1 0 rounds 8
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/bender-aot-native-struct-shape-suite/flat-doubles-native
+mkimage: 413 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/flat-doubles.c
+built /tmp/bender-aot-native-struct-shape-suite/flat-doubles
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=flat_sum calls=3 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 tail-get arity 1 slots 7 instrs 27
+def 2 tail-read arity 1 slots 4 instrs 12
+def 3 main arity 0 slots 5 instrs 28
+contains 0 1
+contains 0 2
+contains 0 3
+unknown 1 1
+arity-unknown 1
+unknown 1 1
+arity-unknown 1
+unknown 1 1
+unknown 1 1
+unknown 2 1
+arity-unknown 2
+calls 3 1
+extern 3 print
+calls 3 2
+extern 3 print
+calls 3 2
+extern 3 print
+calls 3 1
+extern 3 print
+stats 4 13 4 4 5
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 1 1
+called-as 2 1
+arity 0 3
+hints 0 0
+hint-call
+table-flat 1 tail-get slot 1 n:long,v:double,w:double
+table-flat 2 tail-read slot 1 v:double,w:double
+ret 1 double
+ret 2 double
+ptypes 1 double
+ptypes 2 double
+rets 0 2 0 rounds 3
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 2 kernels /tmp/bender-aot-native-struct-shape-suite/flat-mixed-native
+mkimage: 537 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/flat-mixed.c
+built /tmp/bender-aot-native-struct-shape-suite/flat-mixed
+native_init: registered 2 wrappers
+native-telemetry id=00000001 name=tail_get calls=2 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000002 name=tail_read calls=2 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 mixed-use arity 1 slots 7 instrs 15
+def 2 main arity 0 slots 4 instrs 21
+contains 0 1
+contains 0 2
+unknown 1 1
+arity-unknown 1
+calls 2 1
+extern 2 print
+calls 2 1
+extern 2 print
+calls 2 1
+extern 2 print
+stats 3 7 3 3 1
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+table-flat 1 mixed-use slot 1 x:double
+ret 1 double
+rets 0 1 0 rounds 2
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/bender-aot-native-struct-shape-suite/live-kw-coexist-native
+mkimage: 410 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/live-kw-coexist.c
+built /tmp/bender-aot-native-struct-shape-suite/live-kw-coexist
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=mixed_use calls=3 arity-guard-failures=0 type-guard-failures=0
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 two-sites arity 2 slots 6 instrs 20
+def 2 main arity 0 slots 3 instrs 16
+contains 0 1
+contains 0 2
+unknown 1 4
+arity-unknown 1
+calls 2 1
+extern 2 print
+calls 2 1
+extern 2 print
+stats 3 5 2 2 1
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 2
+arity 0 1
+hints 0 0
+hint-call
+table-open 1 two-sites slot 2 at pc 13
+table-open 1 two-sites slot 4 at pc 17
+rets 0 0 0 rounds 2
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 two-sites return type not proven: ?: params [bool long] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /tmp/bender-aot-native-struct-shape-suite/two-sites-native
+mkimage: 497 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/two-sites.c
+built /tmp/bender-aot-native-struct-shape-suite/two-sites
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 reflected arity 1 slots 5 instrs 13
+def 2 closed arity 1 slots 6 instrs 16
+def 3 main arity 0 slots 2 instrs 7
+contains 0 1
+contains 0 2
+contains 0 3
+extern 1 keys
+calls 2 1
+arity-unknown 2
+unknown 2 1
+calls 3 2
+extern 3 print
+stats 4 5 2 2 1
+reach 0 1 2 3
+callers 1 1 2
+callers 2 1 3
+fix 4 0 0
+called-as 2 1
+arity 0 1
+hints 0 0
+hint-call
+table-open 2 closed slot 1 at pc 12
+ret 1 long
+ptypes 2 long
+rets 1 0 0 rounds 2
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 reflected loop requires resumable VM quantum polls
+native-skip 2 closed return type not proven: ?: params [long] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /tmp/bender-aot-native-struct-shape-suite/reflection-escape-native
+mkimage: 596 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/reflection-escape.c
+built /tmp/bender-aot-native-struct-shape-suite/reflection-escape
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 str-field arity 1 slots 5 instrs 12
+def 2 main arity 0 slots 2 instrs 7
+contains 0 1
+contains 0 2
+unknown 1 1
+arity-unknown 1
+calls 2 1
+extern 2 print
+stats 3 3 1 1 1
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+ptypes 1 double
+rets 0 0 0 rounds 2
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 str-field return type not proven: ?: params [double] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /tmp/bender-aot-native-struct-shape-suite/string-field-native
+mkimage: 400 bytes, 852 registry names -> /tmp/bender-aot-native-struct-shape-suite/string-field.c
+built /tmp/bender-aot-native-struct-shape-suite/string-field
+Finished suite test/suite-native-struct-shape.ben in 4.247 seconds - 30 of 30 tests passed (0 skipped).
+profile-merge: 120 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/0-cache/bender/pgo/interpreter/source--145696349/cumulative-14335.pending (run=120)

@@ -1,0 +1,3 @@
+Starting suite test/suite-capi.ben...
+Finished suite test/suite-capi.ben in 0.000 seconds - 9 of 9 tests passed (0 skipped).
+profile-merge: 89 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/default-cache/bender/pgo/interpreter/source-1711817948/cumulative-11285.pending (run=89)

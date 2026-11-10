@@ -1,0 +1,2 @@
+370064a859f72da9dcbe38936cadc0be16766f83 docs(proc): define parallel map copy ownership and cancellation contract
+c6e0032c40831ff8241072d14665e66ed0a37cbb feat(proc): add explicit bounded actor map with ordered results

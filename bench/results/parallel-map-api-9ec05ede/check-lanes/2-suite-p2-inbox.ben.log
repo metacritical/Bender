@@ -1,0 +1,3 @@
+Starting suite test/suite-p2-inbox.ben...
+Finished suite test/suite-p2-inbox.ben in 1.090 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 185 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/2-cache/bender/pgo/interpreter/source--1380007154/cumulative-16796.pending (run=185)

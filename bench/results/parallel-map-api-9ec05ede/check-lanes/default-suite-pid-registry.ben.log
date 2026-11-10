@@ -1,0 +1,10 @@
+Starting suite test/suite-pid-registry.ben...
+lane 2: routed spawn failed: "entry must be a function, got :not-a-function"
+error: stop
+  in ev/give [src/core/ev.c] on line 2234
+  in proc/spawn [boot.ben] on line 3663, column 9
+  in while [test/suite-pid-registry.ben] (tail call) on line 69, column 14
+  in <anonymous> [test/suite-pid-registry.ben] on line 68, column 12
+examples/proc.ben:210:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+Finished suite test/suite-pid-registry.ben in 3.117 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 192 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/default-cache/bender/pgo/interpreter/source-1557815726/cumulative-12247.pending (run=192)

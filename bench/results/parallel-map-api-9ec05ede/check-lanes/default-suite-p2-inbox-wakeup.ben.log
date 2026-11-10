@@ -1,0 +1,3 @@
+Starting suite test/suite-p2-inbox-wakeup.ben...
+Finished suite test/suite-p2-inbox-wakeup.ben in 0.163 seconds - 6 of 6 tests passed (0 skipped).
+profile-merge: 104 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/default-cache/bender/pgo/interpreter/source--430944719/cumulative-12125.pending (run=104)

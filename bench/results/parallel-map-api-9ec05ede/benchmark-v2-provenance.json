@@ -1,0 +1,23 @@
+{
+  "revision": "370064a859f72da9dcbe38936cadc0be16766f83",
+  "binary_sha256": "e933384514b4a34f1d3b92103cb8b7a9ea012bb22a4c2292636619cea1ca02af",
+  "source_sha256": "85de7352e5b104fafb0dbab7a76e40563050e5a2a21dffdf084361be947aa8e6",
+  "jobs": 4096,
+  "rounds": [
+    0,
+    100,
+    10000
+  ],
+  "lanes": [
+    2,
+    8
+  ],
+  "reps": 4,
+  "mode": "default interpreted build; no runtime streaming imports",
+  "environment": {
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_SPAWN_BATCH": "1",
+    "BENDER_CODE_CACHE": "1"
+  },
+  "distribution": "separate companion validation; no extraAPI invocation in timedprocess"
+}

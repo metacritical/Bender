@@ -1,0 +1,16 @@
+{
+  "cases": 18,
+  "passed": 16,
+  "failures": [
+    {
+      "name": "asan-a0-p2-stop-pace",
+      "exit": 1,
+      "wall_s": 0.5823068750000004
+    },
+    {
+      "name": "asan-a1-p2-stop-pace",
+      "exit": 1,
+      "wall_s": 0.5825189999999978
+    }
+  ]
+}

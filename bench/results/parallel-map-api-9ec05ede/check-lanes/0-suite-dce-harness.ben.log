@@ -1,0 +1,12 @@
+Starting suite test/suite-dce-harness.ben...
+mkimage: 180 bytes, 852 registry names -> /tmp/bender-dce-harness-suite/correct/orig.c
+built /tmp/bender-dce-harness-suite/correct/orig
+mkimage: 192 bytes, 852 registry names -> /tmp/bender-dce-harness-suite/correct/stripped.c
+built /tmp/bender-dce-harness-suite/correct/stripped
+PASS: identical output with unused-fn stripped
+mkimage: 180 bytes, 852 registry names -> /tmp/bender-dce-harness-suite/wrong/orig.c
+built /tmp/bender-dce-harness-suite/wrong/orig
+/tmp/bender-dce-harness-suite/wrong/stripped-src.ben: compile error: unknown symbol used-fn
+FAIL: stripped source did not build (stripping broke compilation -- this is itself evidence the stripped names were load-bearing)
+Finished suite test/suite-dce-harness.ben in 1.519 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 84 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/0-cache/bender/pgo/interpreter/source-457045743/cumulative-13576.pending (run=84)

@@ -1,0 +1,24 @@
+Starting suite test/suite-native-dispatch.ben...
+bender --aot: pgo collect: /tmp/bender-aot-native-dispatch-suite/app.ben train
+bender --aot: pgo collected profile
+native_init: registered 2 wrappers
+native-telemetry id=00000001 name=flip_scale calls=200 boxed-fallbacks=0
+native-telemetry id=00000002 name=flip_cmp calls=2 boxed-fallbacks=0
+profile-merge: 32 rows -> /tmp/bender-aot-native-dispatch-suite/cache/bender/pgo/app.rev-16586-0/aggregate.jdn (home=32)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /tmp/bender-aot-native-dispatch-suite/app
+profile-merge: 30 rows -> /tmp/bender-aot-native-dispatch-suite/cache/bender/pgo/interpreter/source-1676972764/cumulative-16594.pending (run=30)
+native_init: registered 2 wrappers
+native-telemetry id=00000001 name=flip_scale calls=200 boxed-fallbacks=0
+native-telemetry id=00000002 name=flip_cmp calls=2 boxed-fallbacks=0
+profile-merge: 30 rows -> /tmp/bender-aot-native-dispatch-suite/cache/bender/pgo/interpreter/source-1676972764/cumulative-16597.pending (run=59)
+native_init: registered 2 wrappers
+native-telemetry id=00000001 name=flip_scale calls=0 boxed-fallbacks=1
+native-telemetry id=00000002 name=flip_cmp calls=0 boxed-fallbacks=1
+profile-merge: 30 rows -> /tmp/bender-aot-native-dispatch-suite/cache/bender/pgo/interpreter/source-1676972764/cumulative-16600.pending (run=89)
+native_init: registered 2 wrappers
+native-telemetry id=00000001 name=flip_scale calls=2 boxed-fallbacks=1
+native-telemetry id=00000002 name=flip_cmp calls=2 boxed-fallbacks=1
+profile-merge: 25 rows -> /tmp/bender-aot-native-dispatch-suite/cache/bender/pgo/interpreter/source--621756638/cumulative-16608.pending (run=25)
+Finished suite test/suite-native-dispatch.ben in 0.923 seconds - 24 of 24 tests passed (0 skipped).
+profile-merge: 135 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/2-cache/bender/pgo/interpreter/source-110152268/cumulative-16584.pending (run=135)

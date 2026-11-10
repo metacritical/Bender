@@ -1,0 +1,4 @@
+Starting suite test/suite-profile-stop-suspended.ben...
+test/suite-profile-stop-suspended.ben:16:1: compile warning (strict): binding f is unused
+test/suite-profile-stop-suspended.ben:41:9: compile warning (strict): dead code, consider removing _000018
+Finished suite test/suite-profile-stop-suspended.ben in 0.001 seconds - 5 of 5 tests passed (0 skipped).

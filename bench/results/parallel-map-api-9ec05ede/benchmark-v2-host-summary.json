@@ -1,0 +1,16 @@
+{
+  "load_min_max": [
+    2.74,
+    2.84
+  ],
+  "swap_MiB_min_max": [
+    1783.25,
+    1791.25
+  ],
+  "active_page_deltas": {
+    "Pageins": 8622,
+    "Pageouts": 86,
+    "Swapins": 374,
+    "Swapouts": 0
+  }
+}

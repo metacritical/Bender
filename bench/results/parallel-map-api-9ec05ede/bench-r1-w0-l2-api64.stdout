@@ -1,0 +1,2 @@
+correct=true mode=api64 jobs=4096 rounds=0 checksum=0 diagnostic_distribution=@{1 2000 2 2096}
+proc-map-api-exit-ok

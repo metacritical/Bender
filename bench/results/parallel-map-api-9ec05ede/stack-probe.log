@@ -1,0 +1,4 @@
+@[@{:c true :name "ev/take" :source "src/core/ev.c" :source-column 1 :source-line 2249} @{:function <function stack-probe> :name "stack-probe" :pc 3 :slots @[<cfunction ev/take>] :source "eval" :source-column 56 :source-line 1}]
+error: done
+  in ev/take [src/core/ev.c] on line 2249
+  in stack-probe [eval] on line 1, column 56

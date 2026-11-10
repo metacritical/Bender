@@ -1,0 +1,11 @@
+Starting suite test/suite-ev.ben...
+==17592==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f84c000; bottom 0x00010fee0000; size: 0x00005f96c000 (1603715072)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==17640==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b10c000; bottom 0x00010c954000; size: 0x00005e7b8000 (1585152000)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==17641==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b0cc000; bottom 0x00010cac8000; size: 0x00005e604000 (1583366144)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-ev.ben in 1.493 seconds - 776 of 776 tests passed (0 skipped).

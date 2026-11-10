@@ -1,0 +1,4 @@
+examples/proc.ben:210:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+Starting suite test/suite-named-registry.ben...
+Finished suite test/suite-named-registry.ben in 1.686 seconds - 7 of 7 tests passed (0 skipped).
+profile-merge: 146 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/lane-checks/check-lanes/2-cache/bender/pgo/interpreter/source-1948251789/cumulative-16546.pending (run=146)

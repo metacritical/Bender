@@ -1,0 +1,18 @@
+{
+  "argv": [
+    "python3",
+    "tools/check-lanes.py",
+    "--output",
+    "bench/results/parallel-map-api-9ec05ede/check-lanes",
+    "--timeout",
+    "180"
+  ],
+  "exit": 0,
+  "wall_s": 1141.7028232920002,
+  "revision": "370064a859f72da9dcbe38936cadc0be16766f83",
+  "binary_sha256": "e933384514b4a34f1d3b92103cb8b7a9ea012bb22a4c2292636619cea1ca02af",
+  "extra_env": {
+    "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/api-full-aot",
+    "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/wt-parallel-map/build/api-full-cache"
+  }
+}

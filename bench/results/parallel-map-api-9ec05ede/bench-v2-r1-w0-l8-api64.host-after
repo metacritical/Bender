@@ -1,0 +1,25 @@
+18:44  up 3 days,  9:45, 2 users, load averages: 2.74 3.01 3.21
+vm.swapusage: total = 3072.00M  used = 1783.25M  free = 1288.75M  (encrypted)
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                    13993.
+Pages active:                                 213109.
+Pages inactive:                               213790.
+Pages speculative:                              3577.
+Pages throttled:                                   0.
+Pages wired down:                             216196.
+Pages purgeable:                                2409.
+"Translation faults":                     7152477581.
+Pages copy-on-write:                       110764180.
+Pages zero filled:                        3256022270.
+Pages reactivated:                        1881475697.
+Pages purged:                               78345711.
+File-backed pages:                            134483.
+Anonymous pages:                              295993.
+Pages stored in compressor:                   842325.
+Pages occupied by compressor:                 333333.
+Decompressions:                           2827421309.
+Compressions:                             3123912388.
+Pageins:                                   154506957.
+Pageouts:                                    1135720.
+Swapins:                                    75370461.
+Swapouts:                                   82439918.
