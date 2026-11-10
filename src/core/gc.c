@@ -1013,7 +1013,7 @@ static void bender_deinit_block(BenderGCObject *mem) {
              * finalized and released by the refcount path: skip both the
              * tombstone and the finalizers, storage drops below. */
             if (NULL == head->type) break;
-            if (head->gc.flags & BENDER_MEMORY_THREADED_ABSTRACT) {
+            if ((head->gc.flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_THREADED_ABSTRACT) {
                 /* D3: tombstone at death. Scoped sweeps free channels
                  * between full collects, leaving registry entries whose
                  * header is freed memory; the registry's raw-array walks
@@ -1024,7 +1024,7 @@ static void bender_deinit_block(BenderGCObject *mem) {
                                 bender_wrap_abstract((void *) head->data),
                                 bender_wrap_nil());
             }
-            if (head->gc.flags & BENDER_MEMORY_THREADED_ABSTRACT) {
+            if ((head->gc.flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_THREADED_ABSTRACT) {
                 /* Single-shot teardown: the home-routed callback may
                  * have torn it down (or been posted and about to);
                  * only one path runs the hooks (BUG 2 double-deinit). */

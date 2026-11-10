@@ -326,7 +326,7 @@ int32_t bender_abstract_decref_maybe_free(void *abst) {
         extern int backtrace(void **, int);
         extern void backtrace_symbols_fd(void *const *, int, int);
         BenderAbstractHead *ph = bender_abstract_head(abst);
-            if (ph->gc.flags & BENDER_MEMORY_THREADED_ABSTRACT) {
+            if ((ph->gc.flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_THREADED_ABSTRACT) {
                 fprintf(stderr, "[xthread-free] abstract=%p size=%d\n",
                         abst, (int) ph->size);
                 void *bt[16];
@@ -344,7 +344,7 @@ int32_t bender_abstract_decref_maybe_free(void *abst) {
          * routed callback re-ran the deinit on freed memory -- ASAN:
          * flag_chanpend_node/bender_chan_deinit_q UAF at density.)
          * Non-threaded abstracts are single-VM: teardown inline. */
-        if (head->gc.flags & BENDER_MEMORY_THREADED_ABSTRACT) {
+        if ((head->gc.flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_THREADED_ABSTRACT) {
             /* Shutdown cannot wait for a foreign home to drain its event
              * pipe: the home may be busy collecting its own fibers (or
              * already stopped), and a full pipe blocks this VM's teardown
