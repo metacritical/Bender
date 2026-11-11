@@ -40,7 +40,7 @@
 # original PC for JOP_PUT's commit, zero-fill, GC and error semantics.
 # Invalid `get` indices return nil, whereas `in` raises.
 (def boundaries {'tcall true
-                 'len true 'put true
+                 'put true
                  'mkarr true 'mkbuf true 'mktup true
                  'mkstr true 'mkstu true 'mktab true 'mkbtp true
                  'div true 'divim true 'divf true 'mod true 'rem true})
@@ -50,7 +50,7 @@
 # iteration). Each op falls back to its original PC before any effect when the
 # fast path does not apply, so the VM remains the semantic authority.
 (def native-control {'call true 'push true 'push2 true 'push3 true
-                     'mkscr true 'next true})
+                     'mkscr true 'next true 'len true})
 
 (defn primitive-constant? [x]
   (or (nil? x) (boolean? x)
@@ -265,6 +265,22 @@
       (and numeric-sum? (= k 1)) (do (out "NX_TICK();")
                                  (out "s[2] = bender_wrap_integer(0); goto L2;"))
       (and numeric-sum? (= k 2)) nil
+      # Builtin LENGTH only: c is the full 16-bit JINT_SS source E.
+      # Snapshot before destination commit (A may equal E). Abstract length
+      # hooks and every other receiver remain the VM's original-PC operation.
+      (= op 'len)
+        (do
+          (out "{ Bender nxlen_receiver_ = s[" (string c) "]; int32_t nxlen_;")
+          (out "switch (bender_type(nxlen_receiver_)) {")
+          (out "case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD:")
+          (out "  nxlen_ = bender_string_length(bender_unwrap_string(nxlen_receiver_)); break;")
+          (out "case BENDER_ARRAY: nxlen_ = bender_unwrap_array(nxlen_receiver_)->count; break;")
+          (out "case BENDER_BUFFER: nxlen_ = bender_unwrap_buffer(nxlen_receiver_)->count; break;")
+          (out "case BENDER_TUPLE: nxlen_ = bender_tuple_length(bender_unwrap_tuple(nxlen_receiver_)); break;")
+          (out "case BENDER_STRUCT: nxlen_ = bender_struct_length(bender_unwrap_struct(nxlen_receiver_)); break;")
+          (out "case BENDER_TABLE: nxlen_ = bender_unwrap_table(nxlen_receiver_)->count; break;")
+          (out "default: NX_BOUNDARY(" (string k) "); }")
+          (out "s[" (string a) "] = bender_wrap_integer(nxlen_); NX_TICK(); NX_RETIRE(" (string k) "); }"))
       # Read the current closure instance, never a definition-cached env.
       # Validation may normalize an unmarshalled env; no destination is written
       # until all guards succeed, and no allocation/poll occurs before rooting.

@@ -1,0 +1,21 @@
+# AI-authored actual existing emitter fixtures for N1 builtin length.
+(import ../tools/loop-executor :as executor)
+(import ./native-length-differential :as differential)
+(def output (file/open ((dyn :args) 1) :w))
+(defn emit [id assembly]
+  (def d (disasm (asm assembly)))
+  (assert (or (executor/straight-line-eligible? d) (executor/eligible? d)))
+  (file/write output (executor/emit id d)))
+(emit 201 '{:arity 1 :slotcount 2 :bytecode [(len 1 0) (ret 1)]})
+(emit 202 '{:arity 1 :slotcount 1 :bytecode [(len 0 0) (ret 0)]})
+(emit 203 '{:arity 0 :slotcount 301 :bytecode [(len 1 300) (ret 1)]})
+# Length was the boundary at PC0; it must now form a useful region with the
+# following loads/moves even when the whole function exceeds small-def-max.
+(emit 204 {:arity 1 :slotcount 2 :bytecode
+  (tuple ;'[(len 1 0) (movn 0 1) (ldi 1 0)] ;(seq [_ :range [0 18]] '(noop)) '(ret 0))})
+# Exact masks on either side of the three-operation useful-region threshold:
+# PC0 newly useful, PC18 last useful; PC19..21 excluded.
+(emit 205 differential/pending)
+(emit 206 differential/refusal)
+(file/flush output)
+(file/close output)

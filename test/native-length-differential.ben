@@ -1,0 +1,9 @@
+# AI-authored exact bytecode fixtures imported by native-length-emit.ben.
+# Prefix ensures callback/error cases really enter native code before LEN refusal.
+(def refusal '{:arity 1 :slotcount 3 :bytecode
+  [(ldi 2 7) (len 1 0) (ret 1)]})
+# Two live heap PUSH values survive every original backward edge. At most ten
+# pending values fit the fiber's reserved stack; final tuple consumes them.
+(def pending '{:arity 1 :slotcount 4 :bytecode
+  [(ldi 1 0) (push2 0 0) (len 2 0) (add 1 1 2)
+   (ltim 3 1 20) (jmpif 3 -4) (mktup 0) (ret 0)]})
