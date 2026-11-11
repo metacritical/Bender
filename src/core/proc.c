@@ -4593,7 +4593,7 @@ static void bender_inbox_stop_finish(void) {
 /* One chunk of :lane-stop wakes; finishes the stop after the last one.
  * Returns 1 while wakes remain. */
 extern int32_t bender_ev_runq_count(void);
-static int bender_inbox_stop_step(void) {
+static int bender_inbox_stop_step(int32_t limit) {
     BenderArray *arr = bender_inbox_stop_locals;
     {
         BenderLaneProbe *pr = bender_lane_probe_self();
@@ -4602,7 +4602,7 @@ static int bender_inbox_stop_step(void) {
         pr->stop_runq_sum += q;
         if (q > pr->stop_runq_max) pr->stop_runq_max = q;
     }
-    int32_t end = bender_inbox_stop_next + BENDER_INBOX_STOP_CHUNK;
+    int32_t end = bender_inbox_stop_next + limit;
     if (end > arr->count) end = arr->count;
     for (int32_t i = bender_inbox_stop_next; i < end; i++) {
         BenderProcess *p = (BenderProcess *) bender_unwrap_abstract(arr->data[i]);
@@ -4671,7 +4671,7 @@ static void bender_inbox_stop(void) {
         bender_inbox_stop_next = 0;
         bender_inbox_stop_ctl = bender_inbox_ctl;
         bender_inbox_stop_last_ns = bender_probe_now_ns();
-        (void) bender_inbox_stop_step();
+        (void) bender_inbox_stop_step(BENDER_INBOX_STOP_CHUNK);
         return;
     }
     bender_inbox_stop_finish();
@@ -4822,8 +4822,13 @@ int bender_p2_inbox_recheck_on(void) {
  * -- the 1M density gate's shutdown took ~60 s instead of ~6 s with ~180K
  * tasks queued per lane (test/suite-p2-stop-pace.ben, p2-handoff.md
  * section 6). Now a step runs only while fewer than a chunk of tasks are
- * queued, or when BENDER_INBOX_STOP_MAX_DEFER_NS passed since the last one
- * (a lane whose queue never drains still finishes its stop). A skipped
+ * queued. After BENDER_INBOX_STOP_MAX_DEFER_NS without a step, a busy queue
+ * admits just ONE notification, not another chunk: slow finite work must not
+ * accumulate chunks every 10 ms. A queue that never drains still eventually
+ * attempts every notification (at most one per 10 ms opportunity), without
+ * canceling stragglers or changing the bounded join/detach policy. This is a
+ * rate limit, not a universal run-queue bound; a permanently busy lane can
+ * take roughly N * 10 ms or longer to notify N remaining procs. A skipped
  * step posts a self-wakeup so the loop cannot sleep with wakes pending. */
 #define BENDER_INBOX_STOP_MAX_DEFER_NS 10000000ull
 static int bender_inbox_stop_pace_on(void) {
@@ -4892,6 +4897,7 @@ static int bender_inbox_build_bound_on(void) {
 static void bender_proc_inbox_drain_one(void) {
     BenderChannel *ctl = bender_inbox_ctl;
     if (NULL != bender_inbox_stop_ctl && ctl == bender_inbox_stop_ctl) {
+        int32_t limit = BENDER_INBOX_STOP_CHUNK;
         if (bender_inbox_stop_pace_on() && bender_inbox_stop_next > 0 &&
                 bender_ev_runq_count() >= BENDER_INBOX_STOP_CHUNK) {
             uint64_t now = bender_probe_now_ns();
@@ -4901,9 +4907,12 @@ static void bender_proc_inbox_drain_one(void) {
                 bender_ev_post_internal(&bender_vm, NULL, m);
                 return;
             }
+            /* Preserve eventual notification even if tasks never finish, but
+             * do not add another whole chunk to an already busy queue. */
+            limit = 1;
         }
         bender_inbox_stop_last_ns = bender_probe_now_ns();
-        (void) bender_inbox_stop_step();
+        (void) bender_inbox_stop_step(limit);
         return;
     }
     int bound = bender_inbox_build_bound_on();
