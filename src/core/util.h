@@ -238,6 +238,13 @@ extern int64_t total_funcdefs_optimized;
 /* Safely allocate arrays */
 void *array_allocate(size_t element_size, int32_t count);
 
+#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
+/* Experimental compiled-in ownership contract, even when new births are off.
+ * Default builds neither reserve nor interpret this per-array custom bit. */
+#define BENDER_ARRAY_FLAG_INLINE8 0x10000u
+BenderArray *bender_array_vm8(const Bender *elements);
+#endif
+
 /* Use LoadLibrary on windows or dlopen on posix to load dynamic libraries
  * with native code. */
 #if defined(BENDER_NO_DYNAMIC_MODULES)

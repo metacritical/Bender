@@ -921,6 +921,9 @@ static void bender_deinit_block(BenderGCObject *mem) {
             break;
         case BENDER_MEMORY_ARRAY:
         case BENDER_MEMORY_ARRAY_WEAK:
+#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
+            if (mem->flags & BENDER_ARRAY_FLAG_INLINE8) break;
+#endif
             bender_free(((BenderArray *) mem)->data);
             break;
         case BENDER_MEMORY_TABLE:
@@ -1409,6 +1412,21 @@ typedef struct BenderSlabPage {
      * would hand out a slot on a recycled or trimmed page. */
     int32_t cursor;
 } BenderSlabPage;
+
+#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
+/* The experiment is limited to actual 64-bit ABIs whose value alignment fits
+ * every slab base/header/32-byte class stride. No allocator layout change. */
+typedef struct { char pad; Bender value; } BenderSlabInline8Alignment;
+typedef char BenderInline8SlabPointer64[sizeof(void *) == 8 ? 1 : -1];
+typedef char BenderInline8SlabValueAlignment[
+    offsetof(BenderSlabInline8Alignment, value) <= 8 ? 1 : -1];
+typedef char BenderInline8SlabHeaderAligned[
+    sizeof(BenderSlabPage) % offsetof(BenderSlabInline8Alignment, value) == 0 ? 1 : -1];
+typedef char BenderInline8SlabPageAligned[
+    BENDER_SLAB_PAGE_SIZE % offsetof(BenderSlabInline8Alignment, value) == 0 ? 1 : -1];
+typedef char BenderInline8SlabStrideAligned[
+    32 % offsetof(BenderSlabInline8Alignment, value) == 0 ? 1 : -1];
+#endif
 
 #define BENDER_SLAB_USABLE (BENDER_SLAB_PAGE_SIZE - sizeof(BenderSlabPage))
 #define BENDER_SLAB_SLOTS(p) ((void *)((char *)(p) + sizeof(BenderSlabPage)))

@@ -1181,7 +1181,14 @@ struct BenderStackFrame {
  * Should be constant across architectures */
 #define BENDER_FRAME_SIZE 4
 
-/* A dynamic array type. */
+/* A dynamic array type.
+ * Experimental BENDER_EXPERIMENTAL_ARRAY_INLINE8 builds reserve array gc.flags
+ * bit 0x10000 for array types generally (including weak arrays), even after
+ * runtime births are off; only strong VM n8 arrays are born with borrowed data.
+ * Such builds require extensions not to free/realloc/adopt/replace data or
+ * overwrite flags directly. Use array APIs; data alone is not a GC root.
+ * This is NOT transparent compatibility with unreviewed extensions or a new
+ * buildconfig ABI guarantee. Default builds do not reserve/interpret the bit. */
 struct BenderArray {
     BenderGCObject gc;
     int32_t count;

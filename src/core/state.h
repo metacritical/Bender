@@ -152,6 +152,9 @@ struct BenderVM {
     uint64_t alloc_count_buffers;
 #endif
     int scratch_buffers; /* G0a switch, read once at VM initialization */
+#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
+    int array_inline8; /* New VM MAKE_ARRAY n8 births only; never gates ownership. */
+#endif
     uint64_t work_allocations;
     uint64_t work_alloc_bytes;
     uint64_t work_barrier_calls;

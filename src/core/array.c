@@ -30,6 +30,33 @@
 
 #include <string.h>
 
+#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
+/* Private GC object, only born at the opted-in VM MAKE_ARRAY n8 seam. */
+typedef struct {
+    BenderArray array;
+    Bender values[8];
+} BenderArrayInline8;
+typedef struct { char pad; Bender value; } BenderInline8Alignment;
+typedef char BenderInline8Pointer64[sizeof(void *) == 8 ? 1 : -1];
+typedef char BenderInline8ValueAlignment[offsetof(BenderInline8Alignment, value) <= 8 ? 1 : -1];
+typedef char BenderInline8HeaderFirst[offsetof(BenderArrayInline8, array) == 0 ? 1 : -1];
+typedef char BenderInline8TailAligned[
+    offsetof(BenderArrayInline8, values) % offsetof(BenderInline8Alignment, value) == 0 ? 1 : -1];
+typedef char BenderInline8TailFits[
+    sizeof(BenderArrayInline8) >= offsetof(BenderArrayInline8, values) + 8 * sizeof(Bender) ? 1 : -1];
+
+BenderArray *bender_array_vm8(const Bender *elements) {
+    BenderArrayInline8 *object = bender_gcalloc(BENDER_MEMORY_ARRAY, sizeof(BenderArrayInline8));
+    BenderArray *array = &object->array;
+    array->gc.flags |= BENDER_ARRAY_FLAG_INLINE8;
+    array->count = 8;
+    array->capacity = 8;
+    array->data = object->values;
+    memcpy(array->data, elements, 8 * sizeof(Bender));
+    return array;
+}
+#endif
+
 static void bender_array_impl(BenderArray *array, int32_t capacity) {
     Bender *data = NULL;
     if (capacity > 0) {
@@ -85,6 +112,22 @@ void bender_array_ensure(BenderArray *array, int32_t capacity, int32_t growth) {
         bender_panic("array overflow");
     }
     capacity = (int32_t) new_capacity;
+#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
+    if (array->gc.flags & BENDER_ARRAY_FLAG_INLINE8) {
+        newData = bender_malloc((size_t) capacity * sizeof(Bender));
+        if (NULL == newData) {
+            BENDER_OUT_OF_MEMORY;
+        }
+        memcpy(newData, old, (size_t) array->count * sizeof(Bender));
+        /* First spill owns a full external payload; the inline tail remains
+         * part of the GC object, so a capacity delta would undercharge. */
+        bender_vm.next_collection += (size_t) capacity * sizeof(Bender);
+        array->data = newData;
+        array->capacity = capacity;
+        array->gc.flags &= ~BENDER_ARRAY_FLAG_INLINE8;
+        return;
+    }
+#endif
     newData = bender_realloc(old, (size_t) capacity * sizeof(Bender));
     if (NULL == newData) {
         BENDER_OUT_OF_MEMORY;
@@ -404,6 +447,16 @@ BENDER_CORE_FN(cfun_array_trim,
               "length. Returns `arr`.") {
     bender_fixarity(argc, 1);
     BenderArray *array = bender_getarray(argv, 0);
+#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
+    if (array->gc.flags & BENDER_ARRAY_FLAG_INLINE8) {
+        array->capacity = array->count;
+        if (!array->count) {
+            array->data = NULL;
+            array->gc.flags &= ~BENDER_ARRAY_FLAG_INLINE8;
+        }
+        return argv[0];
+    }
+#endif
     if (array->count) {
         if (array->count < array->capacity) {
             Bender *newData = bender_realloc(array->data, array->count * sizeof(Bender));

@@ -3117,7 +3117,14 @@ static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
     VM_OP(JOP_MAKE_ARRAY) {
         int32_t count = fiber->stacktop - fiber->stackstart;
         Bender *mem = fiber->data + fiber->stackstart;
-        stack[D] = bender_wrap_array(bender_array_n(mem, count));
+#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
+        if (count == 8 && bender_vm.array_inline8) {
+            stack[D] = bender_wrap_array(bender_array_vm8(mem));
+        } else
+#endif
+        {
+            stack[D] = bender_wrap_array(bender_array_n(mem, count));
+        }
         fiber->stacktop = fiber->stackstart;
         vm_checkgc_pcnext();
     }
@@ -3896,6 +3903,12 @@ int bender_init(void) {
         const char *e = getenv("BENDER_SCRATCH_BUFFERS");
         bender_vm.scratch_buffers = !e || strcmp(e, "0");
     }
+#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
+    {
+        const char *e = getenv("BENDER_ARRAY_INLINE8");
+        bender_vm.array_inline8 = e && !strcmp(e, "1");
+    }
+#endif
     bender_vm.trace_strict = getenv("BENDER_TRACE_STRICT") != NULL;
 #ifdef BENDER_NATIVE_EXECUTORS
     /* Linked descriptor registrations can survive bender_deinit; an explicit
