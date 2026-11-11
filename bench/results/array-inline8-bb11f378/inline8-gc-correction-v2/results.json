@@ -1,0 +1,38 @@
+{
+  "decrypt-birth0": {
+    "fiber_api": 1,
+    "global_minor_body": 0,
+    "major_body": 1,
+    "native_compiled": 0,
+    "output_sha256": "c0110a1a41194d5f32f7cf9b4606a2b3d110ef10808da48b879ac729fac727da",
+    "process_api": 0,
+    "rss_highwater_platform": 46759936
+  },
+  "decrypt-birth1": {
+    "fiber_api": 1,
+    "global_minor_body": 0,
+    "major_body": 1,
+    "native_compiled": 0,
+    "output_sha256": "c0110a1a41194d5f32f7cf9b4606a2b3d110ef10808da48b879ac729fac727da",
+    "process_api": 0,
+    "rss_highwater_platform": 46678016
+  },
+  "scattered-birth0": {
+    "fiber_api": 0,
+    "global_minor_body": 0,
+    "major_body": 1,
+    "native_compiled": 0,
+    "output_sha256": "ce162d7f645314f10434d214991445bfa00e114467f419c07dc01625c656fa7f",
+    "process_api": 0,
+    "rss_highwater_platform": 44711936
+  },
+  "scattered-birth1": {
+    "fiber_api": 0,
+    "global_minor_body": 0,
+    "major_body": 1,
+    "native_compiled": 0,
+    "output_sha256": "ce162d7f645314f10434d214991445bfa00e114467f419c07dc01625c656fa7f",
+    "process_api": 0,
+    "rss_highwater_platform": 44384256
+  }
+}

@@ -1,0 +1,3499 @@
+[
+  {
+    "argv": [
+      "make",
+      "-j1",
+      "all"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "sh",
+      "test/suite-lane-stop-straggler.sh"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-straggler",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-aot-multiseed.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-aot-multiseed.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-aot-profile-env.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-aot-profile-env.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-aot-quantum.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-aot-quantum.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-aot-release.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-aot-release.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-aot-size.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-aot-size.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-array-inline8.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-array-inline8.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-array.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-array.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-asm.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-asm.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-atom.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-atom.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-autopgo.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-autopgo.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-boot.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-boot.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-buffer.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-buffer.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-bundle.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-bundle.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-callgraph.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-callgraph.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-capi.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-capi.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-cfuns.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-cfuns.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-chan-pack-panic.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-chan-pack-panic.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-compile-escape-report.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-compile-escape-report.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-compile.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-compile.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-corelib.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-corelib.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-dce-harness.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-dce-harness.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-dce-reachable.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-dce-reachable.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-dce-strip.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-dce-strip.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-debug.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-debug.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-defproc.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-defproc.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-destructure.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-destructure.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-dev-profile.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-dev-profile.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-ev-deinit-uaf.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-ev-deinit-uaf.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-ev-render-loop.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-ev-render-loop.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-ev.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-ev.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-ev2.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-ev2.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-ffi.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-ffi.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-fiber-capture.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-fiber-capture.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-filewatch.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-filewatch.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-future.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-future.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-arena-rss.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-arena-rss.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-arena-trim.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-arena-trim.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-arena.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-arena.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-env-queue.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-env-queue.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-lazy-attach.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-lazy-attach.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-major-log.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-major-log.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-minor.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-minor.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-owner0-barrier.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-owner0-barrier.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-proc-chain-depth.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-proc-chain-depth.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-profile-scoped.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-profile-scoped.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-queued-fiber-mark.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-queued-fiber-mark.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-shallow-mark-order.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-shallow-mark-order.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-slab-pages.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-slab-pages.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-stress.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-stress.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-verify-large-holder.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-gc-verify-large-holder.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-hinted-export.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-hinted-export.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-infer-union.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-infer-union.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-interrupt.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-interrupt.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-inttypes.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-inttypes.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-io.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-io.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-lane-chan.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-lane-chan.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-lane-code-cache.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-lane-code-cache.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-lane-pages.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-lane-pages.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-lane-pool-owner.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-lane-pool-owner.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-lane-probe.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-lane-probe.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-lane-steal.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-lane-steal.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-lane-stop-wake.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-lane-stop-wake.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-lanes.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-lanes.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-lazy.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-lazy.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-mailbox.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-mailbox.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-marsh.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-marsh.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-math.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-math.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-multimethod.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-multimethod.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-named-registry.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-named-registry.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-native-abi-types.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-native-abi-types.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-native-array-result.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-native-array-result.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-native-dispatch.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-native-dispatch.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-native-fiber.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-native-fiber.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-native-joint-dispatch.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-native-joint-dispatch.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-native-keyword.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-native-keyword.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-native-string.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-native-string.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-native-struct-shape.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-native-struct-shape.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-native-void.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-native-void.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-net.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-net.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-os.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-os.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-drain-build-bound.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-drain-build-bound.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-inbox-root-leak.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-inbox-root-leak.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-inbox-wakeup.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-inbox-wakeup.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-inbox.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-inbox.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-lane0-inbox-slots.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-lane0-inbox-slots.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-mailbox.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-mailbox.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-parkroot.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-parkroot.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-rare-op-guard.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-rare-op-guard.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-recvfast.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-recvfast.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-runnext-fair.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-runnext-fair.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-runnext.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-runnext.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-self-fwd-fifo.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-self-fwd-fifo.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-stop-busy.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-stop-busy.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-stop-pace.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-stop-pace.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-p2-wake.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-p2-wake.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-parse.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-parse.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-peg.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-peg.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pgo-cache-migration.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pgo-cache-migration.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pgo-seed.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pgo-seed.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pid-aux.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pid-aux.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pid-collision.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pid-collision.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pid-directory.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pid-directory.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pid-generation.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pid-generation.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pid-lane-exit.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pid-lane-exit.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pid-lane0.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pid-lane0.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pid-registered-agg.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pid-registered-agg.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pid-registry.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pid-registry.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pid-stress.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pid-stress.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pool.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pool.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-pp.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-pp.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc-capture-locality.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-proc-capture-locality.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc-map-lifecycle.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-proc-map-lifecycle.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc-map-liveness.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-proc-map-liveness.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc-map-resources.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-proc-map-resources.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc-map-saturated.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-proc-map-saturated.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc-map-yield-contract.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-proc-map-yield-contract.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc-map.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-proc-map.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc-spawn-return.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-proc-spawn-return.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc-uniform.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-proc-uniform.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-proc.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-process-heaps.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-process-heaps.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-profile-def-reuse.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-profile-def-reuse.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-profile-merge.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-profile-merge.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-profile-stop-suspended.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-profile-stop-suspended.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-profile-uaf.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-profile-uaf.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-profile.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-profile.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-quantum.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-quantum.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-sched-fairness.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-sched-fairness.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-shared.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-shared.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-spawn-batch-order.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-spawn-batch-order.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-specials.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-specials.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-string.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-string.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-strtod.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-strtod.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-struct.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-struct.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-supervisor.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-supervisor.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-symcache.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-symcache.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-table.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-table.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-tasklet.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-tasklet.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-thread.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-thread.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-trace-env.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-trace-env.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-tuple.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-tuple.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-unknown.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-unknown.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-value.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-value.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-vm.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-suite-vm.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/3sum.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-3sum.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/abstract-unix-socket.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-abstract-unix-socket.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/assembly.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-assembly.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/async-execute.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-async-execute.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/batched-native-kernel.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-batched-native-kernel.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/channel.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-channel.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/chatserver.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-chatserver.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/colors.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-colors.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/concurrency-hybrid.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-concurrency-hybrid.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/debug.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-debug.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/debugger.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-debugger.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/echoclient.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-echoclient.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/echoserve.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-echoserve.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/error.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-error.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/evlocks.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-evlocks.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/evsleep.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-evsleep.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/filewatch.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-filewatch.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/five-million.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-five-million.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/fizzbuzz.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-fizzbuzz.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/future.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-future.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/game-of-life-procs.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-game-of-life-procs.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/hello.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-hello.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/iterate-fiber.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-iterate-fiber.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/lazyseqs.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-lazyseqs.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/life.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-life.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/lineloop.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-lineloop.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/mailbox.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-mailbox.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/marshal-stress.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-marshal-stress.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/maxtriangle.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-maxtriangle.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/parallel-map.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-parallel-map.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/pool.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-pool.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/posix-exec.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-posix-exec.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/primes.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-primes.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/proc-lane.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-proc-lane.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/proc.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-proc.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/rtest.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-rtest.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/select.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-select.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/select2.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-select2.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/sigaction.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-sigaction.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/supervisor.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-supervisor.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/tasklet.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-tasklet.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/tcpclient.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-tcpclient.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/tcpserver.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-tcpserver.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/threaded-channels.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-threaded-channels.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/udpclient.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-udpclient.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/udpserver.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-udpserver.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/urlloader.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-urlloader.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "-k",
+      "examples/weak-tables.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-normal",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "normal-example-weak-tables.ben",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "make",
+      "-B",
+      "-j1",
+      "NATIVE_EXECUTORS=1",
+      "CFLAGS=-O2 -g -ffp-contract=off -DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "all"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-native-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-array-inline8.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-array-inline8-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-array.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-array-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-owner0-barrier.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-gc-owner0-barrier-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-process-heaps.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-process-heaps-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-proc-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-marsh.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-marsh-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-debug.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-debug-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-quantum.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-quantum-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-native-array-result.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-native-array-result-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "sh",
+      "test/suite-scratch-buffers.sh"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "SCRATCH_TEST_OUT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/scratch-b0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-scratch-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-array-inline8.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-array-inline8-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-array.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-array-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-gc-owner0-barrier.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-gc-owner0-barrier-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-process-heaps.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-process-heaps-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-proc.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-proc-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-marsh.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-marsh-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-debug.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-debug-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-quantum.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-quantum-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/suite-native-array-result.ben"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-suite-native-array-result-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "sh",
+      "test/suite-scratch-buffers.sh"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "SCRATCH_TEST_OUT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/scratch-b1",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-scratch-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "./build/bender",
+      "test/native-length-emit.ben",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/length.c"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-N1-emit",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-DBENDER_NATIVE_RETIRE_CENSUS=1",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DNATIVE_LENGTH_C=\"/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/length.c\"",
+      "test/c/test-native-length.c",
+      "build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/native-length"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-native-length-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/native-length"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-native-length-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/native-length"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-native-length-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-DBENDER_NATIVE_RETIRE_CENSUS=1",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DNATIVE_LENGTH_C=\"/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/length.c\"",
+      "test/c/test-native-length-differential.c",
+      "build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/native-length-differential"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_LANES": "0",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-native-length-differential-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/native-length-differential"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-native-length-differential-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/native-length-differential"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/aot-native",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-native"
+    },
+    "exit": 0,
+    "name": "feature-native-length-differential-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O2",
+      "-g",
+      "-ffp-contract=off",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo/build/c/bender.c",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/memory-runtime.o"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "memory-uninstrumented-runtime-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O2",
+      "-g",
+      "-ffp-contract=off",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "src/mainclient/shell.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/memory-runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/memory-bender"
+    ],
+    "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+    "env": {
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/cache-normal"
+    },
+    "exit": 0,
+    "name": "memory-uninstrumented-cli-build",
+    "status": "finished"
+  }
+]

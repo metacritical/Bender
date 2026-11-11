@@ -1,0 +1,29 @@
+{
+  "RSS": "getrusage RUSAGE_SELF ru_maxrss true OS process highwater; macOS bytes, instrumented inconclusive",
+  "hooks": {
+    "static void bender_collect_body(void) {": "gc_major_entry",
+    "static void bender_collect_minor_body(void) {": "gc_minor_entry",
+    "void bender_collect_fiber_minor(BenderFiber *f) {": "gc_fiber_entry",
+    "void bender_collect_process(BenderProcess *proc) {": "gc_process_entry"
+  },
+  "inputs": {
+    "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/source/bender.c": "54609e4ac06293a91157111758f239f932846574a22cb1c3305a421fa34841ad",
+    "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-gc-correction-v2/observed.c": "1272400e24339f90febfba6634521798a74121bbcc88ec8c004ea820287c2c6e",
+    "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-gc-observer.c": "bff08740ae84f889d44a65433c0bc219b0aac6e3dd80c420ab7d5241899f9be1",
+    "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-gc-observer.py": "ed1fc25336370cca735f3e9c6e8dea2b15f01c077275e49d434a97f63287535f"
+  },
+  "meaning": "major/minor body entry even if suspend returns; scoped APIs may fall back/nest global minor; do NOT sum as unique collections; no allocation/callback/threshold/flow changes",
+  "native_macro": false,
+  "semantic_source_hashes": {
+    "src/core/array.c": "f33c668927f7c9596add2015a221f68c86ee2798bbbbfaabd35aece4c8545bdd",
+    "src/core/gc.c": "41f95b8fae420c276b3e480cf92d5862e398cc68bde0234292b59899a4869193",
+    "src/core/state.h": "58723616d8ac568ea1e6f08b3d637a389251a5b940f28bb5a31ac347ec02367c",
+    "src/core/util.h": "1e5cb5b2a3c095f224a50dd53ecfe5016638254f26bcdec6fa4458ecf8f0bf6e",
+    "src/core/vm.c": "86c1d164a2b2d3c64adde24d1e1521ba828ea85a9f3da86d2592e422572bc48a",
+    "src/include/bender.h": "c2c8d5de17713df6a50fd2f56d95ffaf08671f2008503da45bf188ba70b86a3e",
+    "test/c/test-array-inline8.c": "4c54cff62f21f5369bde6573b9270fe2914be5ebed0924cb8612d31384ac659d",
+    "test/inline8-focused.py": "9ec0609bea7e08f34eaa62bcf7ab9425d06d273c4aefad3debec7179cb51862e",
+    "test/inline8-measure.c": "c59e7bc1e820f446bc7a2dc6adad235b1d6edeca09e401de68c682154e871b6f",
+    "test/suite-array-inline8.ben": "e9104d0f067a3908ce4243e23f51dfec0525b7a3ea37c5e08e92c0a2f52b9290"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "GC_slab": "not observed in this binary; refer separately frozen instrumented evidence",
+  "output_parity": true,
+  "pair_order": "first off/on; second on/off (summary pairs normalized off,on)",
+  "pairs": [
+    [
+      47071232,
+      46759936
+    ],
+    [
+      46792704,
+      46759936
+    ]
+  ],
+  "repetitions": 4,
+  "timing_claim": false,
+  "units": "macOS bytes"
+}

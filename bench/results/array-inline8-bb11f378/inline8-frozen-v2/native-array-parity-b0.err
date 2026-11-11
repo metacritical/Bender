@@ -1,0 +1,10 @@
+Starting suite test/suite-native-array-result.ben...
+error: ("./build/bender"
+ "--aot"
+ "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot/bender-native-array-result-suite-94364/app.ben"
+ "--native"
+ "--no-auto-pgo"
+ "-o"
+ "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot/bender-native-array-result-suite-94364/app"): No such file or directory
+  in os/execute [src/core/os.c] on line 1548
+  in thunk [test/suite-native-array-result.ben] (tail call) on line 66, column 14

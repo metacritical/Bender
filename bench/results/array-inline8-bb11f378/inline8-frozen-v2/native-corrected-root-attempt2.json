@@ -1,0 +1,20 @@
+{
+  "CLI_sha256": "f80d8c07cec3ea3b4f57e0a05bea3560d65b223f1f38dc4917e9efb7deb30561",
+  "archive_sha256": "cdc24b30834d8d863b2039079035ebd4036fe5c4acb3988a460362ee07e37661",
+  "header_sha256": "0cd7966244fb5028e1854f46a0ed68fd8e6fa173e178df9c6d18ba1ccd534879",
+  "reason": "unchanged fixture hardcodes ./build/bender and AOT archive; no frozen source/test edits",
+  "repo": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/repo",
+  "runtime_sha256": "77482d5583cee7e4767c798c9356a661eb26724c82c4eb420950fa481ffcdf5d",
+  "source_inputs": {
+    "src/core/array.c": "f33c668927f7c9596add2015a221f68c86ee2798bbbbfaabd35aece4c8545bdd",
+    "src/core/gc.c": "41f95b8fae420c276b3e480cf92d5862e398cc68bde0234292b59899a4869193",
+    "src/core/state.h": "58723616d8ac568ea1e6f08b3d637a389251a5b940f28bb5a31ac347ec02367c",
+    "src/core/util.h": "1e5cb5b2a3c095f224a50dd53ecfe5016638254f26bcdec6fa4458ecf8f0bf6e",
+    "src/core/vm.c": "86c1d164a2b2d3c64adde24d1e1521ba828ea85a9f3da86d2592e422572bc48a",
+    "src/include/bender.h": "c2c8d5de17713df6a50fd2f56d95ffaf08671f2008503da45bf188ba70b86a3e",
+    "test/c/test-array-inline8.c": "4c54cff62f21f5369bde6573b9270fe2914be5ebed0924cb8612d31384ac659d",
+    "test/inline8-focused.py": "9ec0609bea7e08f34eaa62bcf7ab9425d06d273c4aefad3debec7179cb51862e",
+    "test/inline8-measure.c": "c59e7bc1e820f446bc7a2dc6adad235b1d6edeca09e401de68c682154e871b6f",
+    "test/suite-array-inline8.ben": "e9104d0f067a3908ce4243e23f51dfec0525b7a3ea37c5e08e92c0a2f52b9290"
+  }
+}

@@ -1,0 +1,144 @@
+[
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O2",
+      "-g",
+      "-ffp-contract=off",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DINLINE8_GC_AMALGAMATION=\"/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-gc-correction-v2/observed.c\"",
+      "tmp/inline8-gc-observer.c",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-gc-correction-v2/observer"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-gc-correction-v2/observer",
+      "-e",
+      "(gccollect) (assert (= 8 (length @[0 1 2 3 4 5 6 7]))) (print :observer-ok)"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "observer-semantic-smoke",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-gc-correction-v2/observer",
+      "/Users/pankajdoharey/Development/Projects/ML/ttfx/janet-port/bin/ttfx-cli.ben",
+      "--seed",
+      "42",
+      "--text",
+      "HELLO",
+      "--dump-frames",
+      "--max-frames",
+      "400",
+      "decrypt"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "decrypt-birth0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-gc-correction-v2/observer",
+      "/Users/pankajdoharey/Development/Projects/ML/ttfx/janet-port/bin/ttfx-cli.ben",
+      "--seed",
+      "42",
+      "--text",
+      "HELLO",
+      "--dump-frames",
+      "--max-frames",
+      "400",
+      "decrypt"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "decrypt-birth1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-gc-correction-v2/observer",
+      "/Users/pankajdoharey/Development/Projects/ML/ttfx/janet-port/bin/ttfx-cli.ben",
+      "--seed",
+      "42",
+      "--text",
+      "HELLO",
+      "--dump-frames",
+      "--max-frames",
+      "400",
+      "scattered"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "scattered-birth0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-gc-correction-v2/observer",
+      "/Users/pankajdoharey/Development/Projects/ML/ttfx/janet-port/bin/ttfx-cli.ben",
+      "--seed",
+      "42",
+      "--text",
+      "HELLO",
+      "--dump-frames",
+      "--max-frames",
+      "400",
+      "scattered"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "scattered-birth1",
+    "status": "finished"
+  }
+]

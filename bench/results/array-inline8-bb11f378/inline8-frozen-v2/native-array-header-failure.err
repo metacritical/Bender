@@ -1,0 +1,16 @@
+Starting suite test/suite-native-array-result.ben...
+In file included from /Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot/bender-native-array-result-suite-94594/app.c:3:
+/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-10c2a87z/repo/./build/bender.h:23:10: fatal error: 'benderconf.h' file not found
+   23 | #include "benderconf.h"
+      |          ^~~~~~~~~~~~~~
+1 error generated.
+In file included from /Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot/bender-native-array-result-suite-94594/app-native/native.c:1:
+/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-10c2a87z/repo/./build/bender.h:23:10: fatal error: 'benderconf.h' file not found
+   23 | #include "benderconf.h"
+      |          ^~~~~~~~~~~~~~
+1 error generated.
+bender --aot: cc failed with exit 1
+[31m✘[0m test/suite-native-array-result.ben:66: "native build succeeds": false
+error: ("/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot/bender-native-array-result-suite-94594/app"): Resource temporarily unavailable
+  in os/execute [src/core/os.c] on line 1548
+  in thunk [test/suite-native-array-result.ben] (tail call) on line 78, column 14

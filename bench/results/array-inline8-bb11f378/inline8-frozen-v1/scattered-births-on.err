@@ -1,0 +1,2 @@
+frames=33
+INLINE8_RESULT make_success=1765 make_n8=52 inline_births=52 gc_array_births=2903 gc_array_requested_bytes=96224 backing_malloc=1997 backing_malloc_bytes=9984 backing_realloc=3254 backing_realloc_bytes=177296 backing_free=2638 spills=0 major=0 minor=0 fiber_minor=0 process_minor=0 pressure_last_sample=5589057 peak_sample_pages=1483 peak_sample_live_slots=53596 peak_sample_slot_bytes=4368480 peak_sample_arena_resident=44567552 peak_rss_platform=44482560 sizeof_array=32 sizeof_value=8

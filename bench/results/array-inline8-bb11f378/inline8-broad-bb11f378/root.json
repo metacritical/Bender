@@ -1,0 +1,13 @@
+{
+  "parent": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv",
+  "profile_identity": {
+    "test/fixtures/native-continuation-chain.ben": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo/test/fixtures/native-continuation-chain.ben"
+    ],
+    "test/fixtures/native-continuation.ben": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo/test/fixtures/native-continuation.ben"
+    ]
+  },
+  "repo": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-broad-bb11f378-m53fssqv/repo",
+  "source_commit": "bb11f378637f9828765f0963e4848b5cd1a36794"
+}

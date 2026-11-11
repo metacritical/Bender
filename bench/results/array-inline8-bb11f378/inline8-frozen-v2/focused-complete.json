@@ -1,0 +1,13 @@
+{
+  "all_required_legs_completed": true,
+  "completion_journal": "completion-commands.json",
+  "configs": [
+    "off",
+    "on",
+    "asan-on"
+  ],
+  "native_corrected_cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/repo",
+  "original_setup_failure": "native-array-parity-b0 exit1 missing ./build/bender before AOT",
+  "reused_passed_controls": "unchanged v2 inputs; off/on prior legs retained",
+  "source_frozen": true
+}

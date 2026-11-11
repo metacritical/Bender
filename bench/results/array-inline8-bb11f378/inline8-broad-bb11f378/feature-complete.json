@@ -1,0 +1,11 @@
+{
+  "N1_executions": 4,
+  "birth_controls": [
+    "0",
+    "1"
+  ],
+  "feature_native_build": true,
+  "focused_v2_combined_sanitizer_reuse": "same reviewed 11 source/test hashes, explicitly not rerun full Cartesian matrix",
+  "scratch_per_control": 1,
+  "semantic_suites_per_control": 9
+}

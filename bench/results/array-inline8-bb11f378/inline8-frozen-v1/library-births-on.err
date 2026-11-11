@@ -1,0 +1,6 @@
+Starting suite test/suite-array.ben...
+test/suite-array.ben:81:3: compile warning (strict): binding a is shadowing a top-level binding
+test/suite-array.ben:90:3: compile warning (strict): binding a is shadowing a top-level binding
+Finished suite test/suite-array.ben in 0.003 seconds - 69 of 69 tests passed (0 skipped).
+INLINE8_SHELL_RETURN status=0
+INLINE8_RESULT make_success=158 make_n8=0 inline_births=0 gc_array_births=517 gc_array_requested_bytes=16544 backing_malloc=373 backing_malloc_bytes=14992 backing_realloc=456 backing_realloc_bytes=118112 backing_free=500 spills=0 major=0 minor=0 fiber_minor=0 process_minor=0 pressure_last_sample=273717 peak_sample_pages=206 peak_sample_live_slots=9045 peak_sample_slot_bytes=734400 peak_sample_arena_resident=5292512 peak_rss_platform=7864320 sizeof_array=32 sizeof_value=8

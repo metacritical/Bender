@@ -1,0 +1,1433 @@
+[
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DINLINE8_AMALGAMATION=\"/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/source/bender.c\"",
+      "test/c/test-array-inline8.c",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-C"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-C-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-C"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_GC_ARENA": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-C-b1-a1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/source/bender.c",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-runtime.o"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-runtime-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "src/mainclient/shell.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-bender"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-cli-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-bender",
+      "test/suite-array-inline8.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-suite-array-inline8-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-bender",
+      "test/suite-array.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-suite-array-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-bender",
+      "test/suite-gc-owner0-barrier.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-suite-gc-owner0-barrier-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-bender",
+      "test/suite-process-heaps.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-suite-process-heaps-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-bender",
+      "test/suite-marsh.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-suite-marsh-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-bender",
+      "test/suite-debug.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-suite-debug-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-bender",
+      "test/suite-proc.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-suite-proc-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-bender",
+      "test/suite-quantum.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-suite-quantum-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/off-bender",
+      "test/suite-array-inline8.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "2",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "off-worker-lanes",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-DINLINE8_AMALGAMATION=\"/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/source/bender.c\"",
+      "test/c/test-array-inline8.c",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-C"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-C-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-C"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_GC_ARENA": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-C-b0-a1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-C"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_GC_ARENA": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-C-b1-a1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/source/bender.c",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-runtime.o"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-runtime-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "src/mainclient/shell.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-cli-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-array-inline8.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-array-inline8-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-array.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-array-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-gc-owner0-barrier.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-gc-owner0-barrier-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-process-heaps.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-process-heaps-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-marsh.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-marsh-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-debug.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-debug-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-proc.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-proc-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-quantum.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-quantum-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-array-inline8.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-array-inline8-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-array.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-array-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-gc-owner0-barrier.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-gc-owner0-barrier-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-process-heaps.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-process-heaps-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-marsh.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-marsh-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-debug.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-debug-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-proc.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-proc-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-quantum.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-suite-quantum-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/source/bender.c",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/native-runtime.o"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "native-runtime-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "src/mainclient/shell.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/native-runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/native-bender"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "native-cli-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/native-bender",
+      "test/suite-native-array-result.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "1",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 1,
+    "name": "native-array-parity-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "ar",
+      "rcs",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-10c2a87z/repo/build/libbender.a",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/native-runtime.o"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "1",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "native-archive-package",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "ar",
+      "rcs",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/repo/build/libbender.a",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/native-runtime.o"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "1",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "native-archive-package-attempt2",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/repo/build/bender",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/repo/tools/patch-header.ben",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/repo/src/include/bender.h",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/repo/src/conf/benderconf.h",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/repo/build/bender.h"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "1",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "native-configured-header-attempt2",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/record-cc",
+      "-O2",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-I",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/repo/build",
+      "-I",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/repo/src/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/header-link-smoke.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/repo/build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/header-link-smoke"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "1",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "native-header-link-smoke-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/inline8-v2-native-wo1xk17g/header-link-smoke"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "1",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "native-header-link-smoke",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/on-bender",
+      "test/suite-array-inline8.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "2",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "on-worker-lanes",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-fsanitize=address,undefined",
+      "-fno-omit-frame-pointer",
+      "-mllvm",
+      "-asan-stack=0",
+      "-DINLINE8_AMALGAMATION=\"/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/source/bender.c\"",
+      "test/c/test-array-inline8.c",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-C"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-C-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-C"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_GC_ARENA": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-C-b0-a0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-C"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_GC_ARENA": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-C-b0-a1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-C"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_GC_ARENA": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-C-b1-a0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-C"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_GC_ARENA": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-C-b1-a1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-fsanitize=address,undefined",
+      "-fno-omit-frame-pointer",
+      "-mllvm",
+      "-asan-stack=0",
+      "-c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/source/bender.c",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-runtime.o"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-runtime-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DBENDER_EXPERIMENTAL_ARRAY_INLINE8",
+      "-fsanitize=address,undefined",
+      "-fno-omit-frame-pointer",
+      "-mllvm",
+      "-asan-stack=0",
+      "src/mainclient/shell.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-cli-build",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-array-inline8.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-array-inline8-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-array.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-array-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-gc-owner0-barrier.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-gc-owner0-barrier-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-process-heaps.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-process-heaps-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-marsh.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-marsh-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-debug.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-debug-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-proc.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-proc-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-quantum.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "0",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-quantum-b0",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-array-inline8.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-array-inline8-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-array.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-array-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-gc-owner0-barrier.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-gc-owner0-barrier-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-process-heaps.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-process-heaps-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-marsh.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-marsh-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-debug.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-debug-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-proc.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-proc-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-quantum.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "0",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-suite-quantum-b1",
+    "status": "finished"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/asan-on-bender",
+      "test/suite-array-inline8.ben"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2",
+    "env": {
+      "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+      "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/aot",
+      "BENDER_ARRAY_INLINE8": "1",
+      "BENDER_LANES": "2",
+      "BENDER_NATIVE_EXECUTORS": "0",
+      "BENDER_NO_PROFILE": "1",
+      "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/array-inline8-ea6ac3f2/tmp/inline8-frozen-v2/cache"
+    },
+    "exit": 0,
+    "name": "asan-on-worker-lanes",
+    "status": "finished"
+  }
+]

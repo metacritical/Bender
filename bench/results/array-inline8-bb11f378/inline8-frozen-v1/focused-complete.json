@@ -1,0 +1,8 @@
+{
+  "configs": [
+    "off",
+    "on",
+    "asan-on"
+  ],
+  "source_frozen": true
+}

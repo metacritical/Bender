@@ -1,0 +1,9 @@
+Starting suite test/suite-native-array-result.ben...
+native_init: registered 7 wrappers
+native-telemetry id=00000001 name=mut_return calls=1 arity-guard-failures=1 type-guard-failures=1
+native-telemetry id=00000003 name=composed calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000004 name=distinct calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000005 name=exact_tail calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000006 name=mut_nil calls=0 arity-guard-failures=0 type-guard-failures=1
+native-telemetry id=00000009 name=fold_limbs calls=3 arity-guard-failures=0 type-guard-failures=0
+Finished suite test/suite-native-array-result.ben in 1.384 seconds - 16 of 16 tests passed (0 skipped).
