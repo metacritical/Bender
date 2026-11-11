@@ -311,7 +311,7 @@ Each fix has its own failing-first test and a kill switch read once.
 | item | fix | switch | test |
 |---|---|---|---|
 | H1 runnext starvation | nested resumes charge the polls they spent to the outer quantum (vm.c); after 64 consecutive handoffs, or right after a fairness tick, the woken receiver goes to the tail (ev.c; probe `:handoff-capped`) | `BENDER_QUANTUM_CHARGE_NESTED=0`, `BENDER_SCHED_RUNNEXT_CAP=0` | suite-p2-runnext-fair |
-| H2 1M density stop | the `:stop` wake steps only while < 256 tasks are queued, or 10 ms after the last step | `BENDER_INBOX_STOP_PACE=0` | suite-p2-stop-pace |
+| H2 1M density stop | the `:stop` wake admits chunks of 256 while < 256 tasks are queued; after 10 ms with a busy queue it admits just one notification (AI-authored ASan correction; see `stop-pacing-correction.md`) | `BENDER_INBOX_STOP_PACE=0` | suite-p2-stop-pace |
 | M1 dead drainer | rare ops are validated in C; a lane VM detaches every inbox at deinit; replies go by `ev/give` to channels, by `proc/send` to procs | `BENDER_INBOX_RARE_GUARD=0` | suite-p2-rare-op-guard |
 | M2 self-forward FIFO | a same-lane forward to an unbuilt proc is `[:proc-fwd-self]`, counted per serial; later sends follow it while the count is non-zero | `BENDER_P2_SELF_FIFO=0` | suite-p2-self-fwd-fifo |
 | M3 drain build bound | a drain stops after 4096 built procs; with ≥ 4096 queued it waits while the queue shrinks (10 ms without progress: 256-build drain) | `BENDER_INBOX_BUILD_BOUND=0` | suite-p2-drain-build-bound |
