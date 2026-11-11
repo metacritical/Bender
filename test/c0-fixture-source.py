@@ -33,7 +33,9 @@ def inputs(root):
     paths.extend([root / "test/c/test-compile-escape-report.c",
                   root / "test/c/test-compile-escape-report-native.c",
                   root / "test/c0-fixture-source.py",
-                  root / "test/c0-native-runner-negative.py"])
+                  root / "test/c0-native-runner-negative.py",
+                  root / "test/c/test-inline-branch-encoding.c",
+                  root / "test/fixtures/inline-branch-encoding.ben"])
     return {str(p.relative_to(root)): digest(p) for p in sorted(set(paths))}
 
 

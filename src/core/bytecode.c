@@ -1723,14 +1723,14 @@ uint32_t *bender_bytecode_inline_chunk(BenderFuncDef *idef,
                     int32_t pc = remap[old_pc];
                     int32_t old_jump = ((int32_t)(idef->bytecode[old_pc])) >> 16;
                     int32_t new_jump = remap[old_pc + old_jump] - pc;
-                    code[pc] = (code[pc] & 0xFFFFU) | (uint32_t)(new_jump << 16);
+                    code[pc] = (code[pc] & 0xFFFFU) | ((uint32_t)new_jump << 16);
                 }
                 continue;
                 case JOP_JUMP: {
                     int32_t pc = remap[old_pc];
                     int32_t old_jump = ((int32_t)(idef->bytecode[old_pc])) >> 8;
                     int32_t new_jump = remap[old_pc + old_jump] - pc;
-                    code[pc] = JOP_JUMP | (uint32_t)(new_jump << 8);
+                    code[pc] = JOP_JUMP | ((uint32_t)new_jump << 8);
                 }
                 continue;
             }

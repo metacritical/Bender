@@ -29,5 +29,12 @@ ${CC:-cc} $C0_TEST_CFLAGS -std=c99 -Isrc/include -Isrc/conf \
     > "$root/contracts-build.log" 2>&1
 python3 test/c0-fixture-source.py verify "$root"
 "$root/contracts"
+${CC:-cc} $C0_TEST_CFLAGS -std=c99 -Isrc/include -Isrc/conf \
+    "-DC0_AMALGAMATION=\"$root/bender.c\"" \
+    test/c/test-inline-branch-encoding.c -lm -lpthread -ldl -o "$root/inline-branches" \
+    > "$root/inline-branches-build.log" 2>&1
+python3 test/c0-fixture-source.py verify "$root"
+"$root/inline-branches"
+"$root/bender" test/fixtures/inline-branch-encoding.ben
 "$root/bender" test/suite-compile-escape-report.ben
 printf 'C0 source-verified focused evidence: %s\n' "$root"

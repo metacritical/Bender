@@ -1,0 +1,14 @@
+# AI-authored ordinary optimize-2 non-tail inlining regression; no report API.
+(def backwards (asm '{:arity 1 :slotcount 2 :bytecode [
+  :again (addim 0 0 -1) (gtim 1 0 0) (jmpno 1 :done) (jmp :again) :done (ret 0)]}))
+(def backwards-cond (asm '{:arity 1 :slotcount 2 :bytecode [
+  :again (addim 0 0 -1) (gtim 1 0 0) (jmpif 1 :again) (ret 0)]}))
+(def env (make-env (curenv)))
+(put env :optimize 2)
+(put env 'backwards @{:value backwards})
+(put env 'backwards-cond @{:value backwards-cond})
+(each name ['backwards 'backwards-cond]
+  (def compiled (compile (tuple 'fn [] (tuple '+ 1 (tuple name 3))) env "inline-backedge-repro"))
+  (assert (function? compiled))
+  (assert (= 1 ((compiled)))))
+(print :inline-branch-compile-execution-parity)
