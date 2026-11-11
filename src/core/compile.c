@@ -1663,9 +1663,55 @@ BENDER_CORE_FN(cfun_compile, "(compile ast &opt env source lints)",
     }
 }
 
+/* AI-authored explicit diagnostic; fixed errors never format input values. */
+BENDER_CORE_FN(cfun_compile_escape_report,
+              "(compile/escape-report function &opt options)",
+              "Returns a bounded constructor/capture-shape inventory of finalized bytecode. "
+              "Does not perform escape analysis or grant reuse/native permission. "
+              "Omitted or nil options default to {:recurse true}; otherwise a plain struct/table "
+              "may contain only :recurse with an exact Boolean. "
+              "Exhaustion returns an explicit partial report with observed counts. "
+              "Requires the same sandbox permission as disasm.") {
+    bender_sandbox_assert(BENDER_SANDBOX_ASM);
+    bender_arity(argc, 1, 2);
+    if (!bender_checktype(argv[0], BENDER_FUNCTION))
+        bender_panic("compile/escape-report expects a bytecode function");
+    int recurse = 1;
+    if (argc == 2 && !bender_checktype(argv[1], BENDER_NIL)) {
+        const BenderKV *data;
+        int32_t capacity, count;
+        if (bender_checktype(argv[1], BENDER_TABLE)) {
+            BenderTable *t = bender_unwrap_table(argv[1]);
+            if (t->proto) bender_panic("compile/escape-report options must be plain");
+            data = t->data; capacity = t->capacity; count = t->count;
+        } else if (bender_checktype(argv[1], BENDER_STRUCT)) {
+            BenderStruct t = bender_unwrap_struct(argv[1]);
+            if (bender_struct_head(t)->proto) bender_panic("compile/escape-report options must be plain");
+            data = t; capacity = bender_struct_capacity(t); count = bender_struct_length(t);
+        } else {
+            bender_panic("compile/escape-report options must be nil or a plain struct/table");
+        }
+        if (capacity < 0 || capacity > 64 || count < 0 || count > 1 || count > capacity)
+            bender_panic("compile/escape-report options exceed bounded shape");
+        for (int32_t i = 0; i < capacity; i++) {
+            Bender key = data[i].key;
+            if (bender_checktype(key, BENDER_NIL)) continue;
+            if (!bender_checktype(key, BENDER_KEYWORD) ||
+                    bender_string_length(bender_unwrap_keyword(key)) != 7 ||
+                    memcmp(bender_unwrap_keyword(key), "recurse", 7))
+                bender_panic("compile/escape-report unknown option");
+            if (!bender_checktype(data[i].value, BENDER_BOOLEAN))
+                bender_panic("compile/escape-report recurse must be Boolean");
+            recurse = bender_unwrap_boolean(data[i].value);
+        }
+    }
+    return bender_bytecode_inventory(bender_unwrap_function(argv[0]), recurse);
+}
+
 void bender_lib_compile(BenderTable *env) {
     BenderRegExt cfuns[] = {
         BENDER_CORE_REG("compile", cfun_compile),
+        BENDER_CORE_REG("compile/escape-report", cfun_compile_escape_report),
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, cfuns);

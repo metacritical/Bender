@@ -325,6 +325,9 @@ Shadowing benderc_shadowcheck(BenderCompiler *c, const uint8_t *sym);
 uint32_t *bender_bytecode_inline_chunk(BenderFuncDef *idef,
                                       int32_t dest_slot, uint32_t slot_delta, uint32_t const_delta);
 
+/* Explicit bounded diagnostic only; no compiler/runtime permission. */
+Bender bender_bytecode_inventory(BenderFunction *function, int recurse);
+
 /* Bytecode optimization */
 void bender_bytecode_optimize(BenderFuncDef *def, int32_t level);
 void bender_bytecode_optimize_for_analysis(BenderFuncDef *def, int32_t level,
