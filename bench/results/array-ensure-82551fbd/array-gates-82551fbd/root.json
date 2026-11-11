@@ -1,0 +1,13 @@
+{
+  "parent": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/array-gates-82551fbd-riwkpobm",
+  "profile_identity": {
+    "test/fixtures/native-continuation-chain.ben": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/array-gates-82551fbd-riwkpobm/repo/test/fixtures/native-continuation-chain.ben"
+    ],
+    "test/fixtures/native-continuation.ben": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/array-gates-82551fbd-riwkpobm/repo/test/fixtures/native-continuation.ben"
+    ]
+  },
+  "repo": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/array-gates-82551fbd-riwkpobm/repo",
+  "source_commit": "82551fbd4239eb93bd4fa2ca1aa7a4bd980958b4"
+}

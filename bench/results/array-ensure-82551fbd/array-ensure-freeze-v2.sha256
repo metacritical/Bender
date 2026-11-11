@@ -1,0 +1,3 @@
+fbc25f487a5a2141aea7822cde5cba5efaf90a5edcde22fdb0256f0c5b339584  src/core/array.c
+a5b2a21168e4a96ff7fa623ff6b98a4c507106ce68e5ebb940a43137ccf49c03  test/suite-array.ben
+acb8829cb5482b31667b0a9f3ba52bedb2bc89078431e5810817ffcb643c285c  test/c/test-array-ensure-validation.c

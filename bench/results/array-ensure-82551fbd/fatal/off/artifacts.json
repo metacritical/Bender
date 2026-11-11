@@ -1,0 +1,22 @@
+{
+  "binaries": {
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/array-gates-82551fbd-riwkpobm/fatal/off/array-C": "fc53492fe88184a8b17a98f3fb8bd6600655484d6f444419383706255df3b4f1",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/array-gates-82551fbd-riwkpobm/fatal/off/bender": "3a9d524788f1466eb77c8b442c7b99be6b68648fecfbb433f108f21a4076d456",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/array-gates-82551fbd-riwkpobm/fatal/off/runtime.o": "7071abc282399744160ff080637a963936b20cc4e9767a809ba1f02feffbcb45",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/array-gates-82551fbd-riwkpobm/fatal/off/scratch": "afc960d581f9f5db8177eb1320a48dc20f9f1efa72eb2387475e17d6f64d8aff"
+  },
+  "flags": [
+    "-std=c99",
+    "-O1",
+    "-g",
+    "-ffp-contract=off",
+    "-fsanitize=address,undefined",
+    "-fno-omit-frame-pointer",
+    "-mllvm",
+    "-asan-stack=0",
+    "-Isrc/include",
+    "-Isrc/conf",
+    "-Isrc/core"
+  ],
+  "source_sha256": "262f49c70515ef3d4fd7ba9ec61ec1780e3f7e4d4900c8607b7a7be971e1a10c"
+}

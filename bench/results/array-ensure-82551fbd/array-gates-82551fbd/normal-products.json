@@ -1,0 +1,6 @@
+{
+  "build/bender": "228861fb518fef9d506e43bb78d888bcac192ccfc5ea482543b08b3da0da13cf",
+  "build/c/bender.c": "262f49c70515ef3d4fd7ba9ec61ec1780e3f7e4d4900c8607b7a7be971e1a10c",
+  "build/libbender.a": "3e6c35b6bd11128eddddd2ac5a7f3f27224e9a3e7ad6aa6cf53372152102d43d",
+  "build/libbender.dylib": "a8d693244089512d4a7835b99f4c0a27ec078bac16b965a3f307dde33da1590a"
+}

@@ -1,0 +1,17 @@
+{
+  "argv": [
+    "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+    "tools/check-lanes.py",
+    "--output",
+    "/Users/pankajdoharey/Development/Projects/janet/tmp/array-growth-0b5e07ba/tmp/array-gates-82551fbd/lane-stock"
+  ],
+  "checker_sha256": "86210a28d2e6211e7e8216fa47492982271d5791606ba922018446f08dfb6973",
+  "cwd": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/array-gates-82551fbd-riwkpobm/repo",
+  "modes": [
+    "default",
+    "0",
+    "2"
+  ],
+  "monitor": "external first failure; stock source unchanged",
+  "profiling_enabled": true
+}

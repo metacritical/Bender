@@ -1,0 +1,14 @@
+{
+  "revision": "82551fbd4239eb93bd4fa2ca1aa7a4bd980958b4",
+  "diff": "",
+  "binary_sha256": "228861fb518fef9d506e43bb78d888bcac192ccfc5ea482543b08b3da0da13cf",
+  "environment": "BENDER_* and JANET_* cleared; isolated AOT roots and caches",
+  "extra_env": [],
+  "modes": [
+    "default",
+    "0",
+    "2"
+  ],
+  "default_policy": "off",
+  "timeout_s": 180
+}

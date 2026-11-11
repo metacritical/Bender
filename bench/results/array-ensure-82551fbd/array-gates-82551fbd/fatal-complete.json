@@ -1,0 +1,17 @@
+{
+  "VM_suites_per_combination": 16,
+  "arena_modes": [
+    "0",
+    "1"
+  ],
+  "builds": 9,
+  "executable_invocations": 73,
+  "host_byte_overflow_gap": "positive int32 target fits host size_t64; watched saturation only, no giant allocation",
+  "macro_modes": [
+    "off",
+    "on"
+  ],
+  "native_AOT_not_mislabeled_sanitized": true,
+  "normal_C_included": true,
+  "pressure": "explicit defined size_t modulo, no global saturation policy"
+}

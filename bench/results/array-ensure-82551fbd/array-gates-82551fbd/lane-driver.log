@@ -1,0 +1,9 @@
+fatal: not a git repository (or any of the parent directories): .git
+Traceback (most recent call last):
+  File "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/array-gates-82551fbd-riwkpobm/repo/tools/check-lanes.py", line 39, in <module>
+    "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/subprocess.py", line 424, in check_output
+    return run(*popenargs, stdout=PIPE, timeout=timeout, check=True,
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/subprocess.py", line 528, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['git', 'rev-parse', 'HEAD']' returned non-zero exit status 128.

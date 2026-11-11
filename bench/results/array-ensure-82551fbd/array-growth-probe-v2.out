@@ -1,0 +1,18 @@
+sizeof(Bender)=8 sizeof(size_t)=8 SIZE_MAX=18446744073709551615
+api=bender_array_ensure request=1 growth=0 allocator_calls=0 attempted_bytes=18446744073709551615 invalid_actual_resize=0 before_allocator_escape=0 unchanged_fields_content_pressure=1
+api=bender_array_ensure request=1 growth=-1 allocator_calls=0 attempted_bytes=18446744073709551615 invalid_actual_resize=0 before_allocator_escape=0 unchanged_fields_content_pressure=1
+api=bender_array_ensure request=0 growth=0 allocator_calls=0 attempted_bytes=18446744073709551615 invalid_actual_resize=0 before_allocator_escape=0 unchanged_fields_content_pressure=1
+api=bender_array_ensure request=-1 growth=-2147483648 allocator_calls=0 attempted_bytes=18446744073709551615 invalid_actual_resize=0 before_allocator_escape=0 unchanged_fields_content_pressure=1
+api=array/ensure-binding request=1 growth=-2147483648 allocator_calls=0 attempted_bytes=18446744073709551615 invalid_actual_resize=0 before_allocator_escape=0 unchanged_fields_content_pressure=1
+api=bender_array_ensure request=2 growth=0 allocator_calls=1 attempted_bytes=0 invalid_actual_resize=1 before_allocator_escape=1 unchanged_fields_content_pressure=1
+api=bender_array_ensure request=2 growth=-1 allocator_calls=1 attempted_bytes=18446744073709551600 invalid_actual_resize=1 before_allocator_escape=1 unchanged_fields_content_pressure=1
+api=bender_array_ensure request=2 growth=-2147483648 allocator_calls=1 attempted_bytes=0 invalid_actual_resize=1 before_allocator_escape=1 unchanged_fields_content_pressure=1
+api=bender_array_ensure request=2 growth=1 allocator_calls=1 attempted_bytes=16 invalid_actual_resize=0 before_allocator_escape=1 unchanged_fields_content_pressure=1
+api=bender_array_ensure request=2 growth=2 allocator_calls=1 attempted_bytes=32 invalid_actual_resize=0 before_allocator_escape=1 unchanged_fields_content_pressure=1
+api=array/ensure-binding request=2 growth=0 allocator_calls=1 attempted_bytes=0 invalid_actual_resize=1 before_allocator_escape=1 unchanged_fields_content_pressure=1
+api=array/ensure-binding request=2 growth=-1 allocator_calls=1 attempted_bytes=18446744073709551600 invalid_actual_resize=1 before_allocator_escape=1 unchanged_fields_content_pressure=1
+api=array/ensure-binding request=2 growth=-2147483648 allocator_calls=1 attempted_bytes=0 invalid_actual_resize=1 before_allocator_escape=1 unchanged_fields_content_pressure=1
+api=array/ensure-binding request=2 growth=1 allocator_calls=1 attempted_bytes=16 invalid_actual_resize=0 before_allocator_escape=1 unchanged_fields_content_pressure=1
+api=array/ensure-binding request=2 growth=2 allocator_calls=1 attempted_bytes=32 invalid_actual_resize=0 before_allocator_escape=1 unchanged_fields_content_pressure=1
+api=bender_array_ensure request=2147483647 growth=2 allocator_calls=1 attempted_bytes=17179869176 invalid_actual_resize=0 before_allocator_escape=1 unchanged_fields_content_pressure=1
+invalid_actual_resizes_reaching_allocator=6 no_hazardous_allocator_or_access_executed=1

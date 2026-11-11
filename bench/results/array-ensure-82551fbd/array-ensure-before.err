@@ -1,0 +1,2 @@
+FAIL invalid growth=0 public=0 reached allocator bytes=0 (intercepted before resize)
+Assertion failed: (allocator_calls==0 && signal==BENDER_SIGNAL_ERROR), function rejected, file test-array-ensure-validation.c, line 56.

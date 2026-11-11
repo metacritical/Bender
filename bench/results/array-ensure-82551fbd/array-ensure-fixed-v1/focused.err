@@ -1,0 +1,1 @@
+Assertion failed: (bender_vm.next_collection==pressure && bender_equals(a->data[0],sentinel)), function unchanged, file test-array-ensure-validation.c, line 36.

@@ -1,0 +1,7 @@
+Starting suite test/suite-array.ben...
+==75840==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d46c000; bottom 0x000117540000; size: 0x000055f2c000 (1441972224)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+test/suite-array.ben:81:3: compile warning (strict): binding a is shadowing a top-level binding
+test/suite-array.ben:90:3: compile warning (strict): binding a is shadowing a top-level binding
+Finished suite test/suite-array.ben in 0.011 seconds - 69 of 69 tests passed (0 skipped).

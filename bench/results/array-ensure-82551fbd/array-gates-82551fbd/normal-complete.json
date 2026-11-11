@@ -1,0 +1,6 @@
+{
+  "label": "fail-fast make-test-equivalent",
+  "lane_mode": "0",
+  "passed": 192,
+  "profiling_enabled": true
+}
