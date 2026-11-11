@@ -1,0 +1,21 @@
+{
+  "argv": [
+    "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+    "tools/check-lanes.py",
+    "--output",
+    "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/lane-stock"
+  ],
+  "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/normal",
+  "modes": [
+    "default",
+    "0",
+    "2"
+  ],
+  "cases_per_mode": 193,
+  "total": 579,
+  "profiling_disabled": false,
+  "checker_sha256": "86210a28d2e6211e7e8216fa47492982271d5791606ba922018446f08dfb6973",
+  "environment_policy": "clear BENDER_*/JANET_*; stock checker creates private XDG/AOT roots and only each lane mode",
+  "timeout_s": 180,
+  "monitor": "poll journal; terminate checker then stop any already-started later child; never continue a failed gate"
+}

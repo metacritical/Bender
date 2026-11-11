@@ -1,0 +1,191 @@
+def 0 alloc-caller arity 5 slots 10 instrs 11
+def 1 alloc-callee arity 4 slots 10 instrs 13
+def 2 panic3 arity 2 slots 6 instrs 11
+def 3 chain3 arity 1 slots 5 instrs 9
+def 4 reset-effects arity 0 slots 3 instrs 7
+def 5 r3-caller arity 4 slots 9 instrs 11
+def 6 side-caller arity 3 slots 8 instrs 11
+def 7 deep arity 2 slots 10 instrs 18
+def 8 chain2 arity 2 slots 7 instrs 11
+def 9 panic1 arity 4 slots 9 instrs 11
+def 10 chain1 arity 1 slots 6 instrs 11
+def 11 r3-callee arity 3 slots 9 instrs 13
+def 12 panic2 arity 3 slots 8 instrs 11
+def 13 side-callee arity 2 slots 6 instrs 11
+def 14 thunk arity 0 slots 31 instrs 291
+def 15 protect arity 0 slots 3 instrs 8
+def 16 with-dyns arity 0 slots 7 instrs 23
+def 17 <anon-17> arity 0 slots 3 instrs 8
+def 18 while arity 0 slots 9 instrs 53
+def 19 protect arity 0 slots 1 instrs 4
+def 20 thunk arity 0 slots 14 instrs 20
+extern 0 C/alloc-callee
+extern 1 array/push
+extern 4 buffer/clear
+extern 5 C/r3-callee
+extern 6 C/side-callee
+calls 7 7
+extern 8 C/chain3
+extern 9 C/panic2
+extern 10 C/chain2
+extern 12 C/panic3
+extern 13 buffer/push-string
+contains 14 15
+contains 14 16
+contains 14 18
+extern 14 import*
+calls 14 3
+calls 14 8
+calls 14 10
+calls 14 4
+calls 14 6
+calls 14 4
+calls 14 6
+calls 14 5
+extern 14 fiber/new
+extern 14 fiber/status
+extern 14 not
+arity-unknown 14
+extern 14 fiber/new
+extern 14 string
+extern 14 string/find
+extern 14 string
+extern 14 string/find
+extern 14 string
+calls 14 8
+calls 14 7
+calls 14 0
+extern 14 curenv
+extern 14 curenv
+extern 14 function?
+extern 14 gentry
+extern 14 gstats
+extern 14 gs
+extern 14 gs
+extern 14 gs
+extern 14 gs
+extern 14 gs
+extern 14 gs
+extern 14 eprint
+extern 14 gs
+extern 14 curenv
+extern 14 function?
+extern 14 sentry
+calls 14 18
+extern 14 print
+calls 15 9
+arity-unknown 15
+contains 16 17
+extern 16 setdyn
+arity-unknown 16
+extern 16 fiber/new
+extern 16 debug/stacktrace
+extern 16 dyn
+calls 17 9
+arity-unknown 17
+contains 18 19
+extern 18 fiber/new
+extern 18 fiber/status
+extern 18 counts
+extern 18 counts
+extern 18 counts
+extern 18 eprint
+calls 18 18
+arity-unknown 18
+extern 19 stats
+contains 20 3
+contains 20 8
+contains 20 13
+contains 20 11
+contains 20 2
+contains 20 12
+contains 20 1
+contains 20 4
+calls 8 3
+extern 13 buffer/push-string
+calls 12 2
+extern 1 array/push
+extern 4 buffer/clear
+stats 29 69 18 51 0
+reach 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+callers 0 1 14
+callers 2 1 12
+callers 3 2 8 14
+callers 4 1 14
+callers 5 1 14
+callers 6 1 14
+callers 7 2 7 14
+callers 8 1 14
+callers 9 2 15 17
+callers 10 1 14
+callers 18 2 14 18
+recursive 7
+recursive 18
+fix 21 2 0
+called-as 0 1
+called-as 2 1
+called-as 3 1
+called-as 4 0
+called-as 5 1
+called-as 6 1
+called-as 7 1
+called-as 8 1
+called-as 10 1
+called-as 18 0
+arity 0 5
+hints 0 0
+hint-call
+profile 104 rows
+ret 3 long
+ret 4 long
+ret 8 long
+ret 11 double
+ret 22 long
+ret 24 double
+ret 28 long
+ptypes 3 long
+ptypes 10 long
+rets 5 2 0 rounds 3
+dce unsafe pattern 2 def 14 (thunk) pc 114: function value pending as call argument -- stripping nothing
+native-skip 0 alloc-caller loop requires resumable VM quantum polls
+native-skip 1 alloc-callee loop requires resumable VM quantum polls
+native-skip 2 panic3 loop requires resumable VM quantum polls
+native-skip 3 chain3 loop requires resumable VM quantum polls
+native-skip 4 reset-effects zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret long
+native-skip 5 r3-caller loop requires resumable VM quantum polls
+native-skip 6 side-caller loop requires resumable VM quantum polls
+native-skip 7 deep loop requires resumable VM quantum polls
+native-skip 8 chain2 loop requires resumable VM quantum polls
+native-skip 9 panic1 loop requires resumable VM quantum polls
+native-skip 10 chain1 loop requires resumable VM quantum polls
+native-skip 11 r3-callee loop requires resumable VM quantum polls
+native-skip 12 panic2 loop requires resumable VM quantum polls
+native-skip 13 side-callee loop requires resumable VM quantum polls
+native-skip 14 thunk loop requires resumable VM quantum polls
+native-skip 15 protect zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 16 with-dyns zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 17  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 18 while zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret nil
+native-skip 19 protect zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 20 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 21 chain3 duplicate registration of site, canonical def 3
+native-skip 22 chain2 duplicate registration of site, canonical def 8
+native-skip 23 side-callee duplicate registration of site, canonical def 13
+native-skip 24 r3-callee duplicate registration of site, canonical def 11
+native-skip 25 panic3 duplicate registration of site, canonical def 2
+native-skip 26 panic2 duplicate registration of site, canonical def 12
+native-skip 27 alloc-callee duplicate registration of site, canonical def 1
+native-skip 28 reset-effects duplicate registration of site, canonical def 4
+native-executor 0 alloc-caller
+native-executor 1 alloc-callee
+native-executor 2 panic3
+native-executor 3 chain3
+native-executor 5 r3-caller
+native-executor 6 side-caller
+native-executor 8 chain2
+native-executor 9 panic1
+native-executor 10 chain1
+native-executor 11 r3-callee
+native-executor 12 panic2
+native-executor 13 side-callee
+native-lib 0 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/baseline-generated

@@ -1,0 +1,11 @@
+{
+  "stock_sha256": "a9d77f8668936a843c97db407920feed4a4882968ae617800629b907c9d733dd",
+  "equivalent_sha256": "2d0a675b6ce98661ea2fc0594e55c44efacac7fc9fe20f04c042c38c6bcbfccf",
+  "only_substitution": [
+    "build_case sanitized -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=2 -fsanitize=address,undefined -fno-omit-frame-pointer",
+    "build_case sanitized -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=2 -fsanitize=address,undefined -fno-omit-frame-pointer -mllvm -asan-stack=0"
+  ],
+  "reason": "preapproved macOS ASan fiber-stack-switch exclusion; heap/global ASan and UBSan fatal remain enabled",
+  "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+  "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"
+}

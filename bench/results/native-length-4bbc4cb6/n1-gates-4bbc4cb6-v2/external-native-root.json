@@ -1,0 +1,14 @@
+{
+  "source_commit": "4bbc4cb6b2c6e9df7e01ff82a3a3da01fe741e34",
+  "parent": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/n1-native-4bbc4cb6-mio28pmv",
+  "repo": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/n1-native-4bbc4cb6-mio28pmv/repo",
+  "identity_proof": {
+    "test/fixtures/native-continuation.ben": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/n1-native-4bbc4cb6-mio28pmv/repo/test/fixtures/native-continuation.ben"
+    ],
+    "test/fixtures/native-continuation-chain.ben": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/n1-native-4bbc4cb6-mio28pmv/repo/test/fixtures/native-continuation-chain.ben"
+    ]
+  },
+  "preserved_nested_failure": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/native-aot/native-executor-CunyfTZw"
+}

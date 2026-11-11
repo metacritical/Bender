@@ -1,0 +1,3 @@
+native_init: available 12 frame executors
+cont-identity total=306 continuations=0 refusals=89 native-returns=0 interp-calls=306
+native-continuation image passed

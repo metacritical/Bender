@@ -1,0 +1,16 @@
+{
+  "configurations": [
+    "off",
+    "on",
+    "portable-off",
+    "portable-on",
+    "asan-off",
+    "asan-on"
+  ],
+  "fatal_gc_suites_per_arena": 18,
+  "fatal_arenas": [
+    "0",
+    "1"
+  ],
+  "same_frozen_emitted_C": true
+}

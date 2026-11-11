@@ -1,0 +1,25 @@
+VM_EXITS global=859 registry=3
+exit-stat op 3 = 15
+exit-stat op 4 = 1
+exit-stat op 11 = 76
+exit-stat op 14 = 63
+exit-stat op 53 = 454
+exit-stat op 54 = 4
+exit-stat op 59 = 76
+exit-stat op 60 = 152
+exit-stat op 65 = 9
+exit-stat op 73 = 9
+mixed differential parity: interrupts=100
+mixed differential parity: interrupts=8
+mixed differential parity: interrupts=15
+mixed differential parity: interrupts=33
+paired boundary interrupts: 47 identical parked PCs/slots
+opaque constant swap observed live; primitives stay exact
+GC across VM boundaries: stable
+breakpoint/step suppression preserved
+between-resume constant mutation detected by re-entry validation
+parked mixed-frame marshal round trip passed
+later-evaluated function attached and executed natively
+boundary counters: entries=765 ops=9495 vmexits=322 edges=200 guards=0
+global: attempts=12 attached=2 vmexits=859 call-exits=454
+ambiguous descriptors refuse lazy attachment

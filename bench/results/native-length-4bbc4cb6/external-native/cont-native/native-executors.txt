@@ -1,0 +1,12 @@
+0 alloc-caller
+1 alloc-callee
+2 panic3
+3 chain3
+5 r3-caller
+6 side-caller
+8 chain2
+9 panic1
+10 chain1
+11 r3-callee
+12 panic2
+13 side-callee

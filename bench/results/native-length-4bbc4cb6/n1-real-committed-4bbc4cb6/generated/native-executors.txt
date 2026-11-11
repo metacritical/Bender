@@ -1,0 +1,371 @@
+0 effect-description
+1 build-effect
+2 effect-kind
+3 build-effect-build
+4 effect-names
+6 
+9 
+10 canvas-text-rows
+11 canvas-random-column
+12 find-coords-on-circle
+13 canvas-random-coord
+15 
+17 
+19 row-of
+20 col-of
+21 
+22 
+23 col-buckets
+24 row-buckets
+25 
+26 
+27 
+28 
+30 fxchar-new
+32 
+33 
+35 canvas-all-ids
+36 canvas-char-by-coord
+38 
+39 
+40 canvas-char-count
+42 canvas-random-row
+43 ctx-active-clear
+44 ctx-frame-cells
+46 ctx-update
+48 geom-lerp-point
+50 ctx-use-virtual-clock
+51 ctx-fire-scene-complete
+53 engine-run
+54 ctx-new-scene-eased
+55 geom-coord-on-bezier
+56 ctx-new-scene
+58 ctx-line-length
+59 ctx-clear-char-events
+60 ctx-scene
+62 ctx-reset-scene
+63 ctx-deactivate-scene
+64 ctx-seg-start
+65 ctx-path-waypoints
+66 ctx-fire-event
+68 ctx-set-visible
+69 ctx-active-snapshot
+70 ctx-active-empty?
+71 geom-line-length-doubled
+72 ctx-use-wall-clock
+74 ctx-add-frame
+77 ctx-active-include
+78 ctx-motion-set-coordinate
+82 geom-coords-in-circle
+83 ctx-apply-gradient
+86 ctx-chain-paths
+87 ctx-set-appearance
+89 geom-bezier-length
+90 scene-empty?
+91 faithful-dump
+92 ctx-frame-string
+94 ctx-anim
+96 ctx-tick-clock
+97 ctx-cyclic-pairs
+98 scene-new
+101 ctx-format-cell
+102 frame-new
+103 faithful-live
+106 ctx-round-half-even
+107 ctx-now-wall
+109 motionpath-new
+110 engine-render
+111 geom-extrapolate-ray
+112 ctx-coord-on-line
+114 rng-float
+115 rng-choice
+116 next-int
+117 randint
+119 shuffle
+121 rng-range
+122 below
+125 randrange
+127 uniform
+128 choice-index
+132 fg-gray
+133 color-gradient
+135 color-from-hex
+138 radial-fraction
+142 
+143 gradient-with-steps
+145 color-clamp
+146 tracker-complete?
+147 resequence
+148 sequence-new
+150 valid-name?
+151 tracker-new
+152 sequence-complete?
+155 sequence-reset
+156 cubic-bezier
+157 tracker-reset
+158 terminal-size
+160 
+164 
+166 
+169 
+173 
+175 
+177 
+181 
+184 protect
+185 protect
+186 flag-value
+187 flag-set?
+188 int-string?
+190 to-i
+191 flag-values
+193 
+194 
+195 
+196 
+197 
+198 
+199 
+200 
+201 
+202 
+203 
+204 
+206 
+207 
+208 decrypt-build
+210 
+212 
+215 
+216 highlight-build
+218 
+221 
+223 
+225 
+228 
+231 
+232 
+234 
+237 
+239 
+241 
+242 sweep-build
+245 
+247 
+250 
+252 
+254 
+255 
+258 
+261 
+262 
+264 
+265 
+266 errorcorrect-build
+268 
+270 
+273 
+274 
+276 
+278 
+279 
+281 
+284 
+285 overflow-build
+287 
+288 
+289 print-build
+291 
+294 
+295 
+297 
+298 orbittingvolley-build
+300 
+301 
+306 
+307 spotlights-build
+309 
+313 
+314 
+315 
+318 
+319 crumble-build
+321 
+322 unstable-build
+324 
+326 
+327 
+328 laseretch-build
+330 
+331 
+333 
+335 
+336 
+337 synthgrid-build
+339 
+341 
+342 vhstape-build
+344 
+346 
+347 
+348 thunderstorm-build
+351 
+353 
+357 wipe-next-frame
+360 
+365 floor-div
+367 
+368 canvas-build-characters
+370 
+372 canvas-build-fills
+373 canvas-build-neighbor-map
+375 
+379 
+381 
+437 main
+439 main-u64
+441 k-next-scale!
+443 seed-limbs
+444 add64
+445 xor64
+448 or64
+449 rotl64
+451 splitmix-next
+454 bitlen
+461 hex2
+464 hue-to-rgb
+467 
+473 out-bounce
+483 waves-next-frame
+487 
+490 spray-next-frame
+493 
+495 pour-next-frame
+499 
+502 
+506 
+507 thunk
+510 make-symbols
+511 choose-cipher
+512 choose-symbol
+513 prepare-typing
+516 
+517 decrypt-next-frame
+520 expand-next-frame
+523 
+525 highlight-next-frame
+528 randomsequence-next-frame
+531 
+536 
+537 breadth-first-step
+538 prims-weighted-add-links
+539 spanning-neighbors
+549 smoke-next-frame
+552 
+553 
+555 middleout-next-frame
+558 
+560 sweep-next-frame
+566 
+571 
+575 colorshift-next-frame
+578 
+584 pool-reclaim
+587 burn-init-smoke
+589 burn-on-callback
+590 burn-next-frame
+593 
+594 
+597 
+598 
+599 errorcorrect-next-frame
+603 slice-next-frame
+606 
+607 
+609 
+611 
+612 
+614 fireworks-next-frame
+615 fireworks-prepare-waypoints
+619 
+622 row-move-up
+623 row-setup
+624 row-set-color
+625 row-head
+627 
+631 
+632 
+634 
+635 print-row-move-up
+637 
+638 print-on-callback
+640 
+644 code-bits
+645 travel-complete?
+647 
+650 
+651 
+653 build-launcher-paths
+656 orbittingvolley-next-frame
+659 rings-on-callback
+660 rings-set-disperse-path
+661 rings-next-frame
+666 plain-length
+667 min-distance-coord
+668 make-spotlights
+669 spotlightable?
+670 illuminate
+671 spotlights-next-frame
+675 
+676 
+679 
+683 
+684 
+685 
+687 swarm-pop-n
+688 swarm-next-frame
+691 crumble-next-frame
+695 
+696 
+701 laseretch-next-frame
+705 
+706 bubbles-move
+707 bubbles-pop
+708 bubbles-next-frame
+710 
+711 
+713 find-even-gap
+714 synthgrid-make-line
+717 
+718 
+719 
+724 try
+725 blackhole-explode-singularity
+727 
+728 
+730 
+732 vhstape-color-frames
+733 vhstape-build-line
+734 vhstape-line-glitch
+735 vhstape-restore-line
+736 vhstape-insert-line
+738 
+740 
+742 
+743 
+747 thunderstorm-init-spark
+748 thunderstorm-build-storm-scenes
+751 thunderstorm-emit-rain
+752 thunderstorm-get-strike-char
+754 thunderstorm-start-lightning
+756 thunderstorm-step-strike
+757 thunderstorm-on-callback
+758 thunderstorm-next-frame
+762 rain-column-setup
+763 rain-column-fade-last
+765 rain-column-drop
+767 rain-column-tick
+769 
+770 
+771 
+774 

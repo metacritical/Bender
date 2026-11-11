@@ -1,0 +1,82 @@
+[
+  {
+    "argv": [
+      "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+      "test/n1-runner.py",
+      "prepare",
+      "--source",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-source-v5",
+      "--out",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-negatives-u33o7b7h/prepared"
+    ],
+    "case": "prepare",
+    "diagnostic": null,
+    "exit": 0
+  },
+  {
+    "argv": [
+      "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+      "test/n1-runner.py",
+      "execute",
+      "--out",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-negatives-u33o7b7h/stale-source"
+    ],
+    "case": "stale-source",
+    "diagnostic": "source/header/config/test hash mismatch",
+    "exit": 1
+  },
+  {
+    "argv": [
+      "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+      "test/n1-runner.py",
+      "execute",
+      "--out",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-negatives-u33o7b7h/tampered-runtime"
+    ],
+    "case": "tampered-runtime",
+    "diagnostic": "generated hash mismatch",
+    "exit": 1
+  },
+  {
+    "argv": [
+      "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+      "test/n1-runner.py",
+      "execute",
+      "--out",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-negatives-u33o7b7h/tampered-cli"
+    ],
+    "case": "tampered-cli",
+    "diagnostic": "generated hash mismatch",
+    "exit": 1
+  },
+  {
+    "argv": [
+      "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+      "test/n1-runner.py",
+      "execute",
+      "--out",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-negatives-u33o7b7h/tampered-generated"
+    ],
+    "case": "tampered-generated",
+    "diagnostic": "prepared generated hash mismatch",
+    "exit": 1
+  },
+  {
+    "argv": [
+      "sh",
+      "test/suite-native-length.sh"
+    ],
+    "case": "exit37",
+    "diagnostic": null,
+    "exit": 37
+  },
+  {
+    "argv": [
+      "sh",
+      "test/suite-native-length.sh"
+    ],
+    "case": "existing-output",
+    "diagnostic": "File exists",
+    "exit": 1
+  }
+]

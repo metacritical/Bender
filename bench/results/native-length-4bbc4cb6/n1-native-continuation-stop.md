@@ -1,0 +1,13 @@
+# AI-authored first native gate failure: continuation selection
+
+Source commit4bbc4cb6 remains frozen. All workloads STOPPED; no source/test edits or retries. Normal corrected make-test-equivalent192/192 and stock lane579/579 passed with profiling enabled. Native source-fresh build, explicit N1 runner and existing forced quantum passed.
+
+Affected invocation: tmp/n1-native-gates.py, journal tmp/n1-gates-4bbc4cb6-v2/commands.json command native-executor-fatal-equivalent exit1. Equivalent script differs from stock only by preapproved sanitized compile suffix -mllvm -asan-stack=0; sanitizer leg was never reached, so suffix unrelated. Full root tmp/n1-gates-4bbc4cb6-v2/native-aot/native-executor-CunyfTZw retained. No cleanup trap.
+
+Stock gate failed at test -s cont-native/native-continuations.txt (empty). Prior allowlist61/65, closure parity/guard, numeric/mixed image attachment, buffer/geti/scratch/alias/GC boxed/native parity passed. cont --pgo build exited0 with parity OK, but no selected continuation edge, so suite-level continuation requirement fails. Budget/portable/nointerrupt/census/disabled/sanitized cases after this point NOT run.
+
+Initial hypothesis that inherited BENDER_NO_PROFILE=1 suppressed collection is DISPROVED by actual artifacts. Boot src/boot/boot.ben6849 constructs explicit BENDER_PROFILE=1/BENDER_PROFILE_OUT collector env; profile.raw.jdn and profile.jdn exist with real calls and edges. Bounded read-only evidence: chain2->chain3 edge48, chain1->chain2 edge10, side-caller->side-callee15, alloc-caller->alloc-callee10. Logs explicitly say pgo collected profile. Do NOT blindly retry with a changed environment or call this missing-profile setup.
+
+Selection contract tools/callgraph.ben5650..5676 requires folded calledge>=5, uniquely named candidate, emitted executor cid and exact independent static cmap target. No callgraph changes in N1 (only LEN emitter class/guard). cont-build definition rows indicate existing lift-capture ABI: chain2arity2, side-callerarity3, r3-callerarity4, alloc-callerarity5. This may affect selection but is not yet a causal conclusion. Need bounded baseline selection comparison/read-only identity diagnosis before source changes. Reported to parent; no broad matrix authorization implied by failure classification.
+
+Native target environment did use BENDER_NO_PROFILE=1 globally because stock native script itself exports it; despite explicit collector working, future mixed-PGO phases should not assume targeted means profiling disabled. Preserve exact env in journal, do not modify stock checks or invent edges. No evidence-only commit yet, all remaining gates pending.

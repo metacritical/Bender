@@ -1,0 +1,7 @@
+Starting suite test/suite-aot-profile-env.ben...
+mkimage: 364 bytes, 853 registry names -> /tmp/bender-aot-profile-env-binary.c
+built /tmp/bender-aot-profile-env-binary
+[31m✘[0m test/suite-aot-profile-env.ben:31: "normal-return auto-PGO dump exists": false
+error: could not open file /tmp/bender-aot-profile-env-cache/bender/pgo/bender-aot-profile-env-binary.jdn
+  in slurp [boot.ben] on line 2522, column 13
+  in thunk [test/suite-aot-profile-env.ben] (tail call) on line 32, column 27

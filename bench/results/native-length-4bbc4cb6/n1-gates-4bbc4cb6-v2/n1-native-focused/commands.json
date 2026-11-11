@@ -1,0 +1,118 @@
+[
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/source/bender",
+      "test/native-length-emit.ben",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/length.c"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/native",
+    "environment": {
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/cache"
+    },
+    "executable_sha256": "086bad178c90c8935ea6ad5f6c006660c217a7626fb9836fcfbd76d261944846",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "emit"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-DBENDER_NATIVE_RETIRE_CENSUS=1",
+      "-DNATIVE_LENGTH_C=\"/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/length.c\"",
+      "test/c/test-native-length.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/source/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/native-length"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/native",
+    "environment": {
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/cache"
+    },
+    "executable_sha256": "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "native-length-build"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/native-length"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/native",
+    "environment": {
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/cache"
+    },
+    "executable_sha256": "8d10f26257dc03851a8f17bc1b9b9d63c6cdbb402c0c984cd54a66ce4d4a07e4",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "native-length"
+  },
+  {
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-DBENDER_NATIVE_RETIRE_CENSUS=1",
+      "-DNATIVE_LENGTH_C=\"/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/length.c\"",
+      "test/c/test-native-length-differential.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/source/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/native-length-differential"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/native",
+    "environment": {
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/cache"
+    },
+    "executable_sha256": "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "native-length-differential-build"
+  },
+  {
+    "argv": [
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/native-length-differential"
+    ],
+    "cwd": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/native",
+    "environment": {
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/n1-native-focused/cache"
+    },
+    "executable_sha256": "7451b254ddd9cdae1a40188f5e79508a1df8f735633e8d5996ecd948ba378161",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "native-length-differential"
+  }
+]

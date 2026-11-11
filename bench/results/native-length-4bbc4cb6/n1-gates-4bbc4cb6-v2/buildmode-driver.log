@@ -1,0 +1,10 @@
+buildmode-0-plain-build 0
+buildmode-0-plain-repeat 0
+buildmode-0-plain-aot 0
+buildmode-1-native-build 0
+buildmode-1-native-repeat 0
+buildmode-1-native-aot 0
+buildmode-2-plain-build 0
+buildmode-2-plain-repeat 0
+buildmode-2-plain-aot 0
+buildmode plain/native/plain plus unchanged-mode repeats and AOT registration/refusal passed

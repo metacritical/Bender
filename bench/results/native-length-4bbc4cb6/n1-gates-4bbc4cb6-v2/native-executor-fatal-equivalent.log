@@ -1,0 +1,29 @@
+native executor evidence: /Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/native-aot/native-executor-CunyfTZw
+native opcode contract: 61/65 emitter opcodes admitted; sl/slim/sr/srim deliberately emitter-only; sru/sruim excluded
+native closure evidence: /Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/native-aot/native-closure-IH8iurjA
+native-closure parity passed
+native closure entry/parity/setu exclusion passed: /Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/native-aot/native-closure-IH8iurjA
+native closure emitted ldu guard fallback passed
+native closure guard evidence: /Users/pankajdoharey/Development/Projects/janet/tmp/compiler-g3a-da512ad4/tmp/n1-gates-4bbc4cb6-v2/native-aot/native-closure-guards-l3BBLG5L
+10 numeric-sum
+11 numeric-nested
+2 boundary
+4 tail-boundary
+13 unsupported-loop
+image-executor 10 entries=1 backedges=10 guards=0
+image-executor 11 entries=1 backedges=55 guards=0
+image-executor 14 entries=1 backedges=10 guards=0
+image-executor attach attempts=19 attached=5 ambiguous=0 nomatch=14 vmexits=107 registry=9
+image-executor 1 entries=7 backedges=24 guards=0 ops=240 vmexits=6
+image-executor 2 entries=77 backedges=16 guards=0 ops=1006 vmexits=36
+image-executor 4 entries=1 backedges=4 guards=0 ops=20 vmexits=1
+image-executor 7 entries=9 backedges=4 guards=0 ops=45 vmexits=5
+image-executor 8 entries=7 backedges=0 guards=0 ops=30 vmexits=4
+image-executor 13 entries=5 backedges=3 guards=0 ops=26 vmexits=2
+2 indexed-loop
+5 scratch-loop
+0 get-loop
+7 buffer-loop
+4 buffer-guard-loop
+native-ops-global (24 6 0 18 1287 6 0 0 13 115)
+native geti/next/scratch/alias/GC image parity passed

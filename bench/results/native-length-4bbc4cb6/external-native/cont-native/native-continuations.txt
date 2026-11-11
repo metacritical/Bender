@@ -1,0 +1,5 @@
+native-continuation 0 6 alloc-callee 10
+native-continuation 5 6 r3-callee 6
+native-continuation 6 6 side-callee 15
+native-continuation 8 6 chain3 48
+native-continuation 10 6 chain2 10

@@ -1,0 +1,65 @@
+[
+  {
+    "mode": "plain",
+    "image_exit": 1,
+    "expected_refusal": true,
+    "image_sha256": "dc19149ff77531b1dfcb1abdae3961705a28696c524078929ddabe87588ccc45",
+    "product_hashes": {
+      "build/bender.o": "fad1637d059e0d7ca0ae142c90d90051baec048543122b11654709c38d69cb59",
+      "build/shell.o": "ba4d5e6b7d69eb1e126a28e6233692b5792e34b55bf27d0bd65bd74744622db1",
+      "build/bender": "83a1613bf9735eae43fd597152895a0db8b3e1ca1bf27555674e5cc2082c50ca",
+      "build/libbender.a": "533afe8e51517a01fe6d3e6e88262e0481b1250837c2774e6c3fe656502b202d",
+      "build/libbender.dylib": "25093bc110aa31a1b8b8ce72ecf30b349fc67f5f1c88744e40277eea8621bf75"
+    },
+    "product_mtime_ns": [
+      1794423884821163941,
+      1794423885033296949,
+      1794423885080596744,
+      1794423885114536499,
+      1794423885645093167
+    ],
+    "same_mode_no_rebuild": true
+  },
+  {
+    "mode": "native",
+    "image_exit": 0,
+    "expected_refusal": false,
+    "image_sha256": "05b06cd4bc39e6d73ec6f5b4a16e04bdd8e2e454eee4694ed9fbd34d9c1d973f",
+    "product_hashes": {
+      "build/bender.o": "dc783e9f61eb075f8c43e80014897daa60765192d43a9276ca8f1c3b50570152",
+      "build/shell.o": "ba4d5e6b7d69eb1e126a28e6233692b5792e34b55bf27d0bd65bd74744622db1",
+      "build/bender": "b28527a04074f458dd9ba00b402e5b69794846a8a59a37f8df8c1b8615cb2775",
+      "build/libbender.a": "6fc8232636893778ddf2c7e88bbf707d0a814eec19f08c29054e97f7ceba88e7",
+      "build/libbender.dylib": "b835f36c0fc550d37e15166c2ac2b64317daa9bcd39ea6c835912087784f6601"
+    },
+    "product_mtime_ns": [
+      1794423894320423887,
+      1794423894530113532,
+      1794423894574633001,
+      1794423894605867222,
+      1794423895147639280
+    ],
+    "same_mode_no_rebuild": true
+  },
+  {
+    "mode": "plain",
+    "image_exit": 1,
+    "expected_refusal": true,
+    "image_sha256": "635ddf79a9be6adc8d810d88f862e276afe7a3f08d7660f0aa13bce3f5fc63b6",
+    "product_hashes": {
+      "build/bender.o": "fad1637d059e0d7ca0ae142c90d90051baec048543122b11654709c38d69cb59",
+      "build/shell.o": "ba4d5e6b7d69eb1e126a28e6233692b5792e34b55bf27d0bd65bd74744622db1",
+      "build/bender": "dabd789ad019a6e0d96c956898ed409dacc33198cca2d3d91508cd06d2ce5679",
+      "build/libbender.a": "d8b85035004873b2a0aeff7f2b65cd1bf154628da8b03ebdc274a066f1fa37fd",
+      "build/libbender.dylib": "0e4ca06a1061086f057ad97324a238c343b67c05948100c64775caec7452aa1f"
+    },
+    "product_mtime_ns": [
+      1794423903337703851,
+      1794423903552797605,
+      1794423903638524960,
+      1794423903678042617,
+      1794423904311314936
+    ],
+    "same_mode_no_rebuild": true
+  }
+]

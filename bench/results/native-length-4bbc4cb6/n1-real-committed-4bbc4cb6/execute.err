@@ -1,0 +1,13 @@
+native_init: registered 8 wrappers
+native_init: available 371 frame executors
+native executor registration refused id=437
+frames=400
+native-telemetry id=000001B4 name=k_next_word_u64_bang calls=1093 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=000001B8 name=k_next_pack_bang calls=1093 arity-guard-failures=0 type-guard-failures=0
+N1_REAL id=92 entries=3035 attempts=235507 attached=0 words=313
+N1_LEN pc=34 word=0012133f retired=406 overflow=0
+N1_LEN pc=38 word=0014133f retired=6 overflow=0
+N1_LEN pc=60 word=0012143f retired=401 overflow=0
+N1_LEN pc=83 word=0018173f retired=405 overflow=0
+N1_LEN pc=91 word=0018193f retired=400 overflow=0
+N1_LEN pc=95 word=00181b3f retired=0 overflow=0
