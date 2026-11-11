@@ -1,0 +1,56 @@
+# AI-authored stop-notification liveness regression. Run as a bounded child.
+# The first cohort stays runnable until the owner releases it AFTER lanes-stop.
+# Queue admission must still reach actors beyond that cohort, without force-kill.
+(def n (scan-number (or (os/getenv "STOP_PACE_BUSY_N") "300")))
+(def ready (ev/thread-chan 1))
+(def notified (ev/thread-chan n))
+(def gate (ev/thread-chan 1))
+(def completed (ev/thread-chan n))
+(def stop-returned (ev/thread-chan 1))
+(def after-detach (ev/thread-chan n))
+(proc/lanes-start 1)
+(defn make-actors []
+  (repeat n
+    (proc/spawn (fn []
+      (assert (= :lane-stop (proc/recv)))
+      (when (> (ev/count stop-returned) 0) (ev/give after-detach :late))
+      (ev/give notified :notified)
+      # No scheduler suspension: quantum rotation keeps these tasks runnable.
+      # ev/count observes the shared channel without consuming the release.
+      (while (zero? (ev/count gate))
+        (var x 0)
+        (for i 0 100 (+= x i)))
+      (ev/give completed :completed)))))
+(make-actors)
+(proc/spawn (fn []
+  (var parked 0)
+  (var attempts 0)
+  (while (< parked n)
+    (assert (< attempts 100000) "actors never parked")
+    (++ attempts)
+    (set parked 0)
+    (var seen 0)
+    (each f (ev/all-tasks)
+      (when (and (not= f (fiber/current))
+                 (get (fiber/getenv f) :proc-self))
+        (++ seen)
+        (when (= :suspended (fiber/status f)) (++ parked))))
+    (assert (= seen n))
+    (when (< parked n) (ev/pump)))
+  (ev/give ready parked)))
+(assert (= n (ev/take ready)))
+(proc/lanes-stop)
+(ev/give stop-returned :returned)
+# 300 > chunk256: suppressing busy-queue admissions entirely would hang here.
+# No actor can finish before this release, so this proves notification under a
+# non-draining runnable cohort and the existing bounded join/detach behavior.
+(assert (= 0 (ev/count completed)))
+(repeat n (assert (= :notified (ev/take notified))))
+(when (> n 456)
+  # Each extra notification needs a >=10ms opportunity. With 224 extras the
+  # pending snapshot survives the 2s join grace and PID-directory retirement.
+  # This is an observed ordering check, not elapsed sleep used as readiness.
+  (assert (> (ev/count after-detach) 0) "pending wakes survived owner detach"))
+(ev/give gate :release)
+(repeat n (assert (= :completed (ev/take completed))))
+(print "busy-stop-notified-all")

@@ -1,0 +1,11 @@
+# AI-authored eventual notification / bounded detach regression.
+# The child must exit, not merely print a marker. No readiness sleeps.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(each n [300 480]
+  (def code (os/execute ["/bin/sh" "-c"
+                        (string "env -u BENDER_LANES STOP_PACE_BUSY_N=" n
+                                " perl -e 'alarm 12; exec @ARGV' "
+                                (dyn :executable) " test/fixtures/stop-pace-busy.ben")] :p))
+  (assert (= 0 code) (string "busy stop notifies beyond first chunk and exits (n=" n ", " code ")")))
+(end-suite)
