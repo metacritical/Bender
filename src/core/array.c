@@ -76,14 +76,23 @@ void bender_array_ensure(BenderArray *array, int32_t capacity, int32_t growth) {
     Bender *newData;
     Bender *old = array->data;
     if (capacity <= array->capacity) return;
+    if (capacity < 1) bender_panic("expected positive integer capacity");
+    if (growth < 1) bender_panic("expected positive integer growth");
     int64_t new_capacity = ((int64_t) capacity) * growth;
     if (new_capacity > INT32_MAX) new_capacity = INT32_MAX;
+    if (new_capacity < capacity || new_capacity < array->count ||
+            (uint64_t) new_capacity > SIZE_MAX / sizeof(Bender)) {
+        bender_panic("array overflow");
+    }
     capacity = (int32_t) new_capacity;
-    newData = bender_realloc(old, capacity * sizeof(Bender));
+    newData = bender_realloc(old, (size_t) capacity * sizeof(Bender));
     if (NULL == newData) {
         BENDER_OUT_OF_MEMORY;
     }
-    bender_vm.next_collection += (capacity - array->capacity) * sizeof(Bender);
+    /* Widen before subtraction for a negative constructor capacity. Keep the
+     * existing unsigned size_t pressure accounting, not a new saturation policy. */
+    bender_vm.next_collection +=
+        (size_t) ((int64_t) capacity - array->capacity) * sizeof(Bender);
     array->data = newData;
     array->capacity = capacity;
 }
@@ -237,10 +246,11 @@ BENDER_CORE_FN(cfun_array_ensure,
               "(array/ensure arr capacity growth)",
               "Ensures that the memory backing the array `arr` is large "
               "enough for `capacity` items at the given rate `growth`. "
-              "`capacity` and `growth` must be integers. If the backing "
-              "capacity is already enough, then there is no change. "
-              "Otherwise, the backing memory will be reallocated so that "
-              "there is enough space. Returns `arr`.") {
+              "`capacity` and `growth` must be integers, and `capacity` "
+              "must be positive. If the backing capacity is already enough, "
+              "then there is no change and `growth` is ignored. Otherwise, "
+              "`growth` must be positive, and the backing memory will be "
+              "reallocated so that there is enough space. Returns `arr`.") {
     bender_fixarity(argc, 3);
     BenderArray *array = bender_getarray(argv, 0);
     int32_t newcount = bender_getinteger(argv, 1);

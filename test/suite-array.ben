@@ -75,6 +75,27 @@
 (array/trim a1)
 (array/ensure @[1 1] 6 2)
 
+# AI-authored growth-validation safety regression. Positive capacity is still
+# required by this public binding; invalid growth is ignored only for a no-op.
+(each growth [0 -1 -2147483648]
+  (def a @[71])
+  (array/trim a)
+  (assert (= a (array/ensure a 1 growth)) "ensure invalid-growth no-op identity")
+  (assert-error "ensure actual resize rejects nonpositive growth"
+    (array/ensure a 2 growth))
+  (assert (deep= a @[71]) "ensure rejection preserves contents")
+  (gccollect)
+  (assert (deep= a @[71]) "ensure rejected receiver remains rooted"))
+(each growth [1 2]
+  (def a @[71])
+  (assert (= a (array/ensure a 2 growth)) "ensure positive-growth identity")
+  (assert (deep= a @[71]) "ensure positive-growth preserves count and content")
+  (array/push a 42)
+  (gccollect)
+  (assert (deep= a @[71 42]) "ensure positive backing remains usable"))
+(assert-error "ensure existing nonpositive request error" (array/ensure @[71] 0 1))
+(assert-error "ensure existing negative request error" (array/ensure @[71] -1 1))
+
 # array/join
 (assert (deep= @[1 2 3] (array/join @[] [1] [2] [3])) "array/join 1")
 (assert (deep= @[] (array/join @[])) "array/join 2")
