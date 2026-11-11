@@ -1,0 +1,118 @@
+{
+  "attribution": "AI-authored evidence under user direction",
+  "verified_source_commit": "8fcda7606c3b001e7fcdf97f5a9ad8afbb90fbd9",
+  "contract": "Explicit bounded finalized-bytecode constructor/capture inventory; all escape verdicts unknown, reuse false, dynamic weight nil; no runtime permission or speedup claim",
+  "source_hashes_sha256": {
+    "src/core/bytecode.c": "fe05d7d1b79d4caf6c11decc3a00fb845ba34d36472db52166ffe4611bf637b3",
+    "src/core/compile.c": "bf115dcbf7c585b039c190ec85e9599f10361715686b09b387d4f85c92b01512",
+    "src/core/compile.h": "c28e0661f5521b3dfdba419d3730cd6c45a9a112e06d2d3e2fc7a1085c7e5a00",
+    "test/c/test-compile-escape-report.c": "9fb1b18c22039af333067a00dd8dc1cb8207e47e84d1f2a0d21e0af21b54035b",
+    "test/c/test-compile-escape-report-native.c": "3d25ace5b4d628f3eb1cba2d1cd44e9ce3edf106ea2905537265d79a9f49e7a7",
+    "test/c/test-inline-branch-encoding.c": "bd55ff915c81b8ec48932131bb8579b55172a68f334dc473a929491580720b02",
+    "test/fixtures/inline-branch-encoding.ben": "3be981cb82b6684680e26e64bde8260144be88e2cc370b500487b64b8e1e8b9d",
+    "test/c0-fixture-source.py": "a6abdc944f41d692b0b8daffabf335ca10461f835bb620c7bd8e413e621690b7",
+    "test/c0-native-runner-negative.py": "30559433a6f2b91ab7da8e1d9abe526cbab635e8de2f5339911fb5c91f939660",
+    "test/suite-compile-escape-report.ben": "edb107de88033bc7edb06421f99c062ded9b53a8965809ad66462f62cc934044",
+    "test/suite-compile-escape-report.sh": "0771e84221ae27bff7cacdac487fb11be33f12b02634f8ccdec4b2880751caab",
+    "test/suite-compile-escape-report-native.sh": "136f25769a0e5454a4fb0adc6b6bf5d58aebc37056798d0a860c893efd07c0bc",
+    "docs/internals/compiler-c0-g3-pre-audit.md": "e84cd63077b00acfdd35d943b267dfa18bd7b732f1e9e3f46a3b1c1442f035e2"
+  },
+  "artifact_hashes_sha256": {
+    "build/bender": "f8f79087778be13ecef3ee451a479156c576094071d4de63f793797ce7265237",
+    "build/libbender.a": "35a8311ca03acc06bcea096c72d03c28be1906cf44e3413cd1927a458b85bc54",
+    "tmp/c0-sanitizer-8fcda760-20261111-175116/fixture/bender.c": "0c1eee8f777601c15c07d184131dffe8f67c4dbeade727d9aa3e8175739289a5",
+    "tmp/c0-sanitizer-8fcda760-20261111-175116/fixture/bender": "3982aa00cb9412253ba86cab93172413d8f9b2bb710311544bc6a3d6acf1b18a",
+    "tmp/c0-sanitizer-8fcda760-20261111-175116/fixture/native-off": "e8bf2bcda5f93e703833e5261b3a1a2d601e972f5b7abd5f67766a7f9bfff543",
+    "tmp/c0-sanitizer-8fcda760-20261111-175116/fixture/native-on": "7974a744c4280ac19e88a0946807820efe531638373dd34f801bbffc59cdee76",
+    "tmp/c0-aot-8fcda760/image": "718403460349c39ea55dcee8727ef55f68c3f09295826ddb217a9f3ded0220b8",
+    "tmp/c0-closure-8fcda760/off": "05b3842f88c0c8c35966d682c2dd692c4ad79f3c93fcd0fd69fadedf44a52ca2",
+    "tmp/c0-closure-8fcda760/on": "0de7918deceaa1db3883f1afe80e79bfad6b1d7b0dddacdc7e7e2c8e5f3f0db5"
+  },
+  "raw_evidence_hashes_sha256": {
+    "tmp/c0-verification-8fcda760-20261111-171621/lanes-c0-verification-8fcda760-20261111-171621/summary.json": "da936aa963e0288375a9f832c4cb0ce6131c8509519091e2c6dfc6eacf387b61",
+    "tmp/c0-sanitizer-8fcda760-20261111-175116/summary.json": "edb614136edbaa51f805054afeb66b322c124168d83a972b0a7e2510908aaf64",
+    "tmp/c0-sanitizer-8fcda760-20261111-175116/recursive-diagnostic-scan.json": "8e6e5852a115ebc12a23a5a7958f6856ace0d248969f418d062cf6f96520b7b6",
+    "tmp/c0-sanitizer-8fcda760-20261111-175116/fixture/provenance.json": "66d39d71098e11b428ac1565667f6408f12403815ebc43f719519ff3036e2866",
+    "tmp/c0-aot-8fcda760/result.json": "9f438d6439368d28fd30b01bba8d4da6cfc8f568f6af85504af5d16aad747758",
+    "tmp/c0-aot-8fcda760/original-driver-assumption.json": "09ebb1470ea154d13d1d6722fa8f2953b7a342e05d78287bbe1cca5f6e6b1184",
+    "tmp/c0-closure-8fcda760/result.json": "0ca8c409f848773037600c14762b5be4024ef0b12c492add58986fcfb90f64ee",
+    "tmp/c0-closure-8fcda760/records.json": "e7954149ebc5f8e47c114f02b3c3019392b667e51a435dc3f9a1286b134f554b"
+  },
+  "normal": {
+    "make_all_exit": 0,
+    "make_test_exit": 0,
+    "language_scripts_discovered": 143,
+    "examples_discovered": 48,
+    "lane_modes": ["default", "0", "2"],
+    "lane_cases": 579,
+    "lane_passed": 579,
+    "lane_failures": [],
+    "normal_pgo_enabled": true,
+    "source_status_at_run": "clean"
+  },
+  "sanitizer": {
+    "flags": "-O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-omit-frame-pointer -mllvm -asan-stack=0",
+    "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=1",
+    "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1",
+    "driver_commands": 31,
+    "all_commands_passed": true,
+    "focused_suite_runs": 24,
+    "c_contract_runs": 2,
+    "report_suite_extra_runner_runs": 2,
+    "native_executions": 4,
+    "negative_runner_runs": 2,
+    "logs_scanned": 54,
+    "fatal_diagnostics": 0,
+    "known_stack_switch_warning_logs": 10,
+    "note": "Each C runner additionally executes branch C and ordinary branch compile/execution regressions; commands are not unique assertion counts."
+  },
+  "numeric_native_witness": {
+    "macro_off": {"attached": false, "entries": 0, "useful_ops": 0, "result": 4950},
+    "macro_on": {"attached": true, "entries_before_report": 1, "useful_ops_before_report": 302, "entries_after_subsequent_execution": 2, "useful_ops_after_subsequent_execution": 604, "result": 4950},
+    "immediate_report_only_semantic_and_native_cache_snapshots_unchanged": true,
+    "arena_modes": ["off", "on"]
+  },
+  "aot": {
+    "vm_exit": 0,
+    "image_build_exit": 0,
+    "image_exit": 0,
+    "stdout": "c0-image-report-parity\n",
+    "stdout_parity": true,
+    "initial_failed_driver_assumption": "Expected empty VM stderr despite normal profiling; exactly one expected profile-merge line preserved, no unexpected diagnostics",
+    "separate_strict_silence_controls": "Same VM/image runtime pair with BENDER_NO_PROFILE=1 in both; output marker only, empty stderr; no rebuild or full-suite policy change",
+    "native_requested": false
+  },
+  "closure": {
+    "fixture": "test/fixtures/native-closure.ben",
+    "reader_descriptor_id": 2,
+    "live_descriptor_id": 4,
+    "mutable_closure_excluded": true,
+    "macro_off_final_exit": 0,
+    "macro_on_final_exit": 0,
+    "fixture_completion_and_assertions_passed": true,
+    "positive_entries_and_useful_ops_asserted_for_both_descriptors": true,
+    "raw_concatenated_counter_output": "closure-counts6477734345",
+    "exact_counter_split_claimed": false,
+    "coverage": "Source-eval existing fixture with real generated descriptors and matching isolated sanitizer ABI; not full native-image validation"
+  },
+  "preserved_failures": [
+    "Missing-API failing-first fixture before implementation",
+    "Independent-review partial graph dangling-target bug fixed with unreported edges",
+    "POSIX pipeline exit masking fixed and actual-runner exit37 negative passed",
+    "Preexisting inliner signed-shift UB reproduced on current and untouched master0fdae41e; two authorized casts committed separately and full gates restarted",
+    "AOT evidence driver empty-stderr assumption under PGO-normal failed, preserved and explicitly classified",
+    "Read-only registry inspection deploy-gate denial; stopped, user authorized dedicated read/search continuation",
+    "Compound artifact hash/JSON evidence operation deploy-gate denial before execution; stopped, user authorized dedicated read/write, separate hashes and evidence-only local commit"
+  ],
+  "policy": "Both denied compound operations were not retried. Gate remained enabled and unchanged. Explicit user-authorized alternative workflows only; no deployment, remote push or source/test change during final evidence packaging.",
+  "limitations": [
+    "Inventory only; no escape/reuse certificate, dynamic allocation-saved or speedup claim",
+    "16MiB accounted requested payload is not RSS or allocator residency",
+    "Memory-valid supported backing only; verifier is partial",
+    "ASan stack instrumentation disabled; known fiber warnings retained; leak detection disabled",
+    "Compiler SDK/CPATH environment not hermetically pinned",
+    "Closure smoke is source-eval generated-executor coverage, not full native-image validation",
+    "Raw closure counter positivity asserted; concatenated values not split by guess",
+    "Raw logs and binaries remain in ignored local evidence directories; committed record includes selected hashes"
+  ]
+}
