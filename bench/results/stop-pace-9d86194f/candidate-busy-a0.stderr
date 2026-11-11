@@ -1,0 +1,5 @@
+==25782==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f103000; bottom 0x00010a8d4000; size: 0x00006482f000 (1686302720)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+stop-trace lane=1 wake_ms=440.1 exit_ms=2006.9 steps=45 runq_avg=271 runq_max=299 fair_ticks=1765 runq_max_all=300 tasks=597760 done=300 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0
+profile-merge: 48 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/candidate-busy-a0/cache/bender/pgo/interpreter/source-1912686387/cumulative-25782.pending (run=48)

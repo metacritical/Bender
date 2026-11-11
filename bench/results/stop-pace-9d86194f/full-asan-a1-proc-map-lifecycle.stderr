@@ -1,0 +1,6 @@
+Starting suite test/suite-proc-map-lifecycle.ben...
+==37441==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d2db000; bottom 0x000111f70000; size: 0x00005b36b000 (1530310656)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-proc-map-lifecycle.ben in 0.273 seconds - 23 of 23 tests passed (0 skipped).
+profile-merge: 141 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a1-proc-map-lifecycle/cache/bender/pgo/interpreter/source-1035281640/cumulative-37441.pending (run=143)

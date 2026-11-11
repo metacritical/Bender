@@ -1,0 +1,31 @@
+# AI-authored candidate deterministic fixture using existing scheduler fibers.
+(def n 8000)
+(proc/lanes-start 1)
+(def ready (ev/thread-chan 1))
+(defn burn [] (var x 0) (for i 0 4000 (+= x i)) x)
+# Isolate this maker's lexical scope: do not capture the observer's fibers.
+(defn make-actors []
+  (repeat n (proc/spawn (fn [] (proc/recv) (burn)))))
+(make-actors)
+# Observer lives on the same VM as the actors. No cross-VM fiber reads.
+(proc/spawn (fn []
+  (var parked 0)
+  (var attempts 0)
+  (while (< parked n)
+    (assert (< attempts 100000) "actors never parked")
+    (++ attempts)
+    (set parked 0)
+    (var seen 0)
+    (each f (ev/all-tasks)
+      (when (and (not= f (fiber/current))
+                 (get (fiber/getenv f) :proc-self))
+        (++ seen)
+        (when (= :suspended (fiber/status f)) (++ parked))))
+    (assert (= seen n) (string "expected all actors constructed, saw " seen))
+    (when (< parked n) (ev/pump)))
+  (ev/give ready parked)))
+(def parked (ev/take ready))
+(assert (= n parked))
+(print "parked=" parked)
+(proc/lanes-stop)
+(print "stopped")

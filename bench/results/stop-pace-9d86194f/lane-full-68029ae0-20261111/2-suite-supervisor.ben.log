@@ -1,0 +1,5 @@
+examples/proc.ben:210:1: compile warning (strict): top-level binding quit is shadowing another top-level binding
+examples/supervisor.ben:218:13: compile warning (strict): binding next is shadowing a top-level binding
+Starting suite test/suite-supervisor.ben...
+Finished suite test/suite-supervisor.ben in 5.611 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 163 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/2-cache/bender/pgo/interpreter/source--143767438/cumulative-36645.pending (run=163)

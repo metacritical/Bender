@@ -1,0 +1,6 @@
+Starting suite test/suite-gc-lazy-attach.ben...
+==37227==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016bc08000; bottom 0x000113d08000; size: 0x000057f00000 (1475346432)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-gc-lazy-attach.ben in 0.435 seconds - 14 of 14 tests passed (0 skipped).
+profile-merge: 96 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a0-gc-lazy-attach/cache/bender/pgo/interpreter/source--736301134/cumulative-37227.pending (run=96)

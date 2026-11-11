@@ -1,0 +1,7 @@
+density at200000
+density at400000
+density at600000
+density section passed
+join after 640k-park stop in0.268844127655029s
+suite-lanes: all assertions passed (including policy section)
+profile-merge: 113 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/2-cache/bender/pgo/interpreter/source--831575843/cumulative-36039.pending (run=113)

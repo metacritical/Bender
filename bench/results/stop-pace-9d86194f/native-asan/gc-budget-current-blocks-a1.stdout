@@ -1,0 +1,3 @@
+survivors=7818 current=27818 interval=4194304
+survivor_bar=12199936 current_bar=32679936 armed=12199937
+gc-budget-current-blocks: budget tracks survivors, not current blocks

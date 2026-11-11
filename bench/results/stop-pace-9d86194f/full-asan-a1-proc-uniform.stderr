@@ -1,0 +1,6 @@
+Starting suite test/suite-proc-uniform.ben...
+==38016==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016ef1b000; bottom 0x0001103f8000; size: 0x00005eb23000 (1588736000)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-proc-uniform.ben in 0.014 seconds - 29 of 29 tests passed (0 skipped).
+profile-merge: 101 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a1-proc-uniform/cache/bender/pgo/interpreter/source-1472899262/cumulative-38016.pending (run=101)

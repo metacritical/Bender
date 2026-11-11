@@ -1,0 +1,3 @@
+Starting suite test/suite-p2-runnext-fair.ben...
+Finished suite test/suite-p2-runnext-fair.ben in 6.096 seconds - 24 of 24 tests passed (0 skipped).
+profile-merge: 92 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/0-cache/bender/pgo/interpreter/source-940337557/cumulative-33956.pending (run=92)

@@ -1,0 +1,6 @@
+Starting suite test/suite-ev-deinit-uaf.ben...
+==37964==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016ee30000; bottom 0x0001101cc000; size: 0x00005ec64000 (1590050816)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-ev-deinit-uaf.ben in 0.076 seconds - 3 of 3 tests passed (0 skipped).
+profile-merge: 77 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a1-ev-deinit-uaf/cache/bender/pgo/interpreter/source--1267161610/cumulative-37964.pending (run=77)

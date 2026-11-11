@@ -1,0 +1,19 @@
+{
+  "authorship": "AI-authored gate plan under user/parent direction",
+  "frozen_revision": "68029ae098140c03c833f418f3e80275295e9425",
+  "frozen_tree": "e63fbd12d2abfac37d32fa57e9411760ddf28a02",
+  "serial_order": [
+    "plain default-native-disabled make -B -j8",
+    "plain default-native-disabled make test with PGO enabled",
+    "plain full check-lanes default/0/2 with unique absent basename/derived private roots",
+    "restore paired frozen default-native-disabled ASan runtime/archive and run full 68-case matrix, both arenas",
+    "separate disposable native-enabled ASan build and matching ABI C GC fixtures plus focused scheduler/stop/API/cache smoke"
+  ],
+  "normal_build_command": "env -i PATH=$PATH HOME=$HOME TMPDIR=${TMPDIR:-/tmp} XDG_CACHE_HOME=$PWD/build/full-normal-private/cache BENDER_AOT_TEST_ROOT=$PWD/build/full-normal-private/aot make -B -j8",
+  "normal_test_command": "same clean environment; perl -e 'alarm 3600; exec @ARGV' make test",
+  "asan_flags": "-O1 -g -fsanitize=address -fno-omit-frame-pointer -mllvm -asan-stack=0",
+  "asan_ldflags": "-rdynamic -fsanitize=address",
+  "asan_environment": {"BENDER_GC_VERIFY": "1", "BENDER_GC_ARENA": "0 or 1", "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0"},
+  "no_perf_during_gates": true,
+  "failure_policy": "preserve raw attempt; stop and diagnose first new failure, never retry until green"
+}

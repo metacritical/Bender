@@ -1,0 +1,3 @@
+Starting suite test/suite-lane-chan.ben...
+Finished suite test/suite-lane-chan.ben in 1.510 seconds - 9 of 9 tests passed (0 skipped).
+profile-merge: 121 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/default-cache/bender/pgo/interpreter/source-225403463/cumulative-31100.pending (run=121)

@@ -1,0 +1,6 @@
+Starting suite test/suite-p2-stop-pace.ben...
+==25079==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f9e0000; bottom 0x00010fcac000; size: 0x00005fd34000 (1607680000)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+[31m✘[0m test/suite-p2-stop-pace.ben:75: "the run queue stays near one chunk while the stop wakes procs (max 5632 at a wake step)": false
+Finished suite test/suite-p2-stop-pace.ben in 0.673 seconds - 4 of 5 tests passed (0 skipped).

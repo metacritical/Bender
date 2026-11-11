@@ -1,0 +1,3 @@
+Starting suite test/suite-pgo-cache-migration.ben...
+Finished suite test/suite-pgo-cache-migration.ben in 2.186 seconds - 14 of 14 tests passed (0 skipped).
+profile-merge: 141 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/2-cache/bender/pgo/interpreter/source--1373510582/cumulative-36385.pending (run=141)

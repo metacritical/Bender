@@ -1,0 +1,27 @@
+Starting suite test/suite-ffi.ben...
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/descriptor is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/size is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/offsets is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/new is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/malloc is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/free is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/x is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-x is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/y is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-y is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/n is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-n is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/descriptor is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/size is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/offsets is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/new is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/malloc is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/free is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/x is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-x is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/y is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-y is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/n is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-n is unused
+Finished suite test/suite-ffi.ben in 0.002 seconds - 35 of 35 tests passed (0 skipped).
+profile-merge: 143 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/default-cache/bender/pgo/interpreter/source-1333207145/cumulative-30969.pending (run=158)

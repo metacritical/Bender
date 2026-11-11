@@ -1,0 +1,18 @@
+Starting suite test/suite-gc-owner0-barrier.ben...
+==37869==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b680000; bottom 0x00011444c000; size: 0x000057234000 (1461927936)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==37870==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016bd60000; bottom 0x00010f504000; size: 0x00005c85c000 (1552269312)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==37871==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016bbb4000; bottom 0x00010f5ac000; size: 0x00005c608000 (1549828096)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==37872==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f8e8000; bottom 0x00010ba74000; size: 0x000063e74000 (1676099584)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==37873==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b04c000; bottom 0x00011025c000; size: 0x00005adf0000 (1524563968)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-gc-owner0-barrier.ben in 0.333 seconds - 24 of 24 tests passed (0 skipped).
+profile-merge: 87 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a1-gc-owner0-barrier/cache/bender/pgo/interpreter/source-588890668/cumulative-37869.pending (run=87)

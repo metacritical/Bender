@@ -1,0 +1,3 @@
+Starting suite test/suite-gc-queued-fiber-mark.ben...
+Finished suite test/suite-gc-queued-fiber-mark.ben in 0.404 seconds - 16 of 16 tests passed (0 skipped).
+profile-merge: 86 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/default-cache/bender/pgo/interpreter/source--1908422075/cumulative-31054.pending (run=86)

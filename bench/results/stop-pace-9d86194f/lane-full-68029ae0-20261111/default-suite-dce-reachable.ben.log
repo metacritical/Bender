@@ -1,0 +1,8 @@
+Starting suite test/suite-dce-reachable.ben...
+mkimage: 285 bytes, 852 registry names -> /tmp/bender-dce-reachable-suite/xcheck/orig.c
+built /tmp/bender-dce-reachable-suite/xcheck/orig
+mkimage: 292 bytes, 852 registry names -> /tmp/bender-dce-reachable-suite/xcheck/stripped.c
+built /tmp/bender-dce-reachable-suite/xcheck/stripped
+PASS: identical output with unused-fn stripped
+Finished suite test/suite-dce-reachable.ben in 21.259 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 97 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/default-cache/bender/pgo/interpreter/source--1036755270/cumulative-30720.pending (run=97)

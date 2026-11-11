@@ -1,0 +1,7 @@
+Starting suite test/suite-aot-profile-env.ben...
+mkimage: 364 bytes, 852 registry names -> /tmp/bender-aot-profile-env-binary.c
+built /tmp/bender-aot-profile-env-binary
+mkimage: 407 bytes, 852 registry names -> /tmp/bender-aot-profile-env-exit-binary.c
+built /tmp/bender-aot-profile-env-exit-binary
+Finished suite test/suite-aot-profile-env.ben in 1.373 seconds - 16 of 16 tests passed (0 skipped).
+profile-merge: 109 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/2-cache/bender/pgo/interpreter/source--1458410313/cumulative-34528.pending (run=109)

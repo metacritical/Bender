@@ -1,0 +1,8 @@
+Starting suite test/suite-dce-strip.ben...
+mkimage: 247 bytes, 852 registry names -> /tmp/bender-dce-strip-suite/xcheck/orig.c
+built /tmp/bender-dce-strip-suite/xcheck/orig
+mkimage: 189 bytes, 852 registry names -> /tmp/bender-dce-strip-suite/xcheck/stripped.c
+built /tmp/bender-dce-strip-suite/xcheck/stripped
+PASS: identical output with zzdeadmarker,zzdeadcaller stripped
+Finished suite test/suite-dce-strip.ben in 5.189 seconds - 61 of 61 tests passed (0 skipped).
+profile-merge: 209 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/2-cache/bender/pgo/interpreter/source--1934520616/cumulative-35580.pending (run=209)

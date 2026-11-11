@@ -1,0 +1,416 @@
+{
+  "planned": 68,
+  "executed": 68,
+  "passed": 68,
+  "cases": [
+    {
+      "name": "full-asan-a0-proc-map",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.601045083
+    },
+    {
+      "name": "full-asan-a0-proc-map-liveness",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.352511292
+    },
+    {
+      "name": "full-asan-a0-proc-map-lifecycle",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.30327145899999997
+    },
+    {
+      "name": "full-asan-a0-proc-map-resources",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 1.219414417
+    },
+    {
+      "name": "full-asan-a0-proc-map-saturated",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 1.004607042
+    },
+    {
+      "name": "full-asan-a0-proc-map-yield-contract",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.257702708
+    },
+    {
+      "name": "full-asan-a0-proc",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 8.395811625
+    },
+    {
+      "name": "full-asan-a0-ev",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 1.770228916
+    },
+    {
+      "name": "full-asan-a0-lane-code-cache",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 140.23906875
+    },
+    {
+      "name": "full-asan-a0-p2-stop-pace",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.7685449169999999
+    },
+    {
+      "name": "full-asan-a0-p2-stop-busy",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 4.48064375
+    },
+    {
+      "name": "full-asan-a0-gc-arena",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 1.126259292
+    },
+    {
+      "name": "full-asan-a0-gc-stress",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.20204870900000002
+    },
+    {
+      "name": "full-asan-a0-gc-minor",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.194654167
+    },
+    {
+      "name": "full-asan-a0-gc-slab-pages",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.414198541
+    },
+    {
+      "name": "full-asan-a0-gc-owner0-barrier",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.43466716699999997
+    },
+    {
+      "name": "full-asan-a0-gc-queued-fiber-mark",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 1.473975333
+    },
+    {
+      "name": "full-asan-a0-gc-lazy-attach",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.548172792
+    },
+    {
+      "name": "full-asan-a0-process-heaps",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.087766291
+    },
+    {
+      "name": "full-asan-a0-fiber-capture",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.540009167
+    },
+    {
+      "name": "full-asan-a0-marsh",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.14327525000000002
+    },
+    {
+      "name": "full-asan-a0-lazy",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 1.1739417090000002
+    },
+    {
+      "name": "full-asan-a0-lanes",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 6.859425
+    },
+    {
+      "name": "full-asan-a0-lane-stop-wake",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.20316800000000002
+    },
+    {
+      "name": "full-asan-a0-ev-deinit-uaf",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.147563667
+    },
+    {
+      "name": "full-asan-a0-p2-drain-build-bound",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.6396298330000001
+    },
+    {
+      "name": "full-asan-a0-p2-runnext-fair",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 6.275686916
+    },
+    {
+      "name": "full-asan-a0-proc-spawn-return",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.126911708
+    },
+    {
+      "name": "full-asan-a0-proc-uniform",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.127278417
+    },
+    {
+      "name": "full-asan-a0-gc-proc-chain-depth",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 2.8887845420000002
+    },
+    {
+      "name": "full-asan-a0-gc-shallow-mark-order",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.8728560000000001
+    },
+    {
+      "name": "full-asan-a0-lane-pool-owner",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.12789487500000002
+    },
+    {
+      "name": "full-asan-a0-pid-directory",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 4.8478467919999995
+    },
+    {
+      "name": "full-asan-a0-straggler",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 6.20058725
+    },
+    {
+      "name": "full-asan-a1-proc-map",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.39552095800000003
+    },
+    {
+      "name": "full-asan-a1-proc-map-liveness",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.399981041
+    },
+    {
+      "name": "full-asan-a1-proc-map-lifecycle",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.36741375
+    },
+    {
+      "name": "full-asan-a1-proc-map-resources",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 1.026035416
+    },
+    {
+      "name": "full-asan-a1-proc-map-saturated",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.8803483750000001
+    },
+    {
+      "name": "full-asan-a1-proc-map-yield-contract",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.24164554100000002
+    },
+    {
+      "name": "full-asan-a1-proc",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 8.39051875
+    },
+    {
+      "name": "full-asan-a1-ev",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 1.855396917
+    },
+    {
+      "name": "full-asan-a1-lane-code-cache",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 139.3334085
+    },
+    {
+      "name": "full-asan-a1-p2-stop-pace",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.822248666
+    },
+    {
+      "name": "full-asan-a1-p2-stop-busy",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 4.498958
+    },
+    {
+      "name": "full-asan-a1-gc-arena",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 1.107847333
+    },
+    {
+      "name": "full-asan-a1-gc-stress",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.179223125
+    },
+    {
+      "name": "full-asan-a1-gc-minor",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.183938125
+    },
+    {
+      "name": "full-asan-a1-gc-slab-pages",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.346516625
+    },
+    {
+      "name": "full-asan-a1-gc-owner0-barrier",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.450373625
+    },
+    {
+      "name": "full-asan-a1-gc-queued-fiber-mark",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 1.454367833
+    },
+    {
+      "name": "full-asan-a1-gc-lazy-attach",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.510578875
+    },
+    {
+      "name": "full-asan-a1-process-heaps",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.132344334
+    },
+    {
+      "name": "full-asan-a1-fiber-capture",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.510277958
+    },
+    {
+      "name": "full-asan-a1-marsh",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.12696970800000001
+    },
+    {
+      "name": "full-asan-a1-lazy",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 1.648471209
+    },
+    {
+      "name": "full-asan-a1-lanes",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 6.949676334
+    },
+    {
+      "name": "full-asan-a1-lane-stop-wake",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.187329083
+    },
+    {
+      "name": "full-asan-a1-ev-deinit-uaf",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.132187209
+    },
+    {
+      "name": "full-asan-a1-p2-drain-build-bound",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.622639958
+    },
+    {
+      "name": "full-asan-a1-p2-runnext-fair",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 6.250581625
+    },
+    {
+      "name": "full-asan-a1-proc-spawn-return",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.133091917
+    },
+    {
+      "name": "full-asan-a1-proc-uniform",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.132490292
+    },
+    {
+      "name": "full-asan-a1-gc-proc-chain-depth",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 2.884128334
+    },
+    {
+      "name": "full-asan-a1-gc-shallow-mark-order",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.756396792
+    },
+    {
+      "name": "full-asan-a1-lane-pool-owner",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 0.07568829199999999
+    },
+    {
+      "name": "full-asan-a1-pid-directory",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 4.641439666
+    },
+    {
+      "name": "full-asan-a1-straggler",
+      "exit": 0,
+      "ok": true,
+      "wall_s": 6.256655583
+    }
+  ],
+  "complete": true
+}

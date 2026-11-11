@@ -1,0 +1,115 @@
+Starting suite test/suite-native-array-result.ben...
+hint 1 array double -> array
+hint 2 array array double -> array
+hint 3 array double -> double
+hint 4 array array double -> double
+hint 5 array double -> array
+hint 8 array double -> double
+hint 9 array -> double
+def 0 thunk arity 0 slots 33 instrs 270
+def 1 mut-return arity 2 slots 4 instrs 5
+def 2 fresh-return arity 3 slots 3 instrs 2
+def 3 composed arity 2 slots 6 instrs 7
+def 4 distinct arity 3 slots 8 instrs 8
+def 5 exact-tail arity 2 slots 3 instrs 3
+def 6 mut-nil arity 2 slots 2 instrs 2
+def 7 incompatible arity 1 slots 2 instrs 4
+def 8 mixed-slot arity 2 slots 6 instrs 12
+def 9 fold-limbs arity 1 slots 9 instrs 47
+def 10 try arity 0 slots 2 instrs 5
+def 11 try arity 0 slots 2 instrs 8
+def 12 try arity 0 slots 1 instrs 4
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+contains 0 7
+contains 0 8
+contains 0 9
+contains 0 10
+contains 0 11
+contains 0 12
+calls 0 3
+arity-unknown 0
+extern 0 a
+calls 0 4
+arity-unknown 0
+extern 0 b
+extern 0 other
+calls 0 5
+arity-unknown 0
+extern 0 c
+calls 0 8
+arity-unknown 0
+calls 0 8
+arity-unknown 0
+calls 0 9
+arity-unknown 0
+calls 0 9
+arity-unknown 0
+calls 0 9
+arity-unknown 0
+extern 0 fiber/new
+extern 0 fiber/status
+extern 0 fiber/new
+extern 0 fiber/status
+extern 0 fiber/new
+extern 0 fiber/status
+calls 3 1
+calls 4 2
+calls 5 1
+calls 7 6
+calls 8 1
+extern 9 math/floor
+calls 10 1
+calls 11 1
+arity-unknown 11
+calls 12 7
+hint-bad 6 bad-returns-hint
+hint-bad 7 bad-returns-hint
+stats 13 27 16 11 0
+reach 0 1 2 3 4 5 6 7 8 9 10 11 12
+callers 1 5 3 5 8 10 11
+callers 2 1 4
+callers 3 1 0
+callers 4 1 0
+callers 5 1 0
+callers 6 1 7
+callers 7 1 12
+callers 8 1 0
+callers 9 1 0
+fix 13 0 0
+called-as 1 2
+called-as 2 3
+called-as 6 2
+called-as 7 1
+arity 0 9
+hints 9 2
+hint-call 1 2 6 7
+ret 3 double
+ret 4 double
+ret 8 double
+ret 9 double
+ptypes 7 double
+rets 0 4 0 rounds 2
+dce unsafe pattern 2 def 0 (thunk) pc 199: function value pending as call argument -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 10 try zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret array
+native-skip 11 try zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret array
+native-skip 12 try zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret nil
+native-skip 7 incompatible call to non-native or type mismatch
+native-skip 8 mixed-slot slot s2 mixes u64ok/array
+native-lib 7 kernels /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/0-aot/bender-native-array-result-suite-33713/app-native
+mkimage: 3917 bytes, 852 registry names -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/0-aot/bender-native-array-result-suite-33713/app.c
+built /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/0-aot/bender-native-array-result-suite-33713/app
+native_init: registered 7 wrappers
+native-telemetry id=00000001 name=mut_return calls=1 arity-guard-failures=1 type-guard-failures=1
+native-telemetry id=00000003 name=composed calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000004 name=distinct calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000005 name=exact_tail calls=1 arity-guard-failures=0 type-guard-failures=0
+native-telemetry id=00000006 name=mut_nil calls=0 arity-guard-failures=0 type-guard-failures=1
+native-telemetry id=00000009 name=fold_limbs calls=3 arity-guard-failures=0 type-guard-failures=0
+Finished suite test/suite-native-array-result.ben in 0.798 seconds - 16 of 16 tests passed (0 skipped).
+profile-merge: 94 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/0-cache/bender/pgo/interpreter/source-1217651741/cumulative-33713.pending (run=94)

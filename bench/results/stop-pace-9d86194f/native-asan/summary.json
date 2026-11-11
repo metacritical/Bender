@@ -1,0 +1,510 @@
+{
+  "revision": "68029ae098140c03c833f418f3e80275295e9425",
+  "flags": [
+    "-O1",
+    "-g",
+    "-fsanitize=address",
+    "-fno-omit-frame-pointer",
+    "-mllvm",
+    "-asan-stack=0"
+  ],
+  "native_executors": true,
+  "cases": [
+    {
+      "name": "build",
+      "argv": [
+        "make",
+        "-j8",
+        "NATIVE_EXECUTORS=1",
+        "CFLAGS=-O1 -g -fsanitize=address -fno-omit-frame-pointer -mllvm -asan-stack=0",
+        "LDFLAGS=-rdynamic -fsanitize=address"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 14.882408375,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/build/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/build/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "compile-proc-minor-no-candidates",
+      "argv": [
+        "cc",
+        "-O1",
+        "-g",
+        "-fsanitize=address",
+        "-fno-omit-frame-pointer",
+        "-mllvm",
+        "-asan-stack=0",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-Isrc/core",
+        "test/c/test-gc-proc-minor-no-candidates.c",
+        "build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-proc-minor-no-candidates"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.403996750000001,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/compile-proc-minor-no-candidates/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/compile-proc-minor-no-candidates/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "gc-proc-minor-no-candidates-a0",
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-proc-minor-no-candidates"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.5574876250000003,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-proc-minor-no-candidates-a0/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-proc-minor-no-candidates-a0/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "gc-proc-minor-no-candidates-a1",
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-proc-minor-no-candidates"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.042282082999999915,
+      "arena": "1",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "1",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-proc-minor-no-candidates-a1/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-proc-minor-no-candidates-a1/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "compile-scoped-stale-stamp",
+      "argv": [
+        "cc",
+        "-O1",
+        "-g",
+        "-fsanitize=address",
+        "-fno-omit-frame-pointer",
+        "-mllvm",
+        "-asan-stack=0",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-Isrc/core",
+        "test/c/test-gc-scoped-stale-stamp.c",
+        "build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-scoped-stale-stamp"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.2974985839999995,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/compile-scoped-stale-stamp/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/compile-scoped-stale-stamp/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "gc-scoped-stale-stamp-a0",
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-scoped-stale-stamp"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.8844482919999983,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-scoped-stale-stamp-a0/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-scoped-stale-stamp-a0/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "gc-scoped-stale-stamp-a1",
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-scoped-stale-stamp"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.34399158399999763,
+      "arena": "1",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "1",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-scoped-stale-stamp-a1/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-scoped-stale-stamp-a1/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "compile-major-pressure",
+      "argv": [
+        "cc",
+        "-O1",
+        "-g",
+        "-fsanitize=address",
+        "-fno-omit-frame-pointer",
+        "-mllvm",
+        "-asan-stack=0",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-Isrc/core",
+        "test/c/test-gc-major-pressure.c",
+        "build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-major-pressure"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.23933650000000029,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/compile-major-pressure/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/compile-major-pressure/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "gc-major-pressure-a0",
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-major-pressure"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.6143114169999997,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-major-pressure-a0/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-major-pressure-a0/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "gc-major-pressure-a1",
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-major-pressure"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.04172112499999869,
+      "arena": "1",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "1",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-major-pressure-a1/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-major-pressure-a1/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "compile-budget-current-blocks",
+      "argv": [
+        "cc",
+        "-O1",
+        "-g",
+        "-fsanitize=address",
+        "-fno-omit-frame-pointer",
+        "-mllvm",
+        "-asan-stack=0",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-Isrc/core",
+        "test/c/test-gc-budget-current-blocks.c",
+        "build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-budget-current-blocks"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.23632933300000047,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/compile-budget-current-blocks/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/compile-budget-current-blocks/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "gc-budget-current-blocks-a0",
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-budget-current-blocks"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.5622936249999988,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-budget-current-blocks-a0/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-budget-current-blocks-a0/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "gc-budget-current-blocks-a1",
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/build/gc-budget-current-blocks"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.03991800000000012,
+      "arena": "1",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "1",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-budget-current-blocks-a1/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/gc-budget-current-blocks-a1/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "smoke-p2-stop-pace-a0",
+      "argv": [
+        "./build/bender",
+        "test/suite-p2-stop-pace.ben"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.7806195420000002,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-stop-pace-a0/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-stop-pace-a0/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "smoke-p2-stop-busy-a0",
+      "argv": [
+        "./build/bender",
+        "test/suite-p2-stop-busy.ben"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 4.537326334000003,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-stop-busy-a0/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-stop-busy-a0/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "smoke-p2-runnext-fair-a0",
+      "argv": [
+        "./build/bender",
+        "test/suite-p2-runnext-fair.ben"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 6.284918000000001,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-runnext-fair-a0/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-runnext-fair-a0/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "smoke-proc-map-lifecycle-a0",
+      "argv": [
+        "./build/bender",
+        "test/suite-proc-map-lifecycle.ben"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.29806941700000067,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-proc-map-lifecycle-a0/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-proc-map-lifecycle-a0/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "smoke-lane-code-cache-a0",
+      "argv": [
+        "./build/bender",
+        "test/suite-lane-code-cache.ben"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 147.29558854200002,
+      "arena": "0",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "0",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-lane-code-cache-a0/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-lane-code-cache-a0/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "smoke-p2-stop-pace-a1",
+      "argv": [
+        "./build/bender",
+        "test/suite-p2-stop-pace.ben"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.8235983749999889,
+      "arena": "1",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "1",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-stop-pace-a1/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-stop-pace-a1/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "smoke-p2-stop-busy-a1",
+      "argv": [
+        "./build/bender",
+        "test/suite-p2-stop-busy.ben"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 4.476012959000002,
+      "arena": "1",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "1",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-stop-busy-a1/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-stop-busy-a1/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "smoke-p2-runnext-fair-a1",
+      "argv": [
+        "./build/bender",
+        "test/suite-p2-runnext-fair.ben"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 6.235061042000012,
+      "arena": "1",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "1",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-runnext-fair-a1/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-runnext-fair-a1/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "smoke-proc-map-lifecycle-a1",
+      "argv": [
+        "./build/bender",
+        "test/suite-proc-map-lifecycle.ben"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 0.29422550000001024,
+      "arena": "1",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "1",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-proc-map-lifecycle-a1/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-proc-map-lifecycle-a1/aot"
+      },
+      "ok": true
+    },
+    {
+      "name": "smoke-lane-code-cache-a1",
+      "argv": [
+        "./build/bender",
+        "test/suite-lane-code-cache.ben"
+      ],
+      "exit": 0,
+      "timed_out": false,
+      "wall_s": 144.004285334,
+      "arena": "1",
+      "environment": {
+        "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0",
+        "BENDER_GC_VERIFY": "1",
+        "BENDER_GC_ARENA": "1",
+        "XDG_CACHE_HOME": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-lane-code-cache-a1/cache",
+        "BENDER_AOT_TEST_ROOT": "/Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-lane-code-cache-a1/aot"
+      },
+      "ok": true
+    }
+  ]
+}

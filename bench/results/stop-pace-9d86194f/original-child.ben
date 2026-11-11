@@ -1,0 +1,12 @@
+# Exact child program from master 9d86194f suite-p2-stop-pace.ben.
+(def n 8000)
+(proc/lanes-start 1)
+(defn burn [] (var x 0) (for i 0 4000 (+= x i)) x)
+(var last nil)
+(repeat n (set last (proc/spawn (fn [] (proc/recv) (burn)))))
+(def fence (ev/thread-chan 1))
+(defn fence-on [h] (proc/spawn (fn [] (ev/give fence (proc/serial h)))))
+(fence-on last)
+(ev/take fence)
+(proc/lanes-stop)
+(print "stopped")

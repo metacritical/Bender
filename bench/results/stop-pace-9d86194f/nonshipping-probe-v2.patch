@@ -1,0 +1,38 @@
+diff --git a/src/core/proc.c b/src/core/proc.c
+index 521eadda..9b847b13 100644
+--- a/src/core/proc.c
++++ b/src/core/proc.c
+@@ -4602,12 +4602,33 @@ static int bender_inbox_stop_step(void) {
+         pr->stop_runq_sum += q;
+         if (q > pr->stop_runq_max) pr->stop_runq_max = q;
+     }
++#ifdef BENDER_STOP_CAUSAL_PROBE
++    int32_t probe_q0 = bender_ev_runq_count();
++    int32_t probe_parked = 0, probe_new = 0, probe_interrupted = 0;
++    for (int32_t i = 0; i < arr->count; i++) {
++        BenderProcess *p = bender_unwrap_abstract(arr->data[i]);
++        BenderFiber *f = p->fiber;
++        if (p->mailbox && p->mailbox->reader == f &&
++                p->mailbox->reader_sched == f->sched_id) probe_parked++;
++        if (bender_fiber_status(f) == BENDER_STATUS_NEW) probe_new++;
++        if (bender_fiber_status(f) == BENDER_STATUS_USER8) probe_interrupted++;
++    }
++    uint64_t probe_ns = bender_probe_now_ns();
++#endif
+     int32_t end = bender_inbox_stop_next + BENDER_INBOX_STOP_CHUNK;
+     if (end > arr->count) end = arr->count;
+     for (int32_t i = bender_inbox_stop_next; i < end; i++) {
+         BenderProcess *p = (BenderProcess *) bender_unwrap_abstract(arr->data[i]);
+         (void) bender_proc_send_pid(p->pid, p, NULL, bender_ckeywordv("lane-stop"), 1);
+     }
++#ifdef BENDER_STOP_CAUSAL_PROBE
++    fprintf(stderr, "stop-causal lane=%d index=%d total=%d q0=%d q1=%d newly_queued=%d parked=%d new=%d interrupted=%d elapsed_ms=%.3f tasks=%.0f done=%.0f\n",
++            bender_inbox_lane, bender_inbox_stop_next, arr->count,
++            probe_q0, bender_ev_runq_count(), bender_ev_runq_count() - probe_q0,
++            probe_parked, probe_new, probe_interrupted,
++            ((double) probe_ns - bender_lane_probe_self()->stop_begin_ns) / 1e6,
++            bender_lane_probe_self()->tasks_run, bender_lane_probe_self()->procs_done);
++#endif
+     bender_inbox_stop_next = end;
+     if (end < arr->count) {
+         BenderEVGenericMessage m;

@@ -1,0 +1,6 @@
+Starting suite test/suite-p2-stop-pace.ben...
+==25593==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016dd20000; bottom 0x000111680000; size: 0x00005c6a0000 (1550450688)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-p2-stop-pace.ben in 0.646 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 89 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/candidate-asan-a0/cache/bender/pgo/interpreter/source-702045423/cumulative-25593.pending (run=89)

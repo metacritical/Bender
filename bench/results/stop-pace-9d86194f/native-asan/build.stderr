@@ -1,0 +1,96 @@
+src/core/abstract.c:284:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  284 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+1 warning generated.
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+src/core/ev.c:108:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  108 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:67:34: note: previous definition is here
+   67 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+1 warning generated.
+src/core/ev.c:6654:18: warning: unused variable 'root' [-Wunused-variable]
+ 6654 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ev.c:1287:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1287 | static void flag_chanpend_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+src/core/gc.c:1227:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+ 1227 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/os.c:1431:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1431 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+1 warning generated.
+1 warning generated.
+3 warnings generated.
+src/core/proc.c:1295:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1295 | };
+      | ^
+src/core/proc.c:3268:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 3268 | };
+      | ^
+src/core/specials.c:326:36: warning: unused variable 'vv' [-Wunused-variable]
+  326 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+1 warning generated.
+src/core/vm.c:2346:9: warning: excess elements in array initializer [-Wexcess-initializers]
+ 2346 |         &&label_unknown_op
+      |         ^~~~~~~~~~~~~~~~~~
+2 warnings generated.
+1 warning generated.
+total bytecode instructions created: 27736
+total function definitions optimized: 1213
+total optimization loops executed: 2208
+src/core/ev.c:108:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  108 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:67:34: note: previous definition is here
+   67 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+src/core/ev.c:6654:18: warning: unused variable 'root' [-Wunused-variable]
+ 6654 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+src/core/os.c:1431:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1431 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+src/core/proc.c:1295:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1295 | };
+      | ^
+src/core/proc.c:3268:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 3268 | };
+      | ^
+src/core/specials.c:326:36: warning: unused variable 'vv' [-Wunused-variable]
+  326 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+src/core/vm.c:2346:9: warning: excess elements in array initializer [-Wexcess-initializers]
+ 2346 |         &&label_unknown_op
+      |         ^~~~~~~~~~~~~~~~~~
+src/core/abstract.c:284:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  284 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/ev.c:1287:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1287 | static void flag_chanpend_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+src/core/gc.c:1227:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+ 1227 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+11 warnings generated.
+clang: clang: warning: argument unused during compilation: '-mllvm -asan-stack=0' [-Wunused-command-line-argument]
+warning: argument unused during compilation: '-mllvm -asan-stack=0' [-Wunused-command-line-argument]
+==38341==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016fabc000; bottom 0x000109670000; size: 0x00006644c000 (1715781632)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+profile-merge: 15 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/build/cache/bender/pgo/interpreter/source-904735402/cumulative-38341.pending (run=15)

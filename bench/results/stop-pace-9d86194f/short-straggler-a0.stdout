@@ -1,0 +1,18 @@
+--- BENDER_SPAWN_BATCH=1 ---
+==26636==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016fb13000; bottom 0x000109eb0000; size: 0x000065c63000 (1707487232)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+suite-lane-stop-straggler PASSED
+PASS batch=1: marker and clean exit
+--- BENDER_SPAWN_BATCH=4 ---
+==26637==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d9af000; bottom 0x00010c080000; size: 0x00006192f000 (1637019648)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+suite-lane-stop-straggler PASSED
+PASS batch=4: marker and clean exit
+--- BENDER_SPAWN_BATCH=16 ---
+==26656==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d77b000; bottom 0x00010c2f0000; size: 0x00006148b000 (1632153600)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+suite-lane-stop-straggler PASSED
+PASS batch=16: marker and clean exit

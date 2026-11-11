@@ -1,0 +1,14 @@
+Starting suite test/suite-p2-stop-busy.ben...
+==26513==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d438000; bottom 0x0001116c8000; size: 0x00005bd70000 (1540816896)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==26514==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b477000; bottom 0x00010eed0000; size: 0x00005c5a7000 (1549430784)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+profile-merge: 53 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/candidate-busy-suite-a0/cache/bender/pgo/interpreter/source-1912686387/cumulative-26514.pending (run=53)
+==26516==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d48f000; bottom 0x00010d298000; size: 0x0000601f7000 (1612673024)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+profile-merge: 53 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/candidate-busy-suite-a0/cache/bender/pgo/interpreter/source-1912686387/cumulative-26516.pending (run=106)
+Finished suite test/suite-p2-stop-busy.ben in 4.455 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 73 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/candidate-busy-suite-a0/cache/bender/pgo/interpreter/source--1084465728/cumulative-26513.pending (run=73)

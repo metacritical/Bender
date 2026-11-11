@@ -1,0 +1,3 @@
+Starting suite test/suite-gc-arena-trim.ben...
+Finished suite test/suite-gc-arena-trim.ben in 0.509 seconds - 15 of 15 tests passed (0 skipped).
+profile-merge: 86 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/0-cache/bender/pgo/interpreter/source-1003858414/cumulative-33296.pending (run=86)

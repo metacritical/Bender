@@ -1,0 +1,6 @@
+Starting suite test/suite-pid-directory.ben...
+==37388==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b363000; bottom 0x0001154c8000; size: 0x000055e9b000 (1441378304)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-pid-directory.ben in 4.726 seconds - 32 of 32 tests passed (0 skipped).
+profile-merge: 222 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a0-pid-directory/cache/bender/pgo/interpreter/source-1394241258/cumulative-37388.pending (run=222)

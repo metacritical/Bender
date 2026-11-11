@@ -1,0 +1,6 @@
+Starting suite test/suite-gc-stress.ben...
+Finished suite test/suite-gc-stress.ben in 0.083 seconds - 25 of 25 tests passed (0 skipped).
+==37852==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f630000; bottom 0x0001095d8000; size: 0x000066058000 (1711636480)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+profile-merge: 94 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a1-gc-stress/cache/bender/pgo/interpreter/source-216930945/cumulative-37852.pending (run=94)

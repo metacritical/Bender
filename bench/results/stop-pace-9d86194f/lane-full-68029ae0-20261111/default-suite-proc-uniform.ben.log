@@ -1,0 +1,3 @@
+Starting suite test/suite-proc-uniform.ben...
+Finished suite test/suite-proc-uniform.ben in 0.013 seconds - 29 of 29 tests passed (0 skipped).
+profile-merge: 101 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/default-cache/bender/pgo/interpreter/source-1472899262/cumulative-31694.pending (run=101)

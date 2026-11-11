@@ -1,0 +1,9 @@
+Starting suite test/suite-lane-code-cache.ben...
+==38698==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f177000; bottom 0x0001105dc000; size: 0x00005eb9b000 (1589227520)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==38699==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d1e7000; bottom 0x00010acb4000; size: 0x000062533000 (1649618944)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-lane-code-cache.ben in 0.912 seconds - 66 of 66 tests passed (0 skipped).
+profile-merge: 175 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-lane-code-cache-a1/cache/bender/pgo/interpreter/source-52660845/cumulative-38698.pending (run=8248)

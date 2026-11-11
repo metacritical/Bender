@@ -1,0 +1,6 @@
+Starting suite test/suite-marsh.ben...
+==37253==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f354000; bottom 0x00011a6a8000; size: 0x000054cac000 (1422573568)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-marsh.ben in 0.011 seconds - 73 of 73 tests passed (0 skipped).
+profile-merge: 200 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a0-marsh/cache/bender/pgo/interpreter/source--1478658658/cumulative-37253.pending (run=201)

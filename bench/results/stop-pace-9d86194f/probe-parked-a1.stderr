@@ -1,0 +1,37 @@
+==24600==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016afcf000; bottom 0x00010e418000; size: 0x00005cbb7000 (1555787776)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+stop-causal lane=1 index=0 total=8000 q0=0 q1=256 newly_queued=256 parked=8000 new=0 interrupted=8000 elapsed_ms=1.487 tasks=8162 done=1
+stop-causal lane=1 index=256 total=8000 q0=256 q1=512 newly_queued=256 parked=7744 new=0 interrupted=7744 elapsed_ms=11.465 tasks=11177 done=1
+stop-causal lane=1 index=512 total=8000 q0=512 q1=768 newly_queued=256 parked=7488 new=0 interrupted=7488 elapsed_ms=21.441 tasks=14049 done=1
+stop-causal lane=1 index=768 total=8000 q0=512 q1=768 newly_queued=256 parked=7232 new=0 interrupted=7232 elapsed_ms=31.527 tasks=17124 done=257
+stop-causal lane=1 index=1024 total=8000 q0=768 q1=1024 newly_queued=256 parked=6976 new=0 interrupted=6976 elapsed_ms=41.558 tasks=20055 done=257
+stop-causal lane=1 index=1280 total=8000 q0=1024 q1=1280 newly_queued=256 parked=6720 new=0 interrupted=6720 elapsed_ms=51.455 tasks=23045 done=257
+stop-causal lane=1 index=1536 total=8000 q0=1280 q1=1536 newly_queued=256 parked=6464 new=0 interrupted=6464 elapsed_ms=61.425 tasks=26022 done=257
+stop-causal lane=1 index=1792 total=8000 q0=1280 q1=1536 newly_queued=256 parked=6208 new=0 interrupted=6208 elapsed_ms=71.554 tasks=29096 done=513
+stop-causal lane=1 index=2048 total=8000 q0=1536 q1=1792 newly_queued=256 parked=5952 new=0 interrupted=5952 elapsed_ms=81.549 tasks=32060 done=513
+stop-causal lane=1 index=2304 total=8000 q0=1792 q1=2048 newly_queued=256 parked=5696 new=0 interrupted=5696 elapsed_ms=91.512 tasks=34970 done=513
+stop-causal lane=1 index=2560 total=8000 q0=1792 q1=2048 newly_queued=256 parked=5440 new=0 interrupted=5440 elapsed_ms=101.526 tasks=38110 done=769
+stop-causal lane=1 index=2816 total=8000 q0=2048 q1=2304 newly_queued=256 parked=5184 new=0 interrupted=5184 elapsed_ms=111.425 tasks=41026 done=769
+stop-causal lane=1 index=3072 total=8000 q0=2304 q1=2560 newly_queued=256 parked=4928 new=0 interrupted=4928 elapsed_ms=121.514 tasks=44012 done=769
+stop-causal lane=1 index=3328 total=8000 q0=2445 q1=2701 newly_queued=256 parked=4672 new=0 interrupted=4672 elapsed_ms=131.552 tasks=47084 done=884
+stop-causal lane=1 index=3584 total=8000 q0=2560 q1=2816 newly_queued=256 parked=4416 new=0 interrupted=4416 elapsed_ms=141.491 tasks=50040 done=1025
+stop-causal lane=1 index=3840 total=8000 q0=2816 q1=3072 newly_queued=256 parked=4160 new=0 interrupted=4160 elapsed_ms=151.401 tasks=53059 done=1025
+stop-causal lane=1 index=4096 total=8000 q0=3072 q1=3328 newly_queued=256 parked=3904 new=0 interrupted=3988 elapsed_ms=161.554 tasks=56047 done=1025
+stop-causal lane=1 index=4352 total=8000 q0=3072 q1=3328 newly_queued=256 parked=3648 new=0 interrupted=3904 elapsed_ms=171.508 tasks=59039 done=1281
+stop-causal lane=1 index=4608 total=8000 q0=3328 q1=3584 newly_queued=256 parked=3392 new=0 interrupted=3648 elapsed_ms=181.404 tasks=62013 done=1281
+stop-causal lane=1 index=4864 total=8000 q0=3584 q1=3840 newly_queued=256 parked=3136 new=0 interrupted=3392 elapsed_ms=191.387 tasks=65087 done=1281
+stop-causal lane=1 index=5120 total=8000 q0=3840 q1=4096 newly_queued=256 parked=2880 new=0 interrupted=3136 elapsed_ms=201.420 tasks=68210 done=1281
+stop-causal lane=1 index=5376 total=8000 q0=3840 q1=4096 newly_queued=256 parked=2624 new=0 interrupted=2880 elapsed_ms=211.470 tasks=71400 done=1537
+stop-causal lane=1 index=5632 total=8000 q0=4096 q1=4352 newly_queued=256 parked=2368 new=0 interrupted=2624 elapsed_ms=221.461 tasks=74403 done=1537
+stop-causal lane=1 index=5888 total=8000 q0=4308 q1=4564 newly_queued=256 parked=2112 new=0 interrupted=2368 elapsed_ms=231.439 tasks=77550 done=1581
+stop-causal lane=1 index=6144 total=8000 q0=4352 q1=4608 newly_queued=256 parked=1856 new=0 interrupted=2112 elapsed_ms=241.489 tasks=80682 done=1793
+stop-causal lane=1 index=6400 total=8000 q0=4608 q1=4864 newly_queued=256 parked=1600 new=0 interrupted=1856 elapsed_ms=251.407 tasks=83544 done=1793
+stop-causal lane=1 index=6656 total=8000 q0=4864 q1=5120 newly_queued=256 parked=1344 new=0 interrupted=1600 elapsed_ms=261.428 tasks=86659 done=1793
+stop-causal lane=1 index=6912 total=8000 q0=4864 q1=5120 newly_queued=256 parked=1088 new=0 interrupted=1344 elapsed_ms=271.460 tasks=89809 done=2049
+stop-causal lane=1 index=7168 total=8000 q0=5120 q1=5376 newly_queued=256 parked=832 new=0 interrupted=1088 elapsed_ms=281.439 tasks=92764 done=2049
+stop-causal lane=1 index=7424 total=8000 q0=5376 q1=5632 newly_queued=256 parked=576 new=0 interrupted=832 elapsed_ms=291.400 tasks=95713 done=2049
+stop-causal lane=1 index=7680 total=8000 q0=5632 q1=5888 newly_queued=256 parked=320 new=0 interrupted=576 elapsed_ms=301.418 tasks=98649 done=2049
+stop-causal lane=1 index=7936 total=8000 q0=5632 q1=5696 newly_queued=64 parked=64 new=0 interrupted=320 elapsed_ms=311.538 tasks=101569 done=2305
+stop-trace lane=1 wake_ms=311.6 exit_ms=528.4 steps=32 runq_avg=2891 runq_max=5632 fair_ticks=464 runq_max_all=5887 tasks=168001 done=8000 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0
+profile-merge: 43 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/probe-parked-a1/cache/bender/pgo/interpreter/source--1900945728/cumulative-24600.pending (run=43)

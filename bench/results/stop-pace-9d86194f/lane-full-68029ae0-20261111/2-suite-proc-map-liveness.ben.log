@@ -1,0 +1,4 @@
+Starting suite test/suite-proc-map-liveness.ben...
+proc-map-liveness-ok
+Finished suite test/suite-proc-map-liveness.ben in 0.227 seconds - 1 of 1 tests passed (0 skipped).
+profile-merge: 76 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/2-cache/bender/pgo/interpreter/source-33980710/cumulative-36478.pending (run=76)

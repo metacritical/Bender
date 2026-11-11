@@ -1,0 +1,7 @@
+Starting suite test/suite-p2-stop-busy.ben...
+profile-merge: 53 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/2-cache/bender/pgo/interpreter/source-1912686387/cumulative-36370.pending (run=53)
+busy-stop-notified-all
+profile-merge: 53 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/2-cache/bender/pgo/interpreter/source-1912686387/cumulative-36372.pending (run=106)
+busy-stop-notified-all
+Finished suite test/suite-p2-stop-busy.ben in 4.313 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 73 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/2-cache/bender/pgo/interpreter/source--1084465728/cumulative-36369.pending (run=73)

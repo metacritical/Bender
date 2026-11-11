@@ -1,0 +1,7 @@
+Starting suite test/suite-proc-map-resources.ben...
+==36800==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b573000; bottom 0x000113dc4000; size: 0x0000577af000 (1467674624)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+test/suite-proc-map-resources.ben:15:1: compile warning (strict): binding count is shadowing a top-level binding
+Finished suite test/suite-proc-map-resources.ben in 1.108 seconds - 4 of 4 tests passed (0 skipped).
+profile-merge: 142 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a0-proc-map-resources/cache/bender/pgo/interpreter/source-729816472/cumulative-36800.pending (run=142)

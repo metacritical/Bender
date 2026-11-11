@@ -1,0 +1,6 @@
+Starting suite test/suite-lazy.ben...
+Finished suite test/suite-lazy.ben in 1.567 seconds - 37 of 37 tests passed (0 skipped).
+==37938==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f2a0000; bottom 0x00010c7c4000; size: 0x000062adc000 (1655554048)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+profile-merge: 171 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a1-lazy/cache/bender/pgo/interpreter/source-664307645/cumulative-37938.pending (run=171)

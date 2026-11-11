@@ -1,0 +1,6 @@
+Starting suite test/suite-gc-queued-fiber-mark.ben...
+==37206==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016fb38000; bottom 0x00010ff88000; size: 0x00005fbb0000 (1606090752)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-gc-queued-fiber-mark.ben in 1.381 seconds - 16 of 16 tests passed (0 skipped).
+profile-merge: 86 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a0-gc-queued-fiber-mark/cache/bender/pgo/interpreter/source--1908422075/cumulative-37206.pending (run=86)

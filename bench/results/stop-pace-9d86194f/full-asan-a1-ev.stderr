@@ -1,0 +1,12 @@
+Starting suite test/suite-ev.ben...
+==37513==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f294000; bottom 0x000110c7c000; size: 0x00005e618000 (1583448064)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==37564==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d714000; bottom 0x00010a480000; size: 0x000063294000 (1663647744)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==37565==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f3dc000; bottom 0x000108800000; size: 0x000066bdc000 (1723711488)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-ev.ben in 1.682 seconds - 776 of 776 tests passed (0 skipped).
+profile-merge: 252 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a1-ev/cache/bender/pgo/interpreter/source-2140751823/cumulative-37513.pending (run=252)

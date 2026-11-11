@@ -1,0 +1,6 @@
+Starting suite test/suite-p2-runnext-fair.ben...
+==38427==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b268000; bottom 0x0001162c8000; size: 0x000054fa0000 (1425670144)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-p2-runnext-fair.ben in 6.150 seconds - 24 of 24 tests passed (0 skipped).
+profile-merge: 92 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/native-stop-asan-68029ae0/private/smoke-p2-runnext-fair-a0/cache/bender/pgo/interpreter/source--227949417/cumulative-38427.pending (run=92)

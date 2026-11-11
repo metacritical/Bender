@@ -1,0 +1,6 @@
+Starting suite test/suite-lane-pool-owner.ben...
+==38060==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f0a7000; bottom 0x00010ffb8000; size: 0x00005f0ef000 (1594814464)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-lane-pool-owner.ben in 0.002 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 106 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a1-lane-pool-owner/cache/bender/pgo/interpreter/source-315774884/cumulative-38060.pending (run=106)

@@ -1,0 +1,5 @@
+phase=lanes=0
+phase=table type=:core/proc
+phase=done lanes=0
+profile-merge: 51 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/0-cache/bender/pgo/interpreter/source-1838211048/cumulative-34096.pending (run=51)
+suite-proc-capture-locality PASSED

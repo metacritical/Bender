@@ -1,0 +1,12 @@
+Starting suite test/suite-proc-map-yield-contract.ben...
+==36833==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d838000; bottom 0x00011168c000; size: 0x00005c1ac000 (1545256960)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==36834==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d17b000; bottom 0x00010ae34000; size: 0x000062347000 (1647603712)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+==36835==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016fbbb000; bottom 0x0001082d8000; size: 0x0000678e3000 (1737371648)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-proc-map-yield-contract.ben in 0.134 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 75 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a0-proc-map-yield-contract/cache/bender/pgo/interpreter/source--749312788/cumulative-36833.pending (run=75)

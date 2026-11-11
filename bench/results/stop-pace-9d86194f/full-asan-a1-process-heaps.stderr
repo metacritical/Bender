@@ -1,0 +1,6 @@
+Starting suite test/suite-process-heaps.ben...
+Finished suite test/suite-process-heaps.ben in 0.016 seconds - 28 of 28 tests passed (0 skipped).
+==37914==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f9b8000; bottom 0x000108c90000; size: 0x000066d28000 (1725071360)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+profile-merge: 94 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a1-process-heaps/cache/bender/pgo/interpreter/source--576726496/cumulative-37914.pending (run=94)

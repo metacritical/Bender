@@ -1,0 +1,13 @@
+Darwin 192.168.68.100 25.6.0 Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:48 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6020 arm64
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin25.6.0
+Thread model: posix
+InstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
+commit 68029ae098140c03c833f418f3e80275295e9425
+Author:     metacritical <pankajdoharey@gmail.com>
+AuthorDate: Wed Nov 11 10:57:42 2026 +0530
+Commit:     metacritical <pankajdoharey@gmail.com>
+CommitDate: Wed Nov 11 10:57:42 2026 +0530
+
+    test(proc): preserve busy stop notifications across detach
+disabled

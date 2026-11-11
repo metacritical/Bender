@@ -1,0 +1,66 @@
+Starting suite test/suite-aot-size.ben...
+mkimage: 165 bytes, 852 registry names -> /tmp/bender-aot-size-regular.c
+built /tmp/bender-aot-size-regular
+bender --aot: -Oz binary /tmp/bender-aot-size-small.size-tmp 1789360 bytes
+mkimage: 165 bytes, 852 registry names -> /tmp/bender-aot-size-small.c
+built /tmp/bender-aot-size-small
+bender --aot: -Oz binary /tmp/bender-aot-size-hybrid.size-tmp 1806384 bytes
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 twice arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/bender-aot-size-hybrid-native
+mkimage: 178 bytes, 852 registry names -> /tmp/bender-aot-size-hybrid.c
+built /tmp/bender-aot-size-hybrid
+bender --aot: pgo collect: /tmp/bender-aot-size-source.ben 
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=twice calls=1 arity-guard-failures=0 type-guard-failures=0
+bender --aot: -Oz binary /tmp/bender-aot-size-gated.pgo-tmp 1806384 bytes
+profile-merge: 18 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/2-cache/bender/pgo/bender-aot-size-gated.rev-34633-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /tmp/bender-aot-size-gated
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 twice arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed twice 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/bender-aot-size-gated-native
+mkimage: 178 bytes, 852 registry names -> /tmp/bender-aot-size-gated.c
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=twice calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=twice calls=1 arity-guard-failures=0 type-guard-failures=0
+bender --aot: -Oz needs a real binary build (no -c/-S/-E)
+bender --aot: --upx requires a supported Linux ELF target
+Finished suite test/suite-aot-size.ben in 3.313 seconds - 13 of 13 tests passed (0 skipped).
+profile-merge: 98 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/2-cache/bender/pgo/interpreter/source--185448770/cumulative-34613.pending (run=98)

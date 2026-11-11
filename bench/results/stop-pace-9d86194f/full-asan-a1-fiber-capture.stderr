@@ -1,0 +1,6 @@
+Starting suite test/suite-fiber-capture.ben...
+==37919==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d2b0000; bottom 0x000111fd0000; size: 0x00005b2e0000 (1529741312)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-fiber-capture.ben in 0.370 seconds - 7 of 7 tests passed (0 skipped).
+profile-merge: 97 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a1-fiber-capture/cache/bender/pgo/interpreter/source--1657324385/cumulative-37919.pending (run=97)

@@ -1,0 +1,8 @@
+Starting suite test/suite-thread.ben...
+error: kablam
+  in <anonymous> [test/suite-thread.ben] on line 48, column 35
+error: done
+  in ev/take [src/core/ev.c] on line 2249
+  in <anonymous> [test/suite-thread.ben] on line 113, column 29
+Finished suite test/suite-thread.ben in 0.780 seconds - 30 of 30 tests passed (0 skipped).
+profile-merge: 107 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/lane-checks/lane-full-68029ae0-20261111/0-cache/bender/pgo/interpreter/source-1034438239/cumulative-34288.pending (run=107)

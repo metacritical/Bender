@@ -1,0 +1,227 @@
+[
+  {
+    "name": "asan-original-a0",
+    "exit": 1,
+    "wall_s": 0.7618987090000001,
+    "failed_queue_max": [
+      "6144"
+    ],
+    "trace": []
+  },
+  {
+    "name": "asan-original-a1",
+    "exit": 1,
+    "wall_s": 0.618707791,
+    "failed_queue_max": [
+      "5120"
+    ],
+    "trace": []
+  },
+  {
+    "name": "candidate-asan-a0",
+    "exit": 0,
+    "wall_s": 0.7705067090000001,
+    "failed_queue_max": [],
+    "trace": []
+  },
+  {
+    "name": "candidate-asan-a1",
+    "exit": 0,
+    "wall_s": 0.6772,
+    "failed_queue_max": [],
+    "trace": []
+  },
+  {
+    "name": "candidate-busy-a0",
+    "exit": 0,
+    "wall_s": 2.18668425,
+    "failed_queue_max": [],
+    "trace": [
+      "stop-trace lane=1 wake_ms=440.1 exit_ms=2006.9 steps=45 runq_avg=271 runq_max=299 fair_ticks=1765 runq_max_all=300 tasks=597760 done=300 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0"
+    ]
+  },
+  {
+    "name": "candidate-busy-a1",
+    "exit": 0,
+    "wall_s": 2.1587036250000002,
+    "failed_queue_max": [],
+    "trace": [
+      "stop-trace lane=1 wake_ms=440.1 exit_ms=2003.4 steps=45 runq_avg=271 runq_max=299 fair_ticks=1792 runq_max_all=300 tasks=582837 done=300 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0"
+    ]
+  },
+  {
+    "name": "candidate-busy-suite-a0",
+    "exit": 0,
+    "wall_s": 4.646597,
+    "failed_queue_max": [],
+    "trace": []
+  },
+  {
+    "name": "candidate-finite-trace-a0",
+    "exit": 0,
+    "wall_s": 0.7650045839999999,
+    "failed_queue_max": [],
+    "trace": [
+      "stop-trace lane=1 wake_ms=509.9 exit_ms=511.9 steps=63 runq_avg=196 runq_max=257 fair_ticks=457 runq_max_all=2816 tasks=168001 done=8000 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0"
+    ]
+  },
+  {
+    "name": "candidate-finite-trace-a1",
+    "exit": 0,
+    "wall_s": 0.66624275,
+    "failed_queue_max": [],
+    "trace": [
+      "stop-trace lane=1 wake_ms=497.8 exit_ms=499.8 steps=63 runq_avg=204 runq_max=257 fair_ticks=451 runq_max_all=1962 tasks=168001 done=8000 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0"
+    ]
+  },
+  {
+    "name": "candidate-late-a0",
+    "exit": 0,
+    "wall_s": 2.429062417,
+    "failed_queue_max": [],
+    "trace": [
+      "stop-trace lane=1 wake_ms=2240.3 exit_ms=2243.5 steps=225 runq_avg=366 runq_max=479 fair_ticks=1941 runq_max_all=480 tasks=656886 done=480 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0"
+    ]
+  },
+  {
+    "name": "candidate-late-a1",
+    "exit": 0,
+    "wall_s": 2.316054667,
+    "failed_queue_max": [],
+    "trace": [
+      "stop-trace lane=1 wake_ms=2240.5 exit_ms=2243.4 steps=225 runq_avg=366 runq_max=479 fair_ticks=1930 runq_max_all=480 tasks=663528 done=480 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0"
+    ]
+  },
+  {
+    "name": "candidate-paceoff-a0",
+    "exit": 1,
+    "wall_s": 0.618022667,
+    "failed_queue_max": [
+      "7936"
+    ],
+    "trace": []
+  },
+  {
+    "name": "corrected-old-asan-a0",
+    "exit": 1,
+    "wall_s": 1.361168459,
+    "failed_queue_max": [
+      "5632"
+    ],
+    "trace": []
+  },
+  {
+    "name": "corrected-old-asan-a1",
+    "exit": 1,
+    "wall_s": 0.7105205419999999,
+    "failed_queue_max": [
+      "5632"
+    ],
+    "trace": []
+  },
+  {
+    "name": "debug-original-a0",
+    "exit": 1,
+    "wall_s": 1.184700625,
+    "failed_queue_max": [
+      "7680"
+    ],
+    "trace": []
+  },
+  {
+    "name": "debug-original-a1",
+    "exit": 1,
+    "wall_s": 1.195821,
+    "failed_queue_max": [
+      "7680"
+    ],
+    "trace": []
+  },
+  {
+    "name": "old-busy-a0",
+    "exit": 0,
+    "wall_s": 2.0984355,
+    "failed_queue_max": [],
+    "trace": [
+      "stop-trace lane=1 wake_ms=10.0 exit_ms=2009.4 steps=2 runq_avg=128 runq_max=256 fair_ticks=1794 runq_max_all=300 tasks=643212 done=300 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0"
+    ]
+  },
+  {
+    "name": "probe-original-a0",
+    "exit": 0,
+    "wall_s": 0.71472075,
+    "failed_queue_max": [],
+    "trace": [
+      "stop-trace lane=1 wake_ms=311.6 exit_ms=505.6 steps=32 runq_avg=2724 runq_max=5376 fair_ticks=451 runq_max_all=5440 tasks=168001 done=8000 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0"
+    ]
+  },
+  {
+    "name": "probe-original-a1",
+    "exit": 0,
+    "wall_s": 0.6157845000000001,
+    "failed_queue_max": [],
+    "trace": [
+      "stop-trace lane=1 wake_ms=311.2 exit_ms=490.7 steps=32 runq_avg=2597 runq_max=5120 fair_ticks=444 runq_max_all=5184 tasks=168001 done=8000 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0"
+    ]
+  },
+  {
+    "name": "probe-parked-a0",
+    "exit": 0,
+    "wall_s": 0.7640894579999999,
+    "failed_queue_max": [],
+    "trace": [
+      "stop-trace lane=1 wake_ms=311.4 exit_ms=532.3 steps=32 runq_avg=2822 runq_max=5632 fair_ticks=467 runq_max_all=5696 tasks=168001 done=8000 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0"
+    ]
+  },
+  {
+    "name": "probe-parked-a1",
+    "exit": 0,
+    "wall_s": 0.713429834,
+    "failed_queue_max": [],
+    "trace": [
+      "stop-trace lane=1 wake_ms=311.6 exit_ms=528.4 steps=32 runq_avg=2891 runq_max=5632 fair_ticks=464 runq_max_all=5887 tasks=168001 done=8000 cm_work=0 cm_nothing=0 cm_global=0 cm_ms_work=0.0 cm_ms_nothing=0.0 gminor=0 gminor_ms=0.0 major=0 major_ms=0.0 sm=0 sm_ms=0.0"
+    ]
+  },
+  {
+    "name": "short-straggler-a0",
+    "exit": 0,
+    "wall_s": 6.197836667,
+    "failed_queue_max": [],
+    "trace": []
+  },
+  {
+    "name": "short-suite-ev-deinit-uaf-a0",
+    "exit": 0,
+    "wall_s": 0.18674408399999998,
+    "failed_queue_max": [],
+    "trace": []
+  },
+  {
+    "name": "short-suite-lane-stop-wake-a0",
+    "exit": 0,
+    "wall_s": 0.23837579199999998,
+    "failed_queue_max": [],
+    "trace": []
+  },
+  {
+    "name": "short-suite-lanes-a0",
+    "exit": 0,
+    "wall_s": 9.495981041,
+    "failed_queue_max": [],
+    "trace": []
+  },
+  {
+    "name": "short-suite-p2-runnext-fair-a0",
+    "exit": 0,
+    "wall_s": 6.372877,
+    "failed_queue_max": [],
+    "trace": []
+  },
+  {
+    "name": "short-suite-proc-map-lifecycle-a0",
+    "exit": 0,
+    "wall_s": 0.290111167,
+    "failed_queue_max": [],
+    "trace": []
+  }
+]

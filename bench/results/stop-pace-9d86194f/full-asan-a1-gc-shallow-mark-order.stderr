@@ -1,0 +1,6 @@
+Starting suite test/suite-gc-shallow-mark-order.ben...
+==38049==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016cecc000; bottom 0x000112808000; size: 0x00005a6c4000 (1517043712)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+Finished suite test/suite-gc-shallow-mark-order.ben in 0.693 seconds - 6 of 6 tests passed (0 skipped).
+profile-merge: 82 rows -> /Users/pankajdoharey/Development/Projects/janet/tmp/stop-pace-green-9d86194f/build/stop-pace-private/full-asan-a1-gc-shallow-mark-order/cache/bender/pgo/interpreter/source-928760460/cumulative-38049.pending (run=82)
