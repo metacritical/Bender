@@ -1,0 +1,19 @@
+# AI-authored discriminating source-byte canonicalization regression.
+# String conversion preserves exact bytes, including NUL/newline; it is not
+# path normalization or lossy C-string conversion.
+(import ../tools/native-pure-leaf :as pure-leaf)
+(def a @"same\x00bytes\n")
+(def b @"same\x00bytes\n")
+(assert (not= a b))
+(assert (= (string a) (string b)))
+(assert (= 11 (length (string a))))
+(assert (not= (string a) (string @"same\x00byteX\n")))
+(assert (not= (string a) (string @"same\x00bytes")))
+(assert (= 0 (get (string a) 4)))
+(assert (= 10 (get (string a) 10)))
+(assert (not (pure-leaf/valid-id? math/nan)))
+(assert (not (pure-leaf/valid-id? math/inf)))
+(assert (not (pure-leaf/valid-id? -1)))
+(assert (not (pure-leaf/valid-id? 1.5)))
+(assert (not (pure-leaf/valid-id? 2147483648)))
+(print "pure leaf source bytes and malformed IDs: passed")

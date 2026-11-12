@@ -3891,6 +3891,7 @@ Bender bender_mcall(const char *name, int32_t argc, Bender *argv) {
 
 /* Setup VM */
 int bender_init(void) {
+    bender_vm.native_leaf_originals = NULL;
 #ifdef BENDER_TTFX_SITE_PROFILE
     bender_site_count = 0;
     bender_site_dropped = 0;
@@ -4392,6 +4393,7 @@ void bender_deinit(void) {
     bender_free(bender_vm.slab_state);
     bender_vm.slab_state = NULL;
     bender_vm.abstract_registry = NULL;
+    bender_vm.native_leaf_originals = NULL;
     bender_vm.proc_registry = NULL;
     bender_vm.core_env = NULL;
     bender_vm.top_dyns = NULL;
