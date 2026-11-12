@@ -45,4 +45,18 @@ Commands, environments, actual flags, compiler/source/generated-header/amalgamat
 
 Only supported synchronous callbacks preserving current fiber/frame/function/committed PC are covered. No deliberate unsafe baseline relocation/crash reproduction, forced backing movement or stale-storage inspection. Callback assertions observe authoritative caller identity; lexical ordering separately checks refresh-before-use, not machine-local-stack instrumentation. Collection requests can be deferred by gclock. No arbitrary frame mutation/cancellation guarantee. Known custom-stack sanitizer/link warnings retained; no new suppressions; no complete stack/leak coverage claim. Cross/Windows/remote CI not executed locally.
 
-The separate callable-ARRAY optimization remains frozen/unmerged, with its custom FP-environment limitation and actual-hit/performance gates unresolved. This correction and its integration evidence do not authorize that optimization. Stop for consolidated review before merge.
+The separate callable-ARRAY optimization remains frozen/unmerged, with its custom FP-environment limitation and actual-hit/performance gates unresolved. This correction and its integration evidence do not authorize that optimization.
+
+## Post-merge registered smoke
+
+After independent integration approval, merge `df1ba3e75492f76c6168bac69e5b14191f69e604` preserved the three reviewed commits. Its tree was verified identical to `b4bd1c31b7a420a6892585ba76db2c4ae8a6632b`. An AI-authored post-merge check forced a matching main-worktree rebuild with `make -B -j2 test-callback-refresh`, native disabled, assertions enabled, `CFLAGS=-O2 -g -ffp-contract=off`, lanes zero, lane pages one, and private cache/AOT/temp directories from the first bootstrap. Profiling was disabled only for this focused smoke, not the earlier full suites.
+
+The command exited **0**. Both registered Python checks passed, and the registered C fixture reported `AI-authored corrected callback refresh ordinary contracts passed cases=72`. Existing compiler warnings were retained. The full normal/lane matrices were not repeated because the merged source tree was identical to the gated tree. No push occurred.
+
+Command, environment, output and result records reside at `/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/callback-postmerge-df1ba3e-b03_1hjr/`. SHA256 identities:
+
+- Runtime: `36575f5995b3e5d98527811769a5230913c7ddae7bfff03c8a7609347843644b`
+- Archive: `ad32331fcf7d781ae3303c5ac3d33fe1574a342ddc8ed3d6a24d31d81ec43c5a`
+- Configured header: `95b9b4fe1c61eced930f6885a660d74af304732a0ed30ba3f6bf07059a158fd3`
+- Amalgamation: `f5a2cb10af93b1ce13c0effd66e60509730fe2bb8fa5125d04fc5479be30302a`
+- Result JSON: `2a9892a788f1a8ef7fe0f2c5d310c46452d173bb5365aee4004c51d99ecdadb4`
