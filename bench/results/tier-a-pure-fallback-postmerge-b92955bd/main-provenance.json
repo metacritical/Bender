@@ -1,0 +1,26 @@
+{
+  "cwd": "/Users/pankajdoharey/Development/Projects/janet",
+  "revision": "b92955bd8e6123bf3ffc3b9b9eba5ec849b26bda",
+  "candidate_tree_equal": true,
+  "build_argv": [
+    "make",
+    "-j2",
+    "NATIVE_EXECUTORS=1",
+    "build/bender",
+    "build/libbender.a",
+    "build/bender.h"
+  ],
+  "build_exit": 0,
+  "mode": "enabled",
+  "production_test_hook_absent": true,
+  "hashes": {
+    "build/bender": "e5d6233618199d912812d73ffcec5db5566bfb557b741cddf18612dfcabc55c9",
+    "build/libbender.a": "06737decfcb08b569c85af13220d9cbf663a71e05ae084660f7445d8d22f131c",
+    "build/bender.h": "95b9b4fe1c61eced930f6885a660d74af304732a0ed30ba3f6bf07059a158fd3",
+    "build/c/bender.c": "28c4116cd7f8af79d26d93d4c8046a9cb2fc3f69e7a58b47c2e324f3e78a32a1",
+    "src/conf/benderconf.h": "847e7a299d78a2946619f57f03b8e1a26b163431d1db1b5fd059d14f80f300af",
+    "src/core/vm.c": "a9707a0e07c342caf3d678afec5b6335039f83c49a58b032f4262a82946e041c",
+    "src/core/state.h": "25452575476f77cc208bee90c7c8db4ae71504fadc97ff774fa1621fbfb713d1",
+    "src/core/gc.c": "059f75de668360320af0a1dea884375aa47ea8efedda9ff09d1750fd4bbf3b40"
+  }
+}

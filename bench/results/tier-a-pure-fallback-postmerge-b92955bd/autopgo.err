@@ -1,0 +1,7 @@
+Starting suite test/suite-autopgo.ben...
+native_init: registered 1 wrappers
+native-protected id=1 hits=500 fallbacks=0
+native_init: registered 1 wrappers
+native-protected id=1 hits=500 fallbacks=0
+Finished suite test/suite-autopgo.ben in 8.057 seconds - 98 of 98 tests passed (0 skipped).
+profile-merge: 223 rows -> /private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-merged-autopgo-b92955bd-3bjp_u68/cache/bender/pgo/interpreter/source--1480526705/cumulative-40359.pending (run=223)

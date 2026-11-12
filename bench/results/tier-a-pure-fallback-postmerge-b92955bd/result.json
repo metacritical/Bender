@@ -1,0 +1,13 @@
+{
+  "cwd": "/Users/pankajdoharey/Development/Projects/janet",
+  "argv": [
+    "./build/bender",
+    "test/suite-autopgo.ben"
+  ],
+  "exit": 0,
+  "env": {
+    "BENDER_LANES": "0",
+    "BENDER_AOT_TEST_ROOT": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-merged-autopgo-b92955bd-3bjp_u68/aot",
+    "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-merged-autopgo-b92955bd-3bjp_u68/cache"
+  }
+}

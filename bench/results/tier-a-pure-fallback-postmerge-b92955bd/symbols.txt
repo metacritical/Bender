@@ -1,0 +1,11 @@
+000000010009f3fc t _bender_spawn_guard_gc
+00000001000b0974 t _bender_spawn_guard_gc.cold.1
+0000000100139e00 s _bender_spawn_guard_type
+00000001001c5c28 s _n_guard_1_fallbacks
+00000001001c6578 s _n_guard_1_fallbacks$tlv$init
+00000001001c5c10 s _n_guard_1_hits
+00000001001c6570 s _n_guard_1_hits$tlv$init
+00000001000013a8 t _n_guard_1_install
+0000000100001aa0 t _n_guard_1_raw
+00000001000ab32c t _n_guard_1_raw.cold.1
+00000001000018cc t _n_guard_1_wrapper

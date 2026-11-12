@@ -1,0 +1,123 @@
+[
+  {
+    "label": "mkimage",
+    "argv": [
+      "./build/bender",
+      "tools/mkimage.ben",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/tier-a-guard-dbzcdr2b-half.ben",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/image.c",
+      "--native",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/generated-native/native-names.txt"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "image-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-I/Users/pankajdoharey/Development/Projects/janet/build",
+      "-I/Users/pankajdoharey/Development/Projects/janet/src/core",
+      "-I/Users/pankajdoharey/Development/Projects/janet/src/conf",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/image.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/generated-native/native.c",
+      "build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/image"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "image",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/image"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "wrapper-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-I/Users/pankajdoharey/Development/Projects/janet/build",
+      "-I/Users/pankajdoharey/Development/Projects/janet/src/core",
+      "-I/Users/pankajdoharey/Development/Projects/janet/src/conf",
+      "-DPURE_NATIVE_C=\"/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/generated-native/native.c\"",
+      "test/native-pure-leaf-wrapper.c",
+      "build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/wrapper"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "wrapper",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/wrapper",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/tier-a-guard-dbzcdr2b-half.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "profile-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-I/Users/pankajdoharey/Development/Projects/janet/build",
+      "-I/Users/pankajdoharey/Development/Projects/janet/src/core",
+      "-I/Users/pankajdoharey/Development/Projects/janet/src/conf",
+      "-DPURE_NATIVE_C=\"/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/generated-native/native.c\"",
+      "test/native-pure-leaf-profile.c",
+      "build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/profile"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "profile500",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/profile",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/tier-a-guard-dbzcdr2b-half.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "strictwarm",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/profile",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/tier-a-guard-dbzcdr2b-half.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "strictcold",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/profile",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-dbzcdr2b/tier-a-guard-dbzcdr2b-half.ben"
+    ],
+    "exit": 0
+  }
+]
