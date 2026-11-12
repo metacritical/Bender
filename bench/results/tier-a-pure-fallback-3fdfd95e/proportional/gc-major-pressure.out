@@ -1,0 +1,6 @@
+next_collection=0 limit=8141120 nursery=262144 scaled=2266112 blocks=7824
+majors_advanced=1
+gc-major-pressure: passed
+survivors=7822 current=27822 interval=4194304
+survivor_bar=12204032 current_bar=32684032 armed=12204033
+gc-budget-current-blocks: budget tracks survivors, not current blocks

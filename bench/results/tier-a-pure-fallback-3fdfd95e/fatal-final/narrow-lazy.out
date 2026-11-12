@@ -1,0 +1,6 @@
+mode=0 alloc-ctx=0 proc=1 fiber-owner=5 strict=0
+original-live slab=1 owner=5 mixed=0 old=0
+definition-live slab=1 owner=5 mixed=0 old=0
+authority-live slab=1 owner=5 mixed=0 old=0
+topology=1 table-root-membership=1 install-success=1
+owned-retention settled topology=1 checks=23

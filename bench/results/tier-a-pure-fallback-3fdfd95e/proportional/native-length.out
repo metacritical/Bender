@@ -1,0 +1,22 @@
+/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/proportional/native-length
+AI-authored actual emitted builtin LEN tests passed
+N1_PATH type=14 mode=0 signal=0 callback=1 method=0 entries=2 prefix_retired=1 len_retired=0 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=14 mode=1 signal=0 callback=1 method=0 entries=2 prefix_retired=1 len_retired=0 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=14 mode=2 signal=1 callback=1 method=0 entries=1 prefix_retired=1 len_retired=0 effects_each_arm=1 reset_equal=1 overflow=0
+N1_PATH type=14 mode=0 signal=1 callback=0 method=0 entries=1 prefix_retired=1 len_retired=0 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=1 mode=0 signal=1 callback=0 method=0 entries=1 prefix_retired=1 len_retired=0 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=14 mode=0 signal=0 callback=0 method=1 entries=2 prefix_retired=1 len_retired=0 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=7 mode=0 signal=0 callback=0 method=0 entries=1 prefix_retired=1 len_retired=1 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=7 mode=0 signal=0 callback=0 method=0 entries=1 prefix_retired=1 len_retired=1 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=7 mode=0 signal=0 callback=0 method=0 entries=1 prefix_retired=1 len_retired=1 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=11 mode=0 signal=0 callback=0 method=0 entries=1 prefix_retired=1 len_retired=1 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=11 mode=0 signal=0 callback=0 method=0 entries=1 prefix_retired=1 len_retired=1 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=11 mode=0 signal=0 callback=0 method=0 entries=1 prefix_retired=1 len_retired=1 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=9 mode=0 signal=0 callback=0 method=0 entries=1 prefix_retired=1 len_retired=1 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=9 mode=0 signal=0 callback=0 method=0 entries=1 prefix_retired=1 len_retired=1 effects_each_arm=0 reset_equal=1 overflow=0
+N1_PATH type=9 mode=0 signal=0 callback=0 method=0 entries=1 prefix_retired=1 len_retired=1 effects_each_arm=0 reset_equal=1 overflow=0
+N1_QUANTUM budget=1 parked_pc=5 pending=2 start=12 top=14 frame=4 entries=1 len_retired=1 overflow=0 collected=1
+N1_QUANTUM budget=1 completed_pending_tuple=10 entries_delta=2 len_retired_total_delta=5 overflow=0
+N1_QUANTUM budget=2 parked_pc=5 pending=4 start=12 top=16 frame=4 entries=1 len_retired=2 overflow=0 collected=1
+N1_QUANTUM budget=2 completed_pending_tuple=10 entries_delta=2 len_retired_total_delta=5 overflow=0
+AI-authored LEN entered-native callback/method/error/GC/mutation/debug/nonempty-PUSH quantum differential passed
