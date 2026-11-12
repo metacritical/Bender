@@ -1,0 +1,2 @@
+# AI-authored discovery entrypoint; preserve the original fixture bytes/path.
+(import ./native-pure-leaf-source)

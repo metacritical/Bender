@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+if not __debug__:
+    raise SystemExit("Python assertions required; remove -O/PYTHONOPTIMIZE")
 repo = Path(__file__).resolve().parents[1]
 compiler = Path(sys.argv[1]).resolve(strict=True)
 root = Path(tempfile.mkdtemp(prefix="tier-a-rejections-", dir=sys.argv[2]))

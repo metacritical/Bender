@@ -21,6 +21,38 @@ jobs:
       - name: Test the project
         run: make test
 
+  # AI-authored focused registrations: native OFF/ON fixtures share generated
+  # source and mode-matched headers/objects; no Windows/Meson coverage claim.
+  test-native-regressions:
+    name: Native pure-fallback and LENGTH (POSIX)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            cc: gcc
+          - os: macos-latest
+            cc: clang
+    env:
+      CC: ${{ matrix.cc }}
+      CFLAGS: "-O1 -g -ffp-contract=off"
+      LDFLAGS: ""
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@master
+      - name: Isolate state before the first bootstrap
+        shell: bash
+        run: |
+          root=$(mktemp -d "${RUNNER_TEMP}/native-regressions.XXXXXX")
+          mkdir "$root/cache" "$root/aot" "$root/tmp"
+          echo "XDG_CACHE_HOME=$root/cache" >> "$GITHUB_ENV"
+          echo "BENDER_AOT_TEST_ROOT=$root/aot" >> "$GITHUB_ENV"
+          echo "TMPDIR=$root/tmp" >> "$GITHUB_ENV"
+      - name: Run shared native OFF and ON pure-fallback fixtures
+        run: make test-native-pure-fallback
+      - name: Run actual-emitter native LENGTH fixtures
+        run: make test-native-length
+
   test-posix-sanitizers:
     name: Build and test on POSIX systems with sanitizers turned on
     # Keep instrumentation on fixture compilation/linking in the later make test.

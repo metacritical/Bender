@@ -21,8 +21,11 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('c0_source', ROOT / 'test/c0-fixture-source.py')
 c0 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c0)
-FLAGS = ['-O1', '-g', '-ffp-contract=off', '-DBENDER_NATIVE_EXECUTORS',
-         '-DBENDER_NATIVE_RETIRE_CENSUS=1']
+# Keep exact effective flags in existing provenance; C0 applies these to its
+# runtime AND CLI link, and execute applies them to fixture compile/link.
+FLAGS = (shlex.split(os.environ.get('N1_TEST_CFLAGS', '-O1 -g -ffp-contract=off'))
+         + shlex.split(os.environ.get('N1_TEST_LDFLAGS', ''))
+         + ['-UNDEBUG', '-DBENDER_NATIVE_EXECUTORS', '-DBENDER_NATIVE_RETIRE_CENSUS=1'])
 BASE = ['-std=c99', '-Isrc/include', '-Isrc/conf', '-Isrc/core']
 N1_INPUTS = ['test/n1-runner.py', 'test/n1-runner-negative.py',
              'test/suite-native-length.sh', 'test/native-length-emit.ben',
@@ -36,13 +39,16 @@ ENV.update(BENDER_NO_PROFILE='1', BENDER_LANES='0')
 
 
 def private_cache(out):
-    cache = out / 'cache'
-    cache.mkdir(exist_ok=True)
-    ENV['XDG_CACHE_HOME'] = str(cache)
+    # Isolate all writable compiler/runtime state BEFORE C0 bootstrap.
+    for key, folder in (('XDG_CACHE_HOME', 'cache'), ('BENDER_AOT_TEST_ROOT', 'aot'),
+                        ('TMPDIR', 'tmp')):
+        path = out / folder
+        path.mkdir(exist_ok=True)
+        ENV[key] = str(path)
 
 
 def effective_environment():
-    return {k: ENV[k] for k in ('PATH', 'BENDER_NO_PROFILE', 'BENDER_LANES', 'XDG_CACHE_HOME') if k in ENV}
+    return {k: ENV[k] for k in ('PATH', 'BENDER_NO_PROFILE', 'BENDER_LANES', 'XDG_CACHE_HOME', 'BENDER_AOT_TEST_ROOT', 'TMPDIR') if k in ENV}
 
 
 def digest(path):
@@ -82,6 +88,7 @@ def run(out, name, argv):
 
 def fresh(path, prefix):
     if path is None:
+        (ROOT / 'tmp').mkdir(exist_ok=True)
         return Path(tempfile.mkdtemp(prefix=prefix, dir=ROOT / 'tmp')).resolve()
     path = path.resolve()
     path.mkdir(parents=True, exist_ok=False)
@@ -184,6 +191,10 @@ def execute(out):
 
 
 def main():
+    if not __debug__:
+        raise ValueError('Python assertions required; remove -O/PYTHONOPTIMIZE')
+    if sys.platform not in ('darwin', 'linux'):
+        raise ValueError('N1 requires a supported native POSIX host, not Windows/cross-RUN')
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=('generate', 'prepare', 'execute', 'run', 'verify'))
     parser.add_argument('--source', type=Path)

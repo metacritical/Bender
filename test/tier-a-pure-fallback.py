@@ -29,7 +29,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bender", required=True, type=Path)
     parser.add_argument("--artifacts-parent", required=True, type=Path)
+    parser.add_argument("--result-file", type=Path, help="also write machine-readable producer paths")
     options = parser.parse_args()
+    if not __debug__:
+        parser.error("Python assertions required; remove -O/PYTHONOPTIMIZE")
     repo = Path(__file__).resolve().parents[1]
     bender = options.bender.resolve(strict=True)
     parent = options.artifacts_parent.resolve(strict=True)
@@ -47,6 +50,7 @@ def main():
                BENDER_AOT_TEST_ROOT=str(root / "aot"))
     commands = []
     result = {"artifact_root": str(root), "status": "running",
+              "source": str(fixture), "native": str(native),
               "source_sha256": BODY_SHA, "bender_sha256": digest(bender),
               "callgraph_sha256": digest(repo / "tools/callgraph.ben"),
               "mkimage_sha256": digest(repo / "tools/mkimage.ben")}
@@ -89,6 +93,8 @@ def main():
         raise
     finally:
         (root / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+        if options.result_file:
+            options.result_file.write_text(json.dumps(result, indent=2) + "\n")
         print("Tier-A focused artifacts:", root, flush=True)
 
 
