@@ -23,6 +23,10 @@ jobs:
 
   test-posix-sanitizers:
     name: Build and test on POSIX systems with sanitizers turned on
+    # Keep instrumentation on fixture compilation/linking in the later make test.
+    env:
+      CFLAGS: "-g -O2 -fsanitize=address,undefined"
+      LDFLAGS: "-rdynamic -fsanitize=address,undefined"
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -31,7 +35,7 @@ jobs:
       - name: Checkout the repository
         uses: actions/checkout@master
       - name: Compile the project
-        run: make clean && CFLAGS="-g -O2 -fsanitize=address,undefined" make
+        run: make clean && make
       - name: Test the project
         run: make test
 
@@ -122,6 +126,7 @@ jobs:
             base-devel
             git
             gcc
+            python
       - name: Build
         shell: cmd
         run: make -j4 CC=gcc
@@ -144,7 +149,7 @@ jobs:
       - name: Compile the project
         run: make clean && make CC=x86_64-w64-mingw32-gcc LD=x86_64-w64-mingw32-gcc UNAME=MINGW RUN=wine
       - name: Test the project
-        run: make test UNAME=MINGW RUN=wine VERBOSE=1
+        run: make test CC=x86_64-w64-mingw32-gcc LD=x86_64-w64-mingw32-gcc UNAME=MINGW RUN=wine VERBOSE=1
 
   test-arm-linux:
     name: Build and test ARM32 cross compilation
@@ -159,7 +164,7 @@ jobs:
       - name: Compile the project
         run: make RUN="qemu-arm -L /usr/arm-linux-gnueabi/" CC=arm-linux-gnueabi-gcc LD=arm-linux-gnueabi-gcc
       - name: Test the project
-        run: make RUN="qemu-arm -L /usr/arm-linux-gnueabi/" SUBRUN="qemu-arm -L /usr/arm-linux-gnueabi/" test VERBOSE=1
+        run: make CC=arm-linux-gnueabi-gcc LD=arm-linux-gnueabi-gcc RUN="qemu-arm -L /usr/arm-linux-gnueabi/" SUBRUN="qemu-arm -L /usr/arm-linux-gnueabi/" test VERBOSE=1
 
   test-s390x-linux:
     name: Build and test s390x in qemu
@@ -170,7 +175,7 @@ jobs:
     - name: Enable qemu
       run: docker run --privileged --rm tonistiigi/binfmt --install s390x
     - name: Build and run on emulated architecture
-      run: docker run --rm -v .:/bender --platform linux/s390x alpine sh -c "apk update && apk add --no-interactive git build-base && cd /bender && make -j3 && make test"
+      run: docker run --rm -v .:/bender --platform linux/s390x alpine sh -c "apk update && apk add --no-interactive git build-base python3 && cd /bender && make -j3 && make test"
 
   test-cosmo:
     name: Test build for Cosmo

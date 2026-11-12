@@ -3,6 +3,9 @@ Run before corrected-path fixtures, never as a baseline crash reproducer.
 """
 from pathlib import Path
 import re
+import sys
+if not __debug__ or sys.flags.optimize:
+    raise SystemExit('callback refresh source gate requires Python assertions; remove -O/PYTHONOPTIMIZE')
 root = Path(__file__).resolve().parent.parent
 text = (root / 'src/core/vm.c').read_text()
 call = text.split('    VM_OP(JOP_CALL) {', 1)[1].split('    VM_OP(JOP_TAILCALL) {', 1)[0]

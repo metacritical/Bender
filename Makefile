@@ -351,9 +351,22 @@ asan-arena:
 test-lanes-matrix: $(BENDER_TARGET)
 	python3 tools/check-lanes.py --output build/lane-matrix-$$(date +%Y%m%d-%H%M%S)
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop
+# AI-authored ordinary callback regression; normal builds remain build-only.
+# Use the same compiler/config/native ABI and compile/link flags as the runtime.
+# Keep C/Python assertions enabled and never silently skip unsupported input.
+PYTHON?=python3
+.PHONY: test-callback-refresh
+test-callback-refresh: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) build/c/bender.c
+	$(PYTHON) test/callback-refresh-source-order.py
+	$(PYTHON) test/callback-refresh-build-check.py
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DCALLBACK_REFRESH_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-vm-callback-refresh.c $(CLIBS) -o build/test-vm-callback-refresh
+	BENDER_LANES=0 BENDER_LANE_PAGES=1 $(RUN) ./build/test-vm-callback-refresh
+
+test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
-	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f"; done
+	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
 # Build-mode transitions run in a disposable source tree, independent of the
 # caller's build products and safe alongside other suite processes.
