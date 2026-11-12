@@ -1,0 +1,13 @@
+{
+  "base": "52b248842e8e8f768fabeab020779079999b5e82",
+  "patch_sha256": "54dee2effd74e143a735400c2c11bd48a0869ddecfdfe84999923e5965ed0306",
+  "cc": "/usr/bin/clang",
+  "CFLAGS": "-O1 -g -ffp-contract=off",
+  "LDFLAGS": "",
+  "BENDER_BUILD": "\"registration-52b24884\"",
+  "external_checkout": "/private/tmp/bender-registration-validation.HMGnIJ/source",
+  "remote_ci": "not run",
+  "initial_cc_preparation_failure": "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang",
+  "cc_sha256": "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9",
+  "BENDER_BUILD_make_argument": "BENDER_BUILD=\"\\\"registration-52b24884\\\"\""
+}

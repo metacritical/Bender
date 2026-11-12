@@ -1,0 +1,32 @@
+In file included from test/c/test-native-length.c:8:
+/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c:123:9: warning: 'NX_CONT' macro redefined [-Wmacro-redefined]
+  123 | #define NX_CONT() (nx_202_conts++)
+      |         ^
+/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c:29:9: note: previous definition is here
+   29 | #define NX_CONT() (nx_201_conts++)
+      |         ^
+/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c:217:9: warning: 'NX_CONT' macro redefined [-Wmacro-redefined]
+  217 | #define NX_CONT() (nx_203_conts++)
+      |         ^
+/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c:123:9: note: previous definition is here
+  123 | #define NX_CONT() (nx_202_conts++)
+      |         ^
+/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c:311:9: warning: 'NX_CONT' macro redefined [-Wmacro-redefined]
+  311 | #define NX_CONT() (nx_204_conts++)
+      |         ^
+/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c:217:9: note: previous definition is here
+  217 | #define NX_CONT() (nx_203_conts++)
+      |         ^
+/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c:449:9: warning: 'NX_CONT' macro redefined [-Wmacro-redefined]
+  449 | #define NX_CONT() (nx_205_conts++)
+      |         ^
+/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c:311:9: note: previous definition is here
+  311 | #define NX_CONT() (nx_204_conts++)
+      |         ^
+/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c:574:9: warning: 'NX_CONT' macro redefined [-Wmacro-redefined]
+  574 | #define NX_CONT() (nx_206_conts++)
+      |         ^
+/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c:449:9: note: previous definition is here
+  449 | #define NX_CONT() (nx_205_conts++)
+      |         ^
+5 warnings generated.

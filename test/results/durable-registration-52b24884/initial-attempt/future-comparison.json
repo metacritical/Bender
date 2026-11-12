@@ -1,0 +1,12 @@
+[
+  {
+    "label": "candidate",
+    "exit": 0,
+    "artifacts": "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-once"
+  },
+  {
+    "label": "baseline",
+    "exit": 0,
+    "artifacts": "/private/tmp/bender-registration-baseline.ImrE2X/evidence/future-once"
+  }
+]

@@ -1,0 +1,31 @@
+{
+  "label": "baseline",
+  "argv": [
+    "./build/bender",
+    "test/suite-future.ben"
+  ],
+  "cwd": "/private/tmp/bender-registration-baseline.ImrE2X/source",
+  "environment": {
+    "TMPDIR": "/private/tmp/bender-registration-baseline.ImrE2X/evidence/future-once/tmp",
+    "CC": "/usr/bin/clang",
+    "CFLAGS": "-O1 -g -ffp-contract=off",
+    "LDFLAGS": "",
+    "XDG_CACHE_HOME": "/private/tmp/bender-registration-baseline.ImrE2X/evidence/future-once/cache",
+    "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-baseline.ImrE2X/evidence/future-once/aot"
+  },
+  "sha256": {
+    "test/suite-future.ben": "4837bd67f5b7f00edcd121f72e06a38cbe978b183ecdcb0b34c81c349fb7d18c",
+    "examples/future.ben": "a2892baea5349e8d2bdd34105044cd1b8e5d3c2288f9c4a0d1245ad5e74535ae",
+    "examples/pool.ben": "c785efea41eb85f6c5d12ed15a89f0b1477a850f7e9afbcfaa6a6121fe46c89b",
+    "src/conf/benderconf.h": "847e7a299d78a2946619f57f03b8e1a26b163431d1db1b5fd059d14f80f300af",
+    "src/include/bender.h": "58f9f7444534d67b3e1360fbcc871f5eff53266a3610ca00c9aea85014fe9caf",
+    "build/c/bender.c": "67698dcc8f0e40cdc4e054d77a97622155b5e3e064d5997907ef07b62f120f6d",
+    "build/bender.h": "95b9b4fe1c61eced930f6885a660d74af304732a0ed30ba3f6bf07059a158fd3",
+    "build/bender": "80b7966ec64125f8ca657cd1b592c67a3141a8f36741fb72a28a518edf90923e",
+    "build/bender.o": "cbac6cd2b7e228082f5cb628162ba3d475435be9cffa38ceb97050cfea661f85",
+    "build/shell.o": "d11afdf31a7d694824683611d327894ac7a80975e88e2bd9b284f4b43f2564c1"
+  },
+  "config_mk_exists": false,
+  "compiler_sha256": "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9",
+  "environment_archive_note": "Committed copy retains task-relevant environment only; full original stays in sealed external evidence."
+}

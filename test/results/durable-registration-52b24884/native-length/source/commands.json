@@ -1,0 +1,51 @@
+[
+  {
+    "argv": [
+      "/usr/bin/clang",
+      "-std=c99",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-UNDEBUG",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-DBENDER_NATIVE_RETIRE_CENSUS=1",
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/abi.c",
+      "-o",
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/abi"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "environment": {
+      "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/tmp",
+      "XDG_CACHE_HOME": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/cache"
+    },
+    "executable_sha256": "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "abi-build"
+  },
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/abi"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "environment": {
+      "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/tmp",
+      "XDG_CACHE_HOME": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/cache"
+    },
+    "executable_sha256": "ac0c2e881bfa45d53f93443377f61ae0c5299af84af52dc410c1605d71af18e7",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "abi"
+  }
+]

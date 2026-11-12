@@ -1,0 +1,76 @@
+[
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/bender",
+      "test/native-length-emit.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/length.c"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "environment": {
+      "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/tmp",
+      "XDG_CACHE_HOME": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/cache"
+    },
+    "executable_sha256": "5a930e6c2d525742c5545ce45873c21cc0e44a121a43d85356aeb223d711a12a",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "emit"
+  },
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/compiler-wrapper",
+      "-std=c99",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-UNDEBUG",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-DBENDER_NATIVE_RETIRE_CENSUS=1",
+      "-DNATIVE_LENGTH_C=\"/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/length.c\"",
+      "test/c/test-native-length.c",
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/native-length"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "environment": {
+      "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/tmp",
+      "XDG_CACHE_HOME": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/cache"
+    },
+    "executable_sha256": "e5bfb511fb4a10abb2c0c8cbc88b2d6435945fb30523e64524eb977508b5690c",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "native-length-build"
+  },
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/native-length"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "environment": {
+      "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/tmp",
+      "XDG_CACHE_HOME": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/cache"
+    },
+    "executable_sha256": "b165049f56b5a7c7e96413e8652d4abe3712c6d761bc50cacd9e420c5e7d70d9",
+    "exit": 37,
+    "inherited_compile_flags": "cleared",
+    "name": "native-length"
+  }
+]

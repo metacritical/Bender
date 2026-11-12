@@ -1,0 +1,1727 @@
+{
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/default-summary.json": {
+    "sha256": "df5e85be042c1b1404192edaae2c15bdba1d1075741b748709b7e3db00a46396",
+    "bytes": 277,
+    "saved_as": "restart/default-summary.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/compiler-version.txt": {
+    "sha256": "2f695e8ead1d2404c2829c51b53b3e7082de6995b84e1840f2449e4e63dcb286",
+    "bytes": 200,
+    "saved_as": "restart/compiler-version.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/native-length.exit": {
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "bytes": 2,
+    "saved_as": "restart/native-length.exit"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/pure-fallback.exit": {
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "bytes": 2,
+    "saved_as": "restart/pure-fallback.exit"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/n1-negatives.exit": {
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "bytes": 2,
+    "saved_as": "restart/n1-negatives.exit"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/checkout-sha256.json": {
+    "sha256": "ebf18460461e8a7c2ce701c61ba8b8d9338bc2c6931fe79824473f03e5edc154",
+    "bytes": 925918,
+    "saved_as": "restart/checkout-sha256.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/n1-negatives.out": {
+    "sha256": "c988b1d2b633dcf47127407c2d09074a53dbd4dce41429e198fc9bcf4eeeb0c9",
+    "bytes": 252,
+    "saved_as": "restart/n1-negatives.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/pure-fallback.out": {
+    "sha256": "ae7d416e1f9d610d4de66299ac7e9ee391d67ccb40712301eae03eda36b1e89e",
+    "bytes": 1491,
+    "saved_as": "restart/pure-fallback.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/native-length.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "restart/native-length.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/default.out": {
+    "sha256": "26c7d9296d25ad7e34cec77d12e4d2e93793111b5a3aed07405c57c82738f98d",
+    "bytes": 72512,
+    "saved_as": "restart/default.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/contracts.out": {
+    "sha256": "7ee9d8082d5d7a6b61c5ae5cd4473da7d576a4ec094f811ce0b27bf854ed036a",
+    "bytes": 93,
+    "saved_as": "restart/contracts.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/contracts.exit": {
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "bytes": 2,
+    "saved_as": "restart/contracts.exit"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/default.err": {
+    "sha256": "ad5f36d4446b82bfc00ea52c7770497ed6a157e58fbcbc42692378ef2ca0c670",
+    "bytes": 97897,
+    "saved_as": "restart/default.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/contracts.err": {
+    "sha256": "b8b9be7c0826ff19645cd3990f3466345efdbcb0dd05d565521f129b9c4fb747",
+    "bytes": 101,
+    "saved_as": "restart/contracts.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/native-length.out": {
+    "sha256": "17494288e0dbaf0a86933df41b4609efaa39b675159931c21977c06a27c36e34",
+    "bytes": 2810,
+    "saved_as": "restart/native-length.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/n1-negatives.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "restart/n1-negatives.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/freeze.json": {
+    "sha256": "9ef66491781682e4dc290278e2ca786433623622f9708d126409d0cbff313a31",
+    "bytes": 1662,
+    "saved_as": "restart/freeze.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/pure-fallback.err": {
+    "sha256": "384045b159f1905a874a1a4dc4a17a1efa2e953830211a5ca7ea0a945e0fa304",
+    "bytes": 101,
+    "saved_as": "restart/pure-fallback.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/evidence/default.exit": {
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "bytes": 2,
+    "saved_as": "restart/default.exit"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-full-lazy.out": {
+    "sha256": "630b2c3ddbab6e9c6a20e0fe777de8559ace5c4f1c17e850da8ac21458175c1f",
+    "bytes": 279,
+    "saved_as": "pure-fallback/on-full-lazy.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-wrapper.out": {
+    "sha256": "36904581809d80aa8f71bcf9fb5229fd97e3565867b365ae0f6a3bce91d8dfdd",
+    "bytes": 89,
+    "saved_as": "pure-fallback/on-wrapper.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/observe-restore.out": {
+    "sha256": "c1107bc3b04e06f78c9375cfc926aeecdcf410ff6255dc66784d56e3839590b2",
+    "bytes": 68,
+    "saved_as": "pure-fallback/observe-restore.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-profile-strict-warm.err": {
+    "sha256": "f226d96fa430375b0092af6f968470dd4655bece0fbfb920d34ab14371d7a7ac",
+    "bytes": 31,
+    "saved_as": "pure-fallback/off-profile-strict-warm.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-runtime-build.err": {
+    "sha256": "06d4edcd4fdac99265538c2d947247de367ef0fd3363ebaccb344e6b194fba37",
+    "bytes": 1360,
+    "saved_as": "pure-fallback/off-runtime-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-abi.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-abi.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-wrapper.out": {
+    "sha256": "36904581809d80aa8f71bcf9fb5229fd97e3565867b365ae0f6a3bce91d8dfdd",
+    "bytes": 89,
+    "saved_as": "pure-fallback/off-wrapper.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-narrow-preexisting.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-narrow-preexisting.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-profile-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-profile-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/observe-restore-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/observe-restore-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-narrow-lazy.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-narrow-lazy.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-owned-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-owned-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/rejections.out": {
+    "sha256": "85dbcadbaec1b4ab69ad34958d4de245fc1d642c6a04ca94c2508709da4ca9b4",
+    "bytes": 186,
+    "saved_as": "pure-fallback/rejections.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-profile-500.out": {
+    "sha256": "43f8ff6b40e7b0ed900fe4f49a3c85cd25a7c8fc00866fe03b214d9ce2fa7ab6",
+    "bytes": 80,
+    "saved_as": "pure-fallback/off-profile-500.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-abi-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-abi-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/producer.out": {
+    "sha256": "ba41c84db17e601ebac45a73381160e718fbba1ef28fbad6de5dc0634f1dd1cb",
+    "bytes": 123,
+    "saved_as": "pure-fallback/producer.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-abi-check.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-abi-check.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-profile-strict-cold.out": {
+    "sha256": "3b753c6e6117c5175d6be2c5d41a5bf05b329a88ee4c8844c2e23c5ff622c564",
+    "bytes": 60,
+    "saved_as": "pure-fallback/off-profile-strict-cold.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-originals.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-originals.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/membership.json": {
+    "sha256": "559d3c5d3401212f6a1ad9e0a784a3b3f7ffa2977c0e9048c81f20865bb6cb15",
+    "bytes": 436,
+    "saved_as": "pure-fallback/membership.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-cli-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-cli-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/compiler-version.out": {
+    "sha256": "2f695e8ead1d2404c2829c51b53b3e7082de6995b84e1840f2449e4e63dcb286",
+    "bytes": 200,
+    "saved_as": "pure-fallback/compiler-version.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-full-top.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-full-top.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/provenance.json": {
+    "sha256": "6c69f288c62bc79fdfdd1acc10f1ff940405a2176d824bc34eb67a36bab4b63c",
+    "bytes": 19074,
+    "saved_as": "pure-fallback/provenance.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-wrapper-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-wrapper-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-full-preexisting.out": {
+    "sha256": "9755b67565a87c0ecd0c1c683a18677ce5c95cbfff6c254da51d5f0829e4ef32",
+    "bytes": 325,
+    "saved_as": "pure-fallback/on-full-preexisting.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-production-symbols.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-production-symbols.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-narrow-top.out": {
+    "sha256": "434bccb7ec978bf93ead9cecf1e52d328face32d50f63d5dcf050cf325522f5d",
+    "bytes": 140,
+    "saved_as": "pure-fallback/off-narrow-top.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-production-symbols.out": {
+    "sha256": "4361bb4ec465008d06d94e19d74080fc900408c5ec28727e747441df956fe67b",
+    "bytes": 189763,
+    "saved_as": "pure-fallback/on-production-symbols.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-narrow-top.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-narrow-top.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-full-preexisting.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-full-preexisting.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-originals.out": {
+    "sha256": "0e736d3ff9ad57d98ef29407443b703031968a855ef0babbcb3adfe128414150",
+    "bytes": 222,
+    "saved_as": "pure-fallback/off-originals.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-profile-strict-cold.err": {
+    "sha256": "f226d96fa430375b0092af6f968470dd4655bece0fbfb920d34ab14371d7a7ac",
+    "bytes": 31,
+    "saved_as": "pure-fallback/off-profile-strict-cold.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-abi-check.out": {
+    "sha256": "c532907ec69bf935841a9db1bfa0b8713d231b16b96eafe849f656f5a9b47df1",
+    "bytes": 46,
+    "saved_as": "pure-fallback/off-abi-check.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-full-top.out": {
+    "sha256": "434bccb7ec978bf93ead9cecf1e52d328face32d50f63d5dcf050cf325522f5d",
+    "bytes": 140,
+    "saved_as": "pure-fallback/off-full-top.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-wrapper-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-wrapper-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/producer.json": {
+    "sha256": "b4150a63173d8268bad9cf4e81b0a810aee216bc85097332f6910e83333d0751",
+    "bytes": 977,
+    "saved_as": "pure-fallback/producer.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-cli-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-cli-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/compiler-version.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/compiler-version.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/rejections.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/rejections.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-profile-500.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-profile-500.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-owned-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-owned-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-abi-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-abi-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-profile-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-profile-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-narrow-lazy.out": {
+    "sha256": "29a9fa997c0d7ca73701a1f1a1ec7edccd99a22fb7badd257f76a20911533061",
+    "bytes": 279,
+    "saved_as": "pure-fallback/off-narrow-lazy.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/observe-restore-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/observe-restore-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/producer.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/producer.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/observe-restore.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/observe-restore.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-wrapper.err": {
+    "sha256": "c5c9d9422ab1f79be010b3d282ce087168986b4717c412f63858109ea01f0fc3",
+    "bytes": 1129,
+    "saved_as": "pure-fallback/on-wrapper.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-full-lazy.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-full-lazy.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-narrow-preexisting.out": {
+    "sha256": "eb1876a43c3f64762d81fb174ee1a65252b0495bb4d1f724e68c9942c6bddd26",
+    "bytes": 325,
+    "saved_as": "pure-fallback/on-narrow-preexisting.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-abi.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-abi.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-wrapper.err": {
+    "sha256": "c5c9d9422ab1f79be010b3d282ce087168986b4717c412f63858109ea01f0fc3",
+    "bytes": 1129,
+    "saved_as": "pure-fallback/off-wrapper.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-runtime-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-runtime-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-profile-strict-warm.out": {
+    "sha256": "988db6530ee685603d7553008c3b3cf6f50f9e137f7d70e847b64a5c67b2883a",
+    "bytes": 121,
+    "saved_as": "pure-fallback/off-profile-strict-warm.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/commands.json": {
+    "sha256": "244a62660495d8f9f2953ec157dd1da264a8e2d619e2ddd84c07e70454e4bfc1",
+    "bytes": 47959,
+    "saved_as": "pure-fallback/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-profile-500.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-profile-500.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-profile-strict-cold.err": {
+    "sha256": "f226d96fa430375b0092af6f968470dd4655bece0fbfb920d34ab14371d7a7ac",
+    "bytes": 31,
+    "saved_as": "pure-fallback/on-profile-strict-cold.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-owned-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-owned-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-narrow-lazy.out": {
+    "sha256": "29a9fa997c0d7ca73701a1f1a1ec7edccd99a22fb7badd257f76a20911533061",
+    "bytes": 279,
+    "saved_as": "pure-fallback/on-narrow-lazy.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-profile-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-profile-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-narrow-preexisting.out": {
+    "sha256": "eb1876a43c3f64762d81fb174ee1a65252b0495bb4d1f724e68c9942c6bddd26",
+    "bytes": 325,
+    "saved_as": "pure-fallback/off-narrow-preexisting.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-abi-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-abi-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/observe-runtime-build.err": {
+    "sha256": "37541cef3166ef327dea0b2ff7dd53c01e8d8b70b711f57bf4427911ecb18c4f",
+    "bytes": 1140,
+    "saved_as": "pure-fallback/observe-runtime-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-full-lazy.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-full-lazy.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-runtime-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-runtime-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-narrow-preexisting-aged.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-narrow-preexisting-aged.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/membership.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/membership.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/configured-source.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/configured-source.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-narrow-preexisting-aged.out": {
+    "sha256": "53fa40f2c087900b443c8b8bf6d7d7537698efc7c76c1f1c8851ac0754294774",
+    "bytes": 325,
+    "saved_as": "pure-fallback/on-narrow-preexisting-aged.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-originals-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-originals-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-abi.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-abi.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-profile-strict-warm.out": {
+    "sha256": "988db6530ee685603d7553008c3b3cf6f50f9e137f7d70e847b64a5c67b2883a",
+    "bytes": 121,
+    "saved_as": "pure-fallback/on-profile-strict-warm.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-full-preexisting.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-full-preexisting.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-cli-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-cli-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-narrow-top.out": {
+    "sha256": "434bccb7ec978bf93ead9cecf1e52d328face32d50f63d5dcf050cf325522f5d",
+    "bytes": 140,
+    "saved_as": "pure-fallback/on-narrow-top.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-originals-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-originals-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-wrapper-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-wrapper-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-abi-check.out": {
+    "sha256": "86cfd96e5f177fdc944983fcbd38f3b1b2dfd2b26176d61fc520faaa35a655c4",
+    "bytes": 46,
+    "saved_as": "pure-fallback/on-abi-check.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-production-symbols.out": {
+    "sha256": "2ba0e0376832aca9c099d1559b06583ae26cc467823d51dffd409e4a294856b7",
+    "bytes": 189243,
+    "saved_as": "pure-fallback/off-production-symbols.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-full-top.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-full-top.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-originals.out": {
+    "sha256": "0e736d3ff9ad57d98ef29407443b703031968a855ef0babbcb3adfe128414150",
+    "bytes": 222,
+    "saved_as": "pure-fallback/on-originals.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-originals-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-originals-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-narrow-top.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-narrow-top.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-cli-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-cli-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-full-preexisting.out": {
+    "sha256": "9755b67565a87c0ecd0c1c683a18677ce5c95cbfff6c254da51d5f0829e4ef32",
+    "bytes": 325,
+    "saved_as": "pure-fallback/off-full-preexisting.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-full-top.out": {
+    "sha256": "434bccb7ec978bf93ead9cecf1e52d328face32d50f63d5dcf050cf325522f5d",
+    "bytes": 140,
+    "saved_as": "pure-fallback/on-full-top.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-originals.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-originals.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-abi-check.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-abi-check.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-wrapper-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-wrapper-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-production-symbols.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-production-symbols.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-narrow-preexisting-aged.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-narrow-preexisting-aged.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/configured-source.out": {
+    "sha256": "b9da97b7a0e2de01ea3128dccac30ecba86fb12fac561245fa15e456a68f40dd",
+    "bytes": 43,
+    "saved_as": "pure-fallback/configured-source.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-originals-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-originals-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-profile-strict-warm.err": {
+    "sha256": "f226d96fa430375b0092af6f968470dd4655bece0fbfb920d34ab14371d7a7ac",
+    "bytes": 31,
+    "saved_as": "pure-fallback/on-profile-strict-warm.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-abi.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-abi.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/observe-runtime-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/observe-runtime-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/membership.out": {
+    "sha256": "80e750647aac898f19575bcf197065a4f5d0abcaa278a663e057af302612afaf",
+    "bytes": 163,
+    "saved_as": "pure-fallback/membership.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-full-lazy.out": {
+    "sha256": "630b2c3ddbab6e9c6a20e0fe777de8559ace5c4f1c17e850da8ac21458175c1f",
+    "bytes": 279,
+    "saved_as": "pure-fallback/off-full-lazy.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-narrow-preexisting-aged.out": {
+    "sha256": "53fa40f2c087900b443c8b8bf6d7d7537698efc7c76c1f1c8851ac0754294774",
+    "bytes": 325,
+    "saved_as": "pure-fallback/off-narrow-preexisting-aged.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-runtime-build.err": {
+    "sha256": "06d4edcd4fdac99265538c2d947247de367ef0fd3363ebaccb344e6b194fba37",
+    "bytes": 1360,
+    "saved_as": "pure-fallback/on-runtime-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-profile-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-profile-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-narrow-lazy.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-narrow-lazy.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-owned-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-owned-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-profile-strict-cold.out": {
+    "sha256": "3b753c6e6117c5175d6be2c5d41a5bf05b329a88ee4c8844c2e23c5ff622c564",
+    "bytes": 60,
+    "saved_as": "pure-fallback/on-profile-strict-cold.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-profile-500.out": {
+    "sha256": "43f8ff6b40e7b0ed900fe4f49a3c85cd25a7c8fc00866fe03b214d9ce2fa7ab6",
+    "bytes": 80,
+    "saved_as": "pure-fallback/on-profile-500.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/on-abi-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/on-abi-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-narrow-preexisting.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/off-narrow-preexisting.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/emit.out": {
+    "sha256": "9194e454cfc61fe9bbba16d849b0a80d1d5e9af65d51ad1f3ca42a1dd07ff5ba",
+    "bytes": 721,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/emit.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/partial.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/partial.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/partial.err": {
+    "sha256": "ae72f71dcb9087c5d0fd84799e9d48bf3592994cd3570a3aa406f1988bfc666e",
+    "bytes": 166,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/partial.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/emit.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/emit.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/commands.json": {
+    "sha256": "0442bb6a9231933f1e3a892e088fe298eae903c755ff9caba82223364d8a0fbf",
+    "bytes": 2467,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/profile.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/profile.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/remove-one.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/remove-one.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/full.out": {
+    "sha256": "87200401496016a9e17dbe5e6b8a6e37293a14d030a7cde354394277f4b858e7",
+    "bytes": 151,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/full.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/full.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/full.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/remove-one.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/remove-one.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/profile.out": {
+    "sha256": "ece3d232c1ca9ef8a80b6fdb1585b8f5cf653b9dd023b0521c8da64db859ffac",
+    "bytes": 4,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/profile.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/native/native-executors.txt": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/native/native-executors.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/native/native-names.txt": {
+    "sha256": "ee3c0235c54d70d6e71c489782d9487d8fff116024a0fd45a1a248893fe09852",
+    "bytes": 58,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/native/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/native/native-continuations.txt": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-membership-hba462_3/native/native-continuations.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/emit.out": {
+    "sha256": "9bea269699e2314f61d0149e069df14024693538a78dafffbc0f4ca9daa3b82b",
+    "bytes": 585,
+    "saved_as": "pure-fallback/tier-a-guard-d8vwcvv1/emit.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/result.json": {
+    "sha256": "b4150a63173d8268bad9cf4e81b0a810aee216bc85097332f6910e83333d0751",
+    "bytes": 977,
+    "saved_as": "pure-fallback/tier-a-guard-d8vwcvv1/result.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/emit.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-guard-d8vwcvv1/emit.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/commands.json": {
+    "sha256": "ba744ad8edfe9320fdd2a13be0851bd977e4a720c44d29384665b641b0a1e50c",
+    "bytes": 1181,
+    "saved_as": "pure-fallback/tier-a-guard-d8vwcvv1/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/profile.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-guard-d8vwcvv1/profile.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/profile.out": {
+    "sha256": "ece3d232c1ca9ef8a80b6fdb1585b8f5cf653b9dd023b0521c8da64db859ffac",
+    "bytes": 4,
+    "saved_as": "pure-fallback/tier-a-guard-d8vwcvv1/profile.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/generated-native/native-executors.txt": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-guard-d8vwcvv1/generated-native/native-executors.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/generated-native/native-names.txt": {
+    "sha256": "53765257f90a3ee34a0853fcc431abc11a72f352b72d515f12c61c7878d16f02",
+    "bytes": 26,
+    "saved_as": "pure-fallback/tier-a-guard-d8vwcvv1/generated-native/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/generated-native/native-continuations.txt": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-guard-d8vwcvv1/generated-native/native-continuations.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-words-mutate.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-words-mutate.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/duplicate.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/duplicate.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-name.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-name.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-source-mutate.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-source-mutate.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/extra.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/extra.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/negative-id-mutate.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/negative-id-mutate.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-name-mutate.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-name-mutate.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/bypass-profile.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/bypass-profile.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/duplicate-mutate.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/duplicate-mutate.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/duplicate-mutate.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/duplicate-mutate.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/bypass-profile.out": {
+    "sha256": "5cd8e59ba23b35e3e37cabc8ae92389b98cc21d72208ba482c16a386a979b164",
+    "bytes": 12,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/bypass-profile.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/negative-id-mutate.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/negative-id-mutate.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-name-mutate.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-name-mutate.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/extra.err": {
+    "sha256": "320aa54c70b9e9405ebbc240fb50bbdf516a6e9f49e0452e9b4acd91941c4738",
+    "bytes": 290,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/extra.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-source-mutate.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-source-mutate.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-words-mutate.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-words-mutate.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/duplicate.err": {
+    "sha256": "320aa54c70b9e9405ebbc240fb50bbdf516a6e9f49e0452e9b4acd91941c4738",
+    "bytes": 290,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/duplicate.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-name.err": {
+    "sha256": "30c0b19c41360236a2469e4315e12a1e2b6c75bbab8194441c8fd5a58356fd39",
+    "bytes": 278,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-name.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/commands.json": {
+    "sha256": "0ed6d3b7fb2ff862a7916d4b49f3754adce1357e70cb4461e38bae9bb67012af",
+    "bytes": 8726,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/extra-mutate.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/extra-mutate.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/negative-id.err": {
+    "sha256": "30c0b19c41360236a2469e4315e12a1e2b6c75bbab8194441c8fd5a58356fd39",
+    "bytes": 278,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/negative-id.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/fraction-id.err": {
+    "sha256": "30c0b19c41360236a2469e4315e12a1e2b6c75bbab8194441c8fd5a58356fd39",
+    "bytes": 278,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/fraction-id.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-source.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-source.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/crosswire-mutate.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/crosswire-mutate.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/crosswire.err": {
+    "sha256": "30c0b19c41360236a2469e4315e12a1e2b6c75bbab8194441c8fd5a58356fd39",
+    "bytes": 278,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/crosswire.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/oversized-id-mutate.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/oversized-id-mutate.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-words.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-words.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/fraction-id-mutate.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/fraction-id-mutate.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/missing.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/missing.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/bypass-emit.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/bypass-emit.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/missing-mutate.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/missing-mutate.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/oversized-id.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/oversized-id.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/bypass-emit.out": {
+    "sha256": "6b4f3ad67f91aea6ee9e85988e87c64c4ea5ac45af404d6f710022aef9f7f7d2",
+    "bytes": 1239,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/bypass-emit.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/missing-mutate.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/missing-mutate.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/missing.err": {
+    "sha256": "ae72f71dcb9087c5d0fd84799e9d48bf3592994cd3570a3aa406f1988bfc666e",
+    "bytes": 166,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/missing.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/oversized-id.err": {
+    "sha256": "30c0b19c41360236a2469e4315e12a1e2b6c75bbab8194441c8fd5a58356fd39",
+    "bytes": 278,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/oversized-id.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-words.err": {
+    "sha256": "8bd5856595b56cdf1db4cf577a4da660fff20e1e045063fb4fabfea62a6d03e2",
+    "bytes": 633,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-words.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/fraction-id-mutate.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/fraction-id-mutate.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/crosswire-mutate.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/crosswire-mutate.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/oversized-id-mutate.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/oversized-id-mutate.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/crosswire.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/crosswire.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/extra-mutate.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/extra-mutate.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-source.err": {
+    "sha256": "30c0b19c41360236a2469e4315e12a1e2b6c75bbab8194441c8fd5a58356fd39",
+    "bytes": 278,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-source.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/negative-id.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/negative-id.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/fraction-id.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/fraction-id.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-source/native-names.txt": {
+    "sha256": "ee3c0235c54d70d6e71c489782d9487d8fff116024a0fd45a1a248893fe09852",
+    "bytes": 58,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-source/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-words/native-names.txt": {
+    "sha256": "ee3c0235c54d70d6e71c489782d9487d8fff116024a0fd45a1a248893fe09852",
+    "bytes": 58,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-words/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-name/native-names.txt": {
+    "sha256": "ee3c0235c54d70d6e71c489782d9487d8fff116024a0fd45a1a248893fe09852",
+    "bytes": 58,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/stale-name/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/missing/native-names.txt": {
+    "sha256": "ee3c0235c54d70d6e71c489782d9487d8fff116024a0fd45a1a248893fe09852",
+    "bytes": 58,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/missing/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/oversized-id/native-names.txt": {
+    "sha256": "ee3c0235c54d70d6e71c489782d9487d8fff116024a0fd45a1a248893fe09852",
+    "bytes": 58,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/oversized-id/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/duplicate/native-names.txt": {
+    "sha256": "ee3c0235c54d70d6e71c489782d9487d8fff116024a0fd45a1a248893fe09852",
+    "bytes": 58,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/duplicate/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/extra/native-names.txt": {
+    "sha256": "ee3c0235c54d70d6e71c489782d9487d8fff116024a0fd45a1a248893fe09852",
+    "bytes": 58,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/extra/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/fraction-id/native-names.txt": {
+    "sha256": "ee3c0235c54d70d6e71c489782d9487d8fff116024a0fd45a1a248893fe09852",
+    "bytes": 58,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/fraction-id/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/crosswire/native-names.txt": {
+    "sha256": "ee3c0235c54d70d6e71c489782d9487d8fff116024a0fd45a1a248893fe09852",
+    "bytes": 58,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/crosswire/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/negative-id/native-names.txt": {
+    "sha256": "ee3c0235c54d70d6e71c489782d9487d8fff116024a0fd45a1a248893fe09852",
+    "bytes": 58,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/negative-id/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/bypass-native/native-executors.txt": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/bypass-native/native-executors.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/bypass-native/native-names.txt": {
+    "sha256": "53765257f90a3ee34a0853fcc431abc11a72f352b72d515f12c61c7878d16f02",
+    "bytes": 26,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/bypass-native/native-names.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/bypass-native/native-continuations.txt": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "pure-fallback/tier-a-rejections-4fsl4n01/bypass-native/native-continuations.txt"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length-differential-build.err": {
+    "sha256": "58721ee60bfe93d03c92e60cd90f5df0d774b699b8d30507e85dda29899b71a2",
+    "bytes": 1892,
+    "saved_as": "native-length/native-length-differential-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/emit.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "native-length/emit.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length-differential-binary.json": {
+    "sha256": "2b3b18e0065753672569049ad7000edc273bea57f74b5fd7701c27a8b61f4d33",
+    "bytes": 192,
+    "saved_as": "native-length/native-length-differential-binary.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length-differential.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "native-length/native-length-differential.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/prepared.json": {
+    "sha256": "516585cbc86733e82ed7e04ea9294498ffebee81ef5a2b3a5a734d4bdccd4b2d",
+    "bytes": 11530,
+    "saved_as": "native-length/prepared.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length-differential.out": {
+    "sha256": "bb0a270e24781da99fd98cde6105a8be4b1b33f09b320b69cee287205fb2de54",
+    "bytes": 2587,
+    "saved_as": "native-length/native-length-differential.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length-binary.json": {
+    "sha256": "01c33da1de646c1162cf77c582844670e76fc0a3ca2c8ffe0b264a7ae50548fb",
+    "bytes": 179,
+    "saved_as": "native-length/native-length-binary.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/emit.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "native-length/emit.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/commands.json": {
+    "sha256": "fcb50d78b76439ddade1b7210b72c404b5b17d9179251bb6839e11c8e002644e",
+    "bytes": 5050,
+    "saved_as": "native-length/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length-differential-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "native-length/native-length-differential-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "native-length/native-length.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "native-length/native-length-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length-build.err": {
+    "sha256": "89a953cb369bc2f3f5cb8a3bd57266ee6fd3a4ae3ceae8cd407082b89b40df93",
+    "bytes": 1879,
+    "saved_as": "native-length/native-length-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length.out": {
+    "sha256": "9ee30ee7b870590b7d53c641e6062b5ac5f6f52df83920246266f0d8303d5f5b",
+    "bytes": 52,
+    "saved_as": "native-length/native-length.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/abi-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "native-length/source/abi-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/provenance.json": {
+    "sha256": "b31bb81d30e0f0727fd11286d6b0ad66528ce82d910304c09ce8a5def26e9849",
+    "bytes": 10785,
+    "saved_as": "native-length/source/provenance.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/n1-provenance.json": {
+    "sha256": "2e629653fd276e439f2c6a4187b8d772318ad9530751b93255ffac871b285124",
+    "bytes": 12050,
+    "saved_as": "native-length/source/n1-provenance.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/abi-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "native-length/source/abi-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/commands.json": {
+    "sha256": "728421c82d5f4c45f46734224c4e05cfc350864af5b7ac212b2525aaae064b15",
+    "bytes": 1891,
+    "saved_as": "native-length/source/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/generation-commands.json": {
+    "sha256": "519050c083942c4677f765cc7796ef70a121fc74e0eb6135a1679a5078fe2c7b",
+    "bytes": 5129,
+    "saved_as": "native-length/source/generation-commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/abi.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "native-length/source/abi.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/bootstrap.log": {
+    "sha256": "a25cf0255d43a119899f0bbb7850ac45740a5db378e47909e7c18cd05b07d08c",
+    "bytes": 1307,
+    "saved_as": "native-length/source/bootstrap.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/runtime-build.log": {
+    "sha256": "37541cef3166ef327dea0b2ff7dd53c01e8d8b70b711f57bf4427911ecb18c4f",
+    "bytes": 1140,
+    "saved_as": "native-length/source/runtime-build.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/abi.out": {
+    "sha256": "0d16ddf0c22a91f94a454459e21ce0634f9216d1d799a03b074b000af548f8b1",
+    "bytes": 63,
+    "saved_as": "native-length/source/abi.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/compile-fixtures.log": {
+    "sha256": "705d2b343fc83769254def242f547fd1e900e3e8c01ea8df4a670fb9896e0e8e",
+    "bytes": 14,
+    "saved_as": "n1-negatives/compile-fixtures.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source.log": {
+    "sha256": "c916389219610395c4140fbf2d668dc106b7ccef444e73d33bf1e320072ad3cd",
+    "bytes": 43,
+    "saved_as": "n1-negatives/stale-source.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated.log": {
+    "sha256": "ffe36bd9ee2d47ae8aced5c450899cc73a02b7575953c52b75c337f9095164cb",
+    "bytes": 46,
+    "saved_as": "n1-negatives/tampered-generated.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime.log": {
+    "sha256": "8a28c92a126815ca517abb07f466ba7e715c6d7590dfd33175d8c675afbcb3b7",
+    "bytes": 46,
+    "saved_as": "n1-negatives/tampered-runtime.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/results.json": {
+    "sha256": "d23bdde502cbe622f9e26f37e4c7a8e1b63db1c2d37471fd00afecd8b2a7c6c9",
+    "bytes": 2136,
+    "saved_as": "n1-negatives/results.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli.log": {
+    "sha256": "c7617497c949da1c9635edb954762aa7a76cddb2744a6763c82639c40bdc617f",
+    "bytes": 43,
+    "saved_as": "n1-negatives/tampered-cli.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/existing-output.log": {
+    "sha256": "916868783f5bf4f928d510b13a227d3faa106e3f5431e0e269d5e879cd711721",
+    "bytes": 114,
+    "saved_as": "n1-negatives/existing-output.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/prepare.log": {
+    "sha256": "6cbba436111b5c0967ff48cad2c14153ea257dca8209932d6eb198feefde2151",
+    "bytes": 90,
+    "saved_as": "n1-negatives/prepare.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37.log": {
+    "sha256": "cf5dae4c267c14bb6d9ad923345de9866b891fd6016c237eb445ae8eb62a1f6a",
+    "bytes": 88,
+    "saved_as": "n1-negatives/exit37.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source/emit.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/stale-source/emit.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source/prepared.json": {
+    "sha256": "076171dec8ff1c62eccdb80e14e5196efaacce1ed86a98955fb89c58533b1f0e",
+    "bytes": 11565,
+    "saved_as": "n1-negatives/stale-source/prepared.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source/emit.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/stale-source/emit.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source/commands.json": {
+    "sha256": "f0aef5c79bc604261cbe8afb931fcf11e45e3f582df8518d10340c54a725714d",
+    "bytes": 993,
+    "saved_as": "n1-negatives/stale-source/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/prepared/emit.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/prepared/emit.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/prepared/prepared.json": {
+    "sha256": "516585cbc86733e82ed7e04ea9294498ffebee81ef5a2b3a5a734d4bdccd4b2d",
+    "bytes": 11530,
+    "saved_as": "n1-negatives/prepared/prepared.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/prepared/emit.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/prepared/emit.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/prepared/commands.json": {
+    "sha256": "f0aef5c79bc604261cbe8afb931fcf11e45e3f582df8518d10340c54a725714d",
+    "bytes": 993,
+    "saved_as": "n1-negatives/prepared/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated-source/abi-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-generated-source/abi-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated-source/provenance.json": {
+    "sha256": "b31bb81d30e0f0727fd11286d6b0ad66528ce82d910304c09ce8a5def26e9849",
+    "bytes": 10785,
+    "saved_as": "n1-negatives/tampered-generated-source/provenance.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated-source/n1-provenance.json": {
+    "sha256": "2e629653fd276e439f2c6a4187b8d772318ad9530751b93255ffac871b285124",
+    "bytes": 12050,
+    "saved_as": "n1-negatives/tampered-generated-source/n1-provenance.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated-source/abi-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-generated-source/abi-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated-source/commands.json": {
+    "sha256": "728421c82d5f4c45f46734224c4e05cfc350864af5b7ac212b2525aaae064b15",
+    "bytes": 1891,
+    "saved_as": "n1-negatives/tampered-generated-source/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated-source/generation-commands.json": {
+    "sha256": "519050c083942c4677f765cc7796ef70a121fc74e0eb6135a1679a5078fe2c7b",
+    "bytes": 5129,
+    "saved_as": "n1-negatives/tampered-generated-source/generation-commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated-source/abi.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-generated-source/abi.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated-source/bootstrap.log": {
+    "sha256": "a25cf0255d43a119899f0bbb7850ac45740a5db378e47909e7c18cd05b07d08c",
+    "bytes": 1307,
+    "saved_as": "n1-negatives/tampered-generated-source/bootstrap.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated-source/runtime-build.log": {
+    "sha256": "37541cef3166ef327dea0b2ff7dd53c01e8d8b70b711f57bf4427911ecb18c4f",
+    "bytes": 1140,
+    "saved_as": "n1-negatives/tampered-generated-source/runtime-build.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated-source/abi.out": {
+    "sha256": "0d16ddf0c22a91f94a454459e21ce0634f9216d1d799a03b074b000af548f8b1",
+    "bytes": 63,
+    "saved_as": "n1-negatives/tampered-generated-source/abi.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli/emit.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-cli/emit.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli/prepared.json": {
+    "sha256": "a588eddb94c9792a316676e01979d3dd94236be835557bf4bef056e13c6cc115",
+    "bytes": 11565,
+    "saved_as": "n1-negatives/tampered-cli/prepared.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli/emit.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-cli/emit.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli/commands.json": {
+    "sha256": "f0aef5c79bc604261cbe8afb931fcf11e45e3f582df8518d10340c54a725714d",
+    "bytes": 993,
+    "saved_as": "n1-negatives/tampered-cli/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli-source/abi-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-cli-source/abi-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli-source/provenance.json": {
+    "sha256": "b31bb81d30e0f0727fd11286d6b0ad66528ce82d910304c09ce8a5def26e9849",
+    "bytes": 10785,
+    "saved_as": "n1-negatives/tampered-cli-source/provenance.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli-source/n1-provenance.json": {
+    "sha256": "2e629653fd276e439f2c6a4187b8d772318ad9530751b93255ffac871b285124",
+    "bytes": 12050,
+    "saved_as": "n1-negatives/tampered-cli-source/n1-provenance.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli-source/abi-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-cli-source/abi-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli-source/commands.json": {
+    "sha256": "728421c82d5f4c45f46734224c4e05cfc350864af5b7ac212b2525aaae064b15",
+    "bytes": 1891,
+    "saved_as": "n1-negatives/tampered-cli-source/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli-source/generation-commands.json": {
+    "sha256": "519050c083942c4677f765cc7796ef70a121fc74e0eb6135a1679a5078fe2c7b",
+    "bytes": 5129,
+    "saved_as": "n1-negatives/tampered-cli-source/generation-commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli-source/abi.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-cli-source/abi.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli-source/bootstrap.log": {
+    "sha256": "a25cf0255d43a119899f0bbb7850ac45740a5db378e47909e7c18cd05b07d08c",
+    "bytes": 1307,
+    "saved_as": "n1-negatives/tampered-cli-source/bootstrap.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli-source/runtime-build.log": {
+    "sha256": "37541cef3166ef327dea0b2ff7dd53c01e8d8b70b711f57bf4427911ecb18c4f",
+    "bytes": 1140,
+    "saved_as": "n1-negatives/tampered-cli-source/runtime-build.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-cli-source/abi.out": {
+    "sha256": "0d16ddf0c22a91f94a454459e21ce0634f9216d1d799a03b074b000af548f8b1",
+    "bytes": 63,
+    "saved_as": "n1-negatives/tampered-cli-source/abi.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/emit.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/exit37/emit.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/prepared.json": {
+    "sha256": "243c7bb727788a08d2d1e33b94a1e91eb72d7b25297f9d0d250f790b03d84bd9",
+    "bytes": 11560,
+    "saved_as": "n1-negatives/exit37/prepared.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/native-length-binary.json": {
+    "sha256": "84bfdab1ab8d7df6e6a4270fb4cdd155617c0db8f566f9d9586f29b285a04e10",
+    "bytes": 208,
+    "saved_as": "n1-negatives/exit37/native-length-binary.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/emit.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/exit37/emit.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/commands.json": {
+    "sha256": "0d3ad56f9c53f2c55357e9125688b1072c738da4a2a2b1238dbe8c3451f42be2",
+    "bytes": 3388,
+    "saved_as": "n1-negatives/exit37/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/native-length.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/exit37/native-length.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/native-length-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/exit37/native-length-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/native-length-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/exit37/native-length-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/exit37/native-length.out": {
+    "sha256": "c4e3c85e4309f4b2eb46d8ab477aa53ae18cde39c53a2b8cb99bb2b4cb37a315",
+    "bytes": 30,
+    "saved_as": "n1-negatives/exit37/native-length.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime/emit.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-runtime/emit.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime/prepared.json": {
+    "sha256": "165a63db9714bb0ead6492c5c66472eee124c5f4816779b63d5fa29df0978fe2",
+    "bytes": 11569,
+    "saved_as": "n1-negatives/tampered-runtime/prepared.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime/emit.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-runtime/emit.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime/commands.json": {
+    "sha256": "f0aef5c79bc604261cbe8afb931fcf11e45e3f582df8518d10340c54a725714d",
+    "bytes": 993,
+    "saved_as": "n1-negatives/tampered-runtime/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated/emit.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-generated/emit.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated/prepared.json": {
+    "sha256": "f6880a4b8e4b62cd1787e9f9d6f1f6f92d68d4c4e9ffe79f833902007b424361",
+    "bytes": 11571,
+    "saved_as": "n1-negatives/tampered-generated/prepared.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated/emit.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-generated/emit.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-generated/commands.json": {
+    "sha256": "f0aef5c79bc604261cbe8afb931fcf11e45e3f582df8518d10340c54a725714d",
+    "bytes": 993,
+    "saved_as": "n1-negatives/tampered-generated/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source-source/abi-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/stale-source-source/abi-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source-source/provenance.json": {
+    "sha256": "b31bb81d30e0f0727fd11286d6b0ad66528ce82d910304c09ce8a5def26e9849",
+    "bytes": 10785,
+    "saved_as": "n1-negatives/stale-source-source/provenance.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source-source/n1-provenance.json": {
+    "sha256": "cb339e01a8287ca9e9daca2599e5fac98d571ac6cf2ed0cac46a8325c858d71a",
+    "bytes": 12050,
+    "saved_as": "n1-negatives/stale-source-source/n1-provenance.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source-source/abi-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/stale-source-source/abi-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source-source/commands.json": {
+    "sha256": "728421c82d5f4c45f46734224c4e05cfc350864af5b7ac212b2525aaae064b15",
+    "bytes": 1891,
+    "saved_as": "n1-negatives/stale-source-source/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source-source/generation-commands.json": {
+    "sha256": "519050c083942c4677f765cc7796ef70a121fc74e0eb6135a1679a5078fe2c7b",
+    "bytes": 5129,
+    "saved_as": "n1-negatives/stale-source-source/generation-commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source-source/abi.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/stale-source-source/abi.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source-source/bootstrap.log": {
+    "sha256": "a25cf0255d43a119899f0bbb7850ac45740a5db378e47909e7c18cd05b07d08c",
+    "bytes": 1307,
+    "saved_as": "n1-negatives/stale-source-source/bootstrap.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source-source/runtime-build.log": {
+    "sha256": "37541cef3166ef327dea0b2ff7dd53c01e8d8b70b711f57bf4427911ecb18c4f",
+    "bytes": 1140,
+    "saved_as": "n1-negatives/stale-source-source/runtime-build.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/stale-source-source/abi.out": {
+    "sha256": "0d16ddf0c22a91f94a454459e21ce0634f9216d1d799a03b074b000af548f8b1",
+    "bytes": 63,
+    "saved_as": "n1-negatives/stale-source-source/abi.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime-source/abi-build.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-runtime-source/abi-build.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime-source/provenance.json": {
+    "sha256": "b31bb81d30e0f0727fd11286d6b0ad66528ce82d910304c09ce8a5def26e9849",
+    "bytes": 10785,
+    "saved_as": "n1-negatives/tampered-runtime-source/provenance.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime-source/n1-provenance.json": {
+    "sha256": "2e629653fd276e439f2c6a4187b8d772318ad9530751b93255ffac871b285124",
+    "bytes": 12050,
+    "saved_as": "n1-negatives/tampered-runtime-source/n1-provenance.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime-source/abi-build.out": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-runtime-source/abi-build.out"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime-source/commands.json": {
+    "sha256": "728421c82d5f4c45f46734224c4e05cfc350864af5b7ac212b2525aaae064b15",
+    "bytes": 1891,
+    "saved_as": "n1-negatives/tampered-runtime-source/commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime-source/generation-commands.json": {
+    "sha256": "519050c083942c4677f765cc7796ef70a121fc74e0eb6135a1679a5078fe2c7b",
+    "bytes": 5129,
+    "saved_as": "n1-negatives/tampered-runtime-source/generation-commands.json"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime-source/abi.err": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "n1-negatives/tampered-runtime-source/abi.err"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime-source/bootstrap.log": {
+    "sha256": "a25cf0255d43a119899f0bbb7850ac45740a5db378e47909e7c18cd05b07d08c",
+    "bytes": 1307,
+    "saved_as": "n1-negatives/tampered-runtime-source/bootstrap.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime-source/runtime-build.log": {
+    "sha256": "37541cef3166ef327dea0b2ff7dd53c01e8d8b70b711f57bf4427911ecb18c4f",
+    "bytes": 1140,
+    "saved_as": "n1-negatives/tampered-runtime-source/runtime-build.log"
+  },
+  "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/tampered-runtime-source/abi.out": {
+    "sha256": "0d16ddf0c22a91f94a454459e21ce0634f9216d1d799a03b074b000af548f8b1",
+    "bytes": 63,
+    "saved_as": "n1-negatives/tampered-runtime-source/abi.out"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-comparison.json": {
+    "sha256": "8119ef2f0d630332b332ada0566eb0d0e4987ca7a476cd2f830d4ea11bffb450",
+    "bytes": 282,
+    "saved_as": "initial-attempt/future-comparison.json"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/compiler-version.txt": {
+    "sha256": "2f695e8ead1d2404c2829c51b53b3e7082de6995b84e1840f2449e4e63dcb286",
+    "bytes": 200,
+    "saved_as": "initial-attempt/compiler-version.txt"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/default-command.txt": {
+    "sha256": "28332ce896b7f9dc68b17f42e955f83ae83de2a70b2623c0f8d196d6c4f125a8",
+    "bytes": 114,
+    "saved_as": "initial-attempt/default-command.txt"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/checkout-sha256.json": {
+    "sha256": "a17d801d2d1d45b298768eeff5104c63d22f2a647077d6d4cd7fb8f87034d09d",
+    "bytes": 925918,
+    "saved_as": "initial-attempt/checkout-sha256.json"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/default.out": {
+    "sha256": "e08a67c84f2f502a31b64995e3f9ae9dc04d9d8abeebbba16bb9faf0cac5a1ce",
+    "bytes": 54544,
+    "saved_as": "initial-attempt/default.out"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/contracts.out": {
+    "sha256": "c16d628fd0940f7f6affb6aa75b5a1dd27ce24b87d31a496372316dad54dc864",
+    "bytes": 96,
+    "saved_as": "initial-attempt/contracts.out"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/cc.txt": {
+    "sha256": "a05041e0afc38e8987bf23a51701ca4abaf748031ead11504a3d8d7fd6dd071e",
+    "bytes": 15,
+    "saved_as": "initial-attempt/cc.txt"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/contracts.exit": {
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "bytes": 2,
+    "saved_as": "initial-attempt/contracts.exit"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/first-substantive-failure-seal.json": {
+    "sha256": "9c5754584e18de87c7657c274645ca8a0d2fcbde39b454152ad8712c25979be4",
+    "bytes": 2768,
+    "saved_as": "initial-attempt/first-substantive-failure-seal.json"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/default.err": {
+    "sha256": "e9cf06ffc9662d9e3c14570ce68b2c022edd7ae2da94edaa963a88243ff76089",
+    "bytes": 53633,
+    "saved_as": "initial-attempt/default.err"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/contracts.err": {
+    "sha256": "69bbe55c8b887d8e19600cff7d0867c2dd7824bceffc52f6fb1fb6bda2f854f2",
+    "bytes": 101,
+    "saved_as": "initial-attempt/contracts.err"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/freeze.json": {
+    "sha256": "cfd1b17190e0265290e97ec7c4a17921f5bb76c1f661140ce8681366345647e6",
+    "bytes": 680,
+    "saved_as": "initial-attempt/freeze.json"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/default.exit": {
+    "sha256": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3",
+    "bytes": 2,
+    "saved_as": "initial-attempt/default.exit"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-once/stderr.log": {
+    "sha256": "84837846148ae34e1997ea7fe5ed3e32c98a84a8c10471f9be2050b818a02d69",
+    "bytes": 631,
+    "saved_as": "initial-attempt/future-once/stderr.log"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-once/result.json": {
+    "sha256": "f027dabeec7e3e94fa151c82a39484d21c474375af1b1a1b5fc0bb4466e6e605",
+    "bytes": 4058,
+    "saved_as": "initial-attempt/future-once/result.json"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-once/stdout.log": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "initial-attempt/future-once/stdout.log"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-once/command.json": {
+    "sha256": "d281c0afb49fca08048674d4e911e8ece99d409610b68de7ef04dc40bd78a959",
+    "bytes": 3871,
+    "saved_as": "initial-attempt/future-once/command.json"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/preparation-attempt-1/compiler-version.txt": {
+    "sha256": "2f695e8ead1d2404c2829c51b53b3e7082de6995b84e1840f2449e4e63dcb286",
+    "bytes": 200,
+    "saved_as": "initial-attempt/preparation-attempt-1/compiler-version.txt"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/preparation-attempt-1/default-command.txt": {
+    "sha256": "e0c7ebef86dceb6c3943e960f531e3604419192004caba5b0e75b19e809de962",
+    "bytes": 114,
+    "saved_as": "initial-attempt/preparation-attempt-1/default-command.txt"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/preparation-attempt-1/default.out": {
+    "sha256": "2946271850e6a2e44611fedc1abd8166b53e6824c877ec08913c500bd4bc4579",
+    "bytes": 285,
+    "saved_as": "initial-attempt/preparation-attempt-1/default.out"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/preparation-attempt-1/correction.txt": {
+    "sha256": "2777372a8e50617fc80a311395204820944e0947c93cd66dc9dec3d131ee2f77",
+    "bytes": 283,
+    "saved_as": "initial-attempt/preparation-attempt-1/correction.txt"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/preparation-attempt-1/cc.txt": {
+    "sha256": "083060ae79a9cc17bc69cb6166b1e16396c638b533de036324d8c6d49b77af24",
+    "bytes": 93,
+    "saved_as": "initial-attempt/preparation-attempt-1/cc.txt"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/preparation-attempt-1/default.err": {
+    "sha256": "d2adb84c8934cc09e2a39e309fe4511341e0415440d1525f29f48295ea05fd39",
+    "bytes": 236,
+    "saved_as": "initial-attempt/preparation-attempt-1/default.err"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/preparation-attempt-1/default.exit": {
+    "sha256": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3",
+    "bytes": 2,
+    "saved_as": "initial-attempt/preparation-attempt-1/default.exit"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-corrected-once/stderr.log": {
+    "sha256": "0ffccf12bb724ff19d5d0af4fbf7b08ff3485d08aebae427b92a6494efcc7428",
+    "bytes": 641,
+    "saved_as": "initial-attempt/future-corrected-once/stderr.log"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-corrected-once/result.json": {
+    "sha256": "086b420efc864276a735f2dceb32ef9fa495dcca062043ea436ef2e01a3fcf47",
+    "bytes": 3459,
+    "saved_as": "initial-attempt/future-corrected-once/result.json"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-corrected-once/stdout.log": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "initial-attempt/future-corrected-once/stdout.log"
+  },
+  "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-corrected-once/command.json": {
+    "sha256": "ccfcf28febaf360863656255f64321adebddddaf90fb8988825443f2f250b480",
+    "bytes": 3272,
+    "saved_as": "initial-attempt/future-corrected-once/command.json"
+  },
+  "/private/tmp/bender-registration-baseline.ImrE2X/evidence/build.err": {
+    "sha256": "ffeed6297fff32f9abfac1c60c18111d5b17bce140733d97c0c64d5fb52bd951",
+    "bytes": 5387,
+    "saved_as": "baseline-comparison/build.err"
+  },
+  "/private/tmp/bender-registration-baseline.ImrE2X/evidence/build.out": {
+    "sha256": "f5e70f85295642c2fb29981bb13a71a8e1cca55ff5364c4cd9b0df91ac4c4024",
+    "bytes": 12304,
+    "saved_as": "baseline-comparison/build.out"
+  },
+  "/private/tmp/bender-registration-baseline.ImrE2X/evidence/build.exit": {
+    "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "bytes": 2,
+    "saved_as": "baseline-comparison/build.exit"
+  },
+  "/private/tmp/bender-registration-baseline.ImrE2X/evidence/future-once/stderr.log": {
+    "sha256": "01bf5d47354e430a84fb6718b87872ea226bf89c0500533a6ad4aed776129de1",
+    "bytes": 629,
+    "saved_as": "baseline-comparison/future-once/stderr.log"
+  },
+  "/private/tmp/bender-registration-baseline.ImrE2X/evidence/future-once/result.json": {
+    "sha256": "42d07a74d019cfc1f10cf0c3e8b64f99b79670785198289997df65a0e1de1e35",
+    "bytes": 4049,
+    "saved_as": "baseline-comparison/future-once/result.json"
+  },
+  "/private/tmp/bender-registration-baseline.ImrE2X/evidence/future-once/stdout.log": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0,
+    "saved_as": "baseline-comparison/future-once/stdout.log"
+  },
+  "/private/tmp/bender-registration-baseline.ImrE2X/evidence/future-once/command.json": {
+    "sha256": "be6e73ef377da174c458c85ebe26e64e3c2602561c81b2e973ec18d92f370dee",
+    "bytes": 3862,
+    "saved_as": "baseline-comparison/future-once/command.json"
+  }
+}

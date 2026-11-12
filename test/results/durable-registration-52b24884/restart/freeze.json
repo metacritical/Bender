@@ -1,0 +1,23 @@
+{
+  "base": "52b248842e8e8f768fabeab020779079999b5e82",
+  "combined_patch_sha256": "4bb8183baba4c9ea9bc32529d3306bd6b306f53457cd374cf13d6dd67dd77f21",
+  "files": {
+    ".github/workflows/test.yml": "1eea10a474bba7347dac3cb71d9fa95321351e220ae17e0d7a4eba5f1b25221b",
+    "Makefile": "a6634f0a8a4a054c37d3b9c3c135a219dc0579b26a4a799fb1283630c3f3fb76",
+    "test/README-native-regressions.md": "9077edf44874b73dfa79ed7e9818a6c4c54f2520fa90eddd522b8d0ad85c92b4",
+    "test/n1-runner.py": "a92adb9406d1bc5173fae254eb73653f547d3e08297592956231a3419b6c539c",
+    "test/native-pure-fallback-abi.h": "a05d05c073b4a363ac8d4c5b35df4ddbd9ac1ab72dd01fedf0f75372d36ea9be",
+    "test/native-pure-fallback-runner-test.py": "4c096cfe8731535f90bb3241491c6501a25a3198e3045f301afc93223e336587",
+    "test/native-pure-fallback-runner.py": "29b5c0321ba40d0018e090672d2b15919b76f38a847c6f871e60a4a493681ccb",
+    "test/native-pure-leaf-membership.py": "f9ee28f42f62c13978901090b67a93fae4b9c4a401b2948b048c876fb1cef6cd",
+    "test/native-pure-leaf-rejections.py": "90a862edda486696169c99672308d911dc7e12f641f64904232d21106b98ef09",
+    "test/suite-future.ben": "f0c63a25af1815b993796e0da7ef087b854defdb6c870b89d920a8e5c1949202",
+    "test/suite-native-pure-leaf-source.ben": "b0a0e4f3efea13dce02c653eb19c7e6d24b982647f071a69c450e49515d17235",
+    "test/tier-a-pure-fallback.py": "365b85ba2cbd66cb2d5ba6375db2452f3374e01b8816db5b3fce8e151a3aa772"
+  },
+  "CC": "/usr/bin/clang",
+  "CFLAGS": "-O1 -g -ffp-contract=off",
+  "LDFLAGS": "",
+  "BENDER_BUILD_make_argument": "BENDER_BUILD=\"\\\"registration-52b24884\\\"\"",
+  "private_root": "/private/tmp/bender-registration-restart.zlyKIT"
+}

@@ -1,0 +1,576 @@
+src/core/abstract.c:284:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  284 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+1 warning generated.
+src/core/ev.c:108:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  108 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:67:34: note: previous definition is here
+   67 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+src/core/ev.c:6654:18: warning: unused variable 'root' [-Wunused-variable]
+ 6654 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ev.c:1287:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1287 | static void flag_chanpend_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+3 warnings generated.
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+1 warning generated.
+src/core/gc.c:1230:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+ 1230 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+1 warning generated.
+src/core/os.c:1431:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1431 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+1 warning generated.
+src/core/proc.c:1295:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1295 | };
+      | ^
+src/core/proc.c:3268:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 3268 | };
+      | ^
+2 warnings generated.
+src/core/specials.c:326:36: warning: unused variable 'vv' [-Wunused-variable]
+  326 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+1 warning generated.
+src/core/vm.c:2391:9: warning: excess elements in array initializer [-Wexcess-initializers]
+ 2391 |         &&label_unknown_op
+      |         ^~~~~~~~~~~~~~~~~~
+1 warning generated.
+total bytecode instructions created: 27736
+total function definitions optimized: 1213
+total optimization loops executed: 2208
+src/core/ev.c:108:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  108 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:67:34: note: previous definition is here
+   67 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+src/core/ev.c:6654:18: warning: unused variable 'root' [-Wunused-variable]
+ 6654 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+src/core/os.c:1431:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1431 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+src/core/proc.c:1295:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1295 | };
+      | ^
+src/core/proc.c:3268:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 3268 | };
+      | ^
+src/core/specials.c:326:36: warning: unused variable 'vv' [-Wunused-variable]
+  326 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+src/core/vm.c:2391:9: warning: excess elements in array initializer [-Wexcess-initializers]
+ 2391 |         &&label_unknown_op
+      |         ^~~~~~~~~~~~~~~~~~
+src/core/abstract.c:284:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  284 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/ev.c:1287:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1287 | static void flag_chanpend_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+src/core/gc.c:1230:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+ 1230 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+11 warnings generated.
+profile-merge: 15 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-393529651/cumulative-92763.pending (run=15)
+In file included from test/c/test-vm-callback-refresh.c:9:
+src/core/ev.c:108:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  108 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:67:34: note: previous definition is here
+   67 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+src/core/ev.c:6654:18: warning: unused variable 'root' [-Wunused-variable]
+ 6654 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+src/core/os.c:1431:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1431 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+In file included from test/c/test-vm-callback-refresh.c:9:
+src/core/proc.c:1295:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1295 | };
+      | ^
+src/core/proc.c:3268:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 3268 | };
+      | ^
+src/core/specials.c:326:36: warning: unused variable 'vv' [-Wunused-variable]
+  326 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+src/core/vm.c:2391:9: warning: excess elements in array initializer [-Wexcess-initializers]
+ 2391 |         &&label_unknown_op
+      |         ^~~~~~~~~~~~~~~~~~
+src/core/abstract.c:284:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  284 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/ev.c:1287:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1287 | static void flag_chanpend_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+src/core/gc.c:1230:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+ 1230 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+11 warnings generated.
+In file included from test/c/test-array-ensure-validation.c:23:
+src/core/ev.c:108:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  108 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:67:34: note: previous definition is here
+   67 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+src/core/ev.c:6654:18: warning: unused variable 'root' [-Wunused-variable]
+ 6654 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+src/core/os.c:1431:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1431 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+In file included from test/c/test-array-ensure-validation.c:23:
+src/core/proc.c:1295:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1295 | };
+      | ^
+src/core/proc.c:3268:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 3268 | };
+      | ^
+src/core/specials.c:326:36: warning: unused variable 'vv' [-Wunused-variable]
+  326 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+src/core/vm.c:2391:9: warning: excess elements in array initializer [-Wexcess-initializers]
+ 2391 |         &&label_unknown_op
+      |         ^~~~~~~~~~~~~~~~~~
+test/c/test-array-ensure-validation.c:46:92: warning: comparison of integers of different signs: 'int32_t' (aka 'int') and 'uint32_t' (aka 'unsigned int') [-Wsign-compare]
+   46 |     assert(!watched && a->data==data && a->count==1 && a->capacity==capacity && a->gc.flags==flags);
+      |                                                                                 ~~~~~~~~~~~^ ~~~~~
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/assert.h:72:25: note: expanded from macro 'assert'
+   72 |     (__builtin_expect(!(e), 0) ? __assert_rtn(__func__, __ASSERT_FILE_NAME, __LINE__, #e) : (void)0)
+      |                         ^
+In file included from test/c/test-array-ensure-validation.c:23:
+src/core/abstract.c:284:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  284 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/ev.c:1287:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1287 | static void flag_chanpend_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+src/core/gc.c:1230:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+ 1230 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+12 warnings generated.
+Starting suite test/suite-aot-multiseed.ben...
+bender --aot: pgo collect: /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben 42
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/cache/bender/pgo/app.rev-92797-0/aggregate.jdn (home=22)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app
+bender --aot: pgo collect: /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben 7
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native/profile.joined.jdn (home=44)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+bender --aot: PGO PARITY FAILED workload 0 argv=42 (artifacts in /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native)
+bender --aot: PGO workload parity failed; no binary installed
+bender --aot: pgo collect: /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben 7
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native/profile.joined.jdn (home=44)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/cache/bender/pgo/app.rev-92823-0/aggregate.jdn (home=44)
+bender --aot: cached PGO profiles for 2 workloads
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app
+bender --aot: pgo collect: /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben 42
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 2 "sample"] workload 1 vs 2 elems @[@[:string] @[] @[] @[] @[] @[] @[] @[]] != @[@[:number] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 1 vs 2 rets @[] != @[:number]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native/profile.joined.jdn (home=66)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/cache/bender/pgo/app.rev-92834-0/profile.jdn (home=44)
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/cache/bender/pgo/app.rev-92834-0/aggregate.jdn (home=44)
+bender --aot: cached PGO profiles for 2 workloads
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native/profile.jdn (home=44)
+bender --aot: verifying 2 cached workloads
+native_init: registered 1 wrappers
+native_init: registered 1 wrappers
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app
+bender --aot: pgo collect: /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben 42
+bender --aot: corrupt compatible v3 PGO cache; refusing collection
+bender --aot: pgo collect: /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben 42
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 2 "sample"] workload 1 vs 2 elems @[@[:string] @[] @[] @[] @[] @[] @[] @[]] != @[@[:number] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 1 vs 2 rets @[] != @[:number]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native/profile.joined.jdn (home=66)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/cache/bender/pgo/app.rev-92858-0/profile.jdn (home=44)
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/cache/bender/pgo/app.rev-92858-0/aggregate.jdn (home=44)
+bender --aot: cached PGO profiles for 2 workloads
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app
+bender --aot: pgo collect: /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben 42
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 2 "sample"] workload 1 vs 2 elems @[@[:string] @[] @[] @[] @[] @[] @[] @[]] != @[@[:number] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 1 vs 2 rets @[] != @[:number]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 1 vs 2 params @[@[:string]] != @[@[:number]]
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native/profile.joined.jdn (home=66)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000002 name=sample calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/cache/bender/pgo/app.rev-92872-0/profile.jdn (home=44)
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/cache/bender/pgo/app.rev-92872-0/aggregate.jdn (home=44)
+bender --aot: PGO cache publication failed: injected pre-manifest PGO cache failure
+bender --aot: PGO cache publication failed; no binary installed
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native/profile.jdn (home=44)
+bender --aot: verifying 2 cached workloads
+native_init: registered 1 wrappers
+native_init: registered 1 wrappers
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 2 "sample"] workload 0 vs 1 elems @[@[:number] @[] @[] @[] @[] @[] @[] @[]] != @[@[:string] @[] @[] @[] @[] @[] @[] @[]] (sampled only)
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+pgo-divergence: @["/private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben" 1 "varied"] workload 0 vs 1 rets @[:number] != @[]
+pgo-divergence: @["boot.ben" 168 "number?"] workload 0 vs 1 params @[@[:number]] != @[@[:string]]
+profile-merge: 22 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native/profile.jdn (home=44)
+bender --aot: verifying 2 cached workloads
+native_init: registered 1 wrappers
+native_init: registered 1 wrappers
+bender --aot: PGO PARITY FAILED workload 1 argv=7 (artifacts in /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native)
+bender --aot: PGO workload parity failed; no binary installed
+bender --aot: cached profile has no replayable workload; pass --pgo once
+bender --aot: --release needs compatible cached PGO evidence and a replayable workload; run --pgo first
+bender --aot: pgo collect: /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben 
+bender --aot: pgo collected profile
+profile-merge: 14 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/cache/bender/pgo/stdin-app.rev-92907-0/aggregate.jdn (home=14)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/stdin-app
+bender --aot: pgo collect: /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.ben 
+profile-merge: 14 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/stdin-app-native/profile.joined.jdn (home=28)
+bender --aot: pgo collected profile
+profile-merge: 14 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/cache/bender/pgo/stdin-app.rev-92915-0/aggregate.jdn (home=28)
+bender --aot: cached PGO profiles for 2 workloads
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/stdin-app
+profile-merge: 14 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/stdin-app-native/profile.jdn (home=28)
+bender --aot: verifying 2 cached workloads
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/stdin-app
+Finished suite test/suite-aot-multiseed.ben in 9.019 seconds - 36 of 36 tests passed (0 skipped).
+profile-merge: 119 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-1322957587/cumulative-92796.pending (run=119)
+Starting suite test/suite-aot-profile-env.ben...
+Finished suite test/suite-aot-profile-env.ben in 1.320 seconds - 16 of 16 tests passed (0 skipped).
+profile-merge: 109 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-2117309630/cumulative-92936.pending (run=109)
+Starting suite test/suite-aot-quantum.ben...
+native_init: registered 1 wrappers
+native-telemetry id=00000003 name=straight calls=1 arity-guard-failures=0 type-guard-failures=0
+Finished suite test/suite-aot-quantum.ben in 0.692 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 88 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--1114172378/cumulative-92955.pending (run=88)
+Starting suite test/suite-aot-release.ben...
+bender --aot: --release requires --native
+bender --aot: --release requires existing verified PGO evidence; incompatible with --pgo/--pgo-auto/--no-auto-pgo/-c/-S/-E
+bender --aot: cached profile has no replayable workload; pass --pgo once
+bender --aot: --release needs compatible cached PGO evidence and a replayable workload; run --pgo first
+bender --aot: pgo collect: /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app.ben 
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=hot calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 18 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/cache/bender/pgo/app.rev-92987-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app
+profile-merge: 18 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app-native/profile.jdn (home=18)
+bender --aot: verifying 1 cached workloads
+native_init: registered 1 wrappers
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app
+native_init: registered 1 wrappers
+bender --aot: applying cached PGO profile; verifying with recorded workload
+native_init: registered 1 wrappers
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app
+bender --aot: pgo collect: /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app.ben 
+profile-merge: 18 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app-native/profile.joined.jdn (home=36)
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=hot calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=hot calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 18 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/cache/bender/pgo/app.rev-93010-0/profile.jdn (home=36)
+profile-merge: 18 rows -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/cache/bender/pgo/app.rev-93010-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app
+bender --aot: cached profile has no replayable workload; pass --pgo once
+bender --aot: --release needs compatible cached PGO evidence and a replayable workload; run --pgo first
+Finished suite test/suite-aot-release.ben in 3.072 seconds - 14 of 14 tests passed (0 skipped).
+profile-merge: 116 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-435801013/cumulative-92983.pending (run=116)
+Starting suite test/suite-aot-size.ben...
+bender --aot: -Oz binary /tmp/bender-aot-size-small.size-tmp 1789728 bytes
+bender --aot: -Oz binary /tmp/bender-aot-size-hybrid.size-tmp 1806768 bytes
+bender --aot: pgo collect: /tmp/bender-aot-size-source.ben 
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=twice calls=1 arity-guard-failures=0 type-guard-failures=0
+bender --aot: -Oz binary /tmp/bender-aot-size-gated.pgo-tmp 1806768 bytes
+profile-merge: 18 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/bender-aot-size-gated.rev-93045-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /tmp/bender-aot-size-gated
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=twice calls=1 arity-guard-failures=0 type-guard-failures=0
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=twice calls=1 arity-guard-failures=0 type-guard-failures=0
+bender --aot: -Oz needs a real binary build (no -c/-S/-E)
+bender --aot: --upx requires a supported Linux ELF target
+Finished suite test/suite-aot-size.ben in 3.218 seconds - 13 of 13 tests passed (0 skipped).
+profile-merge: 98 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--602278836/cumulative-93025.pending (run=98)
+Starting suite test/suite-array-inline8.ben...
+test/suite-array-inline8.ben:7:1: compile warning (strict): top-level binding values is shadowing another top-level binding
+Finished suite test/suite-array-inline8.ben in 0.003 seconds - 10 of 10 tests passed (0 skipped).
+profile-merge: 98 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-431425512/cumulative-93066.pending (run=98)
+Starting suite test/suite-array.ben...
+test/suite-array.ben:81:3: compile warning (strict): binding a is shadowing a top-level binding
+test/suite-array.ben:90:3: compile warning (strict): binding a is shadowing a top-level binding
+Finished suite test/suite-array.ben in 0.005 seconds - 69 of 69 tests passed (0 skipped).
+profile-merge: 125 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--1541442683/cumulative-93068.pending (run=125)
+Starting suite test/suite-asm.ben...
+Finished suite test/suite-asm.ben in 0.002 seconds - 7 of 7 tests passed (0 skipped).
+profile-merge: 93 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--1375958375/cumulative-93070.pending (run=94)
+Starting suite test/suite-atom.ben...
+Finished suite test/suite-atom.ben in 0.000 seconds - 20 of 20 tests passed (0 skipped).
+profile-merge: 93 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-1660709850/cumulative-93072.pending (run=93)
+Starting suite test/suite-autopgo.ben...
+native_init: registered 1 wrappers
+native-protected id=1 hits=500 fallbacks=0
+native_init: registered 1 wrappers
+native-protected id=1 hits=500 fallbacks=0
+Finished suite test/suite-autopgo.ben in 8.982 seconds - 98 of 98 tests passed (0 skipped).
+profile-merge: 214 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-1480333876/cumulative-93074.pending (run=214)
+Starting suite test/suite-boot.ben...
+Finished suite test/suite-boot.ben in 0.024 seconds - 1629 of 1629 tests passed (0 skipped).
+profile-merge: 628 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-1997721911/cumulative-93203.pending (run=631)
+Starting suite test/suite-buffer.ben...
+Finished suite test/suite-buffer.ben in 0.002 seconds - 77 of 77 tests passed (0 skipped).
+profile-merge: 182 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-119895912/cumulative-93205.pending (run=182)
+Starting suite test/suite-bundle.ben...
+Finished suite test/suite-bundle.ben in 0.021 seconds - 46 of 46 tests passed (0 skipped).
+profile-merge: 218 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-1075044210/cumulative-93207.pending (run=227)
+Starting suite test/suite-callgraph.ben...
+profile-merge: 419 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93211.pending (run=419)
+profile-merge: 421 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93214.pending (run=828)
+profile-merge: 422 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93217.pending (run=1226)
+profile-merge: 423 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93223.pending (run=2042)
+profile-merge: 423 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93226.pending (run=2452)
+profile-merge: 426 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93229.pending (run=2867)
+profile-merge: 427 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93232.pending (run=3278)
+profile-merge: 427 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93235.pending (run=3688)
+profile-merge: 427 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93238.pending (run=4100)
+profile-merge: 427 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93241.pending (run=4510)
+profile-merge: 432 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93253.pending (run=4895)
+profile-merge: 432 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93256.pending (run=5313)
+profile-merge: 433 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93259.pending (run=5731)
+test/suite-callgraph.ben:250:1: compile warning (strict): top-level binding htext is shadowing another top-level binding
+profile-merge: 478 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93263.pending (run=6194)
+profile-merge: 485 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93273.pending (run=6657)
+test/suite-callgraph.ben:286:1: compile warning (strict): top-level binding btext is shadowing another top-level binding
+emit-native: no emittable functions
+profile-merge: 491 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93286.pending (run=7117)
+profile-merge: 496 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93296.pending (run=7572)
+profile-merge: 499 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93306.pending (run=8013)
+emit-native: no emittable functions
+profile-merge: 500 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93335.pending (run=8452)
+emit-native: no emittable functions
+profile-merge: 501 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93351.pending (run=8900)
+bender --aot: pgo collect: /tmp/cg-nneg.ben 
+bender --aot: pgo collected profile
+native_init: registered 1 wrappers
+native-protected id=1 hits=2 fallbacks=0
+profile-merge: 18 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/cg-nn-bin.rev-93362-0/aggregate.jdn (home=18)
+bender --aot: cached PGO profiles for 1 workloads
+bender --aot: pgo parity ok, installed /tmp/cg-nn-bin
+profile-merge: 511 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93376.pending (run=9368)
+profile-merge: 511 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93390.pending (run=9836)
+profile-merge: 513 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93394.pending (run=10305)
+profile-merge: 534 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93428.pending (run=12100)
+profile-merge: 536 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93451.pending (run=12569)
+profile-merge: 548 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93461.pending (run=13060)
+profile-merge: 563 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93471.pending (run=13494)
+profile-merge: 566 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93501.pending (run=13950)
+profile-merge: 569 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93511.pending (run=14416)
+test/suite-callgraph.ben:741:1: compile warning (strict): top-level binding atext is shadowing another top-level binding
+profile-merge: 570 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93524.pending (run=14865)
+profile-merge: 570 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93543.pending (run=15314)
+profile-merge: 575 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93555.pending (run=15778)
+profile-merge: 576 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93577.pending (run=16242)
+profile-merge: 579 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93604.pending (run=17161)
+profile-merge: 580 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93633.pending (run=17621)
+profile-merge: 606 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93645.pending (run=18102)
+profile-merge: 608 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93654.pending (run=18571)
+profile-merge: 640 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93675.pending (run=19080)
+native_init: registered 1 wrappers
+native-telemetry id=00000001 name=k_double calls=1 arity-guard-failures=0 type-guard-failures=0
+profile-merge: 643 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93710.pending (run=19536)
+profile-merge: 646 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93729.pending (run=19990)
+profile-merge: 647 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--372542471/cumulative-93743.pending (run=20447)
+Finished suite test/suite-callgraph.ben in 117.045 seconds - 256 of 256 tests passed (0 skipped).
+profile-merge: 429 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-881632648/cumulative-93209.pending (run=429)
+Starting suite test/suite-capi.ben...
+Finished suite test/suite-capi.ben in 0.000 seconds - 9 of 9 tests passed (0 skipped).
+profile-merge: 89 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-635387255/cumulative-93802.pending (run=89)
+Starting suite test/suite-cfuns.ben...
+Finished suite test/suite-cfuns.ben in 0.000 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 77 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--390048909/cumulative-93804.pending (run=77)
+Starting suite test/suite-chan-pack-panic.ben...
+Finished suite test/suite-chan-pack-panic.ben in 0.002 seconds - 5 of 5 tests passed (0 skipped).
+profile-merge: 101 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-1039186457/cumulative-93806.pending (run=101)
+Starting suite test/suite-compile-escape-report.ben...
+test/suite-compile-escape-report.ben:55:25: compile warning (strict): binding b is unused
+test/suite-compile-escape-report.ben:68:3: compile warning (strict): binding first is shadowing a top-level binding
+Finished suite test/suite-compile-escape-report.ben in 0.002 seconds - 65 of 65 tests passed (0 skipped).
+profile-merge: 166 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-584137737/cumulative-93808.pending (run=171)
+Starting suite test/suite-compile.ben...
+Finished suite test/suite-compile.ben in 0.006 seconds - 196 of 196 tests passed (0 skipped).
+profile-merge: 209 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--254880688/cumulative-93810.pending (run=255)
+Starting suite test/suite-corelib.ben...
+Finished suite test/suite-corelib.ben in 0.006 seconds - 114 of 114 tests passed (0 skipped).
+profile-merge: 267 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--681248625/cumulative-93812.pending (run=267)
+Starting suite test/suite-dce-harness.ben...
+/tmp/bender-dce-harness-suite/wrong/stripped-src.ben: compile error: unknown symbol used-fn
+FAIL: stripped source did not build (stripping broke compilation -- this is itself evidence the stripped names were load-bearing)
+Finished suite test/suite-dce-harness.ben in 1.433 seconds - 2 of 2 tests passed (0 skipped).
+profile-merge: 84 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--155893098/cumulative-93814.pending (run=84)
+Starting suite test/suite-dce-reachable.ben...
+Finished suite test/suite-dce-reachable.ben in 20.424 seconds - 12 of 12 tests passed (0 skipped).
+profile-merge: 97 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--1954331835/cumulative-93838.pending (run=97)
+Starting suite test/suite-dce-strip.ben...
+Finished suite test/suite-dce-strip.ben in 5.150 seconds - 61 of 61 tests passed (0 skipped).
+profile-merge: 209 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--611550291/cumulative-93899.pending (run=209)
+Starting suite test/suite-debug.ben...
+Finished suite test/suite-debug.ben in 0.000 seconds - 1 of 1 tests passed (0 skipped).
+profile-merge: 80 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--93573794/cumulative-93998.pending (run=80)
+Starting suite test/suite-defproc.ben...
+Finished suite test/suite-defproc.ben in 0.026 seconds - 28 of 28 tests passed (0 skipped).
+profile-merge: 179 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-1659568736/cumulative-94000.pending (run=179)
+Starting suite test/suite-destructure.ben...
+Finished suite test/suite-destructure.ben in 0.000 seconds - 13 of 13 tests passed (0 skipped).
+profile-merge: 87 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-475707997/cumulative-94002.pending (run=87)
+Starting suite test/suite-dev-profile.ben...
+profile-merge: 20 rows -> /tmp/bender-development-profile-suite/cache/bender/pgo/interpreter/source--1750271882/cumulative-94006.pending (run=20)
+profile-merge: 20 rows -> /tmp/bender-development-profile-suite/cache/bender/pgo/interpreter/source--1750271882/cumulative-94010.pending (run=40)
+profile-merge: 20 rows -> /tmp/bender-development-profile-suite/cache/bender/pgo/interpreter/source--1750271882/cumulative-94013.pending (run=80)
+Finished suite test/suite-dev-profile.ben in 0.089 seconds - 24 of 24 tests passed (0 skipped).
+profile-merge: 137 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--1170429201/cumulative-94004.pending (run=137)
+Starting suite test/suite-ev-deinit-uaf.ben...
+Finished suite test/suite-ev-deinit-uaf.ben in 0.050 seconds - 3 of 3 tests passed (0 skipped).
+profile-merge: 77 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--1942640971/cumulative-94017.pending (run=77)
+Starting suite test/suite-ev-render-loop.ben...
+Finished suite test/suite-ev-render-loop.ben in 0.059 seconds - 10 of 10 tests passed (0 skipped).
+profile-merge: 130 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--556984305/cumulative-94025.pending (run=130)
+Starting suite test/suite-ev.ben...
+Finished suite test/suite-ev.ben in 0.953 seconds - 776 of 776 tests passed (0 skipped).
+profile-merge: 259 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-336603092/cumulative-94027.pending (run=262)
+Starting suite test/suite-ev2.ben...
+Finished suite test/suite-ev2.ben in 0.790 seconds - 13 of 13 tests passed (0 skipped).
+profile-merge: 168 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--1942560448/cumulative-94086.pending (run=169)
+Starting suite test/suite-ffi.ben...
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/descriptor is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/size is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/offsets is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/new is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/malloc is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/free is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/x is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-x is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/y is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-y is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/n is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-n is shadowing a top-level binding
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/descriptor is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/size is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/offsets is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/new is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/malloc is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/free is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/x is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-x is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/y is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-y is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/n is unused
+test/suite-ffi.ben:58:1: compile warning (strict): binding DsPoint/set-n is unused
+Finished suite test/suite-ffi.ben in 0.001 seconds - 35 of 35 tests passed (0 skipped).
+profile-merge: 143 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--1270882494/cumulative-94088.pending (run=158)
+Starting suite test/suite-fiber-capture.ben...
+Finished suite test/suite-fiber-capture.ben in 0.369 seconds - 7 of 7 tests passed (0 skipped).
+profile-merge: 97 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source-1196355420/cumulative-94090.pending (run=97)
+Starting suite test/suite-filewatch.ben...
+Finished suite test/suite-filewatch.ben in 0.005 seconds - 23 of 23 tests passed (0 skipped).
+profile-merge: 101 rows -> /private/tmp/bender-registration-validation.HMGnIJ/cache/bender/pgo/interpreter/source--1109145890/cumulative-94092.pending (run=101)
+examples/pool.ben:93:1: compile warning (strict): top-level binding map is shadowing another top-level binding
+examples/future.ben:106:35: compile warning (strict): binding cache is shadowing a binding
+examples/future.ben:145:1: compile warning (strict): top-level binding deref is shadowing another top-level binding
+Starting suite test/suite-future.ben...
+[31m✘[0m test/suite-future.ben:34: "not realized yet": false
+Finished suite test/suite-future.ben in 0.659 seconds - 20 of 21 tests passed (0 skipped).
+make: *** [test] Error 1

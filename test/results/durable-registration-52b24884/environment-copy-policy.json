@@ -1,0 +1,11 @@
+{
+  "copies_with_filtered_environment": [
+    "initial-attempt/future-once/result.json",
+    "initial-attempt/future-once/command.json",
+    "initial-attempt/future-corrected-once/result.json",
+    "initial-attempt/future-corrected-once/command.json",
+    "baseline-comparison/future-once/result.json",
+    "baseline-comparison/future-once/command.json"
+  ],
+  "raw_original_hashes": "external-raw-index.json"
+}

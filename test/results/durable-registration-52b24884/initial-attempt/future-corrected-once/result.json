@@ -1,0 +1,26 @@
+{
+  "argv": [
+    "./build/bender",
+    "test/suite-future.ben"
+  ],
+  "cwd": "/private/tmp/bender-registration-validation.HMGnIJ/source",
+  "environment": {
+    "TMPDIR": "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-corrected-once/tmp",
+    "CC": "/usr/bin/clang",
+    "CFLAGS": "-O1 -g -ffp-contract=off",
+    "LDFLAGS": "",
+    "XDG_CACHE_HOME": "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-corrected-once/cache",
+    "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-validation.HMGnIJ/evidence/future-corrected-once/aot"
+  },
+  "timeout_seconds": 300,
+  "patches": {
+    "tmp/durable-test-registration-revised.patch": "54dee2effd74e143a735400c2c11bd48a0869ddecfdfe84999923e5965ed0306",
+    "tmp/future-readiness-repair.patch": "569899b26f3f262c7458ab8ecb006c218e1c51fc07b42b789f8b24ee6da413c8",
+    "test/suite-future.ben": "f0c63a25af1815b993796e0da7ef087b854defdb6c870b89d920a8e5c1949202"
+  },
+  "runtime_sha256": "825e0d1488c41886ffb7732954e743a352ff563487cc4666f2d4c7f46486c90d",
+  "exit": 0,
+  "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "stderr_sha256": "0ffccf12bb724ff19d5d0af4fbf7b08ff3485d08aebae427b92a6494efcc7428",
+  "environment_archive_note": "Committed copy retains task-relevant environment only; full original stays in sealed external evidence."
+}
