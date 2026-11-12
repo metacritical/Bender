@@ -123,6 +123,9 @@ struct BenderVM {
      * deinit/init cycle), not on every slab allocation or write barrier. */
     int trace_strict;
 
+    /* AI-authored Tier-A leaf fallback authority. Current-VM only, rooted once
+     * lazily; never copied into worker registry serialization. */
+    BenderTable *native_leaf_originals;
     /* Native executor stage 2 counters (per VM/thread). Lazy structural
      * attachment to actual runtime functions and VM-boundary exits. */
     uint64_t native_attach_attempts;

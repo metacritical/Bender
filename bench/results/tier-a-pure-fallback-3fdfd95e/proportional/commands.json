@@ -1,0 +1,112 @@
+[
+  {
+    "label": "build-mode",
+    "argv": [
+      "sh",
+      "test/native-executor-build-mode.sh"
+    ],
+    "exit": 0,
+    "timeout": false,
+    "CC": null
+  },
+  {
+    "label": "native-executors",
+    "argv": [
+      "sh",
+      "test/suite-native-executor.sh"
+    ],
+    "exit": 0,
+    "timeout": false,
+    "CC": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/proportional/cc-native"
+  },
+  {
+    "label": "forced-quantum",
+    "argv": [
+      "sh",
+      "test/suite-forced-quantum.sh"
+    ],
+    "exit": 0,
+    "timeout": false,
+    "CC": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/proportional/cc-native"
+  },
+  {
+    "label": "hinted-export",
+    "argv": [
+      "sh",
+      "test/suite-hinted-export-callgraph.sh"
+    ],
+    "exit": 0,
+    "timeout": false,
+    "CC": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/proportional/cc-native"
+  },
+  {
+    "label": "native-length",
+    "argv": [
+      "sh",
+      "test/suite-native-length.sh"
+    ],
+    "exit": 0,
+    "timeout": false,
+    "CC": null
+  },
+  {
+    "label": "gc-major-pressure",
+    "argv": [
+      "sh",
+      "test/suite-gc-major-pressure.sh"
+    ],
+    "exit": 0,
+    "timeout": false,
+    "CC": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/proportional/cc-native"
+  },
+  {
+    "label": "gc-no-candidates",
+    "argv": [
+      "sh",
+      "test/suite-gc-proc-minor-no-candidates.sh"
+    ],
+    "exit": 0,
+    "timeout": false,
+    "CC": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/proportional/cc-native"
+  },
+  {
+    "label": "gc-stale-stamp",
+    "argv": [
+      "sh",
+      "test/suite-gc-scoped-stale-stamp.sh"
+    ],
+    "exit": 0,
+    "timeout": false,
+    "CC": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/proportional/cc-native"
+  },
+  {
+    "label": "gc-trace-cache",
+    "argv": [
+      "sh",
+      "test/suite-gc-trace-cache.sh"
+    ],
+    "exit": 0,
+    "timeout": false,
+    "CC": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/proportional/cc-native"
+  },
+  {
+    "label": "lane-pages",
+    "argv": [
+      "sh",
+      "test/suite-lane-pages.sh"
+    ],
+    "exit": 0,
+    "timeout": false,
+    "CC": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/proportional/cc-native"
+  },
+  {
+    "label": "scratch-buffers",
+    "argv": [
+      "sh",
+      "test/suite-scratch-buffers.sh"
+    ],
+    "exit": 0,
+    "timeout": false,
+    "CC": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/proportional/cc-native"
+  }
+]

@@ -4162,6 +4162,12 @@ void bender_collect_fiber_minor(BenderFiber *f) {
     if (bender_vm.profile_table) {
         bender_mark(bender_wrap_table(bender_vm.profile_table));
     }
+    /* AI-authored Tier-A authority root: the VM-owned table and its original
+     * FUNCTION/FuncDef graph must survive owner-filtered scoped sweeps even
+     * when NARROW marking omits the general root array. No page promotion. */
+    if (bender_vm.native_leaf_originals) {
+        bender_mark(bender_wrap_table(bender_vm.native_leaf_originals));
+    }
     /* B7.1 named proc registry: third member of the same pin set. A
      * proc/register that ran on some fiber stored a proc handle into
      * this table without a write barrier, so a LATER actor's own minor

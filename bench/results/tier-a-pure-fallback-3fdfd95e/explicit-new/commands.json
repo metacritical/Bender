@@ -1,0 +1,43 @@
+[
+  {
+    "label": "emitter",
+    "argv": [
+      "python3",
+      "test/tier-a-pure-fallback.py",
+      "--bender",
+      "build/bender",
+      "--artifacts-parent",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "source-bytes",
+    "argv": [
+      "./build/bender",
+      "test/native-pure-leaf-source.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "membership",
+    "argv": [
+      "python3",
+      "test/native-pure-leaf-membership.py",
+      "build/bender",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "rejections",
+    "argv": [
+      "python3",
+      "test/native-pure-leaf-rejections.py",
+      "build/bender",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-membership-sfgogacj"
+    ],
+    "exit": 0
+  }
+]

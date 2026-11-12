@@ -1,0 +1,104 @@
+[
+  {
+    "label": "profile-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Ibuild",
+      "-Isrc/core",
+      "-Isrc/conf",
+      "-DPURE_NATIVE_C=\"/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-iwz9l5i8/generated-native/native.c\"",
+      "test/native-pure-leaf-profile.c",
+      "build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/native-off/profile"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "context-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Ibuild",
+      "-Isrc/core",
+      "-Isrc/conf",
+      "test/native-leaf-originals.c",
+      "build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/native-off/context"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "owned-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-Ibuild",
+      "-Isrc/core",
+      "-Isrc/conf",
+      "test/native-leaf-owned.c",
+      "build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/native-off/owned"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "profile-off-native500-fallback",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/native-off/profile",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-iwz9l5i8/tier-a-guard-iwz9l5i8-half.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "strict-warm",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/native-off/profile",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-iwz9l5i8/tier-a-guard-iwz9l5i8-half.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "strict-cold",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/native-off/profile",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-guard-iwz9l5i8/tier-a-guard-iwz9l5i8-half.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "contexts",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/native-off/context"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "narrow-owned",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/native-off/owned"
+    ],
+    "exit": 0
+  }
+]

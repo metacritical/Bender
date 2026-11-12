@@ -1,0 +1,14 @@
+{
+  "commit": "3fdfd95ef4d0927b69383f9889eb82797b0c1a02",
+  "suites": 144,
+  "examples": 48,
+  "normal_count": 193,
+  "lane_count": 582,
+  "profile_disabled": false,
+  "hashes": {
+    "build/bender": "2e89191d9e0d40032bf0b06fef35eb0b47951548d9bb36d59887b98fedb55523",
+    "build/libbender.a": "b512dee840f2703b9d809057d9bd81713a2ca7abea0a2230a8dee7fa743cad8c",
+    "build/bender.h": "95b9b4fe1c61eced930f6885a660d74af304732a0ed30ba3f6bf07059a158fd3",
+    "src/conf/benderconf.h": "847e7a299d78a2946619f57f03b8e1a26b163431d1db1b5fd059d14f80f300af"
+  }
+}

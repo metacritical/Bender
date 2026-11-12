@@ -1,0 +1,27 @@
+==38452==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f44c000; bottom 0x0001088ec000; size: 0x000066b60000 (1723203584)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+error: native pure leaf original unavailable
+  in <cfunction>
+  in thunk [leaf-test-call] on line 1, column 1
+error: could not find method :div for nil or :rdiv for 2
+  in half [/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/tier-a-guard-a4rnfn4b-half.ben] on line 1, column 65
+  in <cfunction>
+  in thunk [leaf-test-call] on line 1, column 1
+error: arity mismatch in <function half>, expected 2, got 1
+  in <cfunction>
+  in thunk [leaf-test-call] on line 1, column 1
+error: native pure leaf install refused
+  in <cfunction>
+  in thunk [leaf-test-call] on line 1, column 1
+error: native pure leaf install refused
+  in <cfunction>
+  in thunk [leaf-test-call] on line 1, column 1
+error: native pure leaf install refused
+  in <cfunction>
+  in thunk [leaf-test-call] on line 1, column 1
+error: once
+  in <anonymous> [leaf-test-driver] on line 1, column 102
+  in half [/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/tier-a-guard-a4rnfn4b-half.ben] on line 1, column 65
+  in <cfunction>
+  in thunk [leaf-test-call] on line 1, column 1

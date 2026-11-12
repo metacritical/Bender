@@ -25,6 +25,7 @@
 #include <bender.h>
 #include "state.h"
 #include "util.h"
+#include "gc.h"
 #endif
 
 #ifdef BENDER_WINDOWS
@@ -55,6 +56,38 @@ void bender_vm_save(BenderVM *into) {
 
 void bender_vm_load(BenderVM *from) {
     bender_vm = *from;
+}
+
+/* AI-authored narrow Tier-A leaf authority, deliberately independent of the
+ * Tier-B native-executor build flag. The table and its root travel with the
+ * heap in vm_save/load, unlike an external thread-local pointer. */
+Bender bender_native_leaf_original(BenderCFunction key) {
+    if (!key || !bender_vm.native_leaf_originals) return bender_wrap_nil();
+    Bender original = bender_table_rawget(bender_vm.native_leaf_originals,
+                                        bender_wrap_cfunction(key));
+    return bender_checktype(original, BENDER_FUNCTION) ? original : bender_wrap_nil();
+}
+
+int bender_native_leaf_install(BenderCFunction key, Bender original) {
+    if (!key || !bender_checktype(original, BENDER_FUNCTION)) return 0;
+    Bender existing = bender_native_leaf_original(key);
+    if (bender_checktype(existing, BENDER_FUNCTION))
+        return bender_unwrap_function(existing) == bender_unwrap_function(original);
+    /* Installation is bounded to shared/nonstrict allocation contexts.
+     * Reject before table_put can publish a bucket then raise in its barrier.
+     * Existing same-pointer authority above is mutation-free. */
+    BenderFiber *alloc = bender_vm.gc_alloc_ctx ? bender_vm.gc_alloc_ctx : bender_vm.fiber;
+    if ((alloc && alloc->heap_strict) ||
+            (bender_unwrap_function(original)->gc.flags & BENDER_MEM_ISOLATED) ||
+            (bender_vm.native_leaf_originals &&
+             (bender_vm.native_leaf_originals->gc.flags & BENDER_MEM_ISOLATED))) return 0;
+    if (!bender_vm.native_leaf_originals) {
+        BenderTable *table = bender_table(4);
+        bender_gcroot(bender_wrap_table(table));
+        bender_vm.native_leaf_originals = table;
+    }
+    bender_table_put(bender_vm.native_leaf_originals, bender_wrap_cfunction(key), original);
+    return 1;
 }
 
 /* Trigger suspension of the Bender vm by trying to

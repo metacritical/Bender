@@ -1,0 +1,53 @@
+# AI-authored exact Tier-A division certificate shared by emitter and image.
+# This is not a general purity/effect analysis. Unknown shapes stay unprotected.
+(defn valid-id? [id]
+  (and (number? id) (<= 0 id) (<= id 2147483647) (= id (math/floor id))))
+
+(defn shape? [d]
+  (and (= 2 (d :arity)) (= 2 (d :min-arity)) (= 2 (d :max-arity))
+       (= 3 (d :slotcount)) (= 14417920 (d :flags))
+       (not (d :vararg)) (not (d :structarg))
+       (empty? (d :constants)) (empty? (d :defs)) (empty? (d :environments))
+       (= 2 (length (or (d :bytecode-words) [])))
+       (= 16777741 ((d :bytecode-words) 0)) (= 515 ((d :bytecode-words) 1))
+       (= 2 (length (or (d :sourcemap) [])))))
+
+(defn same-seq? [a b]
+  (and (indexed? a) (indexed? b) (= (length a) (length b))
+       (every? (map (fn [x y] (if (and (indexed? x) (indexed? y))
+                                  (same-seq? x y) (= x y))) a b))))
+
+(defn entry-form [forms nm]
+  (var found nil)
+  (var valid true)
+  # The selected name may occur only as a call head, apart from its one
+  # top-level definition. Reject value aliases, set/rebindings, captures by
+  # name, quoted references and imported collisions rather than guessing.
+  (defn scan [x &opt call-head]
+    (cond
+      (symbol? x) (when (and (= x nm) (not call-head)) (set valid false))
+      (or (tuple? x) (array? x))
+      (eachp [i sub] x (scan sub (and (tuple? x) (= i 0))))
+      (dictionary? x) (eachp [k v] x (scan k) (scan v))))
+  (each f forms
+    (if (and (tuple? f) (>= (length f) 3)
+             (= 'defn (get f 0)) (= nm (get f 1)))
+      (do (when found (set valid false))
+          (set found f)
+          (each sub (tuple/slice f 2) (scan sub)))
+      (scan f)))
+  (when (and valid found) found))
+
+(defn descriptor [id d source text]
+  {:version 1 :id id :name (d :name) :source source :text (string text)
+   :arity (d :arity) :min-arity (d :min-arity) :max-arity (d :max-arity)
+   :slotcount (d :slotcount) :flags (d :flags)
+   :words (tuple ;(d :bytecode-words)) :sourcemap (tuple ;(d :sourcemap))})
+
+(defn matches? [entry d]
+  (and (shape? d) (= (entry :name) (d :name)) (= (entry :source) (d :source))
+       (= (entry :arity) (d :arity)) (= (entry :min-arity) (d :min-arity))
+       (= (entry :max-arity) (d :max-arity)) (= (entry :slotcount) (d :slotcount))
+       (= (entry :flags) (d :flags))
+       (same-seq? (entry :words) (d :bytecode-words))
+       (same-seq? (entry :sourcemap) (d :sourcemap))))

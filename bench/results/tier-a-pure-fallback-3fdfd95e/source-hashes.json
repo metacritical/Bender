@@ -1,0 +1,10 @@
+{
+  "src/core/gc.c": "059f75de668360320af0a1dea884375aa47ea8efedda9ff09d1750fd4bbf3b40",
+  "src/core/state.c": "7b87ec0004dbd93fb18934e8605a0fa3a84ca9a9dc5b4abb009876d53516f53e",
+  "src/core/state.h": "25452575476f77cc208bee90c7c8db4ae71504fadc97ff774fa1621fbfb713d1",
+  "src/core/vm.c": "a9707a0e07c342caf3d678afec5b6335039f83c49a58b032f4262a82946e041c",
+  "src/include/bender.h": "58f9f7444534d67b3e1360fbcc871f5eff53266a3610ca00c9aea85014fe9caf",
+  "tools/callgraph.ben": "85f14a0aef6b6372b2c2c3611ef99ecf819092afbad1e914b2f8ea8b90e5e92b",
+  "tools/mkimage.ben": "229d0aaaa0df7ad7b3a821902d60c7e8bed705bbde125835002ebc97fe708cde",
+  "tools/native-pure-leaf.ben": "7c5ce6c865288e30766edf5788d1aa6f2e7f2b9ea2c098d937fd7e3f74c8d32e"
+}

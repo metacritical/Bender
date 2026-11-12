@@ -20,10 +20,12 @@
 
 # :args[0] is this script's path;
 # SRC OUT [--native names.txt] [--dce-excluded dce-excluded.txt]
+(import ./native-pure-leaf :as pure-leaf)
 (def rawargs (tuple/slice (dyn :args) 1))
 (var args @[])
 (var native-names @{})
 (var native-names-file nil)
+(def protected-expected @{})
 # B7.2 Part B, Piece 1c: names callgraph.ben's dce-reachable gate
 # proved unreachable under a :safe whole-program verdict. Absent flag
 # == absent file == empty set == strip nothing, which is exactly the
@@ -126,7 +128,52 @@
 (when native-names-file
   (def nf (slurp native-names-file))
   (each l (string/split "\n" nf)
-    (when (> (length l) 0) (put native-names (symbol l) true))))
+    (when (> (length l) 0)
+      (if (string/has-prefix? "!protected" l)
+        (do
+          (def parts (string/split " " l))
+          (unless (and (= 3 (length parts)) (= "!protected-v1" (parts 0))
+                       (pure-leaf/valid-id? (scan-number (parts 1)))
+                       (nil? (get protected-expected (symbol (parts 2))))
+                       (not (has-value? (values protected-expected) (scan-number (parts 1)))))
+            (error "mkimage: protected membership marker refused"))
+          (put protected-expected (symbol (parts 2)) (scan-number (parts 1))))
+        (put native-names (symbol l) true)))))
+
+# AI-authored protected pure leaf manifest. The full exact entry text prevents
+# stale source/source-map pairing; this is a bounded compiler contract, not
+# authentication of arbitrary corrupted images.
+(def protected @{})
+(def protected-placeholders @{})
+(def protected-keys @{})
+(when native-names-file
+  (def pf (string/replace-all "native-names.txt" "native-protected.jdn" native-names-file))
+  (when (and (not= pf native-names-file) (= :file (os/stat pf :mode)))
+    (def parsed (parse-all (slurp pf)))
+    (unless (= 1 (length parsed)) (error "mkimage: malformed protected manifest"))
+    (def manifest (parsed 0))
+    (unless (= 1 (get manifest :version)) (error "mkimage: protected version refused"))
+    (each entry (get manifest :entries)
+      (def nm (symbol (entry :name)))
+      (def key (symbol (string "native/pure-leaf-install-" (entry :id))))
+      (unless (and (= 1 (entry :version)) (pure-leaf/valid-id? (entry :id))
+                   (= (entry :source) srcpath) (= (entry :text) (string src))
+                   (get native-names nm) (= (get protected-expected nm) (entry :id))
+                   (not (get protected nm))
+                   (not (get protected-keys key)) (not (get snap key))
+                   (nil? (get env nm)) (pure-leaf/entry-form forms nm))
+        (error "mkimage: protected source identity refused"))
+      (put protected nm entry)
+      (put protected-keys key nm)
+      # Each unique vararg function is non-inlineable and quoted directly.
+      # It must never run, including when registry substitution is missing.
+      (def placeholder (fn [&] (error "native pure leaf placeholder executed")))
+      (when (find |(= placeholder $) (values protected-placeholders))
+        (error "mkimage: duplicate protected placeholder"))
+      (put protected-placeholders nm placeholder))))
+
+(unless (= (length protected-expected) (length protected))
+  (error "mkimage: protected membership mismatch"))
 
 # Phase 4 (type-generator plan): dispatch functions. Their defn is NOT
 # stripped -- the C dispatcher's default arm needs the boxed body at
@@ -209,6 +256,12 @@
            (or (= (string (get f 0)) "defn") (= (string (get f 0)) "defn-"))
            (symbol? (get f 1))))
     (cond
+      (and top-defn? (get protected (get f 1)))
+      (do
+        (def nm (get f 1))
+        (array/push kept f)
+        (array/push kept (tuple 'def nm
+          (tuple (tuple 'quote (get protected-placeholders nm)) nm))))
       (and top-defn? (get executor-names (get f 1)))
       (do
         (array/push kept f)
@@ -338,10 +391,11 @@
   # (get ... :value), NEVER (:value ...) -- the latter is method-invoke
   # and would CALL the wrapper with garbage instead of resolving it.
   (each nm (keys native-names)
-    (array/insert forms 0
-                (tuple 'def nm
-                       (tuple 'get (tuple 'get '(curenv) (tuple 'quote nm))
-                              ':value)))))
+    (unless (get protected nm)
+      (array/insert forms 0
+                  (tuple 'def nm
+                         (tuple 'get (tuple 'get '(curenv) (tuple 'quote nm))
+                                ':value))))))
 
 # AOT images bake modules in at build time: the preimport pass above
 # already loaded every top-level import and merged its bindings, so the
@@ -436,13 +490,89 @@
   (eprint srcpath ": compile error: " (get thunk :error))
   (os/exit 1))
 
+# AI-authored producer bridge audit: exact top-level original -> push ->
+# quoted non-inlineable constant -> call -> immediate same-name binding.
+# Refuse optimizer shapes not proven here instead of disabling optimization.
+(defn protected-sites [thunk]
+  (def d (disasm thunk))
+  (def ins (d :bytecode))
+  (def sites @{})
+  (eachp [ci value] (d :constants)
+    (eachp [nm placeholder] protected-placeholders
+      (when (= value placeholder)
+        (when (get sites nm) (error "mkimage: duplicate placeholder constant"))
+        (var hit nil)
+        (eachp [pc op] ins
+          (when (and (= 'ldc (op 0)) (= ci (op 2)))
+            (when hit (error "mkimage: duplicate placeholder call site"))
+            (unless (and (> pc 1) (< (+ pc 2) (length ins))
+                         (= 'push ((ins (- pc 1)) 0))
+                         (= 'call ((ins (+ pc 1)) 0))
+                         (= (op 1) ((ins (+ pc 1)) 2))
+                         (= 'movn ((ins (+ pc 2)) 0))
+                         (= ((ins (+ pc 1)) 1) ((ins (+ pc 2)) 2)))
+              (error "mkimage: protected call shape refused"))
+            (var argslot ((ins (- pc 1)) 1))
+            (var origin (ins (- pc 2)))
+            (when (= 'movn (origin 0))
+              (unless (and (= argslot (origin 1)) (>= pc 3))
+                (error "mkimage: protected original forwarding refused"))
+              (set argslot (origin 2))
+              (set origin (ins (- pc 3))))
+            (unless (and (= 'clo (origin 0)) (= argslot (origin 1))
+                         (pure-leaf/matches? (get protected nm) ((d :defs) (origin 2)))
+                         (find (fn [m] (and (= (m 0) (+ pc 2))
+                                           (= (m 2) ((ins (+ pc 2)) 1)) (= (m 3) nm)))
+                               (d :symbolmap)))
+              (error "mkimage: protected original/binding proof refused"))
+            (set hit {:path [] :constant ci :pc pc :original-def (origin 2)})))
+        (unless hit (error "mkimage: placeholder optimized away"))
+        (put sites nm hit))))
+  (unless (= (length sites) (length protected))
+    (error "mkimage: missing protected placeholder constant"))
+  sites)
+(def bridge-sites (if (empty? protected) @{} (protected-sites thunk)))
+(when (next protected)
+  (each opt [0 1 2]
+    (def audit-env (make-env))
+    (put audit-env :optimize opt)
+    (preimport-unit-imports audit-env srcpath (parse-all src))
+    (protected-sites (compile program audit-env srcpath))))
+
 (def rreg @{})
 (eachp [k v] snap (put rreg v k))
+(eachp [nm placeholder] protected-placeholders
+  (def key (symbol (string "native/pure-leaf-install-" ((get protected nm) :id))))
+  (when (or (get rreg placeholder) (has-value? (values rreg) key))
+    (error "mkimage: protected registry collision"))
+  (put rreg placeholder key))
 (def image
   (try (marshal thunk rreg)
     ([err] (eprint srcpath ": marshal error: " err
                    " (unmarshalable value reached top level?)")
            (os/exit 1))))
+# Roundtrip never executes code. Unique sentinels prove every protected site
+# was registry-substituted; missing/wrong mapping cannot ship a placeholder.
+(when (next protected)
+  (def audit-reg @{})
+  (eachp [value key] rreg (put audit-reg key value))
+  (def sentinels @{})
+  (eachp [key nm] protected-keys
+    (def sentinel (fn [&] (error "native pure leaf audit sentinel executed")))
+    (put sentinels nm sentinel)
+    (put audit-reg key sentinel))
+  (def roundtrip (disasm (unmarshal image audit-reg)))
+  (eachp [nm site] bridge-sites
+    (unless (and (= (get sentinels nm) ((roundtrip :constants) (site :constant)))
+                 (pure-leaf/matches? (get protected nm)
+                   ((roundtrip :defs) (site :original-def))))
+      (error "mkimage: protected registry roundtrip refused")))
+  (defn no-placeholder [d]
+    (each value (d :constants)
+      (when (has-value? (values protected-placeholders) value)
+        (error "mkimage: executable placeholder survived")))
+    (each child (d :defs) (no-placeholder child)))
+  (no-placeholder roundtrip))
 (def regnames (distinct (values rreg)))
 
 # Emit C: byte array + registry names + runtime main.
@@ -452,6 +582,21 @@
                               ", image bytes: " (length image)
                               ", registry names: " (length regnames) " */\n"))
 (buffer/push-string out "#include <bender.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n")
+(when (next protected)
+  (buffer/push-string out "#define BENDER_AOT_PROTECTED 1\nextern Bender native_protected_installer(const char *key);\n")
+  (buffer/push-string out "static int protected_registry(BenderTable *reg) {\n")
+  (eachp [key nm] protected-keys
+    (def ks (string key))
+    (buffer/push-string out (string
+      " { Bender key=bender_csymbolv(\"" ks "\"), expected=native_protected_installer(\"" ks "\");\n"
+      " if (!bender_checktype(expected,BENDER_CFUNCTION) || !bender_checktype(bender_table_rawget(reg,key),BENDER_NIL)) return 0;\n"
+      " bender_table_put(reg,key,expected);\n"
+      " Bender got=bender_table_rawget(reg,key); if (!bender_checktype(got,BENDER_CFUNCTION) || bender_unwrap_cfunction(got)!=bender_unwrap_cfunction(expected)) return 0; }\n")))
+  (buffer/push-string out " return 1;\n}\n")
+  (buffer/push-string out "static int protected_registry_key(const char *key) {\n")
+  (each key (keys protected-keys)
+    (buffer/push-string out (string " if (!strcmp(key,\"" key "\")) return 1;\n")))
+  (buffer/push-string out " return 0;\n}\n"))
 (buffer/push-string out "void bender_profile_start(void);\nvoid bender_profile_auto_output(const char *path);\n")
 # Auto-PGO workload provenance: the launcher is the only place that knows
 # this run's exact argv, so it hands it to the VM, which publishes a
@@ -656,7 +801,17 @@
           }
       }
       BenderTable *reg = bender_table((int32_t) bender_aot_names_len);
+#ifdef BENDER_AOT_PROTECTED
+      if (!protected_registry(reg)) {
+          fprintf(stderr, "aot: protected installer registry refused\n");
+          bender_deinit();
+          return 2;
+      }
+#endif
       for (unsigned long i = 0; i < bender_aot_names_len; i++) {
+#ifdef BENDER_AOT_PROTECTED
+          if (protected_registry_key(bender_aot_names[i])) continue;
+#endif
           Bender v = bender_resolve_core(bender_aot_names[i]);
           if (!bender_checktype(v, BENDER_NIL))
               bender_table_put(reg, bender_csymbolv(bender_aot_names[i]), v);

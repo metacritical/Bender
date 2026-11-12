@@ -2425,6 +2425,21 @@ BENDER_API Bender bender_fiber_yield(Bender v);
 BENDER_API BenderSignal bender_pcall(BenderFunction *fun, int32_t argn, const Bender *argv, Bender *out, BenderFiber **f);
 BENDER_API BenderSignal bender_step(BenderFiber *fiber, Bender in, Bender *out);
 BENDER_API Bender bender_call(BenderFunction *fun, int32_t argc, const Bender *argv);
+/* AI-authored Tier-A leaf original storage, available with native executors off
+ * or on. Keys are hardwired generated CFunction identities, not env bindings.
+ * Original must belong to the current VM and remain rooted in installer argv.
+ * Lookup allocates nothing; install cannot call Bender or relocate its stack.
+ * Returns nil / 0 for missing or refused state. Same FUNCTION is idempotent;
+ * a different FUNCTION cannot replace authority already installed for a key.
+ * New keys support shared/nonstrict allocation contexts only; isolated originals
+ * or authority tables are refused before allocation/root/store. */
+BENDER_API Bender bender_native_leaf_original(BenderCFunction key);
+BENDER_API int bender_native_leaf_install(BenderCFunction key, Bender original);
+/* Record one completed protected native call against its saved original when
+ * profiling is active. May allocate/panic like ordinary VM profiling. No VM
+ * instruction/edge/timing attribution; never call for boxed fallback. */
+BENDER_API void bender_native_leaf_observe(BenderCFunction key, int32_t argc,
+                                          const Bender *argv, Bender result);
 BENDER_API Bender bender_mcall(const char *name, int32_t argc, Bender *argv);
 BENDER_API void bender_stacktrace(BenderFiber *fiber, Bender err);
 BENDER_API void bender_stacktrace_ext(BenderFiber *fiber, Bender err, const char *prefix);
