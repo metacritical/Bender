@@ -1,0 +1,201 @@
+[
+  {
+    "label": "missing-mutate",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/missing/mutate.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "missing",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/missing/image.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/missing/native-names.txt"
+    ],
+    "exit": 1
+  },
+  {
+    "label": "duplicate-mutate",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/duplicate/mutate.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "duplicate",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/duplicate/image.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/duplicate/native-names.txt"
+    ],
+    "exit": 1
+  },
+  {
+    "label": "extra-mutate",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/extra/mutate.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "extra",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/extra/image.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/extra/native-names.txt"
+    ],
+    "exit": 1
+  },
+  {
+    "label": "crosswire-mutate",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/crosswire/mutate.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "crosswire",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/crosswire/image.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/crosswire/native-names.txt"
+    ],
+    "exit": 1
+  },
+  {
+    "label": "negative-id-mutate",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/negative-id/mutate.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "negative-id",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/negative-id/image.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/negative-id/native-names.txt"
+    ],
+    "exit": 1
+  },
+  {
+    "label": "fraction-id-mutate",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/fraction-id/mutate.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "fraction-id",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/fraction-id/image.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/fraction-id/native-names.txt"
+    ],
+    "exit": 1
+  },
+  {
+    "label": "oversized-id-mutate",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/oversized-id/mutate.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "oversized-id",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/oversized-id/image.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/oversized-id/native-names.txt"
+    ],
+    "exit": 1
+  },
+  {
+    "label": "stale-words-mutate",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-words/mutate.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "stale-words",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-words/image.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-words/native-names.txt"
+    ],
+    "exit": 1
+  },
+  {
+    "label": "stale-source-mutate",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-source/mutate.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "stale-source",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-source/image.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-source/native-names.txt"
+    ],
+    "exit": 1
+  },
+  {
+    "label": "stale-name-mutate",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-name/mutate.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "stale-name",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-name/image.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/stale-name/native-names.txt"
+    ],
+    "exit": 1
+  },
+  {
+    "label": "bypass-profile",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/tier-a-rejections-4fsl4n01-bypass.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "label": "bypass-emit",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/callgraph.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/tier-a-rejections-4fsl4n01-bypass.ben",
+      "--profile",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/bypass-profile.jdn",
+      "--emit-native-lib",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/bypass-native"
+    ],
+    "exit": 0
+  }
+]

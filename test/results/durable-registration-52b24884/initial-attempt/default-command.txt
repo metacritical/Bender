@@ -1,0 +1,1 @@
+make CC=/usr/bin/clang CFLAGS="-O1 -g -ffp-contract=off" LDFLAGS="" BENDER_BUILD="\"registration-52b24884\"" test

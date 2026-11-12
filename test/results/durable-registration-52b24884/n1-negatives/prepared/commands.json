@@ -1,0 +1,22 @@
+[
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/bender",
+      "test/native-length-emit.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/prepared/length.c"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "environment": {
+      "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/prepared/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/prepared/tmp",
+      "XDG_CACHE_HOME": "/private/tmp/bender-registration-restart.zlyKIT/source/tmp/n1-negatives-p16bo5gv/prepared/cache"
+    },
+    "executable_sha256": "5a930e6c2d525742c5545ce45873c21cc0e44a121a43d85356aeb223d711a12a",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "emit"
+  }
+]

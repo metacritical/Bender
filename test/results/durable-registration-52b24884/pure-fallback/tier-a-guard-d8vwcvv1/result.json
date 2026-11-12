@@ -1,0 +1,13 @@
+{
+  "artifact_root": "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1",
+  "status": "passed",
+  "source": "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/tier-a-guard-d8vwcvv1-half.ben",
+  "native": "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/generated-native",
+  "source_sha256": "98feb809b823531edb5f94d58f633de46f17cf23b4ea0d71e15b3a86054fdc5d",
+  "bender_sha256": "5f5332ca5cb5761e71bdb47397f09ba3ab645170a38100c1f16a791890301e5f",
+  "callgraph_sha256": "85f14a0aef6b6372b2c2c3611ef99ecf819092afbad1e914b2f8ea8b90e5e92b",
+  "mkimage_sha256": "229d0aaaa0df7ad7b3a821902d60c7e8bed705bbde125835002ebc97fe708cde",
+  "native_sha256": "0e2af860749ab1bde5a491ebafdb5118cfa1739bbcd2a78d6b9140e7814dfbfa",
+  "manifest_sha256": "0323f0d0d47f2f79bdf779e5cb36e665d5c9168185026b00256faca3f436bdf1",
+  "raw_symbol": "n_guard_1_raw"
+}

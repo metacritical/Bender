@@ -1,0 +1,24 @@
+{
+  "source_changed": [],
+  "failure": "make test: suite-future.ben:34 not realized yet false; 20/21, Make exit2",
+  "phase": "stopped before native pure-fallback and LENGTH",
+  "sha256": {
+    "/private/tmp/bender-registration-validation.HMGnIJ/evidence/compiler-version.txt": "2f695e8ead1d2404c2829c51b53b3e7082de6995b84e1840f2449e4e63dcb286",
+    "/private/tmp/bender-registration-validation.HMGnIJ/evidence/default-command.txt": "28332ce896b7f9dc68b17f42e955f83ae83de2a70b2623c0f8d196d6c4f125a8",
+    "/private/tmp/bender-registration-validation.HMGnIJ/evidence/checkout-sha256.json": "a17d801d2d1d45b298768eeff5104c63d22f2a647077d6d4cd7fb8f87034d09d",
+    "/private/tmp/bender-registration-validation.HMGnIJ/evidence/default.out": "e08a67c84f2f502a31b64995e3f9ae9dc04d9d8abeebbba16bb9faf0cac5a1ce",
+    "/private/tmp/bender-registration-validation.HMGnIJ/evidence/contracts.out": "c16d628fd0940f7f6affb6aa75b5a1dd27ce24b87d31a496372316dad54dc864",
+    "/private/tmp/bender-registration-validation.HMGnIJ/evidence/cc.txt": "a05041e0afc38e8987bf23a51701ca4abaf748031ead11504a3d8d7fd6dd071e",
+    "/private/tmp/bender-registration-validation.HMGnIJ/evidence/contracts.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "/private/tmp/bender-registration-validation.HMGnIJ/evidence/default.err": "e9cf06ffc9662d9e3c14570ce68b2c022edd7ae2da94edaa963a88243ff76089",
+    "/private/tmp/bender-registration-validation.HMGnIJ/evidence/contracts.err": "69bbe55c8b887d8e19600cff7d0867c2dd7824bceffc52f6fb1fb6bda2f854f2",
+    "/private/tmp/bender-registration-validation.HMGnIJ/evidence/freeze.json": "cfd1b17190e0265290e97ec7c4a17921f5bb76c1f661140ce8681366345647e6",
+    "/private/tmp/bender-registration-validation.HMGnIJ/evidence/default.exit": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3",
+    "/private/tmp/bender-registration-validation.HMGnIJ/source/build/c/bender.c": "67698dcc8f0e40cdc4e054d77a97622155b5e3e064d5997907ef07b62f120f6d",
+    "/private/tmp/bender-registration-validation.HMGnIJ/source/build/bender.h": "95b9b4fe1c61eced930f6885a660d74af304732a0ed30ba3f6bf07059a158fd3",
+    "/private/tmp/bender-registration-validation.HMGnIJ/source/build/bender": "825e0d1488c41886ffb7732954e743a352ff563487cc4666f2d4c7f46486c90d",
+    "/private/tmp/bender-registration-validation.HMGnIJ/source/build/libbender.a": "e4b69dd248cf951548802a33b1597bcf155df4920ad93a3e9ecbef28ef8c25a7",
+    "/private/tmp/bender-registration-validation.HMGnIJ/source/build/test-vm-callback-refresh": "cc47c6e3c96b0acc29bf55d95642879c675dff2f53cb1b49fbf0fdaae4236e5f",
+    "/private/tmp/bender-registration-validation.HMGnIJ/source/build/test-array-ensure-validation": "e2609d6ac9a9f7d8a1029bf8904350385d0c3ff09abc23611e9d7568f77a63a4"
+  }
+}

@@ -1,0 +1,4 @@
+!protected-v1 1 half
+!protected-v1 2 quarter
+half
+quarter

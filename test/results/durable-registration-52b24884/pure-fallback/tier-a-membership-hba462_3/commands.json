@@ -1,0 +1,50 @@
+[
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-bender",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-bender",
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/callgraph.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "--profile",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/profile.jdn",
+      "--emit-native-lib",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/native"
+    ],
+    "exit": 0
+  },
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-bender",
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/full.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/native/native-names.txt"
+    ],
+    "exit": 0
+  },
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-bender",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/remove-one.ben"
+    ],
+    "exit": 0
+  },
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-bender",
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/tier-a-membership-hba462_3.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/partial.c",
+      "--native",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-membership-hba462_3/native/native-names.txt"
+    ],
+    "exit": 1
+  }
+]

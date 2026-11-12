@@ -1,0 +1,6 @@
+error: mkimage: protected original/binding proof refused
+  in while [/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben] (tail call) on line 527, column 15
+  in while [/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben] on line 505, column 9
+  in while [/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben] on line 501, column 5
+  in protected-sites [/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben] on line 500, column 3
+  in thunk [/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben] (tail call) on line 534, column 46

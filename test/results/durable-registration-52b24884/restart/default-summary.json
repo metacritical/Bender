@@ -1,0 +1,18 @@
+{
+  "exit": 0,
+  "suite_count": 138,
+  "assertions_passed": 8805,
+  "assertions_total": 8805,
+  "skipped": 0,
+  "future": [
+    [
+      "test/suite-future.ben",
+      "22",
+      "22",
+      "0"
+    ]
+  ],
+  "callback72": true,
+  "array_ensure": true,
+  "source_bytes": true
+}

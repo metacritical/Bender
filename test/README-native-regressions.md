@@ -1,0 +1,99 @@
+# Durable native regression registrations
+
+These registrations and the shared runner are AI-authored, implementing the
+user's request to execute existing integrated regressions rather than only list
+them. They make no optimization or asynchronous worker-completion claim.
+
+## Default tests
+
+`make` remains build-only. `make test` preserves callback-refresh and lane-stop
+registration, discovers `suite-native-pure-leaf-source.ben` (which imports the
+unchanged source-byte/ID fixture), and runs `test-array-ensure`. The latter
+compiles the existing bounded allocator/OOM fixture against the current
+amalgamation with Make's compile/link flags and assertions enabled. It does not
+build the inline8 or sanitizer matrix. The ordinary suite remains PGO-enabled;
+focused test environment controls are not exported into it.
+
+## Focused POSIX CI targets
+
+```sh
+make CC=gcc CFLAGS='-O1 -g -ffp-contract=off' LDFLAGS='' test-native-pure-fallback
+make CC=gcc CFLAGS='-O1 -g -ffp-contract=off' LDFLAGS='' test-native-length
+```
+
+The `test-native-regressions` CI job actually invokes both targets on Linux/GCC
+and macOS/Clang. These are native host targets, not Windows, Meson, MinGW, or
+cross-`RUN` coverage. Unsupported hosts/cross execution fail explicitly. The
+LENGTH runner uses `src/conf/benderconf.h`; its Make target refuses an alternate
+`BENDERCONF_HEADER`. No packages are installed by either runner.
+
+`test-native-pure-fallback` first runs cheap Python runner-contract tests. Its
+shared driver then uses current Make generation, not a copied historical
+amalgamation. Cache, AOT, and temporary directories are private **before** the
+first bootstrap. It compiles one runtime object and CLI for each native OFF/ON
+ABI, reusing each object for originals, wrapper, profile, and owned fixtures.
+All fixture/runtime translation units use the same configured `build/bender.h`,
+internal headers, compiler flags, and mode override. The public header is
+textually verified against `src/include/bender.h` with the selected configuration
+inserted exactly as `tools/patch-header.ben` does. That transformation preserves
+preprocessor conditionals; it does not bake the native macro. In current source,
+`BenderVM.native_possible` in `state.h` is conditional on the macro, while public
+native descriptor types are unconditional. A separate witness links against
+each runtime and compares native mode, sizes of Bender/FuncDef/NativeCode/Fiber/VM,
+and relevant member offsets. A configuration that redefines native OFF to ON
+fails the preprocessor gate, rather than silently testing the wrong ABI.
+
+The actual deterministic `tier-a-pure-fallback.py` producer runs once. Its exact
+hinted first-line source and generated `n_guard_1_*` wrapper paths are returned
+in JSON and passed directly to both modes. This generated CFunction guard and
+source identity are independent of the optional native executor dispatch ABI;
+no native executor descriptor is substituted. Membership generates its two-leaf
+input once; rejections consume that producer's preserved full manifest. These
+source/membership/type rejection cases are retained, not crash reproductions.
+Optional JSON output arguments leave prior producer invocations valid.
+
+Per native mode, the runtime fixtures cover:
+
+- originals: context/VM/OS-thread isolation, retention, idempotence and refusal;
+- actual generated wrapper: domain/arity/type/installer/callback/PC0 checks;
+- profile: ordinary 500 calls, strict warm, and strict cold, each a new process;
+- owned: FULL lazy, NARROW lazy, FULL preexisting, NARROW preexisting,
+  NARROW preexisting-aged, FULL top-level, NARROW top-level.
+
+All owned runs use arena=1 and separate processes for cached GC mode. FULL
+unsets both scoped mode controls; NARROW sets FULLROOTS=0. Unused presence flags
+are absent, not `0`. Exit 77 is a failure (topology unestablished), never PASS.
+Top-level mixed-page coverage is not an unmixed-page topology proof. Existing
+wrapper output mentioning `ev-thread passed` is **not** proof of asynchronous
+worker completion: the fixture's multi-form evaluation limitation is unchanged.
+
+Observer restoration is compiled once into its own runtime with
+`BENDER_NATIVE_LEAF_OBSERVE_TEST`; neither mode CLI/production object links it.
+The runner checks `nm` output for absence of the injection symbol in both normal
+objects. No production Make rule enables the seam. Every compile/test error
+stops the sequence; cheap contract tests exercise the actual runner entrypoint
+with harmless subordinate exits 37 and 77 and check that later builds never
+start. Artifacts and exact subprocess commands remain in the printed unique
+output directory, including first failures.
+
+`test-native-length` invokes the existing shell/N1 actual-emitter runner. Its
+source provenance, native+census ABI, two emitted-C fixtures, tamper checks and
+exit propagation remain in place. Make passes effective CFLAGS/LDFLAGS through
+`N1_TEST_CFLAGS`/`N1_TEST_LDFLAGS`, recorded in existing provenance and used for
+runtime/CLI/fixture compile-link. N1 explicitly enforces C/Python assertions and
+initializes cache/AOT/TMP before C0 bootstrap. Its existing optional
+`test/n1-runner-negative.py VERIFIED_SOURCE` checks tamper rejection and harmless
+exit37 propagation without replaying malformed runtime inputs.
+
+## Specialized tests, not the default matrix
+
+`test/inline8-focused.py prepare OUT` and `focused OUT` remain the explicit full
+inline8 correctness/sanitizer matrix; `measure` is a private benchmark and is
+not registered as a regression. The current specialized script hardcodes `cc`
+and LLVM's `-mllvm -asan-stack=0`, and disables leak detection for its historical
+stack/runtime constraints. Do **not** run it as a generic GCC/Linux sanitizer
+job. Use a supported matching Clang/runtime setup and record these exclusions;
+its opt-in ownership coverage is not implied by the default inline8 `.ben`
+suite. No new blanket sanitizer CI matrix is added here. A separately authorized
+focused sanitizer invocation must pass compatible flags to both compilation and
+linking, preserve fatal failures, and report platform-specific exclusions.

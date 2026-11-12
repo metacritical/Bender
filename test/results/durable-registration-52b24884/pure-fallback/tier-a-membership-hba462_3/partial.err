@@ -1,0 +1,2 @@
+error: mkimage: protected membership mismatch
+  in thunk [/private/tmp/bender-registration-restart.zlyKIT/source/tools/mkimage.ben] (tail call) on line 176, column 3

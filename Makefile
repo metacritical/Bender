@@ -364,7 +364,32 @@ test-callback-refresh: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) 
 		test/c/test-vm-callback-refresh.c $(CLIBS) -o build/test-vm-callback-refresh
 	BENDER_LANES=0 BENDER_LANE_PAGES=1 $(RUN) ./build/test-vm-callback-refresh
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh
+# AI-authored bounded allocator validation; reuse the current amalgamation.
+# Hooks intercept oversized/failed requests in the fixture, not production.
+.PHONY: test-array-ensure
+test-array-ensure: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DARRAY_ENSURE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-array-ensure-validation.c $(CLIBS) -o build/test-array-ensure-validation
+	BENDER_LANES=0 $(RUN) ./build/test-array-ensure-validation
+
+# Focused native registrations are POSIX host-only, not Windows/Meson/cross-RUN.
+# The shared runner isolates cache/AOT/TMP before its first Make bootstrap.
+# Ordinary make remains build-only; CI explicitly invokes these named targets.
+.PHONY: test-native-pure-fallback test-native-length
+test-native-pure-fallback:
+	@test -z '$(RUN)' || { echo 'native pure-fallback does not support cross-RUN' >&2; exit 1; }
+	$(PYTHON) test/native-pure-fallback-runner-test.py
+	$(PYTHON) test/native-pure-fallback-runner.py --cc='$(HOSTCC)' \
+		--cflags='$(CFLAGS)' --ldflags='$(LDFLAGS)' --libs='$(CLIBS)' \
+		--config='$(BENDERCONF_HEADER)'
+
+test-native-length:
+	@test -z '$(RUN)' || { echo 'native LENGTH does not support cross-RUN' >&2; exit 1; }
+	@test '$(BENDERCONF_HEADER)' = 'src/conf/benderconf.h' || { echo 'N1 uses src/conf/benderconf.h; custom headers unsupported' >&2; exit 1; }
+	CC='$(HOSTCC)' N1_TEST_CFLAGS='$(CFLAGS)' N1_TEST_LDFLAGS='$(LDFLAGS)' sh test/suite-native-length.sh
+
+test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 

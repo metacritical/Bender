@@ -1,0 +1,51 @@
+hint 1 long long -> long
+hint 2 long long -> long
+hint 3 long long -> long
+hint 4 long long -> long
+def 0 thunk arity 0 slots 9 instrs 28
+def 1 half arity 2 slots 3 instrs 2
+def 2 tail arity 2 slots 3 instrs 3
+def 3 direct arity 2 slots 5 instrs 6
+def 4 effectful arity 2 slots 4 instrs 6
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+unknown 0 1
+calls 0 2
+calls 0 3
+calls 0 4
+extern 0 print
+calls 2 1
+calls 3 1
+extern 4 print
+stats 5 8 5 2 1
+reach 0 1 2 3 4
+callers 1 2 2 3
+callers 2 1 0
+callers 3 1 0
+callers 4 1 0
+fix 5 0 0
+called-as 1 2
+called-as 2 2
+called-as 3 2
+called-as 4 2
+arity 0 0
+hints 4 0
+hint-call 1 2 3 4
+profile 24 rows
+ret 1 long
+ret 2 long
+ret 3 long
+ret 4 long
+ptypes 1 long long
+ptypes 2 long long
+ptypes 3 long long
+ptypes 4 long long
+rets 4 0 0 rounds 1
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 tail call to non-native or type mismatch
+native-skip 3 direct call to non-native or type mismatch
+native-skip 4 effectful call to non-native or type mismatch
+native-lib 1 kernels /private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-rejections-4fsl4n01/bypass-native

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """AI-authored two-leaf partial-manifest-removal regression; keeps all artifacts."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -7,9 +8,16 @@ import subprocess
 import sys
 import tempfile
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("compiler", type=Path)
+parser.add_argument("artifacts_parent", type=Path)
+parser.add_argument("--result-file", type=Path)
+options = parser.parse_args()
+if not __debug__:
+    parser.error("Python assertions required; remove -O/PYTHONOPTIMIZE")
 repo = Path(__file__).resolve().parents[1]
-compiler = Path(sys.argv[1]).resolve(strict=True)
-root = Path(tempfile.mkdtemp(prefix="tier-a-membership-", dir=sys.argv[2]))
+compiler = options.compiler.resolve(strict=True)
+root = Path(tempfile.mkdtemp(prefix="tier-a-membership-", dir=options.artifacts_parent))
 source = root / (root.name + ".ben")
 source.write_text('(defn half {:hint {:params [:long :long] :returns :long}} [a b] (div a b))\n'
                   '(defn quarter {:hint {:params [:long :long] :returns :long}} [a b] (div a b))\n'
@@ -44,6 +52,9 @@ try:
     status = run("partial", [repo / "tools/mkimage.ben", source, root / "partial.c", "--native",
                              root / "native/native-names.txt"])
     assert status != 0 and not (root / "partial.c").exists(), "partial protected membership published an image"
+    if options.result_file:
+        options.result_file.write_text(json.dumps({"artifact_root": str(root),
+            "source": str(source), "full_manifest": str(root / "native/native-protected.jdn.original")}, indent=2) + "\n")
     print("partial protected membership: rejected")
 finally:
     print("Membership artifacts:", root)

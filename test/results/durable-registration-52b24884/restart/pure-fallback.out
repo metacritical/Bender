@@ -1,0 +1,59 @@
+python3 test/native-pure-fallback-runner-test.py
+Pure-fallback artifacts: /private/tmp/bender-registration-restart.zlyKIT/tmp/tmp60ijfk7m/out
+python3 test/native-pure-fallback-runner.py --cc='/usr/bin/clang' \
+		--cflags='-O1 -g -ffp-contract=off' --ldflags='' --libs='-lm -lpthread -ldl' \
+		--config='src/conf/benderconf.h'
+Pure-fallback artifacts: /private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy
+configured-source 0
+compiler-version 0
+off-abi 0
+off-runtime-build 0
+off-abi-build 0
+off-abi-check 0
+off-production-symbols 0
+off-cli-build 0
+producer 0
+membership 0
+rejections 0
+off-originals-build 0
+off-originals 0
+off-owned-build 0
+off-full-lazy 0
+off-narrow-lazy 0
+off-full-preexisting 0
+off-narrow-preexisting 0
+off-narrow-preexisting-aged 0
+off-full-top 0
+off-narrow-top 0
+off-wrapper-build 0
+off-wrapper 0
+off-profile-build 0
+off-profile-500 0
+off-profile-strict-warm 0
+off-profile-strict-cold 0
+on-abi 0
+on-runtime-build 0
+on-abi-build 0
+on-abi-check 0
+on-production-symbols 0
+on-cli-build 0
+on-originals-build 0
+on-originals 0
+on-owned-build 0
+on-full-lazy 0
+on-narrow-lazy 0
+on-full-preexisting 0
+on-narrow-preexisting 0
+on-narrow-preexisting-aged 0
+on-full-top 0
+on-narrow-top 0
+on-wrapper-build 0
+on-wrapper 0
+on-profile-build 0
+on-profile-500 0
+on-profile-strict-warm 0
+on-profile-strict-cold 0
+observe-runtime-build 0
+observe-restore-build 0
+observe-restore 0
+Pure-fallback registered fixtures passed (not an asynchronous ev/thread completion proof).

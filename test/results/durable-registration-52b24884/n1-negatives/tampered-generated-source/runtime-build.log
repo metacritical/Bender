@@ -1,0 +1,16 @@
+src/core/ev.c:108:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  108 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:67:34: note: previous definition is here
+   67 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+src/core/os.c:1431:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1431 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+src/core/vm.c:2391:9: warning: excess elements in array initializer [-Wexcess-initializers]
+ 2391 |         &&label_unknown_op
+      |         ^~~~~~~~~~~~~~~~~~
+3 warnings generated.

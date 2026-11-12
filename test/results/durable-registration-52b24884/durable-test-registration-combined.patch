@@ -1,0 +1,786 @@
+diff --git a/.github/workflows/test.yml b/.github/workflows/test.yml
+index e07f1e74..614b3304 100644
+--- a/.github/workflows/test.yml
++++ b/.github/workflows/test.yml
+@@ -21,6 +21,38 @@ jobs:
+       - name: Test the project
+         run: make test
+ 
++  # AI-authored focused registrations: native OFF/ON fixtures share generated
++  # source and mode-matched headers/objects; no Windows/Meson coverage claim.
++  test-native-regressions:
++    name: Native pure-fallback and LENGTH (POSIX)
++    runs-on: ${{ matrix.os }}
++    strategy:
++      matrix:
++        include:
++          - os: ubuntu-latest
++            cc: gcc
++          - os: macos-latest
++            cc: clang
++    env:
++      CC: ${{ matrix.cc }}
++      CFLAGS: "-O1 -g -ffp-contract=off"
++      LDFLAGS: ""
++    steps:
++      - name: Checkout the repository
++        uses: actions/checkout@master
++      - name: Isolate state before the first bootstrap
++        shell: bash
++        run: |
++          root=$(mktemp -d "${RUNNER_TEMP}/native-regressions.XXXXXX")
++          mkdir "$root/cache" "$root/aot" "$root/tmp"
++          echo "XDG_CACHE_HOME=$root/cache" >> "$GITHUB_ENV"
++          echo "BENDER_AOT_TEST_ROOT=$root/aot" >> "$GITHUB_ENV"
++          echo "TMPDIR=$root/tmp" >> "$GITHUB_ENV"
++      - name: Run shared native OFF and ON pure-fallback fixtures
++        run: make test-native-pure-fallback
++      - name: Run actual-emitter native LENGTH fixtures
++        run: make test-native-length
++
+   test-posix-sanitizers:
+     name: Build and test on POSIX systems with sanitizers turned on
+     # Keep instrumentation on fixture compilation/linking in the later make test.
+diff --git a/Makefile b/Makefile
+index 986074f3..3984ddad 100644
+--- a/Makefile
++++ b/Makefile
+@@ -364,7 +364,32 @@ test-callback-refresh: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
+ 		test/c/test-vm-callback-refresh.c $(CLIBS) -o build/test-vm-callback-refresh
+ 	BENDER_LANES=0 BENDER_LANE_PAGES=1 $(RUN) ./build/test-vm-callback-refresh
+ 
+-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh
++# AI-authored bounded allocator validation; reuse the current amalgamation.
++# Hooks intercept oversized/failed requests in the fixture, not production.
++.PHONY: test-array-ensure
++test-array-ensure: $(BENDER_TARGET) build/bender.h build/c/bender.c
++	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
++		-DARRAY_ENSURE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
++		test/c/test-array-ensure-validation.c $(CLIBS) -o build/test-array-ensure-validation
++	BENDER_LANES=0 $(RUN) ./build/test-array-ensure-validation
++
++# Focused native registrations are POSIX host-only, not Windows/Meson/cross-RUN.
++# The shared runner isolates cache/AOT/TMP before its first Make bootstrap.
++# Ordinary make remains build-only; CI explicitly invokes these named targets.
++.PHONY: test-native-pure-fallback test-native-length
++test-native-pure-fallback:
++	@test -z '$(RUN)' || { echo 'native pure-fallback does not support cross-RUN' >&2; exit 1; }
++	$(PYTHON) test/native-pure-fallback-runner-test.py
++	$(PYTHON) test/native-pure-fallback-runner.py --cc='$(HOSTCC)' \
++		--cflags='$(CFLAGS)' --ldflags='$(LDFLAGS)' --libs='$(CLIBS)' \
++		--config='$(BENDERCONF_HEADER)'
++
++test-native-length:
++	@test -z '$(RUN)' || { echo 'native LENGTH does not support cross-RUN' >&2; exit 1; }
++	@test '$(BENDERCONF_HEADER)' = 'src/conf/benderconf.h' || { echo 'N1 uses src/conf/benderconf.h; custom headers unsupported' >&2; exit 1; }
++	CC='$(HOSTCC)' N1_TEST_CFLAGS='$(CFLAGS)' N1_TEST_LDFLAGS='$(LDFLAGS)' sh test/suite-native-length.sh
++
++test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure
+ 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
+ 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
+ 
+diff --git a/test/README-native-regressions.md b/test/README-native-regressions.md
+new file mode 100644
+index 00000000..e259fc0f
+--- /dev/null
++++ b/test/README-native-regressions.md
+@@ -0,0 +1,99 @@
++# Durable native regression registrations
++
++These registrations and the shared runner are AI-authored, implementing the
++user's request to execute existing integrated regressions rather than only list
++them. They make no optimization or asynchronous worker-completion claim.
++
++## Default tests
++
++`make` remains build-only. `make test` preserves callback-refresh and lane-stop
++registration, discovers `suite-native-pure-leaf-source.ben` (which imports the
++unchanged source-byte/ID fixture), and runs `test-array-ensure`. The latter
++compiles the existing bounded allocator/OOM fixture against the current
++amalgamation with Make's compile/link flags and assertions enabled. It does not
++build the inline8 or sanitizer matrix. The ordinary suite remains PGO-enabled;
++focused test environment controls are not exported into it.
++
++## Focused POSIX CI targets
++
++```sh
++make CC=gcc CFLAGS='-O1 -g -ffp-contract=off' LDFLAGS='' test-native-pure-fallback
++make CC=gcc CFLAGS='-O1 -g -ffp-contract=off' LDFLAGS='' test-native-length
++```
++
++The `test-native-regressions` CI job actually invokes both targets on Linux/GCC
++and macOS/Clang. These are native host targets, not Windows, Meson, MinGW, or
++cross-`RUN` coverage. Unsupported hosts/cross execution fail explicitly. The
++LENGTH runner uses `src/conf/benderconf.h`; its Make target refuses an alternate
++`BENDERCONF_HEADER`. No packages are installed by either runner.
++
++`test-native-pure-fallback` first runs cheap Python runner-contract tests. Its
++shared driver then uses current Make generation, not a copied historical
++amalgamation. Cache, AOT, and temporary directories are private **before** the
++first bootstrap. It compiles one runtime object and CLI for each native OFF/ON
++ABI, reusing each object for originals, wrapper, profile, and owned fixtures.
++All fixture/runtime translation units use the same configured `build/bender.h`,
++internal headers, compiler flags, and mode override. The public header is
++textually verified against `src/include/bender.h` with the selected configuration
++inserted exactly as `tools/patch-header.ben` does. That transformation preserves
++preprocessor conditionals; it does not bake the native macro. In current source,
++`BenderVM.native_possible` in `state.h` is conditional on the macro, while public
++native descriptor types are unconditional. A separate witness links against
++each runtime and compares native mode, sizes of Bender/FuncDef/NativeCode/Fiber/VM,
++and relevant member offsets. A configuration that redefines native OFF to ON
++fails the preprocessor gate, rather than silently testing the wrong ABI.
++
++The actual deterministic `tier-a-pure-fallback.py` producer runs once. Its exact
++hinted first-line source and generated `n_guard_1_*` wrapper paths are returned
++in JSON and passed directly to both modes. This generated CFunction guard and
++source identity are independent of the optional native executor dispatch ABI;
++no native executor descriptor is substituted. Membership generates its two-leaf
++input once; rejections consume that producer's preserved full manifest. These
++source/membership/type rejection cases are retained, not crash reproductions.
++Optional JSON output arguments leave prior producer invocations valid.
++
++Per native mode, the runtime fixtures cover:
++
++- originals: context/VM/OS-thread isolation, retention, idempotence and refusal;
++- actual generated wrapper: domain/arity/type/installer/callback/PC0 checks;
++- profile: ordinary 500 calls, strict warm, and strict cold, each a new process;
++- owned: FULL lazy, NARROW lazy, FULL preexisting, NARROW preexisting,
++  NARROW preexisting-aged, FULL top-level, NARROW top-level.
++
++All owned runs use arena=1 and separate processes for cached GC mode. FULL
++unsets both scoped mode controls; NARROW sets FULLROOTS=0. Unused presence flags
++are absent, not `0`. Exit 77 is a failure (topology unestablished), never PASS.
++Top-level mixed-page coverage is not an unmixed-page topology proof. Existing
++wrapper output mentioning `ev-thread passed` is **not** proof of asynchronous
++worker completion: the fixture's multi-form evaluation limitation is unchanged.
++
++Observer restoration is compiled once into its own runtime with
++`BENDER_NATIVE_LEAF_OBSERVE_TEST`; neither mode CLI/production object links it.
++The runner checks `nm` output for absence of the injection symbol in both normal
++objects. No production Make rule enables the seam. Every compile/test error
++stops the sequence; cheap contract tests exercise the actual runner entrypoint
++with harmless subordinate exits 37 and 77 and check that later builds never
++start. Artifacts and exact subprocess commands remain in the printed unique
++output directory, including first failures.
++
++`test-native-length` invokes the existing shell/N1 actual-emitter runner. Its
++source provenance, native+census ABI, two emitted-C fixtures, tamper checks and
++exit propagation remain in place. Make passes effective CFLAGS/LDFLAGS through
++`N1_TEST_CFLAGS`/`N1_TEST_LDFLAGS`, recorded in existing provenance and used for
++runtime/CLI/fixture compile-link. N1 explicitly enforces C/Python assertions and
++initializes cache/AOT/TMP before C0 bootstrap. Its existing optional
++`test/n1-runner-negative.py VERIFIED_SOURCE` checks tamper rejection and harmless
++exit37 propagation without replaying malformed runtime inputs.
++
++## Specialized tests, not the default matrix
++
++`test/inline8-focused.py prepare OUT` and `focused OUT` remain the explicit full
++inline8 correctness/sanitizer matrix; `measure` is a private benchmark and is
++not registered as a regression. The current specialized script hardcodes `cc`
++and LLVM's `-mllvm -asan-stack=0`, and disables leak detection for its historical
++stack/runtime constraints. Do **not** run it as a generic GCC/Linux sanitizer
++job. Use a supported matching Clang/runtime setup and record these exclusions;
++its opt-in ownership coverage is not implied by the default inline8 `.ben`
++suite. No new blanket sanitizer CI matrix is added here. A separately authorized
++focused sanitizer invocation must pass compatible flags to both compilation and
++linking, preserve fatal failures, and report platform-specific exclusions.
+diff --git a/test/n1-runner.py b/test/n1-runner.py
+index 5d1fe06e..5241ee55 100644
+--- a/test/n1-runner.py
++++ b/test/n1-runner.py
+@@ -21,8 +21,11 @@ ROOT = Path(__file__).resolve().parents[1]
+ spec = importlib.util.spec_from_file_location('c0_source', ROOT / 'test/c0-fixture-source.py')
+ c0 = importlib.util.module_from_spec(spec)
+ spec.loader.exec_module(c0)
+-FLAGS = ['-O1', '-g', '-ffp-contract=off', '-DBENDER_NATIVE_EXECUTORS',
+-         '-DBENDER_NATIVE_RETIRE_CENSUS=1']
++# Keep exact effective flags in existing provenance; C0 applies these to its
++# runtime AND CLI link, and execute applies them to fixture compile/link.
++FLAGS = (shlex.split(os.environ.get('N1_TEST_CFLAGS', '-O1 -g -ffp-contract=off'))
++         + shlex.split(os.environ.get('N1_TEST_LDFLAGS', ''))
++         + ['-UNDEBUG', '-DBENDER_NATIVE_EXECUTORS', '-DBENDER_NATIVE_RETIRE_CENSUS=1'])
+ BASE = ['-std=c99', '-Isrc/include', '-Isrc/conf', '-Isrc/core']
+ N1_INPUTS = ['test/n1-runner.py', 'test/n1-runner-negative.py',
+              'test/suite-native-length.sh', 'test/native-length-emit.ben',
+@@ -36,13 +39,16 @@ ENV.update(BENDER_NO_PROFILE='1', BENDER_LANES='0')
+ 
+ 
+ def private_cache(out):
+-    cache = out / 'cache'
+-    cache.mkdir(exist_ok=True)
+-    ENV['XDG_CACHE_HOME'] = str(cache)
++    # Isolate all writable compiler/runtime state BEFORE C0 bootstrap.
++    for key, folder in (('XDG_CACHE_HOME', 'cache'), ('BENDER_AOT_TEST_ROOT', 'aot'),
++                        ('TMPDIR', 'tmp')):
++        path = out / folder
++        path.mkdir(exist_ok=True)
++        ENV[key] = str(path)
+ 
+ 
+ def effective_environment():
+-    return {k: ENV[k] for k in ('PATH', 'BENDER_NO_PROFILE', 'BENDER_LANES', 'XDG_CACHE_HOME') if k in ENV}
++    return {k: ENV[k] for k in ('PATH', 'BENDER_NO_PROFILE', 'BENDER_LANES', 'XDG_CACHE_HOME', 'BENDER_AOT_TEST_ROOT', 'TMPDIR') if k in ENV}
+ 
+ 
+ def digest(path):
+@@ -82,6 +88,7 @@ def run(out, name, argv):
+ 
+ def fresh(path, prefix):
+     if path is None:
++        (ROOT / 'tmp').mkdir(exist_ok=True)
+         return Path(tempfile.mkdtemp(prefix=prefix, dir=ROOT / 'tmp')).resolve()
+     path = path.resolve()
+     path.mkdir(parents=True, exist_ok=False)
+@@ -184,6 +191,10 @@ def execute(out):
+ 
+ 
+ def main():
++    if not __debug__:
++        raise ValueError('Python assertions required; remove -O/PYTHONOPTIMIZE')
++    if sys.platform not in ('darwin', 'linux'):
++        raise ValueError('N1 requires a supported native POSIX host, not Windows/cross-RUN')
+     parser = argparse.ArgumentParser()
+     parser.add_argument('action', choices=('generate', 'prepare', 'execute', 'run', 'verify'))
+     parser.add_argument('--source', type=Path)
+diff --git a/test/native-pure-fallback-abi.h b/test/native-pure-fallback-abi.h
+new file mode 100644
+index 00000000..f15848bb
+--- /dev/null
++++ b/test/native-pure-fallback-abi.h
+@@ -0,0 +1,22 @@
++/* AI-authored ABI witness for the focused runner's runtime and fixture TUs.
++ * Test runtime only: never included by production Make rules. */
++#include "features.h"
++#include <stddef.h>
++#include <bender.h>
++#include "state.h"
++#include "fiber.h"
++#ifdef BENDER_NATIVE_EXECUTORS
++#define PURE_FALLBACK_NATIVE 1
++#else
++#define PURE_FALLBACK_NATIVE 0
++#endif
++#define PURE_FALLBACK_ABI_VALUES { \
++    PURE_FALLBACK_NATIVE, sizeof(Bender), sizeof(BenderFuncDef), \
++    sizeof(BenderNativeCode), sizeof(BenderFiber), sizeof(BenderVM), \
++    offsetof(BenderFuncDef, bytecode), offsetof(BenderFiber, data), \
++    offsetof(BenderVM, native_leaf_originals), offsetof(BenderVM, gc_alloc_ctx) }
++#ifdef PURE_FALLBACK_ABI_DEFINE
++const size_t pure_fallback_runtime_abi[] = PURE_FALLBACK_ABI_VALUES;
++#else
++extern const size_t pure_fallback_runtime_abi[];
++#endif
+diff --git a/test/native-pure-fallback-runner-test.py b/test/native-pure-fallback-runner-test.py
+new file mode 100644
+index 00000000..33208ec4
+--- /dev/null
++++ b/test/native-pure-fallback-runner-test.py
+@@ -0,0 +1,95 @@
++#!/usr/bin/env python3
++"""AI-authored cheap runner contracts: no compiler or VM workloads."""
++import importlib.util
++import os
++import shlex
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++from unittest import mock
++
++PATH = Path(__file__).with_name('native-pure-fallback-runner.py')
++spec = importlib.util.spec_from_file_location('pure_runner', PATH)
++runner = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(runner)
++
++
++class RunnerContract(unittest.TestCase):
++    def test_clean_presence_and_scoped_modes(self):
++        controls = ('PREEXISTING', 'AGED', 'TOPLEVEL', 'STRICT_PROFILE', 'COLD_STRICT_PROFILE',
++                    'BENDER_GC_SCOPED_FULLROOTS', 'BENDER_GC_SCOPED_MODE', 'BENDER_NO_PROFILE',
++                    'CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'LIBRARY_PATH',
++                    'SDKROOT', 'MACOSX_DEPLOYMENT_TARGET', 'CPPFLAGS', 'CFLAGS', 'LDFLAGS')
++        prior = os.environ.copy()
++        try:
++            os.environ.update(dict.fromkeys(controls, '0'))
++            with tempfile.TemporaryDirectory() as folder:
++                env = runner.clean_environment(Path(folder))
++                self.assertTrue(all(key not in env for key in controls))
++                for key in ('XDG_CACHE_HOME', 'BENDER_AOT_TEST_ROOT', 'TMPDIR'):
++                    self.assertTrue(Path(env[key]).is_dir())
++        finally:
++            os.environ.clear()
++            os.environ.update(prior)
++        self.assertEqual(len(runner.OWNED_CASES), 7)
++        self.assertEqual(len({name for name, _ in runner.OWNED_CASES}), 7)
++        for name, env in runner.OWNED_CASES:
++            self.assertNotIn('BENDER_GC_SCOPED_MODE', env)
++            self.assertEqual(env.get('BENDER_GC_SCOPED_FULLROOTS'),
++                             '0' if name.startswith('narrow') else None)
++            self.assertEqual(env.get('PREEXISTING'), '1' if 'preexisting' in name else None)
++            self.assertEqual(env.get('AGED'), '1' if name.endswith('aged') else None)
++            self.assertEqual(env.get('TOPLEVEL'), '1' if name.endswith('top') else None)
++
++    def test_stale_source_refused_before_fixture_execution(self):
++        # Tiny synthetic source only: no build, VM, or historical malformed input.
++        with tempfile.TemporaryDirectory() as folder:
++            root = Path(folder)
++            for name in ('src/core', 'src/include', 'build/c'):
++                (root / name).mkdir(parents=True)
++            core = root / 'src/core/vm.c'
++            core.write_text('int current_source;\n')
++            config = root / 'config.h'
++            config.write_text('/* test config */\n')
++            (root / 'src/include/bender.h').write_text('#include "benderconf.h"\n')
++            (root / 'build/bender.h').write_text(config.read_text() + '\n')
++            source = root / 'build/c/bender.c'
++            source.write_text('/* Amalgamated */\n#line 0 "src/core/vm.c"\n'
++                              + core.read_text() + 'static const unsigned char bender_core_image_bytes[] = {};\n')
++            with mock.patch.object(runner, 'ROOT', root), mock.patch.object(
++                    runner, 'source_sections', return_value=['src/core/vm.c']):
++                runner.verify_source(source, config)
++                source.write_text(source.read_text().replace('int current_source;', 'int stale_source;'))
++                argv = [str(PATH), '--cc', sys.executable, '--config', str(config),
++                        '--out', str(root / 'out')]
++                with mock.patch.object(sys, 'argv', argv), mock.patch.object(
++                        runner, 'input_hashes', return_value={}), mock.patch.object(runner, 'run') as run:
++                    with self.assertRaisesRegex(ValueError, 'stale or mismatched amalgamation'):
++                        runner.main()
++                    self.assertEqual([call.args[1] for call in run.call_args_list], ['configured-source'])
++                    self.assertFalse((root / 'out/off-abi.c').exists())
++                    self.assertFalse((root / 'out/off-runtime.o').exists())
++
++    def test_actual_entrypoint_propagates_subordinate_failure(self):
++        # A failed first subordinate must stop the real runner before ANY build.
++        # Neither script compiles/runs fixtures; exit77 is deliberately not skip.
++        with tempfile.TemporaryDirectory() as folder:
++            root = Path(folder)
++            for status in (37, 77):
++                fake_make = root / ('fail-' + str(status) + '.py')
++                fake_make.write_text('import sys\nsys.exit(' + str(status) + ')\n')
++                out = root / ('out-' + str(status))
++                command = [sys.executable, str(PATH), '--out', str(out),
++                           '--make', shlex.join([sys.executable, str(fake_make)])]
++                completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
++                self.assertEqual(completed.returncode, status, completed.stderr.decode())
++                self.assertFalse((out / 'off-abi.c').exists())
++                self.assertFalse((out / 'off-runtime.o').exists())
++
++
++if __name__ == '__main__':
++    if not __debug__:
++        sys.exit('Python assertions required; remove -O/PYTHONOPTIMIZE')
++    unittest.main()
+diff --git a/test/native-pure-fallback-runner.py b/test/native-pure-fallback-runner.py
+new file mode 100644
+index 00000000..747d16ae
+--- /dev/null
++++ b/test/native-pure-fallback-runner.py
+@@ -0,0 +1,292 @@
++#!/usr/bin/env python3
++"""AI-authored serial POSIX registration for existing pure-fallback fixtures.
++
++One current Make generation, two matched-ABI runtimes, one isolated seam runtime.
++No fixture assertion changes, copied generated inputs, or historical crash runs.
++"""
++import argparse
++import hashlib
++import json
++import os
++from pathlib import Path
++import re
++import shlex
++import shutil
++import subprocess
++import sys
++import tempfile
++
++ROOT = Path(__file__).resolve().parents[1]
++OWNED_CASES = (
++    ('full-lazy', {}),
++    ('narrow-lazy', {'BENDER_GC_SCOPED_FULLROOTS': '0'}),
++    ('full-preexisting', {'PREEXISTING': '1'}),
++    ('narrow-preexisting', {'BENDER_GC_SCOPED_FULLROOTS': '0', 'PREEXISTING': '1'}),
++    ('narrow-preexisting-aged', {'BENDER_GC_SCOPED_FULLROOTS': '0', 'PREEXISTING': '1', 'AGED': '1'}),
++    ('full-top', {'TOPLEVEL': '1'}),
++    ('narrow-top', {'BENDER_GC_SCOPED_FULLROOTS': '0', 'TOPLEVEL': '1'}),
++)
++FIXTURES = {'originals': 'native-leaf-originals.c', 'owned': 'native-leaf-owned.c',
++            'wrapper': 'native-pure-leaf-wrapper.c', 'profile': 'native-pure-leaf-profile.c'}
++
++
++
++def digest(path):
++    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
++
++
++def source_sections():
++    # These are the exact amalgamation inputs named by the current producer.
++    boot = (ROOT / 'src/boot/boot.ben').read_text().split('  # Create amalgamation', 1)[1]
++    return re.findall(r'"(src/core/[^"\n]+\.[ch])"', boot)
++
++
++def input_hashes(config):
++    paths = {ROOT / name for name in source_sections()}
++    paths.update((ROOT / 'src/core').glob('*.h'))
++    paths.update((ROOT / 'src/boot').glob('*'))
++    paths.update((ROOT / 'src/include').glob('*.h'))
++    paths.update((ROOT / 'src/conf').glob('*.h'))
++    paths.update(ROOT / name for name in (
++        'Makefile', 'src/mainclient/shell.c', 'tools/patch-header.ben',
++        'tools/callgraph.ben', 'tools/mkimage.ben', 'tools/native-pure-leaf.ben',
++        'tools/loop-executor.ben', 'tools/infer.ben',
++        'test/native-pure-fallback-runner.py', 'test/native-pure-fallback-runner-test.py',
++        'test/native-pure-fallback-abi.h',
++        'test/tier-a-pure-fallback.py', 'test/native-pure-leaf-membership.py',
++        'test/native-pure-leaf-rejections.py', 'test/native-leaf-observe-restore.c'))
++    paths.update(ROOT / 'test' / name for name in FIXTURES.values())
++    paths.add(config)
++    if (ROOT / 'config.mk').exists():
++        paths.add(ROOT / 'config.mk')
++    return {str(path.resolve()): digest(path) for path in sorted(paths) if path.is_file()}
++
++
++def verify_source(source, config):
++    text = source.read_text()
++    if not text.startswith('/* Amalgamated'):
++        raise ValueError('full configured amalgamation required, not BENDER_NO_AMALG')
++    # Same source-correspondence contract as callback-refresh-build-check.py,
++    # extended to every core/header section emitted by boot.ben.
++    for name in source_sections():
++        marker = '#line 0 "' + name + '"\n'
++        expected = (ROOT / name).read_text().replace('\r', '').strip()
++        if text.count(marker) != 1:
++            raise ValueError('missing or duplicate amalgamation section: ' + name)
++        segment = re.split(r'\n/\* src/core/|\n#include "bender.h"|'
++                           r'\n/\* Windows work around|\nstatic const unsigned char bender_core_image_bytes',
++                           text.split(marker, 1)[1], maxsplit=1)[0].strip()
++        if segment != expected:
++            raise ValueError('stale or mismatched amalgamation section: ' + name)
++    configured = (ROOT / 'src/include/bender.h').read_text().replace(
++        '#include "benderconf.h"', config.read_text())
++    if (ROOT / 'build/bender.h').read_text() != configured:
++        raise ValueError('generated configured public header mismatch')
++
++
++def seal(out, paths):
++    manifest = json.loads((out / 'provenance.json').read_text())
++    for path in paths:
++        name = str(Path(path).resolve())
++        value = digest(path)
++        if name in manifest['artifacts'] and manifest['artifacts'][name] != value:
++            raise ValueError('frozen artifact changed: ' + name)
++        manifest['artifacts'][name] = value
++    (out / 'provenance.json').write_text(json.dumps(manifest, indent=2) + '\n')
++
++
++def verify_hashes(hashes):
++    for name, expected in hashes.items():
++        if digest(name) != expected:
++            raise ValueError('frozen input/artifact changed: ' + name)
++
++
++def clean_environment(out):
++    env = {k: v for k, v in os.environ.items()
++           if not k.startswith(('BENDER_', 'JANET_')) and k not in
++           ('PREEXISTING', 'AGED', 'TOPLEVEL', 'STRICT_PROFILE', 'COLD_STRICT_PROFILE',
++            'PYTHONOPTIMIZE', 'MAKEFLAGS', 'MFLAGS', 'MAKEFILES', 'GNUMAKEFLAGS',
++            'CC', 'HOSTCC', 'CFLAGS',
++            'CPPFLAGS', 'CXXFLAGS', 'LDFLAGS', 'CPATH', 'C_INCLUDE_PATH',
++            'CPLUS_INCLUDE_PATH', 'LIBRARY_PATH', 'SDKROOT', 'MACOSX_DEPLOYMENT_TARGET',
++            'NATIVE_EXECUTORS', 'NATIVE_COMMIT_PROBE', 'NODOCSTRINGS', 'NOSOURCEMAPS')}
++    for key, folder in (('XDG_CACHE_HOME', 'cache'), ('BENDER_AOT_TEST_ROOT', 'aot'),
++                        ('TMPDIR', 'tmp')):
++        path = out / folder
++        path.mkdir()
++        env[key] = str(path)
++    # No BENDER_NO_PROFILE: bootstrap and actual-emitter production need PGO.
++    env['BENDER_LANES'] = '0'
++    return env
++
++
++def run(out, label, argv, env):
++    if (out / 'provenance.json').exists():
++        frozen = json.loads((out / 'provenance.json').read_text())
++        verify_hashes(frozen['inputs'])
++        verify_hashes(frozen['artifacts'])
++    argv = list(map(str, argv))
++    journal = out / 'commands.json'
++    records = json.loads(journal.read_text()) if journal.exists() else []
++    record = {'label': label, 'argv': argv, 'cwd': str(ROOT),
++              'environment': {k: v for k, v in env.items() if k.startswith(
++                  ('BENDER_', 'XDG_', 'ASAN_', 'UBSAN_')) or k in
++                  ('TMPDIR', 'PREEXISTING', 'AGED', 'TOPLEVEL', 'STRICT_PROFILE', 'COLD_STRICT_PROFILE')}}
++    records.append(record)
++    journal.write_text(json.dumps(records, indent=2) + '\n')
++    with (out / (label + '.out')).open('wb') as stdout, (out / (label + '.err')).open('wb') as stderr:
++        completed = subprocess.run(argv, cwd=ROOT, env=env, stdout=stdout, stderr=stderr)
++    record['exit'] = completed.returncode
++    journal.write_text(json.dumps(records, indent=2) + '\n')
++    print(label, completed.returncode, flush=True)
++    if completed.returncode:
++        # In particular 77 is topology NOT established, never a successful skip.
++        raise subprocess.CalledProcessError(completed.returncode, argv)
++    return (out / (label + '.out')).read_text()
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--cc', default=os.environ.get('CC', 'cc'))
++    parser.add_argument('--cflags', default='-O1 -g -ffp-contract=off')
++    parser.add_argument('--ldflags', default='')
++    parser.add_argument('--libs', default='-lm -lpthread -ldl')
++    parser.add_argument('--config', type=Path, default=ROOT / 'src/conf/benderconf.h')
++    parser.add_argument('--make', default='make')
++    parser.add_argument('--out', type=Path)
++    options = parser.parse_args()
++    if not __debug__:
++        parser.error('Python assertions required; remove -O/PYTHONOPTIMIZE')
++    if sys.platform not in ('darwin', 'linux'):
++        parser.error('supported native POSIX hosts only; not Windows or cross-RUN')
++    if 'BENDER_NATIVE_LEAF_OBSERVE_TEST' in options.cflags:
++        parser.error('observer injection is reserved for the isolated seam object')
++    if options.out:
++        out = options.out.resolve()
++        out.mkdir(parents=True, exist_ok=False)
++    else:
++        out = Path(tempfile.mkdtemp(prefix='pure-fallback-')).resolve()
++    print('Pure-fallback artifacts:', out, flush=True)
++    env = clean_environment(out)
++    cc = shlex.split(options.cc)
++    config = options.config.resolve()
++    before = input_hashes(config)
++    source_inputs = dict(before)
++    compiler = Path(shutil.which(cc[0]) or cc[0]).resolve()
++    before[str(compiler)] = digest(compiler)
++    flags = shlex.split(options.cflags) + ['-std=c99', '-UNDEBUG']
++    link = shlex.split(options.ldflags) + shlex.split(options.libs)
++    # Same public configured header and internal headers for ALL runtime/fixture
++    # translation units. Mode flags follow caller flags, and are checked below.
++    include = ['-I' + str(ROOT / 'build'), '-I' + str(ROOT / 'src/core')]
++    run(out, 'configured-source', shlex.split(options.make) + [
++        'build/c/bender.c', 'build/bender.h', 'CC=' + options.cc, 'HOSTCC=' + options.cc,
++        'CFLAGS=' + options.cflags, 'LDFLAGS=' + options.ldflags,
++        'BENDERCONF_HEADER=' + str(options.config.resolve()),
++        'BENDER_NO_AMALG=0', 'RUN='], env)
++    source = ROOT / 'build/c/bender.c'
++    verify_source(source, config)
++    verify_hashes(before)
++    manifest = {'inputs': before, 'compiler': {'argv': cc, 'path': str(compiler),
++                'sha256': digest(compiler)}, 'artifacts': {},
++                'flags': flags, 'link': link, 'include': include}
++    (out / 'provenance.json').write_text(json.dumps(manifest, indent=2) + '\n')
++    seal(out, [source, ROOT / 'build/bender.h', ROOT / 'build/bender'])
++    run(out, 'compiler-version', cc + ['--version'], env)
++    seal(out, [out / 'compiler-version.out'])
++    # Producer CLI uses this same header/config; its emitted artifact is an
++    # ordinary CFunction guard (not a mode-specific executor descriptor).
++    runtime_source = out / 'runtime.c'
++    runtime_source.write_text('#include "' + str(source) + '"\n'
++        '#define PURE_FALLBACK_ABI_DEFINE\n#include "'
++        + str(ROOT / 'test/native-pure-fallback-abi.h') + '"\n')
++    seal(out, [runtime_source])
++    producer = None
++    for mode in ('off', 'on'):
++        mode_flags = flags + ['-UBENDER_NATIVE_EXECUTORS']
++        if mode == 'on':
++            mode_flags += ['-DBENDER_NATIVE_EXECUTORS']
++        abi = out / (mode + '-abi.c')
++        abi.write_text('#include "' + str(ROOT / 'test/native-pure-fallback-abi.h') + '"\n'
++                       '#include <assert.h>\n#include <stdio.h>\n'
++                       + ('#ifndef' if mode == 'on' else '#ifdef')
++                       + ' BENDER_NATIVE_EXECUTORS\n#error native ABI mismatch\n#endif\n'
++                       + '#ifdef BENDER_NATIVE_LEAF_OBSERVE_TEST\n#error production seam enabled\n#endif\n'
++                       + 'int main(void) { const size_t local[] = PURE_FALLBACK_ABI_VALUES;\n'
++                       + 'for (size_t i=0; i<sizeof(local)/sizeof(*local); i++) {\n'
++                       + 'assert(local[i] == pure_fallback_runtime_abi[i]); printf("%zu ", local[i]); }\n'
++                       + 'puts("ABI matched"); return 0; }\n')
++        seal(out, [abi])
++        run(out, mode + '-abi', cc + mode_flags + include + ['-fsyntax-only', abi], env)
++        runtime = out / (mode + '-runtime.o')
++        run(out, mode + '-runtime-build', cc + mode_flags + include + ['-c', runtime_source, '-o', runtime], env)
++        seal(out, [runtime])
++        abi_binary = out / (mode + '-abi')
++        run(out, mode + '-abi-build', cc + mode_flags + include + [abi, runtime, '-o', abi_binary] + link, env)
++        seal(out, [abi_binary])
++        run(out, mode + '-abi-check', [abi_binary], env)
++        symbols = run(out, mode + '-production-symbols', ['nm', runtime], env)
++        if 'bender_native_leaf_observe_test' in symbols:
++            raise ValueError('observer injection symbol in production object')
++        cli = out / (mode + '-bender')
++        run(out, mode + '-cli-build', cc + mode_flags + include + [
++            ROOT / 'src/mainclient/shell.c', runtime, '-o', cli] + link, env)
++        seal(out, [cli])
++        if producer is None:
++            result = out / 'producer.json'
++            run(out, 'producer', [sys.executable, ROOT / 'test/tier-a-pure-fallback.py',
++                '--bender', cli, '--artifacts-parent', out, '--result-file', result], env)
++            producer = json.loads(result.read_text())
++            seal(out, [result, Path(producer['source']),
++                       *(p for p in Path(producer['native']).glob('*') if p.is_file())])
++            membership = out / 'membership.json'
++            run(out, 'membership', [sys.executable, ROOT / 'test/native-pure-leaf-membership.py',
++                cli, out, '--result-file', membership], env)
++            member = json.loads(membership.read_text())
++            seal(out, [membership, Path(member['source']), Path(member['full_manifest']),
++                       Path(member['artifact_root']) / 'native/native-names.txt'])
++            run(out, 'rejections', [sys.executable, ROOT / 'test/native-pure-leaf-rejections.py',
++                cli, out, json.loads(membership.read_text())['artifact_root']], env)
++        native_flag = '-DPURE_NATIVE_C="' + producer['native'] + '/native.c"'
++        case_env = dict(env, BENDER_NO_PROFILE='1', BENDER_GC_ARENA='1')
++        if mode == 'on':
++            case_env['BENDER_NATIVE_EXECUTORS'] = '1'
++        for name, fixture in FIXTURES.items():
++            binary = out / (mode + '-' + name)
++            run(out, mode + '-' + name + '-build', cc + mode_flags + include + [native_flag,
++                ROOT / 'test' / fixture, runtime, '-o', binary] + link, env)
++            seal(out, [binary])
++            if name == 'owned':
++                for label, controls in OWNED_CASES:
++                    run(out, mode + '-' + label, [binary], dict(case_env, **controls))
++            elif name == 'profile':
++                for label, controls in (('500', {}), ('strict-warm', {'STRICT_PROFILE': '1'}),
++                        ('strict-cold', {'STRICT_PROFILE': '1', 'COLD_STRICT_PROFILE': '1'})):
++                    run(out, mode + '-profile-' + label, [binary, producer['source']], dict(case_env, **controls))
++            else:
++                run(out, mode + '-' + name, [binary] + ([producer['source']] if name == 'wrapper' else []), case_env)
++    # Exactly one separate test-seam runtime, never linked into either CLI or
++    # production object. Same native-ON ABI as its fixture.
++    seam_flags = mode_flags + ['-DBENDER_NATIVE_LEAF_OBSERVE_TEST']
++    seam = out / 'observe-runtime.o'
++    run(out, 'observe-runtime-build', cc + seam_flags + include + ['-c', source, '-o', seam], env)
++    seal(out, [seam])
++    binary = out / 'observe-restore'
++    run(out, 'observe-restore-build', cc + seam_flags + include + [native_flag,
++        ROOT / 'test/native-leaf-observe-restore.c', seam, '-o', binary] + link, env)
++    seal(out, [binary])
++    run(out, 'observe-restore', [binary, producer['source']], case_env)
++    verify_hashes(before)
++    if input_hashes(config) != source_inputs:
++        raise ValueError('source input set changed during run')
++    verify_hashes(json.loads((out / 'provenance.json').read_text())['artifacts'])
++    print('Pure-fallback registered fixtures passed (not an asynchronous ev/thread completion proof).')
++
++
++if __name__ == '__main__':
++    try:
++        main()
++    except subprocess.CalledProcessError as error:
++        sys.exit(error.returncode if error.returncode > 0 else 1)
++    except (ValueError, OSError, KeyError) as error:
++        sys.exit(str(error))
+diff --git a/test/native-pure-leaf-membership.py b/test/native-pure-leaf-membership.py
+index 02e94000..f3708edb 100644
+--- a/test/native-pure-leaf-membership.py
++++ b/test/native-pure-leaf-membership.py
+@@ -1,5 +1,6 @@
+ #!/usr/bin/env python3
+ """AI-authored two-leaf partial-manifest-removal regression; keeps all artifacts."""
++import argparse
+ import json
+ import os
+ from pathlib import Path
+@@ -7,9 +8,16 @@ import subprocess
+ import sys
+ import tempfile
+ 
++parser = argparse.ArgumentParser(description=__doc__)
++parser.add_argument("compiler", type=Path)
++parser.add_argument("artifacts_parent", type=Path)
++parser.add_argument("--result-file", type=Path)
++options = parser.parse_args()
++if not __debug__:
++    parser.error("Python assertions required; remove -O/PYTHONOPTIMIZE")
+ repo = Path(__file__).resolve().parents[1]
+-compiler = Path(sys.argv[1]).resolve(strict=True)
+-root = Path(tempfile.mkdtemp(prefix="tier-a-membership-", dir=sys.argv[2]))
++compiler = options.compiler.resolve(strict=True)
++root = Path(tempfile.mkdtemp(prefix="tier-a-membership-", dir=options.artifacts_parent))
+ source = root / (root.name + ".ben")
+ source.write_text('(defn half {:hint {:params [:long :long] :returns :long}} [a b] (div a b))\n'
+                   '(defn quarter {:hint {:params [:long :long] :returns :long}} [a b] (div a b))\n'
+@@ -44,6 +52,9 @@ try:
+     status = run("partial", [repo / "tools/mkimage.ben", source, root / "partial.c", "--native",
+                              root / "native/native-names.txt"])
+     assert status != 0 and not (root / "partial.c").exists(), "partial protected membership published an image"
++    if options.result_file:
++        options.result_file.write_text(json.dumps({"artifact_root": str(root),
++            "source": str(source), "full_manifest": str(root / "native/native-protected.jdn.original")}, indent=2) + "\n")
+     print("partial protected membership: rejected")
+ finally:
+     print("Membership artifacts:", root)
+diff --git a/test/native-pure-leaf-rejections.py b/test/native-pure-leaf-rejections.py
+index a31e3d7e..69c71065 100644
+--- a/test/native-pure-leaf-rejections.py
++++ b/test/native-pure-leaf-rejections.py
+@@ -7,6 +7,8 @@ import subprocess
+ import sys
+ import tempfile
+ 
++if not __debug__:
++    raise SystemExit("Python assertions required; remove -O/PYTHONOPTIMIZE")
+ repo = Path(__file__).resolve().parents[1]
+ compiler = Path(sys.argv[1]).resolve(strict=True)
+ root = Path(tempfile.mkdtemp(prefix="tier-a-rejections-", dir=sys.argv[2]))
+diff --git a/test/suite-future.ben b/test/suite-future.ben
+index 38d11630..39a8855f 100644
+--- a/test/suite-future.ben
++++ b/test/suite-future.ben
+@@ -30,8 +30,16 @@
+   (assert (= 42 (fut/deref f)) "future value exact"))
+ 
+ # Errors re-raise on every deref (and realized? stays non-raising).
+-(let [f (fut/future (error "boom-x"))]
++# AI-authored synchronization: readiness is tested before permitting completion,
++# not by assuming the parent runs before an already-enqueued worker.
++(let [started (ev/thread-chan 1)
++      gate (ev/thread-chan 1)
++      f (fut/future (do (ev/give started :ready)
++                       (ev/take gate)
++                       (error "boom-x")))]
++  (assert (= :ready (ev/take started)) "error worker reached gate")
+   (assert (not (fut/realized? f)) "not realized yet")
++  (ev/give gate :go)
+   (try (fut/deref f) ([e] (assert (= e "boom-x") "error re-raises")))
+   (assert (fut/realized? f) "realized after settle")
+   (try (fut/deref f) ([e] (assert (= e "boom-x") "error re-raises twice"))))
+diff --git a/test/suite-native-pure-leaf-source.ben b/test/suite-native-pure-leaf-source.ben
+new file mode 100644
+index 00000000..0e57f880
+--- /dev/null
++++ b/test/suite-native-pure-leaf-source.ben
+@@ -0,0 +1,2 @@
++# AI-authored discovery entrypoint; preserve the original fixture bytes/path.
++(import ./native-pure-leaf-source)
+diff --git a/test/tier-a-pure-fallback.py b/test/tier-a-pure-fallback.py
+index 4674745e..164c34ef 100644
+--- a/test/tier-a-pure-fallback.py
++++ b/test/tier-a-pure-fallback.py
+@@ -29,7 +29,10 @@ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("--bender", required=True, type=Path)
+     parser.add_argument("--artifacts-parent", required=True, type=Path)
++    parser.add_argument("--result-file", type=Path, help="also write machine-readable producer paths")
+     options = parser.parse_args()
++    if not __debug__:
++        parser.error("Python assertions required; remove -O/PYTHONOPTIMIZE")
+     repo = Path(__file__).resolve().parents[1]
+     bender = options.bender.resolve(strict=True)
+     parent = options.artifacts_parent.resolve(strict=True)
+@@ -47,6 +50,7 @@ def main():
+                BENDER_AOT_TEST_ROOT=str(root / "aot"))
+     commands = []
+     result = {"artifact_root": str(root), "status": "running",
++              "source": str(fixture), "native": str(native),
+               "source_sha256": BODY_SHA, "bender_sha256": digest(bender),
+               "callgraph_sha256": digest(repo / "tools/callgraph.ben"),
+               "mkimage_sha256": digest(repo / "tools/mkimage.ben")}
+@@ -89,6 +93,8 @@ def main():
+         raise
+     finally:
+         (root / "result.json").write_text(json.dumps(result, indent=2) + "\n")
++        if options.result_file:
++            options.result_file.write_text(json.dumps(result, indent=2) + "\n")
+         print("Tier-A focused artifacts:", root, flush=True)
+ 
+ 

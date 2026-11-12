@@ -1,0 +1,130 @@
+[
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/bender",
+      "test/native-length-emit.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "environment": {
+      "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/tmp",
+      "XDG_CACHE_HOME": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/cache"
+    },
+    "executable_sha256": "5a930e6c2d525742c5545ce45873c21cc0e44a121a43d85356aeb223d711a12a",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "emit"
+  },
+  {
+    "argv": [
+      "/usr/bin/clang",
+      "-std=c99",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-UNDEBUG",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-DBENDER_NATIVE_RETIRE_CENSUS=1",
+      "-DNATIVE_LENGTH_C=\"/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c\"",
+      "test/c/test-native-length.c",
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "environment": {
+      "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/tmp",
+      "XDG_CACHE_HOME": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/cache"
+    },
+    "executable_sha256": "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "native-length-build"
+  },
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "environment": {
+      "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/tmp",
+      "XDG_CACHE_HOME": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/cache"
+    },
+    "executable_sha256": "1cfab7e12be41cc0e18cdacb72f5739be8c60219f3ab4417fa3919f0c76847d1",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "native-length"
+  },
+  {
+    "argv": [
+      "/usr/bin/clang",
+      "-std=c99",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-UNDEBUG",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-DBENDER_NATIVE_RETIRE_CENSUS=1",
+      "-DNATIVE_LENGTH_C=\"/private/tmp/bender-registration-restart.zlyKIT/n1-focused/length.c\"",
+      "test/c/test-native-length-differential.c",
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/source/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length-differential"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "environment": {
+      "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/tmp",
+      "XDG_CACHE_HOME": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/cache"
+    },
+    "executable_sha256": "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "native-length-differential-build"
+  },
+  {
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/native-length-differential"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "environment": {
+      "BENDER_AOT_TEST_ROOT": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/aot",
+      "BENDER_LANES": "0",
+      "BENDER_NO_PROFILE": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/tmp",
+      "XDG_CACHE_HOME": "/private/tmp/bender-registration-restart.zlyKIT/n1-focused/cache"
+    },
+    "executable_sha256": "e833ae9ba30bbdb1da334e0e24bead582980199f88151ed9161dbdaa4ca948f8",
+    "exit": 0,
+    "inherited_compile_flags": "cleared",
+    "name": "native-length-differential"
+  }
+]

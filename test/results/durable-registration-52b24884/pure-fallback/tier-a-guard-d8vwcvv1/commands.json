@@ -1,0 +1,27 @@
+[
+  {
+    "label": "profile",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-bender",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/tier-a-guard-d8vwcvv1-half.ben"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "returncode": 0,
+    "signal": null
+  },
+  {
+    "label": "emit",
+    "argv": [
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/off-bender",
+      "/private/tmp/bender-registration-restart.zlyKIT/source/tools/callgraph.ben",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/tier-a-guard-d8vwcvv1-half.ben",
+      "--profile",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/tier-a-guard-d8vwcvv1-profile.jdn",
+      "--emit-native-lib",
+      "/private/tmp/bender-registration-restart.zlyKIT/tmp/pure-fallback-1jfnbmfy/tier-a-guard-d8vwcvv1/generated-native"
+    ],
+    "cwd": "/private/tmp/bender-registration-restart.zlyKIT/source",
+    "returncode": 0,
+    "signal": null
+  }
+]

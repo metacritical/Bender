@@ -1,0 +1,1596 @@
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/abstract.boot.o -c src/core/abstract.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/arena.boot.o -c src/core/arena.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/array.boot.o -c src/core/array.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/asm.boot.o -c src/core/asm.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/buffer.boot.o -c src/core/buffer.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/bytecode.boot.o -c src/core/bytecode.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/capi.boot.o -c src/core/capi.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/cfuns.boot.o -c src/core/cfuns.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/compile.boot.o -c src/core/compile.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/corelib.boot.o -c src/core/corelib.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/debug.boot.o -c src/core/debug.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/emit.boot.o -c src/core/emit.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/ev.boot.o -c src/core/ev.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/ffi.boot.o -c src/core/ffi.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/fiber.boot.o -c src/core/fiber.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/filewatch.boot.o -c src/core/filewatch.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/gc.boot.o -c src/core/gc.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/inttypes.boot.o -c src/core/inttypes.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/io.boot.o -c src/core/io.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/marsh.boot.o -c src/core/marsh.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/math.boot.o -c src/core/math.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/net.boot.o -c src/core/net.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/os.boot.o -c src/core/os.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/parse.boot.o -c src/core/parse.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/peg.boot.o -c src/core/peg.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/pp.boot.o -c src/core/pp.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/proc.boot.o -c src/core/proc.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/regalloc.boot.o -c src/core/regalloc.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/run.boot.o -c src/core/run.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/specials.boot.o -c src/core/specials.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/state.boot.o -c src/core/state.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/string.boot.o -c src/core/string.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/strtod.boot.o -c src/core/strtod.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/struct.boot.o -c src/core/struct.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/symcache.boot.o -c src/core/symcache.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/table.boot.o -c src/core/table.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/tuple.boot.o -c src/core/tuple.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/util.boot.o -c src/core/util.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/value.boot.o -c src/core/value.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/vector.boot.o -c src/core/vector.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/vm.boot.o -c src/core/vm.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/core/wrap.boot.o -c src/core/wrap.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/array_test.boot.o -c src/boot/array_test.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/boot.boot.o -c src/boot/boot.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/buffer_test.boot.o -c src/boot/buffer_test.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/number_test.boot.o -c src/boot/number_test.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/system_test.boot.o -c src/boot/system_test.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/boot/table_test.boot.o -c src/boot/table_test.c
+/usr/bin/clang -DBENDER_BOOTSTRAP -DBENDER_BUILD="\"registration-52b24884\"" -O0 -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -g -o build/bender_boot build/core/abstract.boot.o build/core/arena.boot.o build/core/array.boot.o build/core/asm.boot.o build/core/buffer.boot.o build/core/bytecode.boot.o build/core/capi.boot.o build/core/cfuns.boot.o build/core/compile.boot.o build/core/corelib.boot.o build/core/debug.boot.o build/core/emit.boot.o build/core/ev.boot.o build/core/ffi.boot.o build/core/fiber.boot.o build/core/filewatch.boot.o build/core/gc.boot.o build/core/inttypes.boot.o build/core/io.boot.o build/core/marsh.boot.o build/core/math.boot.o build/core/net.boot.o build/core/os.boot.o build/core/parse.boot.o build/core/peg.boot.o build/core/pp.boot.o build/core/proc.boot.o build/core/regalloc.boot.o build/core/run.boot.o build/core/specials.boot.o build/core/state.boot.o build/core/string.boot.o build/core/strtod.boot.o build/core/struct.boot.o build/core/symcache.boot.o build/core/table.boot.o build/core/tuple.boot.o build/core/util.boot.o build/core/value.boot.o build/core/vector.boot.o build/core/vm.boot.o build/core/wrap.boot.o build/boot/array_test.boot.o build/boot/boot.boot.o build/boot/buffer_test.boot.o build/boot/number_test.boot.o build/boot/system_test.boot.o build/boot/table_test.boot.o -lm -lpthread -ldl
+build/bender_boot . BENDER_PATH '/usr/local/lib/bender' > build/c/bender.c
+cksum build/c/bender.c
+3270154899 5390671 build/c/bender.c
+/usr/bin/clang -O1 -g -ffp-contract=off -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -c build/c/bender.c -o build/bender.o
+cp src/mainclient/shell.c build/c/shell.c
+/usr/bin/clang -O1 -g -ffp-contract=off -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -c build/c/shell.c -o build/shell.o
+/usr/bin/clang  -O1 -g -ffp-contract=off -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -o build/bender build/bender.o build/shell.o -lm -lpthread -ldl
+sh test/suite-lane-stop-straggler.sh
+--- BENDER_SPAWN_BATCH=1 ---
+suite-lane-stop-straggler PASSED
+PASS batch=1: marker and clean exit
+--- BENDER_SPAWN_BATCH=4 ---
+suite-lane-stop-straggler PASSED
+PASS batch=4: marker and clean exit
+--- BENDER_SPAWN_BATCH=16 ---
+suite-lane-stop-straggler PASSED
+PASS batch=16: marker and clean exit
+./build/bender tools/patch-header.ben src/include/bender.h src/conf/benderconf.h build/bender.h
+ar rcs build/libbender.a build/bender.o build/shell.o
+python3 test/callback-refresh-source-order.py
+AI-authored corrected callback source-order contract passed
+python3 test/callback-refresh-build-check.py
+AI-authored callback fixture generated-source correspondence passed
+/usr/bin/clang -O1 -g -ffp-contract=off -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -UNDEBUG -Isrc/core  \
+		-DCALLBACK_REFRESH_AMALGAMATION='"/private/tmp/bender-registration-validation.HMGnIJ/source/build/c/bender.c"' \
+		test/c/test-vm-callback-refresh.c -lm -lpthread -ldl -o build/test-vm-callback-refresh
+BENDER_LANES=0 BENDER_LANE_PAGES=1  ./build/test-vm-callback-refresh
+AI-authored corrected callback refresh ordinary contracts passed cases=72
+/usr/bin/clang -Ibuild -O1 -g -ffp-contract=off -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -UNDEBUG -Isrc/core  \
+		-DARRAY_ENSURE_AMALGAMATION='"/private/tmp/bender-registration-validation.HMGnIJ/source/build/c/bender.c"' \
+		test/c/test-array-ensure-validation.c -lm -lpthread -ldl -o build/test-array-ensure-validation
+BENDER_LANES=0  ./build/test-array-ensure-validation
+ABI Bender=8 size_t=8 byte_limit=2305843009213693951
+ABI byte overflow unreachable for positive int32 target; saturated request intercepted without allocation
+AI-authored ensure validation/no-op/positive/saturation/OOM-atomicity/callback/GC tests passed
+for f in test/suite*.ben; do  ./build/bender "$f" || exit; done
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-seed varied 0 number home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native
+mkimage: 571 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.c
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native
+mkimage: 571 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.c
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native
+mkimage: 571 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.c
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native
+mkimage: 571 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.c
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native
+mkimage: 571 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.c
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native
+mkimage: 571 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.c
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native
+mkimage: 571 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.c
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native
+mkimage: 571 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.c
+def 0 thunk arity 0 slots 7 instrs 37
+def 1 varied arity 1 slots 3 instrs 10
+def 2 sample arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+extern 0 dyn
+calls 0 1
+calls 0 2
+arity-unknown 0
+extern 0 print
+extern 1 number?
+extern 1 string
+stats 3 6 2 4 0
+reach 0 1 2
+callers 1 1 0
+callers 2 1 0
+fix 3 0 0
+called-as 1 1
+arity 0 1
+hints 0 0
+hint-call
+profile 22 rows
+ret 1 long
+ret 2 long
+ptypes 1 long
+rets 2 0 0 rounds 2
+profile-conflict varied 0 number:home string:home
+profile-seed sample 0 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 varied slot s1 mixes string/long
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app-native
+mkimage: 571 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/app.c
+def 0 thunk arity 0 slots 1 instrs 4
+extern 0 print
+stats 1 1 0 1 0
+reach 0
+fix 1 0 0
+arity 0 0
+hints 0 0
+hint-call
+profile 14 rows
+rets 0 0 0 rounds 1
+dce safe reachable 0 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/stdin-app-native
+mkimage: 149 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/stdin-app.c
+def 0 thunk arity 0 slots 1 instrs 4
+extern 0 print
+stats 1 1 0 1 0
+reach 0
+fix 1 0 0
+arity 0 0
+hints 0 0
+hint-call
+profile 14 rows
+rets 0 0 0 rounds 1
+dce safe reachable 0 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/stdin-app-native
+mkimage: 149 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/stdin-app.c
+def 0 thunk arity 0 slots 1 instrs 4
+extern 0 print
+stats 1 1 0 1 0
+reach 0
+fix 1 0 0
+arity 0 0
+hints 0 0
+hint-call
+profile 14 rows
+rets 0 0 0 rounds 1
+dce safe reachable 0 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 0 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/stdin-app-native
+mkimage: 149 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-multiseed-suite-92796/stdin-app.c
+mkimage: 364 bytes, 853 registry names -> /tmp/bender-aot-profile-env-binary.c
+built /tmp/bender-aot-profile-env-binary
+mkimage: 407 bytes, 853 registry names -> /tmp/bender-aot-profile-env-exit-binary.c
+built /tmp/bender-aot-profile-env-exit-binary
+def 0 thunk arity 0 slots 7 instrs 26
+def 1 loop-sum arity 1 slots 4 instrs 8
+def 2 caller arity 1 slots 2 instrs 3
+def 3 straight arity 1 slots 2 instrs 2
+contains 0 1
+contains 0 2
+contains 0 3
+calls 0 2
+calls 0 3
+calls 2 1
+stats 4 3 3 0 0
+reach 0 1 2 3
+callers 1 1 2
+callers 2 1 0
+callers 3 1 0
+fix 4 0 0
+called-as 1 1
+called-as 2 1
+called-as 3 1
+arity 0 0
+hints 0 0
+hint-call
+ret 1 long
+ret 2 long
+ret 3 long
+ptypes 1 long
+ptypes 2 long
+ptypes 3 long
+rets 3 0 0 rounds 2
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 1 loop-sum loop requires resumable VM quantum polls
+native-skip 2 caller call to non-native or type mismatch
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-aot-quantum-92955/app-native
+mkimage: 645 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-aot-quantum-92955/app.c
+built /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-aot-quantum-92955/app
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app-native
+mkimage: 234 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app.c
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app-native
+mkimage: 234 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app.c
+42
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app-native
+mkimage: 234 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app.c
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 hot arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed hot 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app-native
+mkimage: 234 bytes, 853 registry names -> /private/tmp/bender-registration-validation.HMGnIJ/aot/bender-release-suite-92983/app.c
+mkimage: 165 bytes, 853 registry names -> /tmp/bender-aot-size-regular.c
+built /tmp/bender-aot-size-regular
+mkimage: 165 bytes, 853 registry names -> /tmp/bender-aot-size-small.c
+built /tmp/bender-aot-size-small
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 twice arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/bender-aot-size-hybrid-native
+mkimage: 178 bytes, 853 registry names -> /tmp/bender-aot-size-hybrid.c
+built /tmp/bender-aot-size-hybrid
+def 0 thunk arity 0 slots 3 instrs 8
+def 1 twice arity 1 slots 2 instrs 2
+contains 0 1
+calls 0 1
+extern 0 print
+stats 2 2 1 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 1
+arity 0 0
+hints 0 0
+hint-call
+profile 18 rows
+ret 1 long
+ptypes 1 long
+rets 1 0 0 rounds 2
+profile-seed twice 0 number home
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/bender-aot-size-gated-native
+mkimage: 178 bytes, 853 registry names -> /tmp/bender-aot-size-gated.c
+hint 1 long -> long
+hint 4 number double -> double
+def 0 thunk arity 0 slots 5 instrs 10
+def 1 inc-l arity 1 slots 2 instrs 2
+def 2 twice arity 1 slots 3 instrs 6
+def 3 quad arity 1 slots 3 instrs 6
+def 4 scale arity 2 slots 5 instrs 4
+def 5 main arity 0 slots 4 instrs 16
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+calls 2 1
+calls 2 1
+calls 3 2
+calls 3 2
+calls 5 3
+calls 5 4
+calls 5 2
+extern 5 print
+stats 6 8 7 1 0
+reach 0 1 2 3 4 5
+callers 1 1 2
+callers 2 2 3 5
+callers 3 1 5
+callers 4 1 5
+fix 6 0 0
+called-as 1 1
+called-as 2 1
+called-as 3 1
+called-as 4 2
+arity 0 0
+hints 2 0
+hint-call 1 4
+ret 1 long
+ret 2 long
+ret 3 long
+ret 4 double
+ptypes 1 long
+ptypes 2 long
+ptypes 3 long
+ptypes 4 number double
+rets 3 1 0 rounds 2
+dce safe reachable 0 1 2 3 4 5 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 5 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 4 fns 31 samples /tmp/cg-em
+hint 1 long -> long
+hint 3 long long long -> long
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 iabs arity 1 slots 4 instrs 6
+def 2 maxi arity 2 slots 3 instrs 4
+def 3 clamp arity 3 slots 5 instrs 7
+def 4 main arity 0 slots 5 instrs 18
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+calls 4 1
+calls 4 2
+calls 4 3
+extern 4 print
+stats 5 4 3 1 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 1
+called-as 2 2
+called-as 3 3
+arity 0 0
+hints 2 0
+hint-call 1 3
+ret 1 long
+ret 2 long
+ret 3 long
+ptypes 1 long
+ptypes 2 long long
+ptypes 3 long long long
+rets 3 0 0 rounds 3
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 155 samples /tmp/cg-br
+hint 1 long -> long
+hint 2 long -> long
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 sum-to arity 1 slots 4 instrs 8
+def 2 fact arity 1 slots 4 instrs 8
+def 3 main arity 0 slots 3 instrs 11
+contains 0 1
+contains 0 2
+contains 0 3
+calls 3 1
+calls 3 2
+extern 3 print
+stats 4 3 2 1 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 1 1
+called-as 2 1
+arity 0 0
+hints 2 0
+hint-call 1 2
+ret 1 long
+ret 2 long
+ptypes 1 long
+ptypes 2 long
+rets 2 0 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 10 samples /tmp/cg-lp
+hint 1 double double -> double
+hint 2 double double -> double
+hint 3 double double -> double
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 fdiv arity 2 slots 3 instrs 2
+def 2 fmod arity 2 slots 3 instrs 2
+def 3 frem arity 2 slots 3 instrs 2
+def 4 main arity 0 slots 8 instrs 41
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+calls 4 1
+calls 4 2
+calls 4 3
+calls 4 2
+calls 4 3
+calls 4 2
+extern 4 print
+stats 5 7 6 1 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 2
+called-as 2 2
+called-as 3 2
+arity 0 0
+hints 3 0
+hint-call 1 2 3
+ret 1 double
+ret 2 double
+ret 3 double
+ptypes 1 double double
+ptypes 2 double double
+ptypes 3 double double
+rets 0 3 0 rounds 1
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 48 samples /tmp/cg-fm
+hint 1 double -> double
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 halve arity 1 slots 2 instrs 2
+def 2 main arity 0 slots 2 instrs 7
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 1
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 double
+ptypes 1 double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 4 samples /tmp/cg-di
+hint 1 long double -> double
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 fdivm arity 2 slots 3 instrs 2
+def 2 main arity 0 slots 2 instrs 8
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 double
+ptypes 1 long double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 20 samples /tmp/cg-dc
+hint 1 long long -> long
+def 0 thunk arity 0 slots 4 instrs 14
+def 1 half arity 2 slots 3 instrs 2
+contains 0 1
+calls 0 1
+calls 0 1
+extern 0 print
+stats 2 3 2 1 0
+reach 0 1
+callers 1 1 0
+fix 2 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+profile 18 rows
+ret 1 long
+ptypes 1 long long
+rets 1 0 0 rounds 1
+dce safe reachable 0 1 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-lib 1 kernels /tmp/cg-nn-bin-native
+mkimage: 244 bytes, 854 registry names -> /tmp/cg-nn-bin.c
+hint 1 array -> double
+hint 2 tuple -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 asum-c arity 1 slots 6 instrs 12
+def 2 tfirst arity 1 slots 2 instrs 3
+def 3 main arity 0 slots 4 instrs 18
+contains 0 1
+contains 0 2
+contains 0 3
+extern 1 a
+extern 2 t
+calls 3 1
+arity-unknown 3
+extern 3 tuple
+calls 3 2
+extern 3 print
+stats 4 6 2 4 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 2 1
+arity 0 1
+hints 2 0
+hint-call 2
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 4 samples /tmp/cg-sh
+hint 1 array -> double
+hint 2 tuple -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 asum-c arity 1 slots 6 instrs 12
+def 2 tfirst arity 1 slots 2 instrs 3
+def 3 main arity 0 slots 4 instrs 18
+contains 0 1
+contains 0 2
+contains 0 3
+extern 1 a
+extern 2 t
+calls 3 1
+arity-unknown 3
+extern 3 tuple
+calls 3 2
+extern 3 print
+stats 4 6 2 4 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 2 1
+arity 0 1
+hints 2 0
+hint-call 2
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 4 samples /tmp/cg-el
+hint 1 double -> double
+hint 2 array -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 inc1 arity 1 slots 2 instrs 2
+def 2 nsum arity 1 slots 8 instrs 15
+def 3 main arity 0 slots 3 instrs 10
+contains 0 1
+contains 0 2
+contains 0 3
+extern 2 a
+calls 2 1
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 4 2 2 0
+reach 0 1 2 3
+callers 1 1 2
+callers 2 1 3
+fix 4 0 0
+called-as 1 1
+arity 0 1
+hints 2 0
+hint-call 1
+ret 1 double
+ret 2 double
+ptypes 1 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-ne
+hint 1 double -> double
+hint 2 double double -> double
+hint 3 double -> double
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 fl arity 1 slots 2 instrs 3
+def 2 hy arity 2 slots 5 instrs 6
+def 3 blogd arity 1 slots 6 instrs 11
+def 4 main arity 0 slots 4 instrs 16
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+extern 1 math/floor
+extern 2 math/sqrt
+extern 3 math/floor
+calls 4 1
+calls 4 2
+calls 4 3
+extern 4 print
+stats 5 7 3 4 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 1
+called-as 2 2
+called-as 3 1
+arity 0 0
+hints 3 0
+hint-call 1 2 3
+ret 1 double
+ret 2 double
+ret 3 double
+ptypes 1 double
+ptypes 2 double double
+ptypes 3 double
+rets 0 3 0 rounds 1
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 24 samples /tmp/cg-pu
+hint 1 double -> double
+hint 2 array -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 dbl arity 1 slots 2 instrs 2
+def 2 usen arity 1 slots 8 instrs 15
+def 3 main arity 0 slots 3 instrs 10
+contains 0 1
+contains 0 2
+contains 0 3
+extern 2 a
+calls 2 1
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 4 2 2 0
+reach 0 1 2 3
+callers 1 1 2
+callers 2 1 3
+fix 4 0 0
+called-as 1 1
+arity 0 1
+hints 2 0
+hint-call 1
+ret 1 double
+ret 2 double
+ptypes 1 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-co
+hint 2 array array array array -> array
+hint 3 double array array array array array array array -> array
+hint 4 array array array array array array array -> double
+def 0 thunk arity 0 slots 20 instrs 124
+def 1 make-vec arity 1 slots 8 instrs 19
+def 2 offset-momentum arity 4 slots 13 instrs 40
+def 3 advance arity 8 slots 23 instrs 120
+def 4 energy arity 7 slots 24 instrs 72
+def 5 main arity 0 slots 10 instrs 76
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+calls 0 1
+arity-unknown 0
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 5
+extern 0 os/exit
+extern 1 array/new-filled
+extern 1 init-data
+unknown 1 7
+extern 2 vxs
+extern 2 ms
+extern 2 vys
+extern 2 ms
+extern 2 vzs
+extern 2 ms
+extern 3 xs
+extern 3 xs
+extern 3 ys
+extern 3 ys
+extern 3 zs
+extern 3 zs
+extern 3 math/sqrt
+extern 3 vxs
+extern 3 ms
+extern 3 vys
+arity-unknown 3
+extern 3 ms
+extern 3 vzs
+arity-unknown 3
+extern 3 ms
+extern 3 vxs
+arity-unknown 3
+extern 3 ms
+extern 3 vys
+arity-unknown 3
+extern 3 ms
+extern 3 vzs
+arity-unknown 3
+extern 3 ms
+extern 3 xs
+extern 3 vxs
+extern 3 ys
+arity-unknown 3
+extern 3 vys
+extern 3 zs
+arity-unknown 3
+extern 3 vzs
+extern 4 ms
+extern 4 vxs
+extern 4 vxs
+extern 4 vys
+extern 4 vys
+extern 4 vzs
+extern 4 vzs
+extern 4 xs
+extern 4 xs
+extern 4 ys
+extern 4 ys
+extern 4 zs
+extern 4 zs
+extern 4 ms
+extern 4 ms
+extern 4 math/sqrt
+extern 5 dyn
+extern 5 scan-number
+calls 5 2
+calls 5 4
+extern 5 string/format
+extern 5 print
+calls 5 3
+calls 5 4
+extern 5 string/format
+extern 5 print
+stats 6 69 12 56 1
+reach 0 1 2 3 4 5
+callers 1 1 0
+callers 2 1 5
+callers 3 1 5
+callers 4 1 5
+callers 5 1 0
+fix 6 0 0
+called-as 1 1
+called-as 2 4
+called-as 3 8
+called-as 4 7
+called-as 5 0
+arity 0 8
+hints 3 0
+hint-call 2 3 4
+ret 4 double
+ptypes 1 long
+rets 0 1 0 rounds 2
+dce safe reachable 0 1 2 3 4 5 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 make-vec return type not proven: ?: params [long] ret ?
+native-skip 5 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 offset-momentum div needs float-compatible operands and dest (policy TBD)
+native 2 fns 640 samples /tmp/cg-nb
+hint 2 double double double double -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 game-clamp arity 3 slots 5 instrs 7
+def 2 physics arity 4 slots 6 instrs 6
+def 3 main arity 0 slots 2 instrs 10
+contains 0 1
+contains 0 2
+contains 0 3
+unknown-edge <tuple 0x007000221250>
+calls 3 2
+extern 3 print
+stats 4 3 1 1 0
+reach 0 1 2 3
+callers 2 1 3
+fix 4 0 0
+called-as 2 4
+arity 0 0
+hints 1 0
+hint-call 2
+ret 2 double
+ptypes 2 double double double double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 game-clamp param type not in the ABI set: unknown: params [? ? ?] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 256 samples /tmp/cg-ex
+hint 1 i32 i32 -> i32
+hint 2 float float -> float
+hint 3 i32 double -> double
+def 0 thunk arity 0 slots 4 instrs 8
+def 1 add-i32 arity 2 slots 3 instrs 2
+def 2 mulf arity 2 slots 3 instrs 2
+def 3 mix arity 2 slots 3 instrs 2
+def 4 main arity 0 slots 4 instrs 21
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+calls 4 1
+calls 4 2
+calls 4 3
+extern 4 print
+stats 5 4 3 1 0
+reach 0 1 2 3 4
+callers 1 1 4
+callers 2 1 4
+callers 3 1 4
+fix 5 0 0
+called-as 1 2
+called-as 2 2
+called-as 3 2
+arity 0 0
+hints 3 0
+hint-call 1 2 3
+ret 1 i32
+ret 2 float
+ret 3 double
+ptypes 1 i32 i32
+ptypes 2 float float
+ptypes 3 i32 double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 3 4 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 4 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 3 fns 61 samples /tmp/cg-w
+hint 1 array -> double
+hint 2 array double -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 asum arity 1 slots 6 instrs 11
+def 2 ascale arity 2 slots 7 instrs 13
+def 3 main arity 0 slots 4 instrs 19
+contains 0 1
+contains 0 2
+contains 0 3
+calls 3 1
+arity-unknown 3
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 3 2 1 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+arity 0 2
+hints 2 0
+hint-call
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 10 samples /tmp/cg-arr
+hint 1 long long -> long
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 padd arity 2 slots 3 instrs 2
+def 2 main arity 0 slots 2 instrs 8
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 long
+ptypes 1 long long
+rets 1 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 25 samples /tmp/cg-pr
+hint 1 long long -> long
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 padd arity 2 slots 3 instrs 2
+def 2 main arity 0 slots 2 instrs 8
+contains 0 1
+contains 0 2
+calls 2 1
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+called-as 1 2
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 long
+ptypes 1 long long
+rets 1 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 25 samples /tmp/cg-wr
+hint 1 array array array -> array
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-xor8 arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-bit
+hint 1 array array array -> array
+def 0 thunk arity 0 slots 2 instrs 9
+def 1 k-xor8o arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+extern 0 setdyn
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 3 1 2 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-opt1
+hint 1 array array long -> array
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-shl2 arity 3 slots 14 instrs 39
+def 2 main arity 0 slots 4 instrs 22
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-shl
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-xor8u arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 0 0
+hint-call
+rets 0 0 0 rounds 3
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-wide
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-xor8u arity 3 slots 6 instrs 41
+def 2 main arity 0 slots 5 instrs 37
+contains 0 1
+contains 0 2
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 2 1 1 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 0 0
+hint-call
+profile 19 rows
+rets 0 0 0 rounds 2
+profile-seed k-xor8u 0 array home
+profile-seed k-xor8u 1 array home
+profile-seed k-xor8u 2 array home
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 8 samples /tmp/cg-widep
+hint 1 tuple tuple -> double
+hint 2 tuple -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 k-dot arity 2 slots 10 instrs 13
+def 2 k-first arity 1 slots 3 instrs 3
+def 3 main arity 0 slots 4 instrs 29
+contains 0 1
+contains 0 2
+contains 0 3
+extern 3 tuple
+extern 3 tuple
+calls 3 1
+extern 3 print
+extern 3 tuple
+calls 3 2
+extern 3 print
+stats 4 7 2 5 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+called-as 1 2
+called-as 2 1
+arity 0 0
+hints 2 0
+hint-call 1 2
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-tup
+hint 3 pointer -> double
+hint 4 pointer double -> double
+hint 5 pointer -> double
+hint 6 pointer double -> double
+hint 7 pointer double double -> double
+def 0 thunk arity 0 slots 12 instrs 16
+def 1 Point/malloc arity 2 slots 5 instrs 19
+def 2 Point/free arity 1 slots 2 instrs 3
+def 3 Point/x arity 1 slots 3 instrs 5
+def 4 Point/set-x arity 2 slots 4 instrs 7
+def 5 Point/y arity 1 slots 3 instrs 5
+def 6 Point/set-y arity 2 slots 4 instrs 7
+def 7 k-move arity 3 slots 8 instrs 22
+def 8 main arity 0 slots 5 instrs 16
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+contains 0 7
+contains 0 8
+extern 1 unsafe/calloc
+extern 1 unsafe/poke
+extern 1 unsafe/poke
+extern 2 unsafe/free
+extern 3 ffi/read
+extern 4 unsafe/poke
+extern 5 ffi/read
+extern 6 unsafe/poke
+calls 7 3
+calls 7 4
+calls 7 5
+calls 7 6
+calls 7 3
+calls 7 5
+calls 8 1
+calls 8 7
+extern 8 print
+calls 8 2
+stats 9 18 9 9 0
+reach 0 1 2 3 4 5 6 7 8
+callers 1 1 8
+callers 2 1 8
+callers 3 1 7
+callers 4 1 7
+callers 5 1 7
+callers 6 1 7
+callers 7 1 8
+fix 9 0 0
+called-as 1 2
+called-as 2 1
+called-as 3 1
+called-as 4 2
+called-as 5 1
+called-as 6 2
+called-as 7 3
+arity 0 0
+hints 5 0
+hint-call 3 4 5 6 7
+ret 3 double
+ret 4 double
+ret 5 double
+ret 6 double
+ret 7 double
+ptypes 1 long long
+rets 0 5 0 rounds 2
+dce unsafe pattern 1 def 1 (Point/malloc) pc 8: function value pending across non-consuming op ldi -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 Point/malloc return type not proven: ?: params [long long] ret ?
+native-skip 2 Point/free param type not in the ABI set: unknown: params [?] ret ?
+native-skip 8 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 Point/x call to non-native or type mismatch
+native-skip 4 Point/set-x call to non-native or type mismatch
+native-skip 5 Point/y call to non-native or type mismatch
+native-skip 6 Point/set-y call to non-native or type mismatch
+native 1 fns 32 samples /tmp/cg-st
+hint 1 array -> double
+hint 2 array long -> double
+def 0 thunk arity 0 slots 3 instrs 6
+def 1 k-sum3 arity 1 slots 5 instrs 6
+def 2 k-sumv arity 2 slots 5 instrs 4
+def 3 main arity 0 slots 4 instrs 21
+contains 0 1
+contains 0 2
+contains 0 3
+calls 3 1
+arity-unknown 3
+calls 3 2
+arity-unknown 3
+extern 3 print
+stats 4 3 2 1 0
+reach 0 1 2 3
+callers 1 1 3
+callers 2 1 3
+fix 4 0 0
+arity 0 2
+hints 2 0
+hint-call
+ret 1 double
+ret 2 double
+rets 0 2 0 rounds 1
+dce unsafe pattern 4 def 1 (k-sum3) pc 0: unrecognized op inim -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 2 fns 6 samples /tmp/cg-in
+hint 1 array array -> number
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-u64 arity 2 slots 10 instrs 28
+def 2 main arity 0 slots 4 instrs 13
+contains 0 1
+contains 0 2
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/to-number
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 7 1 6 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 1
+hints 1 0
+hint-call
+ret 1 number
+rets 0 0 1 rounds 1
+dce unsafe pattern 4 def 1 (k-u64) pc 0: unrecognized op inim -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 4 samples /tmp/cg-u64
+hint 1 array array -> array
+def 0 thunk arity 0 slots 2 instrs 4
+def 1 k-x64 arity 2 slots 12 instrs 132
+def 2 main arity 0 slots 4 instrs 25
+contains 0 1
+contains 0 2
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/u64
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+extern 1 int/u64
+arity-unknown 1
+extern 1 int/to-number
+calls 2 1
+arity-unknown 2
+extern 2 print
+stats 3 26 1 25 0
+reach 0 1 2
+callers 1 1 2
+fix 3 0 0
+arity 0 8
+hints 1 0
+hint-call
+rets 0 0 0 rounds 1
+dce unsafe pattern 4 def 1 (k-x64) pc 0: unrecognized op inim -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native 1 fns 4 samples /tmp/cg-xor64
+mkimage: 180 bytes, 853 registry names -> /tmp/bender-dce-harness-suite/correct/orig.c
+built /tmp/bender-dce-harness-suite/correct/orig
+mkimage: 192 bytes, 853 registry names -> /tmp/bender-dce-harness-suite/correct/stripped.c
+built /tmp/bender-dce-harness-suite/correct/stripped
+PASS: identical output with unused-fn stripped
+mkimage: 180 bytes, 853 registry names -> /tmp/bender-dce-harness-suite/wrong/orig.c
+built /tmp/bender-dce-harness-suite/wrong/orig
+mkimage: 285 bytes, 853 registry names -> /tmp/bender-dce-reachable-suite/xcheck/orig.c
+built /tmp/bender-dce-reachable-suite/xcheck/orig
+mkimage: 292 bytes, 853 registry names -> /tmp/bender-dce-reachable-suite/xcheck/stripped.c
+built /tmp/bender-dce-reachable-suite/xcheck/stripped
+PASS: identical output with unused-fn stripped
+mkimage: 247 bytes, 853 registry names -> /tmp/bender-dce-strip-suite/xcheck/orig.c
+built /tmp/bender-dce-strip-suite/xcheck/orig
+mkimage: 189 bytes, 853 registry names -> /tmp/bender-dce-strip-suite/xcheck/stripped.c
+built /tmp/bender-dce-strip-suite/xcheck/stripped
+PASS: identical output with zzdeadmarker,zzdeadcaller stripped

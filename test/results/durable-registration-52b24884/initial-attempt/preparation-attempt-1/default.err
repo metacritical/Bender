@@ -1,0 +1,6 @@
+In file included from src/core/abstract.c:25:
+src/include/bender.h:409:10: fatal error: 'stdlib.h' file not found
+  409 | #include <stdlib.h>
+      |          ^~~~~~~~~~
+1 error generated.
+make: *** [build/core/abstract.boot.o] Error 1

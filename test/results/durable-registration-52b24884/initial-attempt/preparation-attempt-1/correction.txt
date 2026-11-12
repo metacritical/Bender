@@ -1,0 +1,1 @@
+Preparation-only failure before bootstrap: direct xcrun toolchain clang could not locate SDK stdlib.h. Use system /usr/bin/clang SDK-aware driver, explicit CC retained. Correct build ID shell escaping to Make default form before bootstrap reaches its use. No source/assertion edits.

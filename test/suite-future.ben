@@ -30,8 +30,16 @@
   (assert (= 42 (fut/deref f)) "future value exact"))
 
 # Errors re-raise on every deref (and realized? stays non-raising).
-(let [f (fut/future (error "boom-x"))]
+# AI-authored synchronization: readiness is tested before permitting completion,
+# not by assuming the parent runs before an already-enqueued worker.
+(let [started (ev/thread-chan 1)
+      gate (ev/thread-chan 1)
+      f (fut/future (do (ev/give started :ready)
+                       (ev/take gate)
+                       (error "boom-x")))]
+  (assert (= :ready (ev/take started)) "error worker reached gate")
   (assert (not (fut/realized? f)) "not realized yet")
+  (ev/give gate :go)
   (try (fut/deref f) ([e] (assert (= e "boom-x") "error re-raises")))
   (assert (fut/realized? f) "realized after settle")
   (try (fut/deref f) ([e] (assert (= e "boom-x") "error re-raises twice"))))
