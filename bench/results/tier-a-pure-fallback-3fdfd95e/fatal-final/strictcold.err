@@ -1,0 +1,4 @@
+==38464==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b4e8000; bottom 0x00010c9d8000; size: 0x00005eb10000 (1588658176)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+strict-process-exit-reason=nil

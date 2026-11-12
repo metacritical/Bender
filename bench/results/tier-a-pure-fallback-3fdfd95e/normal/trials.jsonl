@@ -1,0 +1,193 @@
+{"i": 0, "name": "lane-stop", "argv": ["sh", "test/suite-lane-stop-straggler.sh"], "exit": 0, "timeout": false}
+{"i": 1, "name": "suite-aot-multiseed.ben", "argv": ["./build/bender", "test/suite-aot-multiseed.ben"], "exit": 0, "timeout": false}
+{"i": 2, "name": "suite-aot-profile-env.ben", "argv": ["./build/bender", "test/suite-aot-profile-env.ben"], "exit": 0, "timeout": false}
+{"i": 3, "name": "suite-aot-quantum.ben", "argv": ["./build/bender", "test/suite-aot-quantum.ben"], "exit": 0, "timeout": false}
+{"i": 4, "name": "suite-aot-release.ben", "argv": ["./build/bender", "test/suite-aot-release.ben"], "exit": 0, "timeout": false}
+{"i": 5, "name": "suite-aot-size.ben", "argv": ["./build/bender", "test/suite-aot-size.ben"], "exit": 0, "timeout": false}
+{"i": 6, "name": "suite-array-inline8.ben", "argv": ["./build/bender", "test/suite-array-inline8.ben"], "exit": 0, "timeout": false}
+{"i": 7, "name": "suite-array.ben", "argv": ["./build/bender", "test/suite-array.ben"], "exit": 0, "timeout": false}
+{"i": 8, "name": "suite-asm.ben", "argv": ["./build/bender", "test/suite-asm.ben"], "exit": 0, "timeout": false}
+{"i": 9, "name": "suite-atom.ben", "argv": ["./build/bender", "test/suite-atom.ben"], "exit": 0, "timeout": false}
+{"i": 10, "name": "suite-autopgo.ben", "argv": ["./build/bender", "test/suite-autopgo.ben"], "exit": 0, "timeout": false}
+{"i": 11, "name": "suite-boot.ben", "argv": ["./build/bender", "test/suite-boot.ben"], "exit": 0, "timeout": false}
+{"i": 12, "name": "suite-buffer.ben", "argv": ["./build/bender", "test/suite-buffer.ben"], "exit": 0, "timeout": false}
+{"i": 13, "name": "suite-bundle.ben", "argv": ["./build/bender", "test/suite-bundle.ben"], "exit": 0, "timeout": false}
+{"i": 14, "name": "suite-callgraph.ben", "argv": ["./build/bender", "test/suite-callgraph.ben"], "exit": 0, "timeout": false}
+{"i": 15, "name": "suite-capi.ben", "argv": ["./build/bender", "test/suite-capi.ben"], "exit": 0, "timeout": false}
+{"i": 16, "name": "suite-cfuns.ben", "argv": ["./build/bender", "test/suite-cfuns.ben"], "exit": 0, "timeout": false}
+{"i": 17, "name": "suite-chan-pack-panic.ben", "argv": ["./build/bender", "test/suite-chan-pack-panic.ben"], "exit": 0, "timeout": false}
+{"i": 18, "name": "suite-compile-escape-report.ben", "argv": ["./build/bender", "test/suite-compile-escape-report.ben"], "exit": 0, "timeout": false}
+{"i": 19, "name": "suite-compile.ben", "argv": ["./build/bender", "test/suite-compile.ben"], "exit": 0, "timeout": false}
+{"i": 20, "name": "suite-corelib.ben", "argv": ["./build/bender", "test/suite-corelib.ben"], "exit": 0, "timeout": false}
+{"i": 21, "name": "suite-dce-harness.ben", "argv": ["./build/bender", "test/suite-dce-harness.ben"], "exit": 0, "timeout": false}
+{"i": 22, "name": "suite-dce-reachable.ben", "argv": ["./build/bender", "test/suite-dce-reachable.ben"], "exit": 0, "timeout": false}
+{"i": 23, "name": "suite-dce-strip.ben", "argv": ["./build/bender", "test/suite-dce-strip.ben"], "exit": 0, "timeout": false}
+{"i": 24, "name": "suite-debug.ben", "argv": ["./build/bender", "test/suite-debug.ben"], "exit": 0, "timeout": false}
+{"i": 25, "name": "suite-defproc.ben", "argv": ["./build/bender", "test/suite-defproc.ben"], "exit": 0, "timeout": false}
+{"i": 26, "name": "suite-destructure.ben", "argv": ["./build/bender", "test/suite-destructure.ben"], "exit": 0, "timeout": false}
+{"i": 27, "name": "suite-dev-profile.ben", "argv": ["./build/bender", "test/suite-dev-profile.ben"], "exit": 0, "timeout": false}
+{"i": 28, "name": "suite-ev-deinit-uaf.ben", "argv": ["./build/bender", "test/suite-ev-deinit-uaf.ben"], "exit": 0, "timeout": false}
+{"i": 29, "name": "suite-ev-render-loop.ben", "argv": ["./build/bender", "test/suite-ev-render-loop.ben"], "exit": 0, "timeout": false}
+{"i": 30, "name": "suite-ev.ben", "argv": ["./build/bender", "test/suite-ev.ben"], "exit": 0, "timeout": false}
+{"i": 31, "name": "suite-ev2.ben", "argv": ["./build/bender", "test/suite-ev2.ben"], "exit": 0, "timeout": false}
+{"i": 32, "name": "suite-ffi.ben", "argv": ["./build/bender", "test/suite-ffi.ben"], "exit": 0, "timeout": false}
+{"i": 33, "name": "suite-fiber-capture.ben", "argv": ["./build/bender", "test/suite-fiber-capture.ben"], "exit": 0, "timeout": false}
+{"i": 34, "name": "suite-filewatch.ben", "argv": ["./build/bender", "test/suite-filewatch.ben"], "exit": 0, "timeout": false}
+{"i": 35, "name": "suite-future.ben", "argv": ["./build/bender", "test/suite-future.ben"], "exit": 0, "timeout": false}
+{"i": 36, "name": "suite-gc-arena-rss.ben", "argv": ["./build/bender", "test/suite-gc-arena-rss.ben"], "exit": 0, "timeout": false}
+{"i": 37, "name": "suite-gc-arena-trim.ben", "argv": ["./build/bender", "test/suite-gc-arena-trim.ben"], "exit": 0, "timeout": false}
+{"i": 38, "name": "suite-gc-arena.ben", "argv": ["./build/bender", "test/suite-gc-arena.ben"], "exit": 0, "timeout": false}
+{"i": 39, "name": "suite-gc-env-queue.ben", "argv": ["./build/bender", "test/suite-gc-env-queue.ben"], "exit": 0, "timeout": false}
+{"i": 40, "name": "suite-gc-lazy-attach.ben", "argv": ["./build/bender", "test/suite-gc-lazy-attach.ben"], "exit": 0, "timeout": false}
+{"i": 41, "name": "suite-gc-major-log.ben", "argv": ["./build/bender", "test/suite-gc-major-log.ben"], "exit": 0, "timeout": false}
+{"i": 42, "name": "suite-gc-minor.ben", "argv": ["./build/bender", "test/suite-gc-minor.ben"], "exit": 0, "timeout": false}
+{"i": 43, "name": "suite-gc-owner0-barrier.ben", "argv": ["./build/bender", "test/suite-gc-owner0-barrier.ben"], "exit": 0, "timeout": false}
+{"i": 44, "name": "suite-gc-proc-chain-depth.ben", "argv": ["./build/bender", "test/suite-gc-proc-chain-depth.ben"], "exit": 0, "timeout": false}
+{"i": 45, "name": "suite-gc-profile-scoped.ben", "argv": ["./build/bender", "test/suite-gc-profile-scoped.ben"], "exit": 0, "timeout": false}
+{"i": 46, "name": "suite-gc-queued-fiber-mark.ben", "argv": ["./build/bender", "test/suite-gc-queued-fiber-mark.ben"], "exit": 0, "timeout": false}
+{"i": 47, "name": "suite-gc-shallow-mark-order.ben", "argv": ["./build/bender", "test/suite-gc-shallow-mark-order.ben"], "exit": 0, "timeout": false}
+{"i": 48, "name": "suite-gc-slab-pages.ben", "argv": ["./build/bender", "test/suite-gc-slab-pages.ben"], "exit": 0, "timeout": false}
+{"i": 49, "name": "suite-gc-stress.ben", "argv": ["./build/bender", "test/suite-gc-stress.ben"], "exit": 0, "timeout": false}
+{"i": 50, "name": "suite-gc-verify-large-holder.ben", "argv": ["./build/bender", "test/suite-gc-verify-large-holder.ben"], "exit": 0, "timeout": false}
+{"i": 51, "name": "suite-hinted-export.ben", "argv": ["./build/bender", "test/suite-hinted-export.ben"], "exit": 0, "timeout": false}
+{"i": 52, "name": "suite-infer-union.ben", "argv": ["./build/bender", "test/suite-infer-union.ben"], "exit": 0, "timeout": false}
+{"i": 53, "name": "suite-interrupt.ben", "argv": ["./build/bender", "test/suite-interrupt.ben"], "exit": 0, "timeout": false}
+{"i": 54, "name": "suite-inttypes.ben", "argv": ["./build/bender", "test/suite-inttypes.ben"], "exit": 0, "timeout": false}
+{"i": 55, "name": "suite-io.ben", "argv": ["./build/bender", "test/suite-io.ben"], "exit": 0, "timeout": false}
+{"i": 56, "name": "suite-lane-chan.ben", "argv": ["./build/bender", "test/suite-lane-chan.ben"], "exit": 0, "timeout": false}
+{"i": 57, "name": "suite-lane-code-cache.ben", "argv": ["./build/bender", "test/suite-lane-code-cache.ben"], "exit": 0, "timeout": false}
+{"i": 58, "name": "suite-lane-pages.ben", "argv": ["./build/bender", "test/suite-lane-pages.ben"], "exit": 0, "timeout": false}
+{"i": 59, "name": "suite-lane-pool-owner.ben", "argv": ["./build/bender", "test/suite-lane-pool-owner.ben"], "exit": 0, "timeout": false}
+{"i": 60, "name": "suite-lane-probe.ben", "argv": ["./build/bender", "test/suite-lane-probe.ben"], "exit": 0, "timeout": false}
+{"i": 61, "name": "suite-lane-steal.ben", "argv": ["./build/bender", "test/suite-lane-steal.ben"], "exit": 0, "timeout": false}
+{"i": 62, "name": "suite-lane-stop-wake.ben", "argv": ["./build/bender", "test/suite-lane-stop-wake.ben"], "exit": 0, "timeout": false}
+{"i": 63, "name": "suite-lanes.ben", "argv": ["./build/bender", "test/suite-lanes.ben"], "exit": 0, "timeout": false}
+{"i": 64, "name": "suite-lazy.ben", "argv": ["./build/bender", "test/suite-lazy.ben"], "exit": 0, "timeout": false}
+{"i": 65, "name": "suite-mailbox.ben", "argv": ["./build/bender", "test/suite-mailbox.ben"], "exit": 0, "timeout": false}
+{"i": 66, "name": "suite-marsh.ben", "argv": ["./build/bender", "test/suite-marsh.ben"], "exit": 0, "timeout": false}
+{"i": 67, "name": "suite-math.ben", "argv": ["./build/bender", "test/suite-math.ben"], "exit": 0, "timeout": false}
+{"i": 68, "name": "suite-multimethod.ben", "argv": ["./build/bender", "test/suite-multimethod.ben"], "exit": 0, "timeout": false}
+{"i": 69, "name": "suite-named-registry.ben", "argv": ["./build/bender", "test/suite-named-registry.ben"], "exit": 0, "timeout": false}
+{"i": 70, "name": "suite-native-abi-types.ben", "argv": ["./build/bender", "test/suite-native-abi-types.ben"], "exit": 0, "timeout": false}
+{"i": 71, "name": "suite-native-array-result.ben", "argv": ["./build/bender", "test/suite-native-array-result.ben"], "exit": 0, "timeout": false}
+{"i": 72, "name": "suite-native-dispatch.ben", "argv": ["./build/bender", "test/suite-native-dispatch.ben"], "exit": 0, "timeout": false}
+{"i": 73, "name": "suite-native-fiber.ben", "argv": ["./build/bender", "test/suite-native-fiber.ben"], "exit": 0, "timeout": false}
+{"i": 74, "name": "suite-native-joint-dispatch.ben", "argv": ["./build/bender", "test/suite-native-joint-dispatch.ben"], "exit": 0, "timeout": false}
+{"i": 75, "name": "suite-native-keyword.ben", "argv": ["./build/bender", "test/suite-native-keyword.ben"], "exit": 0, "timeout": false}
+{"i": 76, "name": "suite-native-string.ben", "argv": ["./build/bender", "test/suite-native-string.ben"], "exit": 0, "timeout": false}
+{"i": 77, "name": "suite-native-struct-shape.ben", "argv": ["./build/bender", "test/suite-native-struct-shape.ben"], "exit": 0, "timeout": false}
+{"i": 78, "name": "suite-native-void.ben", "argv": ["./build/bender", "test/suite-native-void.ben"], "exit": 0, "timeout": false}
+{"i": 79, "name": "suite-net.ben", "argv": ["./build/bender", "test/suite-net.ben"], "exit": 0, "timeout": false}
+{"i": 80, "name": "suite-os.ben", "argv": ["./build/bender", "test/suite-os.ben"], "exit": 0, "timeout": false}
+{"i": 81, "name": "suite-p2-drain-build-bound.ben", "argv": ["./build/bender", "test/suite-p2-drain-build-bound.ben"], "exit": 0, "timeout": false}
+{"i": 82, "name": "suite-p2-inbox-root-leak.ben", "argv": ["./build/bender", "test/suite-p2-inbox-root-leak.ben"], "exit": 0, "timeout": false}
+{"i": 83, "name": "suite-p2-inbox-wakeup.ben", "argv": ["./build/bender", "test/suite-p2-inbox-wakeup.ben"], "exit": 0, "timeout": false}
+{"i": 84, "name": "suite-p2-inbox.ben", "argv": ["./build/bender", "test/suite-p2-inbox.ben"], "exit": 0, "timeout": false}
+{"i": 85, "name": "suite-p2-lane0-inbox-slots.ben", "argv": ["./build/bender", "test/suite-p2-lane0-inbox-slots.ben"], "exit": 0, "timeout": false}
+{"i": 86, "name": "suite-p2-mailbox.ben", "argv": ["./build/bender", "test/suite-p2-mailbox.ben"], "exit": 0, "timeout": false}
+{"i": 87, "name": "suite-p2-parkroot.ben", "argv": ["./build/bender", "test/suite-p2-parkroot.ben"], "exit": 0, "timeout": false}
+{"i": 88, "name": "suite-p2-rare-op-guard.ben", "argv": ["./build/bender", "test/suite-p2-rare-op-guard.ben"], "exit": 0, "timeout": false}
+{"i": 89, "name": "suite-p2-recvfast.ben", "argv": ["./build/bender", "test/suite-p2-recvfast.ben"], "exit": 0, "timeout": false}
+{"i": 90, "name": "suite-p2-runnext-fair.ben", "argv": ["./build/bender", "test/suite-p2-runnext-fair.ben"], "exit": 0, "timeout": false}
+{"i": 91, "name": "suite-p2-runnext.ben", "argv": ["./build/bender", "test/suite-p2-runnext.ben"], "exit": 0, "timeout": false}
+{"i": 92, "name": "suite-p2-self-fwd-fifo.ben", "argv": ["./build/bender", "test/suite-p2-self-fwd-fifo.ben"], "exit": 0, "timeout": false}
+{"i": 93, "name": "suite-p2-stop-busy.ben", "argv": ["./build/bender", "test/suite-p2-stop-busy.ben"], "exit": 0, "timeout": false}
+{"i": 94, "name": "suite-p2-stop-pace.ben", "argv": ["./build/bender", "test/suite-p2-stop-pace.ben"], "exit": 0, "timeout": false}
+{"i": 95, "name": "suite-p2-wake.ben", "argv": ["./build/bender", "test/suite-p2-wake.ben"], "exit": 0, "timeout": false}
+{"i": 96, "name": "suite-parse.ben", "argv": ["./build/bender", "test/suite-parse.ben"], "exit": 0, "timeout": false}
+{"i": 97, "name": "suite-peg.ben", "argv": ["./build/bender", "test/suite-peg.ben"], "exit": 0, "timeout": false}
+{"i": 98, "name": "suite-pgo-cache-migration.ben", "argv": ["./build/bender", "test/suite-pgo-cache-migration.ben"], "exit": 0, "timeout": false}
+{"i": 99, "name": "suite-pgo-seed.ben", "argv": ["./build/bender", "test/suite-pgo-seed.ben"], "exit": 0, "timeout": false}
+{"i": 100, "name": "suite-pid-aux.ben", "argv": ["./build/bender", "test/suite-pid-aux.ben"], "exit": 0, "timeout": false}
+{"i": 101, "name": "suite-pid-collision.ben", "argv": ["./build/bender", "test/suite-pid-collision.ben"], "exit": 0, "timeout": false}
+{"i": 102, "name": "suite-pid-directory.ben", "argv": ["./build/bender", "test/suite-pid-directory.ben"], "exit": 0, "timeout": false}
+{"i": 103, "name": "suite-pid-generation.ben", "argv": ["./build/bender", "test/suite-pid-generation.ben"], "exit": 0, "timeout": false}
+{"i": 104, "name": "suite-pid-lane-exit.ben", "argv": ["./build/bender", "test/suite-pid-lane-exit.ben"], "exit": 0, "timeout": false}
+{"i": 105, "name": "suite-pid-lane0.ben", "argv": ["./build/bender", "test/suite-pid-lane0.ben"], "exit": 0, "timeout": false}
+{"i": 106, "name": "suite-pid-registered-agg.ben", "argv": ["./build/bender", "test/suite-pid-registered-agg.ben"], "exit": 0, "timeout": false}
+{"i": 107, "name": "suite-pid-registry.ben", "argv": ["./build/bender", "test/suite-pid-registry.ben"], "exit": 0, "timeout": false}
+{"i": 108, "name": "suite-pid-stress.ben", "argv": ["./build/bender", "test/suite-pid-stress.ben"], "exit": 0, "timeout": false}
+{"i": 109, "name": "suite-pool.ben", "argv": ["./build/bender", "test/suite-pool.ben"], "exit": 0, "timeout": false}
+{"i": 110, "name": "suite-pp.ben", "argv": ["./build/bender", "test/suite-pp.ben"], "exit": 0, "timeout": false}
+{"i": 111, "name": "suite-proc-capture-locality.ben", "argv": ["./build/bender", "test/suite-proc-capture-locality.ben"], "exit": 0, "timeout": false}
+{"i": 112, "name": "suite-proc-map-lifecycle.ben", "argv": ["./build/bender", "test/suite-proc-map-lifecycle.ben"], "exit": 0, "timeout": false}
+{"i": 113, "name": "suite-proc-map-liveness.ben", "argv": ["./build/bender", "test/suite-proc-map-liveness.ben"], "exit": 0, "timeout": false}
+{"i": 114, "name": "suite-proc-map-resources.ben", "argv": ["./build/bender", "test/suite-proc-map-resources.ben"], "exit": 0, "timeout": false}
+{"i": 115, "name": "suite-proc-map-saturated.ben", "argv": ["./build/bender", "test/suite-proc-map-saturated.ben"], "exit": 0, "timeout": false}
+{"i": 116, "name": "suite-proc-map-yield-contract.ben", "argv": ["./build/bender", "test/suite-proc-map-yield-contract.ben"], "exit": 0, "timeout": false}
+{"i": 117, "name": "suite-proc-map.ben", "argv": ["./build/bender", "test/suite-proc-map.ben"], "exit": 0, "timeout": false}
+{"i": 118, "name": "suite-proc-spawn-return.ben", "argv": ["./build/bender", "test/suite-proc-spawn-return.ben"], "exit": 0, "timeout": false}
+{"i": 119, "name": "suite-proc-uniform.ben", "argv": ["./build/bender", "test/suite-proc-uniform.ben"], "exit": 0, "timeout": false}
+{"i": 120, "name": "suite-proc.ben", "argv": ["./build/bender", "test/suite-proc.ben"], "exit": 0, "timeout": false}
+{"i": 121, "name": "suite-process-heaps.ben", "argv": ["./build/bender", "test/suite-process-heaps.ben"], "exit": 0, "timeout": false}
+{"i": 122, "name": "suite-profile-def-reuse.ben", "argv": ["./build/bender", "test/suite-profile-def-reuse.ben"], "exit": 0, "timeout": false}
+{"i": 123, "name": "suite-profile-merge.ben", "argv": ["./build/bender", "test/suite-profile-merge.ben"], "exit": 0, "timeout": false}
+{"i": 124, "name": "suite-profile-stop-suspended.ben", "argv": ["./build/bender", "test/suite-profile-stop-suspended.ben"], "exit": 0, "timeout": false}
+{"i": 125, "name": "suite-profile-uaf.ben", "argv": ["./build/bender", "test/suite-profile-uaf.ben"], "exit": 0, "timeout": false}
+{"i": 126, "name": "suite-profile.ben", "argv": ["./build/bender", "test/suite-profile.ben"], "exit": 0, "timeout": false}
+{"i": 127, "name": "suite-quantum.ben", "argv": ["./build/bender", "test/suite-quantum.ben"], "exit": 0, "timeout": false}
+{"i": 128, "name": "suite-sched-fairness.ben", "argv": ["./build/bender", "test/suite-sched-fairness.ben"], "exit": 0, "timeout": false}
+{"i": 129, "name": "suite-shared.ben", "argv": ["./build/bender", "test/suite-shared.ben"], "exit": 0, "timeout": false}
+{"i": 130, "name": "suite-spawn-batch-order.ben", "argv": ["./build/bender", "test/suite-spawn-batch-order.ben"], "exit": 0, "timeout": false}
+{"i": 131, "name": "suite-specials.ben", "argv": ["./build/bender", "test/suite-specials.ben"], "exit": 0, "timeout": false}
+{"i": 132, "name": "suite-string.ben", "argv": ["./build/bender", "test/suite-string.ben"], "exit": 0, "timeout": false}
+{"i": 133, "name": "suite-strtod.ben", "argv": ["./build/bender", "test/suite-strtod.ben"], "exit": 0, "timeout": false}
+{"i": 134, "name": "suite-struct.ben", "argv": ["./build/bender", "test/suite-struct.ben"], "exit": 0, "timeout": false}
+{"i": 135, "name": "suite-supervisor.ben", "argv": ["./build/bender", "test/suite-supervisor.ben"], "exit": 0, "timeout": false}
+{"i": 136, "name": "suite-symcache.ben", "argv": ["./build/bender", "test/suite-symcache.ben"], "exit": 0, "timeout": false}
+{"i": 137, "name": "suite-table.ben", "argv": ["./build/bender", "test/suite-table.ben"], "exit": 0, "timeout": false}
+{"i": 138, "name": "suite-tasklet.ben", "argv": ["./build/bender", "test/suite-tasklet.ben"], "exit": 0, "timeout": false}
+{"i": 139, "name": "suite-thread.ben", "argv": ["./build/bender", "test/suite-thread.ben"], "exit": 0, "timeout": false}
+{"i": 140, "name": "suite-trace-env.ben", "argv": ["./build/bender", "test/suite-trace-env.ben"], "exit": 0, "timeout": false}
+{"i": 141, "name": "suite-tuple.ben", "argv": ["./build/bender", "test/suite-tuple.ben"], "exit": 0, "timeout": false}
+{"i": 142, "name": "suite-unknown.ben", "argv": ["./build/bender", "test/suite-unknown.ben"], "exit": 0, "timeout": false}
+{"i": 143, "name": "suite-value.ben", "argv": ["./build/bender", "test/suite-value.ben"], "exit": 0, "timeout": false}
+{"i": 144, "name": "suite-vm.ben", "argv": ["./build/bender", "test/suite-vm.ben"], "exit": 0, "timeout": false}
+{"i": 145, "name": "example-3sum.ben", "argv": ["./build/bender", "-k", "examples/3sum.ben"], "exit": 0, "timeout": false}
+{"i": 146, "name": "example-abstract-unix-socket.ben", "argv": ["./build/bender", "-k", "examples/abstract-unix-socket.ben"], "exit": 0, "timeout": false}
+{"i": 147, "name": "example-assembly.ben", "argv": ["./build/bender", "-k", "examples/assembly.ben"], "exit": 0, "timeout": false}
+{"i": 148, "name": "example-async-execute.ben", "argv": ["./build/bender", "-k", "examples/async-execute.ben"], "exit": 0, "timeout": false}
+{"i": 149, "name": "example-batched-native-kernel.ben", "argv": ["./build/bender", "-k", "examples/batched-native-kernel.ben"], "exit": 0, "timeout": false}
+{"i": 150, "name": "example-channel.ben", "argv": ["./build/bender", "-k", "examples/channel.ben"], "exit": 0, "timeout": false}
+{"i": 151, "name": "example-chatserver.ben", "argv": ["./build/bender", "-k", "examples/chatserver.ben"], "exit": 0, "timeout": false}
+{"i": 152, "name": "example-colors.ben", "argv": ["./build/bender", "-k", "examples/colors.ben"], "exit": 0, "timeout": false}
+{"i": 153, "name": "example-concurrency-hybrid.ben", "argv": ["./build/bender", "-k", "examples/concurrency-hybrid.ben"], "exit": 0, "timeout": false}
+{"i": 154, "name": "example-debug.ben", "argv": ["./build/bender", "-k", "examples/debug.ben"], "exit": 0, "timeout": false}
+{"i": 155, "name": "example-debugger.ben", "argv": ["./build/bender", "-k", "examples/debugger.ben"], "exit": 0, "timeout": false}
+{"i": 156, "name": "example-echoclient.ben", "argv": ["./build/bender", "-k", "examples/echoclient.ben"], "exit": 0, "timeout": false}
+{"i": 157, "name": "example-echoserve.ben", "argv": ["./build/bender", "-k", "examples/echoserve.ben"], "exit": 0, "timeout": false}
+{"i": 158, "name": "example-error.ben", "argv": ["./build/bender", "-k", "examples/error.ben"], "exit": 0, "timeout": false}
+{"i": 159, "name": "example-evlocks.ben", "argv": ["./build/bender", "-k", "examples/evlocks.ben"], "exit": 0, "timeout": false}
+{"i": 160, "name": "example-evsleep.ben", "argv": ["./build/bender", "-k", "examples/evsleep.ben"], "exit": 0, "timeout": false}
+{"i": 161, "name": "example-filewatch.ben", "argv": ["./build/bender", "-k", "examples/filewatch.ben"], "exit": 0, "timeout": false}
+{"i": 162, "name": "example-five-million.ben", "argv": ["./build/bender", "-k", "examples/five-million.ben"], "exit": 0, "timeout": false}
+{"i": 163, "name": "example-fizzbuzz.ben", "argv": ["./build/bender", "-k", "examples/fizzbuzz.ben"], "exit": 0, "timeout": false}
+{"i": 164, "name": "example-future.ben", "argv": ["./build/bender", "-k", "examples/future.ben"], "exit": 0, "timeout": false}
+{"i": 165, "name": "example-game-of-life-procs.ben", "argv": ["./build/bender", "-k", "examples/game-of-life-procs.ben"], "exit": 0, "timeout": false}
+{"i": 166, "name": "example-hello.ben", "argv": ["./build/bender", "-k", "examples/hello.ben"], "exit": 0, "timeout": false}
+{"i": 167, "name": "example-iterate-fiber.ben", "argv": ["./build/bender", "-k", "examples/iterate-fiber.ben"], "exit": 0, "timeout": false}
+{"i": 168, "name": "example-lazyseqs.ben", "argv": ["./build/bender", "-k", "examples/lazyseqs.ben"], "exit": 0, "timeout": false}
+{"i": 169, "name": "example-life.ben", "argv": ["./build/bender", "-k", "examples/life.ben"], "exit": 0, "timeout": false}
+{"i": 170, "name": "example-lineloop.ben", "argv": ["./build/bender", "-k", "examples/lineloop.ben"], "exit": 0, "timeout": false}
+{"i": 171, "name": "example-mailbox.ben", "argv": ["./build/bender", "-k", "examples/mailbox.ben"], "exit": 0, "timeout": false}
+{"i": 172, "name": "example-marshal-stress.ben", "argv": ["./build/bender", "-k", "examples/marshal-stress.ben"], "exit": 0, "timeout": false}
+{"i": 173, "name": "example-maxtriangle.ben", "argv": ["./build/bender", "-k", "examples/maxtriangle.ben"], "exit": 0, "timeout": false}
+{"i": 174, "name": "example-parallel-map.ben", "argv": ["./build/bender", "-k", "examples/parallel-map.ben"], "exit": 0, "timeout": false}
+{"i": 175, "name": "example-pool.ben", "argv": ["./build/bender", "-k", "examples/pool.ben"], "exit": 0, "timeout": false}
+{"i": 176, "name": "example-posix-exec.ben", "argv": ["./build/bender", "-k", "examples/posix-exec.ben"], "exit": 0, "timeout": false}
+{"i": 177, "name": "example-primes.ben", "argv": ["./build/bender", "-k", "examples/primes.ben"], "exit": 0, "timeout": false}
+{"i": 178, "name": "example-proc-lane.ben", "argv": ["./build/bender", "-k", "examples/proc-lane.ben"], "exit": 0, "timeout": false}
+{"i": 179, "name": "example-proc.ben", "argv": ["./build/bender", "-k", "examples/proc.ben"], "exit": 0, "timeout": false}
+{"i": 180, "name": "example-rtest.ben", "argv": ["./build/bender", "-k", "examples/rtest.ben"], "exit": 0, "timeout": false}
+{"i": 181, "name": "example-select.ben", "argv": ["./build/bender", "-k", "examples/select.ben"], "exit": 0, "timeout": false}
+{"i": 182, "name": "example-select2.ben", "argv": ["./build/bender", "-k", "examples/select2.ben"], "exit": 0, "timeout": false}
+{"i": 183, "name": "example-sigaction.ben", "argv": ["./build/bender", "-k", "examples/sigaction.ben"], "exit": 0, "timeout": false}
+{"i": 184, "name": "example-supervisor.ben", "argv": ["./build/bender", "-k", "examples/supervisor.ben"], "exit": 0, "timeout": false}
+{"i": 185, "name": "example-tasklet.ben", "argv": ["./build/bender", "-k", "examples/tasklet.ben"], "exit": 0, "timeout": false}
+{"i": 186, "name": "example-tcpclient.ben", "argv": ["./build/bender", "-k", "examples/tcpclient.ben"], "exit": 0, "timeout": false}
+{"i": 187, "name": "example-tcpserver.ben", "argv": ["./build/bender", "-k", "examples/tcpserver.ben"], "exit": 0, "timeout": false}
+{"i": 188, "name": "example-threaded-channels.ben", "argv": ["./build/bender", "-k", "examples/threaded-channels.ben"], "exit": 0, "timeout": false}
+{"i": 189, "name": "example-udpclient.ben", "argv": ["./build/bender", "-k", "examples/udpclient.ben"], "exit": 0, "timeout": false}
+{"i": 190, "name": "example-udpserver.ben", "argv": ["./build/bender", "-k", "examples/udpserver.ben"], "exit": 0, "timeout": false}
+{"i": 191, "name": "example-urlloader.ben", "argv": ["./build/bender", "-k", "examples/urlloader.ben"], "exit": 0, "timeout": false}
+{"i": 192, "name": "example-weak-tables.ben", "argv": ["./build/bender", "-k", "examples/weak-tables.ben"], "exit": 0, "timeout": false}

@@ -1,0 +1,6 @@
+{
+  "build/bender": "663c37a7f7d05b47cdf5ceca4a356736a144765488c8ccfe03a1d1d47f6b6116",
+  "build/bender.h": "95b9b4fe1c61eced930f6885a660d74af304732a0ed30ba3f6bf07059a158fd3",
+  "build/libbender.a": "d10c612ab75800440df761b5e81a52f0392182066787300f53c4a39d68ef99ce",
+  "src/conf/benderconf.h": "847e7a299d78a2946619f57f03b8e1a26b163431d1db1b5fd059d14f80f300af"
+}

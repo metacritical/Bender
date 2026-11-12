@@ -1,0 +1,349 @@
+[
+  {
+    "label": "runtime",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-fsanitize=address,undefined",
+      "-fno-omit-frame-pointer",
+      "-mllvm",
+      "-asan-stack=0",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-c",
+      "build/c/bender.c",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/runtime.o"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "context-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-fsanitize=address,undefined",
+      "-fno-omit-frame-pointer",
+      "-mllvm",
+      "-asan-stack=0",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "test/native-leaf-originals.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/context"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "owned-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-fsanitize=address,undefined",
+      "-fno-omit-frame-pointer",
+      "-mllvm",
+      "-asan-stack=0",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "test/native-leaf-owned.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/owned"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "wrapper-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-fsanitize=address,undefined",
+      "-fno-omit-frame-pointer",
+      "-mllvm",
+      "-asan-stack=0",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DPURE_NATIVE_C=\"/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/generated-native/native.c\"",
+      "test/native-pure-leaf-wrapper.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/wrapper"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "profile-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-fsanitize=address,undefined",
+      "-fno-omit-frame-pointer",
+      "-mllvm",
+      "-asan-stack=0",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DPURE_NATIVE_C=\"/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/generated-native/native.c\"",
+      "test/native-pure-leaf-profile.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/profile"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "context",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/context"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "wrapper",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/wrapper",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/tier-a-guard-a4rnfn4b-half.ben"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "profile500",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/profile",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/tier-a-guard-a4rnfn4b-half.ben"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "strictwarm",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/profile",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/tier-a-guard-a4rnfn4b-half.ben"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "strictcold",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/profile",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/tier-a-guard-a4rnfn4b-half.ben"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "full-lazy",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/owned"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "narrow-lazy",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/owned"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "full-preexisting",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/owned"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "narrow-preexisting",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/owned"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "narrow-preexisting-aged",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/owned"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "full-top",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/owned"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "narrow-top",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/owned"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "injection-runtime",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-fsanitize=address,undefined",
+      "-fno-omit-frame-pointer",
+      "-mllvm",
+      "-asan-stack=0",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DBENDER_NATIVE_LEAF_OBSERVE_TEST",
+      "-c",
+      "build/c/bender.c",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/injection.o"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "restore-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-fsanitize=address,undefined",
+      "-fno-omit-frame-pointer",
+      "-mllvm",
+      "-asan-stack=0",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DBENDER_NATIVE_LEAF_OBSERVE_TEST",
+      "-DPURE_NATIVE_C=\"/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/generated-native/native.c\"",
+      "test/native-leaf-observe-restore.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/injection.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/restore"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "restore",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/restore",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/tier-a-guard-a4rnfn4b-half.ben"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "mkimage",
+    "argv": [
+      "./build/bender",
+      "tools/mkimage.ben",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/tier-a-guard-a4rnfn4b-half.ben",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/image.c",
+      "--native",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/generated-native/native-names.txt"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "image-build",
+    "argv": [
+      "cc",
+      "-std=c99",
+      "-O1",
+      "-g",
+      "-ffp-contract=off",
+      "-fsanitize=address,undefined",
+      "-fno-omit-frame-pointer",
+      "-mllvm",
+      "-asan-stack=0",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/image.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/explicit-new/tier-a-guard-a4rnfn4b/generated-native/native.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/image"
+    ],
+    "exit": 0,
+    "signal": null
+  },
+  {
+    "label": "image",
+    "argv": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/tier-a-gates-3fdfd95e-cotghc8x/fatal-final/image"
+    ],
+    "exit": 0,
+    "signal": null
+  }
+]

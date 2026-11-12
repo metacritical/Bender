@@ -1,0 +1,11 @@
+000000010055b3e0 s ___asan_binder_bender_spawn_guard_type
+000000010053f0f0 s ___asan_global_bender_spawn_guard_type
+0000000100286b7c t _bender_spawn_guard_gc
+000000010038d560 s _bender_spawn_guard_type
+00000001005607e8 s _n_guard_1_fallbacks
+0000000100561120 s _n_guard_1_fallbacks$tlv$init
+00000001005607d0 s _n_guard_1_hits
+0000000100561118 s _n_guard_1_hits$tlv$init
+0000000100002c74 t _n_guard_1_install
+0000000100003e54 t _n_guard_1_wrapper
+0000000100003e14 T _native_protected_installer
