@@ -2435,6 +2435,11 @@ BENDER_API Bender bender_call(BenderFunction *fun, int32_t argc, const Bender *a
  * or authority tables are refused before allocation/root/store. */
 BENDER_API Bender bender_native_leaf_original(BenderCFunction key);
 BENDER_API int bender_native_leaf_install(BenderCFunction key, Bender original);
+/* Record one completed protected native call against its saved original when
+ * profiling is active. May allocate/panic like ordinary VM profiling. No VM
+ * instruction/edge/timing attribution; never call for boxed fallback. */
+BENDER_API void bender_native_leaf_observe(BenderCFunction key, int32_t argc,
+                                          const Bender *argv, Bender result);
 BENDER_API Bender bender_mcall(const char *name, int32_t argc, Bender *argv);
 BENDER_API void bender_stacktrace(BenderFiber *fiber, Bender err);
 BENDER_API void bender_stacktrace_ext(BenderFiber *fiber, Bender err, const char *prefix);

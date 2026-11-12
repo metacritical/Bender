@@ -1739,6 +1739,51 @@ static void bender_profile_return(BenderFunction *func, Bender retval) {
     hit->rets |= (1u << (uint32_t) bender_type(retval));
 }
 
+/* The state is caller-owned: payload modified across longjmp is outside
+ * this setjmp activation, rather than an indeterminate automatic object. */
+static BenderSignal bender_native_leaf_sample(BenderTryState *state,
+        BenderFunction *func, const Bender *args, Bender result) {
+    BenderSignal signal = bender_try(state);
+    if (!signal) {
+        bender_vm.gc_alloc_ctx = NULL;
+        bender_vm.fiber = NULL;
+#ifdef BENDER_NATIVE_LEAF_OBSERVE_TEST
+        extern void bender_native_leaf_observe_test(void);
+        bender_native_leaf_observe_test();
+#endif
+        bender_profile_call(func, args, 2);
+        bender_profile_return(func, result);
+    }
+    return signal;
+}
+
+/* AI-authored logical observation for the completed pure native subset.
+ * This is not a VM frame, edge, operation or timing event. Profiling errors
+ * propagate; raw arithmetic already completed and must never be replayed. */
+void bender_native_leaf_observe(BenderCFunction key, int32_t argc,
+                                const Bender *argv, Bender result) {
+    if (NULL == bender_vm.profile_table) return;
+    Bender original = bender_native_leaf_original(key);
+    if (!bender_checktype(original, BENDER_FUNCTION) || argc != 2 ||
+            !bender_checktype(argv[0], BENDER_NUMBER) ||
+            !bender_checktype(argv[1], BENDER_NUMBER) ||
+            !bender_checktype(result, BENDER_NUMBER))
+        bender_panic("native pure leaf observation refused");
+    BenderFunction *func = bender_unwrap_function(original);
+    const Bender args[2] = {argv[0], argv[1]};
+    const Bender retval = result;
+    BenderFiber *saved_alloc = bender_vm.gc_alloc_ctx;
+    int lock = bender_gclock();
+    BenderTryState state;
+    /* Only profiler-owned primitive tag/count/range metadata is allocated.
+     * No Bender callbacks/frames/switches; GC remains suspended while hidden. */
+    BenderSignal signal = bender_native_leaf_sample(&state, func, args, retval);
+    bender_restore(&state);
+    bender_vm.gc_alloc_ctx = saved_alloc;
+    bender_gcunlock(lock);
+    if (signal) bender_signalv(signal, state.payload);
+}
+
 void bender_profile_start(void) {
     bender_profile_flush();
     bender_vm.profile_table = bender_table(0);
