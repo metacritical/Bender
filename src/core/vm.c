@@ -2862,6 +2862,7 @@ static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
         if (bender_checktype(callee, BENDER_KEYWORD)) {
             vm_commit();
             callee = resolve_method(callee, fiber);
+            stack = fiber->data + fiber->frame;
         }
         if (bender_checktype(callee, BENDER_FUNCTION)) {
             BenderFunction *callee_func = bender_unwrap_function(callee);
@@ -2943,7 +2944,9 @@ static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
             vm_checkgc_pcnext();
         } else {
             vm_commit();
-            stack[A] = call_nonfn(fiber, callee);
+            Bender ret = call_nonfn(fiber, callee);
+            stack = fiber->data + fiber->frame;
+            stack[A] = ret;
             vm_pcnext();
         }
     }
@@ -2958,6 +2961,7 @@ static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
         if (bender_checktype(callee, BENDER_KEYWORD)) {
             vm_commit();
             callee = resolve_method(callee, fiber);
+            stack = fiber->data + fiber->frame;
         }
         if (bender_checktype(callee, BENDER_FUNCTION)) {
             func = bender_unwrap_function(callee);
