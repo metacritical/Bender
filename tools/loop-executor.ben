@@ -431,9 +431,12 @@ static inline int nx_checkint(Bender x) {
         (out "      int32_t nxi_ = bender_unwrap_integer(nxkey_);")
         (out "      s[" (string a) "] = ((uint32_t)nxi_ < (uint32_t)nxb_->count) ? bender_wrap_integer(nxb_->data[nxi_]) : bender_wrap_nil();")
         (out "    } else s[" (string a) "] = bender_wrap_nil();")
-        # Table reads with primitive keys are pure: bender_table_get walks
-        # the table/prototype hashes without allocating or calling Bender.
-        # Non-primitive keys (abstract hashing callbacks) stay in the VM.
+        # Table reads with pure keys (primitives plus identity-hashed array,
+        # buffer, table, function, cfunction, fiber and pointer keys; see
+        # bender_native_pure_key_p in table.c) are pure: bender_table_get
+        # walks the table/prototype hashes without allocating or calling
+        # Bender. Tuple, struct and abstract keys (content hashing or user
+        # hash/compare callbacks) stay in the VM.
         (out "  } else {")
         (out "    Bender nxout_;")
         (out "    if (bender_native_table_get_fast(nxds_, nxkey_, &nxout_)) s[" (string a) "] = nxout_;")
@@ -600,7 +603,8 @@ static inline int nx_checkint(Bender x) {
           (out "    break; }")
           # Container-as-function calls: (table key), (struct key),
           # (array index), ... are exactly bender_in when argc == 1. The
-          # helper only accepts primitive keys and in-range indices; all
+          # helper only accepts pure keys (see bender_native_pure_key_p in
+          # table.c) and in-range indices; all
           # other cases (including the VM's range errors and method hooks)
           # fall through. The read is side-effect-free, so a poll after the
           # lookup can still exit with the argument stack untouched.
