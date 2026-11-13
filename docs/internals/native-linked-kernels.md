@@ -39,10 +39,19 @@ change, which is the same approach the FFI alias tier takes
    rewrites the definition in place into `push args; ldc wrapper; tcall`
    and sets `BENDER_FUNCDEF_FLAG_FFI_ALIAS`. As a result, JOP_CALL and loop
    executors call the wrapper directly. The original body's contents
-   (bytecode, constants, sourcemap, bitsets) move into a new funcdef. A new
-   function built from that funcdef becomes the wrapper's fallback, held
-   per VM and GC-rooted. The rewritten definition keeps its name, source,
-   exact arity bounds and first source line.
+   (bytecode, constants, sourcemap, bitsets, symbol map) move into a new
+   funcdef. A new function built from that funcdef becomes the wrapper's
+   fallback. It is stored as the VM-owned leaf original keyed by the
+   wrapper (`bender_native_leaf_install` / `bender_native_leaf_original`,
+   the same storage the pure-fallback tier uses: rooted, and it travels with
+   the heap in `vm_save`/`vm_load`). If that storage is refused (an isolated
+   or strict heap), the rewrite is undone before returning. The rewritten
+   definition keeps its name, source, exact arity bounds and first source
+   line.
+5. The prelude ends with `(native-link-install nil -1)`, which seals the
+   installer for the rest of the process. No program code can run an
+   install, so no definition is ever rewritten while one of its frames is
+   live.
 
 ## Why bindings and captures stay correct
 
@@ -92,3 +101,81 @@ input, and byte-identical stdout against the interpreter.
 - Telemetry builds print `native-linked id=<id> name=<c-name> calls=<n>
   fallbacks=<m>` at exit. Kernels built with `BENDER_NATIVE_TELEMETRY=0`
   print nothing.
+
+## Self-review of the in-place rewrite (AI-authored, source reading only)
+
+Written before the first build, at the parent agent's request. Two fixes
+came out of it and are in the follow-up commit: VM-owned original storage
+with undo, and the installer seal. Everything else below is reasoning to
+be checked by review and by the gated tests.
+
+1. **GC and ownership.** The struct copy moves every `bender_malloc`'d
+   array (`bytecode`, `constants`, `sourcemap`, `closure_bitset`,
+   `symbolmap`; `defs` and `environments` are required to be empty) from the
+   old definition `d` into the new funcdef `o`. `d` then receives freshly
+   allocated arrays, so the GC finalizer (`gc.c` `BENDER_MEMORY_FUNCDEF`)
+   frees each array exactly once. Shared GC objects (`name`, `source`,
+   constant values) are traced from both defs, which is safe.
+   `bender_gcalloc` never collects (`gc.c`), and the GC is not incremental,
+   so no collection can observe the half-moved state. Other holders of
+   pointers into the old arrays:
+   - live frames' `pc`: none, by the seal (point 3);
+   - Tier-B `native_code` / `native_verified`: cleared on `d`; `o` starts
+     unattached and may attach a descriptor lazily;
+   - lane code-cache entries and profile caches (keyed by the def):
+     impossible, because the prelude runs before any call, profile row or
+     lane start;
+   - debugger breakpoints: none can exist before the prelude.
+
+   The marshal `HASSYMBOLMAP` bit, which `bender_def_addflags` does not
+   manage, is cleared on the shim explicitly.
+2. **Threads and lanes.** Lanes and ev/thread are share-nothing VMs; they
+   receive marshal-copies of functions, never the main VM's object
+   (proc-lanes.md). The install runs once on the main VM, before any other
+   VM exists, so it cannot race with another VM executing the old bytecode.
+   A copied shim in another VM keeps the FFI_ALIAS flag and the wrapper
+   constant. Proven inputs run natively there; a guard failure panics
+   because that VM has no leaf original (see the differences above). The
+   seal flag is a process-global `int` written once before any thread
+   exists.
+3. **Re-entrancy.** Previously, `native-link-install` stayed in the
+   environment, so program code could have called it while the target was
+   on a stack. The frame would then have resumed with a `pc` into the moved
+   array against the shim's one-entry constant pool. Fixed: the prelude
+   seals the installer after the last install, and the installer also
+   refuses a wrapper that already owns an original. The prelude itself runs
+   as the first forms of the main thunk, when no other frame exists.
+4. **Image round-trip.** Marshalling a linked function after the install
+   serializes the shim. Its flags word includes FFI_ALIAS, and its only
+   constant is the wrapper cfunction, which marshals by registry name
+   (`native/native-link/<id>`, registered by `native_init`). The boxed body
+   is not part of the serialized shim:
+   - unmarshalled in the same VM: full semantics (the original is found by
+     wrapper key);
+   - in another VM of the same binary: native results for proven inputs,
+     panic on a guard failure;
+   - in a binary without that `native_init`: unmarshal fails on the unknown
+     cfunction.
+
+   That is the same contract as FFI alias shims and entry-file kernel
+   wrappers. AOT images themselves are marshalled at build time, before any
+   install, so the shipped image always carries the full boxed body.
+5. **FFI_ALIAS flag consumers.** There are exactly two:
+   - the JOP_CALL fast path (`vm.c`);
+   - `bender_native_alias_cfun` for loop executors (`vm.c`).
+
+   Both require `constants_length == 1`, a CFUNCTION `constants[0]`,
+   `arity == argc`, no trace flag and no active profiler, and they then
+   call `constants[0]` with the caller's arguments. That is exactly the
+   linked shim's meaning. With tracing or profiling on, the shim body runs:
+   `push args; ldc; tcall` reaches the same wrapper. `FFI_ALIAS_DECL` (the
+   compile-time marker in `compile.c`/`specials.c`) is a different bit; the
+   install refuses definitions that carry either bit, so FFI-alias and
+   linked shims never overlap. Tier-B structural descriptors compare flags
+   and bytecode, so the shim never matches a descriptor, and continuation
+   entry refuses it (no `native_code`).
+
+Additional observable difference found: a debugger breakpoint on the
+`defn`'s first line can resolve to the shim definition, whose
+instructions all map to that line. The fast path never executes shim
+bytecode, so such a breakpoint does not fire.

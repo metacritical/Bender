@@ -543,8 +543,16 @@
                              (tuple 'quote ((found 0) 0)) (e :id)))
           (eprint "mkimage: native link refused " nm ": " (length found)
                   " matching module definitions (need exactly 1)")))))
+  (def nlinks (length link-forms))
+  # Seal: after this form no program code can call the installer, so no
+  # definition is ever rewritten while one of its frames is live.
+  (when (> nlinks 0)
+    (array/push link-forms
+                (tuple (tuple 'get (tuple 'get '(curenv) (tuple 'quote 'native-link-install))
+                              ':value)
+                       nil -1)))
   (set forms (tuple/slice @[;link-forms ;forms] 0))
-  (eprint "mkimage: native links: " (length link-forms) " install form(s) prepended"))
+  (eprint "mkimage: native links: " nlinks " install form(s) prepended"))
 
 # run-main parity: if the script defines a top-level main, append an
 # explicit export of it onto the fiber env — AOT chunks are one do-form,

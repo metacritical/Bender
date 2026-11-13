@@ -1422,12 +1422,13 @@ BENDER_API int bender_ffi_alias_install(BenderFunction *f, int32_t thunk_index, 
                                       const char *symbol, void **out_ptr);
 /* Linked Tier-A kernels (AI-authored). Rewrites `f`'s definition in place
  * into the same `push args; ldc wrapper; tcall` shim (FFI_ALIAS flag) and
- * moves the boxed body into a new standalone function stored in
- * *original, which the generated wrapper calls whenever its guards fail.
- * Returns 1 on success, 0 on refusal (definition untouched). Generated
- * callers come from tools/callgraph.ben (native-linked.jdn). */
+ * moves the boxed body into a new standalone function stored as the
+ * VM-owned leaf original for `wrapper` (bender_native_leaf_original), which
+ * the generated wrapper calls whenever its guards fail. Returns 1 on
+ * success, 0 on refusal (definition untouched). No frame of `f` may be
+ * live. Generated callers come from tools/callgraph.ben (native-linked.jdn). */
 BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wrapper,
-                                        int32_t arity, Bender *original);
+                                        int32_t arity);
 BENDER_API uint32_t bender_native_registry_generation(void);
 BENDER_API int bender_native_try_attach(BenderFuncDef *d);
 /* VM region re-entry validation for d->native_code: exact structural

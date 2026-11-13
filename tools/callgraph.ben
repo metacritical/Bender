@@ -5965,9 +5965,6 @@
       " calls=%llu fallbacks=%llu\\n\", " p "_calls, " p "_fallbacks);\n}\n"
       "#define " p "_HIT() (++" p "_calls)\n#define " p "_FALLBACK() (++" p "_fallbacks)\n"
       "#else\n#define " p "_HIT() ((void)0)\n#define " p "_FALLBACK() ((void)0)\n#endif\n"
-      "/* Per-VM: the boxed original lives in the VM that ran the install. */\n"
-      "static BENDER_THREAD_LOCAL int " p "_ready;\n"
-      "static BENDER_THREAD_LOCAL Bender " p "_original;\n"
       "static Bender " p "_wrapper(int32_t argc, Bender *argv) {\n"
       "    if (argc == " n guards ") {\n"
       "        " p "_HIT();\n"
@@ -5976,34 +5973,41 @@
         (string "        return bender_wrap_number(" cn "(" args "));\n"))
       "    }\n"
       "    " p "_FALLBACK();\n"
-      "    if (!" p "_ready) bender_panicf(\"native linked kernel " (emit-c-string-literal (l :name))
-      ": boxed original not installed in this VM\");\n"
-      "    return bender_call(bender_unwrap_function(" p "_original), argc, argv);\n"
+      "    /* VM-owned boxed original (bender_native_leaf_original): present only\n"
+      "     * in the VM whose image prelude ran the install. */\n"
+      "    Bender original = bender_native_leaf_original(" p "_wrapper);\n"
+      "    if (!bender_checktype(original, BENDER_FUNCTION)) bender_panicf(\"native linked kernel "
+      (emit-c-string-literal (l :name)) ": boxed original not installed in this VM\");\n"
+      "    return bender_call(bender_unwrap_function(original), argc, argv);\n"
       "}\n")))
   (unless (empty? linked)
     (buffer/push-string cout
       (string
-        "/* mkimage prelude: (native-link-install <function> <id>) -> true when linked. */\n"
+        "/* mkimage prelude: (native-link-install <function> <id>) -> true when\n"
+        " * linked; the prelude's final (native-link-install nil -1) seals the\n"
+        " * installer, so no program code can rewrite a definition whose frame\n"
+        " * might be live (process-wide: the image prelude runs once, on the\n"
+        " * main VM, before any other VM exists). */\n"
+        "static int n_link_sealed = 0;\n"
         "static Bender n_link_install(int32_t argc, Bender *argv) {\n"
         "    bender_fixarity(argc, 2);\n"
+        "    if (n_link_sealed) return bender_wrap_false();\n"
+        "    if (bender_checktype(argv[0], BENDER_NIL) && bender_getinteger(argv, 1) == -1) {\n"
+        "        n_link_sealed = 1;\n"
+        "        return bender_wrap_true();\n"
+        "    }\n"
         "    if (!bender_checktype(argv[0], BENDER_FUNCTION)) return bender_wrap_false();\n"
-        "    BenderCFunction w = NULL; int32_t arity = -1; int *ready = NULL; Bender *orig = NULL;\n"
+        "    BenderCFunction w = NULL; int32_t arity = -1;\n"
         "    switch (bender_getinteger(argv, 1)) {\n"
         (string/join (seq [l :in linked]
-                       (def p (string "n_link_" (l :id)))
-                       (string "    case " (l :id) ": w = " p "_wrapper; arity = " (length (l :pt))
-                               "; ready = &" p "_ready; orig = &" p "_original; break;\n")) "")
+                       (string "    case " (l :id) ": w = n_link_" (l :id) "_wrapper; arity = "
+                               (length (l :pt)) "; break;\n")) "")
         "    default: return bender_wrap_false();\n"
         "    }\n"
-        "    if (*ready) return bender_wrap_false();\n"
-        "    Bender o;\n"
-        "    if (!bender_native_link_install(bender_unwrap_function(argv[0]), w, arity, &o)) {\n"
+        "    if (!bender_native_link_install(bender_unwrap_function(argv[0]), w, arity)) {\n"
         "        fprintf(stderr, \"native link install refused id=%d; staying boxed\\n\", (int) bender_getinteger(argv, 1));\n"
         "        return bender_wrap_false();\n"
         "    }\n"
-        "    *orig = o;\n"
-        "    bender_gcroot(o);\n"
-        "    *ready = 1;\n"
         "    return bender_wrap_true();\n"
         "}\n\n")))
   # --- FFI alias tier: plan, emit, manifest ------------------------------

@@ -2910,19 +2910,26 @@ BenderFunction *bender_thunk(BenderFuncDef *def) {
  *
  * with BENDER_FUNCDEF_FLAG_FFI_ALIAS so the VM and loop executors call the
  * wrapper directly. Unlike the FFI tier the boxed body is NOT discarded:
- * the original definition's contents move into a fresh funcdef, returned
- * as a new standalone function in *original, which the wrapper calls for
- * every input its guards do not prove. The rewritten definition keeps its
- * name, source, arity bounds and first source line, so arity errors and
- * profile/site identity are those of the original.
+ * the definition's contents move (struct copy = ownership transfer of
+ * every malloc'd array; d gets fresh arrays, nothing is shared or freed
+ * twice) into a fresh funcdef, wrapped as a standalone function and stored
+ * as the VM-owned leaf original keyed by `wrapper`
+ * (bender_native_leaf_install: travels with the heap in vm_save/load,
+ * refused in isolated/strict heaps). The wrapper fetches it with
+ * bender_native_leaf_original for every input its guards do not prove.
+ * If that storage is refused the rewrite is undone before returning.
+ * The rewritten definition keeps its name, source, arity bounds and first
+ * source line (arity errors and profile/site identity stay the original's).
  *
- * Refused (returns 0, touches nothing): vararg, struct-arg, named-arg,
- * already-aliased, closures (environments) or nested definitions, arity
- * mismatches, and empty bodies. The caller must run this before any frame
- * of `f` is live (image prelude). */
+ * Refused (returns 0, definition untouched): vararg, struct-arg,
+ * named-arg, already-aliased, closures (environments) or nested
+ * definitions, arity mismatches, empty bodies, and a wrapper that already
+ * owns an original in this VM. The caller must guarantee no frame of `f`
+ * is live: the generated installer only runs in the image prelude, before
+ * any program code, and is sealed afterwards. */
 BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wrapper,
-                                        int32_t arity, Bender *original) {
-    if (NULL == f || NULL == wrapper || NULL == original) return 0;
+                                        int32_t arity) {
+    if (NULL == f || NULL == wrapper) return 0;
     BenderFuncDef *d = f->def;
     if (NULL == d) return 0;
     if (d->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_STRUCTARG |
@@ -2933,6 +2940,7 @@ BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wra
     if (d->arity != arity || d->min_arity != arity || d->max_arity != arity) return 0;
     if (d->environments_length != 0 || d->defs_length != 0) return 0;
     if (NULL == d->bytecode || d->bytecode_length <= 0) return 0;
+    if (bender_checktype(bender_native_leaf_original(wrapper), BENDER_FUNCTION)) return 0;
     int32_t nops = ((arity + 2) / 3) + 2;
     uint32_t *bc = bender_malloc(sizeof(uint32_t) * (size_t) nops);
     Bender *consts = bender_malloc(sizeof(Bender));
@@ -2947,9 +2955,7 @@ BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wra
         }
         for (int32_t k = 0; k < nops; k++) sm[k] = d->sourcemap[0];
     }
-    /* Move the boxed body: the struct copy transfers ownership of every
-     * malloc'd array (bytecode, constants, sourcemap, bitsets, symbolmap)
-     * to o; d receives fresh arrays below, so nothing is freed twice. */
+    BenderFuncDef saved = *d;
     BenderFuncDef *o = bender_funcdef_alloc();
     {
         BenderGCObject keep = o->gc;
@@ -3001,7 +3007,37 @@ BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wra
     d->native_verified_epoch = 0;
     d->slotcount = arity + 1;
     bender_def_addflags(d);
+    /* addflags does not manage the symbol-map bit; marshal reads it. */
+    d->flags &= ~BENDER_FUNCDEF_FLAG_HASSYMBOLMAP;
     d->flags |= BENDER_FUNCDEF_FLAG_FFI_ALIAS;
-    *original = bender_wrap_function(bender_thunk(o));
+    if (!bender_native_leaf_install(wrapper, bender_wrap_function(bender_thunk(o)))) {
+        /* Undo: d gets its own arrays back, o is emptied so its eventual
+         * collection frees nothing it no longer owns. */
+        BenderGCObject g = d->gc;
+#ifdef BENDER_TTFX_SITE_PROFILE
+        uint64_t gid = d->site_profile_id;
+#endif
+        bender_free(bc);
+        bender_free(consts);
+        bender_free(sm);
+        *d = saved;
+        d->gc = g;
+#ifdef BENDER_TTFX_SITE_PROFILE
+        d->site_profile_id = gid;
+#endif
+        o->bytecode = NULL;
+        o->bytecode_length = 0;
+        o->constants = NULL;
+        o->constants_length = 0;
+        o->sourcemap = NULL;
+        o->defs = NULL;
+        o->defs_length = 0;
+        o->environments = NULL;
+        o->environments_length = 0;
+        o->closure_bitset = NULL;
+        o->symbolmap = NULL;
+        o->symbolmap_length = 0;
+        return 0;
+    }
     return 1;
 }
