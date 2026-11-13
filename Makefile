@@ -393,6 +393,19 @@ test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-ca
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
+# AI-authored: ordinary runs no longer start the VM type profiler, so plain
+# `make test` no longer exercises it. This target runs every suite with the
+# profiler on (BENDER_PROFILE=1, inherited by the interpreters the suites
+# spawn). BENDER_NO_PROFILE is deliberately NOT set: it would also turn off
+# AOT-binary auto-PGO in child processes and fail the suites that assert it
+# (e.g. suite-aot-profile-env). Instead the development run files these runs
+# write go to a fresh private cache root, never the caller's cache. Not part
+# of the default `test` target.
+.PHONY: test-profiled
+test-profiled: $(BENDER_TARGET) $(TEST_SCRIPTS)
+	@cache=$$(mktemp -d) && echo "test-profiled cache: $$cache" && \
+	 for f in test/suite*.ben; do XDG_CACHE_HOME="$$cache" BENDER_PROFILE=1 $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
+
 # Build-mode transitions run in a disposable source tree, independent of the
 # caller's build products and safe alongside other suite processes.
 test-build-mode:
@@ -583,6 +596,7 @@ help:
 	@echo '   make repl       Start a REPL from a built Bender'
 	@echo
 	@echo '   make test       Test a built Bender'
+	@echo '   make test-profiled  Run the suites with the VM type profiler on'
 	@echo '   make test-build-mode  Test plain/native build transitions in isolation'
 	@echo '   make NATIVE_EXECUTORS=1 test-executors  Test native executors and build mode'
 	@echo '   make valgrind   Assess Bender with Valgrind'
