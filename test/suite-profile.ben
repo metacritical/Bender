@@ -164,6 +164,34 @@
 (assert (not (nil? (find |(and (indexed? $) (index-of :array $)) receiver-dump)))
         "dump decodes receiver type tags")
 
+# AI-authored (S0.5): :keysets summarizes a record param whose optional keys
+# come and go (a nil value removes the key) as [required union], even after
+# :shapes has opened on too many distinct key sets. A non-keyword key opens
+# the summary. Every call here is in the always-recorded first 16.
+(def prof-keysets (eval '(fn prof-keysets [r d] (get r :a))))
+(debug/profile-start)
+(prof-keysets @{:a 1 :b 2} @{1 2})
+(prof-keysets @{:a 1 :c 3} @{1 2})
+(prof-keysets @{:a 1 :b 2 :d 4} @{1 2})
+(prof-keysets @{:a 1 :e 5} @{1 2})
+(prof-keysets @{:a 1 :f 6} @{1 2})
+(prof-keysets @{:a 1 :b nil} @{1 2})
+(debug/profile-dump "/tmp/suite-profile-keysets.jdn")
+(var keysets-info nil)
+(each [id info] (parse (slurp "/tmp/suite-profile-keysets.jdn"))
+  (when (= (id 2) "prof-keysets") (set keysets-info info)))
+(assert keysets-info "keyset fixture profiled")
+(assert (= :open ((get keysets-info :shapes) 0))
+        "five distinct key sets open :shapes")
+(def ks0 ((get keysets-info :keysets) 0))
+(assert (indexed? ks0) "keysets stay closed for a keyword record")
+(assert (deep= @[:a] (sorted (ks0 0))) "required = intersection of key sets")
+(assert (deep= @[:a :b :c :d :e :f] (sorted (ks0 1)))
+        "union keeps every observed optional key")
+(assert (= :open ((get keysets-info :keysets) 1))
+        "a non-keyword key opens the keyset summary")
+(assert (nil? ((get keysets-info :keysets) 2)) "unused slot stays unobserved")
+
 # reset clears: old entries must not survive, even though the loader's
 # own evaluate/eval1 calls (one per top-level form) legitimately record
 (debug/profile-reset)
