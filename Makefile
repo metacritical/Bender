@@ -447,10 +447,17 @@ test-build-mode:
 # The per-op cost differential fixtures below are a prerequisite of this target,
 # so one invocation covers both suites (test/suite-native-op-cost.sh's header
 # says the same, and CI would otherwise run the new matrix twice).
-test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-private-registration
+# AI-authored: test-fast-exit and suite-fast-exit-aot.ben also run here, so
+# the process-exit teardown and the AOT exit-time work/telemetry reports are
+# checked against a NATIVE_EXECUTORS=1 runtime (the suite then requires
+# native executor entries).
+test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-private-registration test-fast-exit
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 $(RUN) ./$(BENDER_TARGET) test/suite-fast-exit-aot.ben
 
 # AI-authored native-vs-VM differential fixtures for the per-op cost work on
 # executor code (inline NaN-box helpers, telemetry counters, call ladder).
