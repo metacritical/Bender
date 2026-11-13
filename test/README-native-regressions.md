@@ -197,6 +197,16 @@ fails the test.
   tuple and abstract keys must still exit with identical results and hook
   counts.
 
+* `native-puti.c` (`fixtures/native-puti.ben`): `puti` (put with an unsigned
+  8-bit constant index) on arrays (in range, index 255, growth), buffers
+  (in range, `& 0xFF` value, zero-fill growth, non-integer value), tables
+  (existing key natively; insertion, prototype-only key and nil removal exit),
+  an abstract setter (exactly-once calls), error receivers (number, tuple,
+  abstract without setter), and a generational-barrier check: heap objects
+  stored natively into an aged array must survive collections. In-range
+  stores must show zero `JOP_PUT_INDEX` exits; every other case must exit
+  before mutating so the VM performs it once.
+
 The CI `test-native-regressions` job invokes the target on Linux and macOS.
 
 ## Specialized tests, not the default matrix

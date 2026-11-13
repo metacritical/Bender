@@ -2459,7 +2459,7 @@ static int native_structure_matches(BenderFuncDef *d, const BenderNativeCode *n)
             case JOP_PUSH: case JOP_PUSH_2: case JOP_PUSH_3:
             case JOP_GET: case JOP_IN: case JOP_IN_IMMEDIATE: case JOP_GET_INDEX:
             case JOP_LENGTH: case JOP_NEXT:
-            case JOP_PUT:
+            case JOP_PUT: case JOP_PUT_INDEX:
             case JOP_MAKE_ARRAY: case JOP_MAKE_BUFFER:
             case JOP_MAKE_TUPLE: case JOP_MAKE_SCRATCH_TUPLE:
             case JOP_MAKE_STRING: case JOP_MAKE_STRUCT:

@@ -120,7 +120,7 @@ static inline int nx_checkint(Bender x) {
   (or (get simple op) (get arithmetic op) (get comparisons op)
       (get branches op) (get boundaries op) (get native-control op)
       (get bitwise op) (get shifts op) (= op 'bnot)
-      (= op 'in) (= op 'inim) (= op 'get)))
+      (= op 'in) (= op 'inim) (= op 'get) (= op 'puti)))
 
 (defn- base-eligible? [d]
   (and (d :bytecode-words) (not (d :vararg)) (not (d :structarg))
@@ -478,6 +478,28 @@ static inline int nx_checkint(Bender x) {
       (do
         (out "NX_TICK();")
         (out "{ Bender nxds_ = s[" (string a) "]; Bender nxkey_ = s[" (string c) "]; Bender nxval_ = s[" (string z) "];")
+        (out "  bender_native_set_pc(f, d->bytecode + " (string k) ");")
+        (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+        (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+        (out "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
+        (out "    NX_BOUNDARY(" (string k) ");")
+        (out "  } }"))
+
+      # Guarded `puti` (AI-authored): `put` with an UNSIGNED 8-bit constant
+      # index. Operands mirror vm.c JOP_PUT_INDEX, bender_putindex(stack[A],
+      # C, stack[B]): the disassembly tuple is (puti A B C), so `a` is the
+      # container slot, `c` the VALUE slot and `z` the immediate index
+      # (JINT_SSU: 0..255; the compiler only emits puti for that range, a
+      # negative or larger literal index compiles to ldi + put). The key is
+      # bender_wrap_integer(z) and the guards are exactly those of `put`: only
+      # an in-range array store, an in-range buffer byte store of an integer,
+      # or an already-present table key may run natively. Growth, zero-fill,
+      # table insertion, abstract setters and every error exit to the VM at
+      # this PC before any mutation, so JOP_PUT_INDEX performs them once.
+      (= op 'puti)
+      (do
+        (out "NX_TICK();")
+        (out "{ Bender nxds_ = s[" (string a) "]; Bender nxkey_ = bender_wrap_integer(" (string z) "); Bender nxval_ = s[" (string c) "];")
         (out "  bender_native_set_pc(f, d->bytecode + " (string k) ");")
         (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
         (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")

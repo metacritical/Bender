@@ -34,18 +34,28 @@ run_fixture() {
     gen="$root/$label-generated"
     BENDER_NATIVE_EXECUTORS=1 ./build/bender tools/callgraph.ben "$fixture" \
         --emit-native-lib "$gen" > "$root/$label-emitter.log" 2>&1
-    test -s "$gen/native-executors.txt"
+    test -s "$gen/native-executors.txt" || {
+        cat "$root/$label-emitter.log" >&2
+        echo "no executor emitted for $fixture" >&2
+        exit 1
+    }
     # NXID_<name with - as _> <manifest id>
     awk '{ n = $2; gsub("-", "_", n); print "#define NXID_" n " " $1 }' \
         "$gen/native-executors.txt" > "$gen/ids.h"
     build_case() {
         name=$1; shift
-        cc -O1 -g -ffp-contract=off -Isrc/include -Isrc/conf "$@" -c build/c/bender.c \
-            -o "$root/$label-$name.o" > "$root/$label-$name-build.log" 2>&1
-        cc -O1 -g -ffp-contract=off -Isrc/include -Isrc/conf -Isrc/core -Itest "$@" \
-            "-DNATIVE_EXECUTOR_C=\"$gen/native.c\"" "-DNATIVE_IDS_H=\"$gen/ids.h\"" \
-            "$harness" "$root/$label-$name.o" -lm -lpthread -ldl \
-            -o "$root/$label-$name" >> "$root/$label-$name-build.log" 2>&1
+        if ! {
+            cc -O1 -g -ffp-contract=off -Isrc/include -Isrc/conf "$@" -c build/c/bender.c \
+                -o "$root/$label-$name.o" &&
+            cc -O1 -g -ffp-contract=off -Isrc/include -Isrc/conf -Isrc/core -Itest "$@" \
+                "-DNATIVE_EXECUTOR_C=\"$gen/native.c\"" "-DNATIVE_IDS_H=\"$gen/ids.h\"" \
+                "$harness" "$root/$label-$name.o" -lm -lpthread -ldl \
+                -o "$root/$label-$name"
+        } > "$root/$label-$name-build.log" 2>&1; then
+            cat "$root/$label-$name-build.log" >&2
+            echo "native differential build failed: $label/$name" >&2
+            exit 1
+        fi
         ASAN_OPTIONS=detect_leaks=0:abort_on_error=1 \
         UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
             "$root/$label-$name" "$fixture" > "$root/$label-$name.log" 2>&1 || {
@@ -66,4 +76,5 @@ run_fixture() {
 }
 
 run_fixture identity test/fixtures/native-identity-key.ben test/native-identity-key.c
+run_fixture puti test/fixtures/native-puti.ben test/native-puti.c
 echo "native differential matrix passed: $root"

@@ -123,6 +123,8 @@ static void nxh_same(const NxhRun *a, const NxhRun *b) {
         const uint8_t *sa = bender_formatc("%v", a->value);
         char *ca = strdup((const char *)sa);
         const uint8_t *sb = bender_formatc("%v", b->value);
+        if (strcmp(ca, (const char *)sb))
+            fprintf(stderr, "error text differs:\n  vm:     %s\n  native: %s\n", ca, (const char *)sb);
         assert(!strcmp(ca, (const char *)sb));
         free(ca);
     }
