@@ -42,6 +42,19 @@
   (put env "BENDER_FULL_TEARDOWN" mode)
   env)
 
+# Sanitizer runs (ASAN_OPTIONS set) default to the full teardown, and
+# ASan's fiber-stack warning lines on stderr are not the script's output.
+(var sanitized (os/getenv "ASAN_OPTIONS"))
+# The warning can start mid-line, right after unterminated script output.
+(def sanitizer-noise
+  ~(choice (sequence "==" (some :d) "==WARNING: ASan is ignoring requested "
+                     "__asan_handle_no_return" (thru "\n"))
+           (sequence "False positive error reports may follow" (thru "\n"))
+           (sequence "For details see https://github.com/google/sanitizers/issues/189"
+                     (thru "\n"))))
+(defn strip-sanitizer-noise [err]
+  (if sanitized (string (peg/replace-all sanitizer-noise "" err)) err))
+
 # Run a script file under a 60 s watchdog; return [status stdout stderr].
 (defn run-script [name code mode &opt extra]
   (def file (path name))
@@ -51,7 +64,7 @@
   # Scripts here write little to stderr, so reading stdout first cannot
   # stall on a full stderr pipe.
   (def out (string (:read (p :out) :all)))
-  (def err (string (:read (p :err) :all)))
+  (def err (strip-sanitizer-noise (string (:read (p :err) :all))))
   [(os/proc-wait p) out err])
 
 (defn run-all [name code &opt extra]
@@ -161,7 +174,6 @@
   (same-everywhere results name))
 
 # 6. trace + kill switch
-(var sanitized (os/getenv "ASAN_OPTIONS"))
 (defn trace-of [mode code]
   (def r (run-script "trace.ben" code mode {"BENDER_TEARDOWN_TRACE" "1"}))
   (assert (= 0 (r 0)) "trace script exits 0")
@@ -173,7 +185,6 @@
           (string "any non-0 BENDER_FULL_TEARDOWN selects the full teardown: " code))
   (assert (= "teardown: exit-fast\n" (trace-of "0" code))
           (string "BENDER_FULL_TEARDOWN=0 selects the exit path: " code))
-  # Sanitizer builds (run with ASAN_OPTIONS) default to the full teardown.
   (assert (= (if sanitized "teardown: exit-full\n" "teardown: exit-fast\n")
              (trace-of nil code))
           (string "default teardown mode: " code)))
