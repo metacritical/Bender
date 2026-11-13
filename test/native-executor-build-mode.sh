@@ -67,7 +67,8 @@ done
 # target (no explicit build) used to relink build/bender but leave the stale
 # plain-mode build/libbender.a, so AOT images reported an inert executor tier.
 for target in test-executors test-native-op-cost test-native-diff \
-        test-native-private-registration test-forced-quantum; do
+        test-native-private-registration test-native-registry-overflow \
+        test-forced-quantum; do
     make -pn NATIVE_EXECUTORS=1 "$target" 2> /dev/null \
         | awk -v t="$target" 'index($0, t ":") == 1 && !/^#/ { print }' > "$root/$target.deps"
     for need in build/bender build/libbender.a build/bender.h; do
@@ -114,7 +115,8 @@ echo "a mode switch in the same second rebuilds every product"
 
 # AI-authored: every native fixture target passes the host compiler through, as
 # the sibling targets do (checked on the recipe text, no compiler run needed).
-for target in test-native-op-cost test-native-diff test-native-private-registration; do
+for target in test-native-op-cost test-native-diff test-native-private-registration \
+        test-native-registry-overflow; do
     make -n NATIVE_EXECUTORS=1 HOSTCC=sentinel-hostcc "$target" 2> /dev/null \
         | grep -q "CC='sentinel-hostcc' sh test/suite-native-" || {
         echo "$target does not pass CC='\$(HOSTCC)' to its fixture" >&2; exit 1; }
