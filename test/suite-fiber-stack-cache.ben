@@ -13,13 +13,14 @@
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
-(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" "/tmp")
+(def root (string (or (os/getenv "BENDER_AOT_TEST_ROOT") (os/getenv "TMPDIR")
+                      (os/getenv "TEMP") "/tmp")
                   "/bender-fiber-stack-cache-" (os/getpid)))
 (unless (assert (nil? (os/stat root)) "test root must be unused")
   (error "refusing to reuse test root"))
 (os/mkdir root)
 (defn path [name] (string root "/" name))
-(def bender "./build/bender")
+(def bender (dyn *executable* "./build/bender"))
 (def probe-src "test/fixtures/fiber-stack-cache-probe.ben")
 
 (def base-env (merge @{} (os/environ)))
@@ -46,8 +47,12 @@
 
 # --- In-process: the introspection table and the cache at work. ---
 (def s0 (debug/fiber-stack-stats))
-(assert (deep= (sorted (keys s0)) @[:cache-on :cached :capacity :maps :retires :reuses])
+(assert (deep= (sorted (keys s0)) @[:cache-on :cached :capacity :maps :retires :reuses :supported])
         "debug/fiber-stack-stats has the documented keys")
+# Platforms whose fiber stacks are not private mappings (Windows) report
+# :supported false and must never claim the cache is on.
+(def supported (s0 :supported))
+(assert (or supported (not (s0 :cache-on))) "unsupported platform reports the cache off")
 (assert (= 4 (s0 :capacity)) "cache capacity is 4")
 (assert (<= 0 (s0 :cached) (s0 :capacity)) "cached count within capacity")
 (for i 0 100 (eval ~(defn ,(gensym) [x] (when x (+ x ,i)))))
@@ -75,13 +80,17 @@
 (assert (and (= 0 son) (= 0 soff)) "stats children exit cleanly")
 (def ston (parse oon))
 (def stoff (parse ooff))
-(assert (and (ston :cache-on) (> (ston :reuses) 50) (> (ston :retires) 50))
-        "BENDER_FIBER_STACK_CACHE=1: expansions reuse retired mappings")
+(if supported
+  (assert (and (ston :cache-on) (> (ston :reuses) 50) (> (ston :retires) 50))
+          "BENDER_FIBER_STACK_CACHE=1: expansions reuse retired mappings")
+  (assert (and (not (ston :cache-on)) (= 0 (ston :reuses)) (= 0 (ston :retires)) (= 0 (ston :cached)))
+          "unsupported platform: BENDER_FIBER_STACK_CACHE=1 still retires nothing"))
 (assert (and (not (stoff :cache-on)) (= 0 (stoff :reuses)) (= 0 (stoff :retires))
              (= 0 (stoff :cached)) (> (stoff :maps) 50))
         "BENDER_FIBER_STACK_CACHE=0: one fresh mapping per fiber, none retired")
 (def [sdef odef _] (capture [bender stats-src] base-env))
-(assert (and (= 0 sdef) ((parse odef) :cache-on)) "cache is on by default")
+(assert (and (= 0 sdef) (= supported ((parse odef) :cache-on)))
+        "cache is on by default wherever it is supported")
 
 # --- Observable behavior is identical with the cache on and off. ---
 (def [pon on-out on-err] (run-mode "1" probe-src))
@@ -134,5 +143,7 @@
 (assert (= bon-err boff-err) "top-level macro error: identical report and trace")
 (assert (string/find "(macro) boom 3" bon-err) "top-level report names the macro error")
 
-(os/execute ["/bin/rm" "-rf" root] :p)
+(os/rm stats-src)
+(os/rm bad-src)
+(os/rmdir root)
 (end-suite)

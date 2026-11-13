@@ -4040,10 +4040,15 @@ int bender_init(void) {
     bender_vm.stack_maps = 0;
     bender_vm.stack_cache_reuses = 0;
     bender_vm.stack_cache_retires = 0;
+#ifdef BENDER_WINDOWS
+    /* Stacks are malloc'd there and retire is a no-op: report it off. */
+    bender_vm.stack_cache_on = 0;
+#else
     {
         const char *scflag = getenv("BENDER_FIBER_STACK_CACHE");
         bender_vm.stack_cache_on = !(NULL != scflag && 0 == strcmp(scflag, "0"));
     }
+#endif
 
     bender_symcache_init();
 

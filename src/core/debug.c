@@ -598,7 +598,9 @@ BENDER_CORE_FN(cfun_debug_page_info,
 BENDER_CORE_FN(cfun_debug_fiber_stack_stats,
               "(debug/fiber-stack-stats)",
               "Fiber native-stack introspection for this VM (AI-authored): "
-              ":cache-on (false under BENDER_FIBER_STACK_CACHE=0), :cached "
+              ":supported (false where stacks are not private mappings, "
+              "e.g. Windows), :cache-on (false when unsupported or under "
+              "BENDER_FIBER_STACK_CACHE=0), :cached "
               "(warm mappings held now), :capacity, :maps (fresh private "
               "mappings reserved), :reuses (first resumes served from the "
               "warm cache) and :retires (mappings returned by fibers that "
@@ -606,6 +608,11 @@ BENDER_CORE_FN(cfun_debug_fiber_stack_stats,
     bender_fixarity(argc, 0);
     (void) argv;
     BenderTable *t = bender_table(8);
+#ifdef BENDER_WINDOWS
+    bender_table_put(t, bender_ckeywordv("supported"), bender_wrap_false());
+#else
+    bender_table_put(t, bender_ckeywordv("supported"), bender_wrap_true());
+#endif
     bender_table_put(t, bender_ckeywordv("cache-on"), bender_wrap_boolean(bender_vm.stack_cache_on));
     bender_table_put(t, bender_ckeywordv("cached"), bender_wrap_number((double) bender_vm.stack_cache_count));
     bender_table_put(t, bender_ckeywordv("capacity"), bender_wrap_number((double) BENDER_FIBER_STACK_CACHE_MAX));
