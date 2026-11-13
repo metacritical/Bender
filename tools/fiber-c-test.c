@@ -721,6 +721,62 @@ int main(int argc, char **argv) {
               "reset-after-overflow mapping is not retired");
         bender_gcunroot(bender_wrap_fiber(f));
     }
+    {
+        /* Fibers parked with live C frames (swap-suspended) keep their
+         * mappings while many other fibers retire and reuse stacks; on
+         * resume every C local is intact. A cache that handed out a live
+         * mapping would clobber the canaries or the parked frames. */
+        Bender r = bender_wrap_nil();
+        BenderFiber *p1 = run_fn(env, "w1");
+        BenderSignal s1 = bender_continue(p1, bender_wrap_nil(), &r);
+        CHECK(s1 == BENDER_SIGNAL_YIELD && streq_cstring(r, "first"), "p1 parks with live C frames");
+        BenderFiber *p2 = run_fn(env, "w2");
+        BenderSignal s2 = bender_continue(p2, bender_wrap_nil(), &r);
+        CHECK(s2 == BENDER_SIGNAL_YIELD && streq_cstring(r, "deep"), "p2 parks with three C frames");
+        void *b1 = p1->native_stack_base;
+        void *b2 = p2->native_stack_base;
+        CHECK(NULL != b1 && NULL != b2 && b1 != b2, "parked fibers hold distinct private mappings");
+        uint64_t reuses0 = bender_vm.stack_cache_reuses;
+        int clash = 0;
+        int i;
+        for (i = 0; i < 300; i++) {
+            BenderFiber *f = run_fn1(env, "w5", bender_wrap_integer((i % 25 == 0) ? 600 : 0));
+            bender_fiber_ensure_native_stack(f);
+            if (f->native_stack_base == b1 || f->native_stack_base == b2) clash = 1;
+            (void) bender_continue(f, bender_wrap_nil(), &r);
+            {
+                int k;
+                for (k = 0; k < bender_vm.stack_cache_count; k++) {
+                    if (bender_vm.stack_cache_base[k] == b1 ||
+                            bender_vm.stack_cache_base[k] == b2) clash = 1;
+                }
+            }
+            bender_gcunroot(bender_wrap_fiber(f));
+            if (i % 50 == 0) bender_collect();
+        }
+        CHECK(!clash, "no live parked mapping is ever cached or handed out");
+        if (bender_vm.stack_cache_on) {
+            CHECK(bender_vm.stack_cache_reuses >= reuses0 + 250, "churn really reused warm mappings");
+        }
+        CHECK(p1->native_stack_base == b1 && p2->native_stack_base == b2,
+              "parked fibers still own their mappings");
+        s1 = bender_continue(p1, bender_cstringv("R1"), &r);
+        CHECK(s1 == BENDER_SIGNAL_YIELD && streq_cstring(r, "R1"), "p1 resumes through its C frames");
+        s1 = bender_continue(p1, bender_cstringv("R2"), &r);
+        CHECK(s1 == BENDER_SIGNAL_OK &&
+              streq_cstring(bender_unwrap_tuple(r)[0], "tag-ok") &&
+              streq_cstring(bender_unwrap_tuple(r)[1], "R2") &&
+              bender_unwrap_integer(bender_unwrap_tuple(r)[2]) == 2,
+              "p1 C locals intact after cache churn");
+        s2 = bender_continue(p2, bender_cstringv("RES"), &r);
+        CHECK(s2 == BENDER_SIGNAL_OK &&
+              streq_cstring(bender_unwrap_tuple(bender_unwrap_tuple(r)[0])[0], "RES") &&
+              streq_cstring(bender_unwrap_tuple(bender_unwrap_tuple(r)[0])[1], "mid") &&
+              streq_cstring(bender_unwrap_tuple(r)[1], "outer"),
+              "p2 nested C canaries intact after cache churn");
+        bender_gcunroot(bender_wrap_fiber(p1));
+        bender_gcunroot(bender_wrap_fiber(p2));
+    }
 #endif
 
     /* 7. Yield with no current fiber panics instead of crashing. */
