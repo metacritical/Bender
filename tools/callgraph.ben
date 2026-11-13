@@ -104,6 +104,7 @@
 (import ./callgraph-dispatch :prefix "" :fresh true)
 (import ./callgraph-ffi-alias :prefix "" :fresh true)
 (import ./callgraph-executors :prefix "" :fresh true)
+(import ./callgraph-linkage :prefix "" :fresh true)
 (import ./callgraph-native-lib :prefix "" :fresh true)
 
 
