@@ -2702,8 +2702,12 @@ int bender_native_register(BenderFunction *f, const BenderNativeCode *n) {
  * with no key hit do zero verify work. Names and keys never decide
  * attachment; bender_native_matches does. */
 
-#define BENDER_NATIVE_REGISTRY_MAX 256
-#define BENDER_NATIVE_REGISTRY_BUCKETS 512u /* power of two */
+/* AI-authored: real programs emit hundreds of descriptors once private module
+ * functions are registered (ttfx: 902). The old cap of 256 silently dropped
+ * every descriptor past it, so those definitions could never attach. The
+ * tables are static and small (~20 bytes per slot). */
+#define BENDER_NATIVE_REGISTRY_MAX 4096
+#define BENDER_NATIVE_REGISTRY_BUCKETS 4096u /* power of two */
 
 #ifdef BENDER_NATIVE_EXECUTORS
 static const BenderNativeCode *native_registry[BENDER_NATIVE_REGISTRY_MAX];
@@ -2772,6 +2776,13 @@ void bender_native_registry_add(const BenderNativeCode *n) {
         native_registry_keys[idx] = key;
         native_registry_chain[idx] = native_registry_buckets[b] - 1;
         native_registry_buckets[b] = idx + 1;
+    } else {
+        static int warned;
+        if (!warned) {
+            warned = 1;
+            fprintf(stderr, "bender: native descriptor registry full (%d); "
+                    "further executors cannot attach\n", BENDER_NATIVE_REGISTRY_MAX);
+        }
     }
     native_registry_gen++;
     bender_vm.native_possible = 1;
