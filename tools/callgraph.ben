@@ -187,6 +187,10 @@
       (set dup-of other)
       (unless (get entry mine) (put entry mine id))))
   (array/push defs @{:d d :name name
+                     # AI-authored: which channel registered this def. The
+                     # linked-kernel tier (emit-native-lib) needs the REAL
+                     # module function's exact bytecode, not the analysis copy.
+                     :real (truthy? real-channel)
                      :hint (if dup-of nil hint)
                      :profiled (if dup-of nil profiled)
                      :source source
@@ -5527,6 +5531,7 @@
             (unless entry (put emitted-names id nm))
             (array/push kernels {:name nm :code (if entry (string "static " (res :code)) (res :code))
                                  :externs (res :externs) :protected entry
+                                 :id id :pt (get pts id) :rt (rts id)
                                  :wrapper (if entry (pure-leaf-wrapper entry)
                                             (wrapper-for nm (get pts id) (rts id) id))})
             (set changed true))
@@ -5859,6 +5864,148 @@
     (buffer/push-string cout "\n")
     (buffer/push-string cout (k :wrapper))
     (buffer/push-string cout "\n"))
+  # --- Linked imported-module kernels (AI-authored) ----------------------
+  # The name-rebinding prelude only reaches entry-file call sites; callers
+  # inside imported modules bake the function VALUE (see the FFI alias
+  # tier below). Kernels whose REAL module function is known are linked by
+  # rewriting that function's definition in place at image start
+  # (bender_native_link_install, mkimage native-linked.jdn). Every holder
+  # of the function then reaches a guarded wrapper; the boxed body survives
+  # as a separate function and runs for every input the guards do not
+  # prove, so a linked kernel can only change speed, not results.
+  # Refused classes (docs/internals/native-linked-kernels.md):
+  #   - no real-channel registration, or real bytecode/constants differ
+  #     from the analysed copy the kernel was emitted from;
+  #   - params other than :double/:number, returns other than
+  #     :double/:number/:nil (int widths wrap, arrays alias/abort, float32
+  #     rounds -- the boxed fallback could not be selected by a type guard);
+  #   - kernels (or kernels they call) with abort/panic/exit/print paths or
+  #     extern C calls: their errors differ from the boxed function's;
+  #   - closures, vararg, nested defs (no standalone boxed original).
+  (def link-param-types @{:double true :number true})
+  (def link-return-types @{:double true :number true :nil true})
+  (defn- link-constant-key [x]
+    (cond (number? x) [:number (string/format "%.17g" x)]
+          (or (string? x) (keyword? x) (symbol? x) (boolean? x) (nil? x) (cfunction? x))
+          [(type x) (string x)]
+          [(type x)]))
+  (defn- link-real-info [id]
+    (def info (get defs id))
+    (if (info :real) info
+      (do (var hit nil)
+        (each other defs
+          (when (and (nil? hit) (= id (other :name-duplicate)) (other :real))
+            (set hit other)))
+        hit)))
+  (defn- link-unsafe-text? [code]
+    (some |(string/find $ code) ["abort(" "bender_panic" "fprintf(" "printf(" "exit("]))
+  (def link-plain (filter |(and ($ :id) (not ($ :protected)) (not ($ :dispatch))) kernels))
+  (def link-clean @{})
+  (each k link-plain
+    (put link-clean (emit-c-name (k :name))
+         (and (empty? (or (k :externs) [])) (not (link-unsafe-text? (k :code))))))
+  (var link-changed true)
+  (while link-changed
+    (set link-changed false)
+    (each k link-plain
+      (def cn (emit-c-name (k :name)))
+      (when (get link-clean cn)
+        (eachp [other ok] link-clean
+          (when (and (not ok) (not= other cn) (string/find (string other "(") (k :code)))
+            (put link-clean cn false)
+            (set link-changed true))))))
+  (def linked @[])
+  (each k link-plain
+    (def id (k :id))
+    (def cn (emit-c-name (k :name)))
+    (def canon ((get defs id) :d))
+    (def real (link-real-info id))
+    (def rd (and real (real :d)))
+    (def why
+      (cond
+        (nil? rd) "no imported-module registration"
+        (not (and (string? (real :source)) (string/has-suffix? ".ben" (real :source))
+                  (string? (rd :source)))) "no module source"
+        (not (all |(get link-param-types $) (k :pt))) "param type not linkable"
+        (not (get link-return-types (k :rt))) "return type not linkable"
+        (not (get link-clean cn)) "kernel has abort/panic/extern paths"
+        (or (rd :vararg) (rd :structarg)
+            (not (empty? (or (rd :environments) [])))
+            (not (empty? (or (rd :defs) [])))) "closure/vararg/nested definition"
+        (not (and (= (rd :arity) (length (k :pt))) (= (rd :min-arity) (rd :arity))
+                  (= (rd :max-arity) (rd :arity)))) "arity shape"
+        (not (deep= (rd :bytecode-words) (canon :bytecode-words))) "real bytecode differs from analysed copy"
+        (not (deep= (map link-constant-key (or (rd :constants) []))
+                    (map link-constant-key (or (canon :constants) [])))) "real constants differ from analysed copy"
+        nil))
+    (if why
+      # entry-file kernels have no real-channel registration: they keep
+      # the existing rebind path silently
+      (when real (print "native-link-skip " id " " (k :name) " " why))
+      (array/push linked {:id id :name (k :name) :cname cn :pt (k :pt) :rt (k :rt)
+                          # the definition's own compiled source string: the
+                          # exact value mkimage reads back through disasm
+                          :source (rd :source)
+                          :words (tuple ;(rd :bytecode-words))
+                          :constants (tuple ;(map link-constant-key (or (rd :constants) [])))})))
+  (each l linked
+    (def id (l :id))
+    (def cn (l :cname))
+    (def n (length (l :pt)))
+    (def p (string "n_link_" id))
+    (def guards (string/join (seq [i :range [0 n]]
+                               (string " && bender_checktype(argv[" i "], BENDER_NUMBER)")) ""))
+    (def args (string/join (seq [i :range [0 n]] (string "bender_unwrap_number(argv[" i "])")) ", "))
+    (print "native-linked " id " " (l :name) " " (l :source))
+    (buffer/push-string cout (string
+      "#if BENDER_NATIVE_TELEMETRY\n"
+      "static BENDER_THREAD_LOCAL unsigned long long " p "_calls, " p "_fallbacks;\n"
+      "static void " p "_report(void) {\n"
+      "  if (" p "_calls || " p "_fallbacks) fprintf(stderr, \"native-linked id=" id " name=" cn
+      " calls=%llu fallbacks=%llu\\n\", " p "_calls, " p "_fallbacks);\n}\n"
+      "#define " p "_HIT() (++" p "_calls)\n#define " p "_FALLBACK() (++" p "_fallbacks)\n"
+      "#else\n#define " p "_HIT() ((void)0)\n#define " p "_FALLBACK() ((void)0)\n#endif\n"
+      "/* Per-VM: the boxed original lives in the VM that ran the install. */\n"
+      "static BENDER_THREAD_LOCAL int " p "_ready;\n"
+      "static BENDER_THREAD_LOCAL Bender " p "_original;\n"
+      "static Bender " p "_wrapper(int32_t argc, Bender *argv) {\n"
+      "    if (argc == " n guards ") {\n"
+      "        " p "_HIT();\n"
+      (if (= (l :rt) :nil)
+        (string "        " cn "(" args ");\n        return bender_wrap_nil();\n")
+        (string "        return bender_wrap_number(" cn "(" args "));\n"))
+      "    }\n"
+      "    " p "_FALLBACK();\n"
+      "    if (!" p "_ready) bender_panicf(\"native linked kernel " (emit-c-string-literal (l :name))
+      ": boxed original not installed in this VM\");\n"
+      "    return bender_call(bender_unwrap_function(" p "_original), argc, argv);\n"
+      "}\n")))
+  (unless (empty? linked)
+    (buffer/push-string cout
+      (string
+        "/* mkimage prelude: (native-link-install <function> <id>) -> true when linked. */\n"
+        "static Bender n_link_install(int32_t argc, Bender *argv) {\n"
+        "    bender_fixarity(argc, 2);\n"
+        "    if (!bender_checktype(argv[0], BENDER_FUNCTION)) return bender_wrap_false();\n"
+        "    BenderCFunction w = NULL; int32_t arity = -1; int *ready = NULL; Bender *orig = NULL;\n"
+        "    switch (bender_getinteger(argv, 1)) {\n"
+        (string/join (seq [l :in linked]
+                       (def p (string "n_link_" (l :id)))
+                       (string "    case " (l :id) ": w = " p "_wrapper; arity = " (length (l :pt))
+                               "; ready = &" p "_ready; orig = &" p "_original; break;\n")) "")
+        "    default: return bender_wrap_false();\n"
+        "    }\n"
+        "    if (*ready) return bender_wrap_false();\n"
+        "    Bender o;\n"
+        "    if (!bender_native_link_install(bender_unwrap_function(argv[0]), w, arity, &o)) {\n"
+        "        fprintf(stderr, \"native link install refused id=%d; staying boxed\\n\", (int) bender_getinteger(argv, 1));\n"
+        "        return bender_wrap_false();\n"
+        "    }\n"
+        "    *orig = o;\n"
+        "    bender_gcroot(o);\n"
+        "    *ready = 1;\n"
+        "    return bender_wrap_true();\n"
+        "}\n\n")))
   # --- FFI alias tier: plan, emit, manifest ------------------------------
   # The census above is the static contract; emit only where THIS image
   # actually contains a definition with the verified body shape (a refusal
@@ -5907,6 +6054,8 @@
     (buffer/push-string cout (string "    "
       (if (k :protected) (string "n_guard_" ((k :protected) :id)) (emit-c-name (k :name)))
       "_telemetry_report();\n")))
+  (each l linked
+    (buffer/push-string cout (string "    n_link_" (l :id) "_report();\n")))
   (buffer/push-string cout "}\n#endif\n\n")
   (buffer/push-string cout "void native_init(BenderTable *env) {\n")
   (each k kernels
@@ -5931,6 +6080,12 @@
     (buffer/push-string cout "    { \"dispatch-set-boxed\", cfun_disp_set_boxed, NULL },\n"))
   (when (not (empty? alias-plans))
     (buffer/push-string cout "    { \"ffi-alias-install\", cfun_ffi_alias_install, NULL },\n"))
+  (unless (empty? linked)
+    (buffer/push-string cout "    { \"native-link-install\", n_link_install, NULL },\n")
+    # Named so a linked definition (whose shim holds the wrapper as its
+    # only constant) stays marshallable by registry name.
+    (each l linked
+      (buffer/push-string cout (string "    { \"native-link/" (l :id) "\", n_link_" (l :id) "_wrapper, NULL },\n"))))
   (buffer/push-string cout "    { NULL, NULL, NULL } };\n")
   (buffer/push-string cout "    bender_cfuns(env, \"native\", regs);\n")
   (buffer/push-string cout "    bender_native_register_predicates(env);\n")
@@ -5947,6 +6102,9 @@
                                      " ffi aliases installable\\n\");\n")))
   (when (not (empty? kernels))
     (buffer/push-string cout (string "    fprintf(stderr, \"native_init: registered " (length kernels) " wrappers\\n\");\n")))
+  (unless (empty? linked)
+    (buffer/push-string cout (string "    fprintf(stderr, \"native_init: " (length linked)
+                                     " imported-module kernels linkable\\n\");\n")))
   (when (not (empty? executors))
     # Report the RUNTIME verdict, not the build manifest. Without the
     # compile-time -DBENDER_NATIVE_EXECUTORS opt-in, bender_native_register is
@@ -5978,6 +6136,14 @@
   (buffer/push-string cout " return bender_wrap_nil();\n}\n")
   (spit (string outdir "/native-protected.jdn")
         (string/format "%j" {:version 1 :entries (map |($0 :protected) (filter |($0 :protected) kernels))}))
+  # Always written (possibly empty) so a reused native dir never carries a
+  # stale manifest into mkimage.
+  (spit (string outdir "/native-linked.jdn")
+        (string/format "%j" {:version 1
+                             :entries (map |{:version 1 :id ($0 :id) :name ($0 :name)
+                                             :source ($0 :source) :arity (length ($0 :pt))
+                                             :words ($0 :words) :constants ($0 :constants)}
+                                          linked)}))
   (spit (string outdir "/native.c") cout)
   (def nl @"")
   (each k kernels

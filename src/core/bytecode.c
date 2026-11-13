@@ -2897,3 +2897,111 @@ BenderFunction *bender_thunk(BenderFuncDef *def) {
     bender_assert(def->environments_length == 0, "tried to create thunk that needs upvalues");
     return func;
 }
+
+/* AI-authored: link a generated Tier-A kernel wrapper onto an existing
+ * definition (tools/callgraph.ben native-linked.jdn, installed by the
+ * mkimage prelude). Imported-module call sites bake the function VALUE
+ * as a constant, so renaming bindings cannot reach them; this rewrites
+ * the definition in place, exactly as bender_ffi_alias_install does, so
+ * every holder of `f` -- baked constants, table fields, captures made
+ * before the image ran -- reaches the wrapper:
+ *
+ *   push/push2/push3 0 .. arity-1 ; ldc arity 0 ; tcall arity
+ *
+ * with BENDER_FUNCDEF_FLAG_FFI_ALIAS so the VM and loop executors call the
+ * wrapper directly. Unlike the FFI tier the boxed body is NOT discarded:
+ * the original definition's contents move into a fresh funcdef, returned
+ * as a new standalone function in *original, which the wrapper calls for
+ * every input its guards do not prove. The rewritten definition keeps its
+ * name, source, arity bounds and first source line, so arity errors and
+ * profile/site identity are those of the original.
+ *
+ * Refused (returns 0, touches nothing): vararg, struct-arg, named-arg,
+ * already-aliased, closures (environments) or nested definitions, arity
+ * mismatches, and empty bodies. The caller must run this before any frame
+ * of `f` is live (image prelude). */
+BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wrapper,
+                                        int32_t arity, Bender *original) {
+    if (NULL == f || NULL == wrapper || NULL == original) return 0;
+    BenderFuncDef *d = f->def;
+    if (NULL == d) return 0;
+    if (d->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_STRUCTARG |
+                    BENDER_FUNCDEF_FLAG_FFI_ALIAS | BENDER_FUNCDEF_FLAG_FFI_ALIAS_DECL))
+        return 0;
+    if (d->named_args_count != 0) return 0;
+    if (arity < 0 || arity > 200) return 0;
+    if (d->arity != arity || d->min_arity != arity || d->max_arity != arity) return 0;
+    if (d->environments_length != 0 || d->defs_length != 0) return 0;
+    if (NULL == d->bytecode || d->bytecode_length <= 0) return 0;
+    int32_t nops = ((arity + 2) / 3) + 2;
+    uint32_t *bc = bender_malloc(sizeof(uint32_t) * (size_t) nops);
+    Bender *consts = bender_malloc(sizeof(Bender));
+    BenderSourceMapping *sm = NULL;
+    if (NULL == bc || NULL == consts) {
+        BENDER_OUT_OF_MEMORY;
+    }
+    if (NULL != d->sourcemap) {
+        sm = bender_malloc(sizeof(BenderSourceMapping) * (size_t) nops);
+        if (NULL == sm) {
+            BENDER_OUT_OF_MEMORY;
+        }
+        for (int32_t k = 0; k < nops; k++) sm[k] = d->sourcemap[0];
+    }
+    /* Move the boxed body: the struct copy transfers ownership of every
+     * malloc'd array (bytecode, constants, sourcemap, bitsets, symbolmap)
+     * to o; d receives fresh arrays below, so nothing is freed twice. */
+    BenderFuncDef *o = bender_funcdef_alloc();
+    {
+        BenderGCObject keep = o->gc;
+#ifdef BENDER_TTFX_SITE_PROFILE
+        uint64_t keep_id = o->site_profile_id;
+#endif
+        *o = *d;
+        o->gc = keep;
+#ifdef BENDER_TTFX_SITE_PROFILE
+        o->site_profile_id = keep_id;
+#endif
+    }
+    o->native_code = NULL;
+    o->native_attach_gen = 0;
+    o->native_verified = NULL;
+    o->native_verified_epoch = 0;
+    int32_t w = 0;
+    int32_t off = 0;
+    while (off < arity) {
+        int32_t n = arity - off;
+        if (n > 3) n = 3;
+        if (n == 3) {
+            bc[w++] = (uint32_t) JOP_PUSH_3 | ((uint32_t) off << 8) |
+                      ((uint32_t)(off + 1) << 16) | ((uint32_t)(off + 2) << 24);
+        } else if (n == 2) {
+            bc[w++] = (uint32_t) JOP_PUSH_2 | ((uint32_t) off << 8) | ((uint32_t)(off + 1) << 16);
+        } else {
+            bc[w++] = (uint32_t) JOP_PUSH | ((uint32_t) off << 8);
+        }
+        off += n;
+    }
+    bc[w++] = (uint32_t) JOP_LOAD_CONSTANT | ((uint32_t) arity << 8);
+    bc[w++] = (uint32_t) JOP_TAILCALL | ((uint32_t) arity << 8);
+    consts[0] = bender_wrap_cfunction(wrapper);
+    d->bytecode = bc;
+    d->bytecode_length = w;
+    d->constants = consts;
+    d->constants_length = 1;
+    d->sourcemap = sm;
+    d->defs = NULL;
+    d->defs_length = 0;
+    d->environments = NULL;
+    d->environments_length = 0;
+    d->closure_bitset = NULL;
+    d->symbolmap = NULL;
+    d->symbolmap_length = 0;
+    d->native_code = NULL;
+    d->native_verified = NULL;
+    d->native_verified_epoch = 0;
+    d->slotcount = arity + 1;
+    bender_def_addflags(d);
+    d->flags |= BENDER_FUNCDEF_FLAG_FFI_ALIAS;
+    *original = bender_wrap_function(bender_thunk(o));
+    return 1;
+}
