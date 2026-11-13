@@ -69,6 +69,9 @@
 (when (string/find "lk-band" names)
   (assert (string/find "lk-band kernel has abort/panic/extern paths" log) "abort-path refusal is reported"))
 (assert (string/find "native links: 1 install form(s) prepended" log) "mkimage prepends exactly one link install")
+# The seal is emitted whenever the manifest is non-empty, independent of how
+# many installs survived refusal.
+(assert (string/find "native link installer sealed" log) "mkimage seals the installer")
 # Image vs interpreter, byte for byte.
 (assert (= 0 (os/execute ["/bin/sh" "-c" (string binary " > " root "/image.out 2> " root "/image.err")] :e env))
         "linked image exits clean")
