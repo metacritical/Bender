@@ -202,8 +202,14 @@ fails the test.
   (in range, `& 0xFF` value, zero-fill growth, non-integer value), tables
   (existing key natively; insertion, prototype-only key and nil removal exit),
   an abstract setter (exactly-once calls), error receivers (number, tuple,
-  abstract without setter), and a generational-barrier check: heap objects
-  stored natively into an aged array must survive collections. In-range
+  abstract without setter), and GC-barrier accounting: every case requires identical
+  `BENDER_NATIVE_STAT_BARRIER_CALLS` deltas in the VM and native runs, and an
+  explicit case requires exactly one `bender_gc_barrier` per native array
+  store (a missing or duplicated barrier fails; verified once on a scratch copy
+  with the barrier removed). A young-object survival check follows as a smoke
+  test only: the collector marks promoted pages dirty at promotion and clears
+  the flag only at a major that also resets ages, so `bender_collect_minor()`
+  cannot distinguish a missing barrier by survival. In-range
   stores must show zero `JOP_PUT_INDEX` exits; every other case must exit
   before mutating so the VM performs it once.
 

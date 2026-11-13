@@ -12,6 +12,7 @@
  * invalid value, non-container receiver), so the VM performs those once. */
 #include "state.h"
 #include "fiber.h"
+#include "gc.h"
 #include NATIVE_EXECUTOR_C
 #include NATIVE_IDS_H
 #include "native-diff-harness.h"
@@ -32,6 +33,10 @@ static void ab_put(void *p, Bender key, Bender value) {
 }
 static const BenderAbstractType AB_SETTER = { .name = "puti/setter", .put = ab_put };
 static const BenderAbstractType AB_NOSET = { .name = "puti/nosetter" };
+/* Young object whose gc hook proves it was reclaimed. */
+static int tracked_freed;
+static int tracked_gc(void *p, size_t len) { (void)p; (void)len; tracked_freed++; return 0; }
+static const BenderAbstractType AB_TRACK = { .name = "puti/tracked", .gc = tracked_gc };
 
 static Bender mk_arr8(void) {
     BenderArray *a = bender_array(8);
@@ -154,16 +159,22 @@ static void diff(const Target *t, const char *label, Maker mk, Bender v, int n,
     Bender a2[3] = { c2, v, bender_wrap_integer(n) };
     NxhRun vm, nat;
     int p0 = ab_puts;
+    uint64_t bar0 = bender_native_stat(BENDER_NATIVE_STAT_BARRIER_CALLS);
     nxh_run_fn(t->fn, 0, t->code, TEST_BUDGET, 3, a1, &vm);
+    uint64_t vm_barriers = bender_native_stat(BENDER_NATIVE_STAT_BARRIER_CALLS) - bar0;
     int vm_puts = ab_puts - p0;
     Bender vm_last = ab_last_val; int64_t vm_key = ab_last_key;
     p0 = ab_puts;
     ab_last_key = -1; ab_last_val = bender_wrap_nil();
     uint64_t x0 = bender_native_exit_stat(JOP_PUT_INDEX), e0 = *t->entries;
+    bar0 = bender_native_stat(BENDER_NATIVE_STAT_BARRIER_CALLS);
     nxh_run_fn(t->fn, 1, t->code, TEST_BUDGET, 3, a2, &nat);
+    uint64_t nat_barriers = bender_native_stat(BENDER_NATIVE_STAT_BARRIER_CALLS) - bar0;
     uint64_t exits = bender_native_exit_stat(JOP_PUT_INDEX) - x0;
     nxh_same(&vm, &nat);
     assert(*t->entries > e0 && "native descriptor never entered");
+    /* Every store takes the same bender_gc_barrier calls natively as in the VM. */
+    assert(nat_barriers == vm_barriers && "native puti store skipped or duplicated a GC barrier");
     assert((vm.signal == BENDER_SIGNAL_ERROR) == (expect_error != 0));
     if (vm.signal == BENDER_SIGNAL_OK) assert(same_container(c1, c2));
     /* Abstract setter: identical call count, key and value (exactly once). */
@@ -224,28 +235,39 @@ int main(int argc, char **argv) {
     diff(&tv, "abstract-setter", mk_abs_setter, bender_wrap_integer(42), n, EXITS_SOME, 0);
     assert(ab_puts > 0);
 
-    /* Generational barrier: age a container, then store fresh heap objects
-     * natively; they must survive collections (ASan/UBSan catch a missed
-     * barrier as a use-after-free in the later walk). */
+    /* GC barrier accounting. diff() already requires identical
+     * BENDER_NATIVE_STAT_BARRIER_CALLS in the VM and native runs; make the
+     * array case explicit so it cannot degenerate to 0 == 0: n stores of a
+     * heap value into an in-range array slot call bender_gc_barrier exactly
+     * once each, natively. (The collector currently marks promoted pages
+     * dirty at the young->old transition and clears the flag only at a
+     * major that also resets ages, so a plain minor cannot distinguish a
+     * missing barrier by object survival; the call count is the observable.)
+     * The survival check afterwards is a smoke test, not a discriminator. */
     {
         Bender c = mk_arr8();
         bender_gcroot(c);
-        bender_collect(); bender_collect(); bender_collect();
-        BenderArray *fresh = bender_array(4);
-        for (int i = 0; i < 4; i++) bender_array_push(fresh, bender_wrap_integer(1000 + i));
-        Bender fv = bender_wrap_array(fresh);
-        Bender args[3] = { c, fv, bender_wrap_integer(n) };
+        for (int i = 0; i < 4; i++) bender_collect_minor();
+        tracked_freed = 0;
+        Bender young = bender_wrap_abstract(bender_abstract(&AB_TRACK, 8));
+        Bender args[3] = { c, young, bender_wrap_integer(n) };
         NxhRun r;
+        uint64_t bar0 = bender_native_stat(BENDER_NATIVE_STAT_BARRIER_CALLS);
+        uint64_t x0 = bender_native_exit_stat(JOP_PUT_INDEX);
         nxh_run_fn(val, 1, tv.code, TEST_BUDGET, 3, args, &r);
         assert(r.signal == BENDER_SIGNAL_OK);
-        fresh = NULL; fv = bender_wrap_nil();
-        bender_collect(); bender_collect();
-        Bender got = bender_unwrap_array(c)->data[3];
-        assert(bender_checktype(got, BENDER_ARRAY));
-        BenderArray *g = bender_unwrap_array(got);
-        assert(g->count == 4 && bender_unwrap_integer(g->data[3]) == 1003);
+        assert(bender_native_exit_stat(JOP_PUT_INDEX) == x0 && "barrier case must store natively");
+        assert(bender_native_stat(BENDER_NATIVE_STAT_BARRIER_CALLS) - bar0 == (uint64_t)n &&
+               "each native array puti must call bender_gc_barrier once");
+        void *stored_ptr = bender_unwrap_abstract(bender_unwrap_array(c)->data[3]);
+        young = bender_wrap_nil(); args[1] = young;
+        bender_collect_minor();
+        bender_collect_minor();
+        bender_collect();
+        assert(tracked_freed == 0);
+        assert(bender_unwrap_abstract(bender_unwrap_array(c)->data[3]) == stored_ptr);
         bender_gcunroot(c);
-        puts("puti stores keep young objects alive through collections");
+        puts("puti array stores call the GC barrier once each; stored object survives collections");
     }
 
     bender_deinit();
