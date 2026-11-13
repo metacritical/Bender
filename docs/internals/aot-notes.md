@@ -338,19 +338,26 @@ Manual `--pgo` (collect with workload, widen, gate, install) works
 but needs expert plumbing per build. The automatic loop closes it with no
 manual intervention after a one-time workload:
 
-- **Interpreter development runs collect by default.** `bender app.ben`
-  writes a per-run diagnostic dump under
+- **Interpreter development collection is opt-in.** An ordinary
+  `bender app.ben` neither starts the VM profiler (which disables the native
+  call/return fast paths for the whole process) nor touches the cache. This
+  AI-authored change was made at the user's direction because default
+  collection cost ~20-60 ms per ttfx run and an unbounded foreground merge on
+  normally-returning scripts (`tmp/p0-startup/P0-SUMMARY.md`), while explicit
+  `--pgo` training already covers native builds. `BENDER_PROFILE=1` (without
+  `BENDER_PROFILE_OUT`) writes a per-run diagnostic dump under
   `$XDG_CACHE_HOME/bender/pgo/interpreter/source-<key>/` (or `~/.cache/...`),
   keyed by canonical source path. Each completed PID/attempt run carries
   source-path-and-bytes metadata. Under a per-source lock, compatible runs
   recompute `cumulative.jdn` from immutable run inputs (no replayed increments
   after interrupted publication). Changed source bytes cannot join an old
-  aggregate; unknown runs remain separate. `BENDER_NO_PROFILE=1` disables
-  implicit collection. Explicit `BENDER_PROFILE=1` / `BENDER_PROFILE_OUT=path`
-  keep their existing behavior. Interpreter diagnostics are **not** promoted
-  into the gateable AOT cache: they have no replayable workload identity.
-  Only an explicit `--pgo` collection can seed that cache. Failed cache
-  writes never change application output.
+  aggregate; unknown runs remain separate. `BENDER_NO_PROFILE=1` suppresses
+  the run file. `BENDER_PROFILE=1` + `BENDER_PROFILE_OUT=path` keeps its
+  existing explicit-dump behavior. Interpreter diagnostics are **not**
+  promoted into the gateable AOT cache: they have no replayable workload
+  identity. Only an explicit `--pgo` collection can seed that cache. Failed
+  cache writes never change application output. A script that ends in
+  `os/exit` exits before the run file is published (unchanged behavior).
 - **AOT binary runs collect on demand.** AOT binaries (generated `main`) collect a
   type profile into the standard cache when no profile exists yet;
   `BENDER_AUTO_PGO=1` forces additional runs into unique sidecars rather

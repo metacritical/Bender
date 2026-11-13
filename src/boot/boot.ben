@@ -7344,10 +7344,13 @@
                                             final binary omits automatic profiling and native telemetry
                                           -Oz optimizes/strips a staged binary for size
                                           --upx requires supported Linux ELF, UPX and parity workload
-                Environment (PGO):     ordinary script runs collect diagnostics by default;
-                                          BENDER_NO_PROFILE=1 disables implicit collection
-                                          BENDER_PROFILE=1 enables explicit interpreter collection;
-                                          BENDER_PROFILE_OUT=path writes the profile dump
+                Environment (PGO):     ordinary script runs collect no profile by default;
+                                          BENDER_PROFILE=1 opts a script run into source-bound
+                                            diagnostic collection
+                                          BENDER_PROFILE_OUT=path (with BENDER_PROFILE=1) writes an
+                                            explicit profile dump instead
+                                          BENDER_NO_PROFILE=1 disables development collection and
+                                            AOT-binary auto-PGO
                                           BENDER_AUTO_PGO=1 forces AOT-binary diagnostic sidecars
                                           BENDER_AUTO_PGO_MIN_CALLS=N sets auto dump threshold (10000)
                                           XDG_CACHE_HOME selects the PGO cache root
@@ -7463,35 +7466,43 @@
             (if compile-only
               (flycheck arg :exit exit-on-error :env env)
               (do
-                # Implicit interpreter runs are diagnostic, never gateable.
-                # Explicit BENDER_PROFILE_OUT keeps its legacy dump point.
+                # AI-authored change: development collection is opt-in. A
+                # plain run neither starts the VM profiler (which turns off
+                # the native call/return fast paths for the whole process)
+                # nor touches the profile cache. BENDER_PROFILE=1 without an
+                # output path publishes a source-bound diagnostic run file;
+                # BENDER_NO_PROFILE still suppresses that file. Explicit
+                # BENDER_PROFILE_OUT keeps its legacy dump point. Diagnostics
+                # are never gateable.
                 (def explicit-profile (getenv-alias "BENDER_PROFILE"))
                 (def explicit-output (getenv-alias "BENDER_PROFILE_OUT"))
-                (var implicit-output nil)
+                (var dev-output nil)
                 (var initial-source nil)
-                (when (and (not (getenv-alias "BENDER_NO_PROFILE"))
-                           (not explicit-profile) (not explicit-output))
-                  (set implicit-output (development-profile-path arg))
-                  (when implicit-output
+                (when (and explicit-profile (not explicit-output)
+                           (not (getenv-alias "BENDER_NO_PROFILE")))
+                  (set dev-output (development-profile-path arg))
+                  (when dev-output
                     (set initial-source (aot-source-identity [arg]))
-                    (unless initial-source (set implicit-output nil)))
-                  (when implicit-output (development-mkdir-p (development-profile-dir)))
-                  (when (and implicit-output (os/stat implicit-output))
-                    (set implicit-output nil)))
-                (when (or explicit-profile implicit-output)
+                    (unless initial-source (set dev-output nil)))
+                  (when dev-output (development-mkdir-p (development-profile-dir)))
+                  (when (and dev-output (os/stat dev-output))
+                    (set dev-output nil)))
+                (when explicit-profile
                   (debug/profile-start))
                 (dofile arg :exit exit-on-error :env env)
                 (when explicit-output (debug/profile-dump explicit-output))
                 (run-main env subargs)
-                (when implicit-output
-                  (try (do (def pending (string implicit-output ".pending"))
+                (when dev-output
+                  # The second read proves the bytes did not change during
+                  # the run; observations of changed code never publish.
+                  (try (do (def pending (string dev-output ".pending"))
                            (debug/profile-dump pending)
                            (when (and (> (or (os/stat pending :size) 0) 0)
                                       (deep= initial-source (aot-source-identity [arg])))
-                             (spit (string implicit-output ".meta")
+                             (spit (string dev-output ".meta")
                                    (string/format "%j" initial-source))
-                             (os/rename pending implicit-output)
-                             (development-profile-accumulate arg implicit-output)))
+                             (os/rename pending dev-output)
+                             (development-profile-accumulate arg dev-output)))
                     ([_] nil)))))))
         (set i lenargs))))
 
