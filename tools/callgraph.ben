@@ -44,7 +44,10 @@
 # already carry the same pragmas (tools/loop-executor.ben); both native
 # translation units emitted here start with this prologue.
 (def native-fp-prologue
-  (string "#pragma STDC FP_CONTRACT OFF\n"
+  # -ffast-math (and -ffp-contract=fast) override the pragma and would
+  # silently break VM parity; refuse such builds outright, like Tier B.
+  (string "#ifdef __FAST_MATH__\n#error Native kernels require strict floating-point semantics\n#endif\n"
+          "#pragma STDC FP_CONTRACT OFF\n"
           "#if defined(__GNUC__) && !defined(__clang__)\n"
           "#pragma GCC optimize (\"fp-contract=off\")\n"
           "#endif\n"))
