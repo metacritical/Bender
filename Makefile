@@ -389,6 +389,14 @@ test-native-length:
 	@test '$(BENDERCONF_HEADER)' = 'src/conf/benderconf.h' || { echo 'N1 uses src/conf/benderconf.h; custom headers unsupported' >&2; exit 1; }
 	CC='$(HOSTCC)' N1_TEST_CFLAGS='$(CFLAGS)' N1_TEST_LDFLAGS='$(LDFLAGS)' sh test/suite-native-length.sh
 
+# fibertest (defined below) joins `make test` on POSIX hosts. Prerequisite
+# lists expand when the rule is read, so this must precede `test:`.
+ifeq ($(findstring MINGW,$(UNAME)), MINGW)
+FIBERTEST_FOR_TEST=fibertest-not-run
+else
+FIBERTEST_FOR_TEST=fibertest
+endif
+
 test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
@@ -488,11 +496,6 @@ fibertest: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 fibertest-not-run:
 	@echo "fibertest not run: tools/fiber-c-test.c needs fork, pipes and POSIX signals (Windows/MinGW build)"
 
-ifeq ($(findstring MINGW,$(UNAME)), MINGW)
-FIBERTEST_FOR_TEST=fibertest-not-run
-else
-FIBERTEST_FOR_TEST=fibertest
-endif
 
 valtest: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS)
 	for f in test/suite*.ben; do $(VALGRIND_COMMAND) ./$(BENDER_TARGET) "$$f" || exit; done
