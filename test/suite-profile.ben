@@ -223,6 +223,44 @@
 (each n (get big-info :edges) (+= big-taken n))
 (assert (> big-taken 0) "branch successors observed in a large definition")
 
+# AI-authored (S0.5): a container called as a function -- (record :key),
+# (array i), including in tail position -- records its receiver type at the
+# call PC, like get/in. ttfx reads every record field this way.
+(def prof-callrecv (eval '(fn prof-callrecv [t a] (+ (t :k) (a 0)))))
+(def prof-tailrecv (eval '(fn prof-tailrecv [t] (t :k))))
+(debug/profile-start)
+(prof-callrecv @{:k 1} @[2])
+(prof-tailrecv @{:k 3})
+(prof-tailrecv {:k 4})
+(debug/profile-dump "/tmp/suite-profile-callrecv.jdn")
+(var callrecv-info nil)
+(var tailrecv-info nil)
+(each [id info] (parse (slurp "/tmp/suite-profile-callrecv.jdn"))
+  (when (= (id 2) "prof-callrecv") (set callrecv-info info))
+  (when (= (id 2) "prof-tailrecv") (set tailrecv-info info)))
+(defn- receiver-pcs [info kind]
+  (def out @[])
+  (eachp [pc r] (get info :receivers)
+    (when (and (indexed? r) (index-of kind r)) (array/push out pc)))
+  out)
+(defn- call-pcs [f]
+  (def out @[])
+  (eachp [pc ins] ((disasm f) :bytecode)
+    (when (or (= 'call (ins 0)) (= 'tcall (ins 0))) (array/push out pc)))
+  out)
+(def callrecv-calls (call-pcs prof-callrecv))
+(def table-pcs (receiver-pcs callrecv-info :table))
+(def array-pcs (receiver-pcs callrecv-info :array))
+(assert (and (= 1 (length table-pcs)) (index-of (table-pcs 0) callrecv-calls))
+        "table-as-function read records :table at its call PC")
+(assert (and (= 1 (length array-pcs)) (index-of (array-pcs 0) callrecv-calls))
+        "array-as-function read records :array at its call PC")
+(def tail-pcs (receiver-pcs tailrecv-info :table))
+(assert (and (= 1 (length tail-pcs)) (index-of (tail-pcs 0) (call-pcs prof-tailrecv)))
+        "tail-position container read records at the tcall PC")
+(assert (deep= tail-pcs (receiver-pcs tailrecv-info :struct))
+        "one tail site unions table and struct receivers")
+
 # reset clears: old entries must not survive, even though the loader's
 # own evaluate/eval1 calls (one per top-level form) legitimately record
 (debug/profile-reset)

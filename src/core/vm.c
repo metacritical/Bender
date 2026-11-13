@@ -3068,6 +3068,12 @@ static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
             stack[A] = ret;
             vm_checkgc_pcnext();
         } else {
+            /* AI-authored (S0.5): a container called as a function --
+             * (record :key), (array i) -- is a collection read. Record its
+             * type at this call PC exactly like JOP_GET/JOP_IN do, before
+             * the read can raise or run a method. Profiling-only (the
+             * macro tests profile_table), allocation-free. */
+            vm_profile_receiver(callee);
             vm_commit();
             Bender ret = call_nonfn(fiber, callee);
             stack = fiber->data + fiber->frame;
@@ -3124,6 +3130,9 @@ static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
                 retreg = bender_unwrap_cfunction(callee)(argc, fiber->data + fiber->frame);
                 bender_fiber_popframe(fiber);
             } else {
+                /* AI-authored (S0.5): tail-position container read; same
+                 * receiver evidence as the JOP_CALL path above. */
+                vm_profile_receiver(callee);
                 retreg = call_nonfn(fiber, callee);
             }
             bender_fiber_popframe(fiber);
