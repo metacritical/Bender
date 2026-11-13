@@ -92,12 +92,34 @@ input, and byte-identical stdout against the interpreter.
 - `disasm` and debugging introspection of a linked function show the shim.
   The original body runs only through the fallback. The same is true of FFI
   aliases.
-- Fallback errors carry an extra C frame (`bender_call`) in stack traces.
-  The error value itself is the original's.
-- A linked shim marshalled into another VM (for example ev/thread) has no
-  boxed original in that VM. A guard failure there panics with "boxed
-  original not installed in this VM". That is the same contract that
-  entry-file kernel wrappers have today, which panic on wrong types.
+- Fallback errors carry an extra C frame in stack traces: the wrapper
+  cfunction `native/native-link/<id>`. The error value itself is the
+  original's.
+- **Semantic restriction for other VMs.** A linked shim marshalled into
+  another VM (a lane, or ev/thread) has no boxed original there, because the
+  original lives in the main VM's leaf table. In such a VM a guard failure
+  panics with "boxed original not installed in this VM" instead of running
+  the boxed body. For a kernel whose `:number` parameters were inferred
+  rather than declared, a non-number argument may be legal in the boxed body
+  (for example under `<` or `=`), so a valid program can behave differently
+  in a non-main VM. Entry-file kernel wrappers already have this contract;
+  linking extends it to imported functions. Tracked to fix by shipping the
+  original with the code cache, or by refusing linking for programs that
+  spawn VMs.
+- With profiling or tracing on, the FFI_ALIAS fast path is disabled and the
+  shim body runs instead (push, constant load, tail call to the same wrapper).
+  The profiler keys rows by definition, and the shim and the fallback share
+  name, source and line, so a profiled fallback call is counted twice: once
+  for the shim, once for the original.
+- `debug/fbreak` on a linked function sets the breakpoint on the shim, and
+  a line breakpoint can resolve to either the shim or the moved original.
+- The image prelude seals the installer whenever the linked manifest is
+  non-empty, even when every install was refused, so program code can never
+  rewrite a live definition. The build log reports
+  `mkimage: native link installer sealed`.
+- Imported linking adds `-ffp-contract=off` to the AOT compile line, which
+  also applies to user extern C sources compiled into the binary: they no
+  longer get floating-point contraction either.
 - Telemetry builds print `native-linked id=<id> name=<c-name> calls=<n>
   fallbacks=<m>` at exit. Kernels built with `BENDER_NATIVE_TELEMETRY=0`
   print nothing.
