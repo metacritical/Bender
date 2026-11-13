@@ -50,7 +50,7 @@
 #  endif
 #endif
 #ifdef BENDER_ASAN
-/* Warm stack cache: clear stale stack redzones on a reused mapping. */
+/* Clear stale stack redzones when (re)priming a used mapping. */
 void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
 #endif
 
@@ -424,6 +424,24 @@ void bender_fiber_stack_cache_clear(void) {
  * "machine context" is the saved stack pointer: every other piece of state
  * lives on the coroutine's own stack. Other architectures fall back to
  * <ucontext.h> swapcontext. */
+#ifdef BENDER_ASAN
+/* Priming restarts a stack from its top, so every frame that ran there
+ * before is dead -- but stack-instrumented ASan builds still hold those
+ * frames' redzones in shadow memory (the old trampoline frame never
+ * returned), and the priming stores below would trip them. That happens
+ * on a reset fiber's own mapping, a warm-cache mapping, and the lane-
+ * shared stack. Clear the top window priming and the trampoline use; a
+ * fresh mmap already has clean shadow there. */
+static void fiber_ctx_prime_unpoison(void *base, size_t size) {
+    size_t n = size < (size_t) BENDER_FIBER_STACK_INIT_BYTES ?
+               size : (size_t) BENDER_FIBER_STACK_INIT_BYTES;
+    __asan_unpoison_memory_region((char *) base + size - n, n);
+}
+#define FIBER_CTX_PRIME_UNPOISON(base, size) fiber_ctx_prime_unpoison((base), (size))
+#else
+#define FIBER_CTX_PRIME_UNPOISON(base, size) ((void) 0)
+#endif
+
 #if defined(__x86_64__) || defined(__aarch64__)
 #if defined(__APPLE__)
   #define BENDER_CTX_SYM "_bender_fiber_ctx_swap"
@@ -479,6 +497,7 @@ __asm__(
 void bender_fiber_ctx_prime(BenderFiberCtx *ctx, void *base, size_t size,
                            void (*entry)(void)) {
   uintptr_t top = ((uintptr_t)base + size) & ~(uintptr_t)15;
+  FIBER_CTX_PRIME_UNPOISON(base, size);
 #if defined(__x86_64__)
   /* entry's first instruction needs rsp%16 == 8 (as if reached by `call`).
    * sp_fiber ctx_swap pops 6 callee-saved regs then `ret`s: [entry][rbp]
@@ -504,6 +523,7 @@ void bender_fiber_ctx_swap(BenderFiberCtx *from, BenderFiberCtx *to) {
 
 void bender_fiber_ctx_prime(BenderFiberCtx *ctx, void *base, size_t size,
                            void (*entry)(void)) {
+  FIBER_CTX_PRIME_UNPOISON(base, size);
   getcontext(&ctx->uc);
   ctx->uc.uc_stack.ss_sp = base;
   ctx->uc.uc_stack.ss_size = size;
@@ -672,13 +692,8 @@ void bender_fiber_ensure_native_stack(BenderFiber *fiber) {
             guard = fiber->native_stack_size - BENDER_FIBER_STACK_BYTES;
             committed = (char *) fiber->native_stack_base +
                         fiber->native_stack_size - fiber_native_stack_init_commit();
-#ifdef BENDER_ASAN
-            /* The previous owner's trampoline frame never returned, so
-             * stack-instrumented ASan builds still hold its redzones in
-             * shadow memory. A fresh mmap has clean shadow; make the
-             * reused committed window look the same. */
-            __asan_unpoison_memory_region(committed, fiber_native_stack_init_commit());
-#endif
+            /* Stale ASan redzones of the previous owner are cleared when
+             * the mapping is primed (bender_fiber_ctx_prime). */
         } else
 #endif
         {
