@@ -74,8 +74,8 @@
         "linked image exits clean")
 (assert (= 0 (os/execute ["/bin/sh" "-c" (string "cd " root " && " (os/cwd) "/build/bender app.ben > interp.out 2>&1")] :e env))
         "interpreter run exits clean")
-(def iout (slurp (string root "/interp.out")))
-(assert (= (slurp (string root "/image.out")) iout) "linked image stdout identical to interpreter")
+(def iout (string (slurp (string root "/interp.out"))))
+(assert (= (string (slurp (string root "/image.out"))) iout) "linked image stdout identical to interpreter")
 (assert (string/find "error: " iout) "fallback fixture raised the boxed error")
 (def err (slurp (string root "/image.err")))
 # 4 module-internal + 1 alias + 1 inf + 1 captured + 1 module-internal after
