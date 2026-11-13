@@ -54,6 +54,8 @@ jobs:
         run: make test-native-length
       - name: Run native executor per-op cost differential fixtures
         run: make NATIVE_EXECUTORS=1 test-native-op-cost
+      - name: Run native executor differential fixtures (identity keys, puti)
+        run: make NATIVE_EXECUTORS=1 test-native-diff
 
   test-posix-sanitizers:
     name: Build and test on POSIX systems with sanitizers turned on

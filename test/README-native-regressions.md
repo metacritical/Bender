@@ -171,6 +171,33 @@ regression pins that also pass on the old code. Each bullet says which it is.
   runner's shape greps — `switch (bender_type(nxcallee_))` must be present, its
   count must equal the `bender_native_alias_cfun` call count, and the legacy
   `{ Bender nxpred_;` sequential ladder must be absent.
+## Native executor differential fixtures (NATIVE_EXECUTORS=1)
+
+```sh
+make NATIVE_EXECUTORS=1 test-native-diff     # also a prerequisite of test-executors
+```
+
+AI-authored. `test/suite-native-diff.sh` generates executor descriptors with
+`BENDER_NATIVE_EXECUTORS=1`, derives `NXID_<function>` from the emitted
+manifest, and builds each C harness (`test/native-*.c`, helpers in
+`test/native-diff-harness.h`) against the current amalgamation under quantum
+budgets 1 and 2, portable dispatch, no interpreter interrupt, default and
+default-off native modes, and ASan+UBSan (`-mllvm -asan-stack=0` on clang;
+`ASAN_OPTIONS=detect_leaks=0:abort_on_error=1`, `UBSAN_OPTIONS=halt_on_error=1`).
+Each harness runs the same function once with the descriptor cleared (the VM
+is the oracle) and once with it registered, then compares result or error
+text, the interrupt PC trace, and assertions on the native entry counter and
+`bender_native_exit_stat`, so a fast path that silently reverts to a VM exit
+fails the test.
+
+* `native-identity-key.c` (`fixtures/native-identity-key.ben`): table `get`,
+  table `(receiver key)` and struct `(receiver key)` with array, buffer, table,
+  function, cfunction, fiber and pointer keys (hit, miss, prototype hit), zero
+  `JOP_GET`/`JOP_CALL` exits for those, and no abstract hash/compare hook;
+  tuple and abstract keys must still exit with identical results and hook
+  counts.
+
+The CI `test-native-regressions` job invokes the target on Linux and macOS.
 
 ## Specialized tests, not the default matrix
 

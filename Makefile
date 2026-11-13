@@ -420,7 +420,7 @@ test-build-mode:
 # The per-op cost differential fixtures below are a prerequisite of this target,
 # so one invocation covers both suites (test/suite-native-op-cost.sh's header
 # says the same, and CI would otherwise run the new matrix twice).
-test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum test-native-op-cost
+test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum test-native-op-cost test-native-diff
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
@@ -436,6 +436,16 @@ test-native-op-cost: $(BENDER_TARGET)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-op-cost.sh
+# AI-authored native-vs-VM differential fixtures for executor fast paths
+# (identity-hashed table keys, puti). Needs the same explicit opt-in:
+#   make NATIVE_EXECUTORS=1 test-native-diff
+.PHONY: test-native-diff
+test-native-diff: $(BENDER_TARGET)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-diff requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-diff does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-diff.sh
 
 # Keep the probe-only runtime and fixture under /tmp, without touching the
 # caller's ordinary build products. The script builds both ABI modes.

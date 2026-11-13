@@ -1,0 +1,28 @@
+# AI-authored fixture for the native executor identity-key table read path.
+# Each function is a plain loop so the executor tier emits a descriptor for it
+# without a profile. `get-sum` exercises JOP_GET (table read through the
+# guarded `get` emission); `call-sum` exercises the container-call fast path
+# `(receiver key)`, used for a table and for a struct receiver.
+# Both return (sum-of-found-values * 1000 + miss-count) so the differential
+# harness compares one number; a hit is any truthy value.
+(defn get-sum [t ks]
+  (var s 0) (var miss 0) (var i 0)
+  (while (< i (length ks))
+    (def v (get t (in ks i)))
+    (if v (+= s v) (++ miss))
+    (++ i))
+  (+ (* s 1000) miss))
+(defn call-sum [t ks]
+  (var s 0) (var miss 0) (var i 0)
+  (while (< i (length ks))
+    (def v (t (in ks i)))
+    (if v (+= s v) (++ miss))
+    (++ i))
+  (+ (* s 1000) miss))
+# Zero-argument target used only to mint distinct fiber and function values.
+(defn nop [] nil)
+# The emitter analyses only definitions reachable from the top-level thunk,
+# so reference every target here (empty input: result 0).
+(assert (= 0 (get-sum @{} @[])))
+(assert (= 0 (call-sum @{} @[])))
+(assert (nil? (nop)))

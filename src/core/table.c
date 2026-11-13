@@ -155,13 +155,22 @@ Bender bender_table_get(BenderTable *t, Bender key) {
     return bender_wrap_nil();
 }
 
-/* Native-executor table read fast path. Restrict the key to primitive
- * values so bender_hash/bender_equals cannot invoke an abstract callback
- * or allocate while the executor's structural verdict is live. The table
- * itself may contain any keys: a primitive query never calls their
- * equality hook. */
-BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out) {
-    if (!bender_checktype(ds, BENDER_TABLE)) return 0;
+/* Keys the native executor may look up without leaving the executor. A key
+ * qualifies only when bender_hash and the stored-key comparison
+ * (bender_key_equals) can neither allocate, invoke an abstract callback, nor
+ * collect:
+ *  - primitives: number, nil, boolean, string, symbol, keyword;
+ *  - identity keys (AI-authored widening): array, buffer, table, function,
+ *    cfunction, fiber, pointer. bender_hash takes its default branch for
+ *    these (value.c, a murmur of the object address) and bender_key_equals
+ *    returns after bender_bitwise_same (util.h) because its switch only
+ *    consults bender_equals for number/string/tuple/struct/abstract query
+ *    keys. The collector never moves objects, so the address is stable for
+ *    the lookup, exactly as for the generic bender_get path.
+ * Tuple and struct keys (content hash that may recurse into elements) and
+ * abstract keys (user hash/compare callbacks) stay with the VM. The table
+ * itself may contain any keys: a qualifying query never calls their hooks. */
+static int bender_native_pure_key_p(Bender key) {
     switch (bender_type(key)) {
         case BENDER_NUMBER:
         case BENDER_NIL:
@@ -169,25 +178,27 @@ BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out) 
         case BENDER_STRING:
         case BENDER_SYMBOL:
         case BENDER_KEYWORD:
-            *out = bender_table_get(bender_unwrap_table(ds), key);
+        case BENDER_ARRAY:
+        case BENDER_BUFFER:
+        case BENDER_TABLE:
+        case BENDER_FUNCTION:
+        case BENDER_CFUNCTION:
+        case BENDER_FIBER:
+        case BENDER_POINTER:
             return 1;
         default:
             return 0;
     }
 }
 
-static int bender_native_primitive_key_p(Bender key) {
-    switch (bender_type(key)) {
-        case BENDER_NUMBER:
-        case BENDER_NIL:
-        case BENDER_BOOLEAN:
-        case BENDER_STRING:
-        case BENDER_SYMBOL:
-        case BENDER_KEYWORD:
-            return 1;
-        default:
-            return 0;
-    }
+/* Native-executor table read fast path (see bender_native_pure_key_p for the
+ * admitted key types). Same lookup, prototype walk and miss result as the
+ * VM's bender_get on a table. */
+BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out) {
+    if (!bender_checktype(ds, BENDER_TABLE)) return 0;
+    if (!bender_native_pure_key_p(key)) return 0;
+    *out = bender_table_get(bender_unwrap_table(ds), key);
+    return 1;
 }
 
 /* Non-function Bender values are callable with exactly one argument:
@@ -195,7 +206,8 @@ static int bender_native_primitive_key_p(Bender key) {
  * sequence types. The VM routes this through call_nonfn and
  * bender_method_invoke to bender_in. Executors recognize the cases that
  * cannot allocate, panic, or invoke a callback and return the exact
- * bender_in result inline. Out-of-range indices, composite keys, and all
+ * bender_in result inline. Out-of-range indices, non-pure keys (tuple,
+ * struct, abstract: see bender_native_pure_key_p), and all
  * other callee types stay with the VM so its errors and method hooks are
  * preserved. */
 BENDER_API int bender_native_container_call_fast(Bender callee, int32_t argc,
@@ -203,11 +215,11 @@ BENDER_API int bender_native_container_call_fast(Bender callee, int32_t argc,
     if (argc != 1) return 0;
     switch (bender_type(callee)) {
         case BENDER_TABLE:
-            if (!bender_native_primitive_key_p(argv[0])) return 0;
+            if (!bender_native_pure_key_p(argv[0])) return 0;
             *out = bender_table_get(bender_unwrap_table(callee), argv[0]);
             return 1;
         case BENDER_STRUCT:
-            if (!bender_native_primitive_key_p(argv[0])) return 0;
+            if (!bender_native_pure_key_p(argv[0])) return 0;
             *out = bender_struct_get(bender_unwrap_struct(callee), argv[0]);
             return 1;
         case BENDER_ARRAY: {
