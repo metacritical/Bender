@@ -161,6 +161,12 @@ done
 profile_modes hx-profile-same-name "$fx/hinted-export/profile-same-name.ben" \
     "$fx/hinted-export/profile-same-name.jdn"
 
+# Malformed profiles: the early retention parse and the full validator
+# must refuse them with the same messages.
+for p in two-forms bad-calls bad-signatures; do
+    check "profile-$p" -- "$fx/native-executor.ben" --profile "$gx/profile-$p.jdn" --emit-native-lib "$gen"
+done
+
 # Optional out-of-tree inputs.
 x=0
 for spec in ${CALLGRAPH_GOLDEN_EXTRA:-}; do
