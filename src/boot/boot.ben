@@ -7206,8 +7206,11 @@
         (unless only-c
           (def native-c (string ndir "/native.c"))
           (def libbender (string root "/build/libbender.a"))
+          # -ffp-contract=off: native kernels must round like the boxed VM
+          # (no fused multiply-add). The emitted native.c also carries the
+          # pragmas; the flag covers compilers that ignore them.
           (def ccbase [cc optflag ;(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
-                       "-fno-math-errno" "-fno-trapping-math"
+                       "-fno-math-errno" "-fno-trapping-math" "-ffp-contract=off"
                        "-w" "-DBENDER_AOT_NATIVE_INIT" ;release-flags
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")

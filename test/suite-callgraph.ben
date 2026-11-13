@@ -1215,4 +1215,41 @@
   "rm -rf /tmp/cg-ce-op && ./build/bender tools/callgraph.ben /tmp/cg-ce.ben --profile /tmp/cg-ce-open.jdn --emit-native /tmp/cg-ce-op >/tmp/cg-ce-op.txt 2>&1"] :p))
   ":open call-edge slot accepted")
 
+# ---- Tier-A FP contraction (AI-authored regression) ----
+# The boxed VM rounds every arithmetic opcode separately; `mod` lowers to
+# the single C expression x - y*floor(x/y), which a compiler may contract
+# into one fused multiply-add (clang's default -ffp-contract=on, GCC's
+# non-ISO default =fast). For x in {-2.5, 0.5, 1.5} and y = 0.1 the
+# unfused VM result is exactly 0 while the fused one is a nonzero 1e-17
+# residue, so %.17g parity (expected.txt is the VM oracle) is bit-exact.
+(spit "/tmp/cg-fpc.ben" (string
+  "(defn fpc-mod {:hint {:params [:double] :returns :double}} [x] (mod x 0.1))\n"
+  "(defn main [] (print (fpc-mod 0.5)))\n"))
+(assert (= 0 (os/execute ["/bin/sh" "-c"
+  "rm -rf /tmp/cg-fpc && ./build/bender tools/callgraph.ben /tmp/cg-fpc.ben --emit-native /tmp/cg-fpc >/tmp/cg-fpc.log 2>&1"] :p))
+  "fp-contract emit run")
+(def fpctext (slurp "/tmp/cg-fpc/native.c"))
+(assert (string/find "#pragma STDC FP_CONTRACT OFF" fpctext) "standalone native.c disables contraction")
+(assert (string/find "fp-contract=off" fpctext) "standalone native.c disables GCC contraction")
+(each flags ["" "-ffp-contract=on"]
+  (assert (= 0 (os/execute ["/bin/sh" "-c"
+    (string "cc -O2 -w " flags " /tmp/cg-fpc/native.c -lm -o /tmp/cg-fpc/native && /tmp/cg-fpc/native > /tmp/cg-fpc/actual.txt && cmp /tmp/cg-fpc/expected.txt /tmp/cg-fpc/actual.txt")] :p))
+    (string "fp-contract native == VM bit for bit (cc " flags ")")))
+# Teeth: with the pragmas removed and contraction forced, arm64 (which
+# always has FMA) must diverge from the VM oracle, proving the inputs
+# actually separate fused from unfused evaluation on this host.
+(when (= :aarch64 (os/arch))
+  (spit "/tmp/cg-fpc/nopragma.c"
+        (string/replace-all "#pragma GCC optimize (\"fp-contract=off\")" ""
+                            (string/replace-all "#pragma STDC FP_CONTRACT OFF" "" fpctext)))
+  (assert (not= 0 (os/execute ["/bin/sh" "-c"
+    "cc -O2 -w -ffp-contract=fast /tmp/cg-fpc/nopragma.c -lm -o /tmp/cg-fpc/nopragma && /tmp/cg-fpc/nopragma > /tmp/cg-fpc/fused.txt && cmp -s /tmp/cg-fpc/expected.txt /tmp/cg-fpc/fused.txt"] :p))
+    "fp-contract fixture separates fused from unfused on aarch64"))
+(assert (= 0 (os/execute ["/bin/sh" "-c"
+  "rm -rf /tmp/cg-fpc-lib && ./build/bender tools/callgraph.ben /tmp/cg-fpc.ben --emit-native-lib /tmp/cg-fpc-lib >/tmp/cg-fpc-lib.log 2>&1"] :p))
+  "fp-contract lib emit run")
+(def fpclib (slurp "/tmp/cg-fpc-lib/native.c"))
+(assert (string/find "#pragma STDC FP_CONTRACT OFF" fpclib) "AOT native.c disables contraction")
+(assert (string/find "double fpc_mod(" fpclib) "fpc-mod emitted as a Tier-A kernel")
+
 (end-suite)
