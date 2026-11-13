@@ -9,7 +9,9 @@
 #  4. explicit profile dumps are written on normal return and os/exit;
 #  5. a script with live lane procs still exits;
 #  6. BENDER_TEARDOWN_TRACE reports which teardown ran, and the kill switch
-#     selects the full one.
+#     selects the full one;
+#  7. threaded abstracts (thread channels shared with ev/thread workers,
+#     including a worker still blocked at exit) do not change the exit.
 # AOT auto-PGO dumps on both exit paths: suite-aot-profile-env.ben and
 # suite-aot-pending-sidecar.ben. Embedder bender_deinit: the C fixture
 # test/c/test-fast-exit-teardown.c (make test-fast-exit).
@@ -205,6 +207,24 @@
         "default teardown mode is the same for os/exit and normal return")
 (assert (deep= [0 "quiet\n" ""] (run-script "quiet.ben" "(print :quiet)" nil))
         "no trace line without BENDER_TEARDOWN_TRACE")
+
+# 7. threaded abstracts at exit
+(def thread-chan-code
+  (string "(def c (ev/thread-chan 10))\n"
+          "(ev/thread (fn [] (ev/give c :hi) (ev/give c :more)))\n"
+          "(print (ev/take c))\n(ev/give c :left)\n"))
+(each [name code expected]
+      [["thread-chan-exit" (string thread-chan-code "(os/exit 0)\n") [0 "hi\n" ""]]
+       ["thread-chan-return" thread-chan-code [0 "hi\n" ""]]
+       ["thread-blocked-exit"
+        (string "(def c (ev/thread-chan 10))\n(def d (ev/thread-chan 10))\n"
+                "(ev/thread (fn [] (ev/give d :up) (ev/take c)) nil :n)\n"
+                "(print (ev/take d))\n(os/exit 0)\n")
+        [0 "up\n" ""]]]
+  (def results (run-all name code))
+  (each r results
+    (assert (deep= r expected) (string name ": exits with its output")))
+  (same-everywhere results name))
 
 (rmrf root)
 (end-suite)

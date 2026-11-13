@@ -15,7 +15,8 @@
  * Each mode prints the finalizer order on stdout; the Makefile requires all
  * of them to be identical, so the exit path keeps the full teardown's order.
  * Objects are live on the root fiber, in a suspended fiber, and dead in the
- * GC quarantine at teardown. Run with BENDER_LANES=0 for determinism. */
+ * GC quarantine at teardown; rooted threaded channels (registry teardown:
+ * gcperthread + decref + gc) must also finalize exactly once in every mode. Run with BENDER_LANES=0 for determinism. */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,6 +69,27 @@ static int counted_perthread(void *p, size_t n) {
     pt_log[pt_n++] = id;
     return 0;
 }
+/* Threaded channels: the real hooks, counted (as test-abstract-finalizers). */
+#define NCH 64
+static BenderAbstractType counted_channel_type;
+static void *channels[NCH];
+static int ch_finalized[NCH], ch_perthread[NCH], ch_gc_n, ch_pt_n;
+static int channel_id(void *p) {
+    for (int i = 0; i < NCH; i++) if (channels[i] == p) return i;
+    assert(0 && "unknown channel");
+    return -1;
+}
+static int channel_gc(void *p, size_t n) {
+    assert(++ch_finalized[channel_id(p)] == 1);
+    ch_gc_n++;
+    return bender_channel_type.gc(p, n);
+}
+static int channel_perthread(void *p, size_t n) {
+    assert(++ch_perthread[channel_id(p)] == 1);
+    ch_pt_n++;
+    return bender_channel_type.gcperthread(p, n);
+}
+
 static Bender cfun_counted(int32_t argc, Bender *argv) {
     bender_fixarity(argc, 1);
     int id = bender_getinteger(argv, 0);
@@ -99,6 +121,9 @@ static const char *workload =
 
 static void reset_counts(void) {
     created = gc_n = pt_n = 0;
+    ch_gc_n = ch_pt_n = 0;
+    memset(ch_finalized, 0, sizeof(ch_finalized));
+    memset(ch_perthread, 0, sizeof(ch_perthread));
     memset(finalized, 0, sizeof(finalized));
     memset(perthread, 0, sizeof(perthread));
 }
@@ -114,12 +139,21 @@ static void run_workload(BenderTable *env) {
     Bender out;
     assert(!bender_dostring(env, workload, "fast-exit-teardown", &out));
     assert(bender_checktype(out, BENDER_KEYWORD));
+    for (int i = 0; i < NCH; i++) {
+        BenderChannel *c = bender_channel_make_threaded(2);
+        channels[i] = c;
+        bender_abstract_head(c)->type = &counted_channel_type;
+        assert(!bender_channel_give(c, bender_wrap_integer(i)));
+        bender_gcroot(bender_wrap_abstract(c));
+    }
 }
 
 static void check_all_finalized(const char *label) {
     fprintf(stderr, "%s: created=%d gc=%d perthread=%d\n", label, created, gc_n, pt_n);
     assert(created == 800);
     assert(gc_n == created && pt_n == created);
+    fprintf(stderr, "%s: threaded channels=%d gc=%d perthread=%d\n", label, NCH, ch_gc_n, ch_pt_n);
+    assert(ch_gc_n == NCH && ch_pt_n == NCH);
 }
 
 static void print_order(void) {
@@ -153,6 +187,9 @@ int main(int argc, char **argv) {
     counted_type.name = "test/fast-exit-counted";
     counted_type.gc = counted_gc;
     counted_type.gcperthread = counted_perthread;
+    counted_channel_type = bender_channel_type;
+    counted_channel_type.gc = channel_gc;
+    counted_channel_type.gcperthread = channel_perthread;
 
     long long b0 = heap_in_use();
     BenderTable *env = setup();
