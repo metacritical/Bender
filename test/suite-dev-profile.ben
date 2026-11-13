@@ -79,6 +79,12 @@
 (assert (= 0 (os/execute ["./build/bender" source] :e dev-env))
         "run succeeds while aggregate lock held")
 (assert (not= 0 (aggregate)) "aggregation reports a busy lock")
+(def busy-proc (os/spawn ["./build/bender" "--profile-aggregate" source] :e
+                         (merge @{} env {:err :pipe})))
+(def busy-err (string (:read (busy-proc :err) :all)))
+(os/proc-wait busy-proc)
+(assert (string/find lock busy-err)
+        "a busy aggregation names the lock so a stale one can be removed")
 (assert (= second-calls (cumulative-calls source-dir))
         "busy aggregate preserves existing snapshot")
 (os/rmdir lock)

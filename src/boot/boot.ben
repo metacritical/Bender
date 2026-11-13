@@ -7492,7 +7492,13 @@
           (eprint "bender --profile-aggregate: missing source path")
           (os/exit 2))
         (def status (development-profile-aggregate source))
-        (eprint "bender --profile-aggregate: " status)
+        (if (= status :busy)
+          # Name the lock so a lock left by a crashed aggregation is
+          # recoverable by hand.
+          (eprint "bender --profile-aggregate: busy: "
+                  (development-profile-source-dir source) "/aggregate.lock"
+                  " exists (remove it if no aggregation is running)")
+          (eprint "bender --profile-aggregate: " status))
         (os/exit (if (= status :published) 0 1))
         math/inf)
      "w" (fn [i &] (setdyn *lint-warn* (get-lint-level i)) 2)
