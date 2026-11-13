@@ -34,8 +34,12 @@
 # executable closure edges; ordinary image compilation still drops them.
 
 # Module layout (AI-authored split; docs/internals/callgraph-modules.md).
-# This file is the entry point and phase driver; the phases live in
-# tools/callgraph-*.ben and share state through callgraph-state.ben.
+# This file is the entry point and phase driver: same CLI, same output. The
+# phases live in tools/callgraph-*.ben and share run state only through the
+# vars declared in callgraph-state.ben.
+#   ./build/bender tools/callgraph.ben FILE [FILE...] [--emit-native DIR]
+#     [--emit-native-lib DIR] [--dce] [--externs FILE] [--profile FILE]
+#     [--int-policy wrap|promote]
 #
 # Compile order is part of the output contract. Every gensym the compiler
 # hands out comes from one process-wide counter, and an analyzed program's
@@ -46,13 +50,16 @@
 # imported at the phase boundary where its code always compiled, and every
 # callgraph-* module is imported :fresh so a second in-process run (bender
 # --aot dofiles this file) recompiles and starts from fresh state.
+# test/callgraph-golden.sh checks both.
+
+# --- Startup: compiled before --externs loads.
 (import ./callgraph-state :prefix "" :fresh true)
 (import ./loop-executor :as loop-executor)
 (import ./native-pure-leaf :as pure-leaf)
 (import ./callgraph-cli :prefix "" :fresh true)
 (parse-args)
 
-# Analysis modules: compiled after --externs loads, before any unit compiles.
+# --- Analysis: compiled after --externs loads, before any unit compiles.
 (import ./callgraph-ctypes :prefix "" :fresh true)
 (import ./callgraph-registry :prefix "" :fresh true)
 (import ./callgraph-ffi-census :prefix "" :fresh true)
@@ -60,8 +67,6 @@
 (import ./callgraph-walk :prefix "" :fresh true)
 (import ./callgraph-profile-identity :prefix "" :fresh true)
 (import ./callgraph-units :prefix "" :fresh true)
-
-
 (load-retention-rows)
 (analyze-all)
 # A literal require nested in runtime code is not a static import; its
@@ -72,14 +77,12 @@
   (unless (get analyzed-files source)
     (eprint "callgraph: dynamic require module not analyzed for hints: " source)))
 
-# Whole-program modules: compiled after the units, before the --emit-native
+# --- Whole program: compiled after the units, before the --emit-native
 # oracle evaluates kernel forms.
 (import ./callgraph-graph :prefix "" :fresh true)
 (def [nhints nbad-hints] (walk-program))
 (print-graph)
 (graph-fixpoint nhints nbad-hints)
-
-
 (import ./infer)
 (import ./callgraph-profile :prefix "" :fresh true)
 (load-profile-index)
@@ -94,18 +97,13 @@
 (import ./callgraph-wrappers :prefix "" :fresh true)
 (import ./callgraph-dce :prefix "" :fresh true)
 (dce-gate)
-
-
 (shape-report)
-
 (when emit-native-dir (emit-native-all emit-native-dir))
 
-# Native-library modules: compiled after the --emit-native oracle evals.
+# --- Native library: compiled after the --emit-native oracle evals.
 (import ./callgraph-dispatch :prefix "" :fresh true)
 (import ./callgraph-ffi-alias :prefix "" :fresh true)
 (import ./callgraph-executors :prefix "" :fresh true)
 (import ./callgraph-linkage :prefix "" :fresh true)
 (import ./callgraph-native-lib :prefix "" :fresh true)
-
-
 (when emit-native-lib-dir (emit-native-lib emit-native-lib-dir))

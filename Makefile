@@ -45,11 +45,10 @@ BENDER_PATH?=$(LIBDIR)/bender
 # (PGO aggregation, and the divergence report for more than one PGO record). The tools
 # directory's parent is the AOT root, which must also hold build/bender.h and
 # build/libbender.a for the cc link step (installed beside the tools below).
-BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
-	tools/loop-executor.ben tools/native-pure-leaf.ben tools/profile-merge.ben \
-	tools/profile-divergence.ben tools/work-profile-template.c \
-	tools/callgraph-state.ben tools/callgraph-ctypes.ben \
+# The modules tools/callgraph.ben imports (docs/internals/callgraph-modules.md).
+CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-cli.ben \
+	tools/callgraph-ctypes.ben \
 	tools/callgraph-registry.ben \
 	tools/callgraph-ffi-census.ben \
 	tools/callgraph-hints.ben \
@@ -70,6 +69,10 @@ BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/callgraph-executors.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
+BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
+	tools/loop-executor.ben tools/native-pure-leaf.ben tools/profile-merge.ben \
+	tools/profile-divergence.ben tools/work-profile-template.c \
+	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
 BENDER_PKG_CONFIG_PATH?=$(LIBDIR)/pkgconfig
 BENDER_DIST_DIR?=bender-dist
