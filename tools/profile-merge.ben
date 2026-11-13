@@ -193,6 +193,84 @@
                @[(left 0) (+ (left 1) (right 1)) (+ (left 2) (right 2))]))
            x y)))
 
+# AI-authored (S0.5): per-param advisory evidence that used to be dropped
+# whenever a row was seen by two or more workloads (accumulate-info rebuilt
+# the info table without it). Each of the three fields is a per-slot vector
+# whose slots are nil (unobserved), :open (sticky), or closed evidence:
+#   :vals     distinct string/keyword/symbol values (closed if <= 8);
+#   :shapes   distinct keyword key sets (closed if <= 4 sets);
+#   :keysets  [required union] keyword arrays (closed if union <= 24 keys).
+# These caps are the recorder's (BENDER_PROFILE_VALSAMPLE / SHAPESAMPLE /
+# SHAPEMAXKEYS in src/core/vm.c), so a merge never closes what a single
+# longer run would have opened. A row WITHOUT the field (an older dump, or a
+# hand-written row) carries no history for it, so the merged slots open: a
+# closed set must never be manufactured from one side's partial history.
+(def- vals-cap 8)
+(def- shapes-cap 4)
+(def- keyset-cap 24)
+
+(defn- keyword-set [ks what]
+  (unless (and (indexed? ks) (all keyword? ks)) (bad (string "invalid " what)))
+  (sorted (distinct ks)))
+
+(defn- slot-vector [value what check]
+  (when (nil? value) (break nil))
+  (unless (indexed? value) (bad (string "invalid " what)))
+  (map (fn [slot] (if (or (nil? slot) (= slot :open) (= slot true)) (if (nil? slot) nil :open)
+                     (check slot)))
+       value))
+
+(defn- check-vals-slot [slot]
+  (unless (and (indexed? slot)
+               (all |(or (string? $) (keyword? $) (symbol? $)) slot))
+    (bad "invalid value set slot"))
+  (def out @[])
+  (each v slot (unless (index-of v out) (array/push out v)))
+  (if (> (length out) vals-cap) :open out))
+
+(defn- check-shapes-slot [slot]
+  (unless (indexed? slot) (bad "invalid shape slot"))
+  (def out @[])
+  (each ks slot
+    (def norm (keyword-set ks "shape key set"))
+    (unless (find |(deep= $ norm) out) (array/push out norm)))
+  (if (> (length out) shapes-cap) :open out))
+
+(defn- check-keysets-slot [slot]
+  (unless (and (indexed? slot) (= 2 (length slot))) (bad "invalid keyset slot"))
+  (def req (keyword-set (slot 0) "required keys"))
+  (def uni (keyword-set (slot 1) "key union"))
+  (unless (all |(index-of $ uni) req) (bad "required keys outside the union"))
+  (if (> (length uni) keyset-cap) :open @[req uni]))
+
+(def- slot-checks
+  {:vals check-vals-slot :shapes check-shapes-slot :keysets check-keysets-slot})
+
+(defn- normalize-slots [field value]
+  (slot-vector value (string field) (get slot-checks field)))
+
+(defn- merge-slot [field left right]
+  (cond
+    (nil? left) right
+    (nil? right) left
+    (or (= left :open) (= right :open)) :open
+    (case field
+      :vals (check-vals-slot [;left ;right])
+      :shapes (check-shapes-slot [;left ;right])
+      :keysets (let [req (filter |(index-of $ (right 0)) (left 0))]
+                 (check-keysets-slot @[req [;(left 1) ;(right 1)]])))))
+
+(defn- merge-slot-field [field a b]
+  (def x (normalize-slots field (get a field)))
+  (def y (normalize-slots field (get b field)))
+  (cond
+    (and (nil? x) (nil? y)) nil
+    # One side has no history for this field: open every slot the other saw.
+    (nil? x) (map (fn [_] :open) y)
+    (nil? y) (map (fn [_] :open) x)
+    (seq [i :range [0 (max (length x) (length y))]]
+      (merge-slot field (get x i) (get y i)))))
+
 (defn- accumulate-info [a b]
   (def ca (get a :calls))
   (def cb (get b :calls))
@@ -230,7 +308,10 @@
     :signatures (merge-signatures (get a :signatures) (get b :signatures))
     :edges (merge-edges (get a :edges) (get b :edges))
     :receivers (merge-receivers (get a :receivers) (get b :receivers))
-    :calledges (merge-calledges (get a :calledges) (get b :calledges))})
+    :calledges (merge-calledges (get a :calledges) (get b :calledges))
+    :vals (merge-slot-field :vals a b)
+    :shapes (merge-slot-field :shapes a b)
+    :keysets (merge-slot-field :keysets a b)})
 
 (defn main [& _args]
   # Script name arrives as args[0] (like tools/callgraph.ben, which
@@ -276,7 +357,10 @@
                                      :signatures (signatures (get info :signatures))
                                      :edges (edges (get info :edges))
                                      :receivers (receivers (get info :receivers))
-                                     :calledges (calledges (get info :calledges))}))
+                                     :calledges (calledges (get info :calledges))
+                                     :vals (normalize-slots :vals (get info :vals))
+                                     :shapes (normalize-slots :shapes (get info :shapes))
+                                     :keysets (normalize-slots :keysets (get info :keysets))}))
             (unless (and (number? (get info :calls)) (>= (get info :calls) 0)
                          (= (get info :calls) (math/trunc (get info :calls))))
               (bad "invalid call count"))
