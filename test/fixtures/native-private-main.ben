@@ -1,0 +1,12 @@
+# AI-authored: imports only the public `run` of native-private-lib. When the
+# image carries executors, PRIVATE_EXECUTOR_ID names the manifest id of the
+# private loop `pv-spin`; it must have attached to the live private function
+# and executed natively.
+(import ./native-private-lib :as L :only [run])
+(print "result " (L/run 300))
+(def id (scan-number (or (os/getenv "PRIVATE_EXECUTOR_ID") "-1")))
+(when (and (>= id 0) (get (curenv) 'executor-stats))
+  (def counts (((get (curenv) 'executor-stats) :value) id))
+  (print "private-executor entries=" (counts 0) " ops=" (counts 3))
+  (assert (> (counts 0) 0) "private defn- executor never entered")
+  (assert (> (counts 3) 0) "private defn- executor executed no native ops"))

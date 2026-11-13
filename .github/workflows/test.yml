@@ -56,6 +56,8 @@ jobs:
         run: make NATIVE_EXECUTORS=1 test-native-op-cost
       - name: Run native executor differential fixtures (identity keys, puti)
         run: make NATIVE_EXECUTORS=1 test-native-diff
+      - name: Run native executor private-function registration regression
+        run: make NATIVE_EXECUTORS=1 test-native-private-registration
 
   test-posix-sanitizers:
     name: Build and test on POSIX systems with sanitizers turned on

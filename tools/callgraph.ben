@@ -1163,9 +1163,19 @@
 (var real-import-registered @{})
 (defn register-real-import-functions [source modenv pfx only]
   (when (and source (string? source) (string/has-suffix? ".ben" source))
+    # AI-authored: private (defn-) module functions register too, regardless
+    # of `only`. They are always loaded as module internals, so a loaded image
+    # holds the REAL function whether or not the importer names it; without a
+    # real-channel registration only the one-thunk analysis copy yields a
+    # descriptor, whose constant table differs from the live function's
+    # (e.g. 3 vs 4 constants) and which therefore never attaches. Public
+    # names stay filtered by `only`. This table is the registration set for
+    # executor attachment only: Tier-A rebinding (`import-origins`, below, and
+    # mkimage's entry-file rebinding) still skips private bindings.
     (each k (keys modenv)
-      (when (and (symbol? k) (not (get (get modenv k) :private))
-                 (or (nil? only)
+      (when (and (symbol? k)
+                 (or (get (get modenv k) :private)
+                     (nil? only)
                      (some (fn [v] (and (symbol? v) (= (string v) (string k)))) only)))
         (def entry (get modenv k))
         (def f (if (table? entry) (get entry :value) entry))

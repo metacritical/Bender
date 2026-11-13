@@ -227,3 +227,25 @@ its opt-in ownership coverage is not implied by the default inline8 `.ben`
 suite. No new blanket sanitizer CI matrix is added here. A separately authorized
 focused sanitizer invocation must pass compatible flags to both compilation and
 linking, preserve fatal failures, and report platform-specific exclusions.
+
+## Private imported functions attach executors (NATIVE_EXECUTORS=1)
+
+```sh
+make NATIVE_EXECUTORS=1 test-native-private-registration
+```
+
+AI-authored. `test/suite-native-private-registration.sh` builds an executor
+image from `test/fixtures/native-private-main.ben`, which imports only the
+public `run` of `native-private-lib.ben`; the hot loop lives in the private
+(`defn-`) function `pv-spin`. The one-thunk analysis copy of a module compiles
+cross-form references as environment captures, so its bytecode differs from
+the live function's. The descriptor must come from the REAL loaded function
+(`register-real-import-functions` in `tools/callgraph.ben`), which now also
+registers private functions regardless of `:only`. The runner reads
+`pv-spin`'s manifest id, runs the image with `PRIVATE_EXECUTOR_ID`, and the
+fixture asserts that executor's entry and native-op counters are non-zero; the
+printed result must equal the interpreter's. **Fail-before:** without the
+registration change the descriptor is built from the analysis copy, never
+attaches, and the entry counter stays 0. Executors emit shift ops but runtime
+attachment refuses them, so the fixture's loop avoids shifts and immediate
+bitwise forms (`bandim`), which executors do not admit.
