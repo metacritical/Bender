@@ -67,11 +67,12 @@ information observed at runtime. It uses that profile to generate native
 executors: specialised, unboxed kernels for the hot paths. The next build
 consumes that profile and produces a faster binary.
 
-On high-level game workloads, Bender is slower than C, close to LuaJIT, and
-competitive with Rust on many drawing tasks — while remaining a dynamic
-language. The design has headroom: in principle it can approach C or Rust
-speeds. It is already substantially faster than Unity (.NET) or the JVM,
-whose bulky runtimes are, on these workloads, orders of magnitude slower.
+Bender is a dynamic language, so it is slower than C. The design has headroom:
+fully specialised native code can in principle approach C or Rust speeds.
+Where Bender stands today is measured, not assumed: see
+[Benchmarks](#benchmarks-where-bender-stands-today) below. On the measured
+cross-runtime workload, a prebuilt Bender image runs at about plain-Lua speed,
+while native AOT still covers too little of the hot code to approach Rust.
 
 <br>
 
@@ -111,6 +112,75 @@ Bender, running 200,000 RNG draws... boxed.
 </td>
 </tr>
 </table>
+
+## Benchmarks: where Bender stands today
+
+*This section and the measurements behind it are AI-authored, run by AI
+agents under the project owner's direction.*
+
+Bender is compared against Rust, Lua 5.5, LuaJIT and Chez Scheme on one real
+program: **ttfx**, a terminal text-effects renderer ported to each language.
+It has five effects (wipe, highlight, expand, randomsequence, scattered), seed
+42, the same logo input, and 400 frames. **Every engine's output is checked
+byte-for-byte against Rust before anything is timed.** Each number is the
+median of 7 rotated rounds after a warm-up, for a whole process, startup
+included. The machine was an Apple Silicon Mac that was not otherwise idle, so
+treat small differences as noise.
+
+Median milliseconds per run (lower is better):
+
+| Effect | Rust | Bender from source | Bender image (`--aot`) | Bender native AOT | Lua 5.5 | LuaJIT | Chez compiled |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| wipe | 4.6 | 99.3 | 50.2 | 50.3 | 51.5 | 23.8 | 55.4 |
+| highlight | 4.6 | 96.9 | 50.9 | 50.9 | 56.8 | 23.2 | 63.0 |
+| expand | 5.5 | 132.7 | 87.0 | 87.1 | 70.1 | 31.6 | 59.9 |
+| randomsequence | 4.8 | 120.7 | 73.2 | 70.6 | 79.1 | 29.3 | 63.8 |
+| scattered | 5.5 | 151.6 | 104.4 | 93.4 | 99.6 | 45.6 | 79.8 |
+
+Bender, Rust and the two Bender AOT columns come from one batch at commit
+`8a1d0d8c`. Lua, LuaJIT and Chez come from an earlier batch on the same
+machine, so compare them loosely. "Native AOT" is the PGO-trained
+`--aot --native` build.
+
+### What these numbers taught us
+
+- **About half of a source run is startup, not your program.** Re-reading and
+  re-compiling 48 modules costs about 41 ms on every run. A prebuilt image
+  skips it and lands at roughly plain-Lua speed, about 14× Rust.
+- **Automatic profiling was the biggest everyday cost.** By default, every
+  source run started the profiler, which slows the whole VM. Scripts that ended
+  normally also waited for a second Bender process to merge profile data, and
+  that merge got slower with every past run. Measured cost: about 59 ms on
+  scattered, 12–15 ms on tiny scripts, and up to 0.65–1.25 s per run once 100
+  profile runs had accumulated. Making profiling opt-in is in progress.
+- **Native AOT barely helps yet, because almost none of the hot code runs
+  natively.** On scattered, only two random-number kernels ran fully native.
+  The hottest function ran native but dropped back to the VM about 73,000
+  times per run, mostly because the native table lookup rejected array keys.
+  Four other hot functions used an unsupported instruction (`puti`) and ran
+  entirely in the VM. Fixing exactly these blockers is the current native-AOT
+  work.
+- **Small interpreter tweaks are measured, not assumed.** A guarded fast path
+  for callable array indexing hit all 1.3 million array accesses it targeted,
+  but made runs only about 1.1% faster. It missed the 3% bar set before
+  measuring and was not merged.
+
+### The plan these benchmarks set
+
+1. **Native AOT toward Rust:** remove the ranked blockers so the hot functions
+   run natively, then keep values unboxed through whole functions and loops.
+   This is ahead-of-time and signed, so it works on iOS too.
+2. **An interpreter well beyond Lua for everyday use:** opt-in profiling,
+   cheaper startup and shutdown, then specialised instruction handlers guided
+   by profiles.
+3. **Optional JIT later**, only on platforms that allow runtime code generation
+   (macOS, Linux, Windows, Android). It will never be required, and never on
+   iOS.
+
+Every optimisation must keep output byte-identical, pass the full test suite,
+and beat a speed threshold fixed *before* it is measured. Changes that miss
+the threshold are recorded and not merged. Raw evidence is kept locally
+alongside the private harness copies; it is not committed here.
 
 ## Goals (imported from the original Bender attempt, ticked as landed)
 
@@ -525,7 +595,9 @@ lookups, and making late-binding explicit. On the interpreter tier, values are
 boxed in an 8-byte representation by default and allocated on the heap, with the
 exception of numbers, nils and booleans; AOT kernels unbox arrays of numbers
 when the profile proves the types stable. The PEG engine is a specialized
-interpreter that can efficiently process string and buffer data.
+interpreter that can efficiently process string and buffer data. For measured
+cross-runtime numbers, see
+[Benchmarks](#benchmarks-where-bender-stands-today).
 
 The GC is stop-the-world per collector, but separate threads (and isolated
 procs) have their own heaps and garbage collectors, so collection cost scales
