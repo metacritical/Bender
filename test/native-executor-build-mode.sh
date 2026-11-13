@@ -118,7 +118,7 @@ echo "a mode switch in the same second rebuilds every product"
 for target in test-native-op-cost test-native-diff test-native-private-registration \
         test-native-registry-overflow; do
     make -n NATIVE_EXECUTORS=1 HOSTCC=sentinel-hostcc "$target" 2> /dev/null \
-        | grep -q "CC='sentinel-hostcc' sh test/suite-native-" || {
+        | grep -q "CC='sentinel-hostcc'" || {
         echo "$target does not pass CC='\$(HOSTCC)' to its fixture" >&2; exit 1; }
 done
 echo "native fixture targets pass HOSTCC"

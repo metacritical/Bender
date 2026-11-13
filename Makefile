@@ -516,7 +516,8 @@ test-native-registry-overflow: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-registry-overflow requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-registry-overflow does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
-	 CC='$(HOSTCC)' sh test/suite-native-registry-overflow.sh
+	 CC='$(HOSTCC)' N_BUILD_CFLAGS='$(BUILD_CFLAGS)' N_LDFLAGS='$(LDFLAGS)' N_CLIBS='$(CLIBS)' \
+	 sh test/suite-native-registry-overflow.sh
 
 # Keep the probe-only runtime and fixture under /tmp, without touching the
 # caller's ordinary build products. The script builds both ABI modes.
