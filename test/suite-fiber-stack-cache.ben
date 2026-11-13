@@ -25,10 +25,20 @@
 (def base-env (merge @{} (os/environ)))
 (put base-env "BENDER_FIBER_STACK_CACHE" nil)
 
+# Sanitizer builds print per-process notes (pid-stamped "==N==WARNING ..."
+# plus two boilerplate lines) on stderr; they are not program output.
+(defn scrub [s]
+  (string/join
+    (filter (fn [l] (not (or (peg/match ~(* "==" :d+ "==") l)
+                             (= l "False positive error reports may follow")
+                             (string/has-prefix? "For details see https://github.com/google/sanitizers/" l))))
+            (string/split "\n" s))
+    "\n"))
+
 (defn capture [argv env]
   (def p (os/spawn argv :ep (merge @{} env {:out :pipe :err :pipe})))
   (def [out err] (ev/gather (:read (p :out) :all) (:read (p :err) :all)))
-  [(os/proc-wait p) (string out) (string err)])
+  [(os/proc-wait p) (string out) (scrub (string err))])
 
 (defn run-mode [mode & args]
   (capture [bender ;args]
