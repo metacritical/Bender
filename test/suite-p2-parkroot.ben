@@ -18,9 +18,10 @@
 (start-suite)
 
 (var list-on (not= "0" (os/getenv "BENDER_P2_PARKROOT")))
-# The default PGO type-profile collector adds a per-send cost that grows
-# with the number of live fibers and would swamp what this measures; timing
-# runs use BENDER_NO_PROFILE=1, and this suite stops it the same way.
+# The PGO type-profile collector adds a per-send cost that grows with the
+# number of live fibers and would swamp what this measures. Plain runs no
+# longer start it; a BENDER_PROFILE=1 run (e.g. `make test-profiled`) does,
+# so this suite stops it before timing. The stop is a no-op otherwise.
 (debug/profile-stop)
 (def done (ev/chan 1024))
 (defn stat [k] (get-in (proc/lanes-stats) [:lanes 0 k] 0))
