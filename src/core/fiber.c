@@ -484,6 +484,9 @@ void bender_fiber_ctx_prime(BenderFiberCtx *ctx, void *base, size_t size,
    * sp_fiber ctx_swap pops 6 callee-saved regs then `ret`s: [entry][rbp]
    * [rbx][r12][r13][r14][r15<-sp]. */
   void **s = (void **)(top - 8);
+  /* The slot above entry is its (never used) return address: zero it
+   * explicitly, since a warm-cache mapping is not zero-filled. */
+  *s = 0;
   *--s = (void *)entry;
   for (int i = 0; i < 6; i++) *--s = 0;
   ctx->sp = s;
