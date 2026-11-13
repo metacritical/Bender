@@ -61,3 +61,28 @@ for mode in plain native plain; do
     esac
     echo "native build mode $mode: object refresh and runtime registration verified"
 done
+
+# AI-authored: the native test targets must rebuild the runtime archive and
+# header themselves. The tree is currently plain; naming only a native test
+# target (no explicit build) used to relink build/bender but leave the stale
+# plain-mode build/libbender.a, so AOT images reported an inert executor tier.
+for target in test-executors test-native-op-cost test-native-diff \
+        test-native-private-registration test-forced-quantum; do
+    make -pn NATIVE_EXECUTORS=1 "$target" 2> /dev/null \
+        | awk -v t="$target" 'index($0, t ":") == 1 && !/^#/ { print }' > "$root/$target.deps"
+    for need in build/bender build/libbender.a build/bender.h; do
+        grep -Eq "(^|[ :])$need( |\$)" "$root/$target.deps" || {
+            echo "$target does not depend on $need" >&2; exit 1; }
+    done
+done
+archive_before=$(python3 -c 'import os; print(os.stat("build/libbender.a").st_mtime_ns)')
+mkdir "$root/native-test-aot" "$root/native-test-cache"
+BENDER_AOT_TEST_ROOT="$root/native-test-aot" XDG_CACHE_HOME="$root/native-test-cache" \
+    make -j2 NATIVE_EXECUTORS=1 test-native-private-registration \
+    > "$root/native-target-build.log" 2>&1 || {
+    cat "$root/native-target-build.log" >&2
+    echo "native test target did not rebuild a plain-mode archive" >&2; exit 1; }
+archive_after=$(python3 -c 'import os; print(os.stat("build/libbender.a").st_mtime_ns)')
+test "$archive_after" -gt "$archive_before"
+test "$(cat build/.native-executors-mode)" = enabled
+echo "native test targets rebuild the runtime archive from a stale plain tree"

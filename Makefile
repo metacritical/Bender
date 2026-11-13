@@ -298,8 +298,15 @@ $(BENDER_TARGET): $(BENDER_TARGET_OBJECTS)
 $(BENDER_LIBRARY): $(BENDER_TARGET_OBJECTS)
 	$(HOSTCC) $(LIBBENDER_LDFLAGS) $(BUILD_CFLAGS) $(SONAME_SETTER)$(SONAME) -shared -o $@ $^ $(CLIBS)
 
-$(BENDER_STATIC_LIBRARY): $(BENDER_TARGET_OBJECTS)
-	$(HOSTAR) rcs $@ $^
+# The mode stamp is a real prerequisite: a native-mode switch always replaces
+# the archive, even if a future change decouples the objects from the stamp.
+# Start from an empty archive so stale members from another layout (e.g.
+# BENDER_NO_AMALG) cannot survive. Use the object list, not $^, so the stamp is
+# never handed to ar. Parallel safe: the stamp, each object and the archive are
+# single targets, and the archive recipe only runs after both.
+$(BENDER_STATIC_LIBRARY): $(BENDER_TARGET_OBJECTS) build/.native-executors-mode
+	rm -f $@
+	$(HOSTAR) rcs $@ $(BENDER_TARGET_OBJECTS)
 
 ###################
 ##### Testing #####
@@ -425,10 +432,15 @@ test-build-mode:
 # fails on inert counters rather than on a defect. Run it explicitly:
 #   make NATIVE_EXECUTORS=1 test-executors
 # Do not omit the flag in the second make invocation: mode switches now rebuild.
+# NATIVE_TEST_RUNTIME is the runtime products every native fixture needs (the
+# AOT images link build/libbender.a and include build/bender.h), so the
+# targets below rebuild them in the requested mode instead of trusting a
+# leftover archive from another mode.
+NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 # The per-op cost differential fixtures below are a prerequisite of this target,
 # so one invocation covers both suites (test/suite-native-op-cost.sh's header
 # says the same, and CI would otherwise run the new matrix twice).
-test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-private-registration
+test-executors: $(NATIVE_TEST_RUNTIME) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-private-registration
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
@@ -438,7 +450,7 @@ test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum test-native
 # Needs the same explicit opt-in on this make invocation:
 #   make NATIVE_EXECUTORS=1 test-native-op-cost
 .PHONY: test-native-op-cost
-test-native-op-cost: $(BENDER_TARGET)
+test-native-op-cost: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-op-cost requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-op-cost does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
@@ -449,7 +461,7 @@ test-native-op-cost: $(BENDER_TARGET)
 # (identity-hashed table keys, puti). Needs the same explicit opt-in:
 #   make NATIVE_EXECUTORS=1 test-native-diff
 .PHONY: test-native-diff
-test-native-diff: $(BENDER_TARGET)
+test-native-diff: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-diff requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-diff does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
@@ -461,7 +473,7 @@ test-native-diff: $(BENDER_TARGET)
 # register-real-import-functions). Needs the same explicit opt-in:
 #   make NATIVE_EXECUTORS=1 test-native-private-registration
 .PHONY: test-native-private-registration
-test-native-private-registration: $(BENDER_TARGET)
+test-native-private-registration: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-private-registration requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-private-registration does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
@@ -474,7 +486,7 @@ test-native-commit-probe:
 	@sh test/native-commit-probe.sh
 
 # Explicit native opt-in must be on this same make invocation.
-test-forced-quantum: $(BENDER_TARGET)
+test-forced-quantum: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-forced-quantum.sh
