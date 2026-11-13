@@ -4497,8 +4497,10 @@ static void bender_deinit_impl(int for_exit) {
     bender_ev_retire_live_procs();
 #endif
     if (for_exit) {
-        /* Finalizers only; the heap and its slab pages stay mapped for
-         * the exiting process (the slab state is kept with them). */
+        /* Finalizers only. The heap, its slab pages and the GC arena
+         * stay mapped for the exiting process, so arena teardown
+         * (including BENDER_GC_ARENA_TEARDOWN=protect) does not run on
+         * this path; BENDER_FULL_TEARDOWN=1 restores it. */
         bender_clear_memory_for_exit();
     } else {
         bender_clear_memory();
@@ -4516,7 +4518,10 @@ static void bender_deinit_impl(int for_exit) {
     bender_vm.shadow_roots = NULL;
     bender_vm.shadow_count = 0;
     bender_vm.shadow_capacity = 0;
-    /* Slab pages went with clear_memory above; drop the state itself. */
+    /* Full teardown: slab pages went with clear_memory above; drop the
+     * state itself. Exit path: pages and state are left to the exiting
+     * process unfreed; a leak checker reports them, which is why the
+     * forced BENDER_FULL_TEARDOWN=0 test runs turn LeakSanitizer off. */
     if (!for_exit) bender_free(bender_vm.slab_state);
     bender_vm.slab_state = NULL;
     bender_vm.abstract_registry = NULL;

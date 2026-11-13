@@ -2421,8 +2421,10 @@ BENDER_API void bender_deinit(void);
  * instead of freeing it object by object. The VM must not be used again,
  * and bender_init must not be called afterwards. BENDER_FULL_TEARDOWN=1
  * makes it behave exactly like bender_deinit (sanitizer builds do so by
- * default; BENDER_FULL_TEARDOWN=0 overrides that). Embedders that keep
- * running after teardown must call bender_deinit. */
+ * default; BENDER_FULL_TEARDOWN=0 overrides that). Teardown-time debug
+ * checks that act on freed memory, such as BENDER_GC_ARENA_TEARDOWN=protect,
+ * only run on the full path, so they need BENDER_FULL_TEARDOWN=1 here.
+ * Embedders that keep running after teardown must call bender_deinit. */
 BENDER_API void bender_deinit_for_exit(void);
 BENDER_API BenderVM *bender_vm_alloc(void);
 BENDER_API BenderVM *bender_local_vm(void);

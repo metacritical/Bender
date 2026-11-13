@@ -2500,7 +2500,9 @@ static void bender_slab_free_pages(void) {
         bender_lane_page_put(r->base, r->pages);
     }
     /* G1a: the whole arena goes back in one call (or is protected with
-     * BENDER_GC_ARENA_TEARDOWN=protect). */
+     * BENDER_GC_ARENA_TEARDOWN=protect). Full teardown only: the
+     * process-exit path (bender_deinit_for_exit) never gets here unless
+     * BENDER_FULL_TEARDOWN=1. */
     bender_arena_destroy(&ss->arena);
     ss->arena_on = 0;
     /* Step 1.2: remembered set dies with the pages. */
