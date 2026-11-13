@@ -14,6 +14,7 @@
 /* state.h for bender_vm (committed-window reads in the D3 probes).
  * Needs -Isrc/core (see the fibertest Makefile line). */
 #include "state.h"
+#include "fiber.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -272,6 +273,18 @@ static Bender c_touch_red(int32_t argc, Bender *argv) {
     return bender_wrap_tuple(bender_tuple_n(tup, 2));
 }
 
+/* Running fiber's committed window and guard size: [window guard]. */
+static Bender c_window(int32_t argc, Bender *argv) {
+    (void) argc;
+    (void) argv;
+    BenderFiber *f = bender_vm.fiber;
+    Bender tup[2];
+    tup[0] = bender_wrap_integer((int32_t) fiber_committed_window(f));
+    tup[1] = bender_wrap_integer((NULL == f->native_stack_base) ? -1 :
+                                (int32_t) ((char *) f->native_stack - (char *) f->native_stack_base));
+    return bender_wrap_tuple(bender_tuple_n(tup, 2));
+}
+
 static Bender c_noop(int32_t argc, Bender *argv) {
     (void) argc;
     (void) argv;
@@ -290,6 +303,7 @@ int main(int argc, char **argv) {
     bender_def(env, "c-grow", bender_wrap_cfunction(c_grow), "(test helper)");
     bender_def(env, "c-touch-red", bender_wrap_cfunction(c_touch_red), "(test helper)");
     bender_def(env, "c-noop", bender_wrap_cfunction(c_noop), "(test helper)");
+    bender_def(env, "c-window", bender_wrap_cfunction(c_window), "(test helper)");
 
     Bender out = bender_wrap_nil();
     if (bender_dostring(env,
@@ -298,7 +312,8 @@ int main(int argc, char **argv) {
             "(defn w3 [] (c-rooted))"
             "(defn w4 [d] (c-deep d))"
             "(defn w5 [d] (c-grow d))"
-            "(defn w6 [] (c-touch-red) (c-noop))",
+            "(defn w6 [] (c-touch-red) (c-noop))"
+            "(defn w7 [] (c-window))",
             "fiber-c-test", &out)) {
         printf("FAIL: setup dostring failed\n");
         return 1;
@@ -420,8 +435,12 @@ int main(int argc, char **argv) {
         CHECK(s == BENDER_SIGNAL_OK && bender_checktype(r, BENDER_NUMBER),
               "shallow C recursion completes");
 #ifndef BENDER_WINDOWS
-        CHECK(fiber_committed_window(f) == 64 * 1024,
-              "idle fiber commits exactly the initial window");
+        /* With the warm stack cache on, a finished fiber hands its
+         * (untouched-shape) mapping to the cache and is left unmapped. */
+        CHECK(fiber_committed_window(f) == 64 * 1024 ||
+              (bender_vm.stack_cache_on && NULL == f->native_stack_base &&
+               bender_vm.stack_cache_count > 0),
+              "idle fiber commits exactly the initial window (or retired it warm)");
 #else
         CHECK(fiber_committed_window(f) == 0, "flat build tracks no window");
 #endif
@@ -553,6 +572,130 @@ int main(int argc, char **argv) {
             bender_gcunroot(bender_wrap_fiber(f));
         }
     }
+
+#ifndef BENDER_WINDOWS
+    /* 15-22. AI-authored warm stack cache (fiber.c). A fiber that finished
+     * normally retires an untouched-shape mapping to the per-VM cache; the
+     * next first resume reuses it with the same guard and initial committed
+     * window as a fresh mapping. Grown, overflowed and errored mappings are
+     * never cached. With BENDER_FIBER_STACK_CACHE=0 nothing is retired. */
+    {
+        uint64_t retires0 = bender_vm.stack_cache_retires;
+        BenderFiber *f = run_fn1(env, "w5", bender_wrap_integer(0));
+        Bender r = bender_wrap_nil();
+        BenderSignal s = bender_continue(f, bender_wrap_nil(), &r);
+        CHECK(s == BENDER_SIGNAL_OK, "cache subject completes");
+        if (bender_vm.stack_cache_on) {
+            CHECK(NULL == f->native_stack_base && NULL == f->native_stack &&
+                  0 == f->native_stack_size && NULL == f->native_stack_committed,
+                  "finished fiber is left unmapped");
+            CHECK(bender_vm.stack_cache_retires == retires0 + 1, "mapping retired once");
+            CHECK(bender_vm.stack_cache_count >= 1 &&
+                  bender_vm.stack_cache_count <= BENDER_FIBER_STACK_CACHE_MAX,
+                  "cache holds the mapping within its bound");
+        } else {
+            CHECK(NULL != f->native_stack_base, "kill switch: finished fiber keeps its mapping");
+            CHECK(bender_vm.stack_cache_retires == 0 && bender_vm.stack_cache_count == 0,
+                  "kill switch: nothing retired");
+        }
+        /* Reset + resume of a retired fiber maps and primes afresh. */
+        Bender v = bender_wrap_nil();
+        bender_resolve(env, bender_csymbol("w7"), &v);
+        f = bender_fiber_reset(f, bender_unwrap_function(v), 0, NULL);
+        s = bender_continue(f, bender_wrap_nil(), &r);
+        CHECK(s == BENDER_SIGNAL_OK && bender_checktype(r, BENDER_TUPLE),
+              "reset fiber runs again after retiring its stack");
+        bender_gcunroot(bender_wrap_fiber(f));
+    }
+    {
+        /* A reused mapping is fresh-shaped: initial window, same guard. */
+        uint64_t reuses0 = bender_vm.stack_cache_reuses;
+        int had = bender_vm.stack_cache_count;
+        BenderFiber *f = run_fn(env, "w7");
+        Bender r = bender_wrap_nil();
+        BenderSignal s = bender_continue(f, bender_wrap_nil(), &r);
+        CHECK(s == BENDER_SIGNAL_OK && bender_checktype(r, BENDER_TUPLE), "window probe completes");
+        if (s == BENDER_SIGNAL_OK && bender_checktype(r, BENDER_TUPLE)) {
+            const Bender *t = bender_unwrap_tuple(r);
+            long page = sysconf(_SC_PAGESIZE);
+            CHECK(bender_unwrap_integer(t[0]) == 64 * 1024,
+                  "running fiber sees exactly the initial committed window");
+            CHECK(bender_unwrap_integer(t[1]) >= 64 * 1024 &&
+                  bender_unwrap_integer(t[1]) % (page > 0 ? page : 4096) == 0,
+                  "running fiber keeps a page-aligned guard below its stack");
+        }
+        if (bender_vm.stack_cache_on && had > 0) {
+            CHECK(bender_vm.stack_cache_reuses == reuses0 + 1, "first resume reused a warm mapping");
+        } else if (!bender_vm.stack_cache_on) {
+            CHECK(bender_vm.stack_cache_reuses == 0, "kill switch: no reuse");
+        }
+        bender_gcunroot(bender_wrap_fiber(f));
+    }
+    {
+        /* Grown mappings are not cached; the next fiber does not inherit
+         * the grown window. */
+        BenderFiber *g = run_fn1(env, "w5", bender_wrap_integer(1500));
+        Bender r = bender_wrap_nil();
+        BenderSignal s = bender_continue(g, bender_wrap_nil(), &r);
+        CHECK(s == BENDER_SIGNAL_OK, "grown subject completes");
+        CHECK(NULL != g->native_stack_base && fiber_committed_window(g) > 64 * 1024,
+              "grown mapping stays with its fiber");
+        BenderFiber *f = run_fn(env, "w7");
+        s = bender_continue(f, bender_wrap_nil(), &r);
+        CHECK(s == BENDER_SIGNAL_OK && bender_checktype(r, BENDER_TUPLE) &&
+              bender_unwrap_integer(bender_unwrap_tuple(r)[0]) == 64 * 1024,
+              "fiber after a grown one starts with the initial window");
+        bender_gcunroot(bender_wrap_fiber(f));
+        bender_gcunroot(bender_wrap_fiber(g));
+    }
+    {
+        /* Red-zone overflow on a reused mapping is still caught, and the
+         * overflowed mapping is never handed on. */
+        int i;
+        for (i = 0; i < 3; i++) {
+            uint64_t reuses0 = bender_vm.stack_cache_reuses;
+            int had = bender_vm.stack_cache_count;
+            BenderFiber *f = run_fn(env, "w6");
+            Bender r = bender_wrap_nil();
+            BenderSignal s = bender_continue(f, bender_wrap_nil(), &r);
+            CHECK(s == BENDER_SIGNAL_ERROR && bender_checktype(r, BENDER_STRING) &&
+                  strstr((const char *) bender_unwrap_string(r), "fiber native stack overflow") != NULL,
+                  "overflow on a (possibly reused) mapping raises catchably");
+            if (bender_vm.stack_cache_on && had > 0) {
+                CHECK(bender_vm.stack_cache_reuses == reuses0 + 1, "overflow subject ran on a warm mapping");
+            }
+            CHECK(NULL != f->native_stack_base, "errored fiber keeps its mapping");
+            bender_gcunroot(bender_wrap_fiber(f));
+            /* Refill the cache for the next round with a clean finisher. */
+            BenderFiber *c = run_fn1(env, "w5", bender_wrap_integer(0));
+            (void) bender_continue(c, bender_wrap_nil(), &r);
+            bender_gcunroot(bender_wrap_fiber(c));
+        }
+    }
+    {
+        /* Bounded: many finishers never hold more than the cap. */
+        int i;
+        BenderFiber *fs[BENDER_FIBER_STACK_CACHE_MAX + 3];
+        Bender r = bender_wrap_nil();
+        for (i = 0; i < BENDER_FIBER_STACK_CACHE_MAX + 3; i++) {
+            fs[i] = run_fn1(env, "w5", bender_wrap_integer(0));
+        }
+        /* Map them all first (resume each to a yield-free completion one
+         * at a time would just recycle one mapping). */
+        for (i = 0; i < BENDER_FIBER_STACK_CACHE_MAX + 3; i++) {
+            bender_fiber_ensure_native_stack(fs[i]);
+        }
+        for (i = 0; i < BENDER_FIBER_STACK_CACHE_MAX + 3; i++) {
+            (void) bender_continue(fs[i], bender_wrap_nil(), &r);
+        }
+        CHECK(bender_vm.stack_cache_count <= BENDER_FIBER_STACK_CACHE_MAX,
+              "warm cache never exceeds its bound");
+        for (i = 0; i < BENDER_FIBER_STACK_CACHE_MAX + 3; i++) {
+            bender_gcunroot(bender_wrap_fiber(fs[i]));
+        }
+        bender_collect();
+    }
+#endif
 
     /* 7. Yield with no current fiber panics instead of crashing. */
     {
