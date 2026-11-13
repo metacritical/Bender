@@ -14,6 +14,20 @@ amalgamation with Make's compile/link flags and assertions enabled. It does not
 build the inline8 or sanitizer matrix. The ordinary suite remains PGO-enabled;
 focused test environment controls are not exported into it.
 
+`make test` also discovers two AI-authored native linkage regressions:
+
+- `suite-native-linked.ben` builds an `--aot --native` image whose kernel
+  lives in an imported module. It requires that the linked kernel actually
+  run (exact `native-linked ... calls=9 fallbacks=1` telemetry), through a
+  module-internal caller, the import alias, a pre-captured value and a
+  rebind. Stdout must be byte-identical to the interpreter. Refused kernel
+  classes (array parameter, abort paths) must not be linked. See
+  `docs/internals/native-linked-kernels.md`.
+- The `Tier-A FP contraction` block in `suite-callgraph.ben` requires
+  native `(mod x 0.1)` to equal the VM bit for bit with contraction
+  disabled. On aarch64 it also checks that the fixture really separates
+  fused from unfused evaluation.
+
 ## Focused POSIX CI targets
 
 ```sh
