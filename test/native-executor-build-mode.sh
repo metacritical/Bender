@@ -61,3 +61,64 @@ for mode in plain native plain; do
     esac
     echo "native build mode $mode: object refresh and runtime registration verified"
 done
+
+# AI-authored: the native test targets must rebuild the runtime archive and
+# header themselves. The tree is currently plain; naming only a native test
+# target (no explicit build) used to relink build/bender but leave the stale
+# plain-mode build/libbender.a, so AOT images reported an inert executor tier.
+for target in test-executors test-native-op-cost test-native-diff \
+        test-native-private-registration test-native-registry-overflow \
+        test-forced-quantum; do
+    make -pn NATIVE_EXECUTORS=1 "$target" 2> /dev/null \
+        | awk -v t="$target" 'index($0, t ":") == 1 && !/^#/ { print }' > "$root/$target.deps"
+    for need in build/bender build/libbender.a build/bender.h; do
+        grep -Eq "(^|[ :])$need( |\$)" "$root/$target.deps" || {
+            echo "$target does not depend on $need" >&2; exit 1; }
+    done
+done
+archive_before=$(python3 -c 'import os; print(os.stat("build/libbender.a").st_mtime_ns)')
+mkdir "$root/native-test-aot" "$root/native-test-cache"
+BENDER_AOT_TEST_ROOT="$root/native-test-aot" XDG_CACHE_HOME="$root/native-test-cache" \
+    make -j2 NATIVE_EXECUTORS=1 test-native-private-registration \
+    > "$root/native-target-build.log" 2>&1 || {
+    cat "$root/native-target-build.log" >&2
+    echo "native test target did not rebuild a plain-mode archive" >&2; exit 1; }
+archive_after=$(python3 -c 'import os; print(os.stat("build/libbender.a").st_mtime_ns)')
+test "$archive_after" -gt "$archive_before"
+test "$(cat build/.native-executors-mode)" = enabled
+echo "native test targets rebuild the runtime archive from a stale plain tree"
+
+# AI-authored: the mode switch must not depend on sub-second mtime ordering.
+# make 3.81 compares whole seconds, so objects finished in the same second as
+# the new stamp looked up to date and a native test target linked stale
+# plain-mode code. Stamp every product with the current instant (the worst
+# case: a build that ended this second) and switch back to plain: all of them
+# must still be rebuilt, with the stamp following the new mode.
+shared=$(if test -e build/libbender.dylib; then echo build/libbender.dylib; else echo build/libbender.so; fi)
+planted=$(python3 - build/bender.o build/shell.o build/bender build/libbender.a "$shared" <<'PY'
+import os, sys, time
+now = time.time()
+for path in sys.argv[1:]:
+    os.utime(path, (now, now))
+print(os.stat(sys.argv[1]).st_mtime_ns)
+PY
+)
+make -j2 > "$root/same-second-plain-build.log" 2>&1
+test "$(cat build/.native-executors-mode)" = disabled
+python3 - "$planted" build/bender.o build/shell.o build/bender build/libbender.a "$shared" <<'PY'
+import os, sys
+planted = int(sys.argv[1])
+for path in sys.argv[2:]:
+    assert os.stat(path).st_mtime_ns > planted, path + " was not rebuilt by a same-second mode switch"
+PY
+echo "a mode switch in the same second rebuilds every product"
+
+# AI-authored: every native fixture target passes the host compiler through, as
+# the sibling targets do (checked on the recipe text, no compiler run needed).
+for target in test-native-op-cost test-native-diff test-native-private-registration \
+        test-native-registry-overflow; do
+    make -n NATIVE_EXECUTORS=1 HOSTCC=sentinel-hostcc "$target" 2> /dev/null \
+        | grep -q "CC='sentinel-hostcc'" || {
+        echo "$target does not pass CC='\$(HOSTCC)' to its fixture" >&2; exit 1; }
+done
+echo "native fixture targets pass HOSTCC"

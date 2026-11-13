@@ -58,6 +58,20 @@ jobs:
         run: make NATIVE_EXECUTORS=1 test-native-diff
       - name: Run native executor private-function registration regression
         run: make NATIVE_EXECUTORS=1 test-native-private-registration
+      - name: Run native descriptor registry overflow counter regression
+        run: make NATIVE_EXECUTORS=1 test-native-registry-overflow
+      - name: Run installed AOT tools regression (private PREFIX, native build)
+        run: make test-install-aot
+      # AI-authored: gcc's -fsanitize=undefined omits float-cast-overflow and
+      # UBSan recovers by default, so the NaN constant case in suite-compile
+      # can only fail under clang with this exact, non-recovering check.
+      - name: Run NaN constant emission under float-cast-overflow (clang)
+        if: matrix.cc == 'clang'
+        run: |
+          make clean
+          make CFLAGS="-O1 -g -fsanitize=float-cast-overflow -fno-sanitize-recover=all" \
+            LDFLAGS="-rdynamic -fsanitize=float-cast-overflow" build/bender
+          ./build/bender test/suite-compile.ben
 
   test-posix-sanitizers:
     name: Build and test on POSIX systems with sanitizers turned on

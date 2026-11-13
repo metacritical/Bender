@@ -37,6 +37,16 @@ BENDER_LIBRARY_IMPORT_LIB=build/libbender.lib
 BENDER_LIBRARY=build/libbender.so
 BENDER_STATIC_LIBRARY=build/libbender.a
 BENDER_PATH?=$(LIBDIR)/bender
+# Tool files `bender --aot` needs at run time (see aot-tools-dir in
+# src/boot/boot.ben). callgraph and mkimage import ./infer, ./loop-executor and
+# ./native-pure-leaf, and callgraph slurps work-profile-template.c from its own
+# directory; profile-merge.ben and profile-divergence.ben are spawned by boot.ben
+# (PGO aggregation, and the divergence report for more than one PGO record). The tools
+# directory's parent is the AOT root, which must also hold build/bender.h and
+# build/libbender.a for the cc link step (installed beside the tools below).
+BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
+	tools/loop-executor.ben tools/native-pure-leaf.ben tools/profile-merge.ben \
+	tools/profile-divergence.ben tools/work-profile-template.c
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
 BENDER_PKG_CONFIG_PATH?=$(LIBDIR)/pkgconfig
 BENDER_DIST_DIR?=bender-dist
@@ -251,12 +261,20 @@ build/c/bender.c: $(BENDER_BOOT) src/boot/boot.ben
 # objects compiled with BUILD_CFLAGS must then rebuild in either direction.
 # The phony prerequisite runs the check; the stamp recipe is a no-op when
 # the value already matches, so same-mode builds remain incremental.
+# make 3.81 compares whole-second mtimes, so a stamp written in the same second
+# a previous build finished leaves old-mode objects "up to date" (not older than
+# the stamp), and deleting them would not help: make has already cached their
+# mtimes. On a change, wait out the current second so the stamp is strictly
+# newer than every existing product, then write it. Same-mode runs never wait,
+# and neither does a missing stamp (fresh tree, `make clean`): nothing stale exists.
 .PHONY: native-executors-mode-check
 native-executors-mode-check:
 
 build/.native-executors-mode: native-executors-mode-check
 	@mode='$(NATIVE_EXECUTORS_MODE)'; stamp=$@; \
 	 if test -f "$$stamp" && test "$$(cat "$$stamp")" = "$$mode"; then :; \
+	 elif test -f "$$stamp"; then \
+	   sleep 1 && printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; \
 	 else printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; fi
 
 build/%.bin.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile build/.native-executors-mode
@@ -298,8 +316,15 @@ $(BENDER_TARGET): $(BENDER_TARGET_OBJECTS)
 $(BENDER_LIBRARY): $(BENDER_TARGET_OBJECTS)
 	$(HOSTCC) $(LIBBENDER_LDFLAGS) $(BUILD_CFLAGS) $(SONAME_SETTER)$(SONAME) -shared -o $@ $^ $(CLIBS)
 
-$(BENDER_STATIC_LIBRARY): $(BENDER_TARGET_OBJECTS)
-	$(HOSTAR) rcs $@ $^
+# The mode stamp is a real prerequisite: a native-mode switch always replaces
+# the archive, even if a future change decouples the objects from the stamp.
+# Start from an empty archive so stale members from another layout (e.g.
+# BENDER_NO_AMALG) cannot survive. Use the object list, not $^, so the stamp is
+# never handed to ar. Parallel safe: the stamp, each object and the archive are
+# single targets, and the archive recipe only runs after both.
+$(BENDER_STATIC_LIBRARY): $(BENDER_TARGET_OBJECTS) build/.native-executors-mode
+	rm -f $@
+	$(HOSTAR) rcs $@ $(BENDER_TARGET_OBJECTS)
 
 ###################
 ##### Testing #####
@@ -449,12 +474,27 @@ test-profiled: $(BENDER_TARGET) $(TEST_SCRIPTS)
 test-build-mode:
 	@sh test/native-executor-build-mode.sh
 
+# AI-authored: installs into a private PREFIX and builds a native AOT program
+# with the installed tools from outside the repo. POSIX hosts only.
+# The script runs `make install LDCONFIG=` (an empty LDCONFIG skips ldconfig, so
+# a temp prefix never touches the system linker cache). Note: because the
+# recipe line mentions $(MAKE), `make -n test-install-aot` still executes it.
+.PHONY: test-install-aot
+test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-install-aot does not support cross-RUN' >&2; exit 1; }
+	@MAKE='$(MAKE)' sh test/install-aot-tools.sh
+
 # The native executor suite is a shell script, so `make test` (which globs
 # test/suite*.ben) never runs it. It asserts real executor entry counts and
 # therefore REQUIRES a NATIVE_EXECUTORS=1 build; against a plain build it
 # fails on inert counters rather than on a defect. Run it explicitly:
 #   make NATIVE_EXECUTORS=1 test-executors
 # Do not omit the flag in the second make invocation: mode switches now rebuild.
+# NATIVE_TEST_RUNTIME is the runtime products every native fixture needs (the
+# AOT images link build/libbender.a and include build/bender.h), so the
+# targets below rebuild them in the requested mode instead of trusting a
+# leftover archive from another mode.
+NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 # The per-op cost differential fixtures below are a prerequisite of this target,
 # so one invocation covers both suites (test/suite-native-op-cost.sh's header
 # says the same, and CI would otherwise run the new matrix twice).
@@ -462,7 +502,7 @@ test-build-mode:
 # the process-exit teardown and the AOT exit-time work/telemetry reports are
 # checked against a NATIVE_EXECUTORS=1 runtime (the suite then requires
 # native executor entries).
-test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-private-registration test-fast-exit
+test-executors: $(NATIVE_TEST_RUNTIME) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-private-registration test-native-registry-overflow test-fast-exit
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
@@ -475,7 +515,7 @@ test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum test-native
 # Needs the same explicit opt-in on this make invocation:
 #   make NATIVE_EXECUTORS=1 test-native-op-cost
 .PHONY: test-native-op-cost
-test-native-op-cost: $(BENDER_TARGET)
+test-native-op-cost: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-op-cost requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-op-cost does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
@@ -486,7 +526,7 @@ test-native-op-cost: $(BENDER_TARGET)
 # (identity-hashed table keys, puti). Needs the same explicit opt-in:
 #   make NATIVE_EXECUTORS=1 test-native-diff
 .PHONY: test-native-diff
-test-native-diff: $(BENDER_TARGET)
+test-native-diff: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-diff requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-diff does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
@@ -498,12 +538,23 @@ test-native-diff: $(BENDER_TARGET)
 # register-real-import-functions). Needs the same explicit opt-in:
 #   make NATIVE_EXECUTORS=1 test-native-private-registration
 .PHONY: test-native-private-registration
-test-native-private-registration: $(BENDER_TARGET)
+test-native-private-registration: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-private-registration requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
 	@test -z '$(RUN)' || { echo 'test-native-private-registration does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
-	 sh test/suite-native-private-registration.sh
+	 CC='$(HOSTCC)' sh test/suite-native-private-registration.sh
+
+# AI-authored: descriptor registry overflow is counted, not only warned about.
+# Fills the registry with synthetic descriptors; needs the same explicit opt-in:
+#   make NATIVE_EXECUTORS=1 test-native-registry-overflow
+.PHONY: test-native-registry-overflow
+test-native-registry-overflow: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-registry-overflow requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-registry-overflow does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' N_BUILD_CFLAGS='$(BUILD_CFLAGS)' N_LDFLAGS='$(LDFLAGS)' N_CLIBS='$(CLIBS)' \
+	 sh test/suite-native-registry-overflow.sh
 
 # Keep the probe-only runtime and fixture under /tmp, without touching the
 # caller's ordinary build products. The script builds both ABI modes.
@@ -511,7 +562,7 @@ test-native-commit-probe:
 	@sh test/native-commit-probe.sh
 
 # Explicit native opt-in must be on this same make invocation.
-test-forced-quantum: $(BENDER_TARGET)
+test-forced-quantum: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-forced-quantum.sh
@@ -624,12 +675,15 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	mkdir -p '$(DESTDIR)$(BENDER_MANPATH)'
 	cp bender.1 '$(DESTDIR)$(BENDER_MANPATH)'
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/tools'
-	cp tools/callgraph.ben tools/mkimage.ben tools/infer.ben '$(DESTDIR)$(LIBDIR)/bender/tools'
+	cp $(BENDER_INSTALLED_TOOLS) '$(DESTDIR)$(LIBDIR)/bender/tools'
+	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/build'
+	cp build/bender.h '$(DESTDIR)$(LIBDIR)/bender/build/bender.h'
+	cp $(BENDER_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
 	mkdir -p '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)'
 	cp build/bender.pc '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
 	cp '$(BENDER_IMPORT_LIB)' '$(DESTDIR)$(LIBDIR)' || echo 'no import lib to install (mingw only)'
 	cp '$(BENDER_LIBRARY_IMPORT_LIB)' '$(DESTDIR)$(LIBDIR)' || echo 'no import lib to install (mingw only)'
-	[ -z '$(DESTDIR)' ] && $(LDCONFIG) || echo "You can ignore this error for non-Linux systems or local installs"
+	[ -z '$(DESTDIR)' ] && [ -n '$(LDCONFIG)' ] && eval '$(LDCONFIG)' || echo "You can ignore this error for non-Linux systems or local installs"
 
 install-jpm-git: $(BENDER_TARGET)
 	mkdir -p build
@@ -657,6 +711,8 @@ uninstall:
 	-rm '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
 	-rm '$(DESTDIR)$(BENDER_MANPATH)/bender.1'
 	-rm -rf '$(DESTDIR)$(LIBDIR)/bender/tools'
+	-rm -f '$(DESTDIR)$(LIBDIR)/bender/build/bender.h' '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
+	-rmdir '$(DESTDIR)$(LIBDIR)/bender/build'
 	# -rm -rf '$(DESTDIR)$(BENDER_PATH)'/* - err on the side of correctness here
 
 #################

@@ -300,4 +300,21 @@
 (assert (= "" (eval (parse "(string)"))) "empty string")
 (assert (= "12" (eval (parse "(string 1 2)"))) "numbers unfold")
 
+# AI-authored (regression pin): a NaN number constant must load from the constant pool.
+# The undefined cast this guards is only reported by clang's
+# -fsanitize=float-cast-overflow (not gcc's -fsanitize=undefined), which the
+# test-native-regressions CI job runs on macOS; elsewhere this is a behavioural pin. The
+# small-integer fast path in benderc_loadconst used to convert NaN to int32
+# (undefined behavior, reported by UBSan) before rejecting it. Behaviorally
+# the constant must still come back as NaN, not as an integer.
+(def nan-value (/ 0 0))
+(assert (not= nan-value nan-value) "setup: NaN differs from itself")
+(def nan-fn ((compile ~(fn [] ,nan-value))))
+(assert (not= (nan-fn) (nan-fn)) "compiled NaN constant stays NaN")
+(assert (= 1 (length (filter (fn [x] (not= x x)) [(nan-fn) 1 2]))) "NaN constant is not an integer")
+(assert (= 7 (((compile ~(fn [] ,7.0))))) "integral double still takes the integer path")
+(def nan-parts ((compile ~(fn [] [,nan-value ,-1.5 ,32768 ,32767 ,-32768]))))
+(def [n0 n1 n2 n3 n4] (nan-parts))
+(assert (and (not= n0 n0) (= n1 -1.5) (= n2 32768) (= n3 32767) (= n4 -32768)) "constants around the int16 range")
+
 (end-suite)

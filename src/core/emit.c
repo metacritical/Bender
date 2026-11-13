@@ -86,7 +86,12 @@ static void benderc_loadconst(BenderCompiler *c, Bender k, int32_t reg) {
             break;
         case BENDER_NUMBER: {
             double dval = bender_unwrap_number(k);
-            if (dval < INT16_MIN || dval > INT16_MAX)
+            /* Written as a negated in-range test so NaN also takes the
+             * constant pool: with `<`/`>` both false for NaN it fell through
+             * to the int32 cast, which is undefined behavior. NaN already
+             * ended up in the pool (NaN != any int), so this is the same
+             * result without the invalid conversion. */
+            if (!(dval >= INT16_MIN && dval <= INT16_MAX))
                 goto do_constant;
             int32_t i = (int32_t) dval;
             if (dval != i)

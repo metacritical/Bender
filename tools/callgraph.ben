@@ -5839,7 +5839,7 @@
       "} Bender *t=bender_tuple_begin(6); t[0]=bender_wrap_number(a); t[1]=bender_wrap_number(b); t[2]=bender_wrap_number(c); t[3]=bender_wrap_number(d); t[4]=bender_wrap_number(e); t[5]=bender_wrap_number(g); return bender_wrap_tuple(bender_tuple_end(t)); }\n"
       "static Bender cfun_executor_global_stats(int32_t argc, Bender *argv) {\n"
       "(void)argv; bender_fixarity(argc,0);\n"
-      "Bender *t=bender_tuple_begin(10);\n"
+      "Bender *t=bender_tuple_begin(11);\n"
       "t[0]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_ATTEMPTS));\n"
       "t[1]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_ATTACHED));\n"
       "t[2]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_AMBIGUOUS));\n"
@@ -5853,6 +5853,8 @@
       "t[7]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_CONTINUATION_REFUSALS));\n"
       "t[8]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_NATIVE_RETURNS));\n"
       "t[9]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_INTERP_CALLS));\n"
+      # Appended, never renumbered: descriptors refused by a full registry.
+      "t[10]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_REGISTRY_OVERFLOWS));\n"
       "return bender_wrap_tuple(bender_tuple_end(t)); }\n"
       "static Bender cfun_executor_exit_stat(int32_t argc, Bender *argv) {\n"
       "bender_fixarity(argc,1); int32_t op=bender_getinteger(argv,0);\n"

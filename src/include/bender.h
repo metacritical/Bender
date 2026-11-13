@@ -1461,6 +1461,10 @@ BENDER_API uint64_t bender_native_exit_stat(int opcode);
 #define BENDER_NATIVE_STAT_GC_MINOR 14
 #define BENDER_NATIVE_STAT_GC_FIBER_MINOR 15
 #define BENDER_NATIVE_STAT_GC_PROCESS_MINOR 16
+/* Descriptors refused because the process-wide native registry was full, so
+ * those executors can never attach. Process-global (the registry is static),
+ * unlike the per-VM counters above; the first refusal also warns on stderr. */
+#define BENDER_NATIVE_STAT_REGISTRY_OVERFLOWS 17
 
 /* A function definition. Contains information needed to instantiate closures. */
 struct BenderFuncDef {

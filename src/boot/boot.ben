@@ -6241,7 +6241,10 @@
   []
   (def cands @[])
   (when-let [e (os/getenv "BENDER_TOOLS")] (array/push cands e))
-  (when-let [r (aot-exe-root)] (array/push cands (string r "/tools")))
+  (when-let [r (aot-exe-root)]
+    (array/push cands (string r "/tools"))
+    # Installed layout: <prefix>/bin/bender with tools in <prefix>/lib/bender.
+    (array/push cands (string r "/lib/bender/tools")))
   (array/push cands "/usr/local/lib/bender/tools")
   (array/push cands "/usr/lib/bender/tools")
   (var found nil)

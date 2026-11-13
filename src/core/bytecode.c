@@ -2715,6 +2715,7 @@ static uint64_t native_registry_keys[BENDER_NATIVE_REGISTRY_MAX];
 static int32_t native_registry_buckets[BENDER_NATIVE_REGISTRY_BUCKETS]; /* head idx+1, 0 empty */
 static int32_t native_registry_chain[BENDER_NATIVE_REGISTRY_MAX]; /* next idx, -1 end */
 static int32_t native_registry_len;
+static uint64_t native_registry_overflows; /* adds refused: registry full */
 static uint32_t native_registry_gen;
 
 /* Rolling FNV-1a over the exact scalar shape and every bytecode word.
@@ -2778,6 +2779,7 @@ void bender_native_registry_add(const BenderNativeCode *n) {
         native_registry_buckets[b] = idx + 1;
     } else {
         static int warned;
+        native_registry_overflows++;
         if (!warned) {
             warned = 1;
             fprintf(stderr, "bender: native descriptor registry full (%d); "
@@ -2884,6 +2886,7 @@ uint64_t bender_native_stat(int which) {
         case BENDER_NATIVE_STAT_GC_MINOR: return bender_vm.work_gc_minor;
         case BENDER_NATIVE_STAT_GC_FIBER_MINOR: return bender_vm.work_gc_fiber_minor;
         case BENDER_NATIVE_STAT_GC_PROCESS_MINOR: return bender_vm.work_gc_process_minor;
+        case BENDER_NATIVE_STAT_REGISTRY_OVERFLOWS: return native_registry_overflows;
         default: return 0;
     }
 #else
