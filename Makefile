@@ -389,7 +389,7 @@ test-native-length:
 	@test '$(BENDERCONF_HEADER)' = 'src/conf/benderconf.h' || { echo 'N1 uses src/conf/benderconf.h; custom headers unsupported' >&2; exit 1; }
 	CC='$(HOSTCC)' N1_TEST_CFLAGS='$(CFLAGS)' N1_TEST_LDFLAGS='$(LDFLAGS)' sh test/suite-native-length.sh
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure
+test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
@@ -473,9 +473,26 @@ test-forced-quantum: $(BENDER_TARGET)
 
 # Phase 1.1b: C call-chain suspension proof (tools/fiber-c-test.c).
 # Builds against the static library and runs the embedder assertions.
-fibertest: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
-	$(CC) -O2 -Ibuild -Isrc/include -Isrc/core tools/fiber-c-test.c $(BENDER_STATIC_LIBRARY) -lm -lpthread -ldl -o build/fiber-c-test
+# AI-authored: part of `make test` on POSIX hosts. It runs twice, with the
+# warm fiber stack cache on and with BENDER_FIBER_STACK_CACHE=0, and uses
+# the runtime's own compile/link flags so sanitizer builds link and
+# native-executor builds agree on the BenderVM layout (state.h). Windows/
+# MinGW builds say explicitly that it is not run (fork, pipes, POSIX
+# signals).
+.PHONY: fibertest fibertest-not-run
+fibertest: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
+	$(CC) $(BUILD_CFLAGS) -UNDEBUG -Isrc/core tools/fiber-c-test.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/fiber-c-test
 	$(RUN) ./build/fiber-c-test
+	BENDER_FIBER_STACK_CACHE=0 $(RUN) ./build/fiber-c-test
+
+fibertest-not-run:
+	@echo "fibertest not run: tools/fiber-c-test.c needs fork, pipes and POSIX signals (Windows/MinGW build)"
+
+ifeq ($(findstring MINGW,$(UNAME)), MINGW)
+FIBERTEST_FOR_TEST=fibertest-not-run
+else
+FIBERTEST_FOR_TEST=fibertest
+endif
 
 valtest: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS)
 	for f in test/suite*.ben; do $(VALGRIND_COMMAND) ./$(BENDER_TARGET) "$$f" || exit; done

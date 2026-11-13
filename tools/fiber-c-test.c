@@ -10,6 +10,12 @@
  *             build/libbender.a -lm -lpthread -o /tmp/fiber-c-test
  * (or: make fibertest). Exit 0 on success, 1 on any failure. */
 
+/* make fibertest compiles with the runtime's -std=c99 flags; ask glibc
+ * for fork/pipe/waitpid/sysconf (Darwin and the BSDs expose them anyway). */
+#if !defined(_WIN32) && !defined(_DEFAULT_SOURCE)
+#define _DEFAULT_SOURCE
+#endif
+
 #include <bender.h>
 /* state.h for bender_vm (committed-window reads in the D3 probes).
  * Needs -Isrc/core (see the fibertest Makefile line). */
@@ -27,6 +33,17 @@
 #include <malloc.h>
 #else
 #include <alloca.h>
+#endif
+
+/* AddressSanitizer builds compile out the runtime's alternate signal
+ * stack (fiber.c), so the runtime's own overflow message may be lost and
+ * ASan reports the fatal fault instead. */
+#if defined(__SANITIZE_ADDRESS__)
+#  define FIBER_TEST_ASAN 1
+#elif defined(__has_feature)
+#  if __has_feature(address_sanitizer)
+#    define FIBER_TEST_ASAN 1
+#  endif
 #endif
 
 static int failures = 0;
@@ -515,8 +532,14 @@ int main(int argc, char **argv) {
             int status = 0;
             waitpid(pid, &status, 0);
             CHECK(WIFSIGNALED(status), "over-cap recursion dies by signal");
+#ifdef FIBER_TEST_ASAN
+            CHECK(strstr(buf, "fiber native stack overflow") != NULL ||
+                  strstr(buf, "AddressSanitizer") != NULL,
+                  "over-cap death is named (runtime or ASan report)");
+#else
             CHECK(strstr(buf, "fiber native stack overflow") != NULL,
                   "over-cap death names the stack");
+#endif
         }
     }
 #endif
