@@ -70,7 +70,12 @@ run_side() {
     shift
     set +e
     # shellcheck disable=SC2086
-    (cd "$repo" && env $envs "$bender" "$tools/callgraph.ben" "$@" \
+    if test "${twice:-}" = 1; then
+        set -- "$repo/test/callgraph-golden-twice.ben" "$tools/callgraph.ben" "$@"
+    else
+        set -- "$tools/callgraph.ben" "$@"
+    fi
+    (cd "$repo" && env $envs "$bender" "$@" \
         > "$root/run/stdout" 2> "$root/run/stderr")
     echo $? > "$root/run/exit"
     set -e
@@ -124,6 +129,12 @@ modes cg-ext-externs "$gx/cg-ext.ben" --externs "$gx/cg-ext-decls.ben"
 modes cg-promote-policy "$gx/cg-promote.ben" --int-policy promote
 check cg-bad-policy -- "$gx/cg-promote.ben" --int-policy explode --emit-native "$gen"
 check cg-usage --
+# Two runs inside one process, as `bender --aot` runs the tool: the second
+# must not see the first run's state through the module cache.
+twice=1
+check reentrant-executor BENDER_NATIVE_EXECUTORS=1 -- "$fx/native-executor.ben" --emit-native-lib "$gen"
+check reentrant-linked -- "$gx/linked/app.ben" --emit-native-lib "$gen" --dce
+twice=
 # Native executor, continuation, linkage and identity fixtures, each with a
 # profile recorded once (shared by both sides) from the program itself.
 for n in native-executor native-executor-mixed native-executor-ops-main \
