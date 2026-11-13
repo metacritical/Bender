@@ -120,10 +120,13 @@
   (run-child "verify-tiny" {"BENDER_GC_ARENA" "1" "BENDER_GC_VERIFY" "1" "BENDER_HEAP_VERIFY" "1"
                             "BENDER_GC_ARENA_RESERVE" "65536"})
   # Teardown keeps the address space PROT_NONE instead of unmapping it, so
-  # any access after the VM is gone faults deterministically.
-  (run-child "protect" {"BENDER_GC_ARENA" "1" "BENDER_GC_ARENA_TEARDOWN" "protect"})
+  # any access after the VM is gone faults deterministically. The main VM
+  # exits through bender_deinit_for_exit, which skips arena teardown unless
+  # BENDER_FULL_TEARDOWN=1 (AI-authored note).
+  (run-child "protect" {"BENDER_GC_ARENA" "1" "BENDER_GC_ARENA_TEARDOWN" "protect"
+                        "BENDER_FULL_TEARDOWN" "1"})
   # Lanes: every lane VM reserves its own arena and tears it down at stop.
   (run-child "lanes" {"BENDER_GC_ARENA" "1" "BENDER_LANES" "2"
-                      "BENDER_GC_ARENA_TEARDOWN" "protect"}))
+                      "BENDER_GC_ARENA_TEARDOWN" "protect" "BENDER_FULL_TEARDOWN" "1"}))
 (os/rm script)
 (print "suite-gc-arena: ok")
