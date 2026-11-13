@@ -103,6 +103,7 @@
 # Native-library modules: compiled after the --emit-native oracle evals.
 (import ./callgraph-dispatch :prefix "" :fresh true)
 (import ./callgraph-ffi-alias :prefix "" :fresh true)
+(import ./callgraph-executors :prefix "" :fresh true)
 (import ./callgraph-native-lib :prefix "" :fresh true)
 
 

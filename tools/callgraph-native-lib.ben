@@ -13,6 +13,7 @@
 (import ./callgraph-wrappers :prefix "")
 (import ./callgraph-dispatch :prefix "")
 (import ./callgraph-ffi-alias :prefix "")
+(import ./callgraph-executors :prefix "")
 (import ./loop-executor :as loop-executor)
 (import ./infer)
 
@@ -312,207 +313,7 @@
   # Static-inline NaN-box helpers for every kernel and executor below.
   (buffer/push-string cout loop-executor/nanbox-inline-prelude)
   (buffer/push-string cout "\n")
-  # Independent tier: never insert executor ids into emitted-names/kernels.
-  # Distinct definitions may share a name (an imported module's real function
-  # and its one-thunk analysis copy). Identity for this tier is structural:
-  # exact duplicate descriptors are emitted once, and the runtime registry
-  # resolves attachment by exact validation, never by name.
-  (def executors @[])
-  (def emitted-descriptors @{})
-  # id -> the structural descriptor key it was emitted under. Continuation
-  # narrowing is keyed by this, never by the id, because one descriptor
-  # attaches to every structurally identical definition.
-  (def executor-keys @{})
-  # Loop executors remain selected exactly as before. Leaf (no-loop) executors
-  # are a separate PGO-gated tier: only definitions with enough observed calls
-  # and a native run at entry are emitted. Without a profile no leaf executor is
-  # selected, so interpreter builds and profile-free AOT keep the old shape.
-  (defn- def-profile-calls [id]
-    (def info (get defs id))
-    (def bucket (and profile-index (get profile-index (info :name))))
-    (if bucket
-      (reduce (fn [a row] (+ a (get row :calls 0))) 0 bucket)
-      0))
-  (def leaf-min-calls
-    (let [raw (os/getenv "BENDER_EXECUTOR_LEAF_MIN_CALLS")
-          n (if raw (scan-number raw) nil)]
-      (if (number? n) n math/inf)))
-  # The FFI alias tier already turns calls to these wrappers into direct alias
-  # calls from loop executors. A leaf executor around the wrapper adds a second
-  # native entry around an opaque call and was not safe for void/struct-return
-  # aliases, so leave those wrappers to the existing tier.
-  (def ffi-alias-names @{})
-  (each a ffi-aliases (put ffi-alias-names (a :bender) true))
-  (when (= "1" (os/getenv "BENDER_NATIVE_EXECUTORS"))
-    (each id (range (length defs))
-      (def d ((get defs id) :d))
-      (def loop-eligible (loop-executor/eligible? d))
-      (def leaf-eligible (and (not loop-eligible)
-                              (not (get ffi-alias-names (d :name)))
-                              (loop-executor/straight-line-eligible? d)
-                              (loop-executor/region-entry? d)
-                              (>= (def-profile-calls id) leaf-min-calls)))
-      (when (= "1" (os/getenv "BENDER_EXEC_DEBUG"))
-        (print "exec-debug " id " " (d :name) " src=" ((get defs id) :source) " eligible=" loop-eligible
-               " leaf=" leaf-eligible " calls=" (def-profile-calls id)
-               " region=" (loop-executor/region-entry? d)
-               " namebucket=" (length (get name-ids (string (d :name)) @[]))
-               " envs=" (length (or (d :environments) [])) " defs=" (length (or (d :defs) []))
-               " words=" (if (d :bytecode-words) "y" "n") " vararg=" (d :vararg)))
-      (when (and (nil? ((get defs id) :name-duplicate))
-                 (or loop-eligible leaf-eligible))
-        (def key [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
-                  (map (fn [x] (if (loop-executor/primitive-constant? x)
-                                (tuple (type x) x)
-                                :opaque))
-                       (or (d :constants) []))
-                  (d :bytecode-words)])
-        (unless (get emitted-descriptors key)
-          (put emitted-descriptors key true)
-          (array/push executors id)
-          (put executor-keys id key)
-          (print "native-executor " id " " (d :name) (if leaf-eligible " leaf" ""))))))
-  # ---------------------------------------------------------------------
-  # Continuation-edge selection (design 7 steps 8-11). Emission of the
-  # native-to-native continuation attempt is NARROWED to the call PCs the
-  # profile says actually chain. An always-on attempt at every non-terminal
-  # call PC measured +0.6-1.0% geomean with no measurable chaining benefit;
-  # the edges that do chain are a small minority of call PCs.
-  #
-  # This is selection only. A chosen PC still runs the full runtime proof in
-  # bender_native_call_enter (callee is a BENDER_FUNCTION with a
-  # current-epoch-revalidated native_code, untraced, unprofiled, arity in
-  # range, no env/vararg/structarg/namedargs, region-allowed at PC 0, within
-  # stack limits) and is all-or-nothing. A stale or wrong profile can
-  # therefore only cost performance, never correctness; an unselected PC
-  # behaves exactly as it did before the feature existed.
-  (def edge-min-calls
-    (let [raw (os/getenv "BENDER_EXECUTOR_EDGE_MIN_CALLS")
-          n (if raw (scan-number raw) nil)]
-      (if (number? n) n math/inf)))
-  (def executor-set @{})
-  (each id executors (put executor-set id true))
-  # Fold a name bucket's per-PC :calledges rows into one vector. Agreement
-  # sums; any disagreement, :open slot or length mismatch opens the slot.
-  # Same conservative direction as tools/profile-merge.ben.
-  (defn- fold-calledges [bucket]
-    (var acc nil)
-    (var opened false)
-    (each row bucket
-      (def ce (get row :calledges))
-      (cond
-        (or (nil? ce) (= ce :open) (not (indexed? ce))) (set opened true)
-        (nil? acc) (set acc (map |$ ce))
-        (not= (length acc) (length ce)) (set opened true)
-        (set acc (map (fn [left right]
-                        (cond
-                          (nil? left) right
-                          (nil? right) left
-                          (or (= left true) (= left :open)
-                              (= right true) (= right :open)) :open
-                          (not= (left 0) (right 0)) :open
-                          @[(left 0) (+ (left 1) (right 1)) (+ (left 2) (right 2))]))
-                      acc ce))))
-    (if opened nil acc))
-  (def continuation-lines @[])
-  (def cont-by-id @{})
-  (each id executors
-    (def info (get defs id))
-    (def d (info :d))
-    (def bucket (and profile-index (get profile-index (info :name))))
-    (def ce (and bucket (fold-calledges bucket)))
-    (when ce
-      (def cmap (or (get call-map id) @{}))
-      (def pcs @{})
-      (each pc (range (min (length ce) (length (or (d :bytecode) []))))
-        (def slot (get ce pc))
-        (when (and (indexed? slot) (= 3 (length slot))
-                   (string? (slot 0)) (number? (slot 1))
-                   (>= (slot 1) edge-min-calls))
-          (def cname (slot 0))
-          # Unique-name requirement: the same anti-ambiguity rule the
-          # registry enforces at attach time (an ambiguous structural match
-          # refuses outright) and the name-duplicate guard above.
-          (def cids (get name-ids cname))
-          (when (and cids (= 1 (length cids)))
-            (def cid (cids 0))
-            # The static call graph must independently resolve this slot to
-            # the same definition. An absent entry means the slot is not
-            # statically monomorphic, which disqualifies it.
-            (when (and (get executor-set cid) (= cid (get cmap pc)))
-              (put pcs pc true)
-              (array/push continuation-lines
-                           (string "native-continuation " id " " pc " "
-                                   cname " " (slot 1)))))))
-      (unless (empty? pcs) (put cont-by-id id pcs))))
-  # Structurally identical descriptors are emitted ONCE and attach to every
-  # matching definition at run time, so the selected PC set must be a
-  # function of the structural key alone -- not of the id that happened to
-  # be emitted. Union the sets of every selected id sharing a key. Union is
-  # the conservative direction: it can only widen where a guard is emitted,
-  # and a guard that refuses touches nothing.
-  (def cont-by-key @{})
-  (each [id pcs] (pairs cont-by-id)
-    (def key (get executor-keys id))
-    (def merged (or (get cont-by-key key) @{}))
-    (each pc (keys pcs) (put merged pc true))
-    (put cont-by-key key merged))
-  (each id executors
-    (buffer/push-string cout
-      (loop-executor/emit id ((get defs id) :d)
-                          (get cont-by-key (get executor-keys id)))))
-  (each line continuation-lines (print line))
-  (spit (string outdir "/native-continuations.txt")
-        (if (empty? continuation-lines) ""
-          (string (string/join continuation-lines "\n") "\n")))
-  (def manifest @"")
-  (each id executors
-    (buffer/push-string manifest (string id " " (((get defs id) :d) :name) "\n")))
-  (spit (string outdir "/native-executors.txt") manifest)
-  (when (not (empty? executors))
-    (buffer/push-string cout
-      "static Bender cfun_executor_register(int32_t argc, Bender *argv) {\n"
-      "bender_fixarity(argc,2); BenderFunction *f = bender_getfunction(argv,1);\n"
-      "int ok = 0; switch (bender_getinteger(argv,0)) {\n")
-    (each id executors
-      (buffer/push-string cout (string "case " id ": ok = bender_native_register(f, &nx_" id "_code); break;\n")))
-    (buffer/push-string cout
-      # Name the refusal: Tier-B binds by exact bytecode compare, so a refusal
-      # is the signal that a definition silently lost its executor. Without the
-      # id, an A/B harness cannot tell WHICH function is no longer bound
-      # (native-executors.txt maps id -> name).
-      "default: break; } if (!ok) fprintf(stderr, \"native executor registration refused id=%d\\n\", (int) bender_getinteger(argv,0));\n"
-      "return bender_wrap_boolean(ok); }\n"
-      "static Bender cfun_executor_stats(int32_t argc, Bender *argv) {\n"
-      "bender_fixarity(argc,1); uint64_t a=0,b=0,c=0,d=0,e=0,g=0; switch(bender_getinteger(argv,0)) {\n")
-    (each id executors
-      (buffer/push-string cout (string "case " id ": a=nx_" id "_entries; b=nx_" id "_edges; c=nx_" id "_fallbacks; d=nx_" id "_ops; e=nx_" id "_vmexits; g=nx_" id "_conts; break;\n")))
-    (buffer/push-string cout
-      # Index 5 (chained call edges from THIS definition) is appended, never
-      # renumbered: existing consumers index 0..4 positionally.
-      "} Bender *t=bender_tuple_begin(6); t[0]=bender_wrap_number(a); t[1]=bender_wrap_number(b); t[2]=bender_wrap_number(c); t[3]=bender_wrap_number(d); t[4]=bender_wrap_number(e); t[5]=bender_wrap_number(g); return bender_wrap_tuple(bender_tuple_end(t)); }\n"
-      "static Bender cfun_executor_global_stats(int32_t argc, Bender *argv) {\n"
-      "(void)argv; bender_fixarity(argc,0);\n"
-      "Bender *t=bender_tuple_begin(11);\n"
-      "t[0]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_ATTEMPTS));\n"
-      "t[1]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_ATTACHED));\n"
-      "t[2]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_AMBIGUOUS));\n"
-      "t[3]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_NOMATCH));\n"
-      "t[4]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS));\n"
-      "t[5]=bender_wrap_number(bender_native_registry_count());\n"
-      # Continuation accounting, appended at 6..9. The counter-identity gate
-      # is t[6] + t[9] (chained edges + interpreted Bender JOP_CALLs), which
-      # must not change when BENDER_NATIVE_NO_CONTINUATION is set.
-      "t[6]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_CONTINUATIONS));\n"
-      "t[7]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_CONTINUATION_REFUSALS));\n"
-      "t[8]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_NATIVE_RETURNS));\n"
-      "t[9]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_INTERP_CALLS));\n"
-      # Appended, never renumbered: descriptors refused by a full registry.
-      "t[10]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_REGISTRY_OVERFLOWS));\n"
-      "return bender_wrap_tuple(bender_tuple_end(t)); }\n"
-      "static Bender cfun_executor_exit_stat(int32_t argc, Bender *argv) {\n"
-      "bender_fixarity(argc,1); int32_t op=bender_getinteger(argv,0);\n"
-      "return bender_wrap_number(bender_native_exit_stat(op)); }\n"))
+  (def executors (emit-executors cout outdir))
   (buffer/push-string cout "/* int32-domain bitwise helpers: boxed Bender errors outside int32\n * (integral doubles accepted); results wrap int32; shift counts mask\n * to 5 bits. Callers range/integrality-check operands (fail loud). */\nstatic int32_t k_band32(int32_t a, int32_t b) { return a & b; }\nstatic int32_t k_bor32(int32_t a, int32_t b) { return a | b; }\nstatic int32_t k_bxor32(int32_t a, int32_t b) { return a ^ b; }\nstatic int32_t k_sl32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a << ((uint32_t)b & 31u)); }\nstatic int32_t k_sr32(int32_t a, int32_t b) { uint32_t n = (uint32_t)b & 31u; int32_t r = (int32_t)((uint32_t)a >> n); if ((a < 0) && (n != 0)) { r |= (int32_t)(~0u << (32u - n)); } return r; }\nstatic int32_t k_sru32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a >> ((uint32_t)b & 31u)); }\n\n")
   # Phase 2/3: one static slot per distinct string/keyword/symbol
   # literal referenced by any kernel in this build, declared here and
@@ -735,14 +536,7 @@
       (buffer/push-string am (string id " " (a :bender) " " (a :argcount) " "
                                      (p :source-base) "\n")))
     (spit (string outdir "/native-ffi-aliases.txt") am))
-  (def work-template (slurp (string (string/join (tuple/slice (string/split "/" ((dyn :args) 0)) 0 (- (length (string/split "/" ((dyn :args) 0))) 1)) "/") "/work-profile-template.c")))
-  (def work-rows @"")
-  (each id executors
-    (buffer/push-string work-rows
-      (string "{" id ",\"" (emit-c-string-literal
-                              (string (or (((get defs id) :d) :name) "?")))
-              "\",nx_" id "_entries,nx_" id "_ops,nx_" id "_vmexits,nx_" id "_conts},\n")))
-  (buffer/push-string cout (string/replace-all "BENDER_WORK_ROWS" (string work-rows) work-template))
+  (emit-work-profile cout executors)
   (buffer/push-string cout "#if BENDER_NATIVE_TELEMETRY\nstatic void native_telemetry_report_all(void) {\n")
   (each k kernels
     (buffer/push-string cout (string "    "
