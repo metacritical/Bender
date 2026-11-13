@@ -119,6 +119,17 @@ interrupt PC trace must match. The runner is deliberately separate from the
   every counter stays zero. The runner also fails if generated `native.c` still
   bumps a thread-local counter per op. Counter consumers are listed in
   `docs/internals/work-counters.md`.
+* `native-call-ladder.c` (`fixtures/native-call-ladder.ben`): the executor's
+  `call` op dispatches once on the callee's type tag instead of trying four
+  helpers in sequence. The test (1) probes every helper (core predicate, FFI
+  alias, buffer/push-string, container read) with a value of every Bender type
+  and fails if a helper accepts a type outside its class (the dispatch is only
+  equivalent while the helpers are mutually exclusive), and (2) runs one loop
+  per callee class natively and in the VM with identical results, errors and
+  quantum-interrupt PC traces, i.e. exactly one poll per call on every path;
+  container and push-string cases must show zero `JOP_CALL` VM exits, and
+  Bender-function and foreign-cfunction calls one exit per iteration. The runner
+  also fails if the legacy sequential ladder is still emitted.
 
 ## Specialized tests, not the default matrix
 

@@ -525,43 +525,71 @@ static inline int nx_checkint(Bender x) {
           (out "{ Bender nxcallee_ = s[" (string c) "];")
           (out "  if (f->stack_overflowed) { NX_EXIT(" (string k) ", BENDER_NATIVE_VM); }")
           (out "  int32_t nxargc_ = f->stacktop - f->stackstart;")
+          # AI-authored call-ladder specialisation. The four helpers below were
+          # tried in a fixed order for every call (predicate, push-string,
+          # container, alias), each an out-of-line call that fails on its first
+          # check for most callees: a container read like (a :cur-fg) paid two
+          # failed helper calls before its own, a Bender-function call paid
+          # three. One inline switch on the callee's type tag now goes straight
+          # to the only helper that can accept that type; the helpers are
+          # mutually exclusive by construction:
+          #   FUNCTION   -> core predicate, FFI alias   (both require a function)
+          #   CFUNCTION  -> buffer/push-string          (requires cfun_buffer_chars)
+          #   TABLE STRUCT ARRAY TUPLE STRING SYMBOL KEYWORD BUFFER -> container read
+          # Every other type is accepted by none of them. Each branch keeps its
+          # helper, its single poll and its effect order exactly as before;
+          # a helper that declines (returns 0) falls out of the switch to the same
+          # alias/continuation/VM-exit tail as before. test/native-call-ladder.c
+          # pins the exclusivity so a helper that learns a new callee type
+          # cannot silently be skipped by this dispatch.
+          (out "  BenderCFunction nxfn_ = NULL;")
+          (out "  switch (bender_type(nxcallee_)) {")
+          (out "  case BENDER_FUNCTION: {")
           # Boot predicates (nil?, empty?, symbol?, ...) are tiny pure
           # Bender functions. Match their exact core BenderFuncDef, poll, and
           # compute the boxed boolean inline. Rebinding any predicate gives
           # a different def and falls through to the VM.
-          (out "  { Bender nxpred_;")
+          (out "    Bender nxpred_;")
           (out "    if (bender_native_core_predicate(nxcallee_, nxargc_, f->data + f->stackstart, &nxpred_)) {")
           (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
           (out "      s[" (string a) "] = nxpred_;")
           (out "      f->stacktop = f->stackstart;")
           (out "      goto L" (string (+ k 1)) ";")
-          (out "    } }")
+          (out "    }")
+          (out "    nxfn_ = bender_native_alias_cfun(nxcallee_, nxargc_);")
+          (out "    break; }")
+          (out "  case BENDER_CFUNCTION: {")
           # Exact two-argument buffer/push-string call: capacity-checked
           # append with no allocation, collection, or signal. Poll before
           # the commit so an interrupt leaves the argument stack untouched
           # and the VM re-executes the call at this PC.
-          (out "  { const uint8_t *nxbytes_ = NULL; int32_t nxlen_ = 0;")
+          (out "    const uint8_t *nxbytes_ = NULL; int32_t nxlen_ = 0;")
           (out "    if (bender_native_buffer_push_string_ready(nxcallee_, nxargc_, f->data + f->stackstart, &nxbytes_, &nxlen_)) {")
           (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
           (out "      Bender nxret_ = bender_native_buffer_push_string_commit(nxargc_, f->data + f->stackstart, nxbytes_, nxlen_);")
           (out "      s[" (string a) "] = nxret_;")
           (out "      f->stacktop = f->stackstart;")
           (out "      goto L" (string (+ k 1)) ";")
-          (out "    } }")
+          (out "    }")
+          (out "    break; }")
           # Container-as-function calls: (table key), (struct key),
           # (array index), ... are exactly bender_in when argc == 1. The
           # helper only accepts primitive keys and in-range indices; all
           # other cases (including the VM's range errors and method hooks)
           # fall through. The read is side-effect-free, so a poll after the
           # lookup can still exit with the argument stack untouched.
-          (out "  { Bender nxco_;")
+          (out "  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:")
+          (out "  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {")
+          (out "    Bender nxco_;")
           (out "    if (bender_native_container_call_fast(nxcallee_, nxargc_, f->data + f->stackstart, &nxco_)) {")
           (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
           (out "      s[" (string a) "] = nxco_;")
           (out "      f->stacktop = f->stackstart;")
           (out "      goto L" (string (+ k 1)) ";")
-          (out "    } }")
-          (out "  BenderCFunction nxfn_ = bender_native_alias_cfun(nxcallee_, nxargc_);")
+          (out "    }")
+          (out "    break; }")
+          (out "  default: break;")
+          (out "  }")
           (out "  if (nxfn_) {")
           (out "      /* Only the direct-wrapper path polls here. Ordinary")
           (out "         JOP_CALL polls after fallback; never poll twice. */")

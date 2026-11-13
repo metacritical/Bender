@@ -45,6 +45,17 @@ run_fixture() {
         echo "generated native.c still bumps a thread-local counter per op" >&2; exit 1
     fi
     grep -q 'define NX_FLUSH()' "$gen/native.c" || { echo "generated native.c has no NX_FLUSH" >&2; exit 1; }
+    # The call ladder dispatches on the callee type tag once; the old shape
+    # (every helper tried in sequence for every call) must be gone.
+    if [ "$label" = ladder ]; then
+        switches=$(grep -c 'switch (bender_type(nxcallee_))' "$gen/native.c" || true)
+        aliases=$(grep -c 'bender_native_alias_cfun(nxcallee_' "$gen/native.c" || true)
+        test "$switches" -gt 0 || { echo "no specialised call dispatch emitted" >&2; exit 1; }
+        test "$switches" = "$aliases" || { echo "call dispatch/alias count mismatch ($switches/$aliases)" >&2; exit 1; }
+        if grep -q '{ Bender nxpred_;' "$gen/native.c"; then
+            echo "legacy sequential call ladder still emitted" >&2; exit 1
+        fi
+    fi
     test -s "$gen/native-executors.txt" || {
         cat "$root/$label-emitter.log" >&2
         echo "no executor emitted for $fixture" >&2
@@ -89,4 +100,5 @@ run_fixture() {
 
 run_fixture nanbox test/fixtures/native-op-cost.ben test/native-nanbox-inline.c
 run_fixture telemetry test/fixtures/native-op-cost.ben test/native-telemetry-counters.c
+run_fixture ladder test/fixtures/native-call-ladder.ben test/native-call-ladder.c
 echo "native op-cost matrix passed: $root"
