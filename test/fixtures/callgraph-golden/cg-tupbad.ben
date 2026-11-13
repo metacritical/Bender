@@ -1,0 +1,4 @@
+(defn k-tput {:hint {:params [:tuple :long] :returns :double}} [t v]
+  (put t 0 v)
+  1.0)
+(defn main [&] (print (k-tput (tuple 1 2) 9)))

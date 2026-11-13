@@ -1,0 +1,11 @@
+(import ./linklib :as L)
+(print (L/lk-sum [0.5 1.5 2.5 -0.5]))
+(print (L/lk-rhe 2.5) " " (L/lk-rhe math/inf) " " (L/lk-captured 3.5))
+(print (try (L/lk-rhe "x") ([e] (string "error: " e))))
+(print (L/lk-idx @[1 2 3] 2) " " (L/lk-band 12 10))
+(def L/lk-rhe (fn [x] :rebound))
+(print (L/lk-rhe 1.5) " " (L/lk-sum [3.5]) " " (L/lk-captured 4.5))
+# The image prelude sealed the installer: program code cannot reopen it
+# (prints false in the image; the interpreter has no installer at all).
+(def inst (get (curenv) 'native-link-install))
+(print "installer open: " (if inst ((inst :value) nil -1) false))

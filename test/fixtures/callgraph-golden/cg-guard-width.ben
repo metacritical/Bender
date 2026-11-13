@@ -1,0 +1,3 @@
+(defn half-f32 {:hint {:params [:float] :returns :float}} [x] (* x 0.5))
+(defn half-i32 {:hint {:params [:i32] :returns :i32}} [x] (+ x 1))
+(defn main [] (print (half-f32 4) (half-i32 4)))

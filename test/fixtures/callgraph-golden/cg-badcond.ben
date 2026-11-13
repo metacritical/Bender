@@ -1,0 +1,2 @@
+(defn f {:hint {:params [:long] :returns :long}} [x] (if x 1 2))
+(defn main [] (print (f 1)))

@@ -1,0 +1,4 @@
+(defn f2 [a b] (+ a b))
+(defn opt3 [a b &opt c] (+ a b (if c c 0)))
+(defn varf [& xs] (length xs))
+(defn main [] (print (f2 1 2) (opt3 1 2) (opt3 1 2 3) (varf 1 2 3)))

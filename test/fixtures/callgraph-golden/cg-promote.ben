@@ -1,0 +1,2 @@
+(defn padd {:hint {:params [:long :long] :returns :long}} [a b] (+ a b))
+(defn main [] (print (padd 40 2)))

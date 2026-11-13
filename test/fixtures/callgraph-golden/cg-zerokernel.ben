@@ -1,0 +1,2 @@
+(defn opaque [x] (string x))
+(defn main [] (print (opaque 1)))

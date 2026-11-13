@@ -1,0 +1,10 @@
+(defn asum {:hint {:params [:array] :returns :double}} [a]
+  (var s 0.0)
+  (for i 0 (length a)
+    (+= s (get a i)))
+  s)
+(defn ascale {:hint {:params [:array :double] :returns :double}} [a k]
+  (for i 0 (length a)
+    (put a i (* (get a i) k)))
+  (get a 0))
+(defn main [] (print (asum @[1.5 2.5]) (ascale @[1 2 3] 10)))

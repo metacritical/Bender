@@ -1,0 +1,2 @@
+(defn g3 [a b c] (+ a b c))
+(defn main [] (print (g3 1 2)))

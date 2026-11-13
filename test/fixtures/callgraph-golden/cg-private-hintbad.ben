@@ -1,0 +1,2 @@
+(defn- priv {:hint {:params [:double] :returns :bogus}} [x] x)
+(defn main [] (priv 1.5))

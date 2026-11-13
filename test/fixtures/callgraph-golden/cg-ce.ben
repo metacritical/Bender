@@ -1,0 +1,7 @@
+(defn ce-callee [a b] (+ a b))
+(defn ce-caller [n]
+  (var s 0)
+  (var i 0)
+  (while (< i n) (set s (ce-callee s i)) (set i (+ i 1)))
+  s)
+(defn main [&] (print (ce-caller 40)))

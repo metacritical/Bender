@@ -1,0 +1,2 @@
+(defn fdiv-mix {:hint {:params [:long :long] :returns :double}} [a b] (div a b))
+(defn main [] (print (fdiv-mix -7 2)))

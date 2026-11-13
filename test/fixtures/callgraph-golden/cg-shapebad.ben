@@ -1,0 +1,2 @@
+(defn bad2 {:hint {:params [:array :long] :returns :double}} [a i] (a i 99))
+(defn main [] (print (bad2 @[1] 0)))

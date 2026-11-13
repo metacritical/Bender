@@ -1,0 +1,2 @@
+(defn fdivm {:hint {:params [:long :double] :returns :double}} [a b] (div a b))
+(defn main [] (print (fdivm 7 2)))

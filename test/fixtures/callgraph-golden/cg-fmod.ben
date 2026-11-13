@@ -1,0 +1,4 @@
+(defn fdiv {:hint {:params [:double :double] :returns :double}} [a b] (div a b))
+(defn fmod {:hint {:params [:double :double] :returns :double}} [a b] (mod a b))
+(defn frem {:hint {:params [:double :double] :returns :double}} [a b] (% a b))
+(defn main [] (print (fdiv 7 2) " " (fmod 7 2) " " (frem 7 2) " " (fmod -7 3) " " (frem -7 3) " " (fmod 5 0)))

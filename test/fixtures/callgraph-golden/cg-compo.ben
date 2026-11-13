@@ -1,0 +1,6 @@
+(defn dbl {:hint {:params [:double] :returns :double}} [x] (+ x 1.0))
+(defn usen {:hint {:params [:array] :returns :double}} [a]
+  (var s 0.0)
+  (for i 0 (length a) (+= s (dbl (a i))))
+  s)
+(defn main [] (print (usen @[1 2])))

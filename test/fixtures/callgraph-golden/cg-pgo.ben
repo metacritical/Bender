@@ -1,0 +1,6 @@
+(defn k-double {:hint {:params [:long] :returns :long}} [x] (+ x x))
+(defn main [&] (print (k-double 21)) 0)
+# AOT images run the thunk only: entry must invoke main itself, and
+# (os/exit (main)) also shields the interpreter run from run-main's
+# second call, so both sides print exactly once.
+(os/exit (main))

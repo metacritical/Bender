@@ -1,0 +1,22 @@
+# Python-style banker's rounding (ttfx color.ben round-half-even shape).
+(defn lk-rhe {:hint {:params [:double] :returns :double}} [x]
+  (def f (math/floor x))
+  (def d (- x f))
+  (cond (< d 0.5) f
+        (> d 0.5) (+ f 1)
+        (= (mod f 2) 0) f
+        (+ f 1)))
+# Module-internal caller: its loop keeps it boxed, and it bakes lk-rhe's
+# function VALUE into its constants at module load.
+(defn lk-sum [xs]
+  (var acc 0)
+  (each x xs (+= acc (lk-rhe x)))
+  acc)
+# Captured before the entry file shadows the import alias.
+(def lk-captured lk-rhe)
+# Refused class: array parameter (aliasing + out-of-bounds abort path).
+(defn lk-idx {:hint {:params [:array :long] :returns :double}} [a i]
+  (+ 0.5 (get a i)))
+# Refused class: int32-domain bitwise checks abort instead of raising.
+(defn lk-band {:hint {:params [:double :double] :returns :double}} [a b]
+  (band a b))

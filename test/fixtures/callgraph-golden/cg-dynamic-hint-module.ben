@@ -1,0 +1,1 @@
+(defn hidden {:hint {:params [:double] :returns :double}} [x] (+ x 1.0))

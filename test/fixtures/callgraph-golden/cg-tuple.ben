@@ -1,0 +1,11 @@
+(defn k-dot {:hint {:params [:tuple :tuple] :returns :double}} [a b]
+  (var acc 0)
+  (var i 0)
+  (def n (length a))
+  (while (< i n)
+    (set acc (+ acc (* (get a i) (get b i))))
+    (set i (+ i 1)))
+  acc)
+(defn k-first {:hint {:params [:tuple] :returns :double}} [t]
+  (get t 0))
+(defn main [&] (print (k-dot (tuple 1 2 3) (tuple 4 5 6))) (print (k-first (tuple 7 8))))

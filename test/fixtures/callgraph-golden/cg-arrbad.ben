@@ -1,0 +1,4 @@
+(defn gbad {:hint {:params [:array :double] :returns :double}} [a i] (get a i))
+(defn lns {:hint {:params [:double] :returns :double}} [x] (length x))
+# reachable (else dropped pre-analysis) but never run: emit fails first
+(defn main [] (print (gbad @[1] 0.5) (lns 3)))

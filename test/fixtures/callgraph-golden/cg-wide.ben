@@ -1,0 +1,11 @@
+(defn k-xor8u [r a b]
+  (put r 0 (bxor (get a 0) (get b 0)))
+  (put r 1 (bxor (get a 1) (get b 1)))
+  (put r 2 (bxor (get a 2) (get b 2)))
+  (put r 3 (bxor (get a 3) (get b 3)))
+  (put r 4 (bxor (get a 4) (get b 4)))
+  (put r 5 (bxor (get a 5) (get b 5)))
+  (put r 6 (bxor (get a 6) (get b 6)))
+  (put r 7 (bxor (get a 7) (get b 7)))
+  r)
+(defn main [&] (print (k-xor8u @[0 0 0 0 0 0 0 0] @[0 1 2 3 4 5 6 7] @[7 6 5 4 3 2 1 0])))
