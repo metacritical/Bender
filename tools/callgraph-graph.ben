@@ -1,0 +1,198 @@
+# tools/callgraph-graph.ben -- AI-authored split of tools/callgraph.ben
+# (moved verbatim). Pass 2 and pass 3 over the registered definitions: extract
+# source contracts, walk every def, validate hints, unify duplicate-channel
+# registrations, print the node/edge/stats listing, then the fixpoint
+# (reachability from unit thunks, caller sets, recursion, dynamic taint) and
+# its summary lines.
+
+(import ./callgraph-state :prefix "")
+(import ./callgraph-hints :prefix "")
+(import ./callgraph-ffi-census :prefix "")
+(import ./callgraph-walk :prefix "")
+
+(defn reachable-from [roots]
+  (def seen @{})
+  (def work @[])
+  (each r roots
+    (when (nil? (get seen r))
+      (put seen r true)
+      (array/push work r)))
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (each t (get succ id)
+      (when (nil? (get seen t))
+        (put seen t true)
+        (array/push work t))))
+  seen)
+
+(defn walk-program
+  `Contracts, pass 2 walk, hint validation and duplicate-channel
+  unification. Returns [hint-count bad-hint-count].`
+  []
+  # Step 4: extract type hints BEFORE the walk so audit-site sees them.
+  (var nhints (extract-hints))
+  (var nintrinsics (extract-intrinsics))
+  (var nffi-aliases (extract-ffi-aliases))
+
+  # Pass 2: walk every def exactly once (ids are dense 0..n-1).
+  (var i 0)
+  (while (< i (length defs))
+    (walk-def-at i core-names)
+    (++ i))
+
+  # validate hints (after the walk: hint-bad lines join the edge stream)
+  (var nbad-hints (check-hints))
+
+  # Duplicate-channel call-site unification. A dup def (analysis-unit copy)
+  # resolved its internal calls in the MODULE's namespace -- the canonical
+  # real-channel copy, registered from the importing unit's preimport,
+  # cannot see module-private callees (they resolve as `extern`). Without
+  # this pass the canonical has incoming edges but unresolvable outgoing
+  # ones, and the dup has outgoing edges but no incoming ones: widening
+  # deadlocks and kernels are refused as unproven (the 6->4 ttfx
+  # regression). Unify by (a) adopting each dup's call-map as the
+  # canonical's (its resolution context is the def's own module) and (b)
+  # redirecting every edge endpoint from the dup to its canonical, both
+  # directions, so reachability/taint/caller-sets see one node.
+  (var canonical-redirect @{})
+  (each id (range (length defs))
+    (def dup-of (get (defs id) :name-duplicate))
+    (when dup-of (put canonical-redirect id dup-of)))
+  (when (not (empty? canonical-redirect))
+    (defn- canon-id [id] (or (get canonical-redirect id) id))
+    (each [dup canon] (pairs canonical-redirect)
+      (when (get call-map dup)
+        (put call-map canon (get call-map dup))))
+    (each [caller cmap] (pairs call-map)
+      (def updates @[])
+      (each [pc target] (pairs cmap)
+        (when (and (number? target) (get canonical-redirect target))
+          (array/push updates [pc (canon-id target)])))
+      (each [pc nt] updates (put cmap pc nt)))
+    (def redirected @[])
+    (each e edges
+      (def kind (e 0))
+      (if (and (number? (e 1)) (get canonical-redirect (e 1)))
+        (array/push redirected [kind (canon-id (e 1)) ;(tuple/slice e 2)])
+        (array/push redirected e)))
+    (def fixed @[])
+    (each e redirected
+      (if (and (or (= (e 0) "calls") (= (e 0) "contains"))
+               (>= (length e) 3)
+               (number? (e 2))
+               (get canonical-redirect (e 2)))
+        (array/push fixed [(e 0) (e 1) (canon-id (e 2)) ;(tuple/slice e 3)])
+        (array/push fixed e)))
+    (array/clear edges)
+    (each e fixed (array/push edges e)))
+  [nhints nbad-hints])
+
+(defn print-graph
+  `The def/edge listing and the stats line.`
+  []
+  # Print nodes. Duplicate-channel copies are omitted from the node list:
+  # they occupy a defs slot for tree contiguity but are never analysis
+  # targets (no name-ids entry, no hint, edges redirected to canonical).
+  (var j 0)
+  (each info defs
+    (def d (info :d))
+    (unless (info :name-duplicate)
+      (print "def " j " " (info :name)
+             " arity " (or (d :arity) "?")
+             " slots " (or (d :slotcount) "?")
+             " instrs " (length (or (d :bytecode) @[]))))
+    (++ j))
+
+  # Print edges.
+  (each e edges
+    (cond
+      (= (e 0) "calls") (print "calls " (e 1) " " (e 2))
+      (= (e 0) "contains") (print "contains " (e 1) " " (e 2))
+      (= (e 0) "extern") (print "extern " (e 1) " " (e 2))
+      (= (e 0) "ambiguous") (print "ambiguous " (e 1) " " (e 2))
+      (= (e 0) "unknown") (print "unknown " (e 1) " " (e 2))
+      (= (e 0) "uncompiled") (print "uncompiled " (e 1) " " (e 2) " " (e 3))
+      (= (e 0) "dynamic") (print "dynamic " (e 1) " " (e 2))
+      (= (e 0) "arity-bad") (print "arity-bad " (e 1) " " (e 2) " " (e 3))
+      (= (e 0) "arity-unknown") (print "arity-unknown " (e 1))
+      (= (e 0) "hint-bad") (print "hint-bad " (e 1) " " (e 2))
+      (print "unknown-edge " e)))
+
+  (var unresolved 0)
+  (var extern-count 0)
+  (each e edges
+    (when (= (e 0) "extern") (++ extern-count))
+    (when (or (= (e 0) "ambiguous") (= (e 0) "unknown"))
+      (++ unresolved)))
+  (print "stats " (length defs) " " callsites " " resolved " " extern-count " " unresolved))
+
+(defn graph-fixpoint
+  `Pass 3 and the summary lines (reach, callers, recursive, tainted, fix,
+  called-as, arity, hints, hint-call).`
+  [nhints nbad-hints]
+  (each id (range (length defs))
+    (put succ id @[])
+    (put pred id @[])
+    (put caller-sets id @[]))
+  (each e edges
+    (cond
+      (= (e 0) "calls")
+      (do (array/push (get succ (e 1)) (e 2))
+        (array/push (get pred (e 2)) (e 1))
+        (array/push (get caller-sets (e 2)) (e 1)))
+      (= (e 0) "contains")
+      (do (array/push (get succ (e 1)) (e 2))
+        (array/push (get pred (e 2)) (e 1)))
+      (= (e 0) "dynamic")
+      (put dynsite (e 1) true)
+      nil))
+  (var ri 0)
+  (each info defs
+    (when (= (info :name) "thunk")
+      (array/push roots ri))
+    (++ ri))
+  (def reachable (reachable-from roots))
+
+  (each id (range (length defs))
+    (var found false)
+    (each t (get succ id)
+      (when (get (reachable-from @[t]) id)
+        (set found true)
+        (break)))
+    (when found (put recursive id true)))
+  (def twork @[])
+  (each id (range (length defs))
+    (when (get dynsite id)
+      (put tainted id true)
+      (array/push twork id)))
+  (while (not (empty? twork))
+    (def id (array/pop twork))
+    (each p (get pred id)
+      (when (nil? (get tainted p))
+        (put tainted p true)
+        (array/push twork p))))
+  # print: reach set, per-def callers, recursive, tainted, summary
+  (def reach-list (sorted (keys reachable)))
+  (print "reach" (if (empty? reach-list) "" (string " " (string/join (map string reach-list) " "))))
+  (each id (range (length defs))
+    (def cs (sorted (distinct (get caller-sets id))))
+    (when (not (empty? cs))
+      (print "callers " id " " (length cs) " " (string/join (map string cs) " "))))
+  (each id (range (length defs))
+    (when (get recursive id)
+      (print "recursive " id)))
+  (each id (range (length defs))
+    (when (get tainted id)
+      (print "tainted " id)))
+  (print "fix " (length reach-list) " " (length recursive) " " (length tainted))
+  (each tid (sort (keys called-as))
+    (def counts (sorted (keys (get called-as tid))))
+    (print "called-as " tid " " (string/join (map string counts) " ")))
+  (print "arity " arity-bad " " arity-unknown)
+  (print "hints " nhints " " nbad-hints)
+  # hinted defs with at least one resolvable call site: unboxing candidates
+  (var hc @[])
+  (each id (range (length defs))
+    (when (and (get (get defs id) :hint) (get hinted-targets id))
+      (array/push hc id)))
+  (print "hint-call" (if (empty? hc) "" (string " " (string/join (map string hc) " ")))))
