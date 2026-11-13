@@ -22,6 +22,15 @@ for tool in "$tools"/*.ben; do
 done
 test -f "$tools/work-profile-template.c" || {
     echo "work-profile-template.c is not installed beside callgraph.ben" >&2; exit 1; }
+# Tools that boot.ben spawns or runs by name (aot-run-tool / aot-tools-dir
+# call sites), and files an installed tool slurps from its own directory by
+# name (`"/name.ben"` / `"/name.c"` literals), must be installed as well.
+for name in $(grep -E 'tooldir|aot-tools-dir|aot-run-tool' src/boot/boot.ben \
+        | grep -oE '"/?[A-Za-z0-9_-]+\.ben"' | tr -d '"/' | sort -u) \
+        $(grep -h 'slurp' "$tools"/*.ben | grep -oE '"/[A-Za-z0-9_-]+\.(ben|c)"' | tr -d '"/' | sort -u); do
+    test -f "$tools/$name" || {
+        echo "$name is spawned or read by name but is not installed" >&2; exit 1; }
+done
 test -f "$prefix/lib/bender/build/bender.h" && test -f "$prefix/lib/bender/build/libbender.a" || {
     echo "AOT root build/bender.h or build/libbender.a is not installed" >&2; exit 1; }
 # A tiny native-eligible program, built and run from a directory with no
