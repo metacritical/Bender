@@ -4422,6 +4422,19 @@ void bender_deinit(void) {
             bender_vm.profile_table = NULL;
         }
     }
+    /* AI-authored: the launcher reserved an exclusive <key>.jdn.*.pending
+     * sidecar for this run. A published dump already unlinked/moved it, but
+     * a run below the minimum-call floor (or one whose collector was stopped
+     * or whose publication failed) would otherwise leave an empty reservation
+     * behind on every run. The name carries this process's pid, so removing
+     * it can never touch another collector's file; ENOENT is the normal
+     * already-published case. Explicit BENDER_PROFILE_OUT paths are never
+     * auto outputs and are never removed here. */
+    if (bender_auto_profile_output) {
+        size_t len = strlen(bender_auto_profile_output);
+        if (len > 8 && !strcmp(bender_auto_profile_output + len - 8, ".pending"))
+            remove(bender_auto_profile_output);
+    }
     bender_profile_auto_output(NULL);
     bender_auto_workload_free();
 #ifdef BENDER_EV
