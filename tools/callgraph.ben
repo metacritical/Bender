@@ -1723,14 +1723,14 @@
     # bytecode shape. Reject malformed cache data rather than trusting it.
     (def edges (get info :edges))
     (unless (or (nil? edges) (= edges :open)
-                (and (indexed? edges) (<= (length edges) 512)
+                (and (indexed? edges) (<= (length edges) 2048)
                      (zero? (mod (length edges) 2))
                      (every? (map |(and (number? $) (>= $ 0)
                                         (= $ (math/trunc $))) edges))))
       (profile-invalid "invalid edge counters"))
     (def receivers (get info :receivers))
     (unless (or (nil? receivers) (= receivers :open)
-                (and (indexed? receivers) (<= (length receivers) 256)
+                (and (indexed? receivers) (<= (length receivers) 1024)
                      (every? (map |(or (nil? $)
                                         (and (indexed? $)
                                              (every? (map keyword? $)))) receivers))))
@@ -1745,7 +1745,7 @@
     # rejected rather than trusted, exactly like :edges above.
     (def calledges (get info :calledges))
     (unless (or (nil? calledges) (= calledges :open)
-                (and (indexed? calledges) (<= (length calledges) 256)
+                (and (indexed? calledges) (<= (length calledges) 1024)
                      (every? (map |(or (nil? $) (= $ true) (= $ :open)
                                        (and (indexed? $) (= 3 (length $))
                                             (string? ($ 0))
@@ -1762,6 +1762,29 @@
     (when (and (indexed? calledges) (indexed? edges)
                (not= (* 2 (length calledges)) (length edges)))
       (profile-invalid "call edge and branch edge PCs disagree"))
+    # AI-authored (S0.5): per-param advisory shaping evidence. Each field is
+    # absent or a vector of per-slot nil (unobserved) | :open | closed
+    # evidence; malformed data is refused, never trusted. :vals slots are
+    # atom arrays, :shapes slots arrays of keyword key sets, :keysets slots
+    # [required union] keyword arrays with required inside the union.
+    (each field [:vals :shapes :keysets]
+      (def slots (get info field))
+      (unless (nil? slots)
+        (unless (and (indexed? slots) (<= (length slots) 8))
+          (profile-invalid (string "invalid " field)))
+        (each slot slots
+          (unless (or (nil? slot) (= slot :open))
+            (unless (indexed? slot) (profile-invalid (string "invalid " field " slot")))
+            (case field
+              :vals (unless (all |(or (string? $) (keyword? $) (symbol? $)) slot)
+                      (profile-invalid "invalid value set"))
+              :shapes (unless (all |(and (indexed? $) (all keyword? $)) slot)
+                        (profile-invalid "invalid shape key set"))
+              :keysets (unless (and (= 2 (length slot))
+                                    (indexed? (slot 0)) (all keyword? (slot 0))
+                                    (indexed? (slot 1)) (all keyword? (slot 1))
+                                    (all |(index-of $ (slot 1)) (slot 0)))
+                         (profile-invalid "invalid keyset summary")))))))
     (each field [:params :elems]
       (def slots (profile-sequence (get info field @[]) field))
       (each slot slots (profile-types slot field)))
@@ -1799,6 +1822,8 @@
       (def bucket (or (get profile-index nm) @[]))
       (array/push bucket {:identity id :signatures (get info :signatures)
                           :shapes (get info :shapes @[])
+                          :keysets (get info :keysets @[])
+                          :vals (get info :vals @[])
                           :params (get info :params @[])
                           :mins (map prof-bound (get info :mins @[]))
                           :maxs (map prof-bound (get info :maxs @[]))

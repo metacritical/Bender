@@ -1020,8 +1020,14 @@ static void bender_suspend_swap(BenderFiber *fiber, BenderSignal sig, Bender pay
  * non-moving collector keeps cached pointers valid while their table
  * is current, which the pt-identity check enforces. */
 #define BENDER_PROFILE_CACHELINES 64
-/* Bounded diagnostic branch evidence: no allocation or collection in a jump. */
-#define BENDER_PROFILE_EDGE_MAXPC 256
+/* Bounded diagnostic branch evidence: no allocation or collection in a jump.
+ * AI-authored (S0.5): raised from 256 so that large hot definitions (ttfx
+ * ctx-frame-string is 313 instructions, ease 601) get per-PC :edges,
+ * :receivers and :calledges. Above this the definition stays explicitly
+ * unobserved. The profile readers (tools/callgraph.ben profile-rows,
+ * tools/profile-merge.ben) accept vectors up to this many PCs; keep them in
+ * step. */
+#define BENDER_PROFILE_EDGE_MAXPC 1024
 typedef struct {
     BenderTable *pt;
     BenderFuncDef *def;
@@ -1036,6 +1042,7 @@ typedef struct {
     BenderArray *mx;
     BenderArray *va;
     BenderArray *sh;
+    BenderArray *ks;
     Bender sig;
     BenderArray *edges;
     BenderArray *receivers;
@@ -1090,6 +1097,10 @@ static void bender_profile_cache_fill(BenderTable *pt, BenderFuncDef *def, Bende
     c->mx = bender_unwrap_array(bender_table_get(e, bender_ckeywordv("maxs")));
     c->va = bender_unwrap_array(bender_table_get(e, bender_ckeywordv("vals")));
     c->sh = bender_unwrap_array(bender_table_get(e, bender_ckeywordv("shapes")));
+    {
+        Bender ks = bender_table_get(e, bender_ckeywordv("keysets"));
+        c->ks = bender_checktype(ks, BENDER_ARRAY) ? bender_unwrap_array(ks) : NULL;
+    }
     c->sig = bender_table_get(e, bender_ckeywordv("signatures"));
     {
         Bender edge = bender_table_get(e, bender_ckeywordv("edges"));
@@ -1321,6 +1332,26 @@ static BenderTable *bender_profile_entry(BenderFunction *func) {
             bender_table_put_raw(e, bender_ckeywordv("shapes"), bender_wrap_array(sh));
             bender_gcunroot(bender_wrap_array(sh));
         }
+        {
+            /* AI-authored (S0.5): per-slot key-set SUMMARY that survives
+             * nil-valued keys. A record whose optional fields are removed
+             * when set to nil (bender_table_put with a nil value deletes
+             * the key) shows a different key set per call and opens
+             * :shapes after BENDER_PROFILE_SHAPESAMPLE distinct sets, even
+             * though its field vocabulary is closed. Per slot: nil =
+             * unobserved, true = open (a non-keyword key, or a key union
+             * wider than BENDER_PROFILE_SHAPEMAXKEYS), otherwise a
+             * 2-element array [required union]: the intersection and the
+             * union of the observed keyword key sets. Advisory shaping
+             * evidence only (sampled like :shapes); a consumer must still
+             * guard every key's presence at run time. */
+            BenderArray *ks = bender_array(BENDER_PROFILE_MAXPARAMS);
+            bender_gcroot(bender_wrap_array(ks));
+            for (i = 0; i < BENDER_PROFILE_MAXPARAMS; i++)
+                bender_array_push(ks, bender_wrap_nil());
+            bender_table_put_raw(e, bender_ckeywordv("keysets"), bender_wrap_array(ks));
+            bender_gcunroot(bender_wrap_array(ks));
+        }
         bender_table_put_raw(e, bender_ckeywordv("rets"), bender_wrap_integer(0));
         /* Allocate once per profiled definition, never at a branch or poll.
          * Large definitions remain explicitly unobserved rather than having
@@ -1385,7 +1416,7 @@ static BenderTable *bender_profile_entry(BenderFunction *func) {
 
 static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_t argc) {
     int32_t n, i;
-    BenderArray *pa, *ea, *mn, *mx, *va, *sh;
+    BenderArray *pa, *ea, *mn, *mx, *va, *sh, *ks;
     BenderProfileCache *hit = bender_profile_hit(func);
     if (NULL != hit) {
         pa = hit->pa;
@@ -1394,6 +1425,7 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
         mx = hit->mx;
         va = hit->va;
         sh = hit->sh;
+        ks = hit->ks;
         hit->calls++;
     } else {
         BenderTable *e = bender_profile_entry(func);
@@ -1405,6 +1437,7 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
         mx = hit->mx;
         va = hit->va;
         sh = hit->sh;
+        ks = hit->ks;
         hit->calls++;
     }
     n = argc < BENDER_PROFILE_MAXPARAMS ? argc : BENDER_PROFILE_MAXPARAMS;
@@ -1504,6 +1537,7 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
                         bender_gcroot(bender_wrap_array(vs));
                         bender_array_push(vs, argv[i]);
                         va->data[i] = bender_wrap_array(vs);
+                        bender_gc_barrier(va, va->data[i]);
                         bender_gcunroot(bender_wrap_array(vs));
                     } else if (vs->count < BENDER_PROFILE_VALSAMPLE) {
                         bender_array_push(vs, argv[i]);
@@ -1516,19 +1550,30 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
                 }
             }
         }
-        if (full && NULL != sh && i < sh->count &&
-                (at == (uint32_t) BENDER_TABLE || at == (uint32_t) BENDER_STRUCT)) {
+        if (full && (at == (uint32_t) BENDER_TABLE || at == (uint32_t) BENDER_STRUCT)) {
             /* Stream D step A: record this table's KEY SET. Only
              * all-keyword key sets are recordable: a struct field needs
              * a stable C identifier, and a non-keyword key (number,
              * string, computed value) is the signature of a real
              * dictionary, which must stay boxed. Any such key marks the
              * slot open immediately rather than recording a partial
-             * shape. */
-            Bender slotsh = sh->data[i];
-            if (!bender_checktype(slotsh, BENDER_BOOLEAN)) {
+             * shape. The same scan also feeds the :keysets summary
+             * (required = intersection, union) when that slot is live;
+             * the two slots open independently. */
+            int sh_live = NULL != sh && i < sh->count &&
+                          !bender_checktype(sh->data[i], BENDER_BOOLEAN);
+            int ks_live = NULL != ks && i < ks->count &&
+                          !bender_checktype(ks->data[i], BENDER_BOOLEAN);
+            if (sh_live || ks_live) {
                 const BenderKV *kvs = NULL;
                 int32_t cap = 0, cnt = 0;
+                /* Collect keys in the table's own slot order, then
+                 * compare order-insensitively below: two tables with
+                 * the same keys can hash them into different slots,
+                 * so raw order is not canonical. */
+                Bender keybuf[BENDER_PROFILE_SHAPEMAXKEYS];
+                int32_t nk = 0, j;
+                int bad = 0;
                 if (at == (uint32_t) BENDER_TABLE) {
                     BenderTable *t = bender_unwrap_table(argv[i]);
                     kvs = t->data;
@@ -1541,21 +1586,17 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
                     cnt = bender_struct_length(st);
                 }
                 if (cnt > BENDER_PROFILE_SHAPEMAXKEYS) {
-                    sh->data[i] = bender_wrap_true();
+                    bad = 1;
                 } else {
-                    /* Collect keys in the table's own slot order, then
-                     * compare order-insensitively below: two tables with
-                     * the same keys can hash them into different slots,
-                     * so raw order is not canonical. */
-                    Bender keybuf[BENDER_PROFILE_SHAPEMAXKEYS];
-                    int32_t nk = 0, j;
-                    int bad = 0;
                     for (j = 0; j < cap && nk <= BENDER_PROFILE_SHAPEMAXKEYS; j++) {
                         if (bender_checktype(kvs[j].key, BENDER_NIL)) continue;
                         if (!bender_checktype(kvs[j].key, BENDER_KEYWORD)) { bad = 1; break; }
                         if (nk == BENDER_PROFILE_SHAPEMAXKEYS) { bad = 1; break; }
                         keybuf[nk++] = kvs[j].key;
                     }
+                }
+                if (sh_live) {
+                    Bender slotsh = sh->data[i];
                     if (bad) {
                         sh->data[i] = bender_wrap_true();
                     } else {
@@ -1580,19 +1621,79 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
                             if (NULL != shapes && shapes->count >= BENDER_PROFILE_SHAPESAMPLE) {
                                 sh->data[i] = bender_wrap_true();
                             } else {
-                                BenderArray *ks = bender_array(nk);
-                                bender_gcroot(bender_wrap_array(ks));
-                                for (j = 0; j < nk; j++) bender_array_push(ks, keybuf[j]);
+                                BenderArray *kset = bender_array(nk);
+                                bender_gcroot(bender_wrap_array(kset));
+                                for (j = 0; j < nk; j++) bender_array_push(kset, keybuf[j]);
                                 if (NULL == shapes) {
                                     shapes = bender_array(BENDER_PROFILE_SHAPESAMPLE);
                                     bender_gcroot(bender_wrap_array(shapes));
-                                    bender_array_push(shapes, bender_wrap_array(ks));
+                                    bender_array_push(shapes, bender_wrap_array(kset));
                                     sh->data[i] = bender_wrap_array(shapes);
+                                    bender_gc_barrier(sh, sh->data[i]);
                                     bender_gcunroot(bender_wrap_array(shapes));
                                 } else {
-                                    bender_array_push(shapes, bender_wrap_array(ks));
+                                    bender_array_push(shapes, bender_wrap_array(kset));
                                 }
-                                bender_gcunroot(bender_wrap_array(ks));
+                                bender_gcunroot(bender_wrap_array(kset));
+                            }
+                        }
+                    }
+                }
+                if (ks_live) {
+                    /* AI-authored (S0.5) :keysets update. Keywords are
+                     * interned, so key identity is bit identity. */
+                    Bender slotks = ks->data[i];
+                    if (bad) {
+                        ks->data[i] = bender_wrap_true();
+                    } else if (!bender_checktype(slotks, BENDER_ARRAY)) {
+                        /* First observation: required = union = this set. */
+                        BenderArray *pair = bender_array(2);
+                        BenderArray *req, *uni;
+                        bender_gcroot(bender_wrap_array(pair));
+                        req = bender_array(nk);
+                        bender_gcroot(bender_wrap_array(req));
+                        uni = bender_array(nk);
+                        bender_gcroot(bender_wrap_array(uni));
+                        for (j = 0; j < nk; j++) {
+                            bender_array_push(req, keybuf[j]);
+                            bender_array_push(uni, keybuf[j]);
+                        }
+                        bender_array_push(pair, bender_wrap_array(req));
+                        bender_array_push(pair, bender_wrap_array(uni));
+                        ks->data[i] = bender_wrap_array(pair);
+                        bender_gc_barrier(ks, ks->data[i]);
+                        bender_gcunroot(bender_wrap_array(uni));
+                        bender_gcunroot(bender_wrap_array(req));
+                        bender_gcunroot(bender_wrap_array(pair));
+                    } else {
+                        BenderArray *pair = bender_unwrap_array(slotks);
+                        BenderArray *req = bender_unwrap_array(pair->data[0]);
+                        BenderArray *uni = bender_unwrap_array(pair->data[1]);
+                        int32_t r, w = 0, a2, added = 0;
+                        /* required := required intersect keys (in place, no
+                         * allocation) */
+                        for (r = 0; r < req->count; r++) {
+                            int present = 0;
+                            for (a2 = 0; a2 < nk; a2++)
+                                if (bender_equals(req->data[r], keybuf[a2])) { present = 1; break; }
+                            if (present) req->data[w++] = req->data[r];
+                        }
+                        req->count = w;
+                        /* union := union + keys, open past the width cap */
+                        for (a2 = 0; a2 < nk; a2++) {
+                            int present = 0;
+                            for (r = 0; r < uni->count; r++)
+                                if (bender_equals(uni->data[r], keybuf[a2])) { present = 1; break; }
+                            if (!present) added++;
+                        }
+                        if (uni->count + added > BENDER_PROFILE_SHAPEMAXKEYS) {
+                            ks->data[i] = bender_wrap_true();
+                        } else {
+                            for (a2 = 0; a2 < nk; a2++) {
+                                int present = 0;
+                                for (r = 0; r < uni->count; r++)
+                                    if (bender_equals(uni->data[r], keybuf[a2])) { present = 1; break; }
+                                if (!present) bender_array_push(uni, keybuf[a2]);
                             }
                         }
                     }
@@ -1734,6 +1835,7 @@ static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunc
     bender_array_push(rec, bender_wrap_integer(1));
     bender_array_push(rec, bender_wrap_integer(NULL != callee->def->native_code ? 1 : 0));
     sites->data[pc] = bender_wrap_array(rec);
+    bender_gc_barrier(sites, sites->data[pc]);
     bender_gcunroot(bender_wrap_array(rec));
 }
 
@@ -2095,6 +2197,26 @@ BenderArray *bender_profile_rows(void) {
                             bender_array_push(shv, vv);
                     }
                     bender_table_put(info, bender_ckeywordv("shapes"), bender_wrap_array(shv));
+                }
+                {
+                    /* AI-authored (S0.5) key-set summary: nil =
+                     * unobserved, [required union] keyword arrays, :open.
+                     * Same dump discipline as :shapes above. */
+                    Bender ksv = bender_table_get(e, bender_ckeywordv("keysets"));
+                    if (bender_checktype(ksv, BENDER_ARRAY)) {
+                        BenderArray *ksa = bender_unwrap_array(ksv);
+                        BenderArray *ksout = bender_array(ksa->count);
+                        bender_gcroot(bender_wrap_array(ksout));
+                        for (j = 0; j < ksa->count; j++) {
+                            Bender vv = ksa->data[j];
+                            if (bender_checktype(vv, BENDER_BOOLEAN))
+                                bender_array_push(ksout, bender_ckeywordv("open"));
+                            else
+                                bender_array_push(ksout, vv);
+                        }
+                        bender_table_put(info, bender_ckeywordv("keysets"), bender_wrap_array(ksout));
+                        bender_gcunroot(bender_wrap_array(ksout));
+                    }
                 }
                 bender_table_put(info, bender_ckeywordv("rets"), bender_profile_mask_types(rm));
                 bender_array_push(row, bender_wrap_table(info));
@@ -2950,6 +3072,12 @@ static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
             stack[A] = ret;
             vm_checkgc_pcnext();
         } else {
+            /* AI-authored (S0.5): a container called as a function --
+             * (record :key), (array i) -- is a collection read. Record its
+             * type at this call PC exactly like JOP_GET/JOP_IN do, before
+             * the read can raise or run a method. Profiling-only (the
+             * macro tests profile_table), allocation-free. */
+            vm_profile_receiver(callee);
             vm_commit();
             Bender ret = call_nonfn(fiber, callee);
             stack = fiber->data + fiber->frame;
@@ -3006,6 +3134,9 @@ static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
                 retreg = bender_unwrap_cfunction(callee)(argc, fiber->data + fiber->frame);
                 bender_fiber_popframe(fiber);
             } else {
+                /* AI-authored (S0.5): tail-position container read; same
+                 * receiver evidence as the JOP_CALL path above. */
+                vm_profile_receiver(callee);
                 retreg = call_nonfn(fiber, callee);
             }
             bender_fiber_popframe(fiber);

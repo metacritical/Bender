@@ -190,6 +190,119 @@
 (assert (deep= @[:home] (get ((get ((twice 0) 1) :type-from) 0) :number))
         "third-run provenance preserved")
 
+# AI-authored (S0.5): per-param :vals, :shapes and :keysets survive
+# accumulation (they used to be dropped whenever two runs saw a row).
+# Closed evidence unions under the recorder's caps; :open is sticky; a row
+# without the field opens the merged slots instead of letting one side's
+# partial history look closed.
+(spit "/tmp/pmg-sh-a.jdn" (string/format "%j"
+  @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+      @{:calls 2 :params @[@[:table] @[:string]] :mins @[nil nil] :maxs @[nil nil]
+        :elems @[] :rets @[:number] :from :home
+        :vals @[nil @["in_out_back"] :open]
+        :shapes @[@[@[:id :b :a]] nil @[@[:x]]]
+        :keysets @[@[@[:a :id] @[:a :b :id]] nil :open]}]]))
+(spit "/tmp/pmg-sh-b.jdn" (string/format "%j"
+  @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+      @{:calls 3 :params @[@[:table] @[:string]] :mins @[nil nil] :maxs @[nil nil]
+        :elems @[] :rets @[:number] :from :worker
+        :vals @[nil @["in_out_quart" "in_out_back"] @["z"]]
+        :shapes @[@[@[:a :id :c] @[:a :b :id]] nil @[@[:y]]]
+        :keysets @[@[@[:a :c :id] @[:a :c :id]] nil @[@[:q] @[:q]]]}]]))
+(assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
+                "--out" "/tmp/pmg-sh-out.jdn"
+                "cached=/tmp/pmg-sh-a.jdn" "run=/tmp/pmg-sh-b.jdn")
+        "shape-evidence accumulation runs")
+(def shi (((parse (slurp "/tmp/pmg-sh-out.jdn")) 0) 1))
+(assert (deep= @[nil @["in_out_back" "in_out_quart"] :open] (get shi :vals))
+        "value sets union, dedupe, keep :open sticky")
+(assert (deep= @[@[:a :b :id] @[:a :c :id]] ((get shi :shapes) 0))
+        "distinct key sets union order-insensitively")
+(assert (nil? ((get shi :shapes) 1)) "unobserved shape slot stays unobserved")
+(assert (deep= @[@[:a :id] @[:a :b :c :id]] ((get shi :keysets) 0))
+        "keysets intersect required keys and union the rest")
+(assert (= :open ((get shi :keysets) 2)) "an open keyset stays open")
+(def [sh-cg-code sh-cg-log]
+  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
+           "--profile" "/tmp/pmg-sh-out.jdn"))
+(assert (zero? sh-cg-code) (string "callgraph accepts merged shape evidence: " sh-cg-log))
+# Caps: a fifth distinct key set opens :shapes; a ninth value opens :vals.
+(spit "/tmp/pmg-sh-c.jdn" (string/format "%j"
+  @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+      @{:calls 1 :params @[@[:table] @[:string]] :mins @[nil nil] :maxs @[nil nil]
+        :elems @[] :rets @[:number] :from :home
+        :vals @[nil @["a" "b" "c" "d" "e" "f" "g"]]
+        :shapes @[@[@[:p] @[:q] @[:r]] nil]
+        :keysets @[@[@[:p] @[:p]] nil]}]]))
+(assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
+                "--out" "/tmp/pmg-sh-cap.jdn"
+                "cached=/tmp/pmg-sh-out.jdn" "run=/tmp/pmg-sh-c.jdn")
+        "capped accumulation runs")
+(def capi (((parse (slurp "/tmp/pmg-sh-cap.jdn")) 0) 1))
+(assert (= :open ((get capi :shapes) 0)) "more than four key sets open :shapes")
+(assert (= :open ((get capi :vals) 1)) "more than eight values open :vals")
+(assert (deep= @[@[] @[:a :b :c :id :p]] ((get capi :keysets) 0))
+        "keysets stay closed under a narrow union")
+# A row with no history for these fields opens the other side's slots.
+(assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
+                "--out" "/tmp/pmg-sh-nohist.jdn"
+                "cached=/tmp/pmg-sh-a.jdn" "run=/tmp/pmg-acc-b.jdn")
+        "history-less accumulation runs")
+(def nhi (((parse (slurp "/tmp/pmg-sh-nohist.jdn")) 0) 1))
+(assert (deep= @[:open :open :open] (get nhi :vals))
+        "a run without :vals cannot keep a closed value set")
+(assert (deep= @[:open :open :open] (get nhi :keysets))
+        "a run without :keysets cannot keep a closed summary")
+# Malformed evidence fails loud in both tools.
+(spit "/tmp/pmg-sh-bad.jdn" (string/format "%j"
+  @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+      @{:calls 1 :params @[@[:table]] :mins @[nil] :maxs @[nil]
+        :elems @[] :rets @[:number] :from :home
+        :keysets @[@[@[:a :z] @[:a]]]}]]))
+(assert (not (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
+                     "--out" "/tmp/pmg-sh-bad-out.jdn"
+                     "cached=/tmp/pmg-sh-bad.jdn" "run=/tmp/pmg-sh-a.jdn"))
+        "required keys outside the union are refused by the merge")
+(def [bad-ks-code bad-ks-text]
+  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
+           "--profile" "/tmp/pmg-sh-bad.jdn"))
+(assert (not (zero? bad-ks-code)) "malformed keyset summary refused by callgraph")
+(assert (string/find "invalid PGO profile" bad-ks-text) "malformed keyset diagnostic")
+
+# AI-authored (S0.5): per-PC vectors of definitions up to 1024 instructions
+# (BENDER_PROFILE_EDGE_MAXPC) are accepted by both tools; longer ones are
+# refused. Lengths stay mutually consistent (edges = 2 x receivers).
+(defn- long-row [npc calls]
+  @[@["/tmp/pmg-fix.ben" 1 "wseed"]
+    @{:calls calls :params @[@[:number]] :mins @[1] :maxs @[1]
+      :elems @[] :rets @[:number] :from :home
+      :edges (array/new-filled (* 2 npc) 1)
+      :receivers (seq [pc :range [0 npc]] (if (= pc 300) @[:table] nil))
+      :calledges (array/new-filled npc nil)}])
+(spit "/tmp/pmg-long-a.jdn" (string/format "%j" @[(long-row 313 1)]))
+(spit "/tmp/pmg-long-b.jdn" (string/format "%j" @[(long-row 313 2)]))
+(assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
+                "--out" "/tmp/pmg-long-out.jdn"
+                "cached=/tmp/pmg-long-a.jdn" "run=/tmp/pmg-long-b.jdn")
+        "313-PC vectors accumulate")
+(def longi (((parse (slurp "/tmp/pmg-long-out.jdn")) 0) 1))
+(assert (= 626 (length (get longi :edges))) "long edge vector kept")
+(assert (deep= @[:table] ((get longi :receivers) 300)) "receiver past PC 256 kept")
+(def [long-code long-text]
+  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
+           "--profile" "/tmp/pmg-long-out.jdn"))
+(assert (zero? long-code) (string "callgraph accepts 313-PC vectors: " long-text))
+(spit "/tmp/pmg-long-c.jdn" (string/format "%j" @[(long-row 1025 1)]))
+(def [over-code over-text]
+  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
+           "--profile" "/tmp/pmg-long-c.jdn"))
+(assert (not (zero? over-code)) "vectors past 1024 PCs are refused")
+(assert (string/find "invalid PGO profile" over-text) "oversized vector diagnostic")
+(assert (not (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
+                     "--out" "/tmp/pmg-long-over.jdn"
+                     "cached=/tmp/pmg-long-c.jdn" "run=/tmp/pmg-long-c.jdn"))
+        "profile-merge refuses vectors past 1024 PCs")
+
 # Missing historical slots stay unknown rather than manufacturing unanimity.
 (spit "/tmp/pmg-missing.jdn" (string/format "%j"
   @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
