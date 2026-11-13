@@ -73,6 +73,31 @@ predictions safe, and a strong heuristic baseline to beat.
   the game and the test suites. Expand it, for example by porting Janet code or
   generating programs, before training.
 
+## Alternative to training: weight-space programming
+
+The project owner pointed to MIT CSAIL's "Sparks of Weight-Space Programming"
+(Takehi, Teoh, Zhang, Khattab, November 2026,
+https://rikiyat.github.io/blog/weight-space-programming/). It reports that a
+frontier LLM can read and write neural-network weights directly, without
+gradients: identifying what a network was trained for from raw weights, fixing
+a failing control policy by editing 3.5% of its weights, writing game-playing
+networks from scratch that beat PPO-trained ones, and repairing a reasoning
+loop in Qwen3.5-0.8B by editing 0.016% of its weights (MATH-500 7.9% -> 48.1%).
+
+This is a credible way to build the small policy model without a large
+training corpus: have an LLM write or edit the network's weights from the
+specification (shape/type prediction and specialization cost model), then
+validate it on profiled ground truth. The authors present these as early
+"sparks" on small networks and one small LLM, so treat it as an experiment.
+It does not change the rules above: the model only suggests, every
+specialization stays guarded, and it must beat the heuristic policy on the
+frozen gates. It also does not replace S2 shape inference, which is exact and
+verifiable as ordinary compiler code.
+
+Order of attempts when this work starts: (1) weight-space-programmed policy
+from the spec, (2) distillation from the S1-S4 heuristics, (3) conventional
+training once the corpus is large enough. Keep whichever measures best.
+
 ## Acceptance gate
 
 Treat the model like any other change. It merges only if it is correct (full
