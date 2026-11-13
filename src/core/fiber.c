@@ -544,15 +544,17 @@ static void fiber_reset(BenderFiber *fiber) {
         if (NULL != fiber->native_stack_committed &&
                 NULL != fiber->native_stack &&
                 fiber->native_stack_committed < fiber->native_stack) {
-            /* Uncommit the red zone only; grown usable space persists. */
+            /* Uncommit the red zone only; grown usable space persists.
+             * A red-zone entry committed everything from the fault up to
+             * the old committed edge, so the whole usable window is now
+             * read-write: record exactly that. (Rebasing to the initial
+             * window here made a dirty, fully committed mapping look
+             * fresh to the warm stack cache's shape check.) */
             char *usable = (char *) fiber->native_stack;
-            char *rebased = (char *) fiber->native_stack_base +
-                fiber->native_stack_size - BENDER_FIBER_STACK_INIT_BYTES;
-            if (rebased < usable) rebased = usable;
             mprotect(fiber->native_stack_base,
                      (size_t) (usable - (char *) fiber->native_stack_base),
                      PROT_NONE);
-            fiber->native_stack_committed = rebased;
+            fiber->native_stack_committed = usable;
         }
 #endif
     }

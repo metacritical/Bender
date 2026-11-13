@@ -695,6 +695,32 @@ int main(int argc, char **argv) {
         }
         bender_collect();
     }
+    {
+        /* Overflow, then reuse the SAME fiber through bender_pcall (reset)
+         * and finish OK. The red-zone entry left the whole usable window
+         * read-write; reset must record that, so the shape check refuses
+         * to retire the now fully committed, dirty mapping. */
+        Bender v5 = bender_wrap_nil();
+        bender_resolve(env, bender_csymbol("w5"), &v5);
+        BenderFiber *f = run_fn(env, "w6");
+        Bender r = bender_wrap_nil();
+        BenderSignal s = bender_continue(f, bender_wrap_nil(), &r);
+        CHECK(s == BENDER_SIGNAL_ERROR, "reuse subject overflows");
+        uint64_t retires0 = bender_vm.stack_cache_retires;
+        void *base0 = f->native_stack_base;
+        Bender zero = bender_wrap_integer(0);
+        BenderFiber *pf = f;
+        s = bender_pcall(bender_unwrap_function(v5), 1, &zero, &r, &pf);
+        CHECK(pf == f, "pcall reused the overflowed fiber");
+        CHECK(s == BENDER_SIGNAL_OK, "reset-after-overflow fiber finishes OK");
+        CHECK(f->native_stack_base == base0 && NULL != base0,
+              "reset-after-overflow mapping stays with its fiber");
+        CHECK(NULL != f->native_stack && f->native_stack_committed == f->native_stack,
+              "reset records the whole usable window as committed");
+        CHECK(bender_vm.stack_cache_retires == retires0,
+              "reset-after-overflow mapping is not retired");
+        bender_gcunroot(bender_wrap_fiber(f));
+    }
 #endif
 
     /* 7. Yield with no current fiber panics instead of crashing. */
