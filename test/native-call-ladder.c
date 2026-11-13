@@ -149,7 +149,14 @@ static void diff(const Target *t, const char *label, Maker mk, Bender k, int n,
     uint64_t x0 = bender_native_exit_stat(JOP_CALL), e0 = *t->entries;
     nxh_run_fn(t->fn, 1, t->code, TEST_BUDGET, 3, a2, &nat);
     uint64_t exits = bender_native_exit_stat(JOP_CALL) - x0;
+#if BENDER_NATIVE_TELEMETRY
     assert(*t->entries > e0 && "native descriptor never entered");
+#else
+    /* Telemetry-off builds compile out the per-definition increments, so the
+     * entry counter cannot prove the descriptor ran; the zero-count assertion
+     * below does, together with the identical native/VM result. */
+    (void) e0;
+#endif
     nxh_same(&vm, &nat);
     assert((vm.signal == BENDER_SIGNAL_ERROR) == (expect_error != 0));
     if (vm.signal == BENDER_SIGNAL_OK) assert(same_container(r1, r2));
@@ -183,6 +190,12 @@ static Bender mk_arr(void) {
     return bender_wrap_array(a);
 }
 static Bender mk_arr0(void) { return bender_wrap_array(bender_array(0)); }
+static Bender mk_callee(void) {
+    Bender x = bender_wrap_nil();
+    assert(bender_resolve(nxh_env, bender_csymbol("call-helper"), &x));
+    assert(bender_checktype(x, BENDER_FUNCTION));
+    return x;
+}
 static Bender mk_str(void) { return bender_cstringv("hello"); }
 static Bender mk_tuple(void) {
     Bender *t = bender_tuple_begin(3);
@@ -248,7 +261,10 @@ int main(int argc, char **argv) {
     diff(&tc, "nil-callee", mk_nil, bender_wrap_integer(0), n, -1, 1);
 
     /* Calls the executor does not take: one VM exit per iteration, same results. */
-    diff(&tf, "bender-function", mk_nil, nil, n, n, 0);
+    /* Ordinary Bender function callee read from the receiver slot: one VM exit
+     * per call. mk_callee hands over a real FUNCTION value so the descriptor
+     * registers and the case genuinely exercises the exit path. */
+    diff(&tf, "bender-function", mk_callee, nil, n, n, 0);
     diff(&tg, "foreign-cfunction", mk_arr0, nil, n, n, 0);
 
     bender_deinit();

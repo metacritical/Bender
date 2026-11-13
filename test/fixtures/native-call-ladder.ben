@@ -29,10 +29,16 @@
     (++ i))
   s)
 (defn call-helper [x] (+ x 1))
+# The callee arrives as the receiver argument, exactly like a callback slot in
+# ttfx. It must NOT be a module-global reference: the one-thunk analysis compile
+# inside tools/callgraph.ben turns a same-file global call into an upvalue load
+# while a real load makes it a constant load, so a global-calling fixture emits
+# a descriptor that can never structurally match (verified: 1580 vs 67110445 at
+# that word). A callee read from a slot compiles identically in both.
 (defn call-fn [r k n]
   (var s 0) (var i 0)
   (while (< i n)
-    (+= s (call-helper i))
+    (+= s (r i))
     (++ i))
   s)
 (defn call-cfn [r k n]
@@ -45,5 +51,5 @@
 (assert (= 0 (call-pred nil nil 0)))
 (assert (= 0 (call-push @"" "x" 0)))
 (assert (= 0 (call-container @{} :a 0)))
-(assert (= 0 (call-fn nil nil 0)))
+(assert (= 1 (call-fn (fn [x] (+ x 1)) nil 1)))
 (assert (= 0 (call-cfn @[] nil 0)))

@@ -119,9 +119,21 @@ typedef struct { const char *name; BenderFunction *fn; const BenderNativeCode *c
 static void same_run(const Target *t, int argc, const Bender *argv, int expect_ok) {
     NxhRun vm, nat;
     uint64_t e0 = *t->entries;
+   /* The per-definition totals are real storage in every build: only their
+     * increments are compiled out with BENDER_NATIVE_TELEMETRY=0. So the
+     * telemetry-on build proves the descriptor ran through the entry counter,
+     * and the telemetry-off build proves the counters genuinely stay zero
+     * while the identical result is still produced (nxh_same below). A wrong
+     * increment in a stripped build therefore fails instead of passing
+     * vacuously. */
+    (void) e0;
     nxh_run_fn(t->fn, 0, t->code, TEST_BUDGET, argc, argv, &vm);
     nxh_run_fn(t->fn, 1, t->code, TEST_BUDGET, argc, argv, &nat);
+#if BENDER_NATIVE_TELEMETRY
     assert(*t->entries > e0 && "native descriptor never entered");
+#else
+    assert(*t->entries == e0 && "telemetry-off build counted an entry");
+#endif
     nxh_same(&vm, &nat);
     assert((vm.signal == BENDER_SIGNAL_OK) == (expect_ok != 0));
     printf("native-op-cost %s: native == VM (interrupts=%d)\n", t->name, vm.interrupts);
