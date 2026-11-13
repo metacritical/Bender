@@ -1537,6 +1537,7 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
                         bender_gcroot(bender_wrap_array(vs));
                         bender_array_push(vs, argv[i]);
                         va->data[i] = bender_wrap_array(vs);
+                        bender_gc_barrier(va, va->data[i]);
                         bender_gcunroot(bender_wrap_array(vs));
                     } else if (vs->count < BENDER_PROFILE_VALSAMPLE) {
                         bender_array_push(vs, argv[i]);
@@ -1628,6 +1629,7 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
                                     bender_gcroot(bender_wrap_array(shapes));
                                     bender_array_push(shapes, bender_wrap_array(kset));
                                     sh->data[i] = bender_wrap_array(shapes);
+                                    bender_gc_barrier(sh, sh->data[i]);
                                     bender_gcunroot(bender_wrap_array(shapes));
                                 } else {
                                     bender_array_push(shapes, bender_wrap_array(kset));
@@ -1659,6 +1661,7 @@ static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_
                         bender_array_push(pair, bender_wrap_array(req));
                         bender_array_push(pair, bender_wrap_array(uni));
                         ks->data[i] = bender_wrap_array(pair);
+                        bender_gc_barrier(ks, ks->data[i]);
                         bender_gcunroot(bender_wrap_array(uni));
                         bender_gcunroot(bender_wrap_array(req));
                         bender_gcunroot(bender_wrap_array(pair));
@@ -1832,6 +1835,7 @@ static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunc
     bender_array_push(rec, bender_wrap_integer(1));
     bender_array_push(rec, bender_wrap_integer(NULL != callee->def->native_code ? 1 : 0));
     sites->data[pc] = bender_wrap_array(rec);
+    bender_gc_barrier(sites, sites->data[pc]);
     bender_gcunroot(bender_wrap_array(rec));
 }
 
