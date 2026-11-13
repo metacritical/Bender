@@ -58,6 +58,10 @@
          " registry=" (gs 5))
   (assert (> (gs 0) 0) "lazy attachment never attempted")
   (assert (> (gs 1) 0) "lazy attachment never succeeded")
+  # Index 10 (registry overflows) is appended after 0..9; a small image never
+  # fills the registry, so it must read exactly zero.
+  (assert (>= (length gs) 11) "global stats tuple lacks the registry-overflow slot")
+  (assert (= (gs 10) 0) "descriptor registry overflowed in a small image")
   # Mixed-op imported functions: native ops executed AND VM boundary exits.
   # Mixed-op imported functions: native ops executed AND VM boundary exits.
   (each id [1 2 4 7 8 13]
