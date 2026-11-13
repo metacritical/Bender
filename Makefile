@@ -265,14 +265,17 @@ build/c/bender.c: $(BENDER_BOOT) src/boot/boot.ben
 # a previous build finished leaves old-mode objects "up to date" (not older than
 # the stamp), and deleting them would not help: make has already cached their
 # mtimes. On a change, wait out the current second so the stamp is strictly
-# newer than every existing product, then write it. Same-mode runs never wait.
+# newer than every existing product, then write it. Same-mode runs never wait,
+# and neither does a missing stamp (fresh tree, `make clean`): nothing stale exists.
 .PHONY: native-executors-mode-check
 native-executors-mode-check:
 
 build/.native-executors-mode: native-executors-mode-check
 	@mode='$(NATIVE_EXECUTORS_MODE)'; stamp=$@; \
 	 if test -f "$$stamp" && test "$$(cat "$$stamp")" = "$$mode"; then :; \
-	 else sleep 1 && printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; fi
+	 elif test -f "$$stamp"; then \
+	   sleep 1 && printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; \
+	 else printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; fi
 
 build/%.bin.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile build/.native-executors-mode
 	$(HOSTCC) $(BUILD_CFLAGS) -o $@ -c $<
