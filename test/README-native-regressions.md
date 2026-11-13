@@ -14,6 +14,20 @@ amalgamation with Make's compile/link flags and assertions enabled. It does not
 build the inline8 or sanitizer matrix. The ordinary suite remains PGO-enabled;
 focused test environment controls are not exported into it.
 
+`make test` also discovers two AI-authored native linkage regressions:
+
+- `suite-native-linked.ben` builds an `--aot --native` image whose kernel
+  lives in an imported module. It requires that the linked kernel actually
+  run (exact `native-linked ... calls=9 fallbacks=1` telemetry), through a
+  module-internal caller, the import alias, a pre-captured value and a
+  rebind. Stdout must be byte-identical to the interpreter. Refused kernel
+  classes (array parameter, abort paths) must not be linked. See
+  `docs/internals/native-linked-kernels.md`.
+- The `Tier-A FP contraction` block in `suite-callgraph.ben` requires
+  native `(mod x 0.1)` to equal the VM bit for bit with contraction
+  disabled. On aarch64 it also checks that the fixture really separates
+  fused from unfused evaluation.
+
 ## Focused POSIX CI targets
 
 ```sh
@@ -85,6 +99,122 @@ initializes cache/AOT/TMP before C0 bootstrap. Its existing optional
 `test/n1-runner-negative.py VERIFIED_SOURCE` checks tamper rejection and harmless
 exit37 propagation without replaying malformed runtime inputs.
 
+## Native executor per-op cost fixtures (NATIVE_EXECUTORS=1)
+
+```sh
+make NATIVE_EXECUTORS=1 test-native-op-cost
+```
+
+AI-authored. `test/suite-native-op-cost.sh` generates executor descriptors with
+`BENDER_NATIVE_EXECUTORS=1` from `test/fixtures/native-op-cost.ben`, derives
+`NXID_<function>` from the emitted manifest, and builds each C harness against
+the current amalgamation under quantum budgets 1 and 2, portable dispatch, no
+interpreter interrupt, default and default-off native modes, and ASan+UBSan
+(`-mllvm -asan-stack=0` on clang; `ASAN_OPTIONS=detect_leaks=0:abort_on_error=1`,
+`UBSAN_OPTIONS=halt_on_error=1`). Each function runs once with its descriptor
+cleared (the VM is the oracle) and once natively; result or error text and the
+interrupt PC trace must match. The runner is deliberately separate from the
+`test-native-diff` target of the `agent/native-coverage-8a1d0d8c` branch. The
+target is a prerequisite of `test-executors`, so `make NATIVE_EXECUTORS=1
+test-executors` runs it.
+
+**What fails before the change, and what does not.** Only the shape assertions
+and the one `#error` reject pre-change emission; the behavioural cases below are
+regression pins that also pass on the old code. Each bullet says which it is.
+
+* `native-nanbox-inline.c`: the generated `native.c` must enable the
+  static-inline NaN-box prelude (`nanbox-inline-prelude` in
+  `tools/loop-executor.ben`) and every inline helper (`nx_nanbox_from_bits`,
+  `_from_double`, `_from_pointer`, `_from_cpointer`, `_to_pointer`,
+  `nx_checkint`) must return exactly the bits of the exported function it
+  mirrors, over NaN payloads, signed zero, infinities, denormals, every type tag,
+  aligned pointers and the int32 boundaries. The exported symbols are reached
+  with the `(name)(args)` call form, which bypasses the redirecting macros.
+  **Fail-before:** this is the only file whose own failure predates the change —
+  `#error "generated native.c did not enable the inline NaN-box helpers"` (plus
+  the two macro-redirection `#error`s) cannot compile against a `native.c`
+  emitted by the pre-change emitter, which defines no prelude. The bit-exact
+  sweep then verifies the new helpers; it would be vacuous without them.
+* `native-telemetry-counters.c`: the executor telemetry counts into function
+  locals flushed at every exit (`NX_FLUSH`). `sum-loop` with n iterations: one
+  entry, n (or n-1) back-edges, one boundary exit, no fallback; an interrupted
+  run equals the uninterrupted one plus exactly one replayed back-edge jump
+  (tick, edge, entry) per interrupt; a failed number guard counts one fallback
+  and the VM raises the identical error; with `-DBENDER_NATIVE_TELEMETRY=0`
+  every counter stays zero while the descriptor still runs. The runner also
+  fails if generated `native.c` still bumps a thread-local counter per op.
+  Counter consumers are listed in `docs/internals/work-counters.md`.
+  **Fail-before:** a regression pin only — the totals are contractually
+  identical, so the count assertions pass on the old per-op thread-local code
+  too. The suite's evidence is (a) the runner's shape grep for a per-op
+  thread-local bump (`(nx_<id>_(ops|edges|...)\+\+)`), which the old generated C
+  matches and the new C does not, and (b) the assertions then pin that the
+  substitution preserved every total, including at interrupt exits. The
+  telemetry-off branch reads the real per-definition totals (emitted
+  unconditionally) rather than a memset snapshot, and proves the descriptor
+  executed through the runtime's own telemetry-independent `native_vm_exits`
+  counter.
+* `native-call-ladder.c` (`fixtures/native-call-ladder.ben`): the executor's
+  `call` op dispatches once on the callee's type tag instead of trying four
+  helpers in sequence. The test (1) probes every helper (core predicate, FFI
+  alias, buffer/push-string, container read) with a value of every Bender type
+  and fails if a helper accepts a type outside its class (the dispatch is only
+  equivalent while the helpers are mutually exclusive), and (2) runs one loop
+  per callee class natively and in the VM with identical results, errors and
+  quantum-interrupt PC traces, i.e. exactly one poll per call on every path;
+  container and push-string cases must show zero `JOP_CALL` VM exits, and
+  Bender-function and foreign-cfunction calls one exit per iteration. The runner
+  also fails if the legacy sequential ladder is still emitted.
+  **Fail-before:** parts (1) and (2) are regression pins that also pass on the
+  sequential-ladder code; part (1) encodes the precondition the one-shot
+  dispatch relies on rather than a difference in behaviour. The evidence is the
+  runner's shape greps — `switch (bender_type(nxcallee_))` must be present, its
+  count must equal the `bender_native_alias_cfun` call count, and the legacy
+  `{ Bender nxpred_;` sequential ladder must be absent.
+## Native executor differential fixtures (NATIVE_EXECUTORS=1)
+
+```sh
+make NATIVE_EXECUTORS=1 test-native-diff     # also a prerequisite of test-executors
+```
+
+AI-authored. `test/suite-native-diff.sh` generates executor descriptors with
+`BENDER_NATIVE_EXECUTORS=1`, derives `NXID_<function>` from the emitted
+manifest, and builds each C harness (`test/native-*.c`, helpers in
+`test/native-diff-harness.h`) against the current amalgamation under quantum
+budgets 1 and 2, portable dispatch, no interpreter interrupt, default and
+default-off native modes, and ASan+UBSan (`-mllvm -asan-stack=0` on clang;
+`ASAN_OPTIONS=detect_leaks=0:abort_on_error=1`, `UBSAN_OPTIONS=halt_on_error=1`).
+Each harness runs the same function once with the descriptor cleared (the VM
+is the oracle) and once with it registered, then compares result or error
+text, the interrupt PC trace, and assertions on the native entry counter and
+`bender_native_exit_stat`, so a fast path that silently reverts to a VM exit
+fails the test.
+
+* `native-identity-key.c` (`fixtures/native-identity-key.ben`): table `get`,
+  table `(receiver key)` and struct `(receiver key)` with array, buffer, table,
+  function, cfunction, fiber and pointer keys (hit, miss, prototype hit), zero
+  `JOP_GET`/`JOP_CALL` exits for those, and no abstract hash/compare hook;
+  tuple and abstract keys must still exit with identical results and hook
+  counts.
+
+* `native-puti.c` (`fixtures/native-puti.ben`): `puti` (put with an unsigned
+  8-bit constant index) on arrays (in range, index 255, growth), buffers
+  (in range, `& 0xFF` value, zero-fill growth, non-integer value), tables
+  (existing key natively; insertion, prototype-only key and nil removal exit),
+  an abstract setter (exactly-once calls), error receivers (number, tuple,
+  abstract without setter), and GC-barrier accounting: every case requires identical
+  `BENDER_NATIVE_STAT_BARRIER_CALLS` deltas in the VM and native runs, and an
+  explicit case requires exactly one `bender_gc_barrier` per native array
+  store (a missing or duplicated barrier fails; verified once on a scratch copy
+  with the barrier removed). A young-object survival check follows as a smoke
+  test only: the collector marks promoted pages dirty at promotion and clears
+  the flag only at a major that also resets ages, so `bender_collect_minor()`
+  cannot distinguish a missing barrier by survival. In-range
+  stores must show zero `JOP_PUT_INDEX` exits; every other case must exit
+  before mutating so the VM performs it once.
+
+The CI `test-native-regressions` job invokes the target on Linux and macOS.
+
 ## Specialized tests, not the default matrix
 
 `test/inline8-focused.py prepare OUT` and `focused OUT` remain the explicit full
@@ -97,3 +227,25 @@ its opt-in ownership coverage is not implied by the default inline8 `.ben`
 suite. No new blanket sanitizer CI matrix is added here. A separately authorized
 focused sanitizer invocation must pass compatible flags to both compilation and
 linking, preserve fatal failures, and report platform-specific exclusions.
+
+## Private imported functions attach executors (NATIVE_EXECUTORS=1)
+
+```sh
+make NATIVE_EXECUTORS=1 test-native-private-registration
+```
+
+AI-authored. `test/suite-native-private-registration.sh` builds an executor
+image from `test/fixtures/native-private-main.ben`, which imports only the
+public `run` of `native-private-lib.ben`; the hot loop lives in the private
+(`defn-`) function `pv-spin`. The one-thunk analysis copy of a module compiles
+cross-form references as environment captures, so its bytecode differs from
+the live function's. The descriptor must come from the REAL loaded function
+(`register-real-import-functions` in `tools/callgraph.ben`), which now also
+registers private functions regardless of `:only`. The runner reads
+`pv-spin`'s manifest id, runs the image with `PRIVATE_EXECUTOR_ID`, and the
+fixture asserts that executor's entry and native-op counters are non-zero; the
+printed result must equal the interpreter's. **Fail-before:** without the
+registration change the descriptor is built from the analysis copy, never
+attaches, and the entry counter stays 0. Executors emit shift ops but runtime
+attachment refuses them, so the fixture's loop avoids shifts and immediate
+bitwise forms (`bandim`), which executors do not admit.

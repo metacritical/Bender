@@ -1,0 +1,89 @@
+# AI-authored regression (agent-implemented): Tier-A kernels defined in an
+# IMPORTED module must actually run natively in an AOT image, through every
+# way a caller can hold the function -- a module-internal call (baked
+# constant), the entry file's import alias, and a value captured before the
+# entry file rebinds the name -- while every input the wrapper's guards do
+# not prove runs the preserved boxed original. Unsafe kernel classes must
+# refuse linking and stay boxed. Output must be byte-identical to the
+# interpreter. See docs/internals/native-linked-kernels.md.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def root "/tmp/bender-aot-native-linked-suite")
+(os/execute ["/bin/rm" "-rf" root] :p)
+(os/mkdir root)
+(def lib (string root "/linklib.ben"))
+(def source (string root "/app.ben"))
+(def binary (string root "/app"))
+(spit lib `
+# Python-style banker's rounding (ttfx color.ben round-half-even shape).
+(defn lk-rhe {:hint {:params [:double] :returns :double}} [x]
+  (def f (math/floor x))
+  (def d (- x f))
+  (cond (< d 0.5) f
+        (> d 0.5) (+ f 1)
+        (= (mod f 2) 0) f
+        (+ f 1)))
+# Module-internal caller: its loop keeps it boxed, and it bakes lk-rhe's
+# function VALUE into its constants at module load.
+(defn lk-sum [xs]
+  (var acc 0)
+  (each x xs (+= acc (lk-rhe x)))
+  acc)
+# Captured before the entry file shadows the import alias.
+(def lk-captured lk-rhe)
+# Refused class: array parameter (aliasing + out-of-bounds abort path).
+(defn lk-idx {:hint {:params [:array :long] :returns :double}} [a i]
+  (+ 0.5 (get a i)))
+# Refused class: int32-domain bitwise checks abort instead of raising.
+(defn lk-band {:hint {:params [:double :double] :returns :double}} [a b]
+  (band a b))
+`)
+(spit source `
+(import ./linklib :as L)
+(print (L/lk-sum [0.5 1.5 2.5 -0.5]))
+(print (L/lk-rhe 2.5) " " (L/lk-rhe math/inf) " " (L/lk-captured 3.5))
+(print (try (L/lk-rhe "x") ([e] (string "error: " e))))
+(print (L/lk-idx @[1 2 3] 2) " " (L/lk-band 12 10))
+(def L/lk-rhe (fn [x] :rebound))
+(print (L/lk-rhe 1.5) " " (L/lk-sum [3.5]) " " (L/lk-captured 4.5))
+# The image prelude sealed the installer: program code cannot reopen it
+# (prints false in the image; the interpreter has no installer at all).
+(def inst (get (curenv) 'native-link-install))
+(print "installer open: " (if inst ((inst :value) nil -1) false))
+`)
+(def env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
+(def buildlog (string root "/build.log"))
+(assert (= 0 (os/execute ["/bin/sh" "-c"
+                          (string "cd " root " && " (os/cwd) "/build/bender --aot app.ben --native"
+                                  " --no-auto-pgo -o app > build.log 2>&1")] :e env))
+        "linked-kernel build succeeds")
+(def log (slurp buildlog))
+(def names (string (slurp (string binary "-native/native-names.txt"))))
+(assert (string/find "lk-rhe" names) "imported lk-rhe compiled to a Tier-A kernel")
+(def manifest ((parse (slurp (string binary "-native/native-linked.jdn"))) :entries))
+(assert (= 1 (length (filter |(= "lk-rhe" ($ :name)) manifest))) "lk-rhe is in the linked manifest")
+(assert (empty? (filter |(= "lk-idx" ($ :name)) manifest)) "array-param kernel refuses linking")
+(assert (empty? (filter |(= "lk-band" ($ :name)) manifest)) "abort-path kernel refuses linking")
+(when (string/find "lk-idx" names)
+  (assert (string/find "lk-idx param type not linkable" log) "array-param refusal is reported"))
+(when (string/find "lk-band" names)
+  (assert (string/find "lk-band kernel has abort/panic/extern paths" log) "abort-path refusal is reported"))
+(assert (string/find "native links: 1 install form(s) prepended" log) "mkimage prepends exactly one link install")
+# The seal is emitted whenever the manifest is non-empty, independent of how
+# many installs survived refusal.
+(assert (string/find "native link installer sealed" log) "mkimage seals the installer")
+# Image vs interpreter, byte for byte.
+(assert (= 0 (os/execute ["/bin/sh" "-c" (string binary " > " root "/image.out 2> " root "/image.err")] :e env))
+        "linked image exits clean")
+(assert (= 0 (os/execute ["/bin/sh" "-c" (string "cd " root " && " (os/cwd) "/build/bender app.ben > interp.out 2>&1")] :e env))
+        "interpreter run exits clean")
+(def iout (string (slurp (string root "/interp.out"))))
+(assert (= (string (slurp (string root "/image.out"))) iout) "linked image stdout identical to interpreter")
+(assert (string/find "error: " iout) "fallback fixture raised the boxed error")
+(def err (slurp (string root "/image.err")))
+# 4 module-internal + 1 alias + 1 inf + 1 captured + 1 module-internal after
+# the rebind + 1 captured after the rebind = 9 native; the string is the
+# one guard failure that must run the boxed original.
+(assert (string/find "name=lk_rhe calls=9 fallbacks=1" err) (string "linked kernel hit counts: " err))
+(assert (not (string/find "native link install refused" err)) "runtime install accepted the definition")
+(end-suite)

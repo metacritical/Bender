@@ -4,6 +4,66 @@
 # allocation, division) exit before effects at their original unexecuted PC so
 # ordinary dispatch performs them exactly once. Opaque (non-primitive) runtime
 # constants are loaded from the live pool; descriptors never embed GC pointers.
+
+# AI-authored. Static-inline mirrors of the exported NaN-box helpers, emitted
+# into native.c right after `#include <bender.h>`. In a 64-bit NaN-box build
+# bender.h routes every bender_wrap_* / bender_unwrap_* through *exported*
+# functions (bender_nanbox_from_double/_from_bits/_from_pointer/_from_cpointer/
+# _to_pointer, bender_checkint) so that modules can bind to a local copy; from
+# native code each use was an out-of-line call that also forced a reload of
+# every struct field after it. These definitions are the bodies in
+# src/core/wrap.c and util.c verbatim, so the bits are identical; only the
+# call boundary goes away. The exported symbols are untouched (embedder ABI),
+# and the macro redefinitions live in the generated translation unit only
+# (test/native-nanbox-inline.c compares both versions bit for bit). Opt out
+# with -DBENDER_NATIVE_NO_INLINE_NANBOX. Other NaN-box layouts keep the
+# exported calls.
+(def nanbox-inline-prelude
+  ``#if defined(BENDER_NANBOX_64) && !defined(BENDER_NATIVE_NO_INLINE_NANBOX)
+#define BENDER_NATIVE_INLINE_NANBOX 1
+static inline void *nx_nanbox_to_pointer(Bender x) {
+    x.i64 &= BENDER_NANBOX_PAYLOADBITS;
+    x.u64 <<= BENDER_NANBOX_64_POINTER_SHIFT;
+    return x.pointer;
+}
+static inline Bender nx_nanbox_from_pointer(void *p, uint64_t tagmask) {
+    Bender ret;
+    ret.pointer = p;
+    ret.u64 >>= BENDER_NANBOX_64_POINTER_SHIFT;
+    ret.u64 |= tagmask;
+    return ret;
+}
+static inline Bender nx_nanbox_from_cpointer(const void *p, uint64_t tagmask) {
+    Bender ret;
+    ret.pointer = (void *)p;
+    ret.u64 >>= BENDER_NANBOX_64_POINTER_SHIFT;
+    ret.u64 |= tagmask;
+    return ret;
+}
+static inline Bender nx_nanbox_from_double(double d) {
+    Bender ret;
+    ret.number = d;
+    return ret;
+}
+static inline Bender nx_nanbox_from_bits(uint64_t bits) {
+    Bender ret;
+    ret.u64 = bits;
+    return ret;
+}
+static inline int nx_checkint(Bender x) {
+    if (!bender_checktype(x, BENDER_NUMBER)) return 0;
+    double dval = bender_unwrap_number(x);
+    return bender_checkintrange(dval);
+}
+#define bender_nanbox_to_pointer(x) nx_nanbox_to_pointer(x)
+#define bender_nanbox_from_pointer(p, tagmask) nx_nanbox_from_pointer((p), (tagmask))
+#define bender_nanbox_from_cpointer(p, tagmask) nx_nanbox_from_cpointer((p), (tagmask))
+#define bender_nanbox_from_double(d) nx_nanbox_from_double(d)
+#define bender_nanbox_from_bits(bits) nx_nanbox_from_bits(bits)
+#define bender_checkint(x) nx_checkint(x)
+#endif
+``)
+
 (def arithmetic {'add "+" 'sub "-" 'mul "*" 'addim "+" 'subim "-" 'mulim "*"})
 (def comparisons {'lt "<" 'gt ">" 'lte "<=" 'gte ">=" 'eq "==" 'neq "!="
                   'ltim "<" 'gtim ">" 'eqim "==" 'neqim "!="})
@@ -60,7 +120,7 @@
   (or (get simple op) (get arithmetic op) (get comparisons op)
       (get branches op) (get boundaries op) (get native-control op)
       (get bitwise op) (get shifts op) (= op 'bnot)
-      (= op 'in) (= op 'inim) (= op 'get)))
+      (= op 'in) (= op 'inim) (= op 'get) (= op 'puti)))
 
 (defn- base-eligible? [d]
   (and (d :bytecode-words) (not (d :vararg)) (not (d :structarg))
@@ -192,24 +252,45 @@
        "\nBender *s = f->data + f->frame;\n"
        "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif\n"
        "#if BENDER_NATIVE_TELEMETRY\n"
+       # AI-authored. Per-op counters live in function locals (registers):
+       # the per-definition totals are thread-local statics, and on macOS
+       # every access to one is a call through _tlv_get_addr (448 sites,
+       # ~12% of executor instructions in the codegen differential). The
+       # locals are added into the thread-local totals by NX_FLUSH at every
+       # return path (NX_EXIT, the continuation return) and *before* a call
+       # that can run arbitrary Bender code (the FFI alias call), so every
+       # reader that observes the totals from outside a region -- executor-stats,
+       # the work profile, exit-time reports -- sees the same numbers as
+       # before. Entries are counted straight into the total, once per entry.
+       # Because the alias flush precedes the call, an error raised inside
+       # that call loses nothing: its delta is already in the totals.
+       # The one loss is a longjmp out of the region body itself, which is
+       # only reachable from the strict-heap barrier panic that the array and
+       # table put fast paths raise through bender_gc_barrier (after the
+       # store). That drops the current entry's un-flushed delta; nothing
+       # gates on a count taken across a panic.
        "#define NX_ENTRY() (" tag "_entries++)\n"
-       "#define NX_EDGE() (" tag "_edges++)\n"
-       "#define NX_TICK() (" tag "_ops++)\n"
-       "#define NX_FALLBACK() (" tag "_fallbacks++)\n"
-       "#define NX_VMEXIT() (" tag "_vmexits++)\n"
+       "uint64_t nxl_edges_ = 0, nxl_fallbacks_ = 0, nxl_ops_ = 0, nxl_vmexits_ = 0, nxl_conts_ = 0;\n"
+       "#define NX_EDGE() (nxl_edges_++)\n"
+       "#define NX_TICK() (nxl_ops_++)\n"
+       "#define NX_FALLBACK() (nxl_fallbacks_++)\n"
+       "#define NX_VMEXIT() (nxl_vmexits_++)\n"
        # Per-definition attribution of chained call edges. The global
        # bender_native_stat counter is the one the counter-identity gate
        # uses; this one answers WHICH caller chained.
-       "#define NX_CONT() (" tag "_conts++)\n"
+       "#define NX_CONT() (nxl_conts_++)\n"
+       "#define NX_FLUSH() do { " tag "_edges += nxl_edges_; " tag "_fallbacks += nxl_fallbacks_; "
+       tag "_ops += nxl_ops_; " tag "_vmexits += nxl_vmexits_; " tag "_conts += nxl_conts_; "
+       "nxl_edges_ = nxl_fallbacks_ = nxl_ops_ = nxl_vmexits_ = nxl_conts_ = 0; } while (0)\n"
        "#else\n#define NX_ENTRY() ((void)0)\n#define NX_EDGE() ((void)0)\n"
        "#define NX_TICK() ((void)0)\n#define NX_FALLBACK() ((void)0)\n"
-       "#define NX_VMEXIT() ((void)0)\n#define NX_CONT() ((void)0)\n#endif\n"
+       "#define NX_VMEXIT() ((void)0)\n#define NX_CONT() ((void)0)\n#define NX_FLUSH() ((void)0)\n#endif\n"
        "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS\n"
        "#define NX_RETIRE(K) do { if (" tag "_retired[K] == UINT64_MAX) " tag "_retired_overflow[K] = 1; else " tag "_retired[K]++; } while (0)\n"
        "#else\n#define NX_RETIRE(K) ((void)0)\n#endif\n"
        "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\n#define NX_ARRAY_PUT bender_native_array_put_fast_probe\n#define NX_BUFFER_PUT bender_native_buffer_put_fast_probe\n#define NX_TABLE_PUT bender_native_table_put_fast_probe\n#define NX_COMMIT_NONE , 0, 0\n#else\n#define NX_ARRAY_PUT bender_native_array_put_fast\n#define NX_BUFFER_PUT bender_native_buffer_put_fast\n#define NX_TABLE_PUT bender_native_table_put_fast\n#define NX_COMMIT_NONE\n#endif\n"
        "NX_ENTRY();"
-       "\n#define NX_EXIT(K,R) do { *pc = d->bytecode + (K); return (R); } while (0)"
+       "\n#define NX_EXIT(K,R) do { *pc = d->bytecode + (K); NX_FLUSH(); return (R); } while (0)"
        "\n#define NX_NUM(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } while (0)"
        "\n#define NX_BOUNDARY(K) do { NX_VMEXIT(); NX_EXIT(K,BENDER_NATIVE_VM); } while (0)"
        # int32-domain guard for the bitwise family: number, integral, and
@@ -350,9 +431,12 @@
         (out "      int32_t nxi_ = bender_unwrap_integer(nxkey_);")
         (out "      s[" (string a) "] = ((uint32_t)nxi_ < (uint32_t)nxb_->count) ? bender_wrap_integer(nxb_->data[nxi_]) : bender_wrap_nil();")
         (out "    } else s[" (string a) "] = bender_wrap_nil();")
-        # Table reads with primitive keys are pure: bender_table_get walks
-        # the table/prototype hashes without allocating or calling Bender.
-        # Non-primitive keys (abstract hashing callbacks) stay in the VM.
+        # Table reads with pure keys (primitives plus identity-hashed array,
+        # buffer, table, function, cfunction, fiber and pointer keys; see
+        # bender_native_pure_key_p in table.c) are pure: bender_table_get
+        # walks the table/prototype hashes without allocating or calling
+        # Bender. Tuple, struct and abstract keys (content hashing or user
+        # hash/compare callbacks) stay in the VM.
         (out "  } else {")
         (out "    Bender nxout_;")
         (out "    if (bender_native_table_get_fast(nxds_, nxkey_, &nxout_)) s[" (string a) "] = nxout_;")
@@ -404,6 +488,28 @@
         (out "    NX_BOUNDARY(" (string k) ");")
         (out "  } }"))
 
+      # Guarded `puti` (AI-authored): `put` with an UNSIGNED 8-bit constant
+      # index. Operands mirror vm.c JOP_PUT_INDEX, bender_putindex(stack[A],
+      # C, stack[B]): the disassembly tuple is (puti A B C), so `a` is the
+      # container slot, `c` the VALUE slot and `z` the immediate index
+      # (JINT_SSU: 0..255; the compiler only emits puti for that range, a
+      # negative or larger literal index compiles to ldi + put). The key is
+      # bender_wrap_integer(z) and the guards are exactly those of `put`: only
+      # an in-range array store, an in-range buffer byte store of an integer,
+      # or an already-present table key may run natively. Growth, zero-fill,
+      # table insertion, abstract setters and every error exit to the VM at
+      # this PC before any mutation, so JOP_PUT_INDEX performs them once.
+      (= op 'puti)
+      (do
+        (out "NX_TICK();")
+        (out "{ Bender nxds_ = s[" (string a) "]; Bender nxkey_ = bender_wrap_integer(" (string z) "); Bender nxval_ = s[" (string c) "];")
+        (out "  bender_native_set_pc(f, d->bytecode + " (string k) ");")
+        (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+        (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+        (out "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE)) {")
+        (out "    NX_BOUNDARY(" (string k) ");")
+        (out "  } }"))
+
       # Native argument pushes. Values go directly to the fiber argument
       # stack, exactly where the bytecode would put them. Capacity and
       # maxstack are checked before every write; on failure we exit at this
@@ -448,47 +554,78 @@
           (out "{ Bender nxcallee_ = s[" (string c) "];")
           (out "  if (f->stack_overflowed) { NX_EXIT(" (string k) ", BENDER_NATIVE_VM); }")
           (out "  int32_t nxargc_ = f->stacktop - f->stackstart;")
+          # AI-authored call-ladder specialisation. The four helpers below were
+          # tried in a fixed order for every call (predicate, push-string,
+          # container, alias), each an out-of-line call that fails on its first
+          # check for most callees: a container read like (a :cur-fg) paid two
+          # failed helper calls before its own, a Bender-function call paid
+          # three. One inline switch on the callee's type tag now goes straight
+          # to the only helper that can accept that type; the helpers are
+          # mutually exclusive by construction:
+          #   FUNCTION   -> core predicate, FFI alias   (both require a function)
+          #   CFUNCTION  -> buffer/push-string          (requires cfun_buffer_chars)
+          #   TABLE STRUCT ARRAY TUPLE STRING SYMBOL KEYWORD BUFFER -> container read
+          # Every other type is accepted by none of them. Each branch keeps its
+          # helper, its single poll and its effect order exactly as before;
+          # a helper that declines (returns 0) falls out of the switch to the same
+          # alias/continuation/VM-exit tail as before. test/native-call-ladder.c
+          # pins the exclusivity so a helper that learns a new callee type
+          # cannot silently be skipped by this dispatch.
+          (out "  BenderCFunction nxfn_ = NULL;")
+          (out "  switch (bender_type(nxcallee_)) {")
+          (out "  case BENDER_FUNCTION: {")
           # Boot predicates (nil?, empty?, symbol?, ...) are tiny pure
           # Bender functions. Match their exact core BenderFuncDef, poll, and
           # compute the boxed boolean inline. Rebinding any predicate gives
           # a different def and falls through to the VM.
-          (out "  { Bender nxpred_;")
+          (out "    Bender nxpred_;")
           (out "    if (bender_native_core_predicate(nxcallee_, nxargc_, f->data + f->stackstart, &nxpred_)) {")
           (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
           (out "      s[" (string a) "] = nxpred_;")
           (out "      f->stacktop = f->stackstart;")
           (out "      goto L" (string (+ k 1)) ";")
-          (out "    } }")
+          (out "    }")
+          (out "    nxfn_ = bender_native_alias_cfun(nxcallee_, nxargc_);")
+          (out "    break; }")
+          (out "  case BENDER_CFUNCTION: {")
           # Exact two-argument buffer/push-string call: capacity-checked
           # append with no allocation, collection, or signal. Poll before
           # the commit so an interrupt leaves the argument stack untouched
           # and the VM re-executes the call at this PC.
-          (out "  { const uint8_t *nxbytes_ = NULL; int32_t nxlen_ = 0;")
+          (out "    const uint8_t *nxbytes_ = NULL; int32_t nxlen_ = 0;")
           (out "    if (bender_native_buffer_push_string_ready(nxcallee_, nxargc_, f->data + f->stackstart, &nxbytes_, &nxlen_)) {")
           (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
           (out "      Bender nxret_ = bender_native_buffer_push_string_commit(nxargc_, f->data + f->stackstart, nxbytes_, nxlen_);")
           (out "      s[" (string a) "] = nxret_;")
           (out "      f->stacktop = f->stackstart;")
           (out "      goto L" (string (+ k 1)) ";")
-          (out "    } }")
+          (out "    }")
+          (out "    break; }")
           # Container-as-function calls: (table key), (struct key),
           # (array index), ... are exactly bender_in when argc == 1. The
-          # helper only accepts primitive keys and in-range indices; all
+          # helper only accepts pure keys (see bender_native_pure_key_p in
+          # table.c) and in-range indices; all
           # other cases (including the VM's range errors and method hooks)
           # fall through. The read is side-effect-free, so a poll after the
           # lookup can still exit with the argument stack untouched.
-          (out "  { Bender nxco_;")
+          (out "  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:")
+          (out "  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {")
+          (out "    Bender nxco_;")
           (out "    if (bender_native_container_call_fast(nxcallee_, nxargc_, f->data + f->stackstart, &nxco_)) {")
           (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
           (out "      s[" (string a) "] = nxco_;")
           (out "      f->stacktop = f->stackstart;")
           (out "      goto L" (string (+ k 1)) ";")
-          (out "    } }")
-          (out "  BenderCFunction nxfn_ = bender_native_alias_cfun(nxcallee_, nxargc_);")
+          (out "    }")
+          (out "    break; }")
+          (out "  default: break;")
+          (out "  }")
           (out "  if (nxfn_) {")
           (out "      /* Only the direct-wrapper path polls here. Ordinary")
           (out "         JOP_CALL polls after fallback; never poll twice. */")
           (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+          # The wrapper can run arbitrary Bender code that reads the totals.
+          (out "      NX_FLUSH();")
           (out "      Bender nxret_ = bender_native_alias_call(f, nxfn_, nxargc_, d->bytecode + " (string k) ");")
           (out "      s = f->data + f->frame;")
           (out "      s[" (string a) "] = nxret_;")
@@ -518,7 +655,7 @@
               (out "      uint32_t *nxnpc_ = NULL;")
               (out "      int nxcont_ = bender_native_call_enter(f, nxcallee_, nxargc_,")
               (out "                                            d->bytecode + " (string k) ", &nxnpc_);")
-              (out "      if (nxcont_ == 1) { NX_CONT(); *pc = nxnpc_; return BENDER_NATIVE_FRAME; }")
+              (out "      if (nxcont_ == 1) { NX_CONT(); *pc = nxnpc_; NX_FLUSH(); return BENDER_NATIVE_FRAME; }")
               (out "      if (nxcont_ == 2) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
               (out "      NX_EXIT(" (string k) ", BENDER_NATIVE_VM);"))
             (out "      NX_EXIT(" (string k) ", BENDER_NATIVE_VM);"))
@@ -641,7 +778,7 @@
       (= op 'noop) nil
       (out "NX_BOUNDARY(" (string k) "); /* unsupported, before effects */")))
   (out "#undef NX_NUM\n#undef NX_EXIT\n#undef NX_BOUNDARY\n"
-       "#undef NX_RETIRE\n#undef NX_COMMIT_NONE\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n#undef NX_TABLE_PUT\n#undef NX_ENTRY\n#undef NX_EDGE\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n}")
+       "#undef NX_RETIRE\n#undef NX_COMMIT_NONE\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n#undef NX_TABLE_PUT\n#undef NX_ENTRY\n#undef NX_EDGE\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n#undef NX_CONT\n#undef NX_FLUSH\n}")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC pop_options\n#endif")
   (out "static const BenderNativeCode " tag "_code = {" tag "," tag "_words," tag "_constants,"
        (if (empty? mask) "NULL," (string tag "_mask,"))

@@ -1,0 +1,55 @@
+# AI-authored fixture for the executor call ladder (tools/loop-executor.ben):
+# one loop per callee class. Each takes (r k n): a receiver/argument, a key or
+# value, and an iteration count, and every callee is read from a slot or constant
+# exactly as in ttfx's hot loops.
+#   call-pred       core predicate (nil?)                 -> native boolean
+#   call-push       cfunction buffer/push-string          -> native append
+#   call-container  (r k) on table/struct/array/...       -> native read
+#   call-fn         ordinary Bender function              -> VM exit each time
+#   call-cfn        other cfunction (array/push)          -> VM exit each time
+# Referenced at top level because the emitter analyses only definitions
+# reachable from the top-level thunk.
+(defn call-pred [r k n]
+  (var c 0) (var i 0)
+  (while (< i n)
+    (when (nil? r) (++ c))
+    (++ i))
+  c)
+(defn call-push [r k n]
+  (var i 0)
+  (while (< i n)
+    (buffer/push-string r k)
+    (++ i))
+  (length r))
+(defn call-container [r k n]
+  (var s 0) (var i 0)
+  (while (< i n)
+    (def v (r k))
+    (when v (+= s 1))
+    (++ i))
+  s)
+(defn call-helper [x] (+ x 1))
+# The callee arrives as the receiver argument, exactly like a callback slot in
+# ttfx. It must NOT be a module-global reference: the one-thunk analysis compile
+# inside tools/callgraph.ben turns a same-file global call into an upvalue load
+# while a real load makes it a constant load, so a global-calling fixture emits
+# a descriptor that can never structurally match (verified: 1580 vs 67110445 at
+# that word). A callee read from a slot compiles identically in both.
+(defn call-fn [r k n]
+  (var s 0) (var i 0)
+  (while (< i n)
+    (+= s (r i))
+    (++ i))
+  s)
+(defn call-cfn [r k n]
+  (var i 0)
+  (while (< i n)
+    (array/push r i)
+    (++ i))
+  (length r))
+
+(assert (= 0 (call-pred nil nil 0)))
+(assert (= 0 (call-push @"" "x" 0)))
+(assert (= 0 (call-container @{} :a 0)))
+(assert (= 1 (call-fn (fn [x] (+ x 1)) nil 1)))
+(assert (= 0 (call-cfn @[] nil 0)))

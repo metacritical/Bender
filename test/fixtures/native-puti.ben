@@ -1,0 +1,25 @@
+# AI-authored fixture for the native executor `puti` (put with an unsigned
+# 8-bit constant index, JOP_PUT_INDEX). Every function has the shape
+# (c v n) and returns the iteration count so the differential harness can
+# compare the (separately supplied) containers afterwards.
+#   put-fill  writes c[3] = i and c[0] = i + 1 each iteration (ignores v)
+#   put-high  writes c[255] = i (largest immediate; array growth territory)
+#   put-val   writes c[3] = v each iteration (any value: nil removes from a
+#             table, a non-integer is an error for a buffer, a fresh heap
+#             object exercises the generational barrier)
+(defn put-fill [c v n]
+  (var i 0)
+  (while (< i n) (put c 3 i) (put c 0 (+ i 1)) (++ i))
+  i)
+(defn put-high [c v n]
+  (var i 0)
+  (while (< i n) (put c 255 i) (++ i))
+  i)
+(defn put-val [c v n]
+  (var i 0)
+  (while (< i n) (put c 3 v) (++ i))
+  i)
+# The emitter analyses only definitions reachable from the top-level thunk.
+(assert (= 2 (put-fill @[0 0 0 0] nil 2)))
+(assert (= 1 (put-high (array/new-filled 256 0) nil 1)))
+(assert (= 3 (put-val @[0 0 0 0] 7 3)))

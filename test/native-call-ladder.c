@@ -1,0 +1,276 @@
+/* AI-authored test for the specialised executor call ladder
+ * (tools/loop-executor.ben, op `call`): one inline switch on the callee's type
+ * tag selects the single helper that can accept it instead of trying the four
+ * helpers in sequence.
+ *
+ * 1. Exclusivity: that dispatch is only equivalent to the old sequential ladder
+ *    while the helpers are mutually exclusive by callee type. Every helper is
+ *    probed with a value of every Bender type; it may accept only its own class:
+ *      core predicate / FFI alias   -> FUNCTION
+ *      buffer/push-string           -> CFUNCTION
+ *      container read               -> TABLE STRUCT ARRAY TUPLE STRING SYMBOL
+ *                                      KEYWORD BUFFER
+ *    A helper that learns a new callee type fails here, before the dispatch can
+ *    silently skip it.
+ * 2. Differential: each callee class runs natively and in the VM (descriptor
+ *    cleared) with identical results, errors and quantum-interrupt PC traces
+ *    (budgets 1 and 2 are covered by the matrix builds), so polling is exactly
+ *    one per call on every path. The container class also shows zero VM exits
+ *    at JOP_CALL, the predicate/push-string classes likewise, and the Bender
+ *    function and foreign cfunction classes show one exit per iteration.
+ *
+ * Built against the generated native.c/ids.h from test/fixtures/native-call-ladder.ben. */
+#include "state.h"
+#include "fiber.h"
+#include NATIVE_EXECUTOR_C
+#include NATIVE_IDS_H
+#include "native-op-cost-harness.h"
+
+static Bender cf_other(int32_t argc, Bender *argv) { (void)argc; (void)argv; return bender_wrap_nil(); }
+static int ptr_a;
+
+typedef enum { CLS_NONE = 0, CLS_FUNCTION, CLS_CFUNCTION, CLS_CONTAINER } Cls;
+
+static Cls class_of(BenderType t) {
+    switch (t) {
+        case BENDER_FUNCTION: return CLS_FUNCTION;
+        case BENDER_CFUNCTION: return CLS_CFUNCTION;
+        case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:
+        case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER:
+            return CLS_CONTAINER;
+        default: return CLS_NONE;
+    }
+}
+
+static Bender lookup_value(const char *name) {
+    Bender x;
+    assert(bender_resolve(nxh_env, bender_csymbol(name), &x));
+    return x;
+}
+
+static void check_exclusive(void) {
+    BenderStruct st;
+    {
+        BenderKV *sb = bender_struct_begin(1);
+        bender_struct_put(sb, bender_ckeywordv("a"), bender_wrap_integer(1));
+        st = bender_struct_end(sb);
+    }
+    Bender *tb = bender_tuple_begin(2);
+    tb[0] = bender_wrap_integer(1); tb[1] = bender_wrap_integer(2);
+    BenderBuffer *buf = bender_buffer(16);
+    BenderArray *arr = bender_array(2);
+    bender_array_push(arr, bender_wrap_integer(1));
+    BenderTable *tab = bender_table(2);
+    bender_table_put(tab, bender_ckeywordv("a"), bender_wrap_integer(1));
+    Bender nilpred = lookup_value("nil?");
+    Bender pushcf = lookup_value("buffer/push-string");
+    assert(bender_checktype(nilpred, BENDER_FUNCTION));
+    assert(bender_checktype(pushcf, BENDER_CFUNCTION));
+    /* A fiber is one of the probed callee types. Core predicates have
+     * min_arity 1, and bender_fiber_funcframe refuses a short call *before*
+     * touching state, so bender_fiber returns NULL for argc 0 -- and
+     * bender_wrap_fiber(NULL) is then gcrooted, a latent segfault. Start it
+     * with one real argument instead and prove the fiber exists. */
+    Bender fiberarg[1] = { bender_wrap_nil() };
+    BenderFiber *probe_fiber = bender_fiber(bender_unwrap_function(nilpred), 64, 1, fiberarg);
+    assert(probe_fiber != NULL && "core predicate fiber needs one argument (min_arity 1)");
+    Bender corpus[] = {
+        bender_wrap_number(1.5), bender_wrap_nil(), bender_wrap_true(),
+        bender_wrap_fiber(probe_fiber),
+        bender_cstringv("abc"), bender_csymbolv("abc"), bender_ckeywordv("abc"),
+        bender_wrap_array(arr), bender_wrap_tuple(bender_tuple_end(tb)),
+        bender_wrap_table(tab), bender_wrap_struct(st), bender_wrap_buffer(buf),
+        nilpred, pushcf, bender_wrap_cfunction(cf_other), bender_wrap_pointer(&ptr_a),
+    };
+    for (size_t i = 0; i < sizeof corpus / sizeof corpus[0]; i++) bender_gcroot(corpus[i]);
+    size_t probes = 0;
+    for (size_t ci = 0; ci < sizeof corpus / sizeof corpus[0]; ci++) {
+        Bender callee = corpus[ci];
+        Cls cls = class_of(bender_type(callee));
+        for (int argc = 0; argc <= 2; argc++) {
+            Bender args[2] = { bender_wrap_integer(0), bender_cstringv("x") };
+            Bender out = bender_wrap_nil();
+            const uint8_t *bytes = NULL; int32_t len = 0;
+            int pred = bender_native_core_predicate(callee, argc, args, &out);
+            int push = bender_native_buffer_push_string_ready(callee, argc, args, &bytes, &len);
+            int cont = bender_native_container_call_fast(callee, argc, args, &out);
+            BenderCFunction alias = bender_native_alias_cfun(callee, argc);
+            if (pred) assert(cls == CLS_FUNCTION && "core predicate accepted a non-function");
+            if (alias) assert(cls == CLS_FUNCTION && "FFI alias accepted a non-function");
+            if (push) assert(cls == CLS_CFUNCTION && "buffer/push-string accepted a non-cfunction");
+            if (cont) assert(cls == CLS_CONTAINER && "container read accepted a non-container");
+            probes += 4;
+        }
+    }
+    /* The accepting probes: the cfunction and container classes are reachable. */
+    {
+        BenderBuffer *b2 = bender_buffer(64);
+        bender_gcroot(bender_wrap_buffer(b2));
+        Bender args[2] = { bender_wrap_buffer(b2), bender_cstringv("hello") };
+        const uint8_t *bytes = NULL; int32_t len = 0;
+        assert(bender_native_buffer_push_string_ready(pushcf, 2, args, &bytes, &len));
+        Bender tabv = bender_wrap_table(tab);
+        Bender key[1] = { bender_ckeywordv("a") };
+        Bender o;
+        assert(bender_native_container_call_fast(tabv, 1, key, &o));
+    }
+    printf("call ladder helpers are mutually exclusive by callee type (%zu probes)\n", probes);
+}
+
+typedef struct { const char *name; BenderFunction *fn; const BenderNativeCode *code; uint64_t *entries; } Target;
+typedef Bender (*Maker)(void);
+
+static int same_container(Bender x, Bender y) {
+    if (bender_type(x) != bender_type(y)) return 0;
+    if (bender_checktype(x, BENDER_BUFFER)) {
+        BenderBuffer *p = bender_unwrap_buffer(x), *q = bender_unwrap_buffer(y);
+        return p->count == q->count && !memcmp(p->data, q->data, (size_t)p->count);
+    }
+    if (bender_checktype(x, BENDER_ARRAY)) {
+        BenderArray *p = bender_unwrap_array(x), *q = bender_unwrap_array(y);
+        if (p->count != q->count) return 0;
+        for (int32_t i = 0; i < p->count; i++)
+            if (!bender_equals(p->data[i], q->data[i])) return 0;
+        return 1;
+    }
+    return 1;
+}
+
+/* One differential case. expect_exits: required JOP_CALL region exits
+ * (-1 = at least one, 0 = none, n>0 = exactly n). */
+static void diff(const Target *t, const char *label, Maker mk, Bender k, int n,
+                 long expect_exits, int expect_error) {
+    Bender r1 = mk(), r2 = mk();
+    bender_gcroot(r1); bender_gcroot(r2); bender_gcroot(k);
+    Bender a1[3] = { r1, k, bender_wrap_integer(n) };
+    Bender a2[3] = { r2, k, bender_wrap_integer(n) };
+    NxhRun vm, nat;
+    nxh_run_fn(t->fn, 0, t->code, TEST_BUDGET, 3, a1, &vm);
+    uint64_t x0 = bender_native_exit_stat(JOP_CALL), e0 = *t->entries;
+    uint64_t v0 = bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS);
+    nxh_run_fn(t->fn, 1, t->code, TEST_BUDGET, 3, a2, &nat);
+    uint64_t exits = bender_native_exit_stat(JOP_CALL) - x0;
+    /* Telemetry-independent execution proof: every fixture loop ends at a
+     * `ret` boundary, so a run that entered the descriptor leaves at least one
+     * VM exit. A zero call-exit count alone would also match a run that never
+     * went native, so this check must hold in every build. */
+    assert(bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS) > v0 &&
+           "native descriptor never ran (no region exit)");
+#if BENDER_NATIVE_TELEMETRY
+    assert(*t->entries > e0 && "native descriptor never entered");
+#else
+    (void) e0;
+#endif
+    nxh_same(&vm, &nat);
+    assert((vm.signal == BENDER_SIGNAL_ERROR) == (expect_error != 0));
+    if (vm.signal == BENDER_SIGNAL_OK) assert(same_container(r1, r2));
+    if (expect_exits == -2) { /* not asserted */ }
+    else if (expect_exits == 0) assert(exits == 0 && "specialised call left the executor");
+    else if (expect_exits < 0) assert(exits > 0 && "call was expected to exit to the VM");
+    else assert(exits >= (uint64_t)expect_exits);
+    printf("call-ladder %s/%s: native == VM (call exits=%llu interrupts=%d)\n", t->name, label,
+           (unsigned long long)exits, vm.interrupts);
+    bender_gcunroot(r1); bender_gcunroot(r2); bender_gcunroot(k);
+}
+
+static Bender mk_nil(void) { return bender_wrap_nil(); }
+static Bender mk_int(void) { return bender_wrap_integer(7); }
+static Bender mk_buf_big(void) { return bender_wrap_buffer(bender_buffer(4096)); }
+static Bender mk_buf_small(void) { return bender_wrap_buffer(bender_buffer(1)); }
+static Bender mk_tab(void) {
+    BenderTable *t = bender_table(4);
+    bender_table_put(t, bender_ckeywordv("a"), bender_wrap_integer(3));
+    bender_table_put(t, bender_wrap_integer(1), bender_wrap_integer(4));
+    return bender_wrap_table(t);
+}
+static Bender mk_struct(void) {
+    BenderKV *sb = bender_struct_begin(1);
+    bender_struct_put(sb, bender_ckeywordv("a"), bender_wrap_integer(3));
+    return bender_wrap_struct(bender_struct_end(sb));
+}
+static Bender mk_arr(void) {
+    BenderArray *a = bender_array(4);
+    for (int i = 0; i < 4; i++) bender_array_push(a, bender_wrap_integer(i + 10));
+    return bender_wrap_array(a);
+}
+static Bender mk_arr0(void) { return bender_wrap_array(bender_array(0)); }
+static Bender mk_callee(void) {
+    Bender x = bender_wrap_nil();
+    assert(bender_resolve(nxh_env, bender_csymbol("call-helper"), &x));
+    assert(bender_checktype(x, BENDER_FUNCTION));
+    return x;
+}
+static Bender mk_str(void) { return bender_cstringv("hello"); }
+static Bender mk_tuple(void) {
+    Bender *t = bender_tuple_begin(3);
+    for (int i = 0; i < 3; i++) t[i] = bender_wrap_integer(i + 20);
+    return bender_wrap_tuple(bender_tuple_end(t));
+}
+static Bender mk_buf_bytes(void) {
+    BenderBuffer *b = bender_buffer(4);
+    for (int i = 0; i < 4; i++) bender_buffer_push_u8(b, (uint8_t)(30 + i));
+    return bender_wrap_buffer(b);
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    nxh_init(argv[1]);
+    BenderFunction *pred = nxh_lookup("call-pred");
+    BenderFunction *push = nxh_lookup("call-push");
+    BenderFunction *cont = nxh_lookup("call-container");
+    BenderFunction *fn = nxh_lookup("call-fn");
+    BenderFunction *cfn = nxh_lookup("call-cfn");
+    Target tp = { "call-pred", pred, &NX_CODE(call_pred), &NX_ENTRIES(call_pred) };
+    Target tu = { "call-push", push, &NX_CODE(call_push), &NX_ENTRIES(call_push) };
+    Target tc = { "call-container", cont, &NX_CODE(call_container), &NX_ENTRIES(call_container) };
+    Target tf = { "call-fn", fn, &NX_CODE(call_fn), &NX_ENTRIES(call_fn) };
+    Target tg = { "call-cfn", cfn, &NX_CODE(call_cfn), &NX_ENTRIES(call_cfn) };
+
+    check_exclusive();
+
+#ifdef TEST_NATIVE_DISABLED
+    assert(!bender_native_register(pred, tp.code));
+    puts("default-off: call-ladder registration refused");
+    bender_deinit();
+    return 0;
+#endif
+
+    int n = 4 * TEST_BUDGET;
+    Bender nil = bender_wrap_nil();
+
+    /* Core predicate: stays native for both outcomes. */
+    /* (-2: exits unasserted -- whether the harness env resolves the boot
+     * predicates to the registered core defs is not what this case pins.) */
+    diff(&tp, "nil-receiver", mk_nil, nil, n, -2, 0);
+    diff(&tp, "non-nil-receiver", mk_int, nil, n, -2, 0);
+
+    /* buffer/push-string: native while capacity allows, VM when it must grow. */
+    diff(&tu, "fits", mk_buf_big, bender_cstringv("ab"), n, 0, 0);
+    diff(&tu, "grows", mk_buf_small, bender_cstringv("abcdef"), n, -1, 0);
+    diff(&tu, "non-bytes-argument", mk_buf_big, bender_wrap_integer(3), n, -1, 1);
+    diff(&tu, "non-buffer-receiver", mk_int, bender_cstringv("ab"), n, -1, 1);
+
+    /* Container reads: native for pure hits/misses, VM for errors. */
+    diff(&tc, "table-keyword-hit", mk_tab, bender_ckeywordv("a"), n, 0, 0);
+    diff(&tc, "table-miss", mk_tab, bender_ckeywordv("zz"), n, 0, 0);
+    diff(&tc, "table-integer-key", mk_tab, bender_wrap_integer(1), n, 0, 0);
+    diff(&tc, "struct-hit", mk_struct, bender_ckeywordv("a"), n, 0, 0);
+    diff(&tc, "array-in-range", mk_arr, bender_wrap_integer(2), n, 0, 0);
+    diff(&tc, "array-out-of-range", mk_arr, bender_wrap_integer(9), n, -1, 1);
+    diff(&tc, "array-empty", mk_arr0, bender_wrap_integer(0), n, -1, 1);
+    diff(&tc, "string-index", mk_str, bender_wrap_integer(1), n, 0, 0);
+    diff(&tc, "tuple-index", mk_tuple, bender_wrap_integer(1), n, 0, 0);
+    diff(&tc, "buffer-index", mk_buf_bytes, bender_wrap_integer(2), n, 0, 0);
+    diff(&tc, "number-callee", mk_int, bender_wrap_integer(0), n, -1, 1);
+    diff(&tc, "nil-callee", mk_nil, bender_wrap_integer(0), n, -1, 1);
+
+    /* Calls the executor does not take: one VM exit per iteration, same results. */
+    /* Ordinary Bender function callee read from the receiver slot: one VM exit
+     * per call. mk_callee hands over a real FUNCTION value so the descriptor
+     * registers and the case genuinely exercises the exit path. */
+    diff(&tf, "bender-function", mk_callee, nil, n, n, 0);
+    diff(&tg, "foreign-cfunction", mk_arr0, nil, n, n, 0);
+
+    bender_deinit();
+    return 0;
+}

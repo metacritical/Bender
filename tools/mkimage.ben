@@ -221,6 +221,31 @@
                        :argc (scan-number (parts 2))
                        :source (if (>= (length parts) 4) (parts 3) "")}))))))
 
+# AI-authored linked imported-module kernels (callgraph native-linked.jdn).
+# The rebind prelude below only reaches call sites compiled in this file;
+# imported modules baked the function VALUE into their callers when they
+# loaded at build time. For these entries the image prelude instead calls
+# native/native-link-install on the module's actual function object, which
+# rewrites that definition in place (bender_native_link_install) and keeps
+# the boxed body as the wrapper's fallback. Nothing here renames or removes
+# any binding: module tables, importer aliases, later redefinitions and
+# captured values are untouched, so their semantics cannot change.
+(var native-linked @[])
+(when native-names-file
+  (def lf (string/replace-all "native-names.txt" "native-linked.jdn" native-names-file))
+  (when (and (not= lf native-names-file) (= :file (os/stat lf :mode)))
+    (def parsed (parse-all (slurp lf)))
+    (unless (= 1 (length parsed)) (error "mkimage: malformed linked-kernel manifest"))
+    (def manifest (parsed 0))
+    (unless (and (dictionary? manifest) (= 1 (get manifest :version)) (indexed? (get manifest :entries)))
+      (error "mkimage: linked-kernel manifest version refused"))
+    (each e (manifest :entries)
+      (unless (and (dictionary? e) (= 1 (e :version)) (pure-leaf/valid-id? (e :id))
+                   (string? (e :name)) (string? (e :source)) (number? (e :arity))
+                   (indexed? (e :words)) (indexed? (e :constants)))
+        (error "mkimage: malformed linked-kernel entry"))
+      (array/push native-linked e))))
+
 # B7.2 Part B, Piece 1c: the dce-reachable exclusion set. Only written
 # by callgraph.ben under --dce AND a :safe whole-program verdict, so
 # reaching this point with a non-empty set already means the paranoid
@@ -458,6 +483,81 @@
                                k (entry :id))))))))
   (set forms (tuple/slice @[;install-forms ;forms] 0))
   (eprint "mkimage: ffi aliases: " ninstalled " install form(s) prepended"))
+
+# Linked imported-module kernel install forms (see the manifest parse
+# above). Identity is exact and fail-closed: the module function must
+# match the manifest's name, compiled source, fixed arity, bytecode words
+# and constants, and exactly ONE distinct function object across every
+# loaded module may match (a module loaded under two paths, or two
+# identical definitions, refuses rather than guessing). Entry-file kernels
+# and names owned by the protected/dispatch/executor tiers keep their
+# existing paths. PREPENDED for the same reasons as the FFI installs: the
+# argument is a build-time constant and must run before any call.
+(when (next native-linked)
+  # Keep in sync with link-constant-key in tools/callgraph.ben.
+  (defn link-constant-key [x]
+    (cond (number? x) [:number (string/format "%.17g" x)]
+          (or (string? x) (keyword? x) (symbol? x) (boolean? x) (nil? x) (cfunction? x))
+          [(type x) (string x)]
+          [(type x)]))
+  (defn same-key-seq? [a b]
+    (and (= (length a) (length b))
+         (all (fn [x y] (deep= (tuple ;x) (tuple ;y))) a b)))
+  (def by-name @{})
+  (def indexed-fns @{})
+  (eachp [_ menv] module/cache
+    (when (table? menv)
+      (eachp [_ b] menv
+        (def v (cond (and (table? b) (indexed? (get b :ref))) (get (get b :ref) 0)
+                     (table? b) (get b :value)
+                     nil))
+        (when (and (function? v) (not (get indexed-fns v)))
+          (put indexed-fns v true)
+          (def d (try (disasm v) ([_] nil)))
+          (when (and d (d :name))
+            (def nm (string (d :name)))
+            (put by-name nm (array/push (or (get by-name nm) @[]) [v d])))))))
+  (def link-forms @[])
+  (each e native-linked
+    (def nm (e :name))
+    (def sym (symbol nm))
+    (cond
+      (= (e :source) srcpath) nil
+      (or (get protected sym) (get dispatch-names sym) (get executor-names sym))
+      (eprint "mkimage: native link refused " nm ": name owned by another native tier")
+      (do
+        (def found
+          (filter (fn [[v d]]
+                    (and (= (d :source) (e :source))
+                         (= (d :arity) (e :arity)) (= (d :min-arity) (e :arity))
+                         (= (d :max-arity) (e :arity))
+                         (not (d :vararg))
+                         (deep= (tuple ;(or (d :bytecode-words) [])) (tuple ;(e :words)))
+                         (same-key-seq? (map link-constant-key (or (d :constants) []))
+                                        (e :constants))))
+                  (or (get by-name nm) [])))
+        (if (= 1 (length found))
+          (array/push link-forms
+                      (tuple (tuple 'get (tuple 'get '(curenv) (tuple 'quote 'native-link-install))
+                                    ':value)
+                             (tuple 'quote ((found 0) 0)) (e :id)))
+          (eprint "mkimage: native link refused " nm ": " (length found)
+                  " matching module definitions (need exactly 1)")))))
+  (def nlinks (length link-forms))
+  # Seal: after this form no program code can call the installer, so no
+  # definition is ever rewritten while one of its frames is live. The
+  # installer is registered whenever the manifest is non-empty (even if every
+  # entry above was refused), so the seal must be appended in that case too;
+  # otherwise program code could rewrite a live definition.
+  (unless (empty? native-linked)
+    (array/push link-forms
+                (tuple (tuple 'get (tuple 'get '(curenv) (tuple 'quote 'native-link-install))
+                              ':value)
+                       nil -1)))
+  (set forms (tuple/slice @[;link-forms ;forms] 0))
+  (eprint "mkimage: native links: " nlinks " install form(s) prepended")
+  (unless (empty? native-linked)
+    (eprint "mkimage: native link installer sealed")))
 
 # run-main parity: if the script defines a top-level main, append an
 # explicit export of it onto the fiber env — AOT chunks are one do-form,

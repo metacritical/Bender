@@ -1,0 +1,25 @@
+# AI-authored fixture: a module whose hot loop lives in a PRIVATE (defn-)
+# function that references module-level bindings, like ttfx's
+# canvas-build-characters and splitmix-next. The importer names only `run`.
+(def M8 255)
+(defn- mix [a b] (band (+ a b) M8))
+(defn- pv-spin [arr n]
+  (var carry 0)
+  (var i 0)
+  # Register operands: the immediate bitwise forms (bandim) are not admitted
+  # to executors, the register forms are. No shifts either: executors emit
+  # them but runtime attachment (native_structure_matches) does not accept
+  # them.
+  (def m7 7)
+  (while (< i n)
+    (def s (+ (get arr (band i m7)) carry (mix i 3)))
+    (put arr (band i m7) (% s 251))
+    (set carry (% s 7))
+    (++ i))
+  carry)
+(defn run [n]
+  (def a @[1 2 3 4 5 6 7 8])
+  (var t 0)
+  (var k 0)
+  (while (< k n) (+= t (pv-spin a 64)) (++ k))
+  (+ t (a 0) (a 7)))
