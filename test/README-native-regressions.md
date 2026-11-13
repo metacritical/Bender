@@ -100,7 +100,13 @@ interpreter interrupt, default and default-off native modes, and ASan+UBSan
 `UBSAN_OPTIONS=halt_on_error=1`). Each function runs once with its descriptor
 cleared (the VM is the oracle) and once natively; result or error text and the
 interrupt PC trace must match. The runner is deliberately separate from the
-`test-native-diff` target of the `agent/native-coverage-8a1d0d8c` branch.
+`test-native-diff` target of the `agent/native-coverage-8a1d0d8c` branch. The
+target is a prerequisite of `test-executors`, so `make NATIVE_EXECUTORS=1
+test-executors` runs it.
+
+**What fails before the change, and what does not.** Only the shape assertions
+and the one `#error` reject pre-change emission; the behavioural cases below are
+regression pins that also pass on the old code. Each bullet says which it is.
 
 * `native-nanbox-inline.c`: the generated `native.c` must enable the
   static-inline NaN-box prelude (`nanbox-inline-prelude` in
@@ -110,15 +116,30 @@ interrupt PC trace must match. The runner is deliberately separate from the
   mirrors, over NaN payloads, signed zero, infinities, denormals, every type tag,
   aligned pointers and the int32 boundaries. The exported symbols are reached
   with the `(name)(args)` call form, which bypasses the redirecting macros.
+  **Fail-before:** this is the only file whose own failure predates the change —
+  `#error "generated native.c did not enable the inline NaN-box helpers"` (plus
+  the two macro-redirection `#error`s) cannot compile against a `native.c`
+  emitted by the pre-change emitter, which defines no prelude. The bit-exact
+  sweep then verifies the new helpers; it would be vacuous without them.
 * `native-telemetry-counters.c`: the executor telemetry counts into function
   locals flushed at every exit (`NX_FLUSH`). `sum-loop` with n iterations: one
   entry, n (or n-1) back-edges, one boundary exit, no fallback; an interrupted
   run equals the uninterrupted one plus exactly one replayed back-edge jump
   (tick, edge, entry) per interrupt; a failed number guard counts one fallback
   and the VM raises the identical error; with `-DBENDER_NATIVE_TELEMETRY=0`
-  every counter stays zero. The runner also fails if generated `native.c` still
-  bumps a thread-local counter per op. Counter consumers are listed in
-  `docs/internals/work-counters.md`.
+  every counter stays zero while the descriptor still runs. The runner also
+  fails if generated `native.c` still bumps a thread-local counter per op.
+  Counter consumers are listed in `docs/internals/work-counters.md`.
+  **Fail-before:** a regression pin only — the totals are contractually
+  identical, so the count assertions pass on the old per-op thread-local code
+  too. The suite's evidence is (a) the runner's shape grep for a per-op
+  thread-local bump (`(nx_<id>_(ops|edges|...)\+\+)`), which the old generated C
+  matches and the new C does not, and (b) the assertions then pin that the
+  substitution preserved every total, including at interrupt exits. The
+  telemetry-off branch reads the real per-definition totals (emitted
+  unconditionally) rather than a memset snapshot, and proves the descriptor
+  executed through the runtime's own telemetry-independent `native_vm_exits`
+  counter.
 * `native-call-ladder.c` (`fixtures/native-call-ladder.ben`): the executor's
   `call` op dispatches once on the callee's type tag instead of trying four
   helpers in sequence. The test (1) probes every helper (core predicate, FFI
@@ -130,6 +151,12 @@ interrupt PC trace must match. The runner is deliberately separate from the
   container and push-string cases must show zero `JOP_CALL` VM exits, and
   Bender-function and foreign-cfunction calls one exit per iteration. The runner
   also fails if the legacy sequential ladder is still emitted.
+  **Fail-before:** parts (1) and (2) are regression pins that also pass on the
+  sequential-ladder code; part (1) encodes the precondition the one-shot
+  dispatch relies on rather than a difference in behaviour. The evidence is the
+  runner's shape greps — `switch (bender_type(nxcallee_))` must be present, its
+  count must equal the `bender_native_alias_cfun` call count, and the legacy
+  `{ Bender nxpred_;` sequential ladder must be absent.
 
 ## Specialized tests, not the default matrix
 

@@ -11,8 +11,14 @@
  *    and 2 are covered by the matrix builds), i.e. no flush is lost or doubled
  *    at an interrupt exit;
  *  - a failed number guard counts exactly one fallback (and the VM raises the
- *    same error as without the descriptor);
- *  - with BENDER_NATIVE_TELEMETRY=0 the counters stay zero and results match.
+ *    same error as without the descriptor). The fixture is add-arg, whose nil
+ *    flows into `+=`, so the guard is inside the loop body; the iteration
+ *    count deliberately stays a number, because `(< i nil)` is legal and
+ *    always true in Bender's type order and would not terminate;
+ *  - with BENDER_NATIVE_TELEMETRY=0 the per-definition totals stay zero while
+ *    the descriptor demonstrably ran (the runtime's own native VM-exit counter
+ *    is telemetry-independent evidence of the region executing), and results
+ *    match.
  *
  * Built against the generated native.c/ids.h from test/fixtures/native-op-cost.ben. */
 #include "state.h"
@@ -23,16 +29,21 @@
 
 typedef struct { uint64_t entries, edges, fallbacks, ops, vmexits, conts; } Stats;
 
-#if BENDER_NATIVE_TELEMETRY
+/* The per-definition totals are declared unconditionally by the emitter
+ * (loop-executor.ben emits the thread-local statics outside any telemetry
+ * #if), so these read real storage in both build modes. Only the *increments*
+ * are compiled out with BENDER_NATIVE_TELEMETRY=0. */
 #define SNAP(name, st) do { (st).entries = NX_STAT(name, entries); (st).edges = NX_STAT(name, edges); \
     (st).fallbacks = NX_STAT(name, fallbacks); (st).ops = NX_STAT(name, ops); \
     (st).vmexits = NX_STAT(name, vmexits); (st).conts = NX_STAT(name, conts); } while (0)
 #define ZERO(name) do { NX_STAT(name, entries) = NX_STAT(name, edges) = NX_STAT(name, fallbacks) = \
     NX_STAT(name, ops) = NX_STAT(name, vmexits) = NX_STAT(name, conts) = 0; } while (0)
-#else
-#define SNAP(name, st) memset(&(st), 0, sizeof (st))
-#define ZERO(name) ((void)0)
-#endif
+
+/* Telemetry-independent proof that a native region executed: src/core/vm.c
+ * vm_native increments this on every BENDER_NATIVE_VM trampoline return. */
+static uint64_t native_vm_exits(void) {
+    return bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS);
+}
 
 /* Run sum-loop(arg) natively under `quantum` (0 = no interrupts) and return the
  * totals produced by exactly that run. */
@@ -45,11 +56,23 @@ static NxhRun run_sum(BenderFunction *fn, const BenderNativeCode *code, int quan
     return r;
 }
 
+/* add-arg(nil, n>0): the loop body's `+=` guard fails on the nil operand. */
+static NxhRun run_add(BenderFunction *fn, const BenderNativeCode *code, Bender x, int n, Stats *out) {
+    NxhRun r;
+    Bender argv[2] = { x, bender_wrap_integer(n) };
+    ZERO(add_arg);
+    nxh_run_fn(fn, 1, code, 0, 2, argv, &r);
+    SNAP(add_arg, *out);
+    return r;
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     nxh_init(argv[1]);
     BenderFunction *sum = nxh_lookup("sum-loop");
     const BenderNativeCode *code = &NX_CODE(sum_loop);
+    BenderFunction *add = nxh_lookup("add-arg");
+    const BenderNativeCode *add_code = &NX_CODE(add_arg);
 
 #ifdef TEST_NATIVE_DISABLED
     assert(!bender_native_register(sum, code));
@@ -66,6 +89,20 @@ int main(int argc, char **argv) {
     assert(bender_equals(a.value, b.value));
     /* sum_{i<n} 3i */
     assert(bender_equals(a.value, bender_wrap_integer(3 * (n * (n - 1) / 2))));
+
+    /* One failed number guard = one fallback; the VM raises the same error.
+     * `n` is positive, so the body runs and the guard is reached exactly once;
+     * the exit happens at the guard, before any re-entry. */
+    uint64_t exits_before = native_vm_exits();
+    Stats fb;
+    NxhRun f = run_add(add, add_code, bender_wrap_nil(), n, &fb);
+    uint64_t exits_after = native_vm_exits();
+    NxhRun fvm;
+    Bender nilarg[2] = { bender_wrap_nil(), bender_wrap_integer(n) };
+    nxh_run_fn(add, 0, add_code, 0, 2, nilarg, &fvm);
+    nxh_same(&fvm, &f);
+    assert(f.signal == BENDER_SIGNAL_ERROR);
+    assert(exits_after > exits_before && "the add-arg descriptor never reached the VM");
 
 #if BENDER_NATIVE_TELEMETRY
     assert(quiet.entries == 1 && "uninterrupted run is one entry");
@@ -90,20 +127,20 @@ int main(int argc, char **argv) {
            (unsigned long long)quiet.vmexits, (unsigned long long)quiet.entries,
            (unsigned long long)noisy.entries, b.interrupts);
 
-    /* One failed number guard = one fallback; the VM raises the same error. */
-    Stats fb;
-    NxhRun f = run_sum(sum, code, 0, bender_wrap_nil(), &fb);
-    NxhRun fvm;
-    Bender nilarg[1] = { bender_wrap_nil() };
-    nxh_run_fn(sum, 0, code, 0, 1, nilarg, &fvm);
-    nxh_same(&fvm, &f);
-    assert(f.signal == BENDER_SIGNAL_ERROR);
+    assert(fb.entries == 1 && "the failed guard's single entry");
     assert(fb.fallbacks == 1 && "failed guard counts exactly one fallback");
+    assert(fb.ops >= 3 && "the guard ran after the loop prologue's own ops");
     puts("telemetry fallback counted once; VM error identical");
 #else
-    assert(quiet.entries == 0 && quiet.edges == 0 && quiet.ops == 0 && quiet.vmexits == 0);
-    assert(noisy.entries == 0 && noisy.edges == 0 && noisy.ops == 0 && noisy.vmexits == 0);
-    puts("telemetry off: counters stay zero, results match");
+    /* Real totals, real zeros: the descriptor executed (asserted above through
+     * the runtime's own VM-exit counter) yet counted nothing at all. */
+    assert(quiet.entries == 0 && quiet.edges == 0 && quiet.fallbacks == 0 &&
+           quiet.ops == 0 && quiet.vmexits == 0 && quiet.conts == 0);
+    assert(noisy.entries == 0 && noisy.edges == 0 && noisy.fallbacks == 0 &&
+           noisy.ops == 0 && noisy.vmexits == 0 && noisy.conts == 0);
+    assert(fb.entries == 0 && fb.fallbacks == 0 && fb.ops == 0 &&
+           fb.vmexits == 0 && fb.edges == 0 && fb.conts == 0);
+    puts("telemetry off: counters stay zero while the descriptors ran, results match");
 #endif
 
     bender_deinit();

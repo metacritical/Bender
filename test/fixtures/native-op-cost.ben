@@ -20,7 +20,17 @@
   (var s 0) (var i 0)
   (while (< i n) (+= s (get a i)) (++ i))
   s)
+# A value that fails a number guard *inside* the loop body, so the native
+# region must fall back and the VM must raise. `n` stays a number: the loop
+# condition is never the guard under test (< on a nil right-hand side is legal
+# and always true in Bender's type order, which would not terminate).
+(defn add-arg [x n]
+  (var s 0) (var i 0)
+  (while (< i n) (+= s x) (++ i))
+  s)
 
 (assert (= 0 (sum-loop 0)))
 (assert (= 0 (cmp-loop 0)))
 (assert (= 0 (idx-loop @[] 0)))
+# Never call this with a non-number x and a positive n: the VM raises.
+(assert (= 0 (add-arg nil 0)))

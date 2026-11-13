@@ -66,9 +66,17 @@ static void check_exclusive(void) {
     Bender pushcf = lookup_value("buffer/push-string");
     assert(bender_checktype(nilpred, BENDER_FUNCTION));
     assert(bender_checktype(pushcf, BENDER_CFUNCTION));
+    /* A fiber is one of the probed callee types. Core predicates have
+     * min_arity 1, and bender_fiber_funcframe refuses a short call *before*
+     * touching state, so bender_fiber returns NULL for argc 0 -- and
+     * bender_wrap_fiber(NULL) is then gcrooted, a latent segfault. Start it
+     * with one real argument instead and prove the fiber exists. */
+    Bender fiberarg[1] = { bender_wrap_nil() };
+    BenderFiber *probe_fiber = bender_fiber(bender_unwrap_function(nilpred), 64, 1, fiberarg);
+    assert(probe_fiber != NULL && "core predicate fiber needs one argument (min_arity 1)");
     Bender corpus[] = {
         bender_wrap_number(1.5), bender_wrap_nil(), bender_wrap_true(),
-        bender_wrap_fiber(bender_fiber(bender_unwrap_function(nilpred), 64, 0, NULL)),
+        bender_wrap_fiber(probe_fiber),
         bender_cstringv("abc"), bender_csymbolv("abc"), bender_ckeywordv("abc"),
         bender_wrap_array(arr), bender_wrap_tuple(bender_tuple_end(tb)),
         bender_wrap_table(tab), bender_wrap_struct(st), bender_wrap_buffer(buf),

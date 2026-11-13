@@ -2071,7 +2071,14 @@
     "float" true "for" true "goto" true "if" true "int" true "long" true
     "return" true "short" true "signed" true "sizeof" true "static" true
     "struct" true "switch" true "typedef" true "union" true "unsigned" true
-    "void" true "while" true})
+    "void" true "while" true
+    # The static-inline NaN-box prelude (loop-executor.ben
+    # `nanbox-inline-prelude`) defines these six nx_* helpers at file scope in
+    # every generated native.c, so a Bender function of the same name would
+    # emit a duplicate C definition. Reserve them like the libc names above.
+    "nx_nanbox_to_pointer" true "nx_nanbox_from_pointer" true
+    "nx_nanbox_from_cpointer" true "nx_nanbox_from_double" true
+    "nx_nanbox_from_bits" true "nx_checkint" true})
 (defn emit-c-name [nm]
   # Bender name characters with no C equivalent fold deterministically
   # (! mutation convention, ? predicate convention, / module paths,

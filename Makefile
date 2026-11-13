@@ -417,7 +417,10 @@ test-build-mode:
 # fails on inert counters rather than on a defect. Run it explicitly:
 #   make NATIVE_EXECUTORS=1 test-executors
 # Do not omit the flag in the second make invocation: mode switches now rebuild.
-test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum
+# The per-op cost differential fixtures below are a prerequisite of this target,
+# so one invocation covers both suites (test/suite-native-op-cost.sh's header
+# says the same, and CI would otherwise run the new matrix twice).
+test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum test-native-op-cost
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh

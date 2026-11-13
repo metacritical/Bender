@@ -257,14 +257,18 @@ static inline int nx_checkint(Bender x) {
        # every access to one is a call through _tlv_get_addr (448 sites,
        # ~12% of executor instructions in the codegen differential). The
        # locals are added into the thread-local totals by NX_FLUSH at every
-       # return path (NX_EXIT, the continuation return) and before a call
+       # return path (NX_EXIT, the continuation return) and *before* a call
        # that can run arbitrary Bender code (the FFI alias call), so every
        # reader that observes the totals from outside a region -- executor-stats,
        # the work profile, exit-time reports -- sees the same numbers as
        # before. Entries are counted straight into the total, once per entry.
-       # A longjmp out of a region (a strict-heap barrier panic inside put,
-       # or an error raised under an alias call) drops the un-flushed delta
-       # of that one entry; nothing gates on a count taken across a panic.
+       # Because the alias flush precedes the call, an error raised inside
+       # that call loses nothing: its delta is already in the totals.
+       # The one loss is a longjmp out of the region body itself, which is
+       # only reachable from the strict-heap barrier panic that the array and
+       # table put fast paths raise through bender_gc_barrier (after the
+       # store). That drops the current entry's un-flushed delta; nothing
+       # gates on a count taken across a panic.
        "#define NX_ENTRY() (" tag "_entries++)\n"
        "uint64_t nxl_edges_ = 0, nxl_fallbacks_ = 0, nxl_ops_ = 0, nxl_vmexits_ = 0, nxl_conts_ = 0;\n"
        "#define NX_EDGE() (nxl_edges_++)\n"
