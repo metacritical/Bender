@@ -249,3 +249,62 @@ registration change the descriptor is built from the analysis copy, never
 attaches, and the entry counter stays 0. Executors emit shift ops but runtime
 attachment refuses them, so the fixture's loop avoids shifts and immediate
 bitwise forms (`bandim`), which executors do not admit.
+
+## Native test targets rebuild the runtime in the requested mode
+
+AI-authored. `test-executors`, `test-native-op-cost`, `test-native-diff`,
+`test-native-private-registration`, `test-native-registry-overflow` and
+`test-forced-quantum` depend on `build/bender`, `build/libbender.a` and
+`build/bender.h` (the Makefile's `NATIVE_TEST_RUNTIME`), so
+`make NATIVE_EXECUTORS=1 <target>` builds those products natively even from a
+fresh tree or a tree last built plain. The archive also depends on
+`build/.native-executors-mode`, and the stamp recipe waits one second when it
+replaces a different recorded mode: make 3.81 compares whole-second mtimes, so
+without the wait a switch right after a build leaves old-mode objects looking
+current. `test/native-executor-build-mode.sh` (`make test-build-mode`) checks the
+prerequisites and the `CC='$(HOSTCC)'` recipes of these targets, rebuilds a stale
+plain tree through a bare native target, and switches mode with every product
+stamped at the current instant.
+
+## Descriptor registry overflow counter (NATIVE_EXECUTORS=1)
+
+```sh
+make NATIVE_EXECUTORS=1 test-native-registry-overflow
+```
+
+AI-authored. `test/c/test-native-registry-overflow.c` publishes synthetic
+zero-length descriptors through `bender_native_registry_add` until the
+process-wide registry is full, then checks that every refused add increments
+`BENDER_NATIVE_STAT_REGISTRY_OVERFLOWS` (also `executor-global-stats` index
+10), that the registry does not grow, and that the one-time stderr warning is
+printed once. It discovers the capacity from `bender_native_registry_count`
+rather than hard-coding 4096, and compiles/links with the Makefile's
+`BUILD_CFLAGS`/`LDFLAGS`/`CLIBS`. It is a prerequisite of `test-executors`.
+
+## Installed AOT tools
+
+```sh
+make test-install-aot
+```
+
+AI-authored. `test/install-aot-tools.sh` runs `make install` into a private
+`PREFIX` (with `LDCONFIG=` so the system linker cache is never touched). It
+checks that every `(import ./x)` of the installed tools, every tool name that
+`boot.ben` spawns or runs through `aot-run-tool`/`aot-tools-dir`, and every file
+a tool slurps by name is installed, then builds, runs and compares a tiny
+`--aot --native` program from outside the repository: once with `BENDER_TOOLS`
+unset (found under `<prefix>/lib/bender/tools`; skipped if a system-wide tools
+directory would satisfy the fallback) and once with `BENDER_TOOLS` set. The
+target is in CI but not in `make test`. `make -n test-install-aot` still
+executes the recipe, because the line mentions `$(MAKE)`.
+
+## NaN constants and float-cast-overflow
+
+The NaN cases at the end of `test/suite-compile.ben` pin that a NaN number
+constant compiles to a constant-pool load whose value stays NaN. The defect they
+guard (an undefined float-to-int32 cast in `benderc_loadconst`) is only
+observable with clang's `-fsanitize=float-cast-overflow`; gcc's
+`-fsanitize=undefined` does not include it, and UBSan recovers by default. The
+`test-native-regressions` CI job therefore has a macOS/clang step that rebuilds
+`build/bender` with `-fsanitize=float-cast-overflow -fno-sanitize-recover=all`
+and runs `suite-compile`. Elsewhere the cases are a behavioural regression pin.
