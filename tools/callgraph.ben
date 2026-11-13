@@ -33,13 +33,28 @@
 # public named functions retained solely for analysis are registered without
 # executable closure edges; ordinary image compilation still drops them.
 
+# Module layout (AI-authored split; docs/internals/callgraph-modules.md).
+# This file is the entry point and phase driver; the phases live in
+# tools/callgraph-*.ben and share state through callgraph-state.ben.
+#
+# Compile order is part of the output contract. Every gensym the compiler
+# hands out comes from one process-wide counter, and an analyzed program's
+# gensym-named locals reach stdout (extern lines) and generated C. So the
+# number of gensyms callgraph's own code consumes before each compile of
+# user code (--externs, the analyzed units and their imports, the
+# --emit-native oracle evals) must not change. Each module is therefore
+# imported at the phase boundary where its code always compiled, and every
+# callgraph-* module is imported :fresh so a second in-process run (bender
+# --aot dofiles this file) recompiles and starts from fresh state.
 (import ./callgraph-state :prefix "" :fresh true)
-(import ./callgraph-ctypes :prefix "" :fresh true)
-(import ./callgraph-cli :prefix "" :fresh true)
-(import ./callgraph-registry :prefix "" :fresh true)
 (import ./loop-executor :as loop-executor)
 (import ./native-pure-leaf :as pure-leaf)
+(import ./callgraph-cli :prefix "" :fresh true)
 (parse-args)
+
+# Analysis modules: compiled after --externs loads, before any unit compiles.
+(import ./callgraph-ctypes :prefix "" :fresh true)
+(import ./callgraph-registry :prefix "" :fresh true)
 
 # Inference-defeating globals (Phase 4 refusals): dynamic code loading and
 # friends. A call resolving to one of these names is flagged, never an edge.
