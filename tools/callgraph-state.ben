@@ -201,3 +201,20 @@
 # --- PGO profile index (written by profile loading, read by inference and
 # emission).
 (var profile-index nil)
+
+# --- Inference results (written by run-inference, read by every emitter).
+(var res nil)  # the infer/analyze result table
+(var rts nil)  # id -> return type
+(var nnp nil)  # id -> nonnegative-parameter evidence
+(var pts nil)  # id -> parameter types
+# Phase 5 (type-generator plan): closed-shape local tables. infer/analyze
+# detects, per function, which mktab-constructed table slots have a
+# CLOSED shape (fixed literal keyword keys, :long/:double fields, single
+# entry-block construction, constant-key-only get/put, zero escapes --
+# full decision rule in tools/infer.ben's block comment). tshapes maps
+# id -> {slot -> shape}; taccs maps id -> {pc -> validated pread/pwrite};
+# topened reports sticky-opened slots (every refusal is a correct boxed
+# fallback, never a silent miscompile).
+(var tshapes nil)
+(var taccs nil)
+(var topened nil)

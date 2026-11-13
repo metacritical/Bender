@@ -1,0 +1,74 @@
+# tools/callgraph-inference.ben -- AI-authored split of tools/callgraph.ben
+# (moved verbatim). Type-inference glue: run infer/analyze over the walked
+# program with the validated profile index, store its results (return and
+# parameter types, nonnegativity, closed table shapes and their accesses) in
+# callgraph-state.ben, and print the inference report lines.
+
+(import ./callgraph-state :prefix "")
+(import ./infer)
+
+# Step 6+ (hybrid inference): hints are direct contracts (used as-is for
+# unboxing, never weakened); call-site widening + fixpoint prove the
+# unhinted rest. Concrete => unboxed, unproven => boxed.
+(defn run-inference
+  `Run inference, set res/rts/nnp/pts/tshapes/taccs/topened, and print the
+  table-flat/table-open, ret and ptypes lines.`
+  []
+  (set res (infer/analyze defs call-map profile-index core-call-map))
+  (set rts (res :rts))
+  (set nnp (res :nnp))
+  (set pts (res :pts))
+  (set tshapes (or (res :tshapes) @{}))
+  (set taccs (or (res :taccs) @{}))
+  (set topened (or (res :topened) @{}))
+  (each id (range (length defs))
+    (def nm5 (string (or ((get defs id) :name) "?")))
+    (eachp [slot shp] (or (get tshapes id) @{})
+      (print "table-flat " id " " nm5 " slot " slot " "
+             (string/join (map (fn [k] (string k ":" ((shp :fields) k)))
+                               (shp :order)) ",")))
+    (eachp [slot opc] (or (get topened id) @{})
+      (print "table-open " id " " nm5 " slot " slot " at pc " opc)))
+  (each id (range (length defs))
+    (def t (rts id))
+    (when (get infer/numeric-types t)
+      (print "ret " id " " t)))
+  (each id (range (length defs))
+    (def parr (get pts id))
+    (var all-concrete (> (length parr) 0))
+    (each t parr
+      (unless (get infer/numeric-types t) (set all-concrete false)))
+    (when all-concrete
+      (print "ptypes " id " " (string/join (map string parr) " ")))))
+
+(defn print-inference-summary
+  `The rets line and, with a profile, the profile-seed/conflict report.`
+  []
+  (def cnts @{:long 0 :double 0 :number 0})
+  (each id (range (length defs))
+    (def t (rts id))
+    (when (get cnts t) (put cnts t (+ 1 (get cnts t)))))
+  (print "rets " (get cnts :long) " " (get cnts :double) " " (get cnts :number) " rounds " (res :rounds))
+
+  # Phase C: profile provenance report. pprov (from infer) maps def id ->
+  # per-slot seed/conflict records with home/worker origins; prints are
+  # sorted (ids and slots iterate in order, origins pre-sorted).
+  (when profile-index
+    (def pprov (or (res :pprov) @{}))
+    (each id (range (length defs))
+      (def nm (string (or ((get defs id) :name) "")))
+      (def slots (get pprov id))
+      (when slots
+        (var si 0)
+        (each s slots
+          (when (table? s)
+            (if (def seed (get s :seed))
+              (print "profile-seed " nm " " si " " seed " "
+                     (string/join (map string (get s :from [])) ","))
+              (when (def cmap (get s :conflict))
+                (def parts @[])
+                (each [t fs] (pairs cmap)
+                  (array/push parts (string t ":" (string/join (map string fs) ","))))
+                (print "profile-conflict " nm " " si " "
+                       (string/join (sort parts) " ")))))
+          (++ si))))))

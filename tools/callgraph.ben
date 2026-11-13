@@ -84,45 +84,11 @@
 (import ./callgraph-profile :prefix "" :fresh true)
 (load-profile-index)
 (filter-profile-identities)
+(import ./callgraph-inference :prefix "" :fresh true)
+(run-inference)
+(print-inference-summary)
 
 
-# Step 6+ (hybrid inference): hints are direct contracts (used as-is for
-# unboxing, never weakened); call-site widening + fixpoint prove the
-# unhinted rest. Concrete => unboxed, unproven => boxed.
-(def res (infer/analyze defs call-map profile-index core-call-map))
-(def rts (res :rts))
-(def nnp (res :nnp))
-(def pts (res :pts))
-# Phase 5 (type-generator plan): closed-shape local tables. infer/analyze
-# detects, per function, which mktab-constructed table slots have a
-# CLOSED shape (fixed literal keyword keys, :long/:double fields, single
-# entry-block construction, constant-key-only get/put, zero escapes --
-# full decision rule in tools/infer.ben's block comment). tshapes maps
-# id -> {slot -> shape}; taccs maps id -> {pc -> validated pread/pwrite};
-# topened reports sticky-opened slots (every refusal is a correct boxed
-# fallback, never a silent miscompile).
-(def tshapes (or (res :tshapes) @{}))
-(def taccs (or (res :taccs) @{}))
-(def topened (or (res :topened) @{}))
-(each id (range (length defs))
-  (def nm5 (string (or ((get defs id) :name) "?")))
-  (eachp [slot shp] (or (get tshapes id) @{})
-    (print "table-flat " id " " nm5 " slot " slot " "
-           (string/join (map (fn [k] (string k ":" ((shp :fields) k)))
-                             (shp :order)) ",")))
-  (eachp [slot opc] (or (get topened id) @{})
-    (print "table-open " id " " nm5 " slot " slot " at pc " opc)))
-(each id (range (length defs))
-  (def t (rts id))
-  (when (get infer/numeric-types t)
-    (print "ret " id " " t)))
-(each id (range (length defs))
-  (def parr (get pts id))
-  (var all-concrete (> (length parr) 0))
-  (each t parr
-    (unless (get infer/numeric-types t) (set all-concrete false)))
-  (when all-concrete
-    (print "ptypes " id " " (string/join (map string parr) " "))))
 # Phase 5 flat-struct emission helpers. A shaped table slot is declared
 # as a LOCAL C struct (valid C, defined once per kernel body, deduped by
 # name): struct nsh<id>_<base-slot> { <ctype> f0; ... }; fields are
@@ -257,34 +223,6 @@
     # ran off the end with the load never consumed as a live value
     true))
 
-(def cnts @{:long 0 :double 0 :number 0})
-(each id (range (length defs))
-  (def t (rts id))
-  (when (get cnts t) (put cnts t (+ 1 (get cnts t)))))
-(print "rets " (get cnts :long) " " (get cnts :double) " " (get cnts :number) " rounds " (res :rounds))
-
-# Phase C: profile provenance report. pprov (from infer) maps def id ->
-# per-slot seed/conflict records with home/worker origins; prints are
-# sorted (ids and slots iterate in order, origins pre-sorted).
-(when profile-index
-  (def pprov (or (res :pprov) @{}))
-  (each id (range (length defs))
-    (def nm (string (or ((get defs id) :name) "")))
-    (def slots (get pprov id))
-    (when slots
-      (var si 0)
-      (each s slots
-        (when (table? s)
-          (if (def seed (get s :seed))
-            (print "profile-seed " nm " " si " " seed " "
-                   (string/join (map string (get s :from [])) ","))
-            (when (def cmap (get s :conflict))
-              (def parts @[])
-              (each [t fs] (pairs cmap)
-                (array/push parts (string t ":" (string/join (map string fs) ","))))
-              (print "profile-conflict " nm " " si " "
-                     (string/join (sort parts) " ")))))
-        (++ si)))))
 
 # Step 7 (--emit-native) + Step 8 (branches): unboxed C emission. A def
 # emits when its params and return are ALL concrete numeric — hinted
