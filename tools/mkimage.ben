@@ -65,7 +65,7 @@
 # (require: cached, resolves relatives recursively), then merge-module
 # applies :as/:prefix/:only/:export exactly like import*. Runtime requires
 # inside functions are out of scope (same as the one-thunk model).
-# Keep in sync between tools/callgraph.ben and tools/mkimage.ben.
+# Keep in sync between tools/callgraph-units.ben and tools/mkimage.ben.
 (defn preimport-unit-imports [env unitfile forms]
   (def prev-current-file (dyn :current-file))
   (setdyn :current-file unitfile)
@@ -494,7 +494,7 @@
 # existing paths. PREPENDED for the same reasons as the FFI installs: the
 # argument is a build-time constant and must run before any call.
 (when (next native-linked)
-  # Keep in sync with link-constant-key in tools/callgraph.ben.
+  # Keep in sync with link-constant-key in tools/callgraph-linkage.ben.
   (defn link-constant-key [x]
     (cond (number? x) [:number (string/format "%.17g" x)]
           (or (string? x) (keyword? x) (symbol? x) (boolean? x) (nil? x) (cfunction? x))

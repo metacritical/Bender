@@ -98,8 +98,8 @@
 # this build references that slot -- deduplicated by [tag bytes], so
 # identical bytes appearing as BOTH a string and a keyword (or
 # symbol) stay two distinct Bender values in two distinct slots. Reset
-# per build (module-global state across one compile run, same pattern
-# as kernel-intrinsics/unit-import-files elsewhere in this file).
+# per build (run state across one compile run, same pattern as
+# kernel-intrinsics/unit-import-files in this module).
 (var atom-const-ids @{})
 (var atom-const-order @[])
 
@@ -129,12 +129,7 @@
 (var ffi-alias-skips @[])  # [name reason] diagnostics (emit mode only)
 
 # --- Call-site audit and the static call map (written by the bytecode walk).
-# Step 3 (call-site arity audit): count pushed args with a strict
-# straight-line pattern only — consecutive push/push2/push3 plus at most
-# one callee-slot load. Loads between pushes are arg temps (slots are
-# reused), so any load op is fine; anything else that is not a push or
-# a load means the args are computed/spread — `arity-unknown`, never a
-# false mismatch. Returns the count or nil.
+# Call-site arity audit results (callgraph-walk.ben audit-site).
 (var called-as @{})   # target id -> table used as int set
 (var hinted-targets @{})  # hinted callee ids actually called somewhere
 (var arity-bad 0)
@@ -142,22 +137,8 @@
 (var call-map @{})  # id -> table {pc -> resolved target id} for inference
 
 # --- Unit loading (written while analysing units and pre-executing imports).
-# Pre-execute top-level import/require/use forms into the unit env -- the
-# same thing normal loading does (compile+exec each form in turn) before
-# later forms compile. Single-thunk compilation otherwise never merges
-# prefixed module bindings (WIPEMOD/GROUPS etc.), so multi-module programs
-# fail with "unknown symbol". Modules load through the real loader
-# (require: cached, resolves relatives recursively), then merge-module
-# applies :as/:prefix/:only/:export exactly like import*. Runtime requires
-# inside functions are out of scope (same as the one-thunk model).
-# Keep in sync between tools/callgraph.ben and tools/mkimage.ben.
-# Real imported function definitions: the one-thunk analysis copies of an
-# imported unit compile cross-form references as environment captures (and
-# may be filtered by retention), so they are NOT faithful descriptors for
-# the stage-2 executor tier. The actual functions exist in the loaded module
-# table; register their real disassembly under qualified binding names.
-# Runtime attachment still validates structurally; names only select
-# candidates and diagnostics.
+# Real-channel registrations already made (callgraph-units.ben
+# register-real-import-functions), keyed by "source\0name" and by function.
 (var real-import-registered @{})
 # Runtime requires inside expressions never enter the static import queue.
 # Record literal module paths so missing hint analysis cannot be silent.

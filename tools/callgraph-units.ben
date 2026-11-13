@@ -18,6 +18,13 @@
 # cross-form forward references, which real loading rejects too)
 # records one `uncompiled` line.
 
+# Real imported function definitions: the one-thunk analysis copies of an
+# imported unit compile cross-form references as environment captures (and
+# may be filtered by retention), so they are NOT faithful descriptors for
+# the stage-2 executor tier. The actual functions exist in the loaded module
+# table; register their real disassembly under qualified binding names.
+# Runtime attachment still validates structurally; names only select
+# candidates and diagnostics.
 (defn register-real-import-functions [source modenv pfx only]
   (when (and source (string? source) (string/has-suffix? ".ben" source))
     # AI-authored: private (defn-) module functions register too, regardless
@@ -54,6 +61,15 @@
               (put real-import-registered f true)
               (register-def d source (string "real/" pfx k) true))))))))
 
+# Pre-execute top-level import/require/use forms into the unit env -- the
+# same thing normal loading does (compile+exec each form in turn) before
+# later forms compile. Single-thunk compilation otherwise never merges
+# prefixed module bindings (WIPEMOD/GROUPS etc.), so multi-module programs
+# fail with "unknown symbol". Modules load through the real loader
+# (require: cached, resolves relatives recursively), then merge-module
+# applies :as/:prefix/:only/:export exactly like import*. Runtime requires
+# inside functions are out of scope (same as the one-thunk model).
+# Keep in sync between tools/callgraph-units.ben and tools/mkimage.ben.
 (defn preimport-unit-imports [env unitfile forms]
   (def prev-current-file (dyn :current-file))
   (setdyn :current-file unitfile)

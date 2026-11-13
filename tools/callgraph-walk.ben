@@ -225,6 +225,12 @@
 (def store-ops-argwalk
   @{'put true 'puti true 'putin true})
 
+# Step 3 (call-site arity audit): count pushed args with a strict
+# straight-line pattern only — consecutive push/push2/push3 plus at most
+# one callee-slot load. Loads between pushes are arg temps (slots are
+# reused), so any load op is fine; anything else that is not a push or
+# a load means the args are computed/spread — `arity-unknown`, never a
+# false mismatch. Returns the count or nil.
 (defn call-arity [d pc slot]
   (def code (or (d :bytecode) @[]))
   (var n 0)
