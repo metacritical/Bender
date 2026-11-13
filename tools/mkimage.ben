@@ -807,6 +807,9 @@
 #endif
       }
       bender_init();
+      /* Every return below goes straight to exit(): tear the VM down with
+       * bender_deinit_for_exit (all finalizers and profile dumps, no
+       * per-object heap freeing). */
 #ifndef BENDER_NO_PGO
       /* The VM owns its auto-PGO output across both normal and os/exit
        * teardown. No launcher-owned process environment is needed. */
@@ -893,10 +896,10 @@
               int esig = bender_dostring(env, code, "-e", &out);
               if (esig != BENDER_SIGNAL_OK && esig != BENDER_SIGNAL_EVENT) {
                   bender_eprintf("%v\n", out);
-                  bender_deinit();
+                  bender_deinit_for_exit();
                   return 1;
               }
-              bender_deinit();
+              bender_deinit_for_exit();
               return 0;
           }
       }
@@ -904,7 +907,7 @@
 #ifdef BENDER_AOT_PROTECTED
       if (!protected_registry(reg)) {
           fprintf(stderr, "aot: protected installer registry refused\n");
-          bender_deinit();
+          bender_deinit_for_exit();
           return 2;
       }
 #endif
@@ -929,7 +932,7 @@
       Bender top = bender_unmarshal(bender_aot_image, bender_aot_image_len, 0, reg, NULL);
       if (bender_checktype(top, BENDER_NIL)) {
           fprintf(stderr, "aot: unmarshal failed\n");
-          bender_deinit();
+          bender_deinit_for_exit();
           return 2;
       }
       bender_gcroot(top);
@@ -1050,7 +1053,7 @@
       } else {
           bender_gcunroot(top);
       }
-      bender_deinit();
+      bender_deinit_for_exit();
       return status;
   }
   ```

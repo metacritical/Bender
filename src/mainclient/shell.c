@@ -1299,7 +1299,8 @@ int main(int argc, char **argv) {
 #if !defined(BENDER_SIMPLE_GETLINE)
     savehistory();
 #endif
-    bender_deinit();
+    /* main returns into exit() right after this. */
+    bender_deinit_for_exit();
     bender_line_deinit();
 
     return status;

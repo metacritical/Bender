@@ -295,7 +295,8 @@ BENDER_CORE_FN(os_exit,
         status = EXIT_FAILURE;
     }
     int force = (argc >= 2 && bender_truthy(argv[1]));
-    bender_deinit();
+    /* Both branches below terminate the process. */
+    bender_deinit_for_exit();
     if (force) {
 #ifdef BENDER_PLAN9
         exits(nil);

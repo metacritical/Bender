@@ -316,7 +316,8 @@ repl: $(BENDER_TARGET)
 debug: $(BENDER_TARGET)
 	$(DEBUGGER) ./$(BENDER_TARGET)
 
-VALGRIND_COMMAND=$(RUN) valgrind --leak-check=full --quiet
+# Leak checking needs the full teardown, not the process-exit fast path.
+VALGRIND_COMMAND=BENDER_FULL_TEARDOWN=1 $(RUN) valgrind --leak-check=full --quiet
 CALLGRIND_COMMAND=$(RUN) valgrind --tool=callgrind
 
 valgrind: $(BENDER_TARGET)
