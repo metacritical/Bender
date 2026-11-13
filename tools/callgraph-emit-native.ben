@@ -1,0 +1,339 @@
+# tools/callgraph-emit-native.ben -- AI-authored split of tools/callgraph.ben
+# (moved verbatim). The standalone --emit-native DIR flavor: emit every proven kernel
+# into one native.c with a sampling harness, and evaluate the original kernel
+# forms in the entry point's environment as the parity oracle (expected.txt).
+
+(import ./callgraph-state :prefix "")
+(import ./callgraph-ctypes :prefix "")
+(import ./callgraph-tier-a-ops :prefix "")
+(import ./callgraph-tier-a :prefix "")
+(import ./infer)
+
+(defn emit-native-all [outdir]
+  (os/mkdir outdir)
+  # candidates: fully concrete params + return, non-vararg; everything
+  # else is reported WITH its unproven slots (add-a-hint diagnostics)
+  (defn describe-types [pt2 rt2]
+    (def qs (string/join (map (fn [t] (if (= t :unknown) "?" (string t))) pt2) " "))
+    (string "params [" qs "] ret " (if (= rt2 :unknown) "?" (string rt2))))
+  (def cand @{})
+  (def skips @[])
+  (each id (range (length defs))
+    (def info (get defs id))
+    (def d (info :d))
+    (def pt (get pts id))
+    (def rt (rts id))
+    # Why a candidate was refused, not merely that it was. Every gate below
+    # used to funnel into a single "types not proven" message, which is wrong
+    # for most of them and actively misleading: a zero-arity function with a
+    # proven numeric return reported "types not proven: params [] ret long".
+    # First reason wins, so the message names the PRIMARY cause.
+    (var concrete true)
+    (var why nil)
+    (defn refuse [r] (when (nil? why) (set why r)) (set concrete false))
+    # A kernel takes its inputs through the C ABI. A zero-arity function has
+    # none to take -- its inputs live in its captured environment, which that
+    # ABI cannot reach -- and a vararg frame has no fixed shape to lower.
+    # Both are SHAPE preconditions and have nothing to do with types.
+    (when (= 0 (length pt))
+      (refuse "zero-arity: no ABI inputs (a thunk's inputs live in its captured env)"))
+    (when (d :vararg) (refuse "vararg: no fixed frame shape to lower"))
+    # Provably dead code is never a kernel candidate. Gated on
+    # dce-dead-ids, which is non-empty ONLY under a :safe
+    # dce-reachable verdict -- never on bare static reachability,
+    # which cannot see a function reached through a container or a
+    # dynamic lookup (ttfx's table-dispatched easing functions are
+    # exactly that case, and an earlier unconditional reachability
+    # gate here wrongly deleted them). Before hinted/profiled
+    # retention (6f1a74d0) no gate was needed at all: an unreferenced
+    # top-level defn was dropped by dead-store elimination and never
+    # reached `defs`.
+    (when (get dce-dead-ids id)
+      (refuse "provably dead code (dce-reachable :safe verdict)"))
+    # Step 11: :array params are opaque-but-emittable (pointer temps);
+    # :array returns are the (in-place) array itself
+    (each t pt (unless (or (get infer/numeric-types t) (get abi-param-types t))
+                 (refuse (string "param type not in the ABI set: " t))))
+    # Stream F: :u64 is an INTERNAL kernel domain only (wrapper boxes
+    # through double; >2^53 would silently round). Enter via int/u64,
+    # leave via int/to-number, never the ABI.
+    (each t pt (when (= t :u64)
+                 (refuse ":u64 param (internal kernel domain; enter via int/u64)")))
+    (when (= rt :u64)
+      (refuse ":u64 return (internal kernel domain; leave via int/to-number)"))
+    # Phase 1: :nil is concrete -- a whole-program-proven-always-nil
+    # return is a legitimate void kernel, not an unproven boxed value.
+    (unless (or (get infer/numeric-types rt) (get abi-return-types rt))
+      (refuse (string "return type not proven: " (if (= rt :unknown) "?" (string rt)))))
+    # a def named like a declared extern is the compiled fallback
+    # artifact — the real implementation lives in C
+    (when (get externs (string (or (d :name) "?")))
+      (refuse "name matches a declared extern (real implementation is in C)"))
+    # one site, one kernel: a duplicate registration of an imported
+    # function never emits — the surviving registration owns the name,
+    # the C symbol and the profile/hint identity
+    (cond
+      (get info :name-duplicate)
+      (array/push skips [id (string (or (d :name) "?"))
+                         (string "duplicate registration of site, canonical def "
+                                 (get info :name-duplicate))])
+      concrete
+      (put cand id true)
+      (array/push skips [id (string (or (d :name) "?"))
+                          (string (or why "refused") ": " (describe-types pt rt))])))
+  # two-round dependency resolution: leaves first, then callers whose
+  # targets are all emitted
+  (def emitted-names @{})  # id -> bender name
+  (def emitted @[])
+  (def skip-reason @{})
+  (def cand-ids (filter (fn [k] (number? k)) (sort (keys cand))))
+  (var round 0)
+  (var changed true)
+  (while (and changed (< round 4))
+    (++ round)
+    (set changed false)
+    (each id cand-ids
+      (unless (get emitted-names id)
+        (def info (get defs id))
+        (def d (info :d))
+        (def [res reason] (emit-fn-c id d (rts id) (get pts id) call-map emitted-names rts))
+        (if res
+          (do (def nm (string (d :name)))
+            (put emitted-names id nm)
+            (array/push emitted {:id id :name nm :code (res :code)
+                                 :externs (res :externs)
+                                 :pt (get pts id) :rt (rts id)})
+            (set changed true))
+          (put skip-reason id reason)))))
+  (each id cand-ids
+    (unless (get emitted-names id)
+      (def d ((get defs id) :d))
+      (array/push skips [id (string (or (d :name) "?"))
+                          (or (get skip-reason id) "calls non-emitted native")])))
+  (each [id nm r] skips (print "native-skip " id " " nm " " r))
+  (when (empty? emitted)
+    (eprint "emit-native: no emittable functions")
+    (os/exit 1))
+  (defn samples-for [pt2]
+    # Step 11: kernels with array params sample ints from [0 1] — the
+    # fixed variants have length >= 2 and indices must stay in-bounds
+    # (OOB aborts by design, and nil has no oracle-comparable form).
+    # Tuple params sample the same way (fixed length-8 fixtures below).
+    (def arrk (some (fn [t] (= t :array)) pt2))
+    # :pointer fixtures are two malloc'd 8-double blocks ([0..7],
+    # [7..0]); kernels must stay within 64 bytes (documented contract)
+    (def per (map (fn [t] (cond
+                            (= t :array) @[0 1]
+                            (= t :tuple) @[0 1]
+                            (= t :pointer) @[0 1]
+                            (get int-hints t) (if arrk @[0 1] @[-3 -1 0 1 3])
+                            (get float-hints t) @[-2.5 0.5 1.5 2.5]
+                            @[-2.5 0.5 1.5 2.5])) pt2))
+    (var combos @[@[]])
+    (each opts per
+      (def nxt @[])
+      (each c combos
+        (each v opts
+          (def cc (array/slice c))
+          (array/push cc v)
+          (array/push nxt cc)))
+      (set combos nxt))
+    combos)
+  (def c-parts @[])
+  (def calls @[])
+  # bind extern fallbacks so eval'd defn forms can call them for parity
+  (each name (keys externs)
+    (def fb (get (get externs name) :fallback))
+    # env entries are binding descriptors, not raw values
+    (when fb (put (curenv) (symbol name) @{:value fb})))
+  # bind intrinsic accessors (macro-installed into unit envs, invisible
+  # to the analyzer env) so eval'd kernel forms resolve them for parity
+  (each f args
+    (def uenv (get unit-envs f))
+    (when uenv
+      (each kn (keys kernel-intrinsics)
+        (def entry (get uenv (symbol kn)))
+        (when entry (put (curenv) (symbol kn) entry)))))
+  # bind top-level self-evaluating globals (numbers, strings,
+  # keywords, booleans, nil, quotes) so eval'd kernel forms resolve
+  # constants like NB. Calls and complex initializers stay out (their
+  # side effects belong to load time, not the harness); fns needing
+  # them fail closed at the eval below with a reason.
+  (defn self-eval-value? [v]
+    (or (string? v) (number? v) (keyword? v) (boolean? v) (nil? v)
+        (and (tuple? v) (= 2 (length v)) (= (v 0) 'quote))))
+  (each f args
+    (each form (or (get unit-forms f) @[])
+      (when (and (tuple? form) (>= (length form) 3) (= (form 0) 'def)
+                 (symbol? (form 1)) (self-eval-value? (form 2)))
+        (try (eval form) ([_] nil)))))
+  (var eval-failed @[])
+  (each e emitted
+    (def form (get all-defn-forms (e :name)))
+    (unless form
+      (eprint "emit-native: no form for " (e :name))
+      (os/exit 1))
+    (def fnval (try (eval form) ([err] nil)))
+    (if (nil? fnval)
+      (array/push eval-failed e)
+      (do (array/push c-parts (e :code))
+        (each combo (samples-for (e :pt))
+          (array/push calls {:e e :args (tuple ;combo) :fn fnval})))))
+  (each e eval-failed
+    (print "native-skip " (e :id) " " (e :name) " oracle eval failed"))
+  (when (empty? calls)
+    (eprint "emit-native: no samplable functions")
+    (os/exit 1))
+  (def cout @"")
+  (buffer/push-string cout "#include <stdio.h>\n#include <inttypes.h>\n#include <math.h>\n#include <stdlib.h>\n#include <string.h>\n")
+  (buffer/push-string cout native-fp-prologue)
+  (buffer/push-string cout "/* int32-domain bitwise helpers: boxed Bender errors outside int32\n * (integral doubles accepted); results wrap int32; shift counts mask\n * to 5 bits. Callers range/integrality-check operands (fail loud). */\nstatic int32_t k_band32(int32_t a, int32_t b) { return a & b; }\nstatic int32_t k_bor32(int32_t a, int32_t b) { return a | b; }\nstatic int32_t k_bxor32(int32_t a, int32_t b) { return a ^ b; }\nstatic int32_t k_sl32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a << ((uint32_t)b & 31u)); }\nstatic int32_t k_sr32(int32_t a, int32_t b) { uint32_t n = (uint32_t)b & 31u; int32_t r = (int32_t)((uint32_t)a >> n); if ((a < 0) && (n != 0)) { r |= (int32_t)(~0u << (32u - n)); } return r; }\nstatic int32_t k_sru32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a >> ((uint32_t)b & 31u)); }\n\n")
+  # Step 11: array kernels need Bender layouts + wrap macros (header
+  # only — no lib link) and abort() for the bounds guard. Tuple
+  # kernels need the same (BenderTupleHead for fixture construction).
+  (var anyarr false)
+  (each e emitted
+    (each t (e :pt) (when (or (= t :array) (= t :tuple)) (set anyarr true))))
+  (when anyarr
+    (buffer/push-string cout "#include <bender.h>\n#include <stdlib.h>\n"))
+  (buffer/push-string cout "\n")
+  # extern C declarations used by the emitted natives (raylib story)
+  (var anyext false)
+  (each e emitted
+    (each en (e :externs)
+      (def ext (get externs en))
+      (buffer/push-string cout
+        (string "extern " (emit-c-type (get ext :returns)) " "
+                (get ext :c) "("
+                (string/join (map emit-c-type (get ext :params)) ", ") ");\n"))
+      (set anyext true)))
+  (when anyext (buffer/push-string cout "\n"))
+  (each c c-parts (buffer/push-string cout c) (buffer/push-string cout "\n\n"))
+  (buffer/push-string cout "int main(void) {\n")
+  # Step 11: fixed sample arrays, ONE pair shared by every array param
+  # (aliasing matches the eval side, where each variant is a single
+  # shared object -- required for in-place kernels, whose mutations
+  # must propagate identically on both sides).
+  # Variant 0 = [0..7], variant 1 = [7..0]; the oracle below uses the
+  # same values. Elements stay integral (bitwise kernels abort on
+  # fractions by design, and every kernel runs every variant); length
+  # 8 covers fixed-size kernels (u64 limbs) and keeps element values
+  # valid as indices into either variant.
+  # Tuple fixtures mirror the arrays (same values, immutable): a
+  # head+data store per variant, BenderTuple aliasing its data (head
+  # layout matches BenderTupleHead member-for-member by construction).
+  (var anytup false)
+  (each e emitted
+    (each t (e :pt) (when (= t :tuple) (set anytup true))))
+  (when anytup
+    (buffer/push-string cout
+      (string "    struct { BenderGCObject gc; int32_t length; int32_t hash;"
+              " int32_t sm_line; int32_t sm_column; Bender tup_data[8]; } tup_v0_store, tup_v1_store;\n"
+              "    memset(&tup_v0_store, 0, sizeof(tup_v0_store));\n"
+              "    memset(&tup_v1_store, 0, sizeof(tup_v1_store));\n"
+              "    tup_v0_store.length = 8;\n"
+              "    tup_v1_store.length = 8;\n"
+              "    for (int _q = 0; _q < 8; _q++) tup_v0_store.tup_data[_q] = bender_wrap_number(_q);\n"
+              "    for (int _q = 0; _q < 8; _q++) tup_v1_store.tup_data[_q] = bender_wrap_number(7 - _q);\n"
+              "    BenderTuple tup_v0 = tup_v0_store.tup_data;\n"
+              "    BenderTuple tup_v1 = tup_v1_store.tup_data;\n")))
+  (var anyptr false)
+  (each e emitted
+    (each t (e :pt) (when (= t :pointer) (set anyptr true))))
+  (when anyptr
+    (buffer/push-string cout
+      (string "    double *ptr_v0 = (double *)malloc(8 * sizeof(double));\n"
+              "    double *ptr_v1 = (double *)malloc(8 * sizeof(double));\n"
+              "    for (int _q = 0; _q < 8; _q++) ptr_v0[_q] = (double)_q;\n"
+              "    for (int _q = 0; _q < 8; _q++) ptr_v1[_q] = (double)(7 - _q);\n")))
+  (when anyarr
+    (buffer/push-string cout
+      (string "    Bender arr_v0_elts[8];\n"
+              "    for (int _q = 0; _q < 8; _q++) arr_v0_elts[_q] = bender_wrap_number(_q);\n"
+              "    BenderArray arr_v0 = {{0}, 8, 8, arr_v0_elts};\n"
+              "    Bender arr_v1_elts[8];\n"
+              "    for (int _q = 0; _q < 8; _q++) arr_v1_elts[_q] = bender_wrap_number(7 - _q);\n"
+              "    BenderArray arr_v1 = {{0}, 8, 8, arr_v1_elts};\n")))
+  (each c calls
+    (def ept ((c :e) :pt))
+    (def args-c (string/join
+                  (seq [i :range [0 (length (c :args))]]
+                    (cond (= :array (ept i))
+                          (string "&arr_v" ((c :args) i))
+                          (= :tuple (ept i))
+                          (string "tup_v" ((c :args) i))
+                          (= :pointer (ept i))
+                          (string "ptr_v" ((c :args) i))
+                          (string ((c :args) i))))
+                  ", "))
+    # per-sample fixture reset: in-place kernels mutate the shared
+    # variants, and later samples must observe pristine inputs
+    # (a pancake loop on contaminated duplicates can even cycle
+    # forever). Tuples are immutable and need no reset.
+    (when anyarr
+      (buffer/push-string cout
+        "    { for (int _q = 0; _q < 8; _q++) { arr_v0_elts[_q] = bender_wrap_number(_q); arr_v1_elts[_q] = bender_wrap_number(7 - _q); } }\n"))
+    (when anyptr
+      (buffer/push-string cout
+        "    { for (int _q = 0; _q < 8; _q++) { ptr_v0[_q] = (double)_q; ptr_v1[_q] = (double)(7 - _q); } }\n"))
+    (buffer/push-string cout
+      (if (= :array ((c :e) :rt))
+        (string "    { BenderArray *_r = " (emit-c-name ((c :e) :name))
+                "(" args-c "); printf(\"[\"); "
+                "for (int32_t _k = 0; _k < _r->count; _k++) "
+                "{ if (_k) printf(\" \"); "
+                "printf(\"%.17g\", bender_unwrap_number(_r->data[_k])); } "
+                "printf(\"]\\n\"); }\n")
+        (string "    printf(\"%.17g\\n\", (double) " (emit-c-name ((c :e) :name))
+                "(" args-c "));\n"))))
+  (when anyptr
+    (buffer/push-string cout "    free(ptr_v0);\n    free(ptr_v1);\n"))
+  (buffer/push-string cout "    return 0;\n}\n")
+  (spit (string outdir "/native.c") cout)
+  (def expected @[])
+  (def arr-variants [@[0 1 2 3 4 5 6 7] @[7 6 5 4 3 2 1 0]])
+  (def tup-variants [(tuple 0 1 2 3 4 5 6 7) (tuple 7 6 5 4 3 2 1 0)])
+  # pointer variants mirror the C fixtures exactly (8 doubles each).
+  # Arrays AND pointers are re-created fresh per sample (shared within
+  # a sample by variant index, so aliasing is preserved): in-place
+  # kernels mutate their inputs, and reusing one shared object across
+  # samples contaminates later samples — a data-dependent loop over
+  # contaminated duplicates can even cycle forever (fannkuch found it).
+  # Tuples are immutable and stay shared. The C side resets its
+  # fixtures before every call (see above), so both sides agree.
+  (defn- mkptr [flip]
+    (def p (unsafe/malloc 64))
+    (for i 0 8 (unsafe/poke :double p (if flip (- 7 i) i) (* i 8)))
+    p)
+  (def ptr-garbage @[])
+  (defn- fresh-ptr [flip]
+    (def p (mkptr flip))
+    (array/push ptr-garbage p)
+    p)
+  (each c calls
+    (def ept ((c :e) :pt))
+    (def fresh @{})
+    (def coerced (seq [i :range [0 (length (c :args))]]
+                   (do (def ai ((c :args) i))
+                     (cond (= :array (ept i))
+                           # put returns the table: re-fetch the array
+                           (or (get fresh ai)
+                               (do (put fresh ai (array/slice (get arr-variants ai)))
+                                 (get fresh ai)))
+                           (= :tuple (ept i))
+                           (get tup-variants ai)
+                           (= :pointer (ept i))
+                           (or (get fresh (tuple :p ai))
+                               (do (put fresh (tuple :p ai) (fresh-ptr (= ai 1)))
+                                 (get fresh (tuple :p ai))))
+                           ai))))
+    (def v ((c :fn) ;coerced))
+    # array returns print canonically on both sides: [%.17g ...]
+    # (numeric elements assumed -- the harness only feeds those)
+    (array/push expected
+      (if (= :array ((c :e) :rt))
+        (string "[" (string/join (map (fn [x] (string/format "%.17g" x)) v) " ") "]")
+        (string/format "%.17g" v))))
+  (each p ptr-garbage (unsafe/free p))
+  (spit (string outdir "/expected.txt") (string (string/join expected "\n") "\n"))
+  (print "native " (length emitted) " fns " (length calls) " samples " outdir))
