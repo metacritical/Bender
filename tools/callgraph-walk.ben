@@ -1,0 +1,310 @@
+# tools/callgraph-walk.ben -- AI-authored split of tools/callgraph.ben
+# (moved verbatim). The bytecode walk (pass 2): for every registered definition, resolve
+# each call site's callee slot to a unique def, an extern/core name, or an
+# ambiguous/unknown/dynamic edge; record the static call map; audit call-site
+# arity and collect called-as/hinted-target evidence.
+
+(import ./callgraph-state :prefix "")
+
+# Inference-defeating globals (Phase 4 refusals): dynamic code loading and
+# friends. A call resolving to one of these names is flagged, never an edge.
+(def dynamic-names
+  @{"eval" true "compile" true "dobytes" true "dostring" true
+    "require" true "use" true "import" true "ffi" true})
+
+
+(defn slot-name [d pc slot]
+  # symbolmap range entries are [start end slot name]; pc is the
+  # instruction index. (Upvalue entries [:upvalue _ slot name] have no
+  # pc range and lose under slot reuse, so the backward scan resolves
+  # ldu writes by upvalue index instead — never here.)
+  (var found nil)
+  (each e (or (d :symbolmap) @[])
+    (when (and (= 4 (length e)) (number? (e 0))
+               (= (e 2) slot) (<= (e 0) pc) (<= pc (e 1)))
+      (set found (string (e 3)))
+      (break)))
+  found)
+
+(defn upvalue-name [d upidx]
+  # upvalue entries are [:upvalue _ upidx name]; ldu carries the upidx
+  # in its third operand
+  (var found nil)
+  (each e (or (d :symbolmap) @[])
+    (when (and (= 4 (length e)) (= :upvalue (e 0)) (= (e 2) upidx))
+      (set found (string (e 3)))
+      (break)))
+  found)
+
+# Ops without a destination slot (everything else writes (ins 1)).
+(def no-dest-ops
+  @{'push true 'push2 true 'push3 true 'pusha true
+    'jmp true 'jmpif true 'jmpni true 'jmpnn true 'jmpno true
+    'ret true 'retn true 'err true 'tcall true 'res true})
+# Ops that end straight-line flow for the backward scan.
+(def flow-stop-ops
+  @{'jmp true 'jmpif true 'jmpni true 'jmpnn true 'jmpno true
+    'ret true 'retn true 'err true 'tcall true 'res true})
+
+(defn resolve-name [caller-id tname pc]
+  # shared tail: dynamic > declared extern > unique image def >
+  # ambiguous > unknown. Returns the resolved target id, an extern
+  # NAME string (recorded in extern-call-map), or nil.
+  (cond
+    (get dynamic-names tname)
+    (do (array/push edges ["dynamic" caller-id tname]) nil)
+    (get externs tname)
+    (do (array/push edges ["extern-call" caller-id tname])
+      (put (or (get extern-call-map caller-id)
+               (do (def t2 @{}) (put extern-call-map caller-id t2) t2))
+           pc tname)
+      tname)
+    (do (def source ((defs caller-id) :source))
+      (def origin (get (get import-origins source) tname))
+      # An imported binding must have a proven origin. Local names can
+      # resolve only within their own unit; cross-unit unqualified names
+      # are not evidence of a call target.
+      (def lookup (if (dictionary? origin) (get origin :name) tname))
+      (def ids (filter (fn [id]
+                         (= ((defs id) :source)
+                            (if (dictionary? origin) (get origin :source) source)))
+                       (or (get name-ids lookup) @[])))
+      (cond
+        (= origin :ambiguous)
+        (do (array/push edges ["ambiguous" caller-id tname]) nil)
+        (empty? ids)
+        (do (array/push edges ["extern" caller-id tname]) nil)
+        (= 1 (length ids))
+        (do (array/push edges ["calls" caller-id (ids 0)])
+          (++ resolved)
+          (ids 0))
+        (do (array/push edges ["ambiguous" caller-id tname]) nil)))))
+
+(defn const-target [caller-id d cidx core-names]
+  # classify a constant for call resolution. Returns a tuple
+  # [kind payload]: [:fn name] [:core name] [:key name] [:no].
+  (def consts (or (d :constants) @[]))
+  (if (>= cidx (length consts))
+    [:no nil]
+    (do (def c (consts cidx))
+      (def t (type c))
+      (cond
+        (= t :function)
+        (do (def binding (get (get unit-function-bindings ((defs caller-id) :source)) c))
+          (cond (string? binding) [:fn binding]
+                (= binding :ambiguous) [:ambiguous (string (or ((disasm c) :name) "?"))]
+                # A CORE binding that happens to be a Bender-level
+                # function (eval, compile, dostring, require, ...)
+                # rather than a cfunction. unit-function-bindings only
+                # ever holds IMPORTED values, so without this fallback
+                # every core :function constant resolved to [:no nil]
+                # and the call became `unknown` -- which silently lost
+                # `dynamic` classification for eval/compile/require and
+                # therefore lost all taint propagation downstream
+                # (suite-callgraph: "eval flagged dynamic", "risky
+                # tainted", "main tainted via risky", "thunk tainted
+                # via contains", plus the exact stats/fix counts).
+                #
+                # core-names is keyed by function-VALUE IDENTITY, built
+                # from this unit's actual core env, so a hit proves the
+                # constant IS that core binding -- it cannot
+                # false-positive on a same-named user function, which
+                # is a different function object. That keeps the
+                # import-origin strictness this branch was added for
+                # (cross-unit same-named IMPORTS still require a proven
+                # origin above) while restoring core resolution.
+                (get core-names c) [:fn (get core-names c)]
+                [:no nil]))
+        (= t :cfunction) (do (def n (get core-names c))
+                           (if n [:core n] [:no nil]))
+        (= t :keyword) [:key (string c)]
+        (= t :symbol) [:key (string c)]
+        [:no nil]))))
+
+(defn subtree-size [id]
+  # ids are pre-order contiguous: 1 + sum of children's sizes
+  (var n 1)
+  (var cid (+ id 1))
+  (each child (or (((defs id) :d) :defs) @[])
+    (def s (subtree-size cid))
+    (+= n s)
+    (+= cid s))
+  n)
+
+(defn child-at [caller-id defidx]
+  # id of the defidx-th direct child (pre-order contiguous layout)
+  (def kids (or (((defs caller-id) :d) :defs) @[]))
+  (if (>= defidx (length kids))
+    nil
+    (do (var cid (+ caller-id 1))
+      (var k 0)
+      (while (< k defidx)
+        (+= cid (subtree-size cid))
+        (++ k))
+      cid)))
+
+(defn record-call [caller-id d pc slot core-names]
+  # returns the resolved target id, an extern name string, or nil;
+  # pushes exactly one edge line
+  (++ callsites)
+  (var target nil)
+  # 1. named local via symbolmap range entry
+  (def sname (slot-name d pc slot))
+  (if sname
+    (set target (resolve-name caller-id sname pc))
+    # 2. scan back to the nearest writer of the slot
+    (do (def code (or (d :bytecode) @[]))
+      (var j (- pc 1))
+      (var scanned 0)
+      (var done false)
+      (while (and (>= j 0) (< scanned 40) (not done))
+        (++ scanned)
+        (def ins (code j))
+        (def op (ins 0))
+        (if (get flow-stop-ops op)
+          (do (array/push edges ["unknown" caller-id slot])
+            (set done true))
+          (when (and (>= (length ins) 2) (= (ins 1) slot)
+                     (not (get no-dest-ops op)))
+            # nearest writer found
+            (cond
+              (= op 'ldc)
+              (do (def ct (const-target caller-id d (ins 2) core-names))
+                (cond
+                  (= (ct 0) :fn) (set target (resolve-name caller-id (ct 1) pc))
+                  (= (ct 0) :ambiguous)
+                  (array/push edges ["ambiguous" caller-id (ct 1)])
+                  (= (ct 0) :core)
+                  (do (array/push edges ["extern" caller-id (ct 1)])
+                    # record core-cfunction call sites for pure-call
+                    # shaping (math/floor etc.): name keyed by pc, like
+                    # extern-call-map but without --externs declarations.
+                    (put (or (get core-call-map caller-id)
+                             (do (def t2 @{}) (put core-call-map caller-id t2) t2))
+                         pc (ct 1)))
+                  (= (ct 0) :key) (array/push edges ["extern" caller-id (ct 1)])
+                  (array/push edges ["unknown" caller-id slot])))
+              (= op 'clo)
+              (do (def cid (child-at caller-id (ins 2)))
+                (if cid
+                  (do (array/push edges ["calls" caller-id cid])
+                    (++ resolved)
+                    (set target cid))
+                  (array/push edges ["unknown" caller-id slot])))
+              (= op 'lds)
+              (do (array/push edges ["calls" caller-id caller-id])
+                (++ resolved)
+                (set target caller-id))
+              (= op 'ldu)
+              (do (def uname (if (>= (length ins) 4) (upvalue-name d (ins 3)) nil))
+                (if uname
+                  (set target (resolve-name caller-id uname pc))
+                  (array/push edges ["unknown" caller-id slot])))
+              (array/push edges ["unknown" caller-id slot]))
+            (set done true)))
+        (-- j))
+      (when (not done)
+        (array/push edges ["unknown" caller-id slot]))))
+  target)
+
+(def load-ops
+  @{'ldc true 'clo true 'lds true 'ldu true 'ldi true 'ldn true
+    'ldt true 'ldf true 'get true 'in true 'inim true 'movn true 'movf true
+    'band true 'bor true 'bxor true 'sl true 'sr true 'sru true
+    'slim true 'srim true 'sruim true 'bandim true 'borim true 'bxorim true
+    'geti true 'add true 'sub true 'mul true 'div true 'divf true
+    'mod true 'rem true 'divim true 'addim true
+    'subim true 'mulim true 'len true 'equ true 'lt true 'gt true
+    'ltu true 'gtu true 'equim true 'ltim true 'gtim true})
+# Pure STORES: they write a container but never produce the value a
+# later push reads, so a backward argument walk may step over them
+# (consumer site #11 of the new-opcode lesson). Found by the u64
+# xoshiro kernel: (put r 0 (int/to-number ...)) followed by more
+# int/u64 calls made the walk trip on the intervening puti and
+# fail-closed, refusing a call whose arguments were perfectly provable.
+(def store-ops-argwalk
+  @{'put true 'puti true 'putin true})
+
+# Step 3 (call-site arity audit): count pushed args with a strict
+# straight-line pattern only — consecutive push/push2/push3 plus at most
+# one callee-slot load. Loads between pushes are arg temps (slots are
+# reused), so any load op is fine; anything else that is not a push or
+# a load means the args are computed/spread — `arity-unknown`, never a
+# false mismatch. Returns the count or nil.
+(defn call-arity [d pc slot]
+  (def code (or (d :bytecode) @[]))
+  (var n 0)
+  (var j (- pc 1))
+  (var scanned 0)
+  (var ok true)
+  (while (and (>= j 0) (< scanned 60) (= ok true))
+    (++ scanned)
+    (def ins (code j))
+    (def op (ins 0))
+    (cond
+      (= op 'push) (+= n 1)
+      (= op 'push2) (+= n 2)
+      (= op 'push3) (+= n 3)
+      # a previous call/tcall/return/jump ends this site's arg block
+      # cleanly (ops before it are a different branch or call)
+      (get flow-stop-ops op) (set ok false)
+      (= op 'call) (set ok false)
+      (= op 'pusha) (set ok nil)
+      (get load-ops op) nil   # arg temps / callee load: harmless
+      (set ok nil))
+    (-- j))
+  # running off the start (j < 0) or hitting a previous call/tcall is a
+  # clean boundary; anything else unknown means the pattern was broken
+  (if (or (< j 0) (= ok false)) n nil))
+
+(defn audit-site [caller-id d pc slot tid]
+  (def n (call-arity d pc slot))
+  (if (nil? n)
+    (do (++ arity-unknown)
+      (array/push edges ["arity-unknown" caller-id]))
+    (when tid
+      (def tinfo (get defs tid))
+      (when (nil? tinfo) (break))
+      (def tdef (tinfo :d))
+      (def tmin (or (tdef :min-arity) 0))
+      (def tmax (or (tdef :max-arity) 2147483647))
+      (def seen (or (get called-as tid) @{}))
+      (put seen n true)
+      (put called-as tid seen)
+      (when (or (< n tmin) (> n tmax))
+        (++ arity-bad)
+        (array/push edges ["arity-bad" caller-id tid n]))
+      # hinted callee: record the call for unboxing decisions
+      (when (tinfo :hint)
+        (put hinted-targets tid true)))))
+
+
+(defn walk-def-at [id core-names]
+  # contains edges to direct children (found via contiguous ranges),
+  # then this def's own call sites (each audited for arity)
+  (def info (defs id))
+  (def d (info :d))
+  (def code (or (d :bytecode) @[]))
+  (var cid (+ id 1))
+  (var childidx 0)
+  (each child (or (d :defs) @[])
+    (when (some (fn [ins] (and (= (ins 0) 'clo) (= (ins 2) childidx))) code)
+      (array/push edges ["contains" id cid]))
+    (+= cid (subtree-size cid))
+    (++ childidx))
+  (def cmap @{})
+  (put call-map id cmap)
+  (var pc 0)
+  (each ins code
+    (def op (ins 0))
+    (cond
+      (= op 'call)
+      (do (def tid (record-call id d pc (ins 2) core-names))
+        (put cmap pc tid)
+        (audit-site id d pc (ins 2) tid))
+      (= op 'tcall)
+      (do (def tid (record-call id d pc (ins 1) core-names))
+        (put cmap pc tid)
+        (audit-site id d pc (ins 1) tid))
+      nil)
+    (++ pc)))

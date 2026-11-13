@@ -1,0 +1,4 @@
+(defn game-clamp [x lo hi] (if (< x lo) lo (if (> x hi) hi x)))
+(defn physics {:hint {:params [:double :double :double :double] :returns :double}}
+  [pos vel lo hi] (game-clamp (+ pos (* vel 0.016)) lo hi))
+(defn main [] (print (physics 0 100 0 10)))

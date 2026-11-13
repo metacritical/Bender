@@ -1,0 +1,2 @@
+(defn fpc-mod {:hint {:params [:double] :returns :double}} [x] (mod x 0.1))
+(defn main [] (print (fpc-mod 0.5)))

@@ -1,0 +1,1284 @@
+# tools/callgraph-tier-a.ben -- AI-authored split of tools/callgraph.ben
+# (moved verbatim). Tier-A kernel C emission: `:kernel` pread/pwrite intrinsic
+# lowering and emit-fn-c, which translates one proven definition's bytecode
+# into an unboxed C function (or returns the refusal reason).
+
+(import ./callgraph-state :prefix "")
+(import ./callgraph-ctypes :prefix "")
+(import ./callgraph-walk :prefix "")
+(import ./callgraph-tier-a-ops :prefix "")
+(import ./callgraph-tier-a-flow :prefix "")
+(import ./infer)
+
+(defn intrinsic-ctype [kty]
+  # C type of the native field; loads convert to the dest slot width
+  (cond (= kty :long) "int64_t" (= kty :float) "float"
+        (= kty :i32) "int32_t" "double"))
+
+(defn intrinsic-boxed [kty]
+  # the Bender type boxed ffi/read returns for the storage width
+  # (only :long survives as an integer -- s64 aside, everything
+  # numeric comes back double)
+  (if (= kty :long) :long :double))
+
+(defn emit-intrinsic-call [kn tid d code pc st arity pending spread op dest]
+  # kn: [kind ty off] from :kernel metadata. Direct native-memory
+  # access for Path 2 struct getters/setters; [lines] or [nil reason].
+  # Fail-closed: callee contract, arg count/types, and value types must
+  # all agree, else the normal call path refuses as non-native.
+  (def kk (kn 0))
+  (def kty (kn 1))
+  (def koff (kn 2))
+  (def cty (intrinsic-ctype kty))
+  (def kargc (if (= kk :pread) 1 2))
+  (if (not= op 'call)
+    (break [nil "intrinsic tail call unsupported"]))
+  (if spread
+    (break [nil "intrinsic spread call"]))
+  (if (not= (length pending) kargc)
+    (break [nil "intrinsic arity mismatch"]))
+  # callee contract agrees with the spec (getter returns ty; setter
+  # takes [pointer ty]-exactly -- implicit conversions stay boxed)
+  (def cpt (get pts tid))
+  (def crt (rts tid))
+  # contract is the BOXED type (what ffi/read/poke observe), not the
+  # storage width: :float/:i32 fields read back double
+  (def bty (intrinsic-boxed kty))
+  (if (= kk :pread)
+    (when (not= crt bty) (break [nil "intrinsic returns mismatch"]))
+    (do (when (or (not= (length cpt) 2) (not= (cpt 0) :pointer)
+                  (not= (cpt 1) bty))
+          (break [nil "intrinsic setter contract mismatch"]))
+        (when (not= crt bty) (break [nil "intrinsic returns mismatch"]))))
+  (def slots (call-arg-slots d pc))
+  (if (or (nil? slots) (not= (length slots) kargc))
+    (break [nil "intrinsic arg slots unclear"]))
+  (if (not= :pointer (get st (slots 0) :unknown))
+    (break [nil "intrinsic base must be :pointer"]))
+  (def pexpr (pending 0))
+  (def mem (string "(*(" cty "*)((char*)(" pexpr ") + " koff "))"))
+  (if (= kk :pread)
+    # load converts to the dest slot width (int-policy promote runs
+    # int widths as double -- the cast keeps the decl honest)
+    (do (def fvt (get st dest :unknown))
+      (def dct (emit-kernel-type fvt))
+      (break [[(string "    s" dest " = (" dct ")(" mem ");")]]))
+    # store the value (cast to field width), dest is the stored value
+    (do (def vslot (slots 1))
+      (def vty (get st vslot :unknown))
+      # value must BE the contract type exactly (no implicit
+      # conversion at the boundary -- stays boxed otherwise)
+      (unless (= vty bty) (break [nil "intrinsic value type mismatch"]))
+      (def vok (if (= kty :long) (get int-hints vty)
+                   (get infer/numeric-types vty)))
+      (unless vok (break [nil "intrinsic value type mismatch"]))
+      (def vexpr (pending 1))
+      (break [[(string "    " mem " = (" cty ")(" vexpr ");")
+               (string "    s" dest " = " vexpr ";")]]))))
+
+(defn emit-fn-c [id d rt pt call-map emitted-names rts]
+  (def arity (length pt))
+  (when (d :vararg) (break [nil "vararg"]))
+  # Phase 1: :nil is concrete too -- every 'ret/'retn site in a function
+  # whose whole-program return type resolved to :nil genuinely returns
+  # nil (type-join widens away from :nil the instant any other return
+  # value appears, so rt=:nil here is sound, not a stale default).
+  (unless (or (get infer/numeric-types rt) (get abi-return-types rt))
+    (break [nil "return not concrete"]))
+  # Step 14b: polymorphic :number returns code-gen as :double. Sound:
+  # boxed arithmetic IS double arithmetic, int-domain ops carry their
+  # own runtime checks (bit ops) or refuse (int div), and every double
+  # op below matches boxed bit-for-bit. Callers still see the declared
+  # :number in rts, so native-to-native calls into such fns refuse
+  # fail-closed (width unification is future work); roots emit standalone.
+  (def rt (if (= rt :number) :double rt))
+  (def fl (flow-check id d pt rt call-map rts))
+  (unless (fl :ok) (break [nil (fl :reason)]))
+  (def leaders (fl :leaders))
+  (def block-end (fl :block-end))
+  (def states (fl :states))
+  (def code (or (d :bytecode) @[]))
+  (def n (length code))
+  (def cmap (or (get call-map id) @{}))
+  (def pdecls (seq [i :range [0 arity]]
+                (string (emit-kernel-type (pt i)) " p" i)))
+  # collect written slots (loop bodies reassign) -> declare once at top.
+  # Step 11: declarations carry each temp's own type (array temps are
+  # BenderArray*, not the return width). The sweep mirrors the trackers
+  # below; unknown types fall back to ct (previous behavior exactly).
+  (def written @{})
+  (def wtypes @{})
+  (def wsets @{})
+  # param slots rebound in the body (nonneg evidence is entry-value
+  # only, so any rebind kills it for int-div shaping below)
+  (def pwritten @{})
+  (defn wput [slot ty]
+    (put wtypes slot ty)
+    (def st (or (get wsets slot) @{}))
+    (put st ty true)
+    (put wsets slot st))
+  (each i (range arity)
+    (put wtypes i (pt i))
+    (def st0 (or (get wsets i) @{}))
+    (put st0 (pt i) true)
+    (put wsets i st0))
+  (var wpc 0)
+  (each ins code
+    (def wop (ins 0))
+    (cond
+      # Stream F: a NONNEGATIVE integer immediate is exact in uint64_t,
+      # so it must not force a u64-reusing slot to refuse. The flow type
+      # stays :long (joins are unchanged); only the declaration-evidence
+      # set records :u64ok, consumed solely by decl-kind below. A
+      # negative immediate records plain :long and still refuses a u64
+      # mix -- assigning a negative into uint64_t would wrap silently.
+      (= wop 'ldi)
+      (do (put wtypes (ins 1) :long)
+        (def st0 (or (get wsets (ins 1)) @{}))
+        (put st0 (if (>= (ins 2) 0) :u64ok :long) true)
+        (put wsets (ins 1) st0))
+      (= wop 'ldc)
+      # ldc-loaded functions are dead callee values (calls resolve by
+      # position, never by slot type), so they must not poison the
+      # declaration join: a slot reused as a numeric temp afterwards
+      # would otherwise mix function/number and refuse (nbody s21).
+      # Flow/state walks still record :unknown (conservative: any live
+      # non-call use refuses downstream).
+      # Phase 5: a keyword constant consumed ONLY as a closed-shape
+      # table key is dead in emitted code (indices resolve statically);
+      # skipping its wput keeps the slot's numeric reuse declarable.
+      (do (def wcc ((or (d :constants) @[]) (ins 2)))
+        (unless (or (= :cfunction (type wcc)) (= :function (type wcc))
+                    (and (= :keyword (type wcc))
+                         (dead-key-ldc? id d wpc (ins 1) wcc)))
+          (wput (ins 1) (infer/const-num-type d (ins 2)))))
+      (= wop 'ldn) (wput (ins 1) :nil)
+      (or (= wop 'ldt) (= wop 'ldf)) (wput (ins 1) :bool)
+      (= wop 'len) (wput (ins 1) :long)
+      # Phase 5: a move out of a shaped table slot is dead in emitted
+      # code (the flat struct lives in its own variable); contribute no
+      # declaration evidence to the dest slot
+      (= wop 'movn)
+      (unless (get (get tshapes id) (ins 2))
+        (wput (ins 1) (get wtypes (ins 2) :unknown)))
+      (= wop 'movf)
+      (unless (get (get tshapes id) (ins 1))
+        (wput (ins 2) (get wtypes (ins 1) :unknown)))
+      (get infer/arith-im-ops wop)
+      (wput (ins 1) (infer/arith-join (get wtypes (ins 2) :unknown) :long))
+      (get infer/arith-ops wop)
+      (wput (ins 1)
+           (infer/arith-join (get wtypes (ins 2) :unknown)
+                             (get wtypes (ins 3) :unknown)))
+      (get infer/bit-im-ops wop)
+      (wput (ins 1) (infer/bit-join-im (get wtypes (ins 2) :unknown) wop))
+      (get infer/bit-ops wop)
+      (wput (ins 1)
+           (infer/bit-join-reg (get wtypes (ins 2) :unknown)
+                               (get wtypes (ins 3) :unknown) wop))
+      (get infer/cmp-ops wop) (wput (ins 1) :bool)
+      (or (= wop 'mkarr)) (wput (ins 1) :array)
+      (or (= wop 'mktup) (= wop 'mkbtp)) (wput (ins 1) :tuple)
+      # Phase 5: a shaped mktab contributes NO declaration evidence
+      # (the flat struct lives in its own variable; the table slot is
+      # typically reused for construction operands); an unshaped one
+      # keeps the historical :unknown (refuses downstream).
+      (or (= wop 'mkbuf) (= wop 'mkstr) (= wop 'mkstu))
+      (wput (ins 1) :unknown)
+      (= wop 'mktab)
+      (unless (get (get tshapes id) (ins 1)) (wput (ins 1) :unknown))
+      (= wop 'ldu)
+      # Like ldc-loaded functions above: upvalue loads are overwhelmingly
+      # dead callee values (extern fallbacks, closed-over fns resolve by
+      # name/position, never by slot type), so they must not poison the
+      # declaration join. Flow/state walks still record :unknown, so any
+      # live non-call use refuses downstream fail-closed.
+      nil
+      (= wop 'get)
+      (wput (ins 1)
+           (if (and (or (= :array (get wtypes (ins 2) :unknown))
+                        (= :tuple (get wtypes (ins 2) :unknown)))
+                    (or (infer/int-family? (get wtypes (ins 3) :unknown))
+                        (= :number (get wtypes (ins 3) :unknown))))
+             :number :unknown))
+      # in/inim: same :number result as `get`, but the declaration
+      # evidence records :u64load rather than :number. Rationale
+      # (Stream F): when such a slot is ALSO reused for u64 temps, the
+      # mix may declare uint64_t ONLY because the in/inim emission
+      # commits to a GUARDED load into u64-declared slots (unwrap into a
+      # double scratch, abort unless nonneg + integral + < 2^64, then
+      # cast) -- the guard runs BEFORE any lossy conversion, matching
+      # where boxed int/u64 errors. Without this evidence split, in/inim
+      # writes were invisible to declarations entirely (consumer site
+      # #10 of the new-opcode lesson), and the double store into a
+      # uint64_t slot happened UNGUARDED -- UB on a negative input.
+      (or (= wop 'in) (= wop 'inim))
+      (do (put wtypes (ins 1)
+               (if (or (= :array (get wtypes (ins 2) :unknown))
+                       (= :tuple (get wtypes (ins 2) :unknown)))
+                 :number :unknown))
+        (def st0 (or (get wsets (ins 1)) @{}))
+        (put st0 (if (or (= :array (get wtypes (ins 2) :unknown))
+                         (= :tuple (get wtypes (ins 2) :unknown)))
+                   :u64load :unknown) true)
+        (put wsets (ins 1) st0))
+      (= wop 'call)
+      (do (def wta (get (get taccs id) wpc))
+        (if (and wta (= (wta :kind) :pread))
+          # Phase 5: a validated constant-key table read declares the
+          # field's exact type
+          (wput (ins 1) (wta :type))
+          (do (def wtid (get cmap wpc))
+            (if wtid
+              (wput (ins 1) (rts wtid))
+              (do (def wpdt (pure-dest-type id wpc))
+                (if wpdt
+                  (do (wput (ins 1) wpdt)
+                    # Stream F: an (int/to-number v) result is a double
+                    # that the emission GUARDS at 2^53 before converting
+                    # out of uint64_t -- exact in BOTH representations,
+                    # so it must not force a u64-reusing slot to refuse.
+                    # Recorded as :u64tonum evidence; decl-kind resolves
+                    # it to whichever concrete kind the slot's other
+                    # writes need (see the u64 purity rule below).
+                    (def wcn (get (get core-call-map id) wpc))
+                    (when (and wcn (= :u64-to-num (get (get infer/pure-calls wcn) :c)))
+                      (def st0 (or (get wsets (ins 1)) @{}))
+                      (put st0 :u64tonum true)
+                      (put wsets (ins 1) st0)
+                      (put wtypes (ins 1) :number)))
+                  # call-shaped access declares a numeric dst (wtypes stands in
+                  # for st in this linear sweep; same rule as flow-check)
+                  (do (def wsh (call-shape-idx d wpc wtypes))
+                    (when wsh (wput (ins 1) :number)))))))))
+      nil)
+    (++ wpc)
+    (def wpos (get emit-writers wop))
+    (when wpos
+      (def dst (ins wpos))
+      (if (>= dst arity)
+        (put written dst true)
+        (put pwritten dst true))))
+  (def ct (emit-kernel-type rt))
+  # Join-aware declarations: a reused slot must DECLARE a type that
+  # holds EVERYTHING ever written to it. Last-wins miscompiled
+  # silently here (nbody energy: a bool/int temp shared with double
+  # writes declared `int`, truncating 0.5*m to 0). Resolution, in order:
+  # unanalyzable (:unknown mixes, 64-bit sign mixes, composite mixes)
+  # refuses loudly; any float-family write -> double (bools and ints
+  # convert exactly into it; >2^53 ints keep the documented int-width
+  # caveat); int mixes widen soundly (:long, else :u64, else int64_t
+  # for narrower mixes); singletons keep exact current behavior.
+  (defn decl-kind [kinds]
+    # nil = keep the legacy wtypes fallback (dead/odd singletons only)
+    (cond (= 0 (length kinds)) nil
+          (and (= 1 (length kinds)) (= (kinds 0) :unknown)) nil
+          (and (> (length kinds) 1)
+               (some (fn [t] (= t :unknown)) kinds))
+          :bad-unknown
+          # Stream F: a u64 slot may mix ONLY with :u64ok (nonneg ldi
+          # immediates, exact in uint64_t) and :u64load (in/inim loads,
+          # which EMIT GUARDED into u64-declared slots). Everything in
+          # the set is then exact-or-aborting in uint64_t.
+          # :u64tonum is an (int/to-number v) result. It is exact in
+          # double, and exact in uint64_t ONLY because the emission
+          # guards 2^53 -- but the value IS a double at that point, so a
+          # slot holding real u64 temps must still declare uint64_t and
+          # the conversion must happen at the assignment. Resolving this
+          # slot to :double while u64 arm writes land in it produced
+          # `s24 | s25` with s25 a double (a C type error) -- the
+          # declaration must follow the u64 writes, and the u64-tonumber
+          # store is the one that converts.
+          # :number here is a write whose value came from within the
+          # u64 domain itself (a u64-arm result stored back). It is a
+          # FLOW type, not a concrete kind -- the same reason :u64ok is
+          # admitted -- and admitting it only matters when real u64
+          # writes are also present, which is exactly when uint64_t is
+          # the correct declaration.
+          (and (some (fn [t] (= t :u64)) kinds)
+               (all (fn [t] (or (= t :u64) (= t :u64ok) (= t :u64load)
+                                (= t :u64tonum) (= t :number))) kinds))
+          :u64
+          # :u64tonum without u64 involvement is an ordinary double
+          (some (fn [t] (= t :u64tonum)) kinds)
+          (if (some (fn [t] (or (= t :unknown) (= t :nil) (= t :array)
+                                (= t :tuple) (= t :string) (= t :struct)
+                                (= t :keyword) (= t :symbol) (= t :value)
+                                (= t :table) (= t :buffer) (= t :fiber)
+                                (= t :function) (= t :cfunction)
+                                (= t :abstract) (= t :pointer))) kinds)
+            :bad-unknown
+            :double)
+          # :u64load without u64 involvement is an ordinary numeric load
+          (some (fn [t] (= t :u64load)) kinds)
+          (if (some (fn [t] (or (= t :unknown) (= t :array) (= t :tuple)
+                                (= t :string) (= t :keyword) (= t :symbol)
+                                (= t :nil) (= t :struct) (= t :value)
+                                (= t :table) (= t :buffer) (= t :fiber)
+                                (= t :function) (= t :cfunction)
+                                (= t :abstract) (= t :pointer))) kinds)
+            :bad-unknown
+            :double)
+          # Stream F: :u64ok is declaration evidence from `ldi` of a
+          # NONNEGATIVE immediate -- exact in uint64_t AND in int64/double,
+          # so it is compatible with whichever concrete kind the slot's
+          # other writes need. Resolve it first: alongside u64 it
+          # declares uint64_t; otherwise it behaves as :long.
+          (and (some (fn [t] (= t :u64ok)) kinds)
+               (all (fn [t] (or (= t :u64ok) (= t :u64))) kinds))
+          :u64
+          # a u64-holding slot must otherwise hold ONLY u64s (folding
+          # {:number :u64} to :double silently rounds above 2^53).
+          (and (some (fn [t] (= t :u64)) kinds) (> (length kinds) 1))
+          :bad-sign
+          # :u64ok without any u64 present is just a nonneg long
+          (some (fn [t] (= t :u64ok)) kinds)
+          (if (all (fn [t] (or (= t :u64ok) (= t :long) (get int-hints t))) kinds)
+            :long
+            (if (some (fn [t] (or (= t :double) (= t :float) (= t :number))) kinds)
+              :double
+              :long))
+          (some (fn [t] (or (= t :double) (= t :float) (= t :number))) kinds)
+          :double
+          (and (some (fn [t] (= t :long)) kinds)
+               (some (fn [t] (= t :u64)) kinds))
+          :bad-sign
+          (some (fn [t] (= t :long)) kinds) :long
+          (some (fn [t] (= t :u64)) kinds) :u64
+          (some (fn [t] (get int-hints t)) kinds) :long
+          (= 1 (length kinds)) (kinds 0)
+          :bool))
+  (var slotbad nil)
+  (def decl-types @{})
+  (each slot (sort (keys written))
+    (when (and (nil? slotbad) (>= slot arity))
+      (def kinds (keys (or (get wsets slot) @{})))
+      (def dk (decl-kind kinds))
+      (cond (= dk :bad-unknown)
+            (set slotbad (string "slot s" slot " mixes unanalyzable "
+                                 (string/join (map string kinds) "/")))
+            (= dk :bad-sign)
+            (set slotbad (string "slot s" slot " mixes u64 with non-u64: " (string/join (map string kinds) "/")))
+            (and (> (length kinds) 1)
+                 (some (fn [t] (or (= t :array) (= t :tuple) (= t :struct)
+                                   (= t :nil) (= t :string)
+                                   (= t :keyword) (= t :symbol)
+                                   (= t :value) (= t :table) (= t :buffer)
+                                   (= t :fiber) (= t :function)
+                                   (= t :cfunction) (= t :abstract)
+                                   (= t :pointer))) kinds))
+            # Phase 2: a slot reused by the register allocator for both
+            # a string value and anything else (e.g. a comparison's
+            # bool result reusing the same temp a later branch no
+            # longer needs as a string) must refuse, not silently fall
+            # through decl-kind's unconditional :bool default -- that
+            # would declare the slot `int` and then try to assign a
+            # BenderString pointer into it (a real miscompile, caught
+            # only by the C compiler's own type error, not by us).
+            (set slotbad (string "slot s" slot " mixes "
+                                 (string/join (map string kinds) "/")))
+            dk
+            (put decl-types slot dk))))
+  (def lines @[])
+  (var used-externs @[])
+  (var used-externs @[])
+  (each slot (sort (keys written))
+    # Phase 1: a slot whose only writes are call destinations for a
+    # :nil-returning (void) callee needs no C declaration at all --
+    # `void sN;` is an invalid incomplete-type declaration, and the
+    # call-emission branch above never assigns or reads such a slot
+    # (bare statement call, no assignment).
+    (def dt (get decl-types slot (get wtypes slot :double)))
+    (unless (= dt :nil)
+      (array/push lines (string "    " (emit-kernel-type dt ct)
+                               " s" slot ";"))))
+  (var bad nil)
+  (when slotbad (set bad slotbad))
+  (each start leaders
+    (def st (get states start))
+    (if (nil? st)
+      (set bad "unreachable block")
+      (do
+        (unless (= start 0) (array/push lines (string "L" start ":;")))
+        (var pending @[])
+        (var spread false)
+        (var pc start)
+        (def endx (get block-end start))
+        (while (and (< pc endx) (nil? bad))
+          (def ins (code pc))
+          (def op (ins 0))
+          # call-shaped access is resolved ONCE per site, before the
+          # state update below runs: the dest slot often reuses the
+          # index temp ((ldi 2 0) (push 2) (call 2 0)), so testing
+          # after the update would see the :number result instead of
+          # the :long index and refuse. Both the state rule and the
+          # emission arm below share this snapshot.
+          (def sh-now
+            (when (and (or (= op 'call) (= op 'tcall))
+                       (nil? (get cmap pc)))
+              (call-shape-idx d pc st)))
+          # Phase 5: snapshot of a VALIDATED constant-key table read at
+          # this pc (from infer's taccs -- same pattern as cmap): loaded
+          # before the state update below because the dest slot often
+          # reuses the key-constant temp once its live range ends.
+          (def ta-now
+            (when (or (= op 'call) (= op 'tcall))
+              (def ta (get (get taccs id) pc))
+              (when (and ta (= (ta :kind) :pread)) ta)))
+          # Phase 5: the mktab arm below needs the pending VALUE
+          # expressions, but the state-update cond's literal-constructor
+          # arm resets pending before the emission cond runs -- snapshot
+          # the arg list first (same pattern as ta-now).
+          (def mk-now
+            (when (= op 'mktab) (array ;pending)))
+          # Check direct-call args against their PRE-call types. The VM
+          # may reuse an argument register for the call's destination;
+          # after the state update, that register has the return type.
+          (def args-now
+            (when (and (or (= op 'call) (= op 'tcall))
+                       (number? (get cmap pc)))
+              (call-args-compatible? (get cmap pc) st d pc)))
+          # Optimizer level 1 (slot coalescing) aliasing snapshot for
+          # `get`: the register allocator reuses the index temp as the
+          # result slot (`get 3 2 3` -- dest == index), and the state
+          # update below has already written the RESULT type (:number)
+          # into that slot by the time the emission gate reads it, so
+          # the int-family proof would fail on its own output. Gate on
+          # what the instruction actually READS -- same pattern as
+          # sh-now/ta-now above, recorded for the emission arm below.
+          (def get-now
+            (when (or (= op 'get) (= op 'in))
+              @[(get st (ins 2) :unknown) (get st (ins 3) :unknown)]))
+          # inim: container type only; the index is a compile-time
+          # unsigned immediate, never a slot.
+          (def inim-now
+            (when (= op 'inim) (get st (ins 2) :unknown)))
+          # keep the slot-type state current (mirrors flow-check)
+          (cond
+            (= op 'ldi) (put st (ins 1) :long)
+            (= op 'ldc) (put st (ins 1) (infer/const-num-type d (ins 2)))
+            (= op 'ldn) (put st (ins 1) :nil)
+            (or (= op 'ldt) (= op 'ldf)) (put st (ins 1) :bool)
+            (= op 'len) (put st (ins 1) :long)
+            (= op 'movn) (put st (ins 1) (get st (ins 2) :unknown))
+            (= op 'movf) (put st (ins 2) (get st (ins 1) :unknown))
+            (get infer/arith-im-ops op)
+            (put st (ins 1) (infer/arith-join (get st (ins 2) :unknown) :long))
+            (get infer/div-ops op)
+            (put st (ins 1) :double)
+            (get infer/arith-ops op)
+            (put st (ins 1)
+                 (infer/arith-join (get st (ins 2) :unknown)
+                                   (get st (ins 3) :unknown)))
+            (get infer/bit-im-ops op)
+            (put st (ins 1) (infer/bit-join-im (get st (ins 2) :unknown) op))
+            (get infer/bit-ops op)
+            (put st (ins 1)
+                 (infer/bit-join-reg (get st (ins 2) :unknown)
+                                     (get st (ins 3) :unknown) op))
+            (get infer/cmp-ops op) (put st (ins 1) :bool)
+            (or (= op 'mkarr))
+            (do (put st (ins 1) :array) (set pending @[]))
+            (or (= op 'mktup) (= op 'mkbtp))
+            (do (put st (ins 1) :tuple) (set pending @[]))
+            (or (= op 'mkbuf) (= op 'mkstr) (= op 'mkstu) (= op 'mktab))
+            (do (put st (ins 1) :unknown) (set pending @[]))
+
+            (= op 'ldu) (put st (ins 1) :unknown)
+            # Step 11: array access (mirrors infer/scan-def rules).
+            # :number indices accepted (runtime guard at emission);
+            # put/puti preserve the container type (see infer).
+            (= op 'get)
+            (put st (ins 1)
+                 (if (and (or (= :array (get st (ins 2) :unknown))
+                              (= :tuple (get st (ins 2) :unknown)))
+                          (or (infer/int-family? (get st (ins 3) :unknown))
+                              (= :number (get st (ins 3) :unknown))))
+                   :number :unknown))
+            (= op 'in)
+            (put st (ins 1)
+                 (if (and (or (= :array (get st (ins 2) :unknown))
+                              (= :tuple (get st (ins 2) :unknown)))
+                          (or (infer/int-family? (get st (ins 3) :unknown))
+                              (= :number (get st (ins 3) :unknown))))
+                   :number :unknown))
+            (= op 'inim)
+            (put st (ins 1)
+                 (if (or (= :array (get st (ins 2) :unknown))
+                         (= :tuple (get st (ins 2) :unknown)))
+                   :number :unknown))
+            (= op 'call)
+            (if ta-now
+              (put st (ins 1) (ta-now :type))
+              (do (def tid (get cmap pc))
+                (if tid
+                  (put st (ins 1) (rts tid))
+                  (do (def pdt (pure-dest-type id pc))
+                    (if pdt
+                      (put st (ins 1) pdt)
+                      (when sh-now (put st (ins 1) :number)))))))
+            nil)
+          (cond
+            (= op 'ldi)
+            (array/push lines (string "    s" (ins 1) " = " (ins 2) ";"))
+            # Phase 6: boolean literals. ldt/ldf were write-swept (:bool)
+            # and flow-typed but never emitted, so ANY function whose
+            # body returns or branches on true/false stayed boxed.
+            (or (= op 'ldt) (= op 'ldf))
+            (array/push lines (string "    s" (ins 1) " = "
+                                      (if (= op 'ldt) "1" "0") ";"))
+            (= op 'ldc)
+            (do (def cval ((or (d :constants) @[]) (ins 2)))
+              (cond
+                (= :cfunction (type cval))
+                # dead callee load (math/floor etc.): the call arms
+                # resolve by core name; any live use of the loaded value
+                # carries :unknown through flow, refusing at the use site
+                # (same discipline as the ldu skip below).
+                nil
+                # A literal boolean stored in the constant table (e.g.
+                # a quoted/quoted-in value) is the same :bool leaf.
+                (= :boolean (type cval))
+                (array/push lines (string "    s" (ins 1) " = "
+                                          (if cval "1" "0") ";"))
+                # Phase 5 carve-out: a keyword constant that feeds only
+                # a closed-shape table key never emits at all -- field
+                # indices resolve statically, and its slot may be
+                # declared for a reused numeric temp instead.
+                (and (= :keyword (type cval))
+                     (dead-key-ldc? id d pc (ins 1) cval))
+                nil
+                # Phase 2/3: a string/keyword/symbol constant references
+                # its deduplicated static slot (materialized once in
+                # native_init -- see atom-const-name/emit-c-string-literal).
+                (atom-const? (type cval))
+                (array/push lines (string "    s" (ins 1) " = "
+                                          (atom-const-name (type cval) cval) ";"))
+                (do (unless (and cval (= :number (type cval)))
+                      (set bad "ldc non-number")
+                      (break))
+                  (array/push lines (string "    s" (ins 1) " = " (emit-c-num cval) ";")))))
+            (= op 'ret)
+            (do (def rvt (get st (ins 1) :unknown))
+              # family check: int fn returns int-family values, float fn
+              # returns any numeric (int promotes); array fn returns the
+              # array (in place); C converts the width; void fn's slot
+              # must itself have resolved to :nil (sound per the type-join
+              # widening argument at this function's native-eligibility gate)
+              (def ok (cond
+                        (= rt :array) (= rvt :array)
+                        (= rt :nil) (= rvt :nil)
+                        (= rt :bool) (= rvt :bool)
+                        (= rt :value) (= rvt :value)
+                        (get int-hints rt) (get int-hints rvt)
+                        (get float-hints rt)
+                        (or (get infer/numeric-types rvt) (= rvt :bool))
+                        # Phase 6: opaque/raw ABI returns pass the value
+                        # through unchanged; the slot must have resolved
+                        # to exactly the same concrete type (the wrapper
+                        # boxes it once at the boundary).
+                        (and (get abi-return-types rt)
+                             (not (get infer/numeric-types rt)))
+                        (= rt rvt)
+                        nil))
+              (unless ok
+                (set bad (string "ret slot is " rvt " not " rt))
+                (break))
+              (array/push lines (if (= rt :nil) "    return;"
+                                   (string "    return " (emit-slot (ins 1) arity) ";"))))
+            # retn (JOP_RETURN_NIL): a bare nil return with no value slot
+            # at all -- only sound for a function whose whole-program
+            # return type already resolved to :nil (same argument as 'ret
+            # above); any other rt here would mean type-join should have
+            # already widened away from :nil, so refuse defensively.
+            (= op 'retn)
+            (if (= rt :nil)
+              (array/push lines "    return;")
+              (do (set bad (string "retn in non-nil-returning fn (rt=" rt ")"))
+                (break)))
+            (= op 'push) (array/push pending (emit-slot (ins 1) arity))
+            (= op 'push2)
+            (do (array/push pending (emit-slot (ins 1) arity))
+              (array/push pending (emit-slot (ins 2) arity)))
+            (= op 'push3)
+            (do (array/push pending (emit-slot (ins 1) arity))
+              (array/push pending (emit-slot (ins 2) arity))
+              (array/push pending (emit-slot (ins 3) arity)))
+            (= op 'pusha) (set bad "spread args")
+            (= op 'jmp)
+            (array/push lines (string "    goto L" (+ pc (ins 1)) ";"))
+            (get emit-cond-jumps op)
+            (do (def cnd (get st (ins 1) :unknown))
+              (unless (= cnd :bool)
+                (set bad (string "branch condition is " cnd " not bool"))
+                (break))
+              (if (= op 'jmpif)
+                (array/push lines (string "    if (" (emit-slot (ins 1) arity) ") goto L" (+ pc (ins 2)) ";"))
+                (array/push lines (string "    if (!" (emit-slot (ins 1) arity) ") goto L" (+ pc (ins 2)) ";"))))
+            (get emit-cmp-c op)
+            (cond
+              # Phase 2: string (in)equality is a BYTE-CONTENT compare,
+              # not a pointer compare -- raw C `==`/`!=` on two
+              # BenderString values would compare the pointers, which is
+              # wrong whenever two distinct string objects hold equal
+              # bytes (the overwhelmingly common case: no one strings
+              # are interned). Only (eq/neq) have two real operand
+              # slots to inspect this way; (eqim/neqim) compare against
+              # a small-int immediate and never apply to strings (a
+              # string can't be a bytecode immediate), so they keep the
+              # numeric path unconditionally.
+              (and (not (get emit-cmp-im op))
+                   (or (= op 'eq) (= op 'neq))
+                   (= :string (get st (ins 2) :unknown))
+                   (= :string (get st (ins 3) :unknown)))
+              (array/push lines
+                          (string "    s" (ins 1) " = "
+                                  (if (= op 'neq) "!" "")
+                                  "bender_string_equal(" (emit-slot (ins 2) arity)
+                                  ", " (emit-slot (ins 3) arity) ");"))
+              # Phase 4: cross-class comparison (value rep vs pointer
+              # rep, both concrete): never equal by Bender semantics
+              # (bender_equals checks type first), so the result is a
+              # compile-time constant. Raw C `==` here is invalid C
+              # (double vs const uint8_t*) -- previously surfaced only
+              # as a late C-compiler error, now handled soundly.
+              (and (not (get emit-cmp-im op))
+                   (or (= op 'eq) (= op 'neq))
+                   (mixed-class-cmp? (get st (ins 2) :unknown)
+                                     (get st (ins 3) :unknown)))
+              (array/push lines
+                          (string "    s" (ins 1) " = "
+                                  (if (= op 'eq) "0" "1") ";"))
+              (get emit-cmp-im op)
+              (array/push lines
+                          (string "    s" (ins 1) " = "
+                                  (emit-slot (ins 2) arity) " " (emit-cmp-c op) " "
+                                  (ins 3) ";"))
+              (array/push lines
+                          (string "    s" (ins 1) " = "
+                                  (emit-slot (ins 2) arity) " " (emit-cmp-c op) " "
+                                  (emit-slot (ins 3) arity) ";")))
+            (= op 'div)
+            # int-family: C integer division truncates (needs a
+            # documented policy in step 13); float-family: real division.
+            # Operands cast through (double) as needed (boxed div is
+            # always real); the dest must declare double.
+            (do (def d1 (div-operand-expr st (ins 2) arity))
+              (def d2 (div-operand-expr st (ins 3) arity))
+              (if (and d1 d2 (div-dest-ok? wtypes (ins 1)))
+                (do (set pending @[])
+                  (array/push lines
+                              (string "    s" (ins 1) " = " d1 " / " d2 ";")))
+                (do (set bad "div needs float-compatible operands and dest (policy TBD)")
+                  (break))))
+            # divim (x / const): same policy as div, denominator needs
+            # no cast (int consts promote in double division). Int path
+            # needs nonneg src (PGO) and a nonzero const (a const zero
+            # denominator would trap, so it refuses instead of guarding).
+            (= op 'divim)
+            (do (def d1 (div-operand-expr st (ins 2) arity))
+              (cond
+                (and d1 (div-dest-ok? wtypes (ins 1)))
+                (do (set pending @[])
+                  (array/push lines
+                              (string "    s" (ins 1) " = " d1 " / "
+                                      (ins 3) ";")))
+                (and (not= (ins 3) 0)
+                     (nonneg-operand? (get nnp id) pwritten (ins 2) st))
+                (do (set pending @[])
+                  (array/push lines
+                              (string "    if (" (emit-slot (ins 2) arity)
+                                      " < 0) { fprintf(stderr, \"int div out of nonneg domain\\n\"); abort(); }"))
+                  (array/push lines
+                              (string "    s" (ins 1) " = "
+                                      (emit-slot (ins 2) arity) " / "
+                                      (ins 3) ";")))
+                (do (set bad "divim needs float or nonneg-int operands (policy TBD)")
+                  (break))))
+            # divf/mod/rem: float-family only (C % truncates toward zero
+            # but Bender mod is floor-based — they diverge on negatives;
+            # doubles via libm match boxed exactly, same op order).
+            # Operands checked like div: int64 operands would truncate.
+            # PGO-nonneg int path below: trunc == floor when both
+            # operands are >= 0. PGO evidence is not proof, so the int
+            # path guards BOTH zero (trap otherwise) and negativity
+            # (silent miscompile otherwise) fail-loud, like OOB.
+            (= op 'divf)
+            (do (def d1 (div-operand-expr st (ins 2) arity))
+              (def d2 (div-operand-expr st (ins 3) arity))
+              (cond
+                (and d1 d2 (div-dest-ok? wtypes (ins 1)))
+                (do (set pending @[])
+                  (array/push lines
+                              (string "    s" (ins 1) " = floor(" d1 " / " d2 ");")))
+                (and (nonneg-operand? (get nnp id) pwritten (ins 2) st)
+                     (nonneg-operand? (get nnp id) pwritten (ins 3) st))
+                (do (set pending @[])
+                  (array/push lines (emit-intdiv-guard (ins 2) (ins 3) arity))
+                  (array/push lines
+                              (string "    s" (ins 1) " = "
+                                      (emit-slot (ins 2) arity) " / "
+                                      (emit-slot (ins 3) arity) ";")))
+                (do (set bad "divf needs float or nonneg-int operands (policy TBD)")
+                  (break))))
+            (= op 'rem)
+            (do (def d1 (div-operand-expr st (ins 2) arity))
+              (def d2 (div-operand-expr st (ins 3) arity))
+              (cond
+                (and d1 d2 (div-dest-ok? wtypes (ins 1)))
+                (do (set pending @[])
+                  (array/push lines
+                              (string "    s" (ins 1) " = fmod(" d1 ", " d2 ");")))
+                (and (nonneg-operand? (get nnp id) pwritten (ins 2) st)
+                     (nonneg-operand? (get nnp id) pwritten (ins 3) st))
+                (do (set pending @[])
+                  (array/push lines (emit-intdiv-guard (ins 2) (ins 3) arity))
+                  (array/push lines
+                              (string "    s" (ins 1) " = "
+                                      (emit-slot (ins 2) arity) " % "
+                                      (emit-slot (ins 3) arity) ";")))
+                (do (set bad "rem needs float or nonneg-int operands (policy TBD)")
+                  (break))))
+            (= op 'mod)
+            (do (def d1 (div-operand-expr st (ins 2) arity))
+              (def d2 (div-operand-expr st (ins 3) arity))
+              (cond
+                (and d1 d2 (div-dest-ok? wtypes (ins 1)))
+                (do (set pending @[])
+                  (array/push lines
+                              (string "    s" (ins 1) " = (" d2 ") == 0 ? ("
+                                      d1 ") : ((" d1 ") - (" d2 ") * floor(("
+                                      d1 ") / (" d2 ")));")))
+                (and (nonneg-operand? (get nnp id) pwritten (ins 2) st)
+                     (nonneg-operand? (get nnp id) pwritten (ins 3) st))
+                (do (set pending @[])
+                  (array/push lines (emit-intdiv-guard (ins 2) (ins 3) arity))
+                  (array/push lines
+                              (string "    s" (ins 1) " = "
+                                      (emit-slot (ins 2) arity) " % "
+                                      (emit-slot (ins 3) arity) ";")))
+                (do (set bad "mod needs float or nonneg-int operands (policy TBD)")
+                  (break))))
+            # Phase 5: moving a closed-shape table slot (the compiler's
+            # callee-position move) is dead in emitted code -- the flat
+            # struct lives in its own variable and access sites refer
+            # to it directly.
+            (= op 'movn)
+            (if (get (get tshapes id) (ins 2))
+              nil
+              (array/push lines (string "    s" (ins 1) " = "
+                                        (emit-slot (ins 2) arity) ";")))
+            (= op 'movf)
+            (if (get (get tshapes id) (ins 1))
+              nil
+              (array/push lines (string "    s" (ins 2) " = "
+                                        (emit-slot (ins 1) arity) ";")))
+            # Phase 5: a proven closed-shape mktab lowers to a LOCAL C
+            # struct (declared and zero-initialized right here -- valid
+            # C, and the single-construction rule guarantees this site
+            # executes at most once per call) plus field stores from
+            # the pending VALUE expressions (odd positions; even
+            # positions are the keyword keys, resolved statically --
+            # their ldc loads were skipped as dead keys). The struct
+            # lives in its own variable, NOT the table slot: the slot
+            # was almost certainly reused by the register allocator
+            # for the construction operands. No shape -> refuse (the
+            # table stays boxed in the interpreter fallback, never a
+            # forced layout).
+            (= op 'mktab)
+            (do (def mshp (get (get tshapes id) (ins 1)))
+              (if mshp
+                (do
+                  (def snm (nshape-name id mshp))
+                  (def svn (nshape-var mshp))
+                  (array/push lines
+                              (string "    struct " snm " { "
+                                      (string/join
+                                        (seq [i :range [0 (length (mshp :order))]]
+                                          (string (nshape-ctype ((mshp :fields) ((mshp :order) i)))
+                                                  " f" i)) "; ") "; };"))
+                  (array/push lines
+                              (string "    struct " snm " " svn " = {0};"))
+                  (var mi 0)
+                  (each mk (mshp :order)
+                    (array/push lines
+                                (string "    " svn ".f" mi " = ("
+                                        (nshape-ctype ((mshp :fields) mk)) ")("
+                                        (mk-now (+ 1 (* 2 mi))) ");"))
+                    (++ mi))
+                  (set pending @[]))
+                (do (set bad "unhandled op mktab")
+                  (break))))
+            # Step 11: array access. bender get-OOB returns nil, which has
+            # no unboxed representation — the native kernel aborts
+            # instead (documented opt-in divergence). In-bounds loops of
+            # the `for i 0 (length a)` shape never trip it.
+            (= op 'len)
+            (do (def lbase (get st (ins 2) :unknown))
+              (unless (or (= lbase :array) (= lbase :tuple))
+                (set bad "len of non-array")
+                (break))
+              (array/push lines (string "    s" (ins 1) " = "
+                                        (if (= lbase :tuple)
+                                          (string "bender_tuple_head(" (emit-slot (ins 2) arity) ")->length")
+                                          (string (emit-slot (ins 2) arity) "->count")) ";")))
+            (= op 'get)
+            (do
+              # Gate on the get-now snapshot (PRE-update operand types):
+              # level 1 coalesces the index temp into the dest slot, so
+              # st has already been overwritten with the result type.
+              # Mirrors the state rule above exactly -- :number indices
+              # accepted, with the integrality guard below.
+              (def gbase (get-now 0))
+              (def gtup (= gbase :tuple))
+              (unless (and (or (= gbase :array) gtup)
+                           (or (infer/int-family? (get-now 1))
+                               (= :number (get-now 1))))
+                (set bad (if gtup "get requires tuple and int index"
+                             "get requires array and int index"))
+                (break))
+              # tuples index the inline data directly (BenderTuple IS
+              # const Bender*); length lives in the head. Arrays use
+              # ->data/->count. Bounds abort either way (fail loud).
+              (def garr (emit-slot (ins 2) arity))
+              (def gidxd (emit-slot (ins 3) arity))
+              (def gidx (string "(int64_t)(" gidxd ")"))
+              (def gbound (if gtup (string "bender_tuple_head(" garr ")->length")
+                              (string garr "->count")))
+              (def gdata (if gtup (string garr "[" gidx "]")
+                             (string garr "->data[" gidx "]")))
+              (def oobmsg (if gtup "tuple index out of bounds"
+                              "array index out of bounds"))
+              (emit-index-check lines gidxd (= :number (get-now 1)))
+              (emit-oob-check lines gidx gbound oobmsg
+                              (loop-elide-upper? d pc (ins 2) (ins 3) id st))
+              # Stream F: when this slot is DECLARED uint64_t (a
+              # u64 temp the allocator reused for the load), unwrap into
+              # a double scratch FIRST and guard nonneg+integral+<2^64
+              # BEFORE any conversion to uint64_t -- a negative or
+              # fractional value would otherwise convert (UB / wrap)
+              # before the check, diverging from where boxed int/u64
+              # errors. Bare statement: branches push their own lines
+              # (an earlier nesting bug pushed the do's VALUE -- the
+              # lines array itself -- into lines, and string/join then
+              # hit a non-byte item).
+              (if (= :u64 (get decl-types (ins 1)))
+                            (do
+                              (array/push lines (string "    { double nxu_ = bender_unwrap_number(" gdata ");"))
+                              (array/push lines (string "      if (!(nxu_ >= 0.0 && nxu_ == floor(nxu_) && nxu_ < 18446744073709551616.0)) { fprintf(stderr, \"u64 load domain error\\n\"); abort(); }"))
+                              (array/push lines (string "      s" (ins 1) " = (uint64_t)nxu_; }"))
+                              nil)
+                            (array/push lines
+                                        (string "    s" (ins 1) " = bender_unwrap_number(" gdata ");"))))
+            # `in` is emitted exactly like `get`: same array/tuple gate,
+            # same integrality and bounds checks. Semantically it is a
+            # BETTER match than get -- the emitted code aborts on an
+            # out-of-range index, which is what `in` does (get would
+            # return nil, which has no unboxed representation). Needed
+            # because ttfx now indexes limb arrays with (in a i) rather
+            # than call syntax, which previously made kernels fail with
+            # "unhandled op in"/"unhandled op inim".
+            (= op 'in)
+            (do
+              (def gbase (get-now 0))
+              (def gtup (= gbase :tuple))
+              (unless (and (or (= gbase :array) gtup)
+                           (or (infer/int-family? (get-now 1))
+                               (= :number (get-now 1))))
+                (set bad (if gtup "in requires tuple and int index"
+                             "in requires array and int index"))
+                (break))
+              (def garr (emit-slot (ins 2) arity))
+              (def gidxd (emit-slot (ins 3) arity))
+              (def gidx (string "(int64_t)(" gidxd ")"))
+              (def gbound (if gtup (string "bender_tuple_head(" garr ")->length")
+                              (string garr "->count")))
+              (def gdata (if gtup (string garr "[" gidx "]")
+                             (string garr "->data[" gidx "]")))
+              (def oobmsg (if gtup "tuple index out of bounds"
+                              "array index out of bounds"))
+              (emit-index-check lines gidxd (= :number (get-now 1)))
+              (emit-oob-check lines gidx gbound oobmsg
+                              (loop-elide-upper? d pc (ins 2) (ins 3) id st))
+              # Stream F: when this slot is DECLARED uint64_t (a
+              # u64 temp the allocator reused for the load), unwrap into
+              # a double scratch FIRST and guard nonneg+integral+<2^64
+              # BEFORE any conversion to uint64_t -- a negative or
+              # fractional value would otherwise convert (UB / wrap)
+              # before the check, diverging from where boxed int/u64
+              # errors. Bare statement: branches push their own lines
+              # (an earlier nesting bug pushed the do's VALUE -- the
+              # lines array itself -- into lines, and string/join then
+              # hit a non-byte item).
+              (if (= :u64 (get decl-types (ins 1)))
+                            (do
+                              (array/push lines (string "    { double nxu_ = bender_unwrap_number(" gdata ");"))
+                              (array/push lines (string "      if (!(nxu_ >= 0.0 && nxu_ == floor(nxu_) && nxu_ < 18446744073709551616.0)) { fprintf(stderr, \"u64 load domain error\\n\"); abort(); }"))
+                              (array/push lines (string "      s" (ins 1) " = (uint64_t)nxu_; }"))
+                              nil)
+                            (array/push lines
+                                        (string "    s" (ins 1) " = bender_unwrap_number(" gdata ");"))))
+            # `inim`: the index is an UNSIGNED IMMEDIATE (0..255) carried
+            # in the instruction, so there is no index slot to type-check
+            # and no integrality check to emit -- it is a known
+            # non-negative integer by construction. Only the bounds check
+            # remains.
+            (= op 'inim)
+            (do
+              (def gtup (= inim-now :tuple))
+              (unless (or (= inim-now :array) gtup)
+                (set bad "inim requires array or tuple")
+                (break))
+              (def garr (emit-slot (ins 2) arity))
+              (def gidx (string "(int64_t)" (ins 3)))
+              (def gbound (if gtup (string "bender_tuple_head(" garr ")->length")
+                              (string garr "->count")))
+              (def gdata (if gtup (string garr "[" gidx "]")
+                             (string garr "->data[" gidx "]")))
+              (def oobmsg (if gtup "tuple index out of bounds"
+                              "array index out of bounds"))
+              (emit-oob-check lines gidx gbound oobmsg false)
+              # Stream F: when this slot is DECLARED uint64_t (a
+              # u64 temp the allocator reused for the load), unwrap into
+              # a double scratch FIRST and guard nonneg+integral+<2^64
+              # BEFORE any conversion to uint64_t -- a negative or
+              # fractional value would otherwise convert (UB / wrap)
+              # before the check, diverging from where boxed int/u64
+              # errors. Bare statement: branches push their own lines
+              # (an earlier nesting bug pushed the do's VALUE -- the
+              # lines array itself -- into lines, and string/join then
+              # hit a non-byte item).
+              (if (= :u64 (get decl-types (ins 1)))
+                            (do
+                              (array/push lines (string "    { double nxu_ = bender_unwrap_number(" gdata ");"))
+                              (array/push lines (string "      if (!(nxu_ >= 0.0 && nxu_ == floor(nxu_) && nxu_ < 18446744073709551616.0)) { fprintf(stderr, \"u64 load domain error\\n\"); abort(); }"))
+                              (array/push lines (string "      s" (ins 1) " = (uint64_t)nxu_; }"))
+                              nil)
+                            (array/push lines
+                                        (string "    s" (ins 1) " = bender_unwrap_number(" gdata ");"))))
+            (= op 'put)
+            # Phase 5 first: a VALIDATED constant-key table write (infer
+            # taccs) lowers to a direct member store into the flat
+            # struct -- same pwrite discipline as the :kernel intrinsics
+            # (:long into a :double field casts exactly for |v| <= 2^53,
+            # the documented int-width caveat; double into :long was
+            # already refused by the analysis).
+            (do (def pwta (get (get taccs id) pc))
+              (if (and pwta (= (pwta :kind) :pwrite))
+                (do (def pwshp (get (get tshapes id) (pwta :base)))
+                  (var pwidx -1)
+                  (var pwi 0)
+                  (each pwk (pwshp :order)
+                    (when (= pwk (pwta :field)) (set pwidx pwi))
+                    (++ pwi))
+                  (array/push lines
+                              (string "    " (nshape-var pwshp) ".f" pwidx " = ("
+                                      (nshape-ctype (pwta :type)) ")("
+                                      (emit-slot (ins 3) arity) ");")))
+              # (put arr idx val): dst IS the array slot (ins 1).
+              # :number indices carry the runtime integrality guard.
+              (do (unless (and (= :array (get st (ins 1) :unknown))
+                             (or (infer/int-family? (get st (ins 2) :unknown))
+                                 (= :number (get st (ins 2) :unknown)))
+                             (get infer/numeric-types (get st (ins 3) :unknown)))
+                  (set bad "put requires array, int index, numeric value")
+                  (break))
+              (def pidx-e (string "(int64_t)(" (emit-slot (ins 2) arity) ")"))
+              (emit-index-check lines (emit-slot (ins 2) arity)
+                                (= :number (get st (ins 2) :unknown)))
+              (emit-oob-check lines pidx-e
+                              (string (emit-slot (ins 1) arity) "->count")
+                              "array index out of bounds"
+                              (loop-elide-upper? d pc (ins 1) (ins 2) id st))
+              (array/push lines
+                          (string "    " (emit-slot (ins 1) arity) "->data[(int64_t)("
+                                  (emit-slot (ins 2) arity) ")] = bender_wrap_number("
+                                  (emit-slot (ins 3) arity) ");")))))
+            (= op 'puti)
+            # puti: constant-index put (dst=ins1, value=ins2, index=ins3).
+            # Bounds abort like put (fail loud); the constant is int32
+            # by construction (compiler range).
+            (do (unless (and (= :array (get st (ins 1) :unknown))
+                             (get infer/numeric-types (get st (ins 2) :unknown)))
+                  (set bad "puti requires array, numeric value")
+                  (break))
+              (array/push lines
+                          (string "    if (" (ins 3) " < 0 || " (ins 3)
+                                  " >= " (emit-slot (ins 1) arity)
+                                  "->count) { fprintf(stderr, \"array index out of bounds\\n\"); abort(); }"))
+              (array/push lines
+                          (string "    " (emit-slot (ins 1) arity) "->data[" (ins 3)
+                                  "] = bender_wrap_number("
+                                  (emit-slot (ins 2) arity) ");")))
+            (or (= op 'add) (= op 'sub) (= op 'mul))
+            (do (set pending @[])
+              (array/push lines
+                          (string "    s" (ins 1) " = "
+                                  (emit-slot (ins 2) arity) " " (emit-arith-c op) " "
+                                  (emit-slot (ins 3) arity) ";")))
+            (get emit-arith-im-c op)
+            (do (set pending @[])
+              (array/push lines
+                          (string "    s" (ins 1) " = "
+                                  (emit-slot (ins 2) arity) " " (emit-arith-im-c op) " "
+                                  (ins 3) ";")))
+            # Stream F: u64-domain bitwise (int/u64 abstract semantics:
+            # band/bor/bxor both-u64; shifts mask count & 63; negative
+            # count aborts, fail loud like OOB).
+            (and (get emit-bit-c op)
+                 (or (= :u64 (bit-operand-type st pt arity (ins 2)))
+                     (= :u64 (bit-operand-type st pt arity (ins 3)))))
+            (do (set pending @[])
+              (def u2 (= :u64 (bit-operand-type st pt arity (ins 2))))
+              (def u3 (= :u64 (bit-operand-type st pt arity (ins 3))))
+              (cond
+                (and (or (= op 'band) (= op 'bor) (= op 'bxor)) u2 u3)
+                (do
+                  (def ua (emit-u64-operand lines st arity (ins 2)))
+                  (def ub (emit-u64-operand lines st arity (ins 3)))
+                  (array/push lines
+                              (string "    s" (ins 1) " = " ua
+                                      (case op 'band " & " 'bor " | " " ^ ")
+                                      ub ";")))
+                (and (or (= op 'sl) (= op 'sr)) u2 (not u3))
+                (do (array/push lines
+                                (string "    if (" (emit-slot (ins 3) arity)
+                                        " < 0) { fprintf(stderr, \"u64 shift count negative\\n\"); abort(); }"))
+                  (array/push lines
+                              (string "    s" (ins 1) " = "
+                                      (emit-slot (ins 2) arity)
+                                      (if (= op 'sl) " << " " >> ")
+                                      "(((uint64_t)" (emit-slot (ins 3) arity) ") & 63);")))
+                (do (set bad (string "u64 bitwise shape unsupported: " op))
+                  (break))))
+            (and (get emit-bit-im-c op)
+                 (= :u64 (bit-operand-type st pt arity (ins 2))))
+            (do (set pending @[])
+              (cond
+                (and (or (= op 'slim) (= op 'srim)) (>= (ins 3) 0))
+                (array/push lines
+                            (string "    s" (ins 1) " = "
+                                    (emit-slot (ins 2) arity)
+                                    (if (= op 'slim) " << " " >> ")
+                                    "(" (ins 3) " & 63);"))
+                (or (= op 'bandim) (= op 'borim) (= op 'bxorim))
+                (array/push lines
+                            (string "    s" (ins 1) " = "
+                                    (emit-slot (ins 2) arity)
+                                    (case op 'bandim " & " 'borim " | " " ^ ")
+                                    "(uint64_t)" (ins 3) "ULL;"))
+                (do (set bad (string "u64 immediate bitwise shape unsupported: " op))
+                  (break))))
+            (get emit-bit-c op)
+            (do (set pending @[])
+              (def bt2 (bit-operand-type st pt arity (ins 2)))
+              (def bt3 (bit-operand-type st pt arity (ins 3)))
+              (array/push lines (emit-bit-check (emit-slot (ins 2) arity) bt2))
+              (array/push lines (emit-bit-check (emit-slot (ins 3) arity) bt3))
+              (array/push lines
+                          (string "    s" (ins 1) " = "
+                                  (get emit-bit-c op) "((int32_t)"
+                                  (emit-slot (ins 2) arity) ", (int32_t)"
+                                  (emit-slot (ins 3) arity) ");")))
+            (get emit-bit-im-c op)
+            (do (set pending @[])
+              (def bt2 (bit-operand-type st pt arity (ins 2)))
+              (array/push lines (emit-bit-check (emit-slot (ins 2) arity) bt2))
+              (array/push lines
+                          (string "    s" (ins 1) " = "
+                                  (get emit-bit-im-c op) "((int32_t)"
+                                  (emit-slot (ins 2) arity) ", (int32_t)"
+                                  (ins 3) ");")))
+            # Phase 5: a VALIDATED constant-key table read (infer
+            # taccs) lowers to a direct member load out of the flat
+            # struct (pread) -- checked before pure/core calls because
+            # the callee slot's lattice type is :unknown (a table), so
+            # no other call arm can claim it.
+            (or ta-now)
+            (do (def tshp5 (get (get tshapes id) (ta-now :base)))
+              (var tidx5 -1)
+              (var ti5 0)
+              (each tk5 (tshp5 :order)
+                (when (= tk5 (ta-now :field)) (set tidx5 ti5))
+                (++ ti5))
+              (def tmem5 (string (nshape-var tshp5) ".f" tidx5))
+              (if (= op 'tcall)
+                (array/push lines (string "    return " tmem5 ";"))
+                (array/push lines (string "    s" (ins 1) " = " tmem5 ";")))
+              (set pending @[]))
+            # call-shaped array/tuple access (see call-shape-idx):
+            # single-index (a i) into :array/:tuple lowers exactly like
+            # get (bounds abort, fail loud). Checked before the general
+            # call arm; true calls (resolved tid) fall through. Uses the
+            # sh-now snapshot (see above), never re-queries st.
+            (or sh-now)
+            (do (def sh2 sh-now)
+              (def sharr (sh2 0))
+              (def shidx (sh2 1))
+              (def shtup (= (get st sharr :unknown) :tuple))
+              (def sharr-e (emit-slot sharr arity))
+              (def shidx-e (string "(int64_t)(" (emit-slot shidx arity) ")"))
+              (def shbound (if shtup (string "bender_tuple_head(" sharr-e ")->length")
+                                   (string sharr-e "->count")))
+              (def shdata (if shtup (string sharr-e "[" shidx-e "]")
+                                     (string sharr-e "->data[" shidx-e "]")))
+              (def shoob (if shtup "tuple index out of bounds"
+                                    "array index out of bounds"))
+              (emit-index-check lines (emit-slot shidx arity) (sh2 2))
+              (emit-oob-check lines shidx-e shbound shoob
+                              (loop-elide-upper? d pc sharr shidx id st))
+              (if (= op 'tcall)
+                (array/push lines (string "    return bender_unwrap_number(" shdata ");"))
+                (array/push lines (string "    s" (ins 1) " = bender_unwrap_number(" shdata ");")))
+              (set pending @[]))
+            # pure core calls (math/floor etc.): strict name + arity +
+            # numeric-args check, lowered to libm with (double) casts.
+            # Checked after the shape arm (mutually exclusive in practice:
+            # shape needs an array callee, pure a recorded cfunction).
+            (or (and (or (= op 'call) (= op 'tcall))
+                     (nil? (get cmap pc))
+                     (not sh-now)
+                     (not ta-now)
+                     (pure-call-shape id pc st d)))
+            (do (def pres (pure-call-shape id pc st d))
+              (def pspec (pres 0))
+              (def pslots (pres 1))
+              (cond
+                # Stream F boundary casts; domains match boxed int/u64 /
+                # int/to-number errors exactly (abort = fail loud).
+                (= :u64-cast (pspec :c))
+                (do (def aslot (pslots 0))
+                  (def aty (get st aslot :unknown))
+                  (def ae (emit-slot aslot arity))
+                  (if (= :u64 aty)
+                    (array/push lines (string "    s" (ins 1) " = " ae ";"))
+                    (do
+                      (array/push lines
+                                  (string "    if (!((double)(" ae ") >= 0.0 && (double)(" ae
+                                          ") == floor((double)(" ae ")) && (double)(" ae
+                                          ") < 18446744073709551616.0)) { fprintf(stderr, \"u64 cast domain error\\n\"); abort(); }"))
+                      (array/push lines
+                                  (string "    s" (ins 1) " = (uint64_t)(double)(" ae ");"))))
+                  (set pending @[]))
+                (= :u64-to-num (pspec :c))
+                (do (def ae (emit-slot (pslots 0) arity))
+                  (array/push lines
+                              (string "    if ((" ae ") > 9007199254740992ULL) { fprintf(stderr, \"u64 to-number out of range\\n\"); abort(); }"))
+                  (if (= op 'tcall)
+                    (array/push lines (string "    return (double)(" ae ");"))
+                    (array/push lines (string "    s" (ins 1) " = (double)(" ae ");")))
+                  (set pending @[]))
+                (do
+                  (def pargs (seq [s :in pslots]
+                               (string "(double)(" (emit-slot s arity) ")")))
+                  (def pcall (string (pspec :c) "(" (string/join pargs ", ") ")"))
+                  (if (= op 'tcall)
+                    (array/push lines (string "    return " pcall ";"))
+                    (array/push lines (string "    s" (ins 1) " = " pcall ";")))
+                  (set pending @[]))))
+            (or (= op 'call) (= op 'tcall))
+            (do (def tid (get cmap pc))
+              # Path 2 struct intrinsic: a call to a def carrying
+              # :kernel metadata emits direct native-memory access
+              # instead of a call (the callee is never emitted; its
+              # boxed body serves the interpreter). Anything unclear
+              # falls through to the normal path (refuses as usual).
+              (def kn (when (number? tid)
+                        (def tinfo (get defs tid))
+                        (when tinfo (get kernel-intrinsics (get tinfo :name)))))
+              (if kn
+                (do (def kres (emit-intrinsic-call kn tid d code pc st arity
+                                                  pending spread op (ins 1)))
+                  (if (kres 0)
+                    (do (each l (kres 0) (array/push lines l))
+                      (set pending @[]))
+                    (do (set bad (kres 1)) (break))))
+                (if (string? tid)
+                # declared extern: direct C symbol call
+                (do (def ext (get externs tid))
+                  (def extret (get ext :returns))
+                  (def extc (get ext :c))
+                  (if (and extret extc (= extret rt) (not spread)
+                           (= (length pending) (length (get ext :params))))
+                    (do (array/push used-externs tid)
+                      (array/push lines
+                                  (string "    "
+                                          (if (= op 'tcall)
+                                            (string "return ")
+                                            (string ct " s" (ins 1) " = "))
+                                          extc "(" (string/join pending ", ") ");"))
+                      (set pending @[]))
+                    (do (set bad "extern signature mismatch")
+                      (break))))
+                (do (def cname (if tid (get emitted-names tid)))
+                  (def trt (if tid (rts tid) :unknown))
+                  # Numeric results compose as before. An exact array
+                  # result also composes when the destination is proven
+                  # array on this path AND every write to that C slot is
+                  # array-typed (the declaration join refuses mixed slots).
+                  # This does not unbox array elements.
+                  # Args must convert exactly (int->float ok, float->int
+                  # refuses). Tail calls keep exact match (returned as
+                  # our own value; conversion could truncate).
+                  (def ret-ok
+                    (or (and (not= trt :array) (= trt rt))
+                        (get infer/numeric-types trt)
+                        (and (= trt :array)
+                             (= (get st (ins 1) :unknown) :array)
+                             (= (get decl-types (ins 1) :unknown) :array))))
+                  # Phase 1: a :nil-returning callee produces no C value
+                  # at all -- `sN = voidfn(args);` is invalid C, so a
+                  # void callee can NEVER compose into an assignment
+                  # regardless of ret-ok's numeric test above. Call it
+                  # as a bare statement instead; the destination slot
+                  # (ins 1) is never subsequently read for a real value
+                  # (the whole-program lattice already fail-closes any
+                  # attempt to use a :nil result as something concrete).
+                  (if (and tid cname (= trt :nil) (not spread) (not= op 'tcall)
+                            args-now)
+                    (do (array/push lines
+                                    (string "    " (emit-c-name cname)
+                                            "(" (string/join pending ", ") ");"))
+                      (set pending @[]))
+                  (if (and tid cname ret-ok (not spread) (not= op 'tcall)
+                            args-now)
+                    (do (array/push lines
+                                    (string "    s" (ins 1) " = "
+                                            (emit-c-name cname) "(" (string/join pending ", ") ");"))
+                      (set pending @[]))
+                    (if (and tid cname (= trt rt) (not spread)
+                              args-now)
+                      (do (array/push lines
+                                      (string "    return " (emit-c-name cname)
+                                              "(" (string/join pending ", ") ");"))
+                        (set pending @[]))
+                      (do (when (os/getenv "BENDER_CALL_DEBUG")
+                            (eprint "call-debug pc=" pc
+                                    " core=" (string/format "%j" (get (get core-call-map id) pc))
+                                    " shape=" (string/format "%j" (pure-call-shape id pc st d))
+                                    " operand=" (string/format "%j" (get st (ins 2)))
+                                    " tid=" (string/format "%j" tid)
+                                    " native=" (string/format "%j" cname)
+                                    " target-rt=" (string/format "%j" trt)
+                                    " want-rt=" (string/format "%j" rt)
+                                    " args-now=" (if args-now "yes" "no")
+                                    " spread=" (if spread "yes" "no")))
+                        (set bad "call to non-native or type mismatch")
+                        (break)))))))))
+            # ldu (load upvalue) is dead in emitted code: static calls
+            # resolve by name, and any live use of the loaded value
+            # carries :unknown through flow, refusing at the use site.
+            # Skipping here is sound; the else below stays fail-closed.
+            (= op 'ldu) nil
+            # fail closed: an unhandled opcode previously vanished
+            # silently (puti proved it), producing wrong C. Refuse with
+            # the op name instead.
+            (do (set bad (string "unhandled op " op))
+              (break)))
+          (++ pc)))))
+  (if bad
+    [nil bad]
+    [{:code (string ct " " (emit-c-name (string (or (d :name) "?"))) "("
+             (string/join pdecls ", ") ") {\n" (string/join lines "\n") "\n}")
+      :externs used-externs}
+     nil]))

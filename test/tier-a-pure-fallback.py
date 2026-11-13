@@ -53,6 +53,8 @@ def main():
               "source": str(fixture), "native": str(native),
               "source_sha256": BODY_SHA, "bender_sha256": digest(bender),
               "callgraph_sha256": digest(repo / "tools/callgraph.ben"),
+              "callgraph_modules_sha256": {p.name: digest(p) for p in
+                                           sorted((repo / "tools").glob("callgraph-*.ben"))},
               "mkimage_sha256": digest(repo / "tools/mkimage.ben")}
 
     def run(label, argv):

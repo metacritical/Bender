@@ -1,0 +1,302 @@
+# tools/callgraph-profile.ben -- AI-authored split of tools/callgraph.ben
+# (moved verbatim). PGO profile validation and indexing for inference and
+# emission: the strict row validator, the name-keyed profile-index, the
+# identity filter that drops evidence not provably about the registered
+# definition, and the BENDER_SHAPE_REPORT table-param diagnostic.
+
+(import ./callgraph-state :prefix "")
+(import ./callgraph-profile-identity :prefix "")
+
+# PGO phase 2: profile-seeded widening. --profile FILE loads a
+# debug/profile-dump output; unanimous observations seed unhinted
+# params (never pfixed -- conflicts widen soundly as usual). Matching
+# is by defn name; same-name rows from different sources merge
+# conservatively (a slot seeds only if unanimous across all of them).
+# Never evaluate a profile: it is cache/user-controlled Bender data. Reject
+# trailing forms and malformed evidence before it can participate in seeding.
+(defn- profile-invalid [reason]
+  (error (string "invalid PGO profile: " reason)))
+
+(defn- profile-sequence [value field]
+  (unless (indexed? value) (profile-invalid (string field " must be indexed")))
+  value)
+
+(defn- profile-types [value field]
+  (when value
+    (each kind (profile-sequence value field)
+      (unless (keyword? kind) (profile-invalid (string field " has non-keyword type")))))
+  value)
+
+(defn- profile-origins [value field]
+  (def origins (if (indexed? value) value [value]))
+  (each origin origins
+    (unless (keyword? origin) (profile-invalid (string field " has non-keyword origin"))))
+  value)
+
+(defn- profile-bound [value]
+  (unless (or (nil? value)
+              (and (number? value) (= value value))
+              (= value "inf") (= value "-inf"))
+    (profile-invalid "invalid range bound"))
+  value)
+
+(defn- profile-signatures [value calls]
+  (when (or (nil? value) (= value :open)) (break value))
+  (profile-sequence value :signatures)
+  (when (> (length value) 8) (profile-invalid "signature histogram over cap"))
+  (def seen @{})
+  (var total 0)
+  (each pair value
+    (unless (and (indexed? pair) (= 2 (length pair))
+                 (indexed? (pair 0)) (<= (length (pair 0)) 8)
+                 (number? (pair 1)) (> (pair 1) 0)
+                 (= (pair 1) (math/trunc (pair 1))))
+      (profile-invalid "invalid signature entry"))
+    (each tag (pair 0) (unless (keyword? tag) (profile-invalid "invalid signature tag")))
+    (def key (string/format "%j" (pair 0)))
+    (when (get seen key) (profile-invalid "duplicate signature"))
+    (put seen key true)
+    (+= total (pair 1)))
+  (unless (= total calls) (profile-invalid "signature counts do not match calls"))
+  value)
+
+(defn- profile-rows [path]
+  (def text (slurp path))
+  (unless text (profile-invalid "cannot read profile"))
+  (def forms (parse-all text))
+  (unless (= 1 (length forms)) (profile-invalid "expected exactly one data form"))
+  (def rows (forms 0))
+  (profile-sequence rows "rows")
+  (each row rows
+    (unless (and (indexed? row) (= 2 (length row)))
+      (profile-invalid "row must be [identity info]"))
+    (def id (row 0))
+    (def info (row 1))
+    (unless (and (indexed? id) (= 3 (length id))
+                 (or (nil? (id 0)) (string? (id 0)))
+                 (number? (id 1)) (= (id 1) (math/trunc (id 1)))
+                 (or (nil? (id 2)) (string? (id 2)))
+                 (table? info))
+      (profile-invalid "invalid row identity or info"))
+    (def calls (get info :calls))
+    (unless (and (number? calls) (>= calls 0) (= calls (math/trunc calls)))
+      (profile-invalid "invalid call count"))
+    (profile-signatures (get info :signatures) calls)
+    # Edge evidence is advisory until an IR consumer guards the original
+    # bytecode shape. Reject malformed cache data rather than trusting it.
+    (def edges (get info :edges))
+    (unless (or (nil? edges) (= edges :open)
+                (and (indexed? edges) (<= (length edges) 2048)
+                     (zero? (mod (length edges) 2))
+                     (every? (map |(and (number? $) (>= $ 0)
+                                        (= $ (math/trunc $))) edges))))
+      (profile-invalid "invalid edge counters"))
+    (def receivers (get info :receivers))
+    (unless (or (nil? receivers) (= receivers :open)
+                (and (indexed? receivers) (<= (length receivers) 1024)
+                     (every? (map |(or (nil? $)
+                                        (and (indexed? $)
+                                             (every? (map keyword? $)))) receivers))))
+      (profile-invalid "invalid receiver sites"))
+    (when (and (indexed? edges) (indexed? receivers)
+               (not= (length edges) (* 2 (length receivers))))
+      (profile-invalid "edge and receiver PCs disagree"))
+    # Per-PC call-edge attribution: nil = unobserved, :open =
+    # polymorphic/unnamed, [calleeName total native] = the single observed
+    # callee name with its call counts. Shaping evidence only (it selects
+    # WHERE a continuation guard is emitted), but malformed cache data is
+    # rejected rather than trusted, exactly like :edges above.
+    (def calledges (get info :calledges))
+    (unless (or (nil? calledges) (= calledges :open)
+                (and (indexed? calledges) (<= (length calledges) 1024)
+                     (every? (map |(or (nil? $) (= $ true) (= $ :open)
+                                       (and (indexed? $) (= 3 (length $))
+                                            (string? ($ 0))
+                                            (number? ($ 1)) (>= ($ 1) 0)
+                                            (= ($ 1) (math/trunc ($ 1)))
+                                            (number? ($ 2)) (>= ($ 2) 0)
+                                            (= ($ 2) (math/trunc ($ 2)))
+                                            (<= ($ 2) ($ 1))))
+                                  calledges))))
+      (profile-invalid "invalid call edges"))
+    (when (and (indexed? calledges) (indexed? receivers)
+               (not= (length calledges) (length receivers)))
+      (profile-invalid "call edge and receiver PCs disagree"))
+    (when (and (indexed? calledges) (indexed? edges)
+               (not= (* 2 (length calledges)) (length edges)))
+      (profile-invalid "call edge and branch edge PCs disagree"))
+    # AI-authored (S0.5): per-param advisory shaping evidence. Each field is
+    # absent or a vector of per-slot nil (unobserved) | :open | closed
+    # evidence; malformed data is refused, never trusted. :vals slots are
+    # atom arrays, :shapes slots arrays of keyword key sets, :keysets slots
+    # [required union] keyword arrays with required inside the union.
+    (each field [:vals :shapes :keysets]
+      (def slots (get info field))
+      (unless (nil? slots)
+        (unless (and (indexed? slots) (<= (length slots) 8))
+          (profile-invalid (string "invalid " field)))
+        (each slot slots
+          (unless (or (nil? slot) (= slot :open))
+            (unless (indexed? slot) (profile-invalid (string "invalid " field " slot")))
+            (case field
+              :vals (unless (all |(or (string? $) (keyword? $) (symbol? $)) slot)
+                      (profile-invalid "invalid value set"))
+              :shapes (unless (all |(and (indexed? $) (all keyword? $)) slot)
+                        (profile-invalid "invalid shape key set"))
+              :keysets (unless (and (= 2 (length slot))
+                                    (indexed? (slot 0)) (all keyword? (slot 0))
+                                    (indexed? (slot 1)) (all keyword? (slot 1))
+                                    (all |(index-of $ (slot 1)) (slot 0)))
+                         (profile-invalid "invalid keyset summary")))))))
+    (each field [:params :elems]
+      (def slots (profile-sequence (get info field @[]) field))
+      (each slot slots (profile-types slot field)))
+    (profile-types (get info :rets @[]) :rets)
+    (each field [:mins :maxs]
+      (each value (profile-sequence (get info field @[]) field)
+        (profile-bound value)))
+    (profile-origins (get info :from :home) :from)
+    (def by-slot (profile-sequence (get info :type-from @[]) :type-from))
+    (each mapping by-slot
+      (unless (table? mapping) (profile-invalid "invalid type provenance slot"))
+      (each [kind origins] (pairs mapping)
+        (unless (keyword? kind) (profile-invalid "invalid provenance type"))
+        (profile-origins origins :type-from))))
+  rows)
+
+(defn load-profile-index
+  `Validate --profile and build profile-index (name -> observation rows).`
+  []
+  (when profile-file
+    (def rows (profile-rows profile-file))
+    # Non-finite range bounds arrive as tagged strings ("inf"/"-inf"):
+    # the C dumper cannot emit bare inf (parse reads it back as a symbol
+    # and aborted every profile re-load). Map them to float infinities;
+    # NaN slots were already serialized as nil sentinels.
+    (defn prof-bound [x]
+      (cond
+        (string? x) (case x "inf" math/inf "-inf" (- math/inf) nil)
+        (number? x) x
+        nil))
+    (set profile-index @{})
+    (each row rows
+      (def id (row 0))
+      (def info (row 1))
+      (def nm (if (>= (length id) 3) (string (id 2)) nil))
+      (when nm
+        (def bucket (or (get profile-index nm) @[]))
+        (array/push bucket {:identity id :signatures (get info :signatures)
+                            :shapes (get info :shapes @[])
+                            :keysets (get info :keysets @[])
+                            :vals (get info :vals @[])
+                            :params (get info :params @[])
+                            :mins (map prof-bound (get info :mins @[]))
+                            :maxs (map prof-bound (get info :maxs @[]))
+                            :calls (get info :calls 0)
+                            :calledges (get info :calledges)
+                            :from (get info :from :home)
+                            :type-from (get info :type-from @[])})
+        (put profile-index nm bucket)))
+    (print "profile " (length rows) " rows")))
+
+# Inference is keyed by name internally. Do not supply it evidence for a
+# different file/line or a same-named candidate: such a match can otherwise
+# appear to prove types for an unrelated retained definition.
+(defn filter-profile-identities
+  `Drop every profile-index bucket that is not exactly the one registered
+  definition's verified source/line/name identity.`
+  []
+  (when profile-index
+    (each [nm bucket] (pairs profile-index)
+      (def ids (get name-ids nm @[]))
+      (var valid (= 1 (length ids)))
+      (when valid
+        (def info (defs (ids 0)))
+        (def sm (get (info :d) :sourcemap))
+        # Keep all observations, including their distinct :from and
+        # :type-from provenance, only if EVERY row is the same verified
+        # source/line/name identity as the one registered FuncDef.
+        (unless (and (indexed? sm) (> (length sm) 0)
+                     (every? (map (fn [row]
+                                    (def identity (row :identity))
+                                    (and (= (identity 2) nm)
+                                         (= (get (sm 0) 0) (identity 1))
+                                         (string? (identity 0))
+                                         (profile-source-matches? (info :source) (identity 0))))
+                                  bucket)))
+          (set valid false)))
+      (unless valid (put profile-index nm nil)))))
+
+# --- Stream D step B gate: is struct-flattening a table param WORTH it? ---
+# A table param arrives as a real BenderTable* whose slots are hash
+# distributed, so a kernel cannot address fields by fixed offset. It must
+# flatten at the boundary: N bender_table_get probes on entry, then O(1)
+# offset loads inside. That wins ONLY if the body reads fields MORE often
+# than the field count -- read each field once and flattening merely moves
+# the same probes to the boundary. So before emitting anything, report the
+# ratio per closed-shape param, counting constant-key reads of the param
+# slot in the bytecode (`in`/`inim`/`get` whose data-structure operand is
+# that slot).
+(defn shape-report
+  `BENDER_SHAPE_REPORT: per closed-shape param, field reads vs field count.`
+  []
+  (when (and profile-index (os/getenv "BENDER_SHAPE_REPORT"))
+    (def rows @[])
+    (each id (range (length defs))
+      (def info (get defs id))
+      (def d (info :d))
+      (def nm (string (d :name)))
+      (def bucket (get profile-index nm))
+      (when bucket
+        (each entry bucket
+          (def shapes (get entry :shapes @[]))
+          (var slot 0)
+          (each sh shapes
+            # a usable shape is a non-empty array of key-arrays, all agreeing
+            (when (and (indexed? sh) (> (length sh) 0) (indexed? (first sh)))
+              (def nkeys (length (first sh)))
+              (def nshapes (length sh))
+              # count constant-key reads whose ds operand is this param slot
+              # Count field reads of THIS param slot. Must include call
+              # syntax: measured, (ctx :key) compiles to ldc+push+tcall --
+              # a GENERIC CALL -- not to `in`. Counting only in/inim/get
+              # reported reads=0 for every ttfx record and made the ratio
+              # look uniformly hopeless when the reads were simply taking
+              # a different opcode path.
+              (var reads 0)
+              (def code (or (d :bytecode) @[]))
+              (var ci 0)
+              (while (< ci (length code))
+                (def ins (code ci))
+                (def op (ins 0))
+                (cond
+                  # direct indexed read: ds operand is slot
+                  (and (or (= op (quote in)) (= op (quote inim)) (= op (quote get)))
+                       (>= (length ins) 3) (= (ins 2) slot))
+                  (++ reads)
+                  # call syntax: push <slot> then call/tcall -- the record
+                  # itself is the callee, so the pushed arg is the key
+                  (and (or (= op (quote push)) (= op (quote push2)) (= op (quote push3)))
+                       (>= (length ins) 2))
+                  (do (var cj (+ ci 1))
+                    (while (and (< cj (length code))
+                                (let [o2 ((code cj) 0)]
+                                  (or (= o2 (quote push)) (= o2 (quote push2)) (= o2 (quote push3)))))
+                      (++ cj))
+                    (when (< cj (length code))
+                      (def cop ((code cj) 0))
+                      (when (and (or (= cop (quote call)) (= cop (quote tcall)))
+                                 (>= (length (code cj)) 2)
+                                 (= ((code cj) (if (= cop (quote tcall)) 1 2)) slot))
+                        (++ reads))))
+                  nil)
+                (++ ci))
+              (array/push rows [(get entry :calls 0) nm slot nkeys nshapes reads]))
+            (++ slot)))))
+    (sort rows (fn [a b] (> (a 0) (b 0))))
+    (print "shape-report calls name slot keys shapes fieldreads ratio")
+    (each r rows
+      (def reads (r 5)) (def nkeys (r 3))
+      (print "shape-report " (r 0) " " (r 1) " slot" (r 2)
+             " keys=" nkeys " shapes=" (r 4) " reads=" reads
+             " ratio=" (if (> nkeys 0) (string/format "%.2f" (/ reads nkeys)) "-")))))

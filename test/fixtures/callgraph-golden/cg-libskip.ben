@@ -1,0 +1,5 @@
+(defn k-ok {:hint {:params [:double] :returns :double}} [x] (+ x 1))
+(defn k-bad [t] (t :key))
+(defn call-ok {:hint {:params [:double] :returns :double}} [x] (k-ok x))
+(defn main [] (print (call-ok 3) (k-bad @{:key 2})))
+(try (k-ok "bad") ([e] nil))

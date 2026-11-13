@@ -1,0 +1,4 @@
+(defn add-i32 {:hint {:params [:i32 :i32] :returns :i32}} [a b] (+ a b))
+(defn mulf {:hint {:params [:float :float] :returns :float}} [a b] (* a b))
+(defn mix {:hint {:params [:int :double] :returns :double}} [n x] (+ x n))
+(defn main [] (print (add-i32 2 3) " " (mulf 1.5 2.5) " " (mix 7 0.5)))

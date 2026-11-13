@@ -1,0 +1,4 @@
+(defn fl {:hint {:params [:double] :returns :double}} [x] (math/floor x))
+(defn hy {:hint {:params [:double :double] :returns :double}} [a b] (math/sqrt (+ (* a a) (* b b))))
+(defn blogd {:hint {:params [:double] :returns :double}} [v] (do (var n 0.0) (var x v) (while (> x 0) (set n (+ n 1)) (set x (math/floor (/ x 2)))) n))
+(defn main [] (print (fl 2.7) (hy 3 4) (blogd 7)))

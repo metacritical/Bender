@@ -1,0 +1,177 @@
+# tools/callgraph-wrappers.ben -- AI-authored split of tools/callgraph.ben
+# (moved verbatim). Boxed entry wrappers around Tier-A kernels: the exact guarded
+# pure-leaf certificate and wrapper (tools/native-pure-leaf.ben), and
+# wrapper-for, the per-argument type guard + unbox, kernel call, rebox
+# cfunction every library kernel is registered through.
+
+(import ./callgraph-state :prefix "")
+(import ./callgraph-ctypes :prefix "")
+(import ./callgraph-tier-a-ops :prefix "")
+(import ./native-pure-leaf :as pure-leaf)
+
+# AI-authored exact guarded leaf. No raw target enters ordinary direct maps.
+(defn pure-leaf-certificate [id pt rt]
+  (def info (defs id))
+  (def d (info :d))
+  (def source (info :source))
+  (def nm (symbol (info :name)))
+  (when (and (= int-policy :wrap) (= rt :long) (= 2 (length pt))
+             (= :long (pt 0)) (= :long (pt 1)) (pure-leaf/shape? d)
+             (= 1 (length args)) (= source (args 0)) (= source (d :source))
+             (= 1 (length (get name-ids (info :name) @[])))
+             (nil? (get (get unit-envs source) nm))
+             (nil? (get kernel-intrinsics (info :name)))
+             (nil? (get externs (info :name)))
+             (pure-leaf/entry-form (get unit-raw-forms source) nm))
+    (pure-leaf/descriptor id d source (slurp source))))
+
+(defn pure-leaf-wrapper [entry]
+  (def id (entry :id))
+  (def cn (string "n_guard_" id))
+  (def nm (emit-c-string-literal (entry :name)))
+  (def src (emit-c-string-literal (entry :source)))
+  (def sm (entry :sourcemap))
+  (string
+    "/* AI-authored pure-leaf guard-before-call; original boxed value is authoritative. */\n"
+    "static Bender " cn "_install(int32_t argc, Bender *argv);\n"
+    "static BENDER_THREAD_LOCAL unsigned long long " cn "_hits, " cn "_fallbacks;\n"
+    "static void " cn "_telemetry_report(void) {\n#if BENDER_NATIVE_TELEMETRY\n"
+    "if (" cn "_hits || " cn "_fallbacks) fprintf(stderr, \"native-protected id=" id " hits=%llu fallbacks=%llu\\n\", " cn "_hits, " cn "_fallbacks);\n#endif\n}\n"
+    "static Bender " cn "_wrapper(int32_t argc, Bender *argv) {\n"
+    " Bender original = bender_native_leaf_original(" cn "_install);\n"
+    " if (!bender_checktype(original, BENDER_FUNCTION)) bender_panic(\"native pure leaf original unavailable\");\n"
+    " if (argc == 2 && bender_checktype(argv[0], BENDER_NUMBER) && bender_checktype(argv[1], BENDER_NUMBER)) {\n"
+    "  double a=bender_unwrap_number(argv[0]), b=bender_unwrap_number(argv[1]);\n"
+    "  if (isfinite(a) && isfinite(b) && trunc(a)==a && trunc(b)==b && a>=INT32_MIN && a<=INT32_MAX && b>=INT32_MIN && b<=INT32_MAX && a>=0 && b>0 && !signbit(a)) {\n"
+    "   ++" cn "_hits; int64_t raw=" cn "_raw((int64_t)(int32_t)a, (int64_t)(int32_t)b);\n"
+    "   Bender result=bender_wrap_number((double)raw);\n"
+    "   bender_native_leaf_observe(" cn "_install,argc,argv,result);\n"
+    "   return result;\n  }\n }\n"
+    " ++" cn "_fallbacks; return bender_call(bender_unwrap_function(original), argc, argv);\n}\n"
+    "static Bender " cn "_install(int32_t argc, Bender *argv) {\n"
+    " if (argc!=1 || !bender_checktype(argv[0], BENDER_FUNCTION)) bender_panic(\"native pure leaf install refused\");\n"
+    " BenderFuncDef *d=bender_unwrap_function(argv[0])->def;\n"
+    " if (d->arity!=2 || d->min_arity!=2 || d->max_arity!=2 || d->slotcount!=3 || d->flags!=14417920 || d->constants_length || d->defs_length || d->environments_length || d->named_args_count || d->bytecode_length!=2 || !d->bytecode || d->bytecode[0]!=16777741u || d->bytecode[1]!=515u || !d->name || bender_cstrcmp(d->name,\"" nm "\") || !d->source || bender_cstrcmp(d->source,\"" src "\") || !d->sourcemap"
+    " || d->sourcemap[0].line!=" ((sm 0) 0) " || d->sourcemap[0].column!=" ((sm 0) 1)
+    " || d->sourcemap[1].line!=" ((sm 1) 0) " || d->sourcemap[1].column!=" ((sm 1) 1)
+    ") bender_panic(\"native pure leaf install refused\");\n"
+    " if (!bender_native_leaf_install(" cn "_install,argv[0])) bender_panic(\"native pure leaf install refused\");\n"
+    " return bender_wrap_cfunction(" cn "_wrapper);\n}\n"))
+
+(defn wrapper-for [nm pt rt telemetry-id]
+  (def cn (emit-c-name nm))
+  (def tid (string/format "%08X" telemetry-id))
+  (def type-guards
+    (string/join
+      (seq [i :range [0 (length pt)]]
+        (def t (pt i))
+        (def expected (cond
+          (or (get int-hints t) (get float-hints t) (= t :number)) "BENDER_NUMBER"
+          (= t :array) "BENDER_ARRAY"
+          (= t :tuple) "BENDER_TUPLE"
+          (= t :pointer) "BENDER_POINTER"
+          (= t :string) "BENDER_STRING"
+          (= t :keyword) "BENDER_KEYWORD"
+          (= t :symbol) "BENDER_SYMBOL"
+          # Phase 6 opaque/raw ABI types. :value is already a Bender and
+          # accepts anything (the slot type is the proof obligation).
+          (= t :bool) "BENDER_BOOLEAN"
+          (= t :table) "BENDER_TABLE"
+          (= t :struct) "BENDER_STRUCT"
+          (= t :buffer) "BENDER_BUFFER"
+          (= t :fiber) "BENDER_FIBER"
+          (= t :function) "BENDER_FUNCTION"
+          (= t :cfunction) "BENDER_CFUNCTION"
+          (= t :abstract) "BENDER_ABSTRACT"
+          nil))
+        (when expected
+          (string "    if (bender_type(argv[" i "]) != " expected ") { " cn "_TELEMETRY_TYPE_GUARD(); bender_panicf(\"native " cn " argument " i " has wrong Bender type\"); }\n")))
+      ""))
+  # boundary casts: every int width unboxes/wraps as integer (C
+  # implicit conversion narrows/widens to the kernel's exact width),
+  # float widths as number, arrays/tuples/pointers pass through
+  (def ps (string/join (seq [i :range [0 (length pt)]]
+                     (def t (pt i))
+                     (cond (get int-hints t)
+                           (string "bender_unwrap_integer(argv[" i "])")
+                           (= t :array)
+                           (string "(BenderArray *)bender_unwrap_array(argv[" i "])")
+                           (= t :tuple)
+                           (string "bender_unwrap_tuple(argv[" i "])")
+                           (= t :pointer)
+                           (string "bender_unwrap_pointer(argv[" i "])")
+                           (= t :string)
+                           (string "bender_unwrap_string(argv[" i "])")
+                           (= t :keyword)
+                           (string "bender_unwrap_keyword(argv[" i "])")
+                           (= t :symbol)
+                           (string "bender_unwrap_symbol(argv[" i "])")
+                           # Phase 6 opaque/raw and boxed ABI types.
+                           (= t :bool)
+                           (string "bender_unwrap_boolean(argv[" i "])")
+                           (= t :table)
+                           (string "(BenderTable *)bender_unwrap_table(argv[" i "])")
+                           (= t :struct)
+                           (string "bender_unwrap_struct(argv[" i "])")
+                           (= t :buffer)
+                           (string "(BenderBuffer *)bender_unwrap_buffer(argv[" i "])")
+                           (= t :fiber)
+                           (string "(BenderFiber *)bender_unwrap_fiber(argv[" i "])")
+                           (= t :function)
+                           (string "(BenderFunction *)bender_unwrap_function(argv[" i "])")
+                           (= t :cfunction)
+                           (string "bender_unwrap_cfunction(argv[" i "])")
+                           (= t :abstract)
+                           (string "bender_unwrap_abstract(argv[" i "])")
+                           (= t :value)
+                           (string "argv[" i "]")
+                           (string "bender_unwrap_number(argv[" i "])")))
+                  ", "))
+  # Phase 1: a void kernel produces no C value at all -- rv stays nil as
+  # a sentinel; the final-line emission below special-cases it to call
+  # the kernel as a bare statement, then separately return nil.
+  # Phase 6: every opaque/raw return boxes exactly once here. :value is
+  # already a Bender, so :identity passes it through untouched.
+  (def rv (cond (= rt :nil) nil
+                (= rt :array) "bender_wrap_array"
+                (= rt :value) :identity
+                (= rt :bool) "bender_wrap_boolean"
+                (= rt :tuple) "bender_wrap_tuple"
+                (= rt :string) "bender_wrap_string"
+                (= rt :keyword) "bender_wrap_keyword"
+                (= rt :symbol) "bender_wrap_symbol"
+                (= rt :table) "bender_wrap_table"
+                (= rt :struct) "bender_wrap_struct"
+                (= rt :buffer) "bender_wrap_buffer"
+                (= rt :fiber) "bender_wrap_fiber"
+                (= rt :function) "bender_wrap_function"
+                (= rt :cfunction) "bender_wrap_cfunction"
+                (= rt :abstract) "bender_wrap_abstract"
+                (= rt :pointer) "bender_wrap_pointer"
+                (and (get int-hints rt) (not= int-policy :promote))
+                "bender_wrap_integer"
+                "bender_wrap_number"))
+  (string "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif\n"
+          "#if BENDER_NATIVE_TELEMETRY\n"
+          "static BENDER_THREAD_LOCAL unsigned long long " cn "_telemetry_calls;\n"
+          "static BENDER_THREAD_LOCAL unsigned long long " cn "_telemetry_arity_failures;\n"
+          "static BENDER_THREAD_LOCAL unsigned long long " cn "_telemetry_type_failures;\n"
+          "static void " cn "_telemetry_report(void) {\n"
+          "  if (" cn "_telemetry_calls || " cn "_telemetry_arity_failures || " cn "_telemetry_type_failures)\n"
+          "    fprintf(stderr, \"native-telemetry id=" tid " name=" cn " calls=%llu arity-guard-failures=%llu type-guard-failures=%llu\\n\", " cn "_telemetry_calls, " cn "_telemetry_arity_failures, " cn "_telemetry_type_failures);\n}\n"
+          "#define " cn "_TELEMETRY_HIT() (++" cn "_telemetry_calls)\n"
+          "#define " cn "_TELEMETRY_ARITY_GUARD() (++" cn "_telemetry_arity_failures)\n"
+          "#define " cn "_TELEMETRY_TYPE_GUARD() (++" cn "_telemetry_type_failures)\n"
+          "#else\n#define " cn "_TELEMETRY_HIT() ((void)0)\n#define " cn "_TELEMETRY_ARITY_GUARD() ((void)0)\n#define " cn "_TELEMETRY_TYPE_GUARD() ((void)0)\n"
+          "#define " cn "_telemetry_report() ((void)0)\n#endif\n"
+          "static Bender " cn "_wrapper(int32_t argc, Bender *argv) {\n"
+          "    if (argc != " (length pt) ") { " cn "_TELEMETRY_ARITY_GUARD(); bender_panicf(\"native " cn
+          " called with %d arguments, expected " (length pt) "\", argc); }\n"
+          type-guards
+          "    " cn "_TELEMETRY_HIT();\n"
+          (if (nil? rv)
+            (string "    " cn "(" ps ");\n    return bender_wrap_nil();\n}\n")
+            (if (= rv :identity)
+              (string "    return " cn "(" ps ");\n}\n")
+              (string "    return " rv "(" cn "(" ps "));\n}\n")))
+          "#undef " cn "_TELEMETRY_HIT\n#undef " cn "_TELEMETRY_ARITY_GUARD\n#undef " cn "_TELEMETRY_TYPE_GUARD\n"))

@@ -1,0 +1,9 @@
+(ffi/defstruct Point x :double y :double)
+(defn k-move {:hint {:params [:pointer :double :double] :returns :double}} [p dx dy]
+  (Point/set-x p (+ (Point/x p) dx))
+  (Point/set-y p (+ (Point/y p) dy))
+  (+ (Point/x p) (Point/y p)))
+(defn main [&]
+  (def p (Point/malloc 1 2))
+  (print (k-move p 10 20))
+  (Point/free p))

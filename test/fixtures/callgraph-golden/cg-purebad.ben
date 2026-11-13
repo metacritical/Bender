@@ -1,0 +1,2 @@
+(defn badp {:hint {:params [:double] :returns :double}} [x] (math/pow x))
+(defn main [] (print (badp 2)))

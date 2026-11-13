@@ -1,0 +1,2 @@
+(defn h {:hint {:params [:double :double] :returns :double}} [x y] (math/hypot x y))
+(defn main [] (h 3.0 4.0))

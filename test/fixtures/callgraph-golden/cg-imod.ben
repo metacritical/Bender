@@ -1,0 +1,2 @@
+(defn imod {:hint {:params [:long :long] :returns :long}} [a b] (mod a b))
+(defn main [] (print (imod 7 2)))

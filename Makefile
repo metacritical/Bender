@@ -39,14 +39,40 @@ BENDER_STATIC_LIBRARY=build/libbender.a
 BENDER_PATH?=$(LIBDIR)/bender
 # Tool files `bender --aot` needs at run time (see aot-tools-dir in
 # src/boot/boot.ben). callgraph and mkimage import ./infer, ./loop-executor and
-# ./native-pure-leaf, and callgraph slurps work-profile-template.c from its own
+# ./native-pure-leaf; callgraph is split into tools/callgraph-*.ben modules it
+# imports from its own directory, and it slurps work-profile-template.c from its own
 # directory; profile-merge.ben and profile-divergence.ben are spawned by boot.ben
 # (PGO aggregation, and the divergence report for more than one PGO record). The tools
 # directory's parent is the AOT root, which must also hold build/bender.h and
 # build/libbender.a for the cc link step (installed beside the tools below).
+# The modules tools/callgraph.ben imports (docs/internals/callgraph-modules.md).
+CALLGRAPH_MODULES=tools/callgraph-state.ben \
+	tools/callgraph-cli.ben \
+	tools/callgraph-ctypes.ben \
+	tools/callgraph-registry.ben \
+	tools/callgraph-ffi-census.ben \
+	tools/callgraph-hints.ben \
+	tools/callgraph-walk.ben \
+	tools/callgraph-profile-identity.ben \
+	tools/callgraph-units.ben \
+	tools/callgraph-graph.ben \
+	tools/callgraph-profile.ben \
+	tools/callgraph-inference.ben \
+	tools/callgraph-tier-a-ops.ben \
+	tools/callgraph-tier-a-flow.ben \
+	tools/callgraph-tier-a.ben \
+	tools/callgraph-emit-native.ben \
+	tools/callgraph-wrappers.ben \
+	tools/callgraph-dce.ben \
+	tools/callgraph-dispatch.ben \
+	tools/callgraph-ffi-alias.ben \
+	tools/callgraph-executors.ben \
+	tools/callgraph-linkage.ben \
+	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/loop-executor.ben tools/native-pure-leaf.ben tools/profile-merge.ben \
-	tools/profile-divergence.ben tools/work-profile-template.c
+	tools/profile-divergence.ben tools/work-profile-template.c \
+	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
 BENDER_PKG_CONFIG_PATH?=$(LIBDIR)/pkgconfig
 BENDER_DIST_DIR?=bender-dist
@@ -483,6 +509,17 @@ test-build-mode:
 test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bender.h
 	@test -z '$(RUN)' || { echo 'test-install-aot does not support cross-RUN' >&2; exit 1; }
 	@MAKE='$(MAKE)' sh test/install-aot-tools.sh
+
+# AI-authored refactoring guard: the working-tree tools/callgraph.ben (and
+# every module it loads) must produce byte-identical stdout, stderr, exit
+# status and emitted files to the tools of CALLGRAPH_GOLDEN_BASE (default
+# HEAD) over test/fixtures inputs in every emission mode. Extra local inputs:
+# CALLGRAPH_GOLDEN_EXTRA="/abs/entry.ben[=/abs/profile.jdn] ...". Not part of
+# `make test`: an intended output change fails it against an older base.
+.PHONY: test-callgraph-golden
+test-callgraph-golden: $(BENDER_TARGET)
+	@test -z '$(RUN)' || { echo 'test-callgraph-golden does not support cross-RUN' >&2; exit 1; }
+	@CALLGRAPH_GOLDEN_BASE='$(CALLGRAPH_GOLDEN_BASE)' sh test/callgraph-golden.sh
 
 # The native executor suite is a shell script, so `make test` (which globs
 # test/suite*.ben) never runs it. It asserts real executor entry counts and

@@ -1,0 +1,1 @@
+(def bad (fn [x ^long y] x))

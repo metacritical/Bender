@@ -1,0 +1,5 @@
+(defn inc-l {:hint {:params [:long] :returns :long}} [x] (+ x 1))
+(defn twice [x] (inc-l (inc-l x)))
+(defn quad [x] (twice (twice x)))
+(defn scale ^double [a ^double b] (+ (* a a) (* b b)))
+(defn main [] (print (quad 1) (scale 3 4) (twice 5)))

@@ -1,0 +1,2 @@
+(defn main [&] (print (os/clock)) 0)
+(os/exit (main))

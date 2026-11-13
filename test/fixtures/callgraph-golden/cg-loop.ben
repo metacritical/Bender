@@ -1,0 +1,9 @@
+(defn sum-to {:hint {:params [:long] :returns :long}} [n]
+  (var acc 0) (var i 0)
+  (while (< i n) (set acc (+ acc i)) (set i (+ i 1)))
+  acc)
+(defn fact {:hint {:params [:long] :returns :long}} [n]
+  (var r 1) (var k 2)
+  (while (<= k n) (set r (* r k)) (set k (+ k 1)))
+  r)
+(defn main [] (print (sum-to 10) (fact 5)))

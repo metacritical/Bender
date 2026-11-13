@@ -1,0 +1,6 @@
+(defn asum-c {:hint {:params [:array] :returns :double}} [a]
+  (var s 0.0)
+  (for i 0 (length a) (+= s (a i)))
+  s)
+(defn tfirst {:hint {:params [:tuple] :returns :double}} [t] (t 0))
+(defn main [] (print (asum-c @[1.5 2.5]) (tfirst (tuple 4 5))))

@@ -1,0 +1,24 @@
+# AI-authored helper for test/callgraph-golden.sh: run callgraph twice in ONE
+# process the way `bender --aot` does (src/boot/boot.ben aot-run-tool: dofile
+# with a fresh env whose *args* is the tool path plus its arguments), and
+# print both runs' stdout. Both runs must be identical: per-run state may not
+# leak through the module cache into the second run.
+# Usage: bender test/callgraph-golden-twice.ben TOOLPATH ARGS...
+(def toolpath ((dyn :args) 1))
+(def toolargs (tuple/slice (dyn :args) 2))
+(defn run-once []
+  (def env (make-env))
+  (put env *args* (tuple toolpath ;toolargs))
+  (def out @"")
+  # dofile runs every form in env, so *out* must be bound there, not in the
+  # calling fiber, or the tool writes straight to process stdout.
+  (put env *out* out)
+  (with-dyns [*out* out]
+    (dofile toolpath :exit true :env env))
+  out)
+(def first-run (run-once))
+(def second-run (run-once))
+(prin first-run)
+(print "=== second in-process run ===")
+(prin second-run)
+(print (if (= (string first-run) (string second-run)) "runs identical" "runs DIFFER"))

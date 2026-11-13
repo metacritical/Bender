@@ -1,0 +1,2 @@
+(defn add3 ^long [a ^double b] (+ a b))
+(defn main [] (print (add3 1 2.5)))

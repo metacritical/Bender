@@ -1,0 +1,201 @@
+# tools/callgraph-state.ben -- AI-authored. The state shared between the
+# phases of tools/callgraph.ben, declared in one place.
+#
+# callgraph.ben used to be one script whose later functions read top-level
+# vars that earlier top-level code filled. Every such cross-phase binding now
+# lives here as a `var`, with the comment it always carried; the phase
+# modules import this module with `:prefix ""`, so their code reads and
+# `set`s exactly the same names (an imported var is a shared ref cell).
+# Values local to one phase stay local to that phase's function.
+#
+# callgraph.ben imports this module with `:fresh true` (before any phase
+# module), so each run of the entry point -- `bender --aot` dofiles it
+# in-process -- starts from fresh state, as the single script did.
+
+# --- Command line (written by the argument parser, read by every phase).
+# The script arguments after the tool path. Assigned by the entry point at
+# run time: `(dyn :args)` must be read while callgraph.ben's own environment
+# is current (bender --aot dofiles it with its own *args*), never when this
+# module loads.
+(var args nil)
+# --emit-native DIR: also emit unboxed C for defs whose param/return
+# types are concrete (hinted contracts OR inference-proven)
+# --externs FILE: bender file defining an `externs` dictionary —
+# {"bender-name" {:c "csymbol" :params [...] :returns t
+#                :fallback (fn ...)}}
+# The fallback pre-binds the name so the unit compiles and provides
+# parity semantics; native emission calls the C symbol directly (the
+# raylib story).
+(var emit-native-dir nil)
+(var emit-native-lib-dir nil)
+# B7.2 Part B, Piece 1c: --dce opts in to WRITING the dce-reachable
+# verdict out as dce-excluded.txt (next to native-names.txt) for
+# mkimage.ben to consume. Without it the gate at the end of this
+# file still runs and still prints its diagnostic verdict (Piece 1b
+# behavior, byte-identical), but nothing is written and no build can
+# strip anything. The flag only enables EMISSION; it never relaxes
+# the gate.
+(var dce-emit false)
+(var externs-file nil)
+(var profile-file nil)
+# Step 13: int-overflow policy. wrap (default): kernels compute in
+# exact int widths with two's-complement wrap (shipped/harness builds
+# must pass -fwrapv: C signed overflow is otherwise UB). promote:
+# int widths compute as double (oracle-identical everywhere, no
+# overflow below 2^53... same as boxed — exact parity by
+# construction, at some speed cost for int-heavy kernels).
+(var int-policy :wrap)
+(var externs {})
+
+# --- Definition registry: every discovered FuncDef, its names and the edge stream
+# (written during unit analysis and the bytecode walk).
+(var extern-call-map @{})  # id -> {pc -> extern bender name}
+(var core-call-map @{})   # id -> {pc -> core cfunction name} (pure-call shaping)
+(var next-id 0)
+(var defs @[])        # id -> {:d disasm-struct :name string}
+(var name-ids @{})    # name -> array of ids
+(var import-origins @{}) # [unit source binding] is handled per caller source below
+(var unit-function-bindings @{}) # source -> imported function value -> unique qualified binding
+(var unit-hint-paths @{}) # exact compiler-reported child path -> expanded binding hint
+(var unit-profile-paths @{}) # exact compiler-reported child path -> profiled binding
+(var edges @[])       # tuples in discovery order
+(var callsites 0)
+(var resolved 0)
+# Site identity: a source definition is (file, def name, def line). A
+# function imported into an analyzed unit is registered through TWO
+# channels -- its own module's one-thunk analysis copy (this unit's def
+# tree, registered when the module file is analyzed) and the real module
+# table (register-real-import-functions, registered while the importing
+# unit pre-executes its imports). Both channels describe the SAME source
+# definition, so a cross-channel registration with one site collapses
+# onto the first one: without this, name-ids holds two ids for one
+# function, every importer's call site turns "ambiguous", the profile
+# identity gate drops the evidence, and hinted exports refuse as
+# ambiguous (the ttfx kernel regression: 6 kernels -> 4).
+# The channel is part of the pairing rule on purpose: two registrations
+# from the SAME channel with one site are two distinct source forms that
+# happen to share a line (e.g. two defns on one line) and must stay
+# ambiguous. Same-named functions from different files never share a
+# site key, so cross-module name collisions still refuse exactly as
+# before. Duplicates still occupy a defs slot -- walk-def-at requires a
+# parent's children to sit contiguously after it -- but they never join
+# name-ids and never emit; their compiler-attached contract metadata
+# (hint / profiled retention, which the analysis channel is what
+# carries) merges onto the surviving registration.
+(var def-site-ids @{}) # "source\0name\0line" -> {:real id :analysis id}
+
+# --- Interned string/keyword/symbol constants referenced by emitted kernels
+# (written by Tier-A emission, read by native.c assembly).
+# Phase 2/3: atom (string/keyword/symbol) literal constants used
+# inside a kernel body (e.g. a `case`/`=` dispatch against "linear" /
+# :a / 'foo) can never be emitted as a bare C string literal cast to
+# the Bender pointer type -- each needs a real BenderStringHead
+# (strings) or real interning (keywords/symbols), which only the
+# runtime constructors `bender_string()` / `bender_keyword()` /
+# `bender_symbol()` perform. Each distinct literal gets ONE static
+# slot, materialized once in native_init (before any wrapper can be
+# called), and every 'ldc of that same literal across every kernel in
+# this build references that slot -- deduplicated by [tag bytes], so
+# identical bytes appearing as BOTH a string and a keyword (or
+# symbol) stay two distinct Bender values in two distinct slots. Reset
+# per build (run state across one compile run, same pattern as
+# kernel-intrinsics/unit-import-files in this module).
+(var atom-const-ids @{})
+(var atom-const-order @[])
+
+# --- Per-unit analysis tables (written by unit analysis, read by extraction and
+# emission).
+(var all-defn-forms @{})
+# Path 2 struct intrinsics: callee name -> [:pread|:pwrite ctype-kw offset].
+# Populated from defn :kernel metadata; calls to these defs emit direct
+# native-memory access instead of calls (the callee itself is never
+# emitted -- its boxed body serves the interpreter).
+(var kernel-intrinsics @{})
+# file -> macroexpanded top-level forms (macro-generating-defns, notably
+# ffi/defstruct, must be visible to registration and the source scans)
+(var unit-forms @{})
+# file -> RAW parsed top-level forms, before the selective top-level
+# macroexpansion above. The ffi alias tier needs these: ffi/defbind-alias
+# is expanded (to a defn whose body closes over freshly created thunk
+# closures) and the declaration shape -- C symbol name, return type,
+# parameter types -- survives only in the raw form.
+(var unit-raw-forms @{})
+(var unit-import-files @[])
+(var analyzed-files @{})
+(var unit-envs @{})
+
+# --- FFI alias census (written by extraction, read by native-lib emission).
+(var ffi-aliases @[])      # ordered descriptors, one per extracted declaration
+(var ffi-alias-skips @[])  # [name reason] diagnostics (emit mode only)
+
+# --- Call-site audit and the static call map (written by the bytecode walk).
+# Call-site arity audit results (callgraph-walk.ben audit-site).
+(var called-as @{})   # target id -> table used as int set
+(var hinted-targets @{})  # hinted callee ids actually called somewhere
+(var arity-bad 0)
+(var arity-unknown 0)
+(var call-map @{})  # id -> table {pc -> resolved target id} for inference
+
+# --- Unit loading (written while analysing units and pre-executing imports).
+# Real-channel registrations already made (callgraph-units.ben
+# register-real-import-functions), keyed by "source\0name" and by function.
+(var real-import-registered @{})
+# Runtime requires inside expressions never enter the static import queue.
+# Record literal module paths so missing hint analysis cannot be silent.
+(var dynamic-require-sources @{})
+(var core-names @{})
+# Parse profile identities BEFORE whole-unit compilation. The full PGO
+# parser below still checks signatures, types and provenance before inference;
+# this early pass accepts only well-shaped, positive-call source identities.
+# Profile text is data, never evaluated.
+(var retention-rows @[])
+
+# --- Whole-program graph and fixpoint (written by the graph pass, read by DCE
+# and the emitters).
+# Pass 3 (fixpoint): reachability from entry thunks, caller sets,
+# recursion, dynamic taint. Roots are defs named "thunk" — every
+# top-level unit may run. Follows calls + contains; predecessors come
+# from both (a container is a caller of its children for taint).
+(var succ @{})
+(var pred @{})
+(var caller-sets @{})
+(var dynsite @{})
+(var roots @[])
+# Native-emission exclusion set, populated ONLY on a :safe verdict (and
+# therefore only when the paranoid dce-reachable scan found no
+# container-stored / call-argument / dynamic-site function values
+# anywhere in the program). Emitters consult it to skip provably dead
+# kernels. On :unsafe this stays EMPTY, so a program like ttfx -- which
+# passes function values as call arguments and dispatches easing
+# functions out of a table -- has nothing excluded and keeps every
+# kernel it had before. That is the whole safety argument: static
+# reachability alone CANNOT see container/dynamic dispatch, so it must
+# never gate emission by itself.
+(var dce-dead-ids @{})
+# recursive: id is re-reached through at least one edge, i.e. some
+# successor reaches back (self-edge counts)
+(var recursive @{})
+# tainted: has a dynamic site or transitively reaches one (fixpoint
+# backwards from dynamic defs over calls + contains predecessors)
+(var tainted @{})
+
+# --- PGO profile index (written by profile loading, read by inference and
+# emission).
+(var profile-index nil)
+
+# --- Inference results (written by run-inference, read by every emitter).
+(var res nil)  # the infer/analyze result table
+(var rts nil)  # id -> return type
+(var nnp nil)  # id -> nonnegative-parameter evidence
+(var pts nil)  # id -> parameter types
+# Phase 5 (type-generator plan): closed-shape local tables. infer/analyze
+# detects, per function, which mktab-constructed table slots have a
+# CLOSED shape (fixed literal keyword keys, :long/:double fields, single
+# entry-block construction, constant-key-only get/put, zero escapes --
+# full decision rule in tools/infer.ben's block comment). tshapes maps
+# id -> {slot -> shape}; taccs maps id -> {pc -> validated pread/pwrite};
+# topened reports sticky-opened slots (every refusal is a correct boxed
+# fallback, never a silent miscompile).
+(var tshapes nil)
+(var taccs nil)
+(var topened nil)

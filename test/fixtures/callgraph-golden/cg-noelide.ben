@@ -1,0 +1,6 @@
+(defn inc1 {:hint {:params [:double] :returns :double}} [x] (+ x 1))
+(defn nsum {:hint {:params [:array] :returns :double}} [a]
+  (var s 0.0)
+  (for i 0 (length a) (+= s (inc1 (a i))))
+  s)
+(defn main [] (print (nsum @[1 2])))

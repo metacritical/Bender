@@ -1,0 +1,6 @@
+(defn inc-l {:hint {:params [:long] :returns :long}} [x] (+ x 1))
+(defn wrap2 [x] (inc-l (inc-l x)))
+(defn mul-d ^double [x ^double y] (* x y))
+(defn use-d [x] (+ (mul-d x 1.5) 0.5))
+(defn poly [x] (if (> x 0) x nil))
+(defn main [] (print (inc-l 1) (wrap2 2) (mul-d 1 2.5) (use-d 3)))

@@ -1,0 +1,66 @@
+# tools/callgraph-registry.ben -- AI-authored split of tools/callgraph.ben
+# (moved verbatim). The FuncDef registry: every discovered definition gets a dense id in
+# pre-order (children right after their parent), its name bucket, and its
+# compiler-attached hint/profile retention. A definition reached through both
+# the analysis copy and the real imported module collapses onto one id.
+
+(import ./callgraph-state :prefix "")
+
+(defn- def-site-key [d source]
+  (def sm (get d :sourcemap))
+  (def nm (get d :name))
+  (when (and nm (string? source)
+             (indexed? sm) (> (length sm) 0)
+             (indexed? (sm 0)) (number? (get (sm 0) 0)))
+    (string source "\x00" (string nm) "\x00" (get (sm 0) 0))))
+
+(defn- same-arity-shape? [a b]
+  # same source form -> same signature under either compilation; a
+  # same-line redefinition with a different signature must not collapse
+  (and (= (get a :arity) (get b :arity))
+       (= (get a :min-arity) (get b :min-arity))
+       (= (get a :max-arity) (get b :max-arity))
+       (= (get a :vararg) (get b :vararg))))
+
+(defn register-def [d source path &opt real-channel]
+  (def id next-id)
+  (++ next-id)
+  (def name (string (or (d :name) (string "<anon-" id ">"))))
+  (def hint (get (get unit-hint-paths source) path))
+  (def profiled (get (get unit-profile-paths source) path))
+  (var dup-of nil)
+  (def key (def-site-key d source))
+  (when key
+    (def entry (or (get def-site-ids key)
+                   (do (def e @{}) (put def-site-ids key e) e)))
+    (def mine (if real-channel :real :analysis))
+    (def other (get entry (if real-channel :analysis :real)))
+    (if (and other (same-arity-shape? ((defs other) :d) d))
+      (set dup-of other)
+      (unless (get entry mine) (put entry mine id))))
+  (array/push defs @{:d d :name name
+                     # AI-authored: which channel registered this def. The
+                     # linked-kernel tier (emit-native-lib) needs the REAL
+                     # module function's exact bytecode, not the analysis copy.
+                     :real (truthy? real-channel)
+                     :hint (if dup-of nil hint)
+                     :profiled (if dup-of nil profiled)
+                     :source source
+                     :name-duplicate dup-of})
+  (when dup-of
+    (def canon (get defs dup-of))
+    (when (and hint (nil? (get canon :hint))) (put canon :hint hint))
+    (when (and profiled (nil? (get canon :profiled)))
+      (put canon :profiled profiled)))
+  (unless dup-of
+    (def bucket (get name-ids name))
+    (if bucket
+      (array/push bucket id)
+      (put name-ids name @[id])))
+  # children pre-order, right after the parent: ids read top-down and
+  # each subtree occupies one contiguous range
+  (var childidx 0)
+  (each child (or (d :defs) @[])
+    (register-def child source (string path "/" childidx) real-channel)
+    (++ childidx))
+  id)

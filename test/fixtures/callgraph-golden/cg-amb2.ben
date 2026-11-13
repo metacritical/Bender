@@ -1,0 +1,2 @@
+(defn dup [] 2)
+(defn caller [] (dup))

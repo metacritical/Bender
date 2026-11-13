@@ -1,0 +1,2 @@
+(defn half {:hint {:params [:long :long] :returns :long}} [a b] (div a b))
+(defn main [&] (half 7 -2))

@@ -12,8 +12,9 @@ prefix="$root/prefix"
 ${MAKE:-make} install PREFIX="$prefix" LDCONFIG= > "$root/install.log" 2>&1 || {
     cat "$root/install.log" >&2; echo "make install failed" >&2; exit 1; }
 tools="$prefix/lib/bender/tools"
-# Every sibling module a tool imports (`(import ./name`), and the template
-# callgraph slurps from its own directory, must be installed with it.
+# Every sibling module a tool imports (`(import ./name`) -- including the
+# tools/callgraph-*.ben phase modules callgraph.ben imports -- and the
+# template callgraph slurps from its own directory, must be installed with it.
 for tool in "$tools"/*.ben; do
     for dep in $(sed -n 's|^(import \./\([A-Za-z0-9_-]*\).*|\1|p' "$tool"); do
         test -f "$tools/$dep.ben" || {

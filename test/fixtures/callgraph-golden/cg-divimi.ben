@@ -1,0 +1,2 @@
+(defn halve-i {:hint {:params [:long] :returns :long}} [x] (/ x 2))
+(defn main [] (print (halve-i 7)))

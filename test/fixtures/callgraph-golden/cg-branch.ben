@@ -1,0 +1,5 @@
+(defn iabs {:hint {:params [:long] :returns :long}} [x] (if (< x 0) (- 0 x) x))
+(defn maxi [a b] (if (> a b) a b))
+(defn clamp {:hint {:params [:long :long :long] :returns :long}} [x lo hi]
+  (if (< x lo) lo (if (> x hi) hi x)))
+(defn main [] (print (iabs -5) (maxi 2 7) (clamp 15 0 10)))

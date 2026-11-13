@@ -1,0 +1,4 @@
+(def externs {"game-clamp" {:c "game_clamp"
+               :params [:double :double :double]
+               :returns :double
+               :fallback (fn [x lo hi] (if (< x lo) lo (if (> x hi) hi x)))}})

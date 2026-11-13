@@ -1,0 +1,6 @@
+(defn k-u64 {:hint {:params [:array :array] :returns :number}} [a b]
+  (def x (bor (blshift (int/u64 (in a 0)) 56) (int/u64 (in a 1))))
+  (def y (int/u64 (in b 0)))
+  (def z (bxor (+ x y) (brshift x 41)))
+  (int/to-number (band z (int/u64 255))))
+(defn main [] (print (k-u64 @[255 1] @[7])))

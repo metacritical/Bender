@@ -1,0 +1,95 @@
+# tools/callgraph-profile-identity.ben -- AI-authored split of
+# tools/callgraph.ben (moved verbatim). PGO source identities, needed BEFORE
+# the units compile: the early retention parse of --profile rows, matching a
+# recorded source path to an analyzed file, and the per-unit selection of
+# profiled public definitions to retain for analysis. The full profile
+# validation runs later (callgraph-profile.ben).
+
+(import ./callgraph-state :prefix "")
+
+(defn load-retention-rows
+  `Early pass over --profile: fill retention-rows with well-shaped,
+  positive-call [source line name] identities. Profile text is data, never
+  evaluated; a malformed row is an error.`
+  []
+  (when profile-file
+    (def forms (parse-all (slurp profile-file)))
+    (unless (and (= 1 (length forms)) (indexed? (forms 0)))
+      (error "invalid PGO profile: expected one row array"))
+    (each row (forms 0)
+      (unless (and (indexed? row) (= 2 (length row))
+                   (indexed? (row 0)) (= 3 (length (row 0)))
+                   (or (nil? ((row 0) 0)) (string? ((row 0) 0)))
+                   (number? ((row 0) 1)) (= ((row 0) 1) (math/trunc ((row 0) 1)))
+                   (or (nil? ((row 0) 2)) (string? ((row 0) 2)))
+                   (table? (row 1))
+                   (number? (get (row 1) :calls))
+                   (>= (get (row 1) :calls) 0)
+                   (= (get (row 1) :calls) (math/trunc (get (row 1) :calls))))
+        (error "invalid PGO profile: malformed row identity or calls"))
+      (when (and (string? ((row 0) 0)) (string? ((row 0) 2))
+                 (> ((row 0) 1) 0) (> (get (row 1) :calls) 0))
+        (array/push retention-rows (row 0))))))
+
+(defn profile-source-matches? [file recorded]
+  (def target (try (os/realpath file) ([_] nil)))
+  (def hits @{})
+  (when target
+    (if (string/has-prefix? "/" recorded)
+      (when (os/stat recorded)
+        (put hits (os/realpath recorded) true))
+      (do (var dir target)
+        # Try each ancestor of the analyzed unit; do not guess a project
+        # root or accept a basename/suffix match from another module.
+        (while dir
+          (def slash (string/find "/" (string/reverse dir)))
+          (set dir (if (nil? slash) nil
+                     (if (= (- (length dir) slash 1) 0) "/"
+                       (string/slice dir 0 (- (length dir) slash 1)))))
+          (when dir
+            (def candidate (string dir (if (= dir "/") "" "/") recorded))
+            (when (os/stat candidate)
+              (put hits (os/realpath candidate) true)))
+          (when (= dir "/") (set dir nil))))))
+  (and target (= 1 (length (keys hits))) (get hits target)))
+
+(defn count-definition-forms [forms name]
+  (var count 0)
+  (defn visit [form]
+    (when (tuple? form)
+      (when (and (>= (length form) 2) (symbol? (form 0))
+                 (symbol? (form 1)) (= (string (form 1)) name)
+                 (get @{"def" true "defn" true "defn-" true} (string (form 0))))
+        (++ count))
+      (each child form (visit child))))
+  (each form forms (visit form))
+  count)
+
+(defn profile-selections-for-unit [file forms]
+  (def by-name @{})
+  (each identity retention-rows
+    (when (profile-source-matches? file (identity 0))
+      (def name (identity 2))
+      (def bucket (or (get by-name name)
+                      (do (def a @[]) (put by-name name a) a)))
+      (array/push bucket identity)))
+  (def selected @{})
+  (each [name bucket] (pairs by-name)
+    (def occurrences (count-definition-forms forms name))
+    # VM-generated thunks/while closures are not source bindings and
+    # cannot be selected for exported-definition retention.
+    (when (> occurrences 0)
+      # A merged home/worker profile has multiple observation rows for
+      # one function. Their paths were individually verified against file
+      # above; require the same line/name, not one row per function.
+      (def first (bucket 0))
+      (if (and (= 1 occurrences)
+               (every? (map (fn [identity]
+                              (and (= (identity 1) (first 1))
+                                   (= (identity 2) (first 2))
+                                   (profile-source-matches? file (identity 0))))
+                            bucket)))
+        (put selected (symbol name) ((bucket 0) 1))
+        (eprint "callgraph: profile retention refused for " file " " name
+                ": duplicate identity or definition"))))
+  selected)

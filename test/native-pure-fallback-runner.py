@@ -56,6 +56,8 @@ def input_hashes(config):
         'test/tier-a-pure-fallback.py', 'test/native-pure-leaf-membership.py',
         'test/native-pure-leaf-rejections.py', 'test/native-leaf-observe-restore.c'))
     paths.update(ROOT / 'test' / name for name in FIXTURES.values())
+    # tools/callgraph.ben is only the entry point; its phases are modules.
+    paths.update((ROOT / 'tools').glob('callgraph-*.ben'))
     paths.add(config)
     if (ROOT / 'config.mk').exists():
         paths.add(ROOT / 'config.mk')
