@@ -360,6 +360,11 @@ manual intervention after a one-time workload:
   workload identity. Only an explicit `--pgo` collection can seed that cache.
   Failed cache writes never change application output. A script that ends in
   `os/exit` exits before the run file is published (unchanged behavior).
+  Upgrade note: `interpreter/` trees collected under the old default stay on
+  disk until removed; nothing reads them implicitly. Deleting
+  `$XDG_CACHE_HOME/bender/pgo/interpreter` (or
+  `~/.cache/bender/pgo/interpreter`) is safe; keep the rest of `pgo/`, which
+  holds the gateable AOT cache.
 - **AOT binary runs collect on demand.** AOT binaries (generated `main`) collect a
   type profile into the standard cache when no profile exists yet;
   `BENDER_AUTO_PGO=1` forces additional runs into unique sidecars rather

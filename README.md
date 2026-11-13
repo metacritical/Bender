@@ -61,11 +61,25 @@ Ahead-of-time compilation is a deliberate choice, not a fallback. Most
 mainstream devices — iOS and Nintendo Switch among them — do not permit JIT
 compilation, so Bender treats AOT as the primary path to speed.
 
-Profile-guided optimisation (PGO) closes the loop. As you develop and run
-your game, the compiler records call counts, value shapes, and unboxed type
-information observed at runtime. It uses that profile to generate native
-executors: specialised, unboxed kernels for the hot paths. The next build
-consumes that profile and produces a faster binary.
+Profile-guided optimisation (PGO) closes the loop. When you ask for it, the
+VM records call counts, value shapes, and unboxed type information observed
+at runtime: `bender --aot app.ben --native --pgo ARGS` trains on a workload
+you choose, and an AOT binary records a profile on its first run. The
+compiler uses that profile to generate native executors: specialised,
+unboxed kernels for the hot paths. The next build consumes that profile and
+produces a faster binary.
+
+Ordinary `bender app.ben` runs do not profile, so everyday development stays
+fast. Set `BENDER_PROFILE=1` to record a development profile for a script
+run; `BENDER_NO_PROFILE=1` turns off AOT-binary profiling as well.
+
+*Upgrading:* earlier versions profiled every script run by default and kept
+those development profiles under `~/.cache/bender/pgo/interpreter/` (or
+`$XDG_CACHE_HOME/bender/pgo/interpreter/`). Nothing reads them
+automatically, and they stay on disk until you remove them. To reclaim the
+space, delete that one directory, for example
+`rm -rf ~/.cache/bender/pgo/interpreter`. Leave the rest of
+`bender/pgo/` alone: it holds the AOT profiles that `--aot` builds use.
 
 Bender is a dynamic language, so it is slower than C. The design has headroom:
 fully specialised native code can in principle approach C or Rust speeds.
@@ -152,7 +166,13 @@ machine, so compare them loosely. "Native AOT" is the PGO-trained
   normally also waited for a second Bender process to merge profile data, and
   that merge got slower with every past run. Measured cost: about 59 ms on
   scattered, 12–15 ms on tiny scripts, and up to 0.65–1.25 s per run once 100
-  profile runs had accumulated. Making profiling opt-in is in progress.
+  profile runs had accumulated. **Profiling is now opt-in**
+  (`BENDER_PROFILE=1`), the merge never runs during a script run, and at most
+  32 profile runs are kept per script. Median ms per default run, before →
+  after: hello-world 15.3 → 4.9, a small loop 18.2 → 5.4, scattered
+  200.3 → 146.0, wipe 110.9 → 91.2. Output stayed byte-identical and no other
+  configuration got slower. (Local evidence:
+  `tmp/cheap-gate/sessions/20261113T064643Z`.)
 - **Native AOT barely helps yet, because almost none of the hot code runs
   natively.** On scattered, only two random-number kernels ran fully native.
   The hottest function ran native but dropped back to the VM about 73,000
@@ -170,9 +190,9 @@ machine, so compare them loosely. "Native AOT" is the PGO-trained
 1. **Native AOT toward Rust:** remove the ranked blockers so the hot functions
    run natively, then keep values unboxed through whole functions and loops.
    This is ahead-of-time and signed, so it works on iOS too.
-2. **An interpreter well beyond Lua for everyday use:** opt-in profiling,
-   cheaper startup and shutdown, then specialised instruction handlers guided
-   by profiles.
+2. **An interpreter well beyond Lua for everyday use:** opt-in profiling
+   (done), then cheaper startup and shutdown, then specialised instruction
+   handlers guided by profiles.
 3. **Optional JIT later**, only on platforms that allow runtime code generation
    (macOS, Linux, Windows, Android). It will never be required, and never on
    iOS.
