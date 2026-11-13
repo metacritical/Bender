@@ -283,6 +283,19 @@ void bender_fiber_growstack_init(void) {
  * window (all of it under BENDER_NO_GROWSTACK, INIT bytes otherwise —
  * the rest arrives on guard faults). Reports the mapping size, the
  * page-aligned guard, and the lowest committed address. */
+#ifndef BENDER_WINDOWS
+/* Bytes committed (top-down) in a freshly reserved mapping. */
+static size_t fiber_native_stack_init_commit(void) {
+#ifdef BENDER_NO_GROWSTACK
+    return BENDER_FIBER_STACK_BYTES;
+#else
+    size_t commit = BENDER_FIBER_STACK_INIT_BYTES;
+    if (commit > BENDER_FIBER_STACK_BYTES) commit = BENDER_FIBER_STACK_BYTES;
+    return commit;
+#endif
+}
+#endif
+
 static void *fiber_native_stack_alloc(size_t *out_total, size_t *out_guard, void **out_committed) {
 #ifdef BENDER_WINDOWS
     size_t total = BENDER_FIBER_STACK_BYTES;
@@ -300,12 +313,7 @@ static void *fiber_native_stack_alloc(size_t *out_total, size_t *out_guard, void
     size_t total = guard + BENDER_FIBER_STACK_BYTES;
     void *p = mmap(NULL, total, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (MAP_FAILED == p) BENDER_OUT_OF_MEMORY;
-#ifdef BENDER_NO_GROWSTACK
-    size_t commit = BENDER_FIBER_STACK_BYTES;
-#else
-    size_t commit = BENDER_FIBER_STACK_INIT_BYTES;
-    if (commit > BENDER_FIBER_STACK_BYTES) commit = BENDER_FIBER_STACK_BYTES;
-#endif
+    size_t commit = fiber_native_stack_init_commit();
     if (mprotect((char *)p + total - commit, commit,
                  PROT_READ | PROT_WRITE)) {
         munmap(p, total);
@@ -344,6 +352,63 @@ void bender_fiber_native_stack_free(BenderFiber *fiber) {
         fiber->native_stack_size = 0;
         fiber->native_stack_committed = NULL;
     }
+}
+
+/* Warm stack cache (AI-authored). Every fiber that is resumed reserves a
+ * guard+stack window on first use (mmap + mprotect, then a zero-fill fault
+ * on the first touched page) and gives it back only when the GC sweeps the
+ * fiber object (munmap). Short-lived fibers -- one per macro expansion in
+ * macroexpand1, one per top-level form in run-context, every try/protect
+ * -- paid that full cycle each time; on a source run of the ttfx CLI that
+ * was ~2,760 mappings, most of them torn down at exit.
+ *
+ * A fiber whose resume came back through its trampoline with
+ * BENDER_SIGNAL_OK has finished: run_vm returned, so no C frame above the
+ * trampoline's parked ctx_swap is live, and nothing can switch into its
+ * context again without a check (dead fibers are not resumable) or a
+ * re-prime (fiber/reset). Its mapping can therefore serve the next fiber.
+ * The fiber is left unmapped, exactly like a fiber that never ran: the
+ * resume path maps and primes it again if it is ever reset and resumed.
+ *
+ * Only mappings still in their freshly-reserved shape are cached: red zone
+ * untouched, committed window exactly the initial one (no growth, no
+ * overflow). Anything else stays on its fiber and is unmapped by the sweep
+ * as before, so the guard page, growth and overflow detection see the
+ * same layout as a fresh mapping. The cache is per VM (bender_vm is
+ * thread-local), bounded, never shared between lanes, and owns no GC
+ * object. BENDER_FIBER_STACK_CACHE=0 turns it off. */
+void bender_fiber_native_stack_retire(BenderFiber *fiber) {
+#ifdef BENDER_WINDOWS
+    (void) fiber;
+#else
+    if (!bender_vm.stack_cache_on) return;
+    if (fiber->shared_stack || NULL == fiber->native_stack_base) return;
+    if (fiber->stack_overflowed) return;
+    if (bender_vm.stack_cache_count >= BENDER_FIBER_STACK_CACHE_MAX) return;
+    if (fiber->native_stack_size != BENDER_FIBER_STACK_BYTES +
+            (size_t) ((char *) fiber->native_stack - (char *) fiber->native_stack_base)) return;
+    if ((char *) fiber->native_stack_committed !=
+            (char *) fiber->native_stack_base + fiber->native_stack_size -
+            fiber_native_stack_init_commit()) return;
+    int i = bender_vm.stack_cache_count++;
+    bender_vm.stack_cache_base[i] = fiber->native_stack_base;
+    bender_vm.stack_cache_size[i] = fiber->native_stack_size;
+    fiber->native_stack_base = NULL;
+    fiber->native_stack = NULL;
+    fiber->native_stack_size = 0;
+    fiber->native_stack_committed = NULL;
+#endif
+}
+
+void bender_fiber_stack_cache_clear(void) {
+#ifndef BENDER_WINDOWS
+    while (bender_vm.stack_cache_count > 0) {
+        int i = --bender_vm.stack_cache_count;
+        munmap(bender_vm.stack_cache_base[i], bender_vm.stack_cache_size[i]);
+        bender_vm.stack_cache_base[i] = NULL;
+        bender_vm.stack_cache_size[i] = 0;
+    }
+#endif
 }
 
 /* Portable coroutine context switch for native-stack fibers.
@@ -585,6 +650,19 @@ void bender_fiber_ensure_native_stack(BenderFiber *fiber) {
     if (!fiber->native_stack_base) {
         size_t guard = 0;
         void *committed = NULL;
+#ifndef BENDER_WINDOWS
+        if (bender_vm.stack_cache_count > 0) {
+            /* Warm stack cache: a retired mapping in fresh shape. */
+            int i = --bender_vm.stack_cache_count;
+            fiber->native_stack_base = bender_vm.stack_cache_base[i];
+            fiber->native_stack_size = bender_vm.stack_cache_size[i];
+            bender_vm.stack_cache_base[i] = NULL;
+            bender_vm.stack_cache_size[i] = 0;
+            guard = fiber->native_stack_size - BENDER_FIBER_STACK_BYTES;
+            committed = (char *) fiber->native_stack_base +
+                        fiber->native_stack_size - fiber_native_stack_init_commit();
+        } else
+#endif
         fiber->native_stack_base = fiber_native_stack_alloc(&fiber->native_stack_size,
                                                             &guard, &committed);
 #ifndef BENDER_WINDOWS

@@ -101,6 +101,16 @@ void bender_fiber_ensure_native_stack(BenderFiber *fiber);
  * from the GC sweep in gc.c. */
 void bender_fiber_native_stack_free(BenderFiber *fiber);
 
+/* AI-authored warm stack cache. The resumer calls retire when a fiber
+ * came back through its trampoline with BENDER_SIGNAL_OK (dead, no live C
+ * frames on its stack): a mapping still in its freshly-reserved shape
+ * moves to the per-VM cache and the fiber becomes unmapped, so any later
+ * resume (fiber/reset, a stray no-check resume) maps and primes afresh.
+ * ensure_native_stack takes cached mappings before calling mmap. clear
+ * unmaps the cache (bender_deinit). */
+void bender_fiber_native_stack_retire(BenderFiber *fiber);
+void bender_fiber_stack_cache_clear(void);
+
 /* P3.6: lazily create the lane-shared native mapping (reserve + INIT
  * commit + guard, same shape as private stacks) and prime `fiber`'s
  * switch context onto it. No-op when already mapped. Shared fibers

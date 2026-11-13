@@ -318,6 +318,17 @@ struct BenderVM {
     /* P3.6 gate: ev/go + proc spawn opt fibers in when set (from
      * BENDER_SHARED_STACKS in the environment, read once at init). */
     int shared_stacks_on;
+    /* AI-authored warm native-stack cache (fiber.c, "Warm stack cache"):
+     * private guard+stack mappings retired by fibers that returned
+     * normally, kept per VM for the next fiber's first resume instead of
+     * a fresh mmap+mprotect (and a later munmap). Only mappings still in
+     * their freshly-reserved shape are kept. Off with
+     * BENDER_FIBER_STACK_CACHE=0 (read once at init). */
+#define BENDER_FIBER_STACK_CACHE_MAX 4
+    void *stack_cache_base[BENDER_FIBER_STACK_CACHE_MAX];
+    size_t stack_cache_size[BENDER_FIBER_STACK_CACHE_MAX];
+    int stack_cache_count;
+    int stack_cache_on;
     /* P3.5c allocation attribution: when non-NULL, slab/gcalloc births
      * attribute to this fiber (owner id, strict bit, nursery, filing)
      * instead of the running fiber. Set during strict/isolated spawn

@@ -3871,6 +3871,12 @@ static BenderSignal bender_continue_no_check_inner(BenderFiber *fiber, Bender in
     bender_vm.fiber = caller;
     if (bender_vm.root_fiber == fiber) bender_vm.root_fiber = NULL;
     bender_fiber_set_status(fiber, sig);
+    /* Finished through the trampoline (suspend_swap never publishes OK):
+     * no live C frames remain on its stack, so hand the mapping to the
+     * warm stack cache (fiber.c). We are back on the caller's stack. */
+    if (sig == BENDER_SIGNAL_OK && 0 == fiber->suspend_mode) {
+        bender_fiber_native_stack_retire(fiber);
+    }
     if (fiber_rooted) {
         bender_gcunroot(bender_wrap_fiber(fiber));
     }
@@ -4027,6 +4033,13 @@ int bender_init(void) {
     {
         const char *ssflag = getenv("BENDER_SHARED_STACKS");
         bender_vm.shared_stacks_on = !(NULL != ssflag && 0 == strcmp(ssflag, "0"));
+    }
+    /* AI-authored warm stack cache (fiber.c): starts empty; default on,
+     * BENDER_FIBER_STACK_CACHE=0 restores one mapping per fiber. */
+    bender_vm.stack_cache_count = 0;
+    {
+        const char *scflag = getenv("BENDER_FIBER_STACK_CACHE");
+        bender_vm.stack_cache_on = !(NULL != scflag && 0 == strcmp(scflag, "0"));
     }
 
     bender_symcache_init();
@@ -4442,6 +4455,8 @@ void bender_deinit(void) {
     bender_ev_retire_live_procs();
 #endif
     bender_clear_memory();
+    /* Cached stacks belong to no fiber, so clear_memory never sees them. */
+    bender_fiber_stack_cache_clear();
     bender_symcache_deinit();
     bender_free(bender_vm.roots);
     bender_vm.roots = NULL;
