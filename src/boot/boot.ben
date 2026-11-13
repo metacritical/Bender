@@ -6289,11 +6289,18 @@
                (unless (os/stat cur) (os/mkdir cur)))))
     ([_] nil)))
 
+# One directory per canonical source path (nil when no cache root resolves).
+(defn- development-profile-source-dir [source]
+  (try
+    (do (def root (development-profile-dir))
+      (when root
+        (string root "/source-" (string (hash (os/realpath source))))))
+    ([_] nil)))
+
 (defn- development-profile-path [source]
   (try
-    (do (def canonical (os/realpath source))
-      (def token (string (hash canonical)))
-      (def dir (string (development-profile-dir) "/source-" token))
+    (do (def dir (development-profile-source-dir source))
+      (unless dir (break nil))
       (development-mkdir-p dir)
       (var attempt 0)
       (var path nil)
@@ -6306,45 +6313,85 @@
       path)
     ([_] nil)))
 
-(defn- development-profile-accumulate [source completed]
-  # Recompute from immutable completed runs under one directory. Replaying
-  # after a crash cannot double-count: no run is deleted on publication.
-  # Identity is exact source path plus bytes; unknown/foreign runs are ignored.
+# AI-authored: opted-in collection keeps only the newest run files per
+# source, so its cost can no longer grow with how often a script was run.
+# The run just published is always kept; the rest are ordered by
+# modification time (ties by name) and the oldest are removed with their
+# .meta. Failures are ignored: pruning is housekeeping, never output.
+# Pruning deliberately does not take aggregate.lock (a user run must never
+# wait on it). A concurrent --profile-aggregate can therefore see a run file
+# vanish; it then fails closed (the merge errors, nothing is installed and
+# the previous cumulative.jdn stays) and can simply be rerun.
+(def- development-profile-keep-runs 32)
+
+(defn- development-profile-prune [completed]
   (try
     (do (def parts (string/split "/" completed))
-      (def dir (string/slice completed 0 (- (length completed) (length (last parts)) 1)))
-      (def identity (try @[[ (os/realpath source) (string (slurp source)) ]] ([_] nil)))
-      (unless identity (break nil))
-      (def lock (string dir "/aggregate.lock"))
-      (unless (os/mkdir lock) (break nil))
-      (try
-        (do (def paths @[])
-          (each name (sort (os/dir dir))
-            (when (and (string/has-prefix? "run-" name)
-                       (string/has-suffix? ".jdn" name))
-              (def path (string dir "/" name))
-              (when (and (> (or (os/stat path :size) 0) 0)
-                         (deep= (try (parse (slurp (string path ".meta"))) ([_] nil)) identity))
-                (array/push paths path))))
-          (when (not (empty? paths))
-            (def candidate (string dir "/cumulative-" (os/getpid) ".pending"))
+      (def keep-name (last parts))
+      (def dir (string/slice completed 0 (- (length completed) (length keep-name) 1)))
+      (def others @[])
+      (each name (os/dir dir)
+        (when (and (string/has-prefix? "run-" name)
+                   (string/has-suffix? ".jdn" name)
+                   (not= name keep-name))
+          (when-let [m (os/stat (string dir "/" name) :modified)]
+            (array/push others [m name]))))
+      (sort others (fn [a b] (if (= (a 0) (b 0)) (> (a 1) (b 1)) (> (a 0) (b 0)))))
+      (def retained (- development-profile-keep-runs 1))
+      (when (> (length others) retained)
+        (each [_ name] (array/slice others retained)
+          (def path (string dir "/" name))
+          (try (os/rm path) ([_] nil))
+          (try (os/rm (string path ".meta")) ([_] nil)))))
+    ([_] nil)))
+
+# Recompute a source's cumulative diagnostic from its immutable completed
+# runs. Replaying after a crash cannot double-count: aggregation never deletes
+# a run. Identity is exact source path plus bytes; unknown/foreign runs are
+# ignored. AI-authored change: this is no longer called from ordinary script
+# runs (it spawned a second interpreter in the user's foreground); it runs
+# only on explicit request (`bender --profile-aggregate SOURCE`). Returns a
+# status keyword.
+(defn- development-profile-aggregate [source]
+  (def dir (development-profile-source-dir source))
+  (unless (and dir (os/stat dir)) (break :no-runs))
+  (def identity (try @[[ (os/realpath source) (string (slurp source)) ]] ([_] nil)))
+  (unless identity (break :unreadable))
+  (def lock (string dir "/aggregate.lock"))
+  (unless (try (os/mkdir lock) ([_] false)) (break :busy))
+  (def status
+    (try
+      (do (def paths @[])
+        (each name (sort (os/dir dir))
+          (when (and (string/has-prefix? "run-" name)
+                     (string/has-suffix? ".jdn" name))
+            (def path (string dir "/" name))
+            (when (and (> (or (os/stat path :size) 0) 0)
+                       (deep= (try (parse (slurp (string path ".meta"))) ([_] nil)) identity))
+              (array/push paths path))))
+        (if (empty? paths)
+          :no-runs
+          (do (def candidate (string dir "/cumulative-" (os/getpid) ".pending"))
             (def output (string dir "/cumulative.jdn"))
             (def exe (dyn *executable* "bender"))
             (def tooldir (aot-tools-dir))
-            (def argv [exe (string tooldir "/profile-merge.ben")
-                       "--accumulate" "--out" candidate
-                       ;(map (fn [path] (string "run=" path)) paths)])
-            (def env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
-            (when (and tooldir
-                       (= 0 (os/execute argv (if (string/find "/" exe) :e :ep) env))
-                       (> (or (os/stat candidate :size) 0) 0))
-              # Metadata is written first: a crash never makes a new-source
-              # aggregate appear to have a valid old-source identity.
-              (spit (string output ".meta") (string/format "%j" identity))
-              (os/rename candidate output))))
-        ([_] nil))
-      (try (os/rmdir lock) ([_] nil)))
-    ([_] nil)))
+            (if (and tooldir
+                     (= 0 (os/execute [exe (string tooldir "/profile-merge.ben")
+                                       "--accumulate" "--out" candidate
+                                       ;(map (fn [path] (string "run=" path)) paths)]
+                                      (if (string/find "/" exe) :e :ep)
+                                      (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"})))
+                     (> (or (os/stat candidate :size) 0) 0))
+              (do
+                # Metadata is written first: a crash never makes a new-source
+                # aggregate appear to have a valid old-source identity.
+                (spit (string output ".meta") (string/format "%j" identity))
+                (os/rename candidate output)
+                :published)
+              :failed))))
+      ([_] :failed)))
+  (try (os/rmdir lock) ([_] nil))
+  status)
 
 (defn- aot-cache-key [out]
   # basename sanitized exactly like the binary's bender_aot_key:
@@ -7344,10 +7391,16 @@
                                             final binary omits automatic profiling and native telemetry
                                           -Oz optimizes/strips a staged binary for size
                                           --upx requires supported Linux ELF, UPX and parity workload
-                Environment (PGO):     ordinary script runs collect diagnostics by default;
-                                          BENDER_NO_PROFILE=1 disables implicit collection
-                                          BENDER_PROFILE=1 enables explicit interpreter collection;
-                                          BENDER_PROFILE_OUT=path writes the profile dump
+                --profile-aggregate source.ben : Recompute that script's cumulative development
+                                          diagnostic from its retained runs (on demand only)
+                Environment (PGO):     ordinary script runs collect no profile by default;
+                                          BENDER_PROFILE=1 opts a script run into source-bound
+                                            diagnostic collection (newest 32 runs kept per source,
+                                            never merged during the run)
+                                          BENDER_PROFILE_OUT=path (with BENDER_PROFILE=1) writes an
+                                            explicit profile dump instead
+                                          BENDER_NO_PROFILE=1 disables development collection and
+                                            AOT-binary auto-PGO
                                           BENDER_AUTO_PGO=1 forces AOT-binary diagnostic sidecars
                                           BENDER_AUTO_PGO_MIN_CALLS=N sets auto dump threshold (10000)
                                           XDG_CACHE_HOME selects the PGO cache root
@@ -7434,6 +7487,24 @@
                (set should-repl false)
                (aot-compile (array/slice args (+ i 1)))
                math/inf)
+      "-profile-aggregate"
+      (fn [i &]
+        (set no-file false)
+        (set should-repl false)
+        (def source (in args (+ i 1)))
+        (unless source
+          (eprint "bender --profile-aggregate: missing source path")
+          (os/exit 2))
+        (def status (development-profile-aggregate source))
+        (if (= status :busy)
+          # Name the lock so a lock left by a crashed aggregation is
+          # recoverable by hand.
+          (eprint "bender --profile-aggregate: busy: "
+                  (development-profile-source-dir source) "/aggregate.lock"
+                  " exists (remove it if no aggregation is running)")
+          (eprint "bender --profile-aggregate: " status))
+        (os/exit (if (= status :published) 0 1))
+        math/inf)
      "w" (fn [i &] (setdyn *lint-warn* (get-lint-level i)) 2)
      "x" (fn [i &] (setdyn *lint-error* (get-lint-level i)) 2)
      "R" (fn [&] (setdyn *profilepath* nil) 1)})
@@ -7463,35 +7534,46 @@
             (if compile-only
               (flycheck arg :exit exit-on-error :env env)
               (do
-                # Implicit interpreter runs are diagnostic, never gateable.
-                # Explicit BENDER_PROFILE_OUT keeps its legacy dump point.
+                # AI-authored change: development collection is opt-in. A
+                # plain run neither starts the VM profiler (which turns off
+                # the native call/return fast paths for the whole process)
+                # nor touches the profile cache. BENDER_PROFILE=1 without an
+                # output path publishes a source-bound diagnostic run file;
+                # BENDER_NO_PROFILE still suppresses that file. Explicit
+                # BENDER_PROFILE_OUT keeps its legacy dump point. Diagnostics
+                # are never gateable, and they are never merged in the
+                # foreground (see `--profile-aggregate`).
                 (def explicit-profile (getenv-alias "BENDER_PROFILE"))
                 (def explicit-output (getenv-alias "BENDER_PROFILE_OUT"))
-                (var implicit-output nil)
+                (var dev-output nil)
                 (var initial-source nil)
-                (when (and (not (getenv-alias "BENDER_NO_PROFILE"))
-                           (not explicit-profile) (not explicit-output))
-                  (set implicit-output (development-profile-path arg))
-                  (when implicit-output
+                (when (and explicit-profile (not explicit-output)
+                           (not (getenv-alias "BENDER_NO_PROFILE")))
+                  (set dev-output (development-profile-path arg))
+                  (when dev-output
                     (set initial-source (aot-source-identity [arg]))
-                    (unless initial-source (set implicit-output nil)))
-                  (when implicit-output (development-mkdir-p (development-profile-dir)))
-                  (when (and implicit-output (os/stat implicit-output))
-                    (set implicit-output nil)))
-                (when (or explicit-profile implicit-output)
+                    (unless initial-source (set dev-output nil)))
+                  (when (and dev-output (os/stat dev-output))
+                    (set dev-output nil)))
+                (when explicit-profile
                   (debug/profile-start))
                 (dofile arg :exit exit-on-error :env env)
                 (when explicit-output (debug/profile-dump explicit-output))
                 (run-main env subargs)
-                (when implicit-output
-                  (try (do (def pending (string implicit-output ".pending"))
+                (when dev-output
+                  # The second read proves the bytes did not change during
+                  # the run; observations of changed code never publish.
+                  (try (do (def pending (string dev-output ".pending"))
                            (debug/profile-dump pending)
-                           (when (and (> (or (os/stat pending :size) 0) 0)
-                                      (deep= initial-source (aot-source-identity [arg])))
-                             (spit (string implicit-output ".meta")
-                                   (string/format "%j" initial-source))
-                             (os/rename pending implicit-output)
-                             (development-profile-accumulate arg implicit-output)))
+                           (if (and (> (or (os/stat pending :size) 0) 0)
+                                    (deep= initial-source (aot-source-identity [arg])))
+                             (do (spit (string dev-output ".meta")
+                                       (string/format "%j" initial-source))
+                                 (os/rename pending dev-output)
+                                 (development-profile-prune dev-output))
+                             # Unpublishable observations stay private: drop
+                             # this run's own reservation instead of leaking it.
+                             (when (os/stat pending) (os/rm pending))))
                     ([_] nil)))))))
         (set i lenargs))))
 

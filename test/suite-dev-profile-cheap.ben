@@ -1,0 +1,94 @@
+# AI-authored regression suite for cheap default runs:
+#  1. a default interpreter run does not start the VM profiler;
+#  2. BENDER_PROFILE=1 still starts it and publishes a diagnostic run file;
+#  3. an opted-in run never merges diagnostics in its foreground;
+#  4. retained run files are capped at the newest 32 per source.
+# (The AOT pending-sidecar leak has its own suite-aot-pending-sidecar.ben.)
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" "/tmp")
+                  "/bender-dev-profile-cheap-" (os/getpid)))
+(unless (assert (nil? (os/stat root)) "test root must be unused")
+  (error "refusing to reuse test root"))
+(os/mkdir root)
+(defn path [name] (string root "/" name))
+(def cache (path "cache"))
+# Profiling controls are removed, not emptied: the AOT launcher tests them
+# with getenv() != NULL, so an empty value would still count as set.
+(def base-env (merge @{} (os/environ) {"XDG_CACHE_HOME" cache}))
+(each k ["BENDER_PROFILE" "BENDER_PROFILE_OUT" "BENDER_NO_PROFILE" "BENDER_AUTO_PGO"
+         "BENDER_AUTO_PGO_MIN_CALLS" "BENDER_AUTO_PGO_ACTIVE" "BENDER_PROFILE_STATS"]
+  (put base-env k nil))
+(def dev-env (merge @{} base-env {"BENDER_PROFILE" "1"}))
+(defn capture [argv env]
+  (def p (os/spawn argv :ep (merge @{} env {:out :pipe :err :pipe})))
+  (def out (string (:read (p :out) :all)))
+  (def err (string (:read (p :err) :all)))
+  [(os/proc-wait p) out err])
+(defn run-files [dir]
+  (sort (filter (fn [name] (and (string/has-prefix? "run-" name)
+                                (string/has-suffix? ".jdn" name)))
+                (os/dir dir))))
+
+# 1 + 2: the profiler is active only when asked for.
+(spit (path "probe.ben") "(print (if (debug/profile-stop) :profiling :off))\n")
+(def [s1 o1 e1] (capture ["./build/bender" (path "probe.ben")] base-env))
+(assert (= 0 s1) "default probe run succeeds")
+(assert (= "off\n" o1) "a default run does not start the VM profiler")
+(assert (nil? (os/stat cache)) "a default run does not touch the profile cache")
+(def [s2 o2 e2] (capture ["./build/bender" (path "probe.ben")] dev-env))
+(assert (= 0 s2) "opted-in probe run succeeds")
+(assert (= "profiling\n" o2) "BENDER_PROFILE=1 starts the VM profiler")
+(def [s3 o3 e3] (capture ["./build/bender" (path "probe.ben")]
+                         (merge @{} base-env {"BENDER_NO_PROFILE" "1"})))
+(assert (and (= 0 s3) (= "off\n" o3)) "BENDER_NO_PROFILE keeps the default profiler-free")
+
+# 2 + 3: opted-in runs publish run files and never merge in the foreground.
+(def app (path "app.ben"))
+(spit app "(defn hot [x] (+ x 1))\n(for i 0 40 (hot i))\n(print :done)\n")
+(def idir (string cache "/bender/pgo/interpreter"))
+(def probe-dirs (if (os/stat idir) (os/dir idir) @[]))
+(for _ 0 3
+  (def [s o e] (capture ["./build/bender" app] dev-env))
+  (assert (and (= 0 s) (= "done\n" o)) "opted-in app run succeeds with unchanged output")
+  (assert (nil? (string/find "profile-merge" e))
+          "an opted-in run never spawns profile-merge in its foreground"))
+(def app-dirs (filter (fn [d] (not (has-value? probe-dirs d))) (os/dir idir)))
+(assert (= 1 (length app-dirs)) "the app has its own source-bound diagnostic directory")
+(def source-dir (string idir "/" (app-dirs 0)))
+(assert (= 3 (length (run-files source-dir))) "each opted-in run publishes one run file")
+(assert (nil? (os/stat (string source-dir "/cumulative.jdn")))
+        "no cumulative diagnostic is written during ordinary runs")
+(assert (empty? (filter (fn [n] (string/has-suffix? ".pending" n)) (os/dir source-dir)))
+        "completed runs leave no pending reservations")
+
+# 4: the retained run-file set is capped at the newest 32. Modification
+# times run opposite to name order (the highest name is the oldest), so only
+# an mtime ordering keeps the right survivors; a name-only sort fails here.
+(def template (slurp (string source-dir "/" ((run-files source-dir) 0))))
+(each name (run-files source-dir)
+  (os/rm (string source-dir "/" name))
+  (os/rm (string source-dir "/" name ".meta")))
+(for i 0 40
+  (def name (string source-dir "/run-" (+ 9000000 i) "-0.jdn"))
+  (def mtime (+ 1000000 (- 39 i)))
+  (spit name template)
+  (spit (string name ".meta") "old")
+  (os/touch name mtime mtime))
+(def [s4 o4 e4] (capture ["./build/bender" app] dev-env))
+(assert (= 0 s4) "opted-in run over a full directory succeeds")
+(def kept (run-files source-dir))
+(assert (= 32 (length kept)) "retained run files are capped at 32")
+(def fresh (filter (fn [n] (not (string/has-prefix? "run-90000" n))) kept))
+(assert (= 1 (length fresh)) "the run just published is always kept")
+(for i 31 40
+  (def name (string source-dir "/run-" (+ 9000000 i) "-0.jdn"))
+  (assert (nil? (os/stat name)) "the oldest (by mtime) run files are pruned")
+  (assert (nil? (os/stat (string name ".meta"))) "pruned run files lose their metadata"))
+(for i 0 31
+  (assert (os/stat (string source-dir "/run-" (+ 9000000 i) "-0.jdn"))
+          "the newest (by mtime) older run files are retained"))
+
+(os/execute ["/bin/rm" "-rf" root] :p)
+(end-suite)

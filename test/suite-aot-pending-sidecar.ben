@@ -1,0 +1,52 @@
+# AI-authored regression suite: an AOT binary reserves an exclusive
+# <key>.jdn.*.pending sidecar before collecting an auto-PGO profile. A run
+# below BENDER_AUTO_PGO_MIN_CALLS publishes nothing and must not leave that
+# empty reservation behind (previously one leaked per run).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" "/tmp")
+                  "/bender-aot-pending-sidecar-" (os/getpid)))
+(unless (assert (nil? (os/stat root)) "test root must be unused")
+  (error "refusing to reuse test root"))
+(os/mkdir root)
+(defn path [name] (string root "/" name))
+(def cache (path "cache"))
+# Profiling controls are removed, not emptied: the AOT launcher tests them
+# with getenv() != NULL, so an empty value would still count as set.
+(def base-env (merge @{} (os/environ) {"XDG_CACHE_HOME" cache}))
+(each k ["BENDER_PROFILE" "BENDER_PROFILE_OUT" "BENDER_NO_PROFILE" "BENDER_AUTO_PGO"
+         "BENDER_AUTO_PGO_MIN_CALLS" "BENDER_AUTO_PGO_ACTIVE" "BENDER_PROFILE_STATS"]
+  (put base-env k nil))
+(defn capture [argv env]
+  (def p (os/spawn argv :ep (merge @{} env {:out :pipe :err :pipe})))
+  (def out (string (:read (p :out) :all)))
+  (:read (p :err) :all)
+  [(os/proc-wait p) out])
+
+(spit (path "tiny.ben") "(print \"tiny\")\n")
+(def build-log (file/open (path "build.log") :w))
+(def built (os/execute ["./build/bender" "--aot" (path "tiny.ben") "-o" (path "tiny")]
+                       :ep (merge @{} base-env {"BENDER_NO_PROFILE" "1"
+                                                :out build-log :err build-log})))
+(file/close build-log)
+(assert (= 0 built) "tiny AOT image builds")
+(def aot-cache (string cache "/bender/pgo"))
+(defn pending [] (filter (fn [n] (string/has-suffix? ".pending" n))
+                         (if (os/stat aot-cache) (os/dir aot-cache) @[])))
+(for _ 0 3
+  (def [s o] (capture [(path "tiny")] base-env))
+  (assert (and (= 0 s) (= "tiny\n" o)) "tiny AOT run succeeds"))
+(assert (os/stat aot-cache) "below-floor AOT runs did reserve in the cache")
+(assert (empty? (pending)) "below-floor AOT runs leave no pending reservation")
+(assert (nil? (os/stat (string aot-cache "/tiny.jdn"))) "below-floor AOT runs publish no profile")
+(def [s5 o5] (capture [(path "tiny")] (merge @{} base-env {"BENDER_AUTO_PGO" "1"})))
+(assert (and (= 0 s5) (= "tiny\n" o5)) "forced below-floor AOT run succeeds")
+(assert (empty? (pending)) "forced below-floor AOT run leaves no pending sidecar")
+(def [s6 o6] (capture [(path "tiny")] (merge @{} base-env {"BENDER_AUTO_PGO_MIN_CALLS" "0"})))
+(assert (and (= 0 s6) (= "tiny\n" o6)) "collecting AOT run succeeds")
+(assert (os/stat (string aot-cache "/tiny.jdn")) "an AOT run above the floor still publishes")
+(assert (empty? (pending)) "a published AOT run leaves no pending reservation")
+
+(os/execute ["/bin/rm" "-rf" root] :p)
+(end-suite)

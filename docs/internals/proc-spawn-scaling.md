@@ -683,9 +683,12 @@ Three items, in value order.
 
 ## Method notes
 
-- `BENDER_NO_PROFILE=1` matters: interpreter runs collect diagnostics by default
-  (visible as `profile-merge:` lines writing to
-  `~/.cache/bender/pgo/interpreter/`). It is handled in `src/boot/boot.ben`, not
+- `BENDER_NO_PROFILE=1` mattered for these measurements: interpreter runs then
+  collected diagnostics by default (visible as `profile-merge:` lines writing to
+  `~/.cache/bender/pgo/interpreter/`). Since the AI-authored cheap-default-runs
+  change, collection is opt-in (`BENDER_PROFILE=1`) and never merges in the
+  foreground; keep `BENDER_NO_PROFILE=1` in harnesses anyway, because it also
+  disables AOT-binary auto-PGO. It is handled in `src/boot/boot.ben`, not
   `src/core/`, so grepping the C sources suggests wrongly that it is a no-op.
   Measured here at ~10% on the fan at 50,000; earlier work measured far larger
   effects and drew a false "quadratic" conclusion from profiling-on runs.
