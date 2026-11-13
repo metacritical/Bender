@@ -1,0 +1,855 @@
+# tools/callgraph-native-lib.ben -- AI-authored split of tools/callgraph.ben
+# (moved verbatim). The --emit-native-lib DIR flavor that every `bender --aot --native`
+# build uses: Tier-A candidate selection and dependency rounds, dispatch
+# kernels, Tier-B executor selection (tools/loop-executor.ben) and
+# continuation narrowing, imported-module kernel linkage, FFI alias plans, the
+# work-profile report template, native_init, and the native-*.txt/.jdn
+# manifests mkimage.ben consumes.
+
+(import ./callgraph-state :prefix "")
+(import ./callgraph-ctypes :prefix "")
+(import ./callgraph-tier-a-ops :prefix "")
+(import ./callgraph-tier-a :prefix "")
+(import ./callgraph-wrappers :prefix "")
+(import ./callgraph-dispatch :prefix "")
+(import ./callgraph-ffi-alias :prefix "")
+(import ./loop-executor :as loop-executor)
+(import ./infer)
+
+(defn emit-native-lib [outdir]
+  # Step 12: hybrid-binary flavor. Emits native.c with the kernels PLUS
+  # bender-cfunction wrappers (unbox args -> kernel -> rebox result) and a
+  # native_init(BenderTable*) that registers the wrappers into the runtime
+  # env. The host app calls native_init(env) after bender_core_env and
+  # before running/compiling any bender code — env-resolved call sites
+  # (notably eval'd code) then dispatch straight to the natives.
+  (os/mkdir outdir)
+  # candidates + two-round dependency resolution (same discipline as
+  # emit-native-all): leaves first, then callers of emitted natives.
+  # Skips print as native-skip lines (same contract as emit-native-all)
+  # so --aot --native builds are diagnosable without re-running the
+  # explicit-file --emit-native path (ttfx lesson: the lib path is the
+  # one real builds use, and silent skips hide all signal).
+  (defn describe-types-lib [pt2 rt2]
+    (def qs (string/join (map (fn [t] (if (= t :unknown) "?" (string t))) pt2) " "))
+    (string "params [" qs "] ret " (if (= rt2 :unknown) "?" (string rt2))))
+  (def cand @{})
+  # Phase 4: id -> {:slot j :types [observed keyword types]} for the
+  # dispatch middle tier (filled by the classification loop below).
+  (def disp-cand @{})
+  (def joint-cand @{})
+  (def lib-skips @[])
+  (each id (range (length defs))
+    (def info (get defs id))
+    (def d (info :d))
+    (def pt (get pts id))
+    (def rt (rts id))
+    # Why a candidate was refused, not merely that it was. Every gate below
+    # used to funnel into a single "types not proven" message, which is wrong
+    # for most of them and actively misleading: a zero-arity function with a
+    # proven numeric return reported "types not proven: params [] ret long".
+    # First reason wins, so the message names the PRIMARY cause.
+    (var concrete true)
+    (var why nil)
+    (defn refuse [r] (when (nil? why) (set why r)) (set concrete false))
+    # A kernel takes its inputs through the C ABI. A zero-arity function has
+    # none to take -- its inputs live in its captured environment, which that
+    # ABI cannot reach -- and a vararg frame has no fixed shape to lower.
+    # Both are SHAPE preconditions and have nothing to do with types.
+    (when (= 0 (length pt))
+      (refuse "zero-arity: no ABI inputs (a thunk's inputs live in its captured env)"))
+    (when (d :vararg) (refuse "vararg: no fixed frame shape to lower"))
+    # Provably dead code is never a kernel candidate. Gated on
+    # dce-dead-ids, which is non-empty ONLY under a :safe
+    # dce-reachable verdict -- never on bare static reachability,
+    # which cannot see a function reached through a container or a
+    # dynamic lookup (ttfx's table-dispatched easing functions are
+    # exactly that case, and an earlier unconditional reachability
+    # gate here wrongly deleted them). Before hinted/profiled
+    # retention (6f1a74d0) no gate was needed at all: an unreferenced
+    # top-level defn was dropped by dead-store elimination and never
+    # reached `defs`.
+    (when (get dce-dead-ids id)
+      (refuse "provably dead code (dce-reachable :safe verdict)"))
+    # Step 11: :array params are opaque-but-emittable (pointer temps);
+    # :array returns are the (in-place) array itself
+    (each t pt (unless (or (get infer/numeric-types t) (get abi-param-types t))
+                 (refuse (string "param type not in the ABI set: " t))))
+    # Stream F: :u64 is an INTERNAL kernel domain only (wrapper boxes
+    # through double; >2^53 would silently round). Enter via int/u64,
+    # leave via int/to-number, never the ABI.
+    (each t pt (when (= t :u64)
+                 (refuse ":u64 param (internal kernel domain; enter via int/u64)")))
+    (when (= rt :u64)
+      (refuse ":u64 return (internal kernel domain; leave via int/to-number)"))
+    # Phase 1: :nil is concrete -- a whole-program-proven-always-nil
+    # return is a legitimate void kernel, not an unproven boxed value.
+    (unless (or (get infer/numeric-types rt) (get abi-return-types rt))
+      (refuse (string "return type not proven: " (if (= rt :unknown) "?" (string rt)))))
+    # Hybrid wrappers replace the bytecode definition entirely. A C loop
+    # cannot yield a VM quantum and later resume its native stack/locals.
+    # Keep loops boxed until native continuations exist; callers also stay
+    # boxed through the normal non-emitted-callee dependency check below.
+    # Include self-edges, which can otherwise spin without advancing pc.
+    (def loops (some (fn [ins]
+                      (def op (ins 0))
+                      (or (and (= op 'jmp) (<= (ins 1) 0))
+                          (and (get emit-cond-jumps op) (<= (ins 2) 0))))
+                    (or (d :bytecode) @[])))
+    # one site, one kernel: a duplicate registration of an imported
+    # function never emits in any tier — the surviving registration
+    # owns the name, the C symbol and the profile/hint identity
+    (cond
+      (get info :name-duplicate)
+      (array/push lib-skips [id (string (or (d :name) "?"))
+                             (string "duplicate registration of site, canonical def "
+                                     (get info :name-duplicate))])
+      loops
+      (array/push lib-skips [id (string (or (d :name) "?"))
+                             "loop requires resumable VM quantum polls"])
+      concrete
+      (put cand id true)
+      (do
+          # Phase 4 middle tier: a function whose params are all
+          # concrete EXCEPT exactly one slot, whose PGO-observed type
+          # set is a closed, small set of scalar atom types, becomes a
+          # dispatch candidate (specialized kernel per observed type +
+          # mandatory boxed fallback). Everything else keeps today's
+          # skip. This tier only ADDS candidates a plain build keeps
+          # boxed today; statically-proven functions are unaffected.
+          (var disp nil)
+          (when (and (> (length pt) 0)
+                     (or (get infer/numeric-types rt) (= rt :array) (= rt :nil))
+                     profile-index)
+            (def nm4 (string (or (d :name) "")))
+            (def rows4 (get profile-index nm4))
+            (when rows4
+              (var unk -1)
+              (var pok true)
+              (var i4 0)
+              (each t pt
+                # the widened conflict value is :any (infer's top for
+                # unprovable params); :unknown appears for never-seen
+                # slots. Both mean "statically unproven" here.
+                (cond (or (= t :unknown) (= t :any))
+                      (if (= unk -1) (set unk i4) (set pok false))
+                      (or (get infer/numeric-types t) (= t :array) (= t :tuple)
+                          (= t :pointer) (= t :string) (= t :keyword) (= t :symbol))
+                      nil
+                      (set pok false))
+                (++ i4))
+              (when (and pok (>= unk 0))
+                (def types4 @{})
+                (var cok true)
+                (each row rows4
+                  (def ps4 (row :params))
+                  (def slot4 (if (< unk (length ps4)) (ps4 unk) nil))
+                  (if (indexed? slot4)
+                    (each t slot4
+                      (if (get dispatch-obs-types t)
+                        (put types4 t true)
+                        (set cok false)))
+                    (set cok false)))
+                (def n4 (length (keys types4)))
+                (when (and cok (>= n4 2) (<= n4 4))
+                  (set disp {:slot unk :types (sorted (keys types4))})))))
+          (if disp
+            (put disp-cand id disp)
+            (do
+              # Distinct complete vectors, never a Cartesian product of
+              # :params. Disasm lacks source lines; refuse duplicate names
+              # or multiple source-line identities outright.
+              (def nmj (string (or (d :name) "")))
+              (def rowsj (get profile-index nmj))
+              (var valid (and rowsj (= 1 (length (get name-ids nmj @[])))
+                              (<= 1 (length pt)) (<= (length pt) 8)
+                              (not (d :vararg))
+                              (or (= rt :double) (= rt :number) (= rt :nil))))
+              (def sigs @{})
+              (when valid
+                (def identity ((rowsj 0) :identity))
+                (each row rowsj
+                  (def idj (row :identity))
+                  (def hist (row :signatures))
+                  (unless (and (= identity idj) (= (idj 0) (info :source))
+                               (indexed? hist))
+                    (set valid false))
+                  (when (indexed? hist)
+                    (each pair hist
+                      (def sig (pair 0))
+                      (unless (= (length sig) (length pt))
+                        (set valid false))
+                      (each tag sig
+                        (unless (get dispatch-obs-types tag) (set valid false)))
+                      (when valid (put sigs (string/format "%j" sig) sig)))))
+                (def njs (length (keys sigs)))
+                (when (and valid (>= njs 2) (<= njs 8))
+                  (put joint-cand id (seq [key :in (sorted (keys sigs))] (get sigs key)))))
+              (unless (get joint-cand id)
+                (array/push lib-skips [id nmj
+                                       (string (or why "refused") ": " (describe-types-lib pt rt))])))))))
+  (def emitted-names @{}) # direct-callable only, never guarded roots
+  (def completed @{})
+  (def protected @{})
+  (each id (keys cand)
+    (def entry (pure-leaf-certificate id (get pts id) (rts id)))
+    (when entry (put protected id entry)))
+  (def kernels @[])
+  (def lib-skip-reason @{})
+  (var round 0)
+  (var changed true)
+  (while (and changed (< round 4))
+    (++ round)
+    (set changed false)
+    (each id (filter (fn [k] (number? k)) (sort (keys cand)))
+      (unless (get completed id)
+        (def info (get defs id))
+        (def d (info :d))
+        (def entry (get protected id))
+        (def raw-name (string "n_guard_" id "_raw"))
+        (def [res reason] (emit-fn-c id (if entry (merge d {:name raw-name}) d)
+                                    (rts id) (get pts id) call-map emitted-names rts))
+        (if res
+          (do
+            (def nm (string (d :name)))
+            (put completed id true)
+            (unless entry (put emitted-names id nm))
+            (array/push kernels {:name nm :code (if entry (string "static " (res :code)) (res :code))
+                                 :externs (res :externs) :protected entry
+                                 :id id :pt (get pts id) :rt (rts id)
+                                 :wrapper (if entry (pure-leaf-wrapper entry)
+                                            (wrapper-for nm (get pts id) (rts id) id))})
+            (set changed true))
+          (put lib-skip-reason id reason)))))
+  (each id (filter (fn [k] (number? k)) (sort (keys cand)))
+    (unless (get completed id)
+      (def d ((get defs id) :d))
+      (array/push lib-skips [id (string (or (d :name) "?"))
+                             (or (get lib-skip-reason id) "calls non-emitted native")])))
+  # Phase 4 emission pass: runs AFTER the dependency rounds so branch
+  # kernels can call already-emitted natives. Branch kernels are NOT
+  # registered in emitted-names (other kernels refuse to call a
+  # dispatcher natively -- callers stay boxed, conservative), and the
+  # dispatcher itself replaces the function's wrapper under its plain
+  # name. All-or-nothing per function: one failed branch => the whole
+  # function stays boxed.
+  (def disp-names @[])
+  (each id (sort (keys joint-cand))
+    (def info (get defs id))
+    (def d (info :d))
+    (def nm (string (d :name)))
+    (def rt (rts id))
+    (def arity (length (get pts id)))
+    (var branches @[])
+    (var failure nil)
+    (var ix 0)
+    (each sig (get joint-cand id)
+      (def bname (string nm "%joint_" id "_" ix))
+      (def bpt (map dispatch-branch-type sig))
+      (def [res reason] (emit-fn-c id (merge d {:name bname}) rt bpt
+                                   call-map emitted-names rts))
+      (if res
+        (array/push branches {:index ix :signature sig :pt bpt
+                              :cname (emit-c-name bname) :code (res :code)
+                              :externs (res :externs)})
+        (do (set failure (string "joint variant " ix ": " reason)) (break)))
+      (++ ix))
+    (if failure
+      (array/push lib-skips [id nm failure])
+      (do
+        (array/push disp-names nm)
+        (array/push kernels {:name nm
+                             :code (string/join (map |($0 :code) branches) "\n")
+                             :externs (distinct (flatten (map |($0 :externs) branches)))
+                             :wrapper (joint-wrapper-for nm branches arity rt id)
+                             :dispatch true})
+        (print "native-joint-dispatch " id " " nm " " (length branches)))))
+  (each id (sort (keys disp-cand))
+    (def info (get defs id))
+    (def d (info :d))
+    (def disp (get disp-cand id))
+    (def nm (string (d :name)))
+    (def pt (get pts id))
+    (def rt (rts id))
+    (def slot (disp :slot))
+    (var branches @[])
+    (var fail-reason nil)
+    (each obs (disp :types)
+      (def bt (dispatch-branch-type obs))
+      (def bname (string nm "%" (dispatch-branch-suffix obs)))
+      (def bd (merge d {:name bname}))
+      (def bpt (map |(if (= $0 slot) bt $1) (range (length pt)) pt))
+      (def [res reason] (emit-fn-c id bd rt bpt call-map emitted-names rts))
+      (if res
+        (array/push branches {:obs obs :pt bpt :cname (emit-c-name bname)
+                              :code (res :code) :externs (res :externs)})
+        (do (set fail-reason (string "dispatch branch " obs ": " reason))
+            (break))))
+    (if fail-reason
+      (array/push lib-skips [id nm fail-reason])
+      (do
+        (array/push disp-names nm)
+        (array/push kernels
+                    {:name nm
+                     :code (string/join (map |($0 :code) branches) "\n")
+                     :externs (distinct (flatten (map |($0 :externs) branches)))
+                     :wrapper (dispatch-wrapper-for nm slot branches pt rt id)
+                     :dispatch true})
+        (print "native-dispatch " id " " nm " slot " slot " "
+               (string/join (map string (disp :types)) " ")))))
+  (each [id nm r] lib-skips (print "native-skip " id " " nm " " r))
+  # FFI alias tier census: extracted declarations and fail-closed refusals
+  # (the extraction runs in every mode; these lines only print when a native
+  # lib is being emitted, same contract as native-skip).
+  (each a ffi-aliases
+    (print "ffi-alias " (a :bender) " " (a :cname) " " (a :sig)))
+  (each s ffi-alias-skips
+    (print "ffi-alias-skip " (s 0) " " (s 1)))
+  (def cout @"")
+  (buffer/push-string cout "#include <bender.h>\n#include <inttypes.h>\n#include <math.h>\n#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif\n")
+  (buffer/push-string cout native-fp-prologue)
+  (buffer/push-string cout "\n")
+  # Static-inline NaN-box helpers for every kernel and executor below.
+  (buffer/push-string cout loop-executor/nanbox-inline-prelude)
+  (buffer/push-string cout "\n")
+  # Independent tier: never insert executor ids into emitted-names/kernels.
+  # Distinct definitions may share a name (an imported module's real function
+  # and its one-thunk analysis copy). Identity for this tier is structural:
+  # exact duplicate descriptors are emitted once, and the runtime registry
+  # resolves attachment by exact validation, never by name.
+  (def executors @[])
+  (def emitted-descriptors @{})
+  # id -> the structural descriptor key it was emitted under. Continuation
+  # narrowing is keyed by this, never by the id, because one descriptor
+  # attaches to every structurally identical definition.
+  (def executor-keys @{})
+  # Loop executors remain selected exactly as before. Leaf (no-loop) executors
+  # are a separate PGO-gated tier: only definitions with enough observed calls
+  # and a native run at entry are emitted. Without a profile no leaf executor is
+  # selected, so interpreter builds and profile-free AOT keep the old shape.
+  (defn- def-profile-calls [id]
+    (def info (get defs id))
+    (def bucket (and profile-index (get profile-index (info :name))))
+    (if bucket
+      (reduce (fn [a row] (+ a (get row :calls 0))) 0 bucket)
+      0))
+  (def leaf-min-calls
+    (let [raw (os/getenv "BENDER_EXECUTOR_LEAF_MIN_CALLS")
+          n (if raw (scan-number raw) nil)]
+      (if (number? n) n math/inf)))
+  # The FFI alias tier already turns calls to these wrappers into direct alias
+  # calls from loop executors. A leaf executor around the wrapper adds a second
+  # native entry around an opaque call and was not safe for void/struct-return
+  # aliases, so leave those wrappers to the existing tier.
+  (def ffi-alias-names @{})
+  (each a ffi-aliases (put ffi-alias-names (a :bender) true))
+  (when (= "1" (os/getenv "BENDER_NATIVE_EXECUTORS"))
+    (each id (range (length defs))
+      (def d ((get defs id) :d))
+      (def loop-eligible (loop-executor/eligible? d))
+      (def leaf-eligible (and (not loop-eligible)
+                              (not (get ffi-alias-names (d :name)))
+                              (loop-executor/straight-line-eligible? d)
+                              (loop-executor/region-entry? d)
+                              (>= (def-profile-calls id) leaf-min-calls)))
+      (when (= "1" (os/getenv "BENDER_EXEC_DEBUG"))
+        (print "exec-debug " id " " (d :name) " src=" ((get defs id) :source) " eligible=" loop-eligible
+               " leaf=" leaf-eligible " calls=" (def-profile-calls id)
+               " region=" (loop-executor/region-entry? d)
+               " namebucket=" (length (get name-ids (string (d :name)) @[]))
+               " envs=" (length (or (d :environments) [])) " defs=" (length (or (d :defs) []))
+               " words=" (if (d :bytecode-words) "y" "n") " vararg=" (d :vararg)))
+      (when (and (nil? ((get defs id) :name-duplicate))
+                 (or loop-eligible leaf-eligible))
+        (def key [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
+                  (map (fn [x] (if (loop-executor/primitive-constant? x)
+                                (tuple (type x) x)
+                                :opaque))
+                       (or (d :constants) []))
+                  (d :bytecode-words)])
+        (unless (get emitted-descriptors key)
+          (put emitted-descriptors key true)
+          (array/push executors id)
+          (put executor-keys id key)
+          (print "native-executor " id " " (d :name) (if leaf-eligible " leaf" ""))))))
+  # ---------------------------------------------------------------------
+  # Continuation-edge selection (design 7 steps 8-11). Emission of the
+  # native-to-native continuation attempt is NARROWED to the call PCs the
+  # profile says actually chain. An always-on attempt at every non-terminal
+  # call PC measured +0.6-1.0% geomean with no measurable chaining benefit;
+  # the edges that do chain are a small minority of call PCs.
+  #
+  # This is selection only. A chosen PC still runs the full runtime proof in
+  # bender_native_call_enter (callee is a BENDER_FUNCTION with a
+  # current-epoch-revalidated native_code, untraced, unprofiled, arity in
+  # range, no env/vararg/structarg/namedargs, region-allowed at PC 0, within
+  # stack limits) and is all-or-nothing. A stale or wrong profile can
+  # therefore only cost performance, never correctness; an unselected PC
+  # behaves exactly as it did before the feature existed.
+  (def edge-min-calls
+    (let [raw (os/getenv "BENDER_EXECUTOR_EDGE_MIN_CALLS")
+          n (if raw (scan-number raw) nil)]
+      (if (number? n) n math/inf)))
+  (def executor-set @{})
+  (each id executors (put executor-set id true))
+  # Fold a name bucket's per-PC :calledges rows into one vector. Agreement
+  # sums; any disagreement, :open slot or length mismatch opens the slot.
+  # Same conservative direction as tools/profile-merge.ben.
+  (defn- fold-calledges [bucket]
+    (var acc nil)
+    (var opened false)
+    (each row bucket
+      (def ce (get row :calledges))
+      (cond
+        (or (nil? ce) (= ce :open) (not (indexed? ce))) (set opened true)
+        (nil? acc) (set acc (map |$ ce))
+        (not= (length acc) (length ce)) (set opened true)
+        (set acc (map (fn [left right]
+                        (cond
+                          (nil? left) right
+                          (nil? right) left
+                          (or (= left true) (= left :open)
+                              (= right true) (= right :open)) :open
+                          (not= (left 0) (right 0)) :open
+                          @[(left 0) (+ (left 1) (right 1)) (+ (left 2) (right 2))]))
+                      acc ce))))
+    (if opened nil acc))
+  (def continuation-lines @[])
+  (def cont-by-id @{})
+  (each id executors
+    (def info (get defs id))
+    (def d (info :d))
+    (def bucket (and profile-index (get profile-index (info :name))))
+    (def ce (and bucket (fold-calledges bucket)))
+    (when ce
+      (def cmap (or (get call-map id) @{}))
+      (def pcs @{})
+      (each pc (range (min (length ce) (length (or (d :bytecode) []))))
+        (def slot (get ce pc))
+        (when (and (indexed? slot) (= 3 (length slot))
+                   (string? (slot 0)) (number? (slot 1))
+                   (>= (slot 1) edge-min-calls))
+          (def cname (slot 0))
+          # Unique-name requirement: the same anti-ambiguity rule the
+          # registry enforces at attach time (an ambiguous structural match
+          # refuses outright) and the name-duplicate guard above.
+          (def cids (get name-ids cname))
+          (when (and cids (= 1 (length cids)))
+            (def cid (cids 0))
+            # The static call graph must independently resolve this slot to
+            # the same definition. An absent entry means the slot is not
+            # statically monomorphic, which disqualifies it.
+            (when (and (get executor-set cid) (= cid (get cmap pc)))
+              (put pcs pc true)
+              (array/push continuation-lines
+                           (string "native-continuation " id " " pc " "
+                                   cname " " (slot 1)))))))
+      (unless (empty? pcs) (put cont-by-id id pcs))))
+  # Structurally identical descriptors are emitted ONCE and attach to every
+  # matching definition at run time, so the selected PC set must be a
+  # function of the structural key alone -- not of the id that happened to
+  # be emitted. Union the sets of every selected id sharing a key. Union is
+  # the conservative direction: it can only widen where a guard is emitted,
+  # and a guard that refuses touches nothing.
+  (def cont-by-key @{})
+  (each [id pcs] (pairs cont-by-id)
+    (def key (get executor-keys id))
+    (def merged (or (get cont-by-key key) @{}))
+    (each pc (keys pcs) (put merged pc true))
+    (put cont-by-key key merged))
+  (each id executors
+    (buffer/push-string cout
+      (loop-executor/emit id ((get defs id) :d)
+                          (get cont-by-key (get executor-keys id)))))
+  (each line continuation-lines (print line))
+  (spit (string outdir "/native-continuations.txt")
+        (if (empty? continuation-lines) ""
+          (string (string/join continuation-lines "\n") "\n")))
+  (def manifest @"")
+  (each id executors
+    (buffer/push-string manifest (string id " " (((get defs id) :d) :name) "\n")))
+  (spit (string outdir "/native-executors.txt") manifest)
+  (when (not (empty? executors))
+    (buffer/push-string cout
+      "static Bender cfun_executor_register(int32_t argc, Bender *argv) {\n"
+      "bender_fixarity(argc,2); BenderFunction *f = bender_getfunction(argv,1);\n"
+      "int ok = 0; switch (bender_getinteger(argv,0)) {\n")
+    (each id executors
+      (buffer/push-string cout (string "case " id ": ok = bender_native_register(f, &nx_" id "_code); break;\n")))
+    (buffer/push-string cout
+      # Name the refusal: Tier-B binds by exact bytecode compare, so a refusal
+      # is the signal that a definition silently lost its executor. Without the
+      # id, an A/B harness cannot tell WHICH function is no longer bound
+      # (native-executors.txt maps id -> name).
+      "default: break; } if (!ok) fprintf(stderr, \"native executor registration refused id=%d\\n\", (int) bender_getinteger(argv,0));\n"
+      "return bender_wrap_boolean(ok); }\n"
+      "static Bender cfun_executor_stats(int32_t argc, Bender *argv) {\n"
+      "bender_fixarity(argc,1); uint64_t a=0,b=0,c=0,d=0,e=0,g=0; switch(bender_getinteger(argv,0)) {\n")
+    (each id executors
+      (buffer/push-string cout (string "case " id ": a=nx_" id "_entries; b=nx_" id "_edges; c=nx_" id "_fallbacks; d=nx_" id "_ops; e=nx_" id "_vmexits; g=nx_" id "_conts; break;\n")))
+    (buffer/push-string cout
+      # Index 5 (chained call edges from THIS definition) is appended, never
+      # renumbered: existing consumers index 0..4 positionally.
+      "} Bender *t=bender_tuple_begin(6); t[0]=bender_wrap_number(a); t[1]=bender_wrap_number(b); t[2]=bender_wrap_number(c); t[3]=bender_wrap_number(d); t[4]=bender_wrap_number(e); t[5]=bender_wrap_number(g); return bender_wrap_tuple(bender_tuple_end(t)); }\n"
+      "static Bender cfun_executor_global_stats(int32_t argc, Bender *argv) {\n"
+      "(void)argv; bender_fixarity(argc,0);\n"
+      "Bender *t=bender_tuple_begin(11);\n"
+      "t[0]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_ATTEMPTS));\n"
+      "t[1]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_ATTACHED));\n"
+      "t[2]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_AMBIGUOUS));\n"
+      "t[3]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_ATTACH_NOMATCH));\n"
+      "t[4]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS));\n"
+      "t[5]=bender_wrap_number(bender_native_registry_count());\n"
+      # Continuation accounting, appended at 6..9. The counter-identity gate
+      # is t[6] + t[9] (chained edges + interpreted Bender JOP_CALLs), which
+      # must not change when BENDER_NATIVE_NO_CONTINUATION is set.
+      "t[6]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_CONTINUATIONS));\n"
+      "t[7]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_CONTINUATION_REFUSALS));\n"
+      "t[8]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_NATIVE_RETURNS));\n"
+      "t[9]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_INTERP_CALLS));\n"
+      # Appended, never renumbered: descriptors refused by a full registry.
+      "t[10]=bender_wrap_number(bender_native_stat(BENDER_NATIVE_STAT_REGISTRY_OVERFLOWS));\n"
+      "return bender_wrap_tuple(bender_tuple_end(t)); }\n"
+      "static Bender cfun_executor_exit_stat(int32_t argc, Bender *argv) {\n"
+      "bender_fixarity(argc,1); int32_t op=bender_getinteger(argv,0);\n"
+      "return bender_wrap_number(bender_native_exit_stat(op)); }\n"))
+  (buffer/push-string cout "/* int32-domain bitwise helpers: boxed Bender errors outside int32\n * (integral doubles accepted); results wrap int32; shift counts mask\n * to 5 bits. Callers range/integrality-check operands (fail loud). */\nstatic int32_t k_band32(int32_t a, int32_t b) { return a & b; }\nstatic int32_t k_bor32(int32_t a, int32_t b) { return a | b; }\nstatic int32_t k_bxor32(int32_t a, int32_t b) { return a ^ b; }\nstatic int32_t k_sl32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a << ((uint32_t)b & 31u)); }\nstatic int32_t k_sr32(int32_t a, int32_t b) { uint32_t n = (uint32_t)b & 31u; int32_t r = (int32_t)((uint32_t)a >> n); if ((a < 0) && (n != 0)) { r |= (int32_t)(~0u << (32u - n)); } return r; }\nstatic int32_t k_sru32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a >> ((uint32_t)b & 31u)); }\n\n")
+  # Phase 2/3: one static slot per distinct string/keyword/symbol
+  # literal referenced by any kernel in this build, declared here and
+  # materialized once in native_init below (before any wrapper is
+  # reachable) -- see atom-const-name/emit-c-string-literal.
+  (each key atom-const-order
+    (buffer/push-string cout (string "static " (emit-c-type (key 0)) " "
+                                      (get atom-const-ids key) ";\n")))
+  (when (> (length atom-const-order) 0) (buffer/push-string cout "\n"))
+  # Phase 4: boxed-fallback registry for dispatch wrappers. The AOT
+  # image keeps the original (boxed) defn of every dispatch function
+  # under <name>%boxed (mkimage rename, see native-dispatch.txt); the
+  # image prelude registers it here right after the defn runs, before
+  # any call site can reach the dispatcher. GC-rooted once, on first
+  # registration.
+  (when (not (empty? (filter |(get $0 :dispatch) kernels)))
+    (buffer/push-string cout
+      "static BenderTable *n_disp_boxed = NULL;\n"
+      "static Bender cfun_disp_set_boxed(int32_t argc, Bender *argv) {\n"
+      "    bender_fixarity(argc, 2);\n"
+      "    if (NULL == n_disp_boxed) {\n"
+      "        n_disp_boxed = bender_table(4);\n"
+      "        bender_gcroot(bender_wrap_table(n_disp_boxed));\n"
+      "    }\n"
+      "    bender_table_put(n_disp_boxed, argv[0], argv[1]);\n"
+      "    return bender_wrap_nil();\n"
+      "}\n\n"))
+  # extern C declarations used by the emitted kernels (raylib story)
+  (each k kernels
+    (each en (k :externs)
+      (def ext (get externs en))
+      (buffer/push-string cout
+        (string "extern " (emit-c-type (get ext :returns)) " "
+                (get ext :c) "("
+                (string/join (map emit-c-type (get ext :params)) ", ") ");\n"))))
+  (buffer/push-string cout "\n")
+  (each k kernels
+    (buffer/push-string cout (k :code))
+    (buffer/push-string cout "\n")
+    (buffer/push-string cout (k :wrapper))
+    (buffer/push-string cout "\n"))
+  # --- Linked imported-module kernels (AI-authored) ----------------------
+  # The name-rebinding prelude only reaches entry-file call sites; callers
+  # inside imported modules bake the function VALUE (see the FFI alias
+  # tier below). Kernels whose REAL module function is known are linked by
+  # rewriting that function's definition in place at image start
+  # (bender_native_link_install, mkimage native-linked.jdn). Every holder
+  # of the function then reaches a guarded wrapper; the boxed body survives
+  # as a separate function and runs for every input the guards do not
+  # prove, so a linked kernel can only change speed, not results.
+  # Refused classes (docs/internals/native-linked-kernels.md):
+  #   - no real-channel registration, or real bytecode/constants differ
+  #     from the analysed copy the kernel was emitted from;
+  #   - params other than :double/:number, returns other than
+  #     :double/:number/:nil (int widths wrap, arrays alias/abort, float32
+  #     rounds -- the boxed fallback could not be selected by a type guard);
+  #   - kernels (or kernels they call) with abort/panic/exit/print paths or
+  #     extern C calls: their errors differ from the boxed function's;
+  #   - closures, vararg, nested defs (no standalone boxed original).
+  (def link-param-types @{:double true :number true})
+  (def link-return-types @{:double true :number true :nil true})
+  (defn- link-constant-key [x]
+    (cond (number? x) [:number (string/format "%.17g" x)]
+          (or (string? x) (keyword? x) (symbol? x) (boolean? x) (nil? x) (cfunction? x))
+          [(type x) (string x)]
+          [(type x)]))
+  (defn- link-real-info [id]
+    (def info (get defs id))
+    (if (info :real) info
+      (do (var hit nil)
+        (each other defs
+          (when (and (nil? hit) (= id (other :name-duplicate)) (other :real))
+            (set hit other)))
+        hit)))
+  (defn- link-unsafe-text? [code]
+    (some |(string/find $ code) ["abort(" "bender_panic" "fprintf(" "printf(" "exit("]))
+  (def link-plain (filter |(and ($ :id) (not ($ :protected)) (not ($ :dispatch))) kernels))
+  (def link-clean @{})
+  (each k link-plain
+    (put link-clean (emit-c-name (k :name))
+         (and (empty? (or (k :externs) [])) (not (link-unsafe-text? (k :code))))))
+  (var link-changed true)
+  (while link-changed
+    (set link-changed false)
+    (each k link-plain
+      (def cn (emit-c-name (k :name)))
+      (when (get link-clean cn)
+        (eachp [other ok] link-clean
+          (when (and (not ok) (not= other cn) (string/find (string other "(") (k :code)))
+            (put link-clean cn false)
+            (set link-changed true))))))
+  (def linked @[])
+  (each k link-plain
+    (def id (k :id))
+    (def cn (emit-c-name (k :name)))
+    (def canon ((get defs id) :d))
+    (def real (link-real-info id))
+    (def rd (and real (real :d)))
+    (def why
+      (cond
+        (nil? rd) "no imported-module registration"
+        (not (and (string? (real :source)) (string/has-suffix? ".ben" (real :source))
+                  (string? (rd :source)))) "no module source"
+        (not (all |(get link-param-types $) (k :pt))) "param type not linkable"
+        (not (get link-return-types (k :rt))) "return type not linkable"
+        (not (get link-clean cn)) "kernel has abort/panic/extern paths"
+        (or (rd :vararg) (rd :structarg)
+            (not (empty? (or (rd :environments) [])))
+            (not (empty? (or (rd :defs) [])))) "closure/vararg/nested definition"
+        (not (and (= (rd :arity) (length (k :pt))) (= (rd :min-arity) (rd :arity))
+                  (= (rd :max-arity) (rd :arity)))) "arity shape"
+        (not (deep= (rd :bytecode-words) (canon :bytecode-words))) "real bytecode differs from analysed copy"
+        (not (deep= (map link-constant-key (or (rd :constants) []))
+                    (map link-constant-key (or (canon :constants) [])))) "real constants differ from analysed copy"
+        nil))
+    (if why
+      # entry-file kernels have no real-channel registration: they keep
+      # the existing rebind path silently
+      (when real (print "native-link-skip " id " " (k :name) " " why))
+      (array/push linked {:id id :name (k :name) :cname cn :pt (k :pt) :rt (k :rt)
+                          # the definition's own compiled source string: the
+                          # exact value mkimage reads back through disasm
+                          :source (rd :source)
+                          :words (tuple ;(rd :bytecode-words))
+                          :constants (tuple ;(map link-constant-key (or (rd :constants) [])))})))
+  (each l linked
+    (def id (l :id))
+    (def cn (l :cname))
+    (def n (length (l :pt)))
+    (def p (string "n_link_" id))
+    (def guards (string/join (seq [i :range [0 n]]
+                               (string " && bender_checktype(argv[" i "], BENDER_NUMBER)")) ""))
+    (def args (string/join (seq [i :range [0 n]] (string "bender_unwrap_number(argv[" i "])")) ", "))
+    (print "native-linked " id " " (l :name) " " (l :source))
+    (buffer/push-string cout (string
+      "#if BENDER_NATIVE_TELEMETRY\n"
+      "static BENDER_THREAD_LOCAL unsigned long long " p "_calls, " p "_fallbacks;\n"
+      "static void " p "_report(void) {\n"
+      "  if (" p "_calls || " p "_fallbacks) fprintf(stderr, \"native-linked id=" id " name=" cn
+      " calls=%llu fallbacks=%llu\\n\", " p "_calls, " p "_fallbacks);\n}\n"
+      "#define " p "_HIT() (++" p "_calls)\n#define " p "_FALLBACK() (++" p "_fallbacks)\n"
+      "#else\n#define " p "_HIT() ((void)0)\n#define " p "_FALLBACK() ((void)0)\n#endif\n"
+      "static Bender " p "_wrapper(int32_t argc, Bender *argv) {\n"
+      "    if (argc == " n guards ") {\n"
+      "        " p "_HIT();\n"
+      (if (= (l :rt) :nil)
+        (string "        " cn "(" args ");\n        return bender_wrap_nil();\n")
+        (string "        return bender_wrap_number(" cn "(" args "));\n"))
+      "    }\n"
+      "    " p "_FALLBACK();\n"
+      "    /* VM-owned boxed original (bender_native_leaf_original): present only\n"
+      "     * in the VM whose image prelude ran the install. */\n"
+      "    Bender original = bender_native_leaf_original(" p "_wrapper);\n"
+      "    if (!bender_checktype(original, BENDER_FUNCTION)) bender_panicf(\"native linked kernel "
+      (emit-c-string-literal (l :name)) ": boxed original not installed in this VM\");\n"
+      "    return bender_call(bender_unwrap_function(original), argc, argv);\n"
+      "}\n")))
+  (unless (empty? linked)
+    (buffer/push-string cout
+      (string
+        "/* mkimage prelude: (native-link-install <function> <id>) -> true when\n"
+        " * linked; the prelude's final (native-link-install nil -1) seals the\n"
+        " * installer, so no program code can rewrite a definition whose frame\n"
+        " * might be live (process-wide: the image prelude runs once, on the\n"
+        " * main VM, before any other VM exists). */\n"
+        "static int n_link_sealed = 0;\n"
+        "static Bender n_link_install(int32_t argc, Bender *argv) {\n"
+        "    bender_fixarity(argc, 2);\n"
+        "    if (n_link_sealed) return bender_wrap_false();\n"
+        "    if (bender_checktype(argv[0], BENDER_NIL) && bender_getinteger(argv, 1) == -1) {\n"
+        "        n_link_sealed = 1;\n"
+        "        return bender_wrap_true();\n"
+        "    }\n"
+        "    if (!bender_checktype(argv[0], BENDER_FUNCTION)) return bender_wrap_false();\n"
+        "    BenderCFunction w = NULL; int32_t arity = -1;\n"
+        "    switch (bender_getinteger(argv, 1)) {\n"
+        (string/join (seq [l :in linked]
+                       (string "    case " (l :id) ": w = n_link_" (l :id) "_wrapper; arity = "
+                               (length (l :pt)) "; break;\n")) "")
+        "    default: return bender_wrap_false();\n"
+        "    }\n"
+        "    if (!bender_native_link_install(bender_unwrap_function(argv[0]), w, arity)) {\n"
+        "        fprintf(stderr, \"native link install refused id=%d; staying boxed\\n\", (int) bender_getinteger(argv, 1));\n"
+        "        return bender_wrap_false();\n"
+        "    }\n"
+        "    return bender_wrap_true();\n"
+        "}\n\n")))
+  # --- FFI alias tier: plan, emit, manifest ------------------------------
+  # The census above is the static contract; emit only where THIS image
+  # actually contains a definition with the verified body shape (a refusal
+  # always falls back to the boxed body). The manifest is keyed by
+  # <id> <name> <argcount> <source basename>: mkimage matches env bindings by
+  # name and the runtime install re-checks arity, defining file and shape.
+  (def alias-plans @[])
+  (each a ffi-aliases
+    (def nm (a :bender))
+    (var hit nil)
+    (each id (get name-ids nm @[])
+      (def info (get defs id))
+      (def d (info :d))
+      (when (and (nil? hit)
+                 (not (info :name-duplicate))
+                 (= (string (d :name)) nm)
+                 (= (d :arity) (a :argcount))
+                 (not (d :vararg)))
+        (def shape (ffi-alias-shape d))
+        (when shape (set hit {:def-id id :shape shape}))))
+    (if hit
+      (array/push alias-plans {:a a :shape (hit :shape) :def-id (hit :def-id)
+                               :source-base (path-basename (a :file))})
+      (print "ffi-alias-unemitted " nm " no verified definition in this image")))
+  (when (not (empty? alias-plans))
+    (def [order names] (ffi-struct-plan (map |($0 :a) alias-plans)))
+    (ffi-emit-alias-section cout alias-plans order names)
+    (eachp [id p] alias-plans
+      (print "ffi-alias-native " id " " ((p :a) :bender) " " ((p :a) :sig)))
+    (def am @"")
+    (eachp [id p] alias-plans
+      (def a (p :a))
+      (buffer/push-string am (string id " " (a :bender) " " (a :argcount) " "
+                                     (p :source-base) "\n")))
+    (spit (string outdir "/native-ffi-aliases.txt") am))
+  (def work-template (slurp (string (string/join (tuple/slice (string/split "/" ((dyn :args) 0)) 0 (- (length (string/split "/" ((dyn :args) 0))) 1)) "/") "/work-profile-template.c")))
+  (def work-rows @"")
+  (each id executors
+    (buffer/push-string work-rows
+      (string "{" id ",\"" (emit-c-string-literal
+                              (string (or (((get defs id) :d) :name) "?")))
+              "\",nx_" id "_entries,nx_" id "_ops,nx_" id "_vmexits,nx_" id "_conts},\n")))
+  (buffer/push-string cout (string/replace-all "BENDER_WORK_ROWS" (string work-rows) work-template))
+  (buffer/push-string cout "#if BENDER_NATIVE_TELEMETRY\nstatic void native_telemetry_report_all(void) {\n")
+  (each k kernels
+    (buffer/push-string cout (string "    "
+      (if (k :protected) (string "n_guard_" ((k :protected) :id)) (emit-c-name (k :name)))
+      "_telemetry_report();\n")))
+  (each l linked
+    (buffer/push-string cout (string "    n_link_" (l :id) "_report();\n")))
+  (buffer/push-string cout "}\n#endif\n\n")
+  (buffer/push-string cout "void native_init(BenderTable *env) {\n")
+  (each k kernels
+    (when (k :protected)
+      (def id ((k :protected) :id))
+      (buffer/push-string cout (string " bender_register(\"native/pure-leaf-install-" id "\", n_guard_" id "_install);\n"))))
+  (buffer/push-string cout "#if BENDER_NATIVE_TELEMETRY\n    atexit(native_telemetry_report_all);\n    atexit(bender_work_report);\n#endif\n")
+  (each key atom-const-order
+    (buffer/push-string cout
+      (string "    " (get atom-const-ids key) " = "
+              (get atom-const-ctors (key 0))
+              "((const uint8_t*)\"" (emit-c-string-literal (key 1))
+              "\", " (length (key 1)) ");\n")))
+  (buffer/push-string cout "    static const BenderReg regs[] = {\n")
+  (when (not (empty? executors))
+    (buffer/push-string cout "    { \"executor-register\", cfun_executor_register, NULL },\n    { \"executor-stats\", cfun_executor_stats, NULL },\n    { \"executor-global-stats\", cfun_executor_global_stats, NULL },\n    { \"executor-exit-stat\", cfun_executor_exit_stat, NULL },\n"))
+  (each k kernels
+    (unless (k :protected)
+      (buffer/push-string cout
+        (string "    { \"" (k :name) "\", " (emit-c-name (k :name)) "_wrapper, NULL },\n"))))
+  (when (not (empty? (filter |(get $0 :dispatch) kernels)))
+    (buffer/push-string cout "    { \"dispatch-set-boxed\", cfun_disp_set_boxed, NULL },\n"))
+  (when (not (empty? alias-plans))
+    (buffer/push-string cout "    { \"ffi-alias-install\", cfun_ffi_alias_install, NULL },\n"))
+  (unless (empty? linked)
+    (buffer/push-string cout "    { \"native-link-install\", n_link_install, NULL },\n")
+    # Named so a linked definition (whose shim holds the wrapper as its
+    # only constant) stays marshallable by registry name.
+    (each l linked
+      (buffer/push-string cout (string "    { \"native-link/" (l :id) "\", n_link_" (l :id) "_wrapper, NULL },\n"))))
+  (buffer/push-string cout "    { NULL, NULL, NULL } };\n")
+  (buffer/push-string cout "    bender_cfuns(env, \"native\", regs);\n")
+  (buffer/push-string cout "    bender_native_register_predicates(env);\n")
+  # Stage 2: publish linked descriptors so the VM's lazy structural
+  # attachment can find actual imported/unmarshaled/evaluated functions.
+  (each id executors
+    (buffer/push-string cout (string "    bender_native_registry_add(&nx_" id "_code);\n")))
+  (eachp [id p] alias-plans
+    (buffer/push-string cout (string "    ffi_alias_installed_" id " = 0;\n"
+                                     "    ffi_alias_ptr_" id " = NULL;\n")))
+  (when (not (empty? alias-plans))
+    (buffer/push-string cout (string "    fprintf(stderr, \"native_init: "
+                                     (length alias-plans)
+                                     " ffi aliases installable\\n\");\n")))
+  (when (not (empty? kernels))
+    (buffer/push-string cout (string "    fprintf(stderr, \"native_init: registered " (length kernels) " wrappers\\n\");\n")))
+  (unless (empty? linked)
+    (buffer/push-string cout (string "    fprintf(stderr, \"native_init: " (length linked)
+                                     " imported-module kernels linkable\\n\");\n")))
+  (when (not (empty? executors))
+    # Report the RUNTIME verdict, not the build manifest. Without the
+    # compile-time -DBENDER_NATIVE_EXECUTORS opt-in, bender_native_register is
+    # a stub returning 0 and bender_native_registry_add is a no-op, so the
+    # whole tier is inert -- yet this line used to print "available N" all
+    # the same. Two independent investigations then read the two eagerly
+    # registered entry-file definitions' refusal messages as a descriptor
+    # bug in the --pgo-auto/--release pipeline: the lazy registry path is
+    # silent, so only the eager ones report, which looks like a pair of
+    # specific functions failing rather than every registration failing.
+    # bender_native_registry_count() is 0 exactly when the tier is absent.
+    (buffer/push-string cout
+      (string "    if (bender_native_registry_count() > 0) {\n"
+              "        fprintf(stderr, \"native_init: available " (length executors) " frame executors\\n\");\n"
+              "    } else {\n"
+              "        fprintf(stderr, \"native_init: " (length executors)
+              " frame executors in this image, but this runtime was built WITHOUT"
+              " BENDER_NATIVE_EXECUTORS -- the executor tier is inert and every"
+              " registration will fail\\n\");\n"
+              "    }\n")))
+  (buffer/push-string cout "}\n")
+  # Canonical linked identity bridge: no mutable environment resolution.
+  (buffer/push-string cout "Bender native_protected_installer(const char *key) {\n")
+  (each k kernels
+    (when (k :protected)
+      (def id ((k :protected) :id))
+      (buffer/push-string cout (string
+        " if (!strcmp(key,\"native/pure-leaf-install-" id "\")) return bender_wrap_cfunction(n_guard_" id "_install);\n"))))
+  (buffer/push-string cout " return bender_wrap_nil();\n}\n")
+  (spit (string outdir "/native-protected.jdn")
+        (string/format "%j" {:version 1 :entries (map |($0 :protected) (filter |($0 :protected) kernels))}))
+  # Always written (possibly empty) so a reused native dir never carries a
+  # stale manifest into mkimage.
+  (spit (string outdir "/native-linked.jdn")
+        (string/format "%j" {:version 1
+                             :entries (map |{:version 1 :id ($0 :id) :name ($0 :name)
+                                             :source ($0 :source) :arity (length ($0 :pt))
+                                             :words ($0 :words) :constants ($0 :constants)}
+                                          linked)}))
+  (spit (string outdir "/native.c") cout)
+  (def nl @"")
+  (each k kernels
+    (when (k :protected)
+      (buffer/push-string nl (string "!protected-v1 " ((k :protected) :id) " " (k :name) "\n"))))
+  (each k kernels (buffer/push-string nl (k :name)) (buffer/push-string nl "\n"))
+  (spit (string outdir "/native-names.txt") nl)
+  # Phase 4: dispatch function names -- mkimage keeps (rather than
+  # strips) these defns, renamed to <name>%boxed, and registers them
+  # into n_disp_boxed from the image prelude.
+  (when (not (empty? disp-names))
+    (def dnl @"")
+    (each n2 disp-names (buffer/push-string dnl n2) (buffer/push-string dnl "\n"))
+    (spit (string outdir "/native-dispatch.txt") dnl))
+  (print "native-lib " (length kernels) " kernels " outdir))

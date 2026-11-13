@@ -66,7 +66,8 @@ BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/callgraph-wrappers.ben \
 	tools/callgraph-dce.ben \
 	tools/callgraph-dispatch.ben \
-	tools/callgraph-ffi-alias.ben
+	tools/callgraph-ffi-alias.ben \
+	tools/callgraph-native-lib.ben
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
 BENDER_PKG_CONFIG_PATH?=$(LIBDIR)/pkgconfig
 BENDER_DIST_DIR?=bender-dist
