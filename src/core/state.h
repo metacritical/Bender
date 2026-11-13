@@ -476,6 +476,9 @@ void bender_profile_note_stdout(const void *bytes, size_t len);
 #define BENDER_QUANTUM_BUDGET 200
 #endif
 
+/* Process-exit teardown (gc.c): every finalizer, no GC memory freed. */
+void bender_clear_memory_for_exit(void);
+
 #ifdef BENDER_NET
 void bender_net_init(void);
 void bender_net_deinit(void);

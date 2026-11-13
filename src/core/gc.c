@@ -910,6 +910,39 @@ void bender_gc_mark_fiber_shallow(BenderFiber *fiber) {
     bender_gc_mark(fiber);
 }
 
+/* Run an abstract block's finalizers. Shared by the full deinit below and
+ * the process-exit teardown (bender_clear_memory_for_exit), so both paths
+ * apply identical single-shot/tombstone semantics. */
+static void bender_deinit_abstract(BenderAbstractHead *head) {
+    /* Poisoned (type == NULL) means the abstract was already
+     * finalized and released by the refcount path: skip both the
+     * tombstone and the finalizers, storage drops below. */
+    if (NULL == head->type) return;
+    if ((head->gc.flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_THREADED_ABSTRACT) {
+        /* D3: tombstone at death. Scoped sweeps free channels
+         * between full collects, leaving registry entries whose
+         * header is freed memory; the registry's raw-array walks
+         * (bender_sweep's unvisited pass, clear_memory's teardown)
+         * then read freed headers. bender_table_remove only nils
+         * slots in place (no rehash), so iteration stays valid. */
+        bender_table_put(&bender_vm.threaded_abstracts,
+                        bender_wrap_abstract((void *) head->data),
+                        bender_wrap_nil());
+    }
+    if ((head->gc.flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_THREADED_ABSTRACT) {
+        /* Single-shot teardown: the home-routed callback may
+         * have torn it down (or been posted and about to);
+         * only one path runs the hooks (BUG 2 double-deinit). */
+        if (1 != bender_atomic_inc(&head->teardown_started)) return;
+    }
+    if (head->type->gcperthread) {
+        bender_assert(!head->type->gcperthread(head->data, head->size), "per-thread finalizer failed");
+    }
+    if (head->type->gc) {
+        bender_assert(!head->type->gc(head->data, head->size), "finalizer failed");
+    }
+}
+
 /* Deinitialize a block of memory */
 static void bender_deinit_block(BenderGCObject *mem) {
     switch (mem->flags & BENDER_MEM_TYPEBITS) {
@@ -1010,37 +1043,9 @@ static void bender_deinit_block(BenderGCObject *mem) {
         case BENDER_MEMORY_BUFFER:
             bender_buffer_deinit((BenderBuffer *) mem);
             break;
-        case BENDER_MEMORY_ABSTRACT: {
-            BenderAbstractHead *head = (BenderAbstractHead *)mem;
-            /* Poisoned (type == NULL) means the abstract was already
-             * finalized and released by the refcount path: skip both the
-             * tombstone and the finalizers, storage drops below. */
-            if (NULL == head->type) break;
-            if ((head->gc.flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_THREADED_ABSTRACT) {
-                /* D3: tombstone at death. Scoped sweeps free channels
-                 * between full collects, leaving registry entries whose
-                 * header is freed memory; the registry's raw-array walks
-                 * (bender_sweep's unvisited pass, clear_memory's teardown)
-                 * then read freed headers. bender_table_remove only nils
-                 * slots in place (no rehash), so iteration stays valid. */
-                bender_table_put(&bender_vm.threaded_abstracts,
-                                bender_wrap_abstract((void *) head->data),
-                                bender_wrap_nil());
-            }
-            if ((head->gc.flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_THREADED_ABSTRACT) {
-                /* Single-shot teardown: the home-routed callback may
-                 * have torn it down (or been posted and about to);
-                 * only one path runs the hooks (BUG 2 double-deinit). */
-                if (1 != bender_atomic_inc(&head->teardown_started)) break;
-            }
-            if (head->type->gcperthread) {
-                bender_assert(!head->type->gcperthread(head->data, head->size), "per-thread finalizer failed");
-            }
-            if (head->type->gc) {
-                bender_assert(!head->type->gc(head->data, head->size), "finalizer failed");
-            }
-        }
-        break;
+        case BENDER_MEMORY_ABSTRACT:
+            bender_deinit_abstract((BenderAbstractHead *) mem);
+            break;
         case BENDER_MEMORY_FUNCENV: {
             BenderFuncEnv *env = (BenderFuncEnv *)mem;
             if (0 == env->offset)
@@ -4875,8 +4880,115 @@ int bender_gcunrootall(Bender root) {
     return ret;
 }
 
+/* P3.5b Slice A: move every census fiber's heap lists onto the global
+ * lists (in census order, each prepended), so one walk per kind visits
+ * every block exactly once. */
+static void bender_splice_fiber_lists(void) {
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    if (NULL != ss) {
+        size_t fi;
+        for (fi = 0; fi < ss->fibers_count; fi++) {
+            BenderFiber *f = ss->fibers[fi];
+            int k;
+            for (k = 0; k < 3; k++) {
+                BenderGCObject *fl = (BenderGCObject *) f->heap_lists[k];
+                if (NULL != fl) {
+                    BenderGCObject *tail = fl;
+                    while (NULL != tail->data.next)
+                        tail = tail->data.next;
+                    if (k == 0) {
+                        tail->data.next = (BenderGCObject *) bender_vm.blocks;
+                        bender_vm.blocks = (void *) fl;
+                    } else if (k == 1) {
+                        tail->data.next = (BenderGCObject *) bender_vm.string_blocks;
+                        bender_vm.string_blocks = (void *) fl;
+                    } else {
+                        tail->data.next = (BenderGCObject *) bender_vm.weak_blocks;
+                        bender_vm.weak_blocks = (void *) fl;
+                    }
+                    f->heap_lists[k] = NULL;
+                }
+            }
+        }
+    }
+}
+
+/* AI-authored process-exit teardown: run the abstract finalizers of one
+ * block list in list order, freeing nothing. Only abstracts have
+ * finalizers; every other block's deinit is pure memory release, which
+ * the exiting process hands back to the kernel wholesale. */
+static void bender_finalize_list_for_exit(BenderGCObject *current) {
+    while (NULL != current) {
+        BenderGCObject *next = current->data.next;
+        if ((current->flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_ABSTRACT)
+            bender_deinit_abstract((BenderAbstractHead *) current);
+        current = next;
+    }
+}
+
+/* Same finalizers, same order, as the quarantine drain. */
+static void bender_quarantine_finalize_for_exit(void) {
+    int kind;
+    for (kind = 0; kind < 3; kind++) {
+        BenderGCObject *cur = bender_vm.gc_quarantine[kind];
+        bender_vm.gc_quarantine[kind] = NULL;
+        bender_finalize_list_for_exit(cur);
+    }
+    bender_vm.gc_quarantine_count = 0;
+}
+
+/* Main-heap finalizers in exactly the full teardown's order: that path
+ * prepends census fibers' lists in census order (so the walk sees the
+ * last fiber's list first) ahead of the global list. Every head is
+ * captured before any finalizer runs, as there, so a block a finalizer
+ * allocates is not visited on either path. The string heap holds only
+ * strings and symbols (no finalizers) and is left alone, as are the
+ * slab pages: nothing is unmapped. Lists are detached so no later walk
+ * can finalize twice. */
+static void bender_heap_finalize_for_exit(void) {
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    size_t n = (NULL != ss) ? ss->fibers_count : 0;
+    size_t i;
+    BenderGCObject *global;
+    BenderGCObject **heads = NULL;
+    if (n > 0) {
+        heads = (BenderGCObject **) bender_malloc(sizeof(BenderGCObject *) * n);
+        if (NULL == heads) {
+            /* No snapshot space: splice instead (same order). */
+            bender_splice_fiber_lists();
+            n = 0;
+        }
+    }
+    for (i = 0; i < n; i++) {
+        BenderFiber *f = ss->fibers[n - 1 - i];
+        heads[i] = (BenderGCObject *) f->heap_lists[0];
+        f->heap_lists[0] = NULL;
+    }
+    global = (BenderGCObject *) bender_vm.blocks;
+    bender_vm.blocks = NULL;
+    for (i = 0; i < n; i++)
+        bender_finalize_list_for_exit(heads[i]);
+    bender_finalize_list_for_exit(global);
+    bender_free(heads);
+}
+
+static void bender_clear_memory_impl(int for_exit);
+
 /* Free all allocated memory */
 void bender_clear_memory(void) {
+    bender_clear_memory_impl(0);
+}
+
+/* AI-authored: the process is about to terminate. Run everything with an
+ * observable effect that bender_clear_memory runs (all abstract
+ * finalizers, scratch finalizers, the threaded-abstract registry
+ * teardown), in the same order, but release no GC memory. Only
+ * bender_deinit_for_exit calls this. */
+void bender_clear_memory_for_exit(void) {
+    bender_clear_memory_impl(1);
+}
+
+static void bender_clear_memory_impl(int for_exit) {
     /* Threaded teardowns run inline from here on: the loop is gone,
      * so routed posts would block forever on the dead self-pipe. */
     bender_vm.gc_teardown_inline = 1;
@@ -4901,7 +5013,8 @@ void bender_clear_memory(void) {
      * registry teardown walk (their deinit tombstones purge their
      * entries, and freed threaded heads read poisoned under the
      * guards). */
-    bender_quarantine_drain();
+    if (for_exit) bender_quarantine_finalize_for_exit();
+    else bender_quarantine_drain();
 #ifdef BENDER_EV
     BenderKV *items = bender_vm.threaded_abstracts.data;
     for (int32_t i = 0; i < bender_vm.threaded_abstracts.capacity; i++) {
@@ -4941,38 +5054,16 @@ void bender_clear_memory(void) {
         }
     }
 #endif
+    if (for_exit) {
+        bender_heap_finalize_for_exit();
+        bender_free_all_scratch();
+        bender_free(bender_vm.scratch_mem);
+        return;
+    }
     /* P3.5b Slice A: drain per-fiber lists into the globals first
      * (fibers freed below then find empty lists, so the death
      * migration no-ops; no double-visit). */
-    {
-        BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
-        if (NULL != ss) {
-            size_t fi;
-            for (fi = 0; fi < ss->fibers_count; fi++) {
-                BenderFiber *f = ss->fibers[fi];
-                int k;
-                for (k = 0; k < 3; k++) {
-                    BenderGCObject *fl = (BenderGCObject *) f->heap_lists[k];
-                    if (NULL != fl) {
-                        BenderGCObject *tail = fl;
-                        while (NULL != tail->data.next)
-                            tail = tail->data.next;
-                        if (k == 0) {
-                            tail->data.next = (BenderGCObject *) bender_vm.blocks;
-                            bender_vm.blocks = (void *) fl;
-                        } else if (k == 1) {
-                            tail->data.next = (BenderGCObject *) bender_vm.string_blocks;
-                            bender_vm.string_blocks = (void *) fl;
-                        } else {
-                            tail->data.next = (BenderGCObject *) bender_vm.weak_blocks;
-                            bender_vm.weak_blocks = (void *) fl;
-                        }
-                        f->heap_lists[k] = NULL;
-                    }
-                }
-            }
-        }
-    }
+    bender_splice_fiber_lists();
     BenderGCObject *current = bender_vm.blocks;
     while (NULL != current) {
         bender_deinit_block(current);
