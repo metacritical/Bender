@@ -478,7 +478,7 @@ test-native-private-registration: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' || { echo 'test-native-private-registration does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
-	 sh test/suite-native-private-registration.sh
+	 CC='$(HOSTCC)' sh test/suite-native-private-registration.sh
 
 # Keep the probe-only runtime and fixture under /tmp, without touching the
 # caller's ordinary build products. The script builds both ABI modes.

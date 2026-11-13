@@ -86,3 +86,12 @@ archive_after=$(python3 -c 'import os; print(os.stat("build/libbender.a").st_mti
 test "$archive_after" -gt "$archive_before"
 test "$(cat build/.native-executors-mode)" = enabled
 echo "native test targets rebuild the runtime archive from a stale plain tree"
+
+# AI-authored: every native fixture target passes the host compiler through, as
+# the sibling targets do (checked on the recipe text, no compiler run needed).
+for target in test-native-op-cost test-native-diff test-native-private-registration; do
+    make -n NATIVE_EXECUTORS=1 HOSTCC=sentinel-hostcc "$target" 2> /dev/null \
+        | grep -q "CC='sentinel-hostcc' sh test/suite-native-" || {
+        echo "$target does not pass CC='\$(HOSTCC)' to its fixture" >&2; exit 1; }
+done
+echo "native fixture targets pass HOSTCC"
