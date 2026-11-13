@@ -348,15 +348,16 @@ manual intervention after a one-time workload:
   `BENDER_PROFILE_OUT`) writes a per-run diagnostic dump under
   `$XDG_CACHE_HOME/bender/pgo/interpreter/source-<key>/` (or `~/.cache/...`),
   keyed by canonical source path. Each completed PID/attempt run carries
-  source-path-and-bytes metadata. Under a per-source lock, compatible runs
-  recompute `cumulative.jdn` from immutable run inputs (no replayed increments
-  after interrupted publication). Changed source bytes cannot join an old
-  aggregate; unknown runs remain separate. `BENDER_NO_PROFILE=1` suppresses
-  the run file. `BENDER_PROFILE=1` + `BENDER_PROFILE_OUT=path` keeps its
-  existing explicit-dump behavior. Interpreter diagnostics are **not**
-  promoted into the gateable AOT cache: they have no replayable workload
-  identity. Only an explicit `--pgo` collection can seed that cache. Failed
-  cache writes never change application output. A script that ends in
+  source-path-and-bytes metadata. Runs are **never merged in the user's foreground**: `bender
+  --profile-aggregate app.ben` recomputes `cumulative.jdn` on demand, under a
+  per-source lock, from the immutable retained run inputs (no replayed
+  increments after interrupted publication). Changed source bytes cannot join
+  an old aggregate; unknown runs remain separate. `BENDER_NO_PROFILE=1`
+  suppresses the run file. `BENDER_PROFILE=1` + `BENDER_PROFILE_OUT=path`
+  keeps its existing explicit-dump behavior. Interpreter diagnostics are
+  **not** promoted into the gateable AOT cache: they have no replayable
+  workload identity. Only an explicit `--pgo` collection can seed that cache.
+  Failed cache writes never change application output. A script that ends in
   `os/exit` exits before the run file is published (unchanged behavior).
 - **AOT binary runs collect on demand.** AOT binaries (generated `main`) collect a
   type profile into the standard cache when no profile exists yet;

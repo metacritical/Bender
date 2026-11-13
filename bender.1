@@ -271,6 +271,14 @@ platforms (including macOS Mach-O) rather than producing an unchecked binary.
 \fB\-\-release\fR, \fB\-Oz\fR and \fB\-\-upx\fR require a real binary build,
 not \fB\-c\fR, \fB\-S\fR or \fB\-E\fR.
 .TP
+.BR \-\-profile-aggregate\ source.ben
+Recompute the cumulative development diagnostic of \fIsource.ben\fR from the
+retained \fBBENDER_PROFILE=1\fR run files that match its current path and
+bytes. This merge runs only on request, never during an ordinary run. Exits
+0 when a cumulative diagnostic was published, nonzero (with a status on
+stderr) when there are no matching runs, the per-source lock is busy, or the
+merge fails.
+.TP
 .BR \-\-
 Stop parsing command line arguments. All arguments after this one will be considered file names
 and then arguments to the script.
@@ -290,9 +298,10 @@ For the REPL, a path to a Bender startup profile loaded before entering it;
 \fB\-R\fR disables that startup-file load. For a script invocation,
 any nonempty value enables the VM type collector, which is off by default.
 Without \fBBENDER_PROFILE_OUT\fR, the run then publishes a source-bound
-development diagnostic under the cache root. Thus \fBBENDER_PROFILE=1\fR is a
-collector switch for scripts, not the path to an output dump. The two uses
-share this variable.
+development diagnostic under the cache root (never merged during the run;
+see \fB\-\-profile-aggregate\fR). Thus \fBBENDER_PROFILE=1\fR is a collector
+switch for scripts, not the path to an output dump. The two uses share this
+variable.
 .RE
 
 .B BENDER_PROFILE_OUT

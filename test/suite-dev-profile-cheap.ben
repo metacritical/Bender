@@ -1,6 +1,7 @@
 # AI-authored regression suite for cheap default runs:
 #  1. a default interpreter run does not start the VM profiler;
-#  2. BENDER_PROFILE=1 still starts it and publishes a diagnostic run file.
+#  2. BENDER_PROFILE=1 still starts it and publishes a diagnostic run file;
+#  3. an opted-in run never merges diagnostics in its foreground.
 # (The AOT pending-sidecar leak has its own suite-aot-pending-sidecar.ben.)
 (import ./helper :prefix "" :exit true)
 (start-suite)
@@ -42,18 +43,22 @@
                          (merge @{} base-env {"BENDER_NO_PROFILE" "1"})))
 (assert (and (= 0 s3) (= "off\n" o3)) "BENDER_NO_PROFILE keeps the default profiler-free")
 
-# 2: opted-in runs publish run files.
+# 2 + 3: opted-in runs publish run files and never merge in the foreground.
 (def app (path "app.ben"))
 (spit app "(defn hot [x] (+ x 1))\n(for i 0 40 (hot i))\n(print :done)\n")
 (def idir (string cache "/bender/pgo/interpreter"))
 (def probe-dirs (if (os/stat idir) (os/dir idir) @[]))
 (for _ 0 3
-  (def [s o _] (capture ["./build/bender" app] dev-env))
-  (assert (and (= 0 s) (= "done\n" o)) "opted-in app run succeeds with unchanged output"))
+  (def [s o e] (capture ["./build/bender" app] dev-env))
+  (assert (and (= 0 s) (= "done\n" o)) "opted-in app run succeeds with unchanged output")
+  (assert (nil? (string/find "profile-merge" e))
+          "an opted-in run never spawns profile-merge in its foreground"))
 (def app-dirs (filter (fn [d] (not (has-value? probe-dirs d))) (os/dir idir)))
 (assert (= 1 (length app-dirs)) "the app has its own source-bound diagnostic directory")
 (def source-dir (string idir "/" (app-dirs 0)))
 (assert (= 3 (length (run-files source-dir))) "each opted-in run publishes one run file")
+(assert (nil? (os/stat (string source-dir "/cumulative.jdn")))
+        "no cumulative diagnostic is written during ordinary runs")
 (assert (empty? (filter (fn [n] (string/has-suffix? ".pending" n)) (os/dir source-dir)))
         "completed runs leave no pending reservations")
 
