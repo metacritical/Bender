@@ -348,7 +348,8 @@ manual intervention after a one-time workload:
   `BENDER_PROFILE_OUT`) writes a per-run diagnostic dump under
   `$XDG_CACHE_HOME/bender/pgo/interpreter/source-<key>/` (or `~/.cache/...`),
   keyed by canonical source path. Each completed PID/attempt run carries
-  source-path-and-bytes metadata. Runs are **never merged in the user's foreground**: `bender
+  source-path-and-bytes metadata, and only the newest 32 runs per source are
+  kept. Runs are **never merged in the user's foreground**: `bender
   --profile-aggregate app.ben` recomputes `cumulative.jdn` on demand, under a
   per-source lock, from the immutable retained run inputs (no replayed
   increments after interrupted publication). Changed source bytes cannot join

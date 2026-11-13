@@ -6313,6 +6313,34 @@
       path)
     ([_] nil)))
 
+# AI-authored: opted-in collection keeps only the newest run files per
+# source, so its cost can no longer grow with how often a script was run.
+# The run just published is always kept; the rest are ordered by
+# modification time (ties by name) and the oldest are removed with their
+# .meta. Failures are ignored: pruning is housekeeping, never output.
+(def- development-profile-keep-runs 32)
+
+(defn- development-profile-prune [completed]
+  (try
+    (do (def parts (string/split "/" completed))
+      (def keep-name (last parts))
+      (def dir (string/slice completed 0 (- (length completed) (length keep-name) 1)))
+      (def others @[])
+      (each name (os/dir dir)
+        (when (and (string/has-prefix? "run-" name)
+                   (string/has-suffix? ".jdn" name)
+                   (not= name keep-name))
+          (when-let [m (os/stat (string dir "/" name) :modified)]
+            (array/push others [m name]))))
+      (sort others (fn [a b] (if (= (a 0) (b 0)) (> (a 1) (b 1)) (> (a 0) (b 0)))))
+      (def retained (- development-profile-keep-runs 1))
+      (when (> (length others) retained)
+        (each [_ name] (array/slice others retained)
+          (def path (string dir "/" name))
+          (try (os/rm path) ([_] nil))
+          (try (os/rm (string path ".meta")) ([_] nil)))))
+    ([_] nil)))
+
 # Recompute a source's cumulative diagnostic from its immutable completed
 # runs. Replaying after a crash cannot double-count: aggregation never deletes
 # a run. Identity is exact source path plus bytes; unknown/foreign runs are
@@ -7363,7 +7391,8 @@
                                           diagnostic from its retained runs (on demand only)
                 Environment (PGO):     ordinary script runs collect no profile by default;
                                           BENDER_PROFILE=1 opts a script run into source-bound
-                                            diagnostic collection (never merged during the run)
+                                            diagnostic collection (newest 32 runs kept per source,
+                                            never merged during the run)
                                           BENDER_PROFILE_OUT=path (with BENDER_PROFILE=1) writes an
                                             explicit profile dump instead
                                           BENDER_NO_PROFILE=1 disables development collection and
@@ -7526,11 +7555,15 @@
                   # the run; observations of changed code never publish.
                   (try (do (def pending (string dev-output ".pending"))
                            (debug/profile-dump pending)
-                           (when (and (> (or (os/stat pending :size) 0) 0)
-                                      (deep= initial-source (aot-source-identity [arg])))
-                             (spit (string dev-output ".meta")
-                                   (string/format "%j" initial-source))
-                             (os/rename pending dev-output)))
+                           (if (and (> (or (os/stat pending :size) 0) 0)
+                                    (deep= initial-source (aot-source-identity [arg])))
+                             (do (spit (string dev-output ".meta")
+                                       (string/format "%j" initial-source))
+                                 (os/rename pending dev-output)
+                                 (development-profile-prune dev-output))
+                             # Unpublishable observations stay private: drop
+                             # this run's own reservation instead of leaking it.
+                             (when (os/stat pending) (os/rm pending))))
                     ([_] nil)))))))
         (set i lenargs))))
 

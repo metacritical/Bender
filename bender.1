@@ -298,8 +298,9 @@ For the REPL, a path to a Bender startup profile loaded before entering it;
 \fB\-R\fR disables that startup-file load. For a script invocation,
 any nonempty value enables the VM type collector, which is off by default.
 Without \fBBENDER_PROFILE_OUT\fR, the run then publishes a source-bound
-development diagnostic under the cache root (never merged during the run;
-see \fB\-\-profile-aggregate\fR). Thus \fBBENDER_PROFILE=1\fR is a collector
+development diagnostic under the cache root (the newest 32 runs per source
+are kept; they are never merged during the run, see
+\fB\-\-profile-aggregate\fR). Thus \fBBENDER_PROFILE=1\fR is a collector
 switch for scripts, not the path to an output dump. The two uses share this
 variable.
 .RE
