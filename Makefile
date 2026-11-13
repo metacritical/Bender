@@ -443,6 +443,9 @@ test-build-mode:
 
 # AI-authored: installs into a private PREFIX and builds a native AOT program
 # with the installed tools from outside the repo. POSIX hosts only.
+# The script runs `make install LDCONFIG=` (an empty LDCONFIG skips ldconfig, so
+# a temp prefix never touches the system linker cache). Note: because the
+# recipe line mentions $(MAKE), `make -n test-install-aot` still executes it.
 .PHONY: test-install-aot
 test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bender.h
 	@test -z '$(RUN)' || { echo 'test-install-aot does not support cross-RUN' >&2; exit 1; }
@@ -639,7 +642,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	cp build/bender.pc '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
 	cp '$(BENDER_IMPORT_LIB)' '$(DESTDIR)$(LIBDIR)' || echo 'no import lib to install (mingw only)'
 	cp '$(BENDER_LIBRARY_IMPORT_LIB)' '$(DESTDIR)$(LIBDIR)' || echo 'no import lib to install (mingw only)'
-	[ -z '$(DESTDIR)' ] && $(LDCONFIG) || echo "You can ignore this error for non-Linux systems or local installs"
+	[ -z '$(DESTDIR)' ] && [ -n '$(LDCONFIG)' ] && eval '$(LDCONFIG)' || echo "You can ignore this error for non-Linux systems or local installs"
 
 install-jpm-git: $(BENDER_TARGET)
 	mkdir -p build

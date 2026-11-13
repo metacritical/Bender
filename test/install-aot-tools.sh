@@ -9,7 +9,7 @@ here=$(pwd)
 root=$(mktemp -d "${TMPDIR:-/tmp}/bender-install-aot-XXXXXXXX")
 trap 'rm -rf "$root"' EXIT HUP INT TERM
 prefix="$root/prefix"
-${MAKE:-make} install PREFIX="$prefix" > "$root/install.log" 2>&1 || {
+${MAKE:-make} install PREFIX="$prefix" LDCONFIG= > "$root/install.log" 2>&1 || {
     cat "$root/install.log" >&2; echo "make install failed" >&2; exit 1; }
 tools="$prefix/lib/bender/tools"
 # Every sibling module a tool imports (`(import ./name`), and the template
