@@ -46,6 +46,10 @@
 (print (L/lk-idx @[1 2 3] 2) " " (L/lk-band 12 10))
 (def L/lk-rhe (fn [x] :rebound))
 (print (L/lk-rhe 1.5) " " (L/lk-sum [3.5]) " " (L/lk-captured 4.5))
+# The image prelude sealed the installer: program code cannot reopen it
+# (prints false in the image; the interpreter has no installer at all).
+(def inst (get (curenv) 'native-link-install))
+(print "installer open: " (if inst ((inst :value) nil -1) false))
 `)
 (def env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
 (def buildlog (string root "/build.log"))
