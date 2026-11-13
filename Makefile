@@ -374,6 +374,20 @@ test-array-ensure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		test/c/test-array-ensure-validation.c $(CLIBS) -o build/test-array-ensure-validation
 	BENDER_LANES=0 $(RUN) ./build/test-array-ensure-validation
 
+# AI-authored teardown contract: embedder bender_deinit frees everything,
+# bender_deinit_for_exit runs every finalizer (same order) without freeing,
+# and BENDER_FULL_TEARDOWN=1 restores the full teardown on the exit path.
+.PHONY: test-fast-exit
+test-fast-exit: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DFAST_EXIT_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-fast-exit-teardown.c $(CLIBS) -o build/test-fast-exit-teardown
+	BENDER_LANES=0 $(RUN) ./build/test-fast-exit-teardown embedder > build/test-fast-exit-embedder.out
+	BENDER_LANES=0 $(RUN) ./build/test-fast-exit-teardown exit > build/test-fast-exit-exit.out
+	BENDER_LANES=0 $(RUN) ./build/test-fast-exit-teardown exit-full > build/test-fast-exit-exit-full.out
+	cmp build/test-fast-exit-embedder.out build/test-fast-exit-exit.out
+	cmp build/test-fast-exit-embedder.out build/test-fast-exit-exit-full.out
+
 # Focused native registrations are POSIX host-only, not Windows/Meson/cross-RUN.
 # The shared runner isolates cache/AOT/TMP before its first Make bootstrap.
 # Ordinary make remains build-only; CI explicitly invokes these named targets.
@@ -398,7 +412,7 @@ else
 FIBERTEST_FOR_TEST=fibertest
 endif
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure $(FIBERTEST_FOR_TEST)
+test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 

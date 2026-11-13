@@ -1,0 +1,190 @@
+/* AI-authored contract test for the two VM teardowns (make test-fast-exit).
+ *
+ *   embedder   bender_deinit(): every finalizer runs exactly once, every heap
+ *              list and the slab state are gone, malloc'd heap memory is
+ *              returned, and the VM can be initialized and used again.
+ *   exit       bender_deinit_for_exit() (BENDER_FULL_TEARDOWN=0 forces it
+ *              even in sanitizer builds): every finalizer runs exactly once,
+ *              but the heap's malloc'd memory is left in place.
+ *   exit-full  bender_deinit_for_exit() under BENDER_FULL_TEARDOWN=1: the
+ *              kill switch gives exactly the embedder teardown.
+ *
+ * Each mode prints the finalizer order on stdout; the Makefile requires all
+ * three to be identical, so the exit path keeps the full teardown's order.
+ * Objects are live on the root fiber, in a suspended fiber, and dead in the
+ * GC quarantine at teardown. Run with BENDER_LANES=0 for determinism. */
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include FAST_EXIT_AMALGAMATION
+
+#if defined(__APPLE__)
+#include <malloc/malloc.h>
+static long long heap_in_use(void) {
+    malloc_statistics_t st;
+    malloc_zone_statistics(NULL, &st);
+    return (long long) st.size_in_use;
+}
+#define HAVE_HEAP_IN_USE 1
+#elif defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+#include <malloc.h>
+static long long heap_in_use(void) {
+    struct mallinfo2 mi = mallinfo2();
+    return (long long) mi.uordblks + (long long) mi.hblkhd;
+}
+#define HAVE_HEAP_IN_USE 1
+#else
+#define HAVE_HEAP_IN_USE 0
+static long long heap_in_use(void) { return 0; }
+#endif
+/* Sanitizer allocators keep their own books; skip the byte checks there. */
+#if BENDER_TEARDOWN_SANITIZED
+#undef HAVE_HEAP_IN_USE
+#define HAVE_HEAP_IN_USE 0
+#endif
+
+#define MAXID 4096
+static int created, finalized[MAXID], perthread[MAXID];
+static int gc_log[MAXID], pt_log[MAXID], gc_n, pt_n;
+static BenderAbstractType counted_type;
+
+static int counted_gc(void *p, size_t n) {
+    int id = *(int *) p;
+    (void) n;
+    assert(id >= 0 && id < MAXID);
+    assert(++finalized[id] == 1);
+    gc_log[gc_n++] = id;
+    return 0;
+}
+static int counted_perthread(void *p, size_t n) {
+    int id = *(int *) p;
+    (void) n;
+    assert(id >= 0 && id < MAXID);
+    assert(++perthread[id] == 1);
+    pt_log[pt_n++] = id;
+    return 0;
+}
+static Bender cfun_counted(int32_t argc, Bender *argv) {
+    bender_fixarity(argc, 1);
+    int id = bender_getinteger(argv, 0);
+    assert(id >= 0 && id < MAXID);
+    /* Odd ids take the malloc large path, even ids a slab slot. */
+    int *p = bender_abstract(&counted_type, id % 2 ? 2048 : sizeof(int));
+    *p = id;
+    created++;
+    return bender_wrap_abstract(p);
+}
+
+static const char *workload =
+    "(def keep @[])\n"
+    "(for i 0 200 (array/push keep (counted i)))\n"
+    /* ~16 MB of malloc'd array storage: the byte signal for freeing. */
+    "(def bulk @[])\n"
+    "(for i 0 20000 (array/push bulk (array/new-filled 100 i)))\n"
+    "(def suspended (fiber/new (fn [] (for i 200 400 (array/push keep (counted i)))\n"
+    "                                 (yield :parked)\n"
+    "                                 (array/push keep (counted 3000)))))\n"
+    "(resume suspended)\n"
+    /* Dead before teardown: finalized by collection or the quarantine. */
+    "(for i 400 600 (counted i))\n"
+    "(gccollect)\n"
+    "(for i 600 800 (counted i))\n"
+    "(def t @{})\n"
+    "(for i 0 5000 (put t i (string \"key-\" i)))\n"
+    ":done\n";
+
+static void reset_counts(void) {
+    created = gc_n = pt_n = 0;
+    memset(finalized, 0, sizeof(finalized));
+    memset(perthread, 0, sizeof(perthread));
+}
+
+static BenderTable *setup(void) {
+    assert(!bender_init());
+    BenderTable *env = bender_core_env(NULL);
+    bender_def(env, "counted", bender_wrap_cfunction(cfun_counted), NULL);
+    return env;
+}
+
+static void run_workload(BenderTable *env) {
+    Bender out;
+    assert(!bender_dostring(env, workload, "fast-exit-teardown", &out));
+    assert(bender_checktype(out, BENDER_KEYWORD));
+}
+
+static void check_all_finalized(const char *label) {
+    fprintf(stderr, "%s: created=%d gc=%d perthread=%d\n", label, created, gc_n, pt_n);
+    assert(created == 800);
+    assert(gc_n == created && pt_n == created);
+}
+
+static void print_order(void) {
+    int i;
+    printf("gc");
+    for (i = 0; i < gc_n; i++) printf(" %d", gc_log[i]);
+    printf("\npt");
+    for (i = 0; i < pt_n; i++) printf(" %d", pt_log[i]);
+    printf("\n");
+}
+
+static void check_heap_gone(void) {
+    assert(NULL == bender_vm.blocks);
+    assert(NULL == bender_vm.string_blocks);
+    assert(NULL == bender_vm.slab_state);
+    assert(0 == bender_vm.gc_quarantine_count);
+}
+
+int main(int argc, char **argv) {
+    const char *mode = argc > 1 ? argv[1] : "embedder";
+    int embedder = !strcmp(mode, "embedder");
+    int exit_fast = !strcmp(mode, "exit");
+    int exit_full = !strcmp(mode, "exit-full");
+    assert(embedder || exit_fast || exit_full);
+    if (exit_fast) setenv("BENDER_FULL_TEARDOWN", "0", 1);
+    if (exit_full) setenv("BENDER_FULL_TEARDOWN", "1", 1);
+    counted_type.name = "test/fast-exit-counted";
+    counted_type.gc = counted_gc;
+    counted_type.gcperthread = counted_perthread;
+
+    long long b0 = heap_in_use();
+    BenderTable *env = setup();
+    run_workload(env);
+    long long b1 = heap_in_use();
+    assert(gc_n < created); /* most objects are still live */
+    if (embedder) bender_deinit();
+    else bender_deinit_for_exit();
+    long long b2 = heap_in_use();
+    check_all_finalized(mode);
+    print_order();
+    fflush(stdout);
+    if (HAVE_HEAP_IN_USE) {
+        long long grown = b1 - b0, kept = b2 - b0;
+        fprintf(stderr, "%s: heap bytes grown by run=%lld still in use after teardown=%lld\n",
+                mode, grown, kept);
+        assert(grown > 8 * 1024 * 1024);
+        if (exit_fast) assert(kept > grown * 9 / 10);  /* nothing freed */
+        else assert(kept < grown / 10);                 /* everything freed */
+    }
+    if (exit_fast) {
+        /* Lists are detached so nothing can finalize twice; the heap
+         * itself stays mapped for the exiting process. */
+        assert(NULL == bender_vm.blocks);
+        assert(NULL == bender_vm.slab_state);
+        return 0;
+    }
+    check_heap_gone();
+    if (embedder) {
+        /* The VM is reusable after a full teardown. */
+        Bender out;
+        reset_counts();
+        env = setup();
+        assert(!bender_dostring(env, "(+ 1 2)", "reinit", &out));
+        assert(bender_checktype(out, BENDER_NUMBER) && bender_unwrap_number(out) == 3);
+        run_workload(env);
+        bender_deinit();
+        check_all_finalized("embedder reinit");
+        check_heap_gone();
+    }
+    return 0;
+}

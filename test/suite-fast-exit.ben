@@ -1,0 +1,184 @@
+# AI-authored regression suite for the process-exit teardown
+# (bender_deinit_for_exit, used by os/exit, the CLI main and AOT image
+# mains). Everything a script can observe at exit must be identical with
+# the fast path and with the full teardown (BENDER_FULL_TEARDOWN=1):
+#  1. stdout/stderr content, on normal return, os/exit and forced os/exit;
+#  2. files left open by the script reach disk;
+#  3. abstract finalizers with effects still run (an unwaited os/spawn
+#     child is killed and reaped when its parent exits);
+#  4. explicit profile dumps are written on normal return and os/exit;
+#  5. a script with live lane procs still exits;
+#  6. BENDER_TEARDOWN_TRACE reports which teardown ran, and the kill switch
+#     selects the full one.
+# AOT auto-PGO dumps on both exit paths: suite-aot-profile-env.ben and
+# suite-aot-pending-sidecar.ben. Embedder bender_deinit: the C fixture
+# test/c/test-fast-exit-teardown.c (make test-fast-exit).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" (os/getenv "TMPDIR" "/tmp"))
+                  "/bender-fast-exit-" (os/getpid)))
+(unless (assert (nil? (os/stat root)) "test root must be unused")
+  (error "refusing to reuse test root"))
+(os/mkdir root)
+(defn path [name] (string root "/" name))
+
+(def base-env (merge @{} (os/environ)))
+(each k ["BENDER_PROFILE" "BENDER_PROFILE_OUT" "BENDER_AUTO_PGO" "BENDER_AUTO_PGO_MIN_CALLS"
+         "BENDER_AUTO_PGO_ACTIVE" "BENDER_PROFILE_STATS" "BENDER_FULL_TEARDOWN"
+         "BENDER_TEARDOWN_TRACE"]
+  (put base-env k nil))
+(put base-env "BENDER_NO_PROFILE" "1")
+(put base-env "XDG_CACHE_HOME" (path "cache"))
+
+# Modes: nil = the build's default, "1" = kill switch (full teardown),
+# "0" = exit path forced (also in sanitizer builds).
+(def modes [nil "1" "0"])
+# extra: overrides; a value of :unset removes the variable.
+(defn mode-env [mode &opt extra]
+  (def env (merge @{} base-env))
+  (eachp [k v] (or extra {})
+    (put env k (if (= v :unset) nil v)))
+  (put env "BENDER_FULL_TEARDOWN" mode)
+  env)
+
+# Run a script file under a 60 s watchdog; return [status stdout stderr].
+(defn run-script [name code mode &opt extra]
+  (def file (path name))
+  (spit file code)
+  (def p (os/spawn ["perl" "-e" "alarm 60; exec @ARGV" "./build/bender" file] :ep
+                   (merge @{} (mode-env mode extra) {:out :pipe :err :pipe})))
+  # Scripts here write little to stderr, so reading stdout first cannot
+  # stall on a full stderr pipe.
+  (def out (string (:read (p :out) :all)))
+  (def err (string (:read (p :err) :all)))
+  [(os/proc-wait p) out err])
+
+(defn run-all [name code &opt extra]
+  (map (fn [mode] (run-script (string name "-" (or mode "default") ".ben") code mode extra))
+       modes))
+
+(defn same-everywhere [results what]
+  (def first-result (first results))
+  (each r results
+    (assert (deep= r first-result) (string what ": every teardown mode observes the same"))))
+
+# 1. stdio
+(def big (string/repeat "0123456789abcdef" 16384))
+(def stdio-cases
+  [["prin-exit" "(prin \"out-no-newline\") (eprin \"err-no-newline\") (os/exit 0)"
+    [0 "out-no-newline" "err-no-newline"]]
+   ["prin-exit-status" "(print :out) (eprint :err) (os/exit 7)"
+    [7 "out\n" "err\n"]]
+   ["prin-return" "(prin \"out-no-newline\") (eprin \"err-no-newline\")"
+    [0 "out-no-newline" "err-no-newline"]]
+   ["big-exit" (string "(prin (string/repeat \"0123456789abcdef\" 16384)) (os/exit 0)")
+    [0 big ""]]
+   ["big-return" (string "(prin (string/repeat \"0123456789abcdef\" 16384))")
+    [0 big ""]]
+   ["xprint-exit" "(xprin stdout \"x-out\") (xprin stderr \"x-err\") (os/exit 0)"
+    [0 "x-out" "x-err"]]])
+(each [name code expected] stdio-cases
+  (def results (run-all name code))
+  (each r results
+    (assert (deep= r expected) (string name ": exit flushes stdout and stderr")))
+  (same-everywhere results name))
+# A forced exit (_Exit) skips C stdio flushing by contract; whatever it
+# delivers must not depend on the teardown mode.
+(def forced (run-all "forced" "(print :before) (eprint :before-err) (os/exit 3 true)"))
+(each r forced (assert (= 3 (r 0)) "forced os/exit keeps its status"))
+(same-everywhere forced "forced exit")
+
+# 2. files left open
+(defn file-case [name exit-form]
+  (each mode modes
+    (def target (path (string name "-" (or mode "default") ".txt")))
+    (def code (string "(def f (file/open " (describe target) " :w))\n"
+                      "(file/write f \"line one\\n\")\n"
+                      "(file/write f (string/repeat \"z\" 70000))\n"
+                      "(def g (file/open " (describe (string target ".append")) " :a))\n"
+                      "(file/write g \"appended\")\n"
+                      exit-form "\n"))
+    (def r (run-script (string name "-" (or mode "default") ".ben") code mode))
+    (assert (= 0 (r 0)) (string name ": script exits 0"))
+    (assert (= (string "line one\n" (string/repeat "z" 70000)) (string (slurp target)))
+            (string name ": unclosed file content reached disk, mode " (or mode "default")))
+    (assert (= "appended" (string (slurp (string target ".append"))))
+            (string name ": second unclosed file reached disk, mode " (or mode "default")))))
+(file-case "file-exit" "(os/exit 0)")
+(file-case "file-return" "nil")
+
+# 3. finalizer with an effect: an unwaited child process is killed and
+# reaped by core/process's finalizer when its parent tears down.
+(defn alive? [pid]
+  (= 0 (os/execute ["/bin/sh" "-c" (string "kill -0 " pid " 2>/dev/null")] :p)))
+(each exit-form ["(os/exit 0)" "nil"]
+  (each mode modes
+    (def r (run-script "child.ben"
+                       (string "(def p (os/spawn [\"sleep\" \"30\"] :p))\n"
+                               "(print (p :pid))\n" exit-form "\n")
+                       mode))
+    (assert (= 0 (r 0)) "child-spawning script exits 0")
+    (def pid (scan-number (string/trim (r 1))))
+    (assert (number? pid) "child pid printed")
+    (when pid
+      (assert (not (alive? pid))
+              (string "unwaited child killed and reaped at exit, " exit-form
+                      ", mode " (or mode "default")))
+      (when (alive? pid) (os/execute ["kill" "-9" (string pid)] :p)))))
+
+# 4. explicit profile dumps on both exit paths
+(each exit-form ["(os/exit 0)" "nil"]
+  (each mode modes
+    (def out-file (path (string "profile-" (if (= exit-form "nil") "return" "exit")
+                                "-" (or mode "default") ".jdn")))
+    (def r (run-script "profiled.ben"
+                       (string "(defn hot [x] (+ x 1))\n(for i 0 200 (hot i))\n"
+                               "(print :done)\n" exit-form "\n")
+                       mode
+                       {"BENDER_NO_PROFILE" :unset "BENDER_PROFILE" "1"
+                        "BENDER_PROFILE_OUT" out-file}))
+    (assert (and (= 0 (r 0)) (= "done\n" (r 1))) "profiled script runs")
+    (assert (os/stat out-file)
+            (string "profile dump written, " exit-form ", mode " (or mode "default")))
+    (when (os/stat out-file)
+      (assert (> (length (parse (slurp out-file))) 0)
+              (string "profile dump has content, " exit-form)))))
+
+# 5. lane procs and ev tasks: os/exit and normal return still terminate
+(each [name code expected]
+      [["lanes-exit" "(proc/spawn (fn [] (proc/recv)))\n(ev/sleep 0)\n(print :spawned)\n(os/exit 0)\n"
+        [0 "spawned\n" ""]]
+       # A live parked proc pins a normally-returning program by design
+       # (on master too), so the return case uses a proc that finishes.
+       ["lanes-return" "(proc/spawn (fn [] (+ 1 2)))\n(ev/sleep 0.01)\n(print :spawned)\n"
+        [0 "spawned\n" ""]]
+       ["ev-task-exit" "(ev/go (fn [] (ev/sleep 10)))\n(ev/sleep 0)\n(print :ok)\n(os/exit 0)\n"
+        [0 "ok\n" ""]]]
+  (def results (run-all name code))
+  (each r results
+    (assert (deep= r expected) (string name ": exits with its output")))
+  (same-everywhere results name))
+
+# 6. trace + kill switch
+(var sanitized (os/getenv "ASAN_OPTIONS"))
+(defn trace-of [mode code]
+  (def r (run-script "trace.ben" code mode {"BENDER_TEARDOWN_TRACE" "1"}))
+  (assert (= 0 (r 0)) "trace script exits 0")
+  (r 2))
+(each code ["(os/exit 0)" "nil"]
+  (assert (= "teardown: exit-full\n" (trace-of "1" code))
+          (string "BENDER_FULL_TEARDOWN=1 selects the full teardown: " code))
+  (assert (= "teardown: exit-full\n" (trace-of "yes" code))
+          (string "any non-0 BENDER_FULL_TEARDOWN selects the full teardown: " code))
+  (assert (= "teardown: exit-fast\n" (trace-of "0" code))
+          (string "BENDER_FULL_TEARDOWN=0 selects the exit path: " code))
+  # Sanitizer builds (run with ASAN_OPTIONS) default to the full teardown.
+  (assert (= (if sanitized "teardown: exit-full\n" "teardown: exit-fast\n")
+             (trace-of nil code))
+          (string "default teardown mode: " code)))
+(assert (deep= [0 "quiet\n" ""] (run-script "quiet.ben" "(print :quiet)" nil))
+        "no trace line without BENDER_TEARDOWN_TRACE")
+
+(rmrf root)
+(end-suite)
