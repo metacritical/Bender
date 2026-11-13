@@ -52,6 +52,8 @@ jobs:
         run: make test-native-pure-fallback
       - name: Run actual-emitter native LENGTH fixtures
         run: make test-native-length
+      - name: Run native executor per-op cost differential fixtures
+        run: make NATIVE_EXECUTORS=1 test-native-op-cost
 
   test-posix-sanitizers:
     name: Build and test on POSIX systems with sanitizers turned on

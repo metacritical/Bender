@@ -1,0 +1,26 @@
+# AI-authored fixture for the native per-op-cost work (inline NaN-box helpers,
+# local-counter telemetry, specialised call ladder). Plain loops, so the
+# executor tier emits a descriptor for each without a profile. Every function
+# is also referenced at top level because the emitter analyses only definitions
+# reachable from the top-level thunk.
+
+# Arithmetic, comparison results boxed as booleans, branches, back-edges.
+(defn sum-loop [n]
+  (var s 0) (var i 0)
+  (while (< i n) (+= s (* i 3)) (++ i))
+  s)
+(defn cmp-loop [n]
+  (var c 0) (var i 0)
+  (while (< i n)
+    (if (> (* i 2) n) (++ c))
+    (++ i))
+  c)
+# Array reads: unwrap-pointer and integer-key checks on every iteration.
+(defn idx-loop [a n]
+  (var s 0) (var i 0)
+  (while (< i n) (+= s (get a i)) (++ i))
+  s)
+
+(assert (= 0 (sum-loop 0)))
+(assert (= 0 (cmp-loop 0)))
+(assert (= 0 (idx-loop @[] 0)))

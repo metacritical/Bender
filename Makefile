@@ -422,6 +422,18 @@ test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
 
+# AI-authored native-vs-VM differential fixtures for the per-op cost work on
+# executor code (inline NaN-box helpers, telemetry counters, call ladder).
+# Needs the same explicit opt-in on this make invocation:
+#   make NATIVE_EXECUTORS=1 test-native-op-cost
+.PHONY: test-native-op-cost
+test-native-op-cost: $(BENDER_TARGET)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-op-cost requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-op-cost does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-op-cost.sh
+
 # Keep the probe-only runtime and fixture under /tmp, without touching the
 # caller's ordinary build products. The script builds both ABI modes.
 test-native-commit-probe:

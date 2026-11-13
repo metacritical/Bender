@@ -85,6 +85,32 @@ initializes cache/AOT/TMP before C0 bootstrap. Its existing optional
 `test/n1-runner-negative.py VERIFIED_SOURCE` checks tamper rejection and harmless
 exit37 propagation without replaying malformed runtime inputs.
 
+## Native executor per-op cost fixtures (NATIVE_EXECUTORS=1)
+
+```sh
+make NATIVE_EXECUTORS=1 test-native-op-cost
+```
+
+AI-authored. `test/suite-native-op-cost.sh` generates executor descriptors with
+`BENDER_NATIVE_EXECUTORS=1` from `test/fixtures/native-op-cost.ben`, derives
+`NXID_<function>` from the emitted manifest, and builds each C harness against
+the current amalgamation under quantum budgets 1 and 2, portable dispatch, no
+interpreter interrupt, default and default-off native modes, and ASan+UBSan
+(`-mllvm -asan-stack=0` on clang; `ASAN_OPTIONS=detect_leaks=0:abort_on_error=1`,
+`UBSAN_OPTIONS=halt_on_error=1`). Each function runs once with its descriptor
+cleared (the VM is the oracle) and once natively; result or error text and the
+interrupt PC trace must match. The runner is deliberately separate from the
+`test-native-diff` target of the `agent/native-coverage-8a1d0d8c` branch.
+
+* `native-nanbox-inline.c`: the generated `native.c` must enable the
+  static-inline NaN-box prelude (`nanbox-inline-prelude` in
+  `tools/loop-executor.ben`) and every inline helper (`nx_nanbox_from_bits`,
+  `_from_double`, `_from_pointer`, `_from_cpointer`, `_to_pointer`,
+  `nx_checkint`) must return exactly the bits of the exported function it
+  mirrors, over NaN payloads, signed zero, infinities, denormals, every type tag,
+  aligned pointers and the int32 boundaries. The exported symbols are reached
+  with the `(name)(args)` call form, which bypasses the redirecting macros.
+
 ## Specialized tests, not the default matrix
 
 `test/inline8-focused.py prepare OUT` and `focused OUT` remain the explicit full

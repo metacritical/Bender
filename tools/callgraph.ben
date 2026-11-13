@@ -5603,6 +5603,9 @@
     (print "ffi-alias-skip " (s 0) " " (s 1)))
   (def cout @"")
   (buffer/push-string cout "#include <bender.h>\n#include <inttypes.h>\n#include <math.h>\n#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif\n\n")
+  # Static-inline NaN-box helpers for every kernel and executor below.
+  (buffer/push-string cout loop-executor/nanbox-inline-prelude)
+  (buffer/push-string cout "\n")
   # Independent tier: never insert executor ids into emitted-names/kernels.
   # Distinct definitions may share a name (an imported module's real function
   # and its one-thunk analysis copy). Identity for this tier is structural:

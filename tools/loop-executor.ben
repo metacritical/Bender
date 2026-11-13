@@ -4,6 +4,66 @@
 # allocation, division) exit before effects at their original unexecuted PC so
 # ordinary dispatch performs them exactly once. Opaque (non-primitive) runtime
 # constants are loaded from the live pool; descriptors never embed GC pointers.
+
+# AI-authored. Static-inline mirrors of the exported NaN-box helpers, emitted
+# into native.c right after `#include <bender.h>`. In a 64-bit NaN-box build
+# bender.h routes every bender_wrap_* / bender_unwrap_* through *exported*
+# functions (bender_nanbox_from_double/_from_bits/_from_pointer/_from_cpointer/
+# _to_pointer, bender_checkint) so that modules can bind to a local copy; from
+# native code each use was an out-of-line call that also forced a reload of
+# every struct field after it. These definitions are the bodies in
+# src/core/wrap.c and util.c verbatim, so the bits are identical; only the
+# call boundary goes away. The exported symbols are untouched (embedder ABI),
+# and the macro redefinitions live in the generated translation unit only
+# (test/native-nanbox-inline.c compares both versions bit for bit). Opt out
+# with -DBENDER_NATIVE_NO_INLINE_NANBOX. Other NaN-box layouts keep the
+# exported calls.
+(def nanbox-inline-prelude
+  ``#if defined(BENDER_NANBOX_64) && !defined(BENDER_NATIVE_NO_INLINE_NANBOX)
+#define BENDER_NATIVE_INLINE_NANBOX 1
+static inline void *nx_nanbox_to_pointer(Bender x) {
+    x.i64 &= BENDER_NANBOX_PAYLOADBITS;
+    x.u64 <<= BENDER_NANBOX_64_POINTER_SHIFT;
+    return x.pointer;
+}
+static inline Bender nx_nanbox_from_pointer(void *p, uint64_t tagmask) {
+    Bender ret;
+    ret.pointer = p;
+    ret.u64 >>= BENDER_NANBOX_64_POINTER_SHIFT;
+    ret.u64 |= tagmask;
+    return ret;
+}
+static inline Bender nx_nanbox_from_cpointer(const void *p, uint64_t tagmask) {
+    Bender ret;
+    ret.pointer = (void *)p;
+    ret.u64 >>= BENDER_NANBOX_64_POINTER_SHIFT;
+    ret.u64 |= tagmask;
+    return ret;
+}
+static inline Bender nx_nanbox_from_double(double d) {
+    Bender ret;
+    ret.number = d;
+    return ret;
+}
+static inline Bender nx_nanbox_from_bits(uint64_t bits) {
+    Bender ret;
+    ret.u64 = bits;
+    return ret;
+}
+static inline int nx_checkint(Bender x) {
+    if (!bender_checktype(x, BENDER_NUMBER)) return 0;
+    double dval = bender_unwrap_number(x);
+    return bender_checkintrange(dval);
+}
+#define bender_nanbox_to_pointer(x) nx_nanbox_to_pointer(x)
+#define bender_nanbox_from_pointer(p, tagmask) nx_nanbox_from_pointer((p), (tagmask))
+#define bender_nanbox_from_cpointer(p, tagmask) nx_nanbox_from_cpointer((p), (tagmask))
+#define bender_nanbox_from_double(d) nx_nanbox_from_double(d)
+#define bender_nanbox_from_bits(bits) nx_nanbox_from_bits(bits)
+#define bender_checkint(x) nx_checkint(x)
+#endif
+``)
+
 (def arithmetic {'add "+" 'sub "-" 'mul "*" 'addim "+" 'subim "-" 'mulim "*"})
 (def comparisons {'lt "<" 'gt ">" 'lte "<=" 'gte ">=" 'eq "==" 'neq "!="
                   'ltim "<" 'gtim ">" 'eqim "==" 'neqim "!="})
