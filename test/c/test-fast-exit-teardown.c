@@ -8,9 +8,12 @@
  *              but the heap's malloc'd memory is left in place.
  *   exit-full  bender_deinit_for_exit() under BENDER_FULL_TEARDOWN=1: the
  *              kill switch gives exactly the embedder teardown.
+ *   exit-default  bender_deinit_for_exit() with BENDER_FULL_TEARDOWN unset:
+ *              the exit path in ordinary builds, the full teardown in
+ *              ASan/LSan builds (BENDER_TEARDOWN_SANITIZED, compile time).
  *
  * Each mode prints the finalizer order on stdout; the Makefile requires all
- * three to be identical, so the exit path keeps the full teardown's order.
+ * of them to be identical, so the exit path keeps the full teardown's order.
  * Objects are live on the root fiber, in a suspended fiber, and dead in the
  * GC quarantine at teardown. Run with BENDER_LANES=0 for determinism. */
 #include <assert.h>
@@ -140,9 +143,13 @@ int main(int argc, char **argv) {
     int embedder = !strcmp(mode, "embedder");
     int exit_fast = !strcmp(mode, "exit");
     int exit_full = !strcmp(mode, "exit-full");
-    assert(embedder || exit_fast || exit_full);
+    int exit_default = !strcmp(mode, "exit-default");
+    /* Whether this run must take the exit path (free nothing). */
+    int expect_fast = exit_fast || (exit_default && !BENDER_TEARDOWN_SANITIZED);
+    assert(embedder || exit_fast || exit_full || exit_default);
     if (exit_fast) setenv("BENDER_FULL_TEARDOWN", "0", 1);
     if (exit_full) setenv("BENDER_FULL_TEARDOWN", "1", 1);
+    if (exit_default) unsetenv("BENDER_FULL_TEARDOWN");
     counted_type.name = "test/fast-exit-counted";
     counted_type.gc = counted_gc;
     counted_type.gcperthread = counted_perthread;
@@ -163,14 +170,17 @@ int main(int argc, char **argv) {
         fprintf(stderr, "%s: heap bytes grown by run=%lld still in use after teardown=%lld\n",
                 mode, grown, kept);
         assert(grown > 8 * 1024 * 1024);
-        if (exit_fast) assert(kept > grown * 9 / 10);  /* nothing freed */
+        if (expect_fast) assert(kept > grown * 9 / 10);  /* nothing freed */
         else assert(kept < grown / 10);                 /* everything freed */
     }
-    if (exit_fast) {
+    if (expect_fast) {
         /* Lists are detached so nothing can finalize twice; the heap
-         * itself stays mapped for the exiting process. */
+         * itself stays mapped for the exiting process. The string heap
+         * (no finalizers) is never walked: still listed only on this
+         * path, which tells the two teardowns apart in any build. */
         assert(NULL == bender_vm.blocks);
         assert(NULL == bender_vm.slab_state);
+        assert(NULL != bender_vm.string_blocks);
         return 0;
     }
     check_heap_gone();

@@ -42,10 +42,11 @@
   (put env "BENDER_FULL_TEARDOWN" mode)
   env)
 
-# Sanitizer runs (ASAN_OPTIONS set) default to the full teardown, and
 # ASan's fiber-stack warning lines on stderr are not the script's output.
-(var sanitized (os/getenv "ASAN_OPTIONS"))
-# The warning can start mid-line, right after unterminated script output.
+# They are stripped in every build (the pattern only matches ASan's text):
+# a sanitizer build cannot be recognised from the environment, since CI
+# sets only CFLAGS/LDFLAGS. The warning can start mid-line, right after
+# unterminated script output.
 (def sanitizer-noise
   ~(choice (sequence "==" (some :d) "==WARNING: ASan is ignoring requested "
                      "__asan_handle_no_return" (thru "\n"))
@@ -53,7 +54,7 @@
            (sequence "For details see https://github.com/google/sanitizers/issues/189"
                      (thru "\n"))))
 (defn strip-sanitizer-noise [err]
-  (if sanitized (string (peg/replace-all sanitizer-noise "" err)) err))
+  (string (peg/replace-all sanitizer-noise "" err)))
 
 # Run a script file under a 60 s watchdog; return [status stdout stderr].
 (defn run-script [name code mode &opt extra]
@@ -173,7 +174,12 @@
     (assert (deep= r expected) (string name ": exits with its output")))
   (same-everywhere results name))
 
-# 6. trace + kill switch
+# 6. trace + kill switch. The default is exit-fast in ordinary builds and
+# exit-full in ASan/LSan builds; which one is a compile-time property, so
+# the C fixture (make test-fast-exit, mode exit-default) pins it against
+# BENDER_TEARDOWN_SANITIZED. Here the default must be one of the two and
+# the same on both exit paths.
+(def default-traces @[])
 (defn trace-of [mode code]
   (def r (run-script "trace.ben" code mode {"BENDER_TEARDOWN_TRACE" "1"}))
   (assert (= 0 (r 0)) "trace script exits 0")
@@ -185,9 +191,12 @@
           (string "any non-0 BENDER_FULL_TEARDOWN selects the full teardown: " code))
   (assert (= "teardown: exit-fast\n" (trace-of "0" code))
           (string "BENDER_FULL_TEARDOWN=0 selects the exit path: " code))
-  (assert (= (if sanitized "teardown: exit-full\n" "teardown: exit-fast\n")
-             (trace-of nil code))
-          (string "default teardown mode: " code)))
+  (def default-trace (trace-of nil code))
+  (array/push default-traces default-trace)
+  (assert (index-of default-trace ["teardown: exit-fast\n" "teardown: exit-full\n"])
+          (string "default teardown mode is one of the two: " code)))
+(assert (= (default-traces 0) (default-traces 1))
+        "default teardown mode is the same for os/exit and normal return")
 (assert (deep= [0 "quiet\n" ""] (run-script "quiet.ben" "(print :quiet)" nil))
         "no trace line without BENDER_TEARDOWN_TRACE")
 

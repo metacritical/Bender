@@ -385,8 +385,10 @@ test-fast-exit: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	BENDER_LANES=0 $(RUN) ./build/test-fast-exit-teardown embedder > build/test-fast-exit-embedder.out
 	BENDER_LANES=0 $(RUN) ./build/test-fast-exit-teardown exit > build/test-fast-exit-exit.out
 	BENDER_LANES=0 $(RUN) ./build/test-fast-exit-teardown exit-full > build/test-fast-exit-exit-full.out
+	BENDER_LANES=0 $(RUN) ./build/test-fast-exit-teardown exit-default > build/test-fast-exit-exit-default.out
 	cmp build/test-fast-exit-embedder.out build/test-fast-exit-exit.out
 	cmp build/test-fast-exit-embedder.out build/test-fast-exit-exit-full.out
+	cmp build/test-fast-exit-embedder.out build/test-fast-exit-exit-default.out
 
 # Focused native registrations are POSIX host-only, not Windows/Meson/cross-RUN.
 # The shared runner isolates cache/AOT/TMP before its first Make bootstrap.
