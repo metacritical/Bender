@@ -2413,6 +2413,19 @@ BENDER_API int32_t bender_sorted_keys(const BenderKV *dict, int32_t cap, int32_t
 /* VM functions */
 BENDER_API int bender_init(void);
 BENDER_API void bender_deinit(void);
+/* Deinitialize the VM when the process is about to terminate (just before
+ * exit(), _Exit() or returning from main). Runs everything with an
+ * observable effect that bender_deinit runs -- profile dumps, abstract
+ * type finalizers (file close, child process reaping, ...), event-loop
+ * shutdown -- but leaves GC memory for the operating system to reclaim
+ * instead of freeing it object by object. The VM must not be used again,
+ * and bender_init must not be called afterwards. BENDER_FULL_TEARDOWN=1
+ * makes it behave exactly like bender_deinit (sanitizer builds do so by
+ * default; BENDER_FULL_TEARDOWN=0 overrides that). Teardown-time debug
+ * checks that act on freed memory, such as BENDER_GC_ARENA_TEARDOWN=protect,
+ * only run on the full path, so they need BENDER_FULL_TEARDOWN=1 here.
+ * Embedders that keep running after teardown must call bender_deinit. */
+BENDER_API void bender_deinit_for_exit(void);
 BENDER_API BenderVM *bender_vm_alloc(void);
 BENDER_API BenderVM *bender_local_vm(void);
 BENDER_API void bender_vm_free(BenderVM *vm);

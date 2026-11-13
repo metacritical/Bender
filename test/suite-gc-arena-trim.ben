@@ -76,8 +76,10 @@
       [["always-verify" {"BENDER_GC_ARENA_TRIM" "always" "BENDER_GC_VERIFY" "1"
                          "BENDER_HEAP_VERIFY" "1"}]
        ["default" {}]
+       # Full teardown so the main VM's arena teardown actually runs.
        ["always-protect" {"BENDER_GC_ARENA_TRIM" "always"
-                          "BENDER_GC_ARENA_TEARDOWN" "protect"}]]
+                          "BENDER_GC_ARENA_TEARDOWN" "protect"
+                          "BENDER_FULL_TEARDOWN" "1"}]]
   (def r (run-child lbl extra))
   (when (r :on)
     (assert (> (r :freed) 0) (string lbl ": majors over dropped tables free arena pages"))

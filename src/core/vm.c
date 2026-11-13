@@ -4361,8 +4361,42 @@ static void bender_auto_workload_write(const char *profile) {
     bender_gcunroot(bender_wrap_array(args));
 }
 
+/* AI-authored: sanitizer builds keep full teardown on the exit path by
+ * default, so leak and use-after-free checking still cover it. */
+#if defined(__SANITIZE_ADDRESS__)
+#define BENDER_TEARDOWN_SANITIZED 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(leak_sanitizer)
+#define BENDER_TEARDOWN_SANITIZED 1
+#endif
+#endif
+#ifndef BENDER_TEARDOWN_SANITIZED
+#define BENDER_TEARDOWN_SANITIZED 0
+#endif
+
+static void bender_deinit_impl(int for_exit);
+
 /* Clear all memory associated with the VM */
 void bender_deinit(void) {
+    bender_deinit_impl(0);
+}
+
+/* AI-authored process-exit teardown (see bender.h). BENDER_FULL_TEARDOWN
+ * is the kill switch: set and not "0" forces full teardown, "0" forces the
+ * exit path even in a sanitizer build. BENDER_TEARDOWN_TRACE reports the
+ * chosen mode on stderr. */
+void bender_deinit_for_exit(void) {
+    const char *full_env = getenv("BENDER_FULL_TEARDOWN");
+    int full = BENDER_TEARDOWN_SANITIZED;
+    const char *trace = getenv("BENDER_TEARDOWN_TRACE");
+    if (NULL != full_env && '\0' != *full_env)
+        full = strcmp(full_env, "0") != 0;
+    if (NULL != trace && '\0' != *trace)
+        fprintf(stderr, "teardown: %s\n", full ? "exit-full" : "exit-fast");
+    bender_deinit_impl(!full);
+}
+
+static void bender_deinit_impl(int for_exit) {
 #ifdef BENDER_ALLOC_COUNT
     /* Debug-only exact per-VM GC births, without backtrace/census overhead. */
     if (getenv("BENDER_ALLOC_COUNT")) {
@@ -4462,8 +4496,18 @@ void bender_deinit(void) {
     /* Before the heap goes: it reads the live tasks' fibers and procs. */
     bender_ev_retire_live_procs();
 #endif
-    bender_clear_memory();
-    /* Cached stacks belong to no fiber, so clear_memory never sees them. */
+    if (for_exit) {
+        /* Finalizers only. The heap, its slab pages and the GC arena
+         * stay mapped for the exiting process, so arena teardown
+         * (including BENDER_GC_ARENA_TEARDOWN=protect) does not run on
+         * this path; BENDER_FULL_TEARDOWN=1 restores it. */
+        bender_clear_memory_for_exit();
+    } else {
+        bender_clear_memory();
+    }
+    /* Cached stacks belong to no fiber, so clear_memory never sees them.
+     * At most a handful of mappings: unmap them on both paths so the
+     * cache count always matches a fresh bender_init. */
     bender_fiber_stack_cache_clear();
     bender_symcache_deinit();
     bender_free(bender_vm.roots);
@@ -4474,8 +4518,11 @@ void bender_deinit(void) {
     bender_vm.shadow_roots = NULL;
     bender_vm.shadow_count = 0;
     bender_vm.shadow_capacity = 0;
-    /* Slab pages went with clear_memory above; drop the state itself. */
-    bender_free(bender_vm.slab_state);
+    /* Full teardown: slab pages went with clear_memory above; drop the
+     * state itself. Exit path: pages and state are left to the exiting
+     * process unfreed; a leak checker reports them, which is why the
+     * forced BENDER_FULL_TEARDOWN=0 test runs turn LeakSanitizer off. */
+    if (!for_exit) bender_free(bender_vm.slab_state);
     bender_vm.slab_state = NULL;
     bender_vm.abstract_registry = NULL;
     bender_vm.native_leaf_originals = NULL;

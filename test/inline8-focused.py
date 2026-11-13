@@ -64,7 +64,7 @@ def instrument(source):
  needle='void *bender_gcalloc(enum BenderMemoryType type, size_t size) {';assert source.count(needle)==1;source=source.replace(needle,needle+'\n    if(type==BENDER_MEMORY_ARRAY || type==BENDER_MEMORY_ARRAY_WEAK){array_births++;array_gc_bytes+=size;}')
  needle='        fiber->stacktop = fiber->stackstart;\n        vm_checkgc_pcnext();\n    }\n\n    VM_OP(JOP_MAKE_TUPLE)';assert source.count(needle)==1
  source=source.replace(needle,'        completed_array(count, !!(bender_unwrap_array(stack[D])->gc.flags & 0x10000u));\n'+needle)
- needle='void bender_deinit(void) {';assert source.count(needle)==1;source=source.replace(needle,needle+'\n    sample_state();')
+ needle='static void bender_deinit_impl(int for_exit) {';assert source.count(needle)==1;source=source.replace(needle,needle+'\n    sample_state();')
  return source
 
 def measure(out):

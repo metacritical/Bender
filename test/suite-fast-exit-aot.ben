@@ -1,0 +1,90 @@
+# AI-authored: native AOT images exit through bender_deinit_for_exit (the
+# generated main and os/exit). Their exit-time reports run from atexit
+# hooks after teardown: the --work-profile report and the per-kernel
+# native telemetry lines. Both must still be written, with the same
+# content, on normal return and os/exit, in every teardown mode. In a
+# NATIVE_EXECUTORS=1 build (make NATIVE_EXECUTORS=1 test-executors runs
+# this suite too) the image must also have entered native code.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" (os/getenv "TMPDIR" "/tmp"))
+                  "/bender-fast-exit-aot-" (os/getpid)))
+(unless (assert (nil? (os/stat root)) "test root must be unused")
+  (error "refusing to reuse test root"))
+(os/mkdir root)
+(defn path [name] (string root "/" name))
+
+(def mode-file "build/.native-executors-mode")
+(var executors (and (os/stat mode-file)
+                    (= "enabled" (string/trim (slurp mode-file)))))
+
+(def base-env (merge @{} (os/environ)))
+(each k ["BENDER_PROFILE" "BENDER_PROFILE_OUT" "BENDER_AUTO_PGO" "BENDER_AUTO_PGO_MIN_CALLS"
+         "BENDER_AUTO_PGO_ACTIVE" "BENDER_FULL_TEARDOWN" "BENDER_TEARDOWN_TRACE"]
+  (put base-env k nil))
+(put base-env "BENDER_NO_PROFILE" "1")
+(put base-env "XDG_CACHE_HOME" (path "cache"))
+(when executors (put base-env "BENDER_NATIVE_EXECUTORS" "1"))
+
+(defn env-for [mode]
+  (def env (merge @{} base-env))
+  (put env "BENDER_FULL_TEARDOWN" mode)
+  # The forced exit path leaves the heap unfreed: LeakSanitizer off for it.
+  (when (= mode "0")
+    (def asan (get env "ASAN_OPTIONS"))
+    (put env "ASAN_OPTIONS" (string (if asan (string asan ":") "") "detect_leaks=0")))
+  env)
+
+(defn capture [argv env]
+  (def p (os/spawn ["perl" "-e" "alarm 120; exec @ARGV" ;argv] :ep
+                   (merge @{} env {:out :pipe :err :pipe})))
+  (def out (string (:read (p :out) :all)))
+  (def err (string (:read (p :err) :all)))
+  [(os/proc-wait p) out err])
+
+(def body
+  ``
+  (defn add [a b] (+ a b))
+  (defn spin [n] (var s 0) (for i 0 n (set s (add s i))) s)
+  ``)
+(def variants
+  [["return" (string body "(defn main [& args] (print (spin 5000)))\n")]
+   ["exit" (string body "(defn main [& args] (print (spin 5000)) (os/exit 0))\n")]])
+
+(def entries-peg ~(* (thru "\"native_entries\":") (<- (some :d))))
+(def deterministic-peg ~(* (thru "\"deterministic\":{") (<- (to "}"))))
+
+(each [name source] variants
+  (def src (path (string name ".ben")))
+  (def bin (path name))
+  (spit src source)
+  (def [bs bo be] (capture [(dyn :executable) "--aot" src "--native" "--no-auto-pgo" "-o" bin]
+                           base-env))
+  (assert (= 0 bs) (string name ": native AOT image builds"))
+  (unless (= 0 bs) (eprint bo be))
+  (def reports @[])
+  (each mode [nil "1" "0"]
+    (def report (path (string name "-" (or mode "default") ".json")))
+    (def [s o e] (capture [bin "--work-profile" report] (env-for mode)))
+    (def what (string name ", mode " (or mode "default")))
+    (assert (= 0 s) (string what ": image exits 0"))
+    (assert (= "12497500\n" o) (string what ": image output"))
+    (assert (os/stat report) (string what ": work-profile report written"))
+    (def text (if (os/stat report) (string (slurp report)) ""))
+    (assert (string/find "\"schema\":1" text) (string what ": work-profile report is complete"))
+    (assert (string/find "work-profile: interpreted=" e)
+            (string what ": work-profile summary printed at exit"))
+    (assert (string/find "native-telemetry id=" e)
+            (string what ": native telemetry report printed at exit"))
+    (when executors
+      (def entries (peg/match entries-peg text))
+      (assert (and entries (> (scan-number (entries 0)) 0))
+              (string what ": the image entered native executors")))
+    (array/push reports (peg/match deterministic-peg text)))
+  (each r reports
+    (assert (deep= r (first reports))
+            (string name ": deterministic work counters equal in every teardown mode"))))
+
+(rmrf root)
+(end-suite)

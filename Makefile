@@ -316,7 +316,8 @@ repl: $(BENDER_TARGET)
 debug: $(BENDER_TARGET)
 	$(DEBUGGER) ./$(BENDER_TARGET)
 
-VALGRIND_COMMAND=$(RUN) valgrind --leak-check=full --quiet
+# Leak checking needs the full teardown, not the process-exit fast path.
+VALGRIND_COMMAND=BENDER_FULL_TEARDOWN=1 $(RUN) valgrind --leak-check=full --quiet
 CALLGRIND_COMMAND=$(RUN) valgrind --tool=callgrind
 
 valgrind: $(BENDER_TARGET)
@@ -373,6 +374,24 @@ test-array-ensure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		test/c/test-array-ensure-validation.c $(CLIBS) -o build/test-array-ensure-validation
 	BENDER_LANES=0 $(RUN) ./build/test-array-ensure-validation
 
+# AI-authored teardown contract: embedder bender_deinit frees everything,
+# bender_deinit_for_exit runs every finalizer (same order) without freeing,
+# and BENDER_FULL_TEARDOWN=1 restores the full teardown on the exit path.
+# The forced exit mode leaks the heap by design: LeakSanitizer off for it.
+.PHONY: test-fast-exit
+test-fast-exit: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DFAST_EXIT_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-fast-exit-teardown.c $(CLIBS) -o build/test-fast-exit-teardown
+	BENDER_LANES=0 $(RUN) ./build/test-fast-exit-teardown embedder > build/test-fast-exit-embedder.out
+	ASAN_OPTIONS="$${ASAN_OPTIONS:+$$ASAN_OPTIONS:}detect_leaks=0" \
+		BENDER_LANES=0 $(RUN) ./build/test-fast-exit-teardown exit > build/test-fast-exit-exit.out
+	BENDER_LANES=0 $(RUN) ./build/test-fast-exit-teardown exit-full > build/test-fast-exit-exit-full.out
+	BENDER_LANES=0 $(RUN) ./build/test-fast-exit-teardown exit-default > build/test-fast-exit-exit-default.out
+	cmp build/test-fast-exit-embedder.out build/test-fast-exit-exit.out
+	cmp build/test-fast-exit-embedder.out build/test-fast-exit-exit-full.out
+	cmp build/test-fast-exit-embedder.out build/test-fast-exit-exit-default.out
+
 # Focused native registrations are POSIX host-only, not Windows/Meson/cross-RUN.
 # The shared runner isolates cache/AOT/TMP before its first Make bootstrap.
 # Ordinary make remains build-only; CI explicitly invokes these named targets.
@@ -397,7 +416,7 @@ else
 FIBERTEST_FOR_TEST=fibertest
 endif
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure $(FIBERTEST_FOR_TEST)
+test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
@@ -428,10 +447,17 @@ test-build-mode:
 # The per-op cost differential fixtures below are a prerequisite of this target,
 # so one invocation covers both suites (test/suite-native-op-cost.sh's header
 # says the same, and CI would otherwise run the new matrix twice).
-test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-private-registration
+# AI-authored: test-fast-exit and suite-fast-exit-aot.ben also run here, so
+# the process-exit teardown and the AOT exit-time work/telemetry reports are
+# checked against a NATIVE_EXECUTORS=1 runtime (the suite then requires
+# native executor entries).
+test-executors: $(BENDER_TARGET) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-private-registration test-fast-exit
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 $(RUN) ./$(BENDER_TARGET) test/suite-fast-exit-aot.ben
 
 # AI-authored native-vs-VM differential fixtures for the per-op cost work on
 # executor code (inline NaN-box helpers, telemetry counters, call ladder).
