@@ -1231,19 +1231,21 @@
 (def fpctext (slurp "/tmp/cg-fpc/native.c"))
 (assert (string/find "#pragma STDC FP_CONTRACT OFF" fpctext) "standalone native.c disables contraction")
 (assert (string/find "fp-contract=off" fpctext) "standalone native.c disables GCC contraction")
-(each flags ["" "-ffp-contract=on"]
+# -fno-inline keeps the harness's constant-argument calls from being
+# folded at compile time, so the kernel really computes at run time.
+(each flags ["-fno-inline" "-fno-inline -ffp-contract=on"]
   (assert (= 0 (os/execute ["/bin/sh" "-c"
     (string "cc -O2 -w " flags " /tmp/cg-fpc/native.c -lm -o /tmp/cg-fpc/native && /tmp/cg-fpc/native > /tmp/cg-fpc/actual.txt && cmp /tmp/cg-fpc/expected.txt /tmp/cg-fpc/actual.txt")] :p))
     (string "fp-contract native == VM bit for bit (cc " flags ")")))
-# Teeth: with the pragmas removed and contraction forced, arm64 (which
-# always has FMA) must diverge from the VM oracle, proving the inputs
-# actually separate fused from unfused evaluation on this host.
+# Teeth: with the pragmas removed (default flags, the pre-fix state),
+# arm64 (which always has FMA) must diverge from the VM oracle, proving
+# the inputs actually separate fused from unfused evaluation on this host.
 (when (= :aarch64 (os/arch))
   (spit "/tmp/cg-fpc/nopragma.c"
         (string/replace-all "#pragma GCC optimize (\"fp-contract=off\")" ""
                             (string/replace-all "#pragma STDC FP_CONTRACT OFF" "" fpctext)))
   (assert (not= 0 (os/execute ["/bin/sh" "-c"
-    "cc -O2 -w -ffp-contract=fast /tmp/cg-fpc/nopragma.c -lm -o /tmp/cg-fpc/nopragma && /tmp/cg-fpc/nopragma > /tmp/cg-fpc/fused.txt && cmp -s /tmp/cg-fpc/expected.txt /tmp/cg-fpc/fused.txt"] :p))
+    "cc -O2 -w -fno-inline /tmp/cg-fpc/nopragma.c -lm -o /tmp/cg-fpc/nopragma && /tmp/cg-fpc/nopragma > /tmp/cg-fpc/fused.txt && cmp -s /tmp/cg-fpc/expected.txt /tmp/cg-fpc/fused.txt"] :p))
     "fp-contract fixture separates fused from unfused on aarch64"))
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   "rm -rf /tmp/cg-fpc-lib && ./build/bender tools/callgraph.ben /tmp/cg-fpc.ben --emit-native-lib /tmp/cg-fpc-lib >/tmp/cg-fpc-lib.log 2>&1"] :p))
