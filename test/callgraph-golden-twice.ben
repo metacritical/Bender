@@ -10,6 +10,9 @@
   (def env (make-env))
   (put env *args* (tuple toolpath ;toolargs))
   (def out @"")
+  # dofile runs every form in env, so *out* must be bound there, not in the
+  # calling fiber, or the tool writes straight to process stdout.
+  (put env *out* out)
   (with-dyns [*out* out]
     (dofile toolpath :exit true :env env))
   out)

@@ -96,12 +96,18 @@ Every `callgraph-*` module is imported `:fresh true`, with state first, so a
 second in-process run starts from fresh state and recompiles, as the single
 script did. The module cache outlives a `dofile`.
 
-`emit-native-all` evaluates kernel forms in `(curenv)`, which is the entry
-point's environment. That environment holds the modules' public bindings.
-Unlike the single script, it no longer holds module-private helpers or former
-top-level loop counters (`i`, `j`, ...). This only matters for an analyzed
-kernel that references an undefined global with one of those names. A program
-like that does not compile as a unit in the first place.
+`emit-native-all` (the `--emit-native` test oracle only; production `--aot`
+uses `--emit-native-lib`, which does no eval) evaluates kernel forms in
+`(curenv)`, the entry point's environment. Only literal defs of the analyzed
+unit are rebound before the eval, so a kernel that references another unit
+global (a var, a computed def, or a helper that was not emitted) is resolved
+in that environment. Compared with the single script: names that were
+callgraph's own private helpers or top-level counters (`i`, `j`, `filtered`,
+`reachable`, ...) are no longer there, so such a kernel now fails closed with
+"oracle eval failed" instead of silently reading callgraph's binding; and the
+driver's phase functions (`parse-args`, `run-inference`, ...) are new names
+that could bind. Both cases only affect the oracle comparison, never emitted
+production code.
 
 ## Verification
 
