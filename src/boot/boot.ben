@@ -6318,6 +6318,10 @@
 # The run just published is always kept; the rest are ordered by
 # modification time (ties by name) and the oldest are removed with their
 # .meta. Failures are ignored: pruning is housekeeping, never output.
+# Pruning deliberately does not take aggregate.lock (a user run must never
+# wait on it). A concurrent --profile-aggregate can therefore see a run file
+# vanish; it then fails closed (the merge errors, nothing is installed and
+# the previous cumulative.jdn stays) and can simply be rerun.
 (def- development-profile-keep-runs 32)
 
 (defn- development-profile-prune [completed]
