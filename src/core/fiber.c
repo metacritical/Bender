@@ -49,6 +49,10 @@
 #    define BENDER_ASAN 1
 #  endif
 #endif
+#ifdef BENDER_ASAN
+/* Warm stack cache: clear stale stack redzones on a reused mapping. */
+void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
+#endif
 
 /* Stack size for a fiber's native C stack. The fibers here back VM frames
  * (as of Phase 1 the VM values live in fiber->data, so this serves the C
@@ -663,6 +667,13 @@ void bender_fiber_ensure_native_stack(BenderFiber *fiber) {
             guard = fiber->native_stack_size - BENDER_FIBER_STACK_BYTES;
             committed = (char *) fiber->native_stack_base +
                         fiber->native_stack_size - fiber_native_stack_init_commit();
+#ifdef BENDER_ASAN
+            /* The previous owner's trampoline frame never returned, so
+             * stack-instrumented ASan builds still hold its redzones in
+             * shadow memory. A fresh mmap has clean shadow; make the
+             * reused committed window look the same. */
+            __asan_unpoison_memory_region(committed, fiber_native_stack_init_commit());
+#endif
         } else
 #endif
         {
