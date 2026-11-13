@@ -2,9 +2,11 @@
 # AI-authored runner for the native-vs-VM differential fixtures that drive
 # generated executor descriptors (identity-hashed table keys; puti).
 #
-# Requires a NATIVE_EXECUTORS=1 build (like suite-native-executor.sh, which
-# calls this script with its scratch root). Run from the repository root:
-#   make NATIVE_EXECUTORS=1 test-executors
+# Requires a NATIVE_EXECUTORS=1 build. Run from the repository root through
+# the Make target (a prerequisite of test-executors; suite-native-executor.sh
+# does NOT call this script):
+#   make NATIVE_EXECUTORS=1 test-native-diff
+# (or make NATIVE_EXECUTORS=1 test-executors)
 # or directly, after `make NATIVE_EXECUTORS=1`, with private scratch dirs:
 #   BENDER_AOT_TEST_ROOT=$(mktemp -d) XDG_CACHE_HOME=$(mktemp -d) \
 #     sh test/suite-native-diff.sh
@@ -45,9 +47,9 @@ run_fixture() {
     build_case() {
         name=$1; shift
         if ! {
-            cc -O1 -g -ffp-contract=off -Isrc/include -Isrc/conf "$@" -c build/c/bender.c \
+            "${CC:-cc}" -O1 -g -ffp-contract=off -Isrc/include -Isrc/conf "$@" -c build/c/bender.c \
                 -o "$root/$label-$name.o" &&
-            cc -O1 -g -ffp-contract=off -Isrc/include -Isrc/conf -Isrc/core -Itest "$@" \
+            "${CC:-cc}" -O1 -g -ffp-contract=off -Isrc/include -Isrc/conf -Isrc/core -Itest "$@" \
                 "-DNATIVE_EXECUTOR_C=\"$gen/native.c\"" "-DNATIVE_IDS_H=\"$gen/ids.h\"" \
                 "$harness" "$root/$label-$name.o" -lm -lpthread -ldl \
                 -o "$root/$label-$name"
