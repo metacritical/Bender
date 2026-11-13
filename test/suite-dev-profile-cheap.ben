@@ -63,29 +63,32 @@
 (assert (empty? (filter (fn [n] (string/has-suffix? ".pending" n)) (os/dir source-dir)))
         "completed runs leave no pending reservations")
 
-# 4: the retained run-file set is capped at the newest 32.
+# 4: the retained run-file set is capped at the newest 32. Modification
+# times run opposite to name order (the highest name is the oldest), so only
+# an mtime ordering keeps the right survivors; a name-only sort fails here.
 (def template (slurp (string source-dir "/" ((run-files source-dir) 0))))
 (each name (run-files source-dir)
   (os/rm (string source-dir "/" name))
   (os/rm (string source-dir "/" name ".meta")))
 (for i 0 40
   (def name (string source-dir "/run-" (+ 9000000 i) "-0.jdn"))
+  (def mtime (+ 1000000 (- 39 i)))
   (spit name template)
   (spit (string name ".meta") "old")
-  (os/touch name (+ 1000000 i) (+ 1000000 i)))
+  (os/touch name mtime mtime))
 (def [s4 o4 e4] (capture ["./build/bender" app] dev-env))
 (assert (= 0 s4) "opted-in run over a full directory succeeds")
 (def kept (run-files source-dir))
 (assert (= 32 (length kept)) "retained run files are capped at 32")
 (def fresh (filter (fn [n] (not (string/has-prefix? "run-90000" n))) kept))
 (assert (= 1 (length fresh)) "the run just published is always kept")
-(for i 0 9
+(for i 31 40
   (def name (string source-dir "/run-" (+ 9000000 i) "-0.jdn"))
-  (assert (nil? (os/stat name)) "the oldest run files are pruned")
+  (assert (nil? (os/stat name)) "the oldest (by mtime) run files are pruned")
   (assert (nil? (os/stat (string name ".meta"))) "pruned run files lose their metadata"))
-(for i 9 40
+(for i 0 31
   (assert (os/stat (string source-dir "/run-" (+ 9000000 i) "-0.jdn"))
-          "the newest older run files are retained"))
+          "the newest (by mtime) older run files are retained"))
 
 (os/execute ["/bin/rm" "-rf" root] :p)
 (end-suite)
