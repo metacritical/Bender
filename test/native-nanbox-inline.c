@@ -119,16 +119,17 @@ typedef struct { const char *name; BenderFunction *fn; const BenderNativeCode *c
 static void same_run(const Target *t, int argc, const Bender *argv, int expect_ok) {
     NxhRun vm, nat;
     uint64_t e0 = *t->entries;
-   /* The per-definition totals are real storage in every build: only their
-     * increments are compiled out with BENDER_NATIVE_TELEMETRY=0. So the
-     * telemetry-on build proves the descriptor ran through the entry counter,
-     * and the telemetry-off build proves the counters genuinely stay zero
-     * while the identical result is still produced (nxh_same below). A wrong
-     * increment in a stripped build therefore fails instead of passing
-     * vacuously. */
-    (void) e0;
+    /* Execution proof that holds in every build: the native run's region
+     * leaves through at least one VM exit (every fixture loop ends at a `ret`
+     * boundary), and bender_vm.native_vm_exits is counted by the VM itself,
+     * independent of BENDER_NATIVE_TELEMETRY. The per-definition totals are
+     * real storage in every build, but their increments are compiled out with
+     * BENDER_NATIVE_TELEMETRY=0, so there they must stay unchanged. */
     nxh_run_fn(t->fn, 0, t->code, TEST_BUDGET, argc, argv, &vm);
+    uint64_t v0 = bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS);
     nxh_run_fn(t->fn, 1, t->code, TEST_BUDGET, argc, argv, &nat);
+    assert(bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS) > v0 &&
+           "native descriptor never ran (no region exit)");
 #if BENDER_NATIVE_TELEMETRY
     assert(*t->entries > e0 && "native descriptor never entered");
 #else

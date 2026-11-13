@@ -147,14 +147,18 @@ static void diff(const Target *t, const char *label, Maker mk, Bender k, int n,
     NxhRun vm, nat;
     nxh_run_fn(t->fn, 0, t->code, TEST_BUDGET, 3, a1, &vm);
     uint64_t x0 = bender_native_exit_stat(JOP_CALL), e0 = *t->entries;
+    uint64_t v0 = bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS);
     nxh_run_fn(t->fn, 1, t->code, TEST_BUDGET, 3, a2, &nat);
     uint64_t exits = bender_native_exit_stat(JOP_CALL) - x0;
+    /* Telemetry-independent execution proof: every fixture loop ends at a
+     * `ret` boundary, so a run that entered the descriptor leaves at least one
+     * VM exit. A zero call-exit count alone would also match a run that never
+     * went native, so this check must hold in every build. */
+    assert(bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS) > v0 &&
+           "native descriptor never ran (no region exit)");
 #if BENDER_NATIVE_TELEMETRY
     assert(*t->entries > e0 && "native descriptor never entered");
 #else
-    /* Telemetry-off builds compile out the per-definition increments, so the
-     * entry counter cannot prove the descriptor ran; the zero-count assertion
-     * below does, together with the identical native/VM result. */
     (void) e0;
 #endif
     nxh_same(&vm, &nat);
