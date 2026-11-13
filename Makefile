@@ -37,6 +37,15 @@ BENDER_LIBRARY_IMPORT_LIB=build/libbender.lib
 BENDER_LIBRARY=build/libbender.so
 BENDER_STATIC_LIBRARY=build/libbender.a
 BENDER_PATH?=$(LIBDIR)/bender
+# Tool files `bender --aot` needs at run time (see aot-tools-dir in
+# src/boot/boot.ben). callgraph and mkimage import ./infer, ./loop-executor and
+# ./native-pure-leaf, and callgraph slurps work-profile-template.c from its own
+# directory; profile-merge.ben is spawned to aggregate auto-PGO runs. The tools
+# directory's parent is the AOT root, which must also hold build/bender.h and
+# build/libbender.a for the cc link step (installed beside the tools below).
+BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
+	tools/loop-executor.ben tools/native-pure-leaf.ben tools/profile-merge.ben \
+	tools/work-profile-template.c
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
 BENDER_PKG_CONFIG_PATH?=$(LIBDIR)/pkgconfig
 BENDER_DIST_DIR?=bender-dist
@@ -426,6 +435,13 @@ test-profiled: $(BENDER_TARGET) $(TEST_SCRIPTS)
 test-build-mode:
 	@sh test/native-executor-build-mode.sh
 
+# AI-authored: installs into a private PREFIX and builds a native AOT program
+# with the installed tools from outside the repo. POSIX hosts only.
+.PHONY: test-install-aot
+test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bender.h
+	@test -z '$(RUN)' || { echo 'test-install-aot does not support cross-RUN' >&2; exit 1; }
+	@MAKE='$(MAKE)' sh test/install-aot-tools.sh
+
 # The native executor suite is a shell script, so `make test` (which globs
 # test/suite*.ben) never runs it. It asserts real executor entry counts and
 # therefore REQUIRES a NATIVE_EXECUTORS=1 build; against a plain build it
@@ -599,7 +615,10 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	mkdir -p '$(DESTDIR)$(BENDER_MANPATH)'
 	cp bender.1 '$(DESTDIR)$(BENDER_MANPATH)'
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/tools'
-	cp tools/callgraph.ben tools/mkimage.ben tools/infer.ben '$(DESTDIR)$(LIBDIR)/bender/tools'
+	cp $(BENDER_INSTALLED_TOOLS) '$(DESTDIR)$(LIBDIR)/bender/tools'
+	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/build'
+	cp build/bender.h '$(DESTDIR)$(LIBDIR)/bender/build/bender.h'
+	cp $(BENDER_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
 	mkdir -p '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)'
 	cp build/bender.pc '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
 	cp '$(BENDER_IMPORT_LIB)' '$(DESTDIR)$(LIBDIR)' || echo 'no import lib to install (mingw only)'
@@ -632,6 +651,8 @@ uninstall:
 	-rm '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
 	-rm '$(DESTDIR)$(BENDER_MANPATH)/bender.1'
 	-rm -rf '$(DESTDIR)$(LIBDIR)/bender/tools'
+	-rm -f '$(DESTDIR)$(LIBDIR)/bender/build/bender.h' '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
+	-rmdir '$(DESTDIR)$(LIBDIR)/bender/build'
 	# -rm -rf '$(DESTDIR)$(BENDER_PATH)'/* - err on the side of correctness here
 
 #################
