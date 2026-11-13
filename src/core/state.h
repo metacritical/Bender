@@ -329,6 +329,11 @@ struct BenderVM {
     size_t stack_cache_size[BENDER_FIBER_STACK_CACHE_MAX];
     int stack_cache_count;
     int stack_cache_on;
+    /* Counters for debug/fiber-stack-stats: fresh private mappings,
+     * mappings taken from the cache, and mappings retired into it. */
+    uint64_t stack_maps;
+    uint64_t stack_cache_reuses;
+    uint64_t stack_cache_retires;
     /* P3.5c allocation attribution: when non-NULL, slab/gcalloc births
      * attribute to this fiber (owner id, strict bit, nursery, filing)
      * instead of the running fiber. Set during strict/isolated spawn

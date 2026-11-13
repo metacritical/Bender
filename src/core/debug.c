@@ -595,6 +595,26 @@ BENDER_CORE_FN(cfun_debug_page_info,
     return bender_wrap_struct(bender_struct_end(kv));
 }
 
+BENDER_CORE_FN(cfun_debug_fiber_stack_stats,
+              "(debug/fiber-stack-stats)",
+              "Fiber native-stack introspection for this VM (AI-authored): "
+              ":cache-on (false under BENDER_FIBER_STACK_CACHE=0), :cached "
+              "(warm mappings held now), :capacity, :maps (fresh private "
+              "mappings reserved), :reuses (first resumes served from the "
+              "warm cache) and :retires (mappings returned by fibers that "
+              "finished normally).") {
+    bender_fixarity(argc, 0);
+    (void) argv;
+    BenderTable *t = bender_table(8);
+    bender_table_put(t, bender_ckeywordv("cache-on"), bender_wrap_boolean(bender_vm.stack_cache_on));
+    bender_table_put(t, bender_ckeywordv("cached"), bender_wrap_number((double) bender_vm.stack_cache_count));
+    bender_table_put(t, bender_ckeywordv("capacity"), bender_wrap_number((double) BENDER_FIBER_STACK_CACHE_MAX));
+    bender_table_put(t, bender_ckeywordv("maps"), bender_wrap_number((double) bender_vm.stack_maps));
+    bender_table_put(t, bender_ckeywordv("reuses"), bender_wrap_number((double) bender_vm.stack_cache_reuses));
+    bender_table_put(t, bender_ckeywordv("retires"), bender_wrap_number((double) bender_vm.stack_cache_retires));
+    return bender_wrap_table(t);
+}
+
 BENDER_CORE_FN(cfun_debug_arena_stats,
               "(debug/arena-stats)",
               "GC introspection: this VM's slab arena (G1a) as a table: "
@@ -715,6 +735,7 @@ void bender_lib_debug(BenderTable *env) {
         BENDER_CORE_REG("debug/collect-proc", cfun_debug_collect_proc),
         BENDER_CORE_REG("debug/page-info", cfun_debug_page_info),
         BENDER_CORE_REG("debug/arena-stats", cfun_debug_arena_stats),
+        BENDER_CORE_REG("debug/fiber-stack-stats", cfun_debug_fiber_stack_stats),
         BENDER_CORE_REG("debug/pin-page", cfun_debug_pin_page),
         BENDER_CORE_REG("debug/block-count", cfun_debug_block_count),
         BENDER_REG_END

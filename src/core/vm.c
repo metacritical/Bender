@@ -4037,6 +4037,9 @@ int bender_init(void) {
     /* AI-authored warm stack cache (fiber.c): starts empty; default on,
      * BENDER_FIBER_STACK_CACHE=0 restores one mapping per fiber. */
     bender_vm.stack_cache_count = 0;
+    bender_vm.stack_maps = 0;
+    bender_vm.stack_cache_reuses = 0;
+    bender_vm.stack_cache_retires = 0;
     {
         const char *scflag = getenv("BENDER_FIBER_STACK_CACHE");
         bender_vm.stack_cache_on = !(NULL != scflag && 0 == strcmp(scflag, "0"));

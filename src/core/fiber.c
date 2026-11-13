@@ -391,6 +391,7 @@ void bender_fiber_native_stack_retire(BenderFiber *fiber) {
             (char *) fiber->native_stack_base + fiber->native_stack_size -
             fiber_native_stack_init_commit()) return;
     int i = bender_vm.stack_cache_count++;
+    bender_vm.stack_cache_retires++;
     bender_vm.stack_cache_base[i] = fiber->native_stack_base;
     bender_vm.stack_cache_size[i] = fiber->native_stack_size;
     fiber->native_stack_base = NULL;
@@ -654,6 +655,7 @@ void bender_fiber_ensure_native_stack(BenderFiber *fiber) {
         if (bender_vm.stack_cache_count > 0) {
             /* Warm stack cache: a retired mapping in fresh shape. */
             int i = --bender_vm.stack_cache_count;
+            bender_vm.stack_cache_reuses++;
             fiber->native_stack_base = bender_vm.stack_cache_base[i];
             fiber->native_stack_size = bender_vm.stack_cache_size[i];
             bender_vm.stack_cache_base[i] = NULL;
@@ -663,8 +665,11 @@ void bender_fiber_ensure_native_stack(BenderFiber *fiber) {
                         fiber->native_stack_size - fiber_native_stack_init_commit();
         } else
 #endif
-        fiber->native_stack_base = fiber_native_stack_alloc(&fiber->native_stack_size,
-                                                            &guard, &committed);
+        {
+            bender_vm.stack_maps++;
+            fiber->native_stack_base = fiber_native_stack_alloc(&fiber->native_stack_size,
+                                                                &guard, &committed);
+        }
 #ifndef BENDER_WINDOWS
         /* Usable start is fixed (base + guard); the committed window
          * starts at the top and grows down on faults. Priming spans the
