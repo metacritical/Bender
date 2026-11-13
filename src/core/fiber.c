@@ -49,6 +49,10 @@
 #    define BENDER_ASAN 1
 #  endif
 #endif
+#ifdef BENDER_ASAN
+/* Clear stale stack redzones when (re)priming a used mapping. */
+void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
+#endif
 
 /* Stack size for a fiber's native C stack. The fibers here back VM frames
  * (as of Phase 1 the VM values live in fiber->data, so this serves the C
@@ -283,6 +287,19 @@ void bender_fiber_growstack_init(void) {
  * window (all of it under BENDER_NO_GROWSTACK, INIT bytes otherwise —
  * the rest arrives on guard faults). Reports the mapping size, the
  * page-aligned guard, and the lowest committed address. */
+#ifndef BENDER_WINDOWS
+/* Bytes committed (top-down) in a freshly reserved mapping. */
+static size_t fiber_native_stack_init_commit(void) {
+#ifdef BENDER_NO_GROWSTACK
+    return BENDER_FIBER_STACK_BYTES;
+#else
+    size_t commit = BENDER_FIBER_STACK_INIT_BYTES;
+    if (commit > BENDER_FIBER_STACK_BYTES) commit = BENDER_FIBER_STACK_BYTES;
+    return commit;
+#endif
+}
+#endif
+
 static void *fiber_native_stack_alloc(size_t *out_total, size_t *out_guard, void **out_committed) {
 #ifdef BENDER_WINDOWS
     size_t total = BENDER_FIBER_STACK_BYTES;
@@ -300,12 +317,7 @@ static void *fiber_native_stack_alloc(size_t *out_total, size_t *out_guard, void
     size_t total = guard + BENDER_FIBER_STACK_BYTES;
     void *p = mmap(NULL, total, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (MAP_FAILED == p) BENDER_OUT_OF_MEMORY;
-#ifdef BENDER_NO_GROWSTACK
-    size_t commit = BENDER_FIBER_STACK_BYTES;
-#else
-    size_t commit = BENDER_FIBER_STACK_INIT_BYTES;
-    if (commit > BENDER_FIBER_STACK_BYTES) commit = BENDER_FIBER_STACK_BYTES;
-#endif
+    size_t commit = fiber_native_stack_init_commit();
     if (mprotect((char *)p + total - commit, commit,
                  PROT_READ | PROT_WRITE)) {
         munmap(p, total);
@@ -346,6 +358,64 @@ void bender_fiber_native_stack_free(BenderFiber *fiber) {
     }
 }
 
+/* Warm stack cache (AI-authored). Every fiber that is resumed reserves a
+ * guard+stack window on first use (mmap + mprotect, then a zero-fill fault
+ * on the first touched page) and gives it back only when the GC sweeps the
+ * fiber object (munmap). Short-lived fibers -- one per macro expansion in
+ * macroexpand1, one per top-level form in run-context, every try/protect
+ * -- paid that full cycle each time; on a source run of the ttfx CLI that
+ * was ~2,760 mappings, most of them torn down at exit.
+ *
+ * A fiber whose resume came back through its trampoline with
+ * BENDER_SIGNAL_OK has finished: run_vm returned, so no C frame above the
+ * trampoline's parked ctx_swap is live, and nothing can switch into its
+ * context again without a check (dead fibers are not resumable) or a
+ * re-prime (fiber/reset). Its mapping can therefore serve the next fiber.
+ * The fiber is left unmapped, exactly like a fiber that never ran: the
+ * resume path maps and primes it again if it is ever reset and resumed.
+ *
+ * Only mappings still in their freshly-reserved shape are cached: red zone
+ * untouched, committed window exactly the initial one (no growth, no
+ * overflow). Anything else stays on its fiber and is unmapped by the sweep
+ * as before, so the guard page, growth and overflow detection see the
+ * same layout as a fresh mapping. The cache is per VM (bender_vm is
+ * thread-local), bounded, never shared between lanes, and owns no GC
+ * object. BENDER_FIBER_STACK_CACHE=0 turns it off. */
+void bender_fiber_native_stack_retire(BenderFiber *fiber) {
+#ifdef BENDER_WINDOWS
+    (void) fiber;
+#else
+    if (!bender_vm.stack_cache_on) return;
+    if (fiber->shared_stack || NULL == fiber->native_stack_base) return;
+    if (fiber->stack_overflowed) return;
+    if (bender_vm.stack_cache_count >= BENDER_FIBER_STACK_CACHE_MAX) return;
+    if (fiber->native_stack_size != BENDER_FIBER_STACK_BYTES +
+            (size_t) ((char *) fiber->native_stack - (char *) fiber->native_stack_base)) return;
+    if ((char *) fiber->native_stack_committed !=
+            (char *) fiber->native_stack_base + fiber->native_stack_size -
+            fiber_native_stack_init_commit()) return;
+    int i = bender_vm.stack_cache_count++;
+    bender_vm.stack_cache_retires++;
+    bender_vm.stack_cache_base[i] = fiber->native_stack_base;
+    bender_vm.stack_cache_size[i] = fiber->native_stack_size;
+    fiber->native_stack_base = NULL;
+    fiber->native_stack = NULL;
+    fiber->native_stack_size = 0;
+    fiber->native_stack_committed = NULL;
+#endif
+}
+
+void bender_fiber_stack_cache_clear(void) {
+#ifndef BENDER_WINDOWS
+    while (bender_vm.stack_cache_count > 0) {
+        int i = --bender_vm.stack_cache_count;
+        munmap(bender_vm.stack_cache_base[i], bender_vm.stack_cache_size[i]);
+        bender_vm.stack_cache_base[i] = NULL;
+        bender_vm.stack_cache_size[i] = 0;
+    }
+#endif
+}
+
 /* Portable coroutine context switch for native-stack fibers.
  *
  * On x86_64/aarch64 we use a tiny cooperative register switch written as
@@ -354,6 +424,24 @@ void bender_fiber_native_stack_free(BenderFiber *fiber) {
  * "machine context" is the saved stack pointer: every other piece of state
  * lives on the coroutine's own stack. Other architectures fall back to
  * <ucontext.h> swapcontext. */
+#ifdef BENDER_ASAN
+/* Priming restarts a stack from its top, so every frame that ran there
+ * before is dead -- but stack-instrumented ASan builds still hold those
+ * frames' redzones in shadow memory (the old trampoline frame never
+ * returned), and the priming stores below would trip them. That happens
+ * on a reset fiber's own mapping, a warm-cache mapping, and the lane-
+ * shared stack. Clear the top window priming and the trampoline use; a
+ * fresh mmap already has clean shadow there. */
+static void fiber_ctx_prime_unpoison(void *base, size_t size) {
+    size_t n = size < (size_t) BENDER_FIBER_STACK_INIT_BYTES ?
+               size : (size_t) BENDER_FIBER_STACK_INIT_BYTES;
+    __asan_unpoison_memory_region((char *) base + size - n, n);
+}
+#define FIBER_CTX_PRIME_UNPOISON(base, size) fiber_ctx_prime_unpoison((base), (size))
+#else
+#define FIBER_CTX_PRIME_UNPOISON(base, size) ((void) 0)
+#endif
+
 #if defined(__x86_64__) || defined(__aarch64__)
 #if defined(__APPLE__)
   #define BENDER_CTX_SYM "_bender_fiber_ctx_swap"
@@ -409,11 +497,15 @@ __asm__(
 void bender_fiber_ctx_prime(BenderFiberCtx *ctx, void *base, size_t size,
                            void (*entry)(void)) {
   uintptr_t top = ((uintptr_t)base + size) & ~(uintptr_t)15;
+  FIBER_CTX_PRIME_UNPOISON(base, size);
 #if defined(__x86_64__)
   /* entry's first instruction needs rsp%16 == 8 (as if reached by `call`).
    * sp_fiber ctx_swap pops 6 callee-saved regs then `ret`s: [entry][rbp]
    * [rbx][r12][r13][r14][r15<-sp]. */
   void **s = (void **)(top - 8);
+  /* The slot above entry is its (never used) return address: zero it
+   * explicitly, since a warm-cache mapping is not zero-filled. */
+  *s = 0;
   *--s = (void *)entry;
   for (int i = 0; i < 6; i++) *--s = 0;
   ctx->sp = s;
@@ -431,6 +523,7 @@ void bender_fiber_ctx_swap(BenderFiberCtx *from, BenderFiberCtx *to) {
 
 void bender_fiber_ctx_prime(BenderFiberCtx *ctx, void *base, size_t size,
                            void (*entry)(void)) {
+  FIBER_CTX_PRIME_UNPOISON(base, size);
   getcontext(&ctx->uc);
   ctx->uc.uc_stack.ss_sp = base;
   ctx->uc.uc_stack.ss_size = size;
@@ -474,15 +567,17 @@ static void fiber_reset(BenderFiber *fiber) {
         if (NULL != fiber->native_stack_committed &&
                 NULL != fiber->native_stack &&
                 fiber->native_stack_committed < fiber->native_stack) {
-            /* Uncommit the red zone only; grown usable space persists. */
+            /* Uncommit the red zone only; grown usable space persists.
+             * A red-zone entry committed everything from the fault up to
+             * the old committed edge, so the whole usable window is now
+             * read-write: record exactly that. (Rebasing to the initial
+             * window here made a dirty, fully committed mapping look
+             * fresh to the warm stack cache's shape check.) */
             char *usable = (char *) fiber->native_stack;
-            char *rebased = (char *) fiber->native_stack_base +
-                fiber->native_stack_size - BENDER_FIBER_STACK_INIT_BYTES;
-            if (rebased < usable) rebased = usable;
             mprotect(fiber->native_stack_base,
                      (size_t) (usable - (char *) fiber->native_stack_base),
                      PROT_NONE);
-            fiber->native_stack_committed = rebased;
+            fiber->native_stack_committed = usable;
         }
 #endif
     }
@@ -585,8 +680,27 @@ void bender_fiber_ensure_native_stack(BenderFiber *fiber) {
     if (!fiber->native_stack_base) {
         size_t guard = 0;
         void *committed = NULL;
-        fiber->native_stack_base = fiber_native_stack_alloc(&fiber->native_stack_size,
-                                                            &guard, &committed);
+#ifndef BENDER_WINDOWS
+        if (bender_vm.stack_cache_count > 0) {
+            /* Warm stack cache: a retired mapping in fresh shape. */
+            int i = --bender_vm.stack_cache_count;
+            bender_vm.stack_cache_reuses++;
+            fiber->native_stack_base = bender_vm.stack_cache_base[i];
+            fiber->native_stack_size = bender_vm.stack_cache_size[i];
+            bender_vm.stack_cache_base[i] = NULL;
+            bender_vm.stack_cache_size[i] = 0;
+            guard = fiber->native_stack_size - BENDER_FIBER_STACK_BYTES;
+            committed = (char *) fiber->native_stack_base +
+                        fiber->native_stack_size - fiber_native_stack_init_commit();
+            /* Stale ASan redzones of the previous owner are cleared when
+             * the mapping is primed (bender_fiber_ctx_prime). */
+        } else
+#endif
+        {
+            bender_vm.stack_maps++;
+            fiber->native_stack_base = fiber_native_stack_alloc(&fiber->native_stack_size,
+                                                                &guard, &committed);
+        }
 #ifndef BENDER_WINDOWS
         /* Usable start is fixed (base + guard); the committed window
          * starts at the top and grows down on faults. Priming spans the

@@ -1,0 +1,149 @@
+# AI-authored regression suite for the warm native-stack cache
+# (src/core/fiber.c "Warm stack cache"; BENDER_FIBER_STACK_CACHE=0 is the
+# kill switch). Finished fibers -- one per macro call in macroexpand1, one
+# per top-level form in run-context -- hand their stack mapping to a
+# per-VM cache instead of keeping it until the GC sweeps them. Only C
+# stack memory is recycled, so everything a program can observe must be
+# identical with the cache on and off: macro errors and their stack
+# traces, setdyn inside macros, the fiber environment seen by each
+# expansion, nested expansion, yield/signal/cancel inside macros,
+# recursion guards, and fibers captured with (fiber/current).
+# The C-level guard-page, growth and red-zone checks on reused mappings
+# live in tools/fiber-c-test.c (make fibertest).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def root (string (or (os/getenv "BENDER_AOT_TEST_ROOT") (os/getenv "TMPDIR")
+                      (os/getenv "TEMP") "/tmp")
+                  "/bender-fiber-stack-cache-" (os/getpid)))
+(unless (assert (nil? (os/stat root)) "test root must be unused")
+  (error "refusing to reuse test root"))
+(os/mkdir root)
+(defn path [name] (string root "/" name))
+(def bender (dyn *executable* "./build/bender"))
+(def probe-src "test/fixtures/fiber-stack-cache-probe.ben")
+
+(def base-env (merge @{} (os/environ)))
+(put base-env "BENDER_FIBER_STACK_CACHE" nil)
+
+# Sanitizer builds print per-process notes (pid-stamped "==N==WARNING ..."
+# plus two boilerplate lines) on stderr; they are not program output.
+(defn scrub [s]
+  (string/join
+    (filter (fn [l] (not (or (peg/match ~(* "==" :d+ "==") l)
+                             (= l "False positive error reports may follow")
+                             (string/has-prefix? "For details see https://github.com/google/sanitizers/" l))))
+            (string/split "\n" s))
+    "\n"))
+
+(defn capture [argv env]
+  (def p (os/spawn argv :ep (merge @{} env {:out :pipe :err :pipe})))
+  (def [out err] (ev/gather (:read (p :out) :all) (:read (p :err) :all)))
+  [(os/proc-wait p) (string out) (scrub (string err))])
+
+(defn run-mode [mode & args]
+  (capture [bender ;args]
+           (merge @{} base-env {"BENDER_FIBER_STACK_CACHE" mode})))
+
+# --- In-process: the introspection table and the cache at work. ---
+(def s0 (debug/fiber-stack-stats))
+(assert (deep= (sorted (keys s0)) @[:cache-on :cached :capacity :maps :retires :reuses :supported])
+        "debug/fiber-stack-stats has the documented keys")
+# Platforms whose fiber stacks are not private mappings (Windows) report
+# :supported false and must never claim the cache is on.
+(def supported (s0 :supported))
+(assert (or supported (not (s0 :cache-on))) "unsupported platform reports the cache off")
+(assert (= 4 (s0 :capacity)) "cache capacity is 4")
+(assert (<= 0 (s0 :cached) (s0 :capacity)) "cached count within capacity")
+(for i 0 100 (eval ~(defn ,(gensym) [x] (when x (+ x ,i)))))
+(def s1 (debug/fiber-stack-stats))
+(if (s1 :cache-on)
+  (do
+    (assert (>= (- (s1 :reuses) (s0 :reuses)) 100)
+            "100 eval+defn expansions reuse warm mappings")
+    (assert (< (- (s1 :maps) (s0 :maps)) 10)
+            "100 expansions reserve almost no fresh mappings"))
+  (do
+    (assert (= 0 (s1 :reuses) (s1 :retires) (s1 :cached))
+            "cache off in this environment: nothing retired")
+    (assert (>= (- (s1 :maps) (s0 :maps)) 100) "cache off: one mapping per fiber")))
+
+# --- Kill switch, in child processes. ---
+(def stats-src (path "stats.ben"))
+(spit stats-src
+      ``(defmacro m [x] x)
+      (for i 0 50 (eval '(m 1)))
+      (prin (string/format "%j" (debug/fiber-stack-stats)))
+      ``)
+(def [son oon _] (run-mode "1" stats-src))
+(def [soff ooff _] (run-mode "0" stats-src))
+(assert (and (= 0 son) (= 0 soff)) "stats children exit cleanly")
+(def ston (parse oon))
+(def stoff (parse ooff))
+(if supported
+  (assert (and (ston :cache-on) (> (ston :reuses) 50) (> (ston :retires) 50))
+          "BENDER_FIBER_STACK_CACHE=1: expansions reuse retired mappings")
+  (assert (and (not (ston :cache-on)) (= 0 (ston :reuses)) (= 0 (ston :retires)) (= 0 (ston :cached)))
+          "unsupported platform: BENDER_FIBER_STACK_CACHE=1 still retires nothing"))
+(assert (and (not (stoff :cache-on)) (= 0 (stoff :reuses)) (= 0 (stoff :retires))
+             (= 0 (stoff :cached)) (> (stoff :maps) 50))
+        "BENDER_FIBER_STACK_CACHE=0: one fresh mapping per fiber, none retired")
+(def [sdef odef _] (capture [bender stats-src] base-env))
+(assert (and (= 0 sdef) (= supported ((parse odef) :cache-on)))
+        "cache is on by default wherever it is supported")
+
+# --- Observable behavior is identical with the cache on and off. ---
+(def [pon on-out on-err] (run-mode "1" probe-src))
+(def [poff off-out off-err] (run-mode "0" probe-src))
+(assert (and (= 0 pon) (= 0 poff)) "macro probe exits cleanly in both modes")
+(assert (= on-out off-out) "macro probe stdout identical with cache on and off")
+(assert (= on-err off-err) "macro probe stderr identical with cache on and off")
+(defn has [s] (truthy? (string/find s on-out)))
+(assert (has `error: "(macro) boom 2"`) "macro error message")
+(assert (has "  in bad [") "macro error stack trace names the macro")
+(assert (has `arity: "macro arity mismatch, expected at least 2, got 1"`) "macro arity error")
+(assert (has "dyn-after-setdyn-macro: 42\ndyn-seen-by-next-expansion: 42")
+        "setdyn inside a macro writes the compile environment, as before")
+(assert (has "with-dyns-not-leaked: :unset") "with-dyns inside a macro does not leak")
+(assert (has "env-other: :env3\nenv-module: :none\nenv-other-again: :env3")
+        "each expansion sees its own compile environment")
+(assert (has "nested-expansion: 3") "macro expanding to macros")
+(assert (has "eval-inside-macro: 6") "nested macroexpansion via eval")
+(assert (has "compile-inside-macro: 12") "nested macroexpansion via compile")
+(assert (has "macex-inside-macro: 22") "macex inside a macro")
+(assert (has "yield-error: \"(macro) 7\"\nyield-status: :pending\nyield-resume: (quote :resumed)\nyield-status-after: :dead")
+        "a yielding macro's fiber stays resumable after the compile error")
+(assert (has "signal-error: \"(macro) sig3\"\nsignal-status: :user3") "user signal inside a macro")
+(assert (has "coroutine-inside-macro: (1 2 3 :dead)") "coroutine inside a macro")
+(assert (has `try-inside-macro: "caught inner"`) "error caught inside a macro")
+(assert (has `cancel-inside-macro: "(macro) stop"`) "cancel inside a macro")
+(assert (has "  in cancel-in-macro [") "cancel trace names the macro")
+(assert (has `cancel-caught-inside-macro: ("stop" :error)`) "cancel caught inside a macro")
+(assert (has `c-recursion-in-macro: "(macro) C stack recursed too deeply"`)
+        "C recursion guard inside a macro")
+(assert (has `infinite-expansion: "recursed too deeply in macro expansion"`)
+        "expansion recursion guard")
+(assert (has "captures-distinct: true\ncaptures-dead: @[:dead :dead :dead]\ncaptures-not-current: nil")
+        "fibers captured by macros are distinct and dead")
+(assert (has "many-expansions: 45150") "300 expansions with collections in between")
+
+# Top-level macro errors through run-context: same exit, same report.
+(def bad-src (path "bad.ben"))
+(spit bad-src
+      ``(defmacro bad [x] (error (string "boom " x)))
+      (print "before")
+      (bad 3)
+      (print "after")
+      ``)
+(def [bon bon-out bon-err] (run-mode "1" bad-src))
+(def [boff boff-out boff-err] (run-mode "0" bad-src))
+(assert (= bon boff) "top-level macro error: same exit status")
+(assert (not= 0 bon) "top-level macro error fails the run")
+(assert (and (= bon-out boff-out) (= "before\n" bon-out)) "top-level macro error: same stdout")
+(assert (= bon-err boff-err) "top-level macro error: identical report and trace")
+(assert (string/find "(macro) boom 3" bon-err) "top-level report names the macro error")
+
+(os/rm stats-src)
+(os/rm bad-src)
+(os/rmdir root)
+(end-suite)
