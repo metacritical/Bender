@@ -18,9 +18,15 @@
 # AI-authored: os/exit now takes the process-exit teardown, which frees no
 # heap memory; BENDER_FULL_TEARDOWN=1 keeps the full teardown (the one that
 # frees before bender_ev_deinit) covered, and both modes must exit 0.
+# The forced exit path leaves the heap unfreed on purpose, so LeakSanitizer
+# (on by default in GCC ASan builds) is turned off for those runs only.
 (defn run-child [code full]
+  (def asan (os/getenv "ASAN_OPTIONS"))
+  (def leak-opt (if (= full "0")
+                  (string "ASAN_OPTIONS=" (if asan (string asan ":") "") "detect_leaks=0 ")
+                  ""))
   (def cmd (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 MallocScribble=1 MALLOC_PERTURB_=85 "
-                   "BENDER_FULL_TEARDOWN=" full " "
+                   "BENDER_FULL_TEARDOWN=" full " " leak-opt
                    "perl -e 'alarm 60; exec @ARGV' " (dyn :executable) " -e '" code "' > /dev/null 2>&1"))
   (os/execute ["/bin/sh" "-c" cmd] :p))
 

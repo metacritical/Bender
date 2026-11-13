@@ -35,11 +35,17 @@
 # "0" = exit path forced (also in sanitizer builds).
 (def modes [nil "1" "0"])
 # extra: overrides; a value of :unset removes the variable.
+# The forced exit path ("0") leaves the heap unfreed on purpose, so
+# LeakSanitizer (on by default in GCC ASan builds) is off for it only.
+# (A sanitizer build's default is the full teardown, which keeps it on.)
 (defn mode-env [mode &opt extra]
   (def env (merge @{} base-env))
   (eachp [k v] (or extra {})
     (put env k (if (= v :unset) nil v)))
   (put env "BENDER_FULL_TEARDOWN" mode)
+  (when (= mode "0")
+    (def asan (get env "ASAN_OPTIONS"))
+    (put env "ASAN_OPTIONS" (string (if asan (string asan ":") "") "detect_leaks=0")))
   env)
 
 # ASan's fiber-stack warning lines on stderr are not the script's output.
