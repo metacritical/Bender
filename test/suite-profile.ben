@@ -192,6 +192,37 @@
         "a non-keyword key opens the keyset summary")
 (assert (nil? ((get keysets-info :keysets) 2)) "unused slot stays unobserved")
 
+# AI-authored (S0.5): definitions between 257 and BENDER_PROFILE_EDGE_MAXPC
+# (1024) instructions get per-PC :edges / :receivers / :calledges, like ttfx's
+# 313-instruction ctx-frame-string. Before, anything over 256 was unobserved.
+(def prof-big
+  (eval ~(fn prof-big [v r]
+           (var s 0)
+           ,;(seq [i :range [0 300]] ~(set s (+ s ,i)))
+           (var i 0)
+           (while (< i 2)
+             (set s (+ s (get v 0) (get r :k) (math/abs i)))
+             (++ i))
+           s)))
+(def big-len (length ((disasm prof-big) :bytecode)))
+(assert (and (> big-len 256) (<= big-len 1024))
+        (string "large fixture is between 257 and 1024 instructions: " big-len))
+(debug/profile-start)
+(prof-big @[1] @{:k 2})
+(debug/profile-dump "/tmp/suite-profile-big.jdn")
+(var big-info nil)
+(each [id info] (parse (slurp "/tmp/suite-profile-big.jdn"))
+  (when (= (id 2) "prof-big") (set big-info info)))
+(assert big-info "large definition profiled")
+(assert (= (* 2 big-len) (length (get big-info :edges))) "large definition has edge pairs")
+(assert (= big-len (length (get big-info :receivers))) "large definition has receiver sites")
+(assert (= big-len (length (get big-info :calledges))) "large definition has call-edge sites")
+(def big-table-pc (find-index |(and (indexed? $) (index-of :table $)) (get big-info :receivers)))
+(assert (and big-table-pc (> big-table-pc 256)) "receiver observed past PC 256")
+(var big-taken 0)
+(each n (get big-info :edges) (+= big-taken n))
+(assert (> big-taken 0) "branch successors observed in a large definition")
+
 # reset clears: old entries must not survive, even though the loader's
 # own evaluate/eval1 calls (one per top-level form) legitimately record
 (debug/profile-reset)

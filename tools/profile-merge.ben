@@ -123,7 +123,7 @@
 (defn- edges [value]
   (when (nil? value) (break nil))
   (when (= value :open) (break :open))
-  (unless (and (indexed? value) (<= (length value) 512)
+  (unless (and (indexed? value) (<= (length value) 2048)
                (zero? (mod (length value) 2)))
     (bad "invalid edge counters"))
   (each count value
@@ -143,7 +143,7 @@
 (defn- receivers [value]
   (when (nil? value) (break nil))
   (when (= value :open) (break :open))
-  (unless (and (indexed? value) (<= (length value) 256))
+  (unless (and (indexed? value) (<= (length value) 1024))
     (bad "invalid receiver sites"))
   (each slot value (types slot))
   value)
@@ -161,7 +161,7 @@
 (defn- calledges [value]
   (when (nil? value) (break nil))
   (when (= value :open) (break :open))
-  (unless (and (indexed? value) (<= (length value) 256))
+  (unless (and (indexed? value) (<= (length value) 1024))
     (bad "invalid call edges"))
   (each slot value
     (unless (or (nil? slot) (= slot true) (= slot :open)

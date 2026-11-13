@@ -1020,8 +1020,14 @@ static void bender_suspend_swap(BenderFiber *fiber, BenderSignal sig, Bender pay
  * non-moving collector keeps cached pointers valid while their table
  * is current, which the pt-identity check enforces. */
 #define BENDER_PROFILE_CACHELINES 64
-/* Bounded diagnostic branch evidence: no allocation or collection in a jump. */
-#define BENDER_PROFILE_EDGE_MAXPC 256
+/* Bounded diagnostic branch evidence: no allocation or collection in a jump.
+ * AI-authored (S0.5): raised from 256 so that large hot definitions (ttfx
+ * ctx-frame-string is 313 instructions, ease 601) get per-PC :edges,
+ * :receivers and :calledges. Above this the definition stays explicitly
+ * unobserved. The profile readers (tools/callgraph.ben profile-rows,
+ * tools/profile-merge.ben) accept vectors up to this many PCs; keep them in
+ * step. */
+#define BENDER_PROFILE_EDGE_MAXPC 1024
 typedef struct {
     BenderTable *pt;
     BenderFuncDef *def;

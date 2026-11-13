@@ -269,6 +269,40 @@
 (assert (not (zero? bad-ks-code)) "malformed keyset summary refused by callgraph")
 (assert (string/find "invalid PGO profile" bad-ks-text) "malformed keyset diagnostic")
 
+# AI-authored (S0.5): per-PC vectors of definitions up to 1024 instructions
+# (BENDER_PROFILE_EDGE_MAXPC) are accepted by both tools; longer ones are
+# refused. Lengths stay mutually consistent (edges = 2 x receivers).
+(defn- long-row [npc calls]
+  @[@["/tmp/pmg-fix.ben" 1 "wseed"]
+    @{:calls calls :params @[@[:number]] :mins @[1] :maxs @[1]
+      :elems @[] :rets @[:number] :from :home
+      :edges (array/new-filled (* 2 npc) 1)
+      :receivers (seq [pc :range [0 npc]] (if (= pc 300) @[:table] nil))
+      :calledges (array/new-filled npc nil)}])
+(spit "/tmp/pmg-long-a.jdn" (string/format "%j" @[(long-row 313 1)]))
+(spit "/tmp/pmg-long-b.jdn" (string/format "%j" @[(long-row 313 2)]))
+(assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
+                "--out" "/tmp/pmg-long-out.jdn"
+                "cached=/tmp/pmg-long-a.jdn" "run=/tmp/pmg-long-b.jdn")
+        "313-PC vectors accumulate")
+(def longi (((parse (slurp "/tmp/pmg-long-out.jdn")) 0) 1))
+(assert (= 626 (length (get longi :edges))) "long edge vector kept")
+(assert (deep= @[:table] ((get longi :receivers) 300)) "receiver past PC 256 kept")
+(def [long-code long-text]
+  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
+           "--profile" "/tmp/pmg-long-out.jdn"))
+(assert (zero? long-code) (string "callgraph accepts 313-PC vectors: " long-text))
+(spit "/tmp/pmg-long-c.jdn" (string/format "%j" @[(long-row 1025 1)]))
+(def [over-code over-text]
+  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
+           "--profile" "/tmp/pmg-long-c.jdn"))
+(assert (not (zero? over-code)) "vectors past 1024 PCs are refused")
+(assert (string/find "invalid PGO profile" over-text) "oversized vector diagnostic")
+(assert (not (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
+                     "--out" "/tmp/pmg-long-over.jdn"
+                     "cached=/tmp/pmg-long-c.jdn" "run=/tmp/pmg-long-c.jdn"))
+        "profile-merge refuses vectors past 1024 PCs")
+
 # Missing historical slots stay unknown rather than manufacturing unanimity.
 (spit "/tmp/pmg-missing.jdn" (string/format "%j"
   @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
