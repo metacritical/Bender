@@ -12,6 +12,9 @@ inference: hint contracts + call-site widening + fixpoint) →
 C emission) → `cc` → native binary or hybrid library. Nothing is
 trusted until the parity harness agrees byte-for-byte
 (`expected.txt` vs `actual.txt` via the bender oracle).
+`tools/callgraph.ben` is the entry point of a set of
+`tools/callgraph-*.ben` phase modules; see
+[callgraph-modules.md](callgraph-modules.md) for which module owns what.
 
 ## 1. Hint surface
 
