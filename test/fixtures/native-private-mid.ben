@@ -1,0 +1,8 @@
+# AI-authored fixture: a second module importing native-private-lib. Imported
+# bindings are private in the importing module, so this module's env holds
+# `L/run` as a private alias of the library's own `run`. The registration of
+# real module functions must not register that alias a second time: duplicate
+# descriptors for one function make lazy attachment ambiguous, and then the
+# executor never runs (ttfx emitted 902 descriptors for 104 functions).
+(import ./native-private-lib :as L)
+(defn twice [n] (+ (L/run n) (L/run n)))

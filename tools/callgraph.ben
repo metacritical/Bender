@@ -1181,10 +1181,21 @@
         (def f (if (table? entry) (get entry :value) entry))
         (when (= :function (type f))
           (def key (string source "\x00" k))
-          (unless (get real-import-registered key)
-            (put real-import-registered key true)
+          (unless (or (get real-import-registered key)
+                      (get real-import-registered f))
             (def d (try (disasm f) ([_] nil)))
-            (when d (register-def d source (string "real/" pfx k) true))))))))
+            # Imported bindings are private in the importing module, so a
+            # private entry may be another module's function under an alias
+            # (S/ctx-frame-string inside every effect module). Register a
+            # private binding only from its defining module, and each function
+            # object once: otherwise every importer re-registers the same
+            # function and the duplicate descriptors make lazy attachment
+            # ambiguous (ttfx: 902 emitted for 104 functions).
+            (when (and d (or (not (get (get modenv k) :private))
+                             (= (d :source) source)))
+              (put real-import-registered key true)
+              (put real-import-registered f true)
+              (register-def d source (string "real/" pfx k) true))))))))
 
 (defn preimport-unit-imports [env unitfile forms]
   (def prev-current-file (dyn :current-file))
