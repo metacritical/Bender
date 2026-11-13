@@ -252,24 +252,41 @@ static inline int nx_checkint(Bender x) {
        "\nBender *s = f->data + f->frame;\n"
        "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif\n"
        "#if BENDER_NATIVE_TELEMETRY\n"
+       # AI-authored. Per-op counters live in function locals (registers):
+       # the per-definition totals are thread-local statics, and on macOS
+       # every access to one is a call through _tlv_get_addr (448 sites,
+       # ~12% of executor instructions in the codegen differential). The
+       # locals are added into the thread-local totals by NX_FLUSH at every
+       # return path (NX_EXIT, the continuation return) and before a call
+       # that can run arbitrary Bender code (the FFI alias call), so every
+       # reader that observes the totals from outside a region -- executor-stats,
+       # the work profile, exit-time reports -- sees the same numbers as
+       # before. Entries are counted straight into the total, once per entry.
+       # A longjmp out of a region (a strict-heap barrier panic inside put,
+       # or an error raised under an alias call) drops the un-flushed delta
+       # of that one entry; nothing gates on a count taken across a panic.
        "#define NX_ENTRY() (" tag "_entries++)\n"
-       "#define NX_EDGE() (" tag "_edges++)\n"
-       "#define NX_TICK() (" tag "_ops++)\n"
-       "#define NX_FALLBACK() (" tag "_fallbacks++)\n"
-       "#define NX_VMEXIT() (" tag "_vmexits++)\n"
+       "uint64_t nxl_edges_ = 0, nxl_fallbacks_ = 0, nxl_ops_ = 0, nxl_vmexits_ = 0, nxl_conts_ = 0;\n"
+       "#define NX_EDGE() (nxl_edges_++)\n"
+       "#define NX_TICK() (nxl_ops_++)\n"
+       "#define NX_FALLBACK() (nxl_fallbacks_++)\n"
+       "#define NX_VMEXIT() (nxl_vmexits_++)\n"
        # Per-definition attribution of chained call edges. The global
        # bender_native_stat counter is the one the counter-identity gate
        # uses; this one answers WHICH caller chained.
-       "#define NX_CONT() (" tag "_conts++)\n"
+       "#define NX_CONT() (nxl_conts_++)\n"
+       "#define NX_FLUSH() do { " tag "_edges += nxl_edges_; " tag "_fallbacks += nxl_fallbacks_; "
+       tag "_ops += nxl_ops_; " tag "_vmexits += nxl_vmexits_; " tag "_conts += nxl_conts_; "
+       "nxl_edges_ = nxl_fallbacks_ = nxl_ops_ = nxl_vmexits_ = nxl_conts_ = 0; } while (0)\n"
        "#else\n#define NX_ENTRY() ((void)0)\n#define NX_EDGE() ((void)0)\n"
        "#define NX_TICK() ((void)0)\n#define NX_FALLBACK() ((void)0)\n"
-       "#define NX_VMEXIT() ((void)0)\n#define NX_CONT() ((void)0)\n#endif\n"
+       "#define NX_VMEXIT() ((void)0)\n#define NX_CONT() ((void)0)\n#define NX_FLUSH() ((void)0)\n#endif\n"
        "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS\n"
        "#define NX_RETIRE(K) do { if (" tag "_retired[K] == UINT64_MAX) " tag "_retired_overflow[K] = 1; else " tag "_retired[K]++; } while (0)\n"
        "#else\n#define NX_RETIRE(K) ((void)0)\n#endif\n"
        "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\n#define NX_ARRAY_PUT bender_native_array_put_fast_probe\n#define NX_BUFFER_PUT bender_native_buffer_put_fast_probe\n#define NX_TABLE_PUT bender_native_table_put_fast_probe\n#define NX_COMMIT_NONE , 0, 0\n#else\n#define NX_ARRAY_PUT bender_native_array_put_fast\n#define NX_BUFFER_PUT bender_native_buffer_put_fast\n#define NX_TABLE_PUT bender_native_table_put_fast\n#define NX_COMMIT_NONE\n#endif\n"
        "NX_ENTRY();"
-       "\n#define NX_EXIT(K,R) do { *pc = d->bytecode + (K); return (R); } while (0)"
+       "\n#define NX_EXIT(K,R) do { *pc = d->bytecode + (K); NX_FLUSH(); return (R); } while (0)"
        "\n#define NX_NUM(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } while (0)"
        "\n#define NX_BOUNDARY(K) do { NX_VMEXIT(); NX_EXIT(K,BENDER_NATIVE_VM); } while (0)"
        # int32-domain guard for the bitwise family: number, integral, and
@@ -549,6 +566,8 @@ static inline int nx_checkint(Bender x) {
           (out "      /* Only the direct-wrapper path polls here. Ordinary")
           (out "         JOP_CALL polls after fallback; never poll twice. */")
           (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+          # The wrapper can run arbitrary Bender code that reads the totals.
+          (out "      NX_FLUSH();")
           (out "      Bender nxret_ = bender_native_alias_call(f, nxfn_, nxargc_, d->bytecode + " (string k) ");")
           (out "      s = f->data + f->frame;")
           (out "      s[" (string a) "] = nxret_;")
@@ -578,7 +597,7 @@ static inline int nx_checkint(Bender x) {
               (out "      uint32_t *nxnpc_ = NULL;")
               (out "      int nxcont_ = bender_native_call_enter(f, nxcallee_, nxargc_,")
               (out "                                            d->bytecode + " (string k) ", &nxnpc_);")
-              (out "      if (nxcont_ == 1) { NX_CONT(); *pc = nxnpc_; return BENDER_NATIVE_FRAME; }")
+              (out "      if (nxcont_ == 1) { NX_CONT(); *pc = nxnpc_; NX_FLUSH(); return BENDER_NATIVE_FRAME; }")
               (out "      if (nxcont_ == 2) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
               (out "      NX_EXIT(" (string k) ", BENDER_NATIVE_VM);"))
             (out "      NX_EXIT(" (string k) ", BENDER_NATIVE_VM);"))
@@ -701,7 +720,7 @@ static inline int nx_checkint(Bender x) {
       (= op 'noop) nil
       (out "NX_BOUNDARY(" (string k) "); /* unsupported, before effects */")))
   (out "#undef NX_NUM\n#undef NX_EXIT\n#undef NX_BOUNDARY\n"
-       "#undef NX_RETIRE\n#undef NX_COMMIT_NONE\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n#undef NX_TABLE_PUT\n#undef NX_ENTRY\n#undef NX_EDGE\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n}")
+       "#undef NX_RETIRE\n#undef NX_COMMIT_NONE\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n#undef NX_TABLE_PUT\n#undef NX_ENTRY\n#undef NX_EDGE\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n#undef NX_CONT\n#undef NX_FLUSH\n}")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC pop_options\n#endif")
   (out "static const BenderNativeCode " tag "_code = {" tag "," tag "_words," tag "_constants,"
        (if (empty? mask) "NULL," (string tag "_mask,"))

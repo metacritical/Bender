@@ -110,6 +110,15 @@ interrupt PC trace must match. The runner is deliberately separate from the
   mirrors, over NaN payloads, signed zero, infinities, denormals, every type tag,
   aligned pointers and the int32 boundaries. The exported symbols are reached
   with the `(name)(args)` call form, which bypasses the redirecting macros.
+* `native-telemetry-counters.c`: the executor telemetry counts into function
+  locals flushed at every exit (`NX_FLUSH`). `sum-loop` with n iterations: one
+  entry, n (or n-1) back-edges, one boundary exit, no fallback; an interrupted
+  run equals the uninterrupted one plus exactly one replayed back-edge jump
+  (tick, edge, entry) per interrupt; a failed number guard counts one fallback
+  and the VM raises the identical error; with `-DBENDER_NATIVE_TELEMETRY=0`
+  every counter stays zero. The runner also fails if generated `native.c` still
+  bumps a thread-local counter per op. Counter consumers are listed in
+  `docs/internals/work-counters.md`.
 
 ## Specialized tests, not the default matrix
 

@@ -28,6 +28,11 @@
 /* Native entry counter of a function: proves the descriptor actually ran. */
 #define NX_ENTRIES(name) NXH_ENT_(NXID_##name)
 
+/* Per-definition telemetry totals of the generated executor: NX_STAT(name, ops)
+ * names nx_<id>_ops (also entries, edges, fallbacks, vmexits, conts). */
+#define NXH_STAT_(id, field) NXH_CAT(NXH_CAT(nx_, id), field)
+#define NX_STAT(name, field) NXH_STAT_(NXID_##name, _##field)
+
 static BenderTable *nxh_env;
 
 static Bender nxh_run(const char *src) {

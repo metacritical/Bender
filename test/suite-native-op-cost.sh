@@ -38,6 +38,13 @@ run_fixture() {
     gen="$root/$label-generated"
     BENDER_NATIVE_EXECUTORS=1 ./build/bender tools/callgraph.ben "$fixture" \
         --emit-native-lib "$gen" > "$root/$label-emitter.log" 2>&1
+    # No per-op thread-local counter bump may remain in generated executor code
+    # (it is a call through _tlv_get_addr on macOS); only NX_FLUSH touches the
+    # thread-local totals, once per exit.
+    if grep -E '\(nx_[0-9]+_(ops|edges|fallbacks|vmexits|conts)\+\+\)' "$gen/native.c" > /dev/null 2>&1; then
+        echo "generated native.c still bumps a thread-local counter per op" >&2; exit 1
+    fi
+    grep -q 'define NX_FLUSH()' "$gen/native.c" || { echo "generated native.c has no NX_FLUSH" >&2; exit 1; }
     test -s "$gen/native-executors.txt" || {
         cat "$root/$label-emitter.log" >&2
         echo "no executor emitted for $fixture" >&2
@@ -74,10 +81,12 @@ run_fixture() {
     build_case portable -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=2 -DBENDER_NO_COMPUTED_GOTOS
     build_case nointerrupt -DBENDER_NATIVE_EXECUTORS -DBENDER_NO_INTERPRETER_INTERRUPT
     build_case default -DBENDER_NATIVE_EXECUTORS
+    build_case notelemetry -DBENDER_NATIVE_EXECUTORS -DBENDER_NATIVE_TELEMETRY=0
     build_case disabled -DTEST_NATIVE_DISABLED
     # shellcheck disable=SC2086
     build_case sanitized -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=2 $san_flags
 }
 
 run_fixture nanbox test/fixtures/native-op-cost.ben test/native-nanbox-inline.c
+run_fixture telemetry test/fixtures/native-op-cost.ben test/native-telemetry-counters.c
 echo "native op-cost matrix passed: $root"
