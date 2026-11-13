@@ -896,6 +896,13 @@ static Bender bender_method_invoke(Bender method, int32_t argc, Bender *argv) {
             if (argc != 1) {
                 bender_panicf("%v called with %d arguments, possibly expected 1", method, argc);
             }
+            if (bender_checktype(method, BENDER_ARRAY) && bender_checkint(argv[0])) {
+                int32_t index = bender_unwrap_integer(argv[0]);
+                BenderArray *array = bender_unwrap_array(method);
+                if (index >= 0 && index < array->count) {
+                    return array->data[index];
+                }
+            }
             return bender_in(method, argv[0]);
         }
         default: {
