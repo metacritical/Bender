@@ -364,6 +364,17 @@ test-callback-refresh: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) 
 		test/c/test-vm-callback-refresh.c $(CLIBS) -o build/test-vm-callback-refresh
 	BENDER_LANES=0 BENDER_LANE_PAGES=1 $(RUN) ./build/test-vm-callback-refresh
 
+# AI-authored ordinary callable ARRAY regression; reuse matching runtime flags.
+# Source gates include callback ordering and safe source-string negative checks.
+.PHONY: test-callable-array
+test-callable-array: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) build/c/bender.c
+	$(PYTHON) test/callback-refresh-source-order.py
+	$(PYTHON) test/callback-refresh-build-check.py
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DCALLARRAY_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-vm-callable-array.c $(CLIBS) -o build/test-vm-callable-array
+	BENDER_LANES=0 BENDER_LANE_PAGES=1 $(RUN) ./build/test-vm-callable-array
+
 # AI-authored bounded allocator validation; reuse the current amalgamation.
 # Hooks intercept oversized/failed requests in the fixture, not production.
 .PHONY: test-array-ensure
@@ -397,7 +408,7 @@ else
 FIBERTEST_FOR_TEST=fibertest
 endif
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure $(FIBERTEST_FOR_TEST)
+test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-callable-array $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
