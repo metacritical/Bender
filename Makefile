@@ -260,13 +260,18 @@ build/c/bender.c: $(BENDER_BOOT) src/boot/boot.ben
 # objects compiled with BUILD_CFLAGS must then rebuild in either direction.
 # The phony prerequisite runs the check; the stamp recipe is a no-op when
 # the value already matches, so same-mode builds remain incremental.
+# make 3.81 compares whole-second mtimes, so a stamp written in the same second
+# a previous build finished leaves old-mode objects "up to date" (not older than
+# the stamp), and deleting them would not help: make has already cached their
+# mtimes. On a change, wait out the current second so the stamp is strictly
+# newer than every existing product, then write it. Same-mode runs never wait.
 .PHONY: native-executors-mode-check
 native-executors-mode-check:
 
 build/.native-executors-mode: native-executors-mode-check
 	@mode='$(NATIVE_EXECUTORS_MODE)'; stamp=$@; \
 	 if test -f "$$stamp" && test "$$(cat "$$stamp")" = "$$mode"; then :; \
-	 else printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; fi
+	 else sleep 1 && printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; fi
 
 build/%.bin.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile build/.native-executors-mode
 	$(HOSTCC) $(BUILD_CFLAGS) -o $@ -c $<

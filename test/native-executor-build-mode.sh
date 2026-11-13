@@ -87,6 +87,31 @@ test "$archive_after" -gt "$archive_before"
 test "$(cat build/.native-executors-mode)" = enabled
 echo "native test targets rebuild the runtime archive from a stale plain tree"
 
+# AI-authored: the mode switch must not depend on sub-second mtime ordering.
+# make 3.81 compares whole seconds, so objects finished in the same second as
+# the new stamp looked up to date and a native test target linked stale
+# plain-mode code. Stamp every product with the current instant (the worst
+# case: a build that ended this second) and switch back to plain: all of them
+# must still be rebuilt, with the stamp following the new mode.
+shared=$(if test -e build/libbender.dylib; then echo build/libbender.dylib; else echo build/libbender.so; fi)
+planted=$(python3 - build/bender.o build/shell.o build/bender build/libbender.a "$shared" <<'PY'
+import os, sys, time
+now = time.time()
+for path in sys.argv[1:]:
+    os.utime(path, (now, now))
+print(os.stat(sys.argv[1]).st_mtime_ns)
+PY
+)
+make -j2 > "$root/same-second-plain-build.log" 2>&1
+test "$(cat build/.native-executors-mode)" = disabled
+python3 - "$planted" build/bender.o build/shell.o build/bender build/libbender.a "$shared" <<'PY'
+import os, sys
+planted = int(sys.argv[1])
+for path in sys.argv[2:]:
+    assert os.stat(path).st_mtime_ns > planted, path + " was not rebuilt by a same-second mode switch"
+PY
+echo "a mode switch in the same second rebuilds every product"
+
 # AI-authored: every native fixture target passes the host compiler through, as
 # the sibling targets do (checked on the recipe text, no compiler run needed).
 for target in test-native-op-cost test-native-diff test-native-private-registration; do
