@@ -1362,6 +1362,10 @@ BenderFuncDef *benderc_pop_funcdef(BenderCompiler *c, BenderString name) {
     def->arity = 0;
     def->min_arity = 0;
     def->flags = 0;
+    /* Codegen generation stamp (see BENDER_FUNCDEF_FLAG_CODEGEN_MASK). The
+     * legacy kill switch leaves the field 0, as before this increment. */
+    if (!c->legacy_codegen)
+        def->flags |= (int32_t)((uint32_t) BENDER_CODEGEN_GENERATION << BENDER_FUNCDEF_FLAG_CODEGEN_SHIFT);
     if (scope->flags & BENDER_SCOPE_ENV) {
         def->flags |= BENDER_FUNCDEF_FLAG_NEEDSENV;
     }
@@ -1459,6 +1463,17 @@ static int32_t to_optimization_level(Bender x) {
     return int_level;
 }
 
+/* AI-authored (bytecode increment 1) kill switch. Either the process-wide
+ * environment variable BENDER_CODEGEN_LEGACY (any value except empty or
+ * "0") or a truthy :legacy-codegen key in the compile environment (also a
+ * dynamic binding, since the fiber env is the default compile env)
+ * restores the pre-increment code generator byte-for-byte. */
+static int benderc_legacy_codegen_requested(BenderTable *env) {
+    if (bender_truthy(bender_table_get_keyword(env, "legacy-codegen"))) return 1;
+    const char *v = getenv("BENDER_CODEGEN_LEGACY");
+    return v && v[0] && !(v[0] == '0' && v[1] == '\0');
+}
+
 /* Initialize a compiler */
 static void benderc_init(BenderCompiler *c, BenderTable *env, const uint8_t *where, BenderArray *lints) {
     c->scope = NULL;
@@ -1472,6 +1487,8 @@ static void benderc_init(BenderCompiler *c, BenderTable *env, const uint8_t *whe
     c->lints = lints;
     c->is_redef = bender_truthy(bender_table_get_keyword(c->env, "redef"));
     c->optimize = to_optimization_level(bender_table_get_keyword(c->env, "optimize"));
+    c->legacy_codegen = benderc_legacy_codegen_requested(c->env);
+    c->def_coalesce_index = -1;
     Bender retain = bender_table_get_keyword(c->env, "retain-hinted-exports-for-analysis");
     c->retain_hinted_exports_for_analysis =
         bender_checktype(retain, BENDER_BOOLEAN) && bender_truthy(retain);

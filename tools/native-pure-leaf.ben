@@ -3,9 +3,16 @@
 (defn valid-id? [id]
   (and (number? id) (<= 0 id) (<= id 2147483647) (= id (math/floor id))))
 
+# AI-authored (bytecode increment 1): the two-bit codegen generation field
+# (FuncDef flag bits 29-30, BENDER_FUNCDEF_FLAG_CODEGEN_MASK) records which
+# code generator emitted a definition; it carries no semantics, and the
+# exact bytecode words below still pin the shape.
+(defn codegen-free-flags [flags]
+  (- flags (band flags 0x60000000)))
+
 (defn shape? [d]
   (and (= 2 (d :arity)) (= 2 (d :min-arity)) (= 2 (d :max-arity))
-       (= 3 (d :slotcount)) (= 14417920 (d :flags))
+       (= 3 (d :slotcount)) (= 14417920 (codegen-free-flags (d :flags)))
        (not (d :vararg)) (not (d :structarg))
        (empty? (d :constants)) (empty? (d :defs)) (empty? (d :environments))
        (= 2 (length (or (d :bytecode-words) [])))

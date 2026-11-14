@@ -1300,6 +1300,16 @@ struct BenderAbstractHead {
  * can recognize alias functions and reuse scratch arrays for tuple
  * literal arguments. */
 #define BENDER_FUNCDEF_FLAG_FFI_ALIAS_DECL 0x10000000
+/* AI-authored (bytecode increment 1): two-bit codegen generation field.
+ * The compiler stamps every FuncDef it produces with the generation of
+ * the code generator that emitted it; 0 is the pre-increment codegen,
+ * which BENDER_CODEGEN_LEGACY=1 (or a truthy :legacy-codegen compile
+ * environment key) restores byte-for-byte. Per-PC PGO evidence is only
+ * trusted for a definition of the same generation (vm.c profile rows,
+ * tools/callgraph-profile.ben). Not part of any opcode semantics. */
+#define BENDER_FUNCDEF_FLAG_CODEGEN_SHIFT 29
+#define BENDER_FUNCDEF_FLAG_CODEGEN_MASK 0x60000000
+#define BENDER_CODEGEN_GENERATION 1
 #define BENDER_FUNCDEF_FLAG_TAG 0xFFFF
 
 /* Source mapping structure for a bytecode instruction */

@@ -1290,7 +1290,12 @@ static int bender_profile_entry_matches(BenderTable *e, BenderFunction *func) {
             bender_unwrap_integer(bender_table_get(e, bender_ckeywordv("id-line"))) !=
                 bender_profile_id_line(func->def) ||
             !bender_equals(bender_table_get(e, bender_ckeywordv("id-name")),
-                           bender_profile_id_name(func->def))) {
+                           bender_profile_id_name(func->def)) ||
+            /* AI-authored (bytecode increment 1): never merge per-PC
+             * evidence of two codegen generations into one entry. */
+            bender_unwrap_integer(bender_table_get(e, bender_ckeywordv("codegen"))) !=
+                (int32_t)(((uint32_t) func->def->flags & BENDER_FUNCDEF_FLAG_CODEGEN_MASK) >>
+                          BENDER_FUNCDEF_FLAG_CODEGEN_SHIFT)) {
         return 0;
     }
     bender_table_put_raw(rt, bender_ckeywordv("f"), bender_wrap_function(func));
@@ -1338,6 +1343,14 @@ static BenderTable *bender_profile_entry(BenderFunction *func) {
         } else {
             bender_table_put_raw(e, bender_ckeywordv("func"), bender_wrap_function(func));
         }
+        /* AI-authored (bytecode increment 1): the codegen generation of the
+         * profiled definition, recorded at creation like the weak id-*
+         * fields. Per-PC evidence (:edges/:receivers/:calledges) is only
+         * meaningful for bytecode of the same generation. */
+        bender_table_put_raw(e, bender_ckeywordv("codegen"),
+                             bender_wrap_integer((int32_t)(((uint32_t) func->def->flags &
+                                     BENDER_FUNCDEF_FLAG_CODEGEN_MASK) >>
+                                     BENDER_FUNCDEF_FLAG_CODEGEN_SHIFT)));
         bender_table_put_raw(e, bender_ckeywordv("calls"), bender_wrap_integer(0));
         for (i = 0; i < BENDER_PROFILE_MAXPARAMS; i++)
             bender_array_push(pa, bender_wrap_integer(0));
@@ -2104,6 +2117,13 @@ BenderArray *bender_profile_rows(void) {
                 uint32_t rm = (uint32_t) bender_unwrap_integer(bender_table_get(e, bender_ckeywordv("rets")));
                 bender_gcroot(bender_wrap_table(info));
                 bender_table_put(info, bender_ckeywordv("calls"), bender_wrap_integer(calls));
+                {
+                    /* Generation 0 (pre-increment codegen) rows stay exactly
+                     * as before: absence means generation 0 to readers. */
+                    Bender gen = bender_table_get(e, bender_ckeywordv("codegen"));
+                    if (bender_checkint(gen) && bender_unwrap_integer(gen) != 0)
+                        bender_table_put(info, bender_ckeywordv("codegen"), gen);
+                }
                 {
                     Bender edges = bender_table_get(e, bender_ckeywordv("edges"));
                     if (bender_checktype(edges, BENDER_ARRAY))

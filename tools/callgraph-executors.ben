@@ -112,12 +112,15 @@
   # Fold a name bucket's per-PC :calledges rows into one vector. Agreement
   # sums; any disagreement, :open slot or length mismatch opens the slot.
   # Same conservative direction as tools/profile-merge.ben.
+  # Rows tagged :stale-codegen (another codegen generation, see
+  # filter-profile-identities) describe other PCs and are skipped.
   (defn- fold-calledges [bucket]
     (var acc nil)
     (var opened false)
     (each row bucket
       (def ce (get row :calledges))
       (cond
+        (get row :stale-codegen) nil
         (or (nil? ce) (= ce :open) (not (indexed? ce))) (set opened true)
         (nil? acc) (set acc (map |$ ce))
         (not= (length acc) (length ce)) (set opened true)
@@ -192,6 +195,7 @@
     (while (< i (length bucket))
       (def r (get (bucket i) :receivers))
       (cond
+        (get (bucket i) :stale-codegen) nil
         (not (indexed? r)) (set bad true)
         (nil? acc) (set acc (map (fn [x] x) r))
         (not= (length acc) (length r)) (set bad true)

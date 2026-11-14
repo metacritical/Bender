@@ -311,7 +311,8 @@
     :calledges (merge-calledges (get a :calledges) (get b :calledges))
     :vals (merge-slot-field :vals a b)
     :shapes (merge-slot-field :shapes a b)
-    :keysets (merge-slot-field :keysets a b)})
+    :keysets (merge-slot-field :keysets a b)
+    :codegen (get a :codegen)})
 
 (defn main [& _args]
   # Script name arrives as args[0] (like tools/callgraph.ben, which
@@ -351,7 +352,18 @@
       (if accumulate
         (do (unless (and (indexed? id) (= 3 (length id)))
               (bad "invalid identity"))
-            (def key (string/format "%j" id))
+            # AI-authored (bytecode increment 1): rows of different codegen
+            # generations describe different bytecode, so their per-PC
+            # vectors must never be merged; they stay separate rows. A row
+            # without :codegen is generation 0 and keys exactly as before.
+            (def codegen (get info :codegen))
+            (unless (or (nil? codegen)
+                        (and (number? codegen) (= codegen (math/trunc codegen))
+                             (<= 0 codegen 3)))
+              (bad "invalid codegen generation"))
+            (def key (if (or (nil? codegen) (= 0 codegen))
+                       (string/format "%j" id)
+                       (string/format "%j" [id codegen])))
             (def pos (get positions key))
             (def tagged (merge info {:from (origins (get info :from prov))
                                      :signatures (signatures (get info :signatures))

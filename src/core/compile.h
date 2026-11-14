@@ -218,6 +218,15 @@ struct BenderCompiler {
     int is_redef;
     int32_t optimize;
 
+    /* AI-authored (bytecode increment 1): nonzero restores the pre-increment
+     * code generator byte-for-byte (env BENDER_CODEGEN_LEGACY=1 or a truthy
+     * :legacy-codegen key in the compile environment). */
+    int legacy_codegen;
+
+    /* AI-authored (bytecode increment 1, item c): slot index that the next
+     * def/var leaf may name in place instead of copying, or -1. */
+    int32_t def_coalesce_index;
+
     /* Link for the VM's compiler stack (Phase 2a root discipline). While
      * a compilation is active, the collector walks live scopes through
      * this chain to mark values held in compiler C structs. Pushed in

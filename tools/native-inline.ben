@@ -324,13 +324,15 @@
   (buffer/push-string b "\"")
   (string b))
 
-# Fold a name bucket's :calledges rows (same rule as callgraph-executors).
+# Fold a name bucket's :calledges rows (same rule as callgraph-executors,
+# including skipping rows tagged :stale-codegen).
 (defn- fold-calledges [bucket]
   (var acc nil)
   (var opened false)
   (each row bucket
     (def ce (get row :calledges))
     (cond
+      (get row :stale-codegen) nil
       (or (nil? ce) (= ce :open) (not (indexed? ce))) (set opened true)
       (nil? acc) (set acc (map |$ ce))
       (not= (length acc) (length ce)) (set opened true)

@@ -426,7 +426,10 @@
   (var q (+ T 1))
   (while (<= q JE)
     (def qo ((code q) 0))
-    (when (or (= qo 'jmp) (= qo 'jmpif) (= qo 'jmpno)) (++ njumps))
+    # AI-authored (bytecode increment 1): jmpnn/jmpni count too; `for`
+    # bodies now carry them for (nil? x) / (= nil x) / (not x) conditions.
+    (when (or (= qo 'jmp) (= qo 'jmpif) (= qo 'jmpno) (= qo 'jmpnn) (= qo 'jmpni))
+      (++ njumps))
     (++ q))
   (unless (= njumps 2) (break false))
   # 3. no opaque ops in [T, JE]: calls that lower to loads
@@ -452,7 +455,8 @@
   (var exit-pc nil)
   (var q3 (+ T 1))
   (while (<= q3 JE)
-    (when (and (not= q3 JE) (or (= ((code q3) 0) 'jmpif) (= ((code q3) 0) 'jmpno)))
+    (when (and (not= q3 JE) (or (= ((code q3) 0) 'jmpif) (= ((code q3) 0) 'jmpno)
+                                (= ((code q3) 0) 'jmpnn) (= ((code q3) 0) 'jmpni)))
       (set exit-pc q3))
     (++ q3))
   (when (nil? exit-pc) (break false))
