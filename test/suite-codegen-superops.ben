@@ -280,6 +280,19 @@
 # 6. Quantum interrupt points (order-based, as in suite-quantum). The
 # superinstructions poll exactly like the JOP_CALL they replace, so the
 # progress a hog has made at each preemption is the same in every codegen.
+#
+# The observer must not depend on the wall clock. An earlier version woke a
+# sampler with (ev/sleep 0), a timer; the scheduler's fairness tick
+# (bender_sched_fairtick, src/core/ev.c) expires timers in the middle of the
+# run queue once at least 1 ms has passed since the last poll, so where the
+# sampler ran relative to the hog's quanta -- and therefore which progress
+# values it saw -- depended on timing (a rare make-test failure, frequent
+# under load or with longer hogs; BENDER_SCHED_FAIRTICK=0 made it vanish).
+# Here each observer step samples once and re-queues itself with ev/go, which
+# appends to the run queue without a timer: the queue strictly alternates
+# hog quantum, sample, hog quantum, ..., so every preemption is sampled exactly
+# once, in every codegen, whatever the timing. Completion is a channel, not a
+# fixed sleep.
 
 (defn- interrupt-trace [mode]
   (def work (load-src ``(fn [t n prog]
@@ -293,16 +306,24 @@
   (def prog @[0])
   (def log @[])
   (var done false)
+  (def finished (ev/chan 1))
   (def t @{:a 1 :arr @[1 2 3] :f (fn [i] 1)})
-  (ev/go (fn [] (work t 3000 prog) (set done true)))
-  (ev/go (fn [] (while (not done) (array/push log (prog 0)) (ev/sleep 0))))
-  (ev/sleep 2)
+  (defn observe []
+    (unless done
+      (array/push log (prog 0))
+      (ev/go observe)))
+  (ev/go (fn []
+           (defer (do (set done true) (ev/give finished true))
+             (work t 3000 prog))))
+  (ev/go observe)
+  (ev/take finished)
   log)
 (def was-on (ev/timeslice))
 (ev/timeslice true)
 (def itr (map interrupt-trace modes))
 (ev/timeslice was-on)
 (assert (> (length (itr 0)) 5) "the hog was preempted repeatedly")
+(assert (all |(< ;$) itr) "one sample per preemption (strictly increasing progress)")
 (assert (and (deep= (itr 0) (itr 1)) (deep= (itr 0) (itr 2))) (string "interrupt points identical: " (string/format "%q" (map |(take 6 $) itr))))
 
 # ---------------------------------------------------------------------------
