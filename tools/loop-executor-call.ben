@@ -46,6 +46,9 @@
       (if isite
         (do
           (out "  if ((nxs1_ & 1) && nxargc_ == " (string (isite :argc))
+               (if (isite :headroom)
+                 (string " && (bender_native_s1b & 1) && f->stackstart + " (isite :headroom) " <= f->maxstack")
+                 "")
                " && bender_native_inline_ok(f, nxcallee_, &" (isite :code) ", nxargc_)"
                " && bender_native_poll_room(" (string (isite :maxp)) ")) {")
           (out "    Bender nxir_; int32_t nxip_ = 1;")

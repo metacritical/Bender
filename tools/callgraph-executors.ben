@@ -24,6 +24,17 @@
       (def dir (if (empty? cuts) "./" (string/slice s1a-self-file 0 (+ 1 (last cuts)))))
       (set s1a-env (dofile (string dir "native-inline.ben")))
       s1a-env)))
+# AI-authored (S1-b): the call-tree step-2 extension, tools/native-inline-tree.ben,
+# loaded the same way only when BENDER_NATIVE_S1B is not "0" as well.
+(var- s1b-env nil)
+(defn- s1b-module []
+  (if s1b-env s1b-env
+    (do
+      (def cuts (string/find-all "/" s1a-self-file))
+      (def dir (if (empty? cuts) "./" (string/slice s1a-self-file 0 (+ 1 (last cuts)))))
+      (set s1b-env (dofile (string dir "native-inline-tree.ben")))
+      s1b-env)))
+(defn- s1b-fn [sym] (get (get (s1b-module) sym) :value))
 
 (defn emit-executors
   `With BENDER_NATIVE_EXECUTORS=1, select and emit Tier-B executors into
@@ -202,15 +213,41 @@
         (set acc (map (fn [x y] (cond (nil? x) y (nil? y) x [;x ;y])) acc r)))
       (++ i))
     (if bad nil acc))
+  # AI-authored (S1-b): tail sites, nested/linked callees and the extra body
+  # ops (tools/native-inline-tree.ben). Its bodies are emitted after the
+  # linked-kernel wrappers through native-inline-deferred.
+  (set native-inline-deferred nil)
+  (def s1b-opts
+    (if loop-executor/s1a-on
+      (if loop-executor/s1b-on
+        {:defs defs :executors executors :executor-keys executor-keys
+         :profile-index profile-index :name-ids name-ids
+         :kernels native-inline-kernels :inline (s1a-module)}
+        nil)
+      nil))
+  (def s1b-ext (if s1b-opts ((s1b-fn 'make-ext) s1b-opts) nil))
+  (if s1b-ext ((s1b-fn 'plan-tails) s1b-ext s1b-opts) nil)
   (def s1a-plan
     (if loop-executor/s1a-on
       ((get (get (s1a-module) 'plan) :value)
         {:defs defs :executors executors :executor-keys executor-keys
-         :profile-index profile-index :name-ids name-ids})
+         :profile-index profile-index :name-ids name-ids
+         :ext s1b-ext
+         :shape (if s1b-ext (s1b-ext :shape) nil)
+         :shape-key->id (if s1b-ext (s1b-ext :shape-key->id) nil)
+         :fwd (if s1b-ext (s1b-ext :fwd) nil)})
       nil))
+  (if s1b-ext ((s1b-fn 'merge-sites) s1b-ext (s1a-plan :sites)) nil)
   (def s1a-shape (if s1a-plan (s1a-plan :shape) @{}))
   (def s1a-emit-shape (if s1a-plan (get (get (s1a-module) 'emit-shape) :value) nil))
-  (if s1a-plan (buffer/push-string cout (s1a-plan :c)) nil)
+  (if s1b-ext
+    (do
+      (buffer/push-string cout (s1a-plan :head))
+      (buffer/push-string cout ((s1b-fn 'protos) s1b-ext))
+      (def s1b-body (s1a-plan :body))
+      (set native-inline-deferred
+           (fn [linked] ((s1b-fn 'deferred-c) s1b-ext linked s1b-body))))
+    (if s1a-plan (buffer/push-string cout (s1a-plan :c)) nil))
   (var s1a-i 0)
   (def s1a-ids (sort (keys s1a-shape)))
   (while (< s1a-i (length s1a-ids))

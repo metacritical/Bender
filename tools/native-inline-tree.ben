@@ -1,0 +1,249 @@
+# tools/native-inline-tree.ben -- AI-authored (S1-b): call-tree inlining,
+# step 2. An extension of the S1-a inliner (tools/native-inline.ben), loaded
+# with `dofile` by callgraph-executors only when both BENDER_NATIVE_S1A and
+# BENDER_NATIVE_S1B are not "0".
+#
+# It adds three things to the pure inline bodies of native-inline.ben:
+#
+# 1. Nested Bender callees. A `call` of a constant Bender function inside an
+#    inline body becomes a call of that function's own generated pure body,
+#    guarded by bender_native_inline_nested_ok (exact structural identity of
+#    the live definition through its shape-only descriptor, not traced, no
+#    profile) and counted as one VM poll plus the nested body's own polls.
+#
+# 2. Link-installed Tier-A kernels. When the callee is a Tier-A kernel that
+#    the image may link (tools/callgraph-linkage.ben), the live definition is
+#    the installer's shim, never the analysed body. The body then calls the
+#    kernel's C function directly when bender_native_linked_shim_ok proves the
+#    callee is exactly that shim (so JOP_CALL would take its FFI-alias fast
+#    path: one poll, the wrapper) and every argument is a number (for which
+#    the wrapper is exactly the kernel). Whether a kernel is actually linked is
+#    decided after the executors are emitted, so these bodies are emitted
+#    after the linked wrappers (callgraph-native-lib, native-inline-deferred)
+#    with NX_LINKED_<id> macros selecting the path at compile time.
+#
+# 3. Tail sites. A `tcall` of a constant Bender function in an executor is
+#    evaluated by an inline body and its result returned from the executor's
+#    own frame exactly as the tail-called callee's JOP_RETURN would
+#    (bender_native_tail_return: same refusal set as bender_native_ret_pop).
+#    Every refusal ends in the VM boundary at the tcall's own PC, so the VM
+#    performs the tail call exactly once.
+#
+# The bodies stay pure (the only new effect is a tuple allocation by mktup,
+# through bender_tuple_n exactly like JOP_MAKE_TUPLE; gcalloc never collects,
+# so C locals stay valid), so every deopt before the final store is exact.
+# Polls: the site proves room for every poll the VM would make on the whole
+# tree (bender_native_poll_room) and charges exactly those executed.
+# Frame headroom: the site proves stackstart + the tree's summed frame sizes
+# fit under maxstack, so no nested VM call could have raised "stack overflow".
+#
+# Run-time switch: bit 1 of BENDER_NATIVE_S1B (bender_native_s1b).
+
+(def- min-tail-calls 64)
+(def- max-depth 3)
+
+(defn- disasm-ok? [cd nargs]
+  (and (not (cd :vararg)) (= nargs (cd :arity) (cd :min-arity) (cd :max-arity))
+       (empty? (or (cd :defs) [])) (empty? (or (cd :environments) []))))
+
+(defn- bucket-calls [bucket]
+  (var n 0)
+  (each row (or bucket []) (+= n (get row :calls 0)))
+  n)
+
+# opts: :defs :executors :executor-keys :profile-index :name-ids :kernels
+#       :inline (the native-inline.ben environment)
+(defn make-ext [opts]
+  (def inl (opts :inline))
+  (defn- inl-fn [sym] (get (get inl sym) :value))
+  (def analyze (inl-fn 'analyze))
+  (def emit-body (inl-fn 'emit-body))
+  (def descriptor-key (inl-fn 'descriptor-key))
+  (def defs (opts :defs))
+  (def name-ids (opts :name-ids))
+  (def key->id @{})
+  (eachp [id key] (opts :executor-keys)
+    (def sk (string/format "%j" key))
+    (unless (get key->id sk) (put key->id sk id)))
+  (def exec-set @{})
+  (each id (opts :executors) (put exec-set id true))
+  # Tier-A kernels that tools/callgraph-linkage.ben may link (plain ones).
+  (def kernel-ids @{})
+  (each k (or (opts :kernels) [])
+    (when (and (k :id) (not (k :protected)) (not (k :dispatch)))
+      (put kernel-ids (k :id) true)))
+  (def ext @{:shape @{} :shape-key->id @{} :fwd @{}
+             :code @"" :protos @"" :linked-cands @{} :tail-sites @{} :lines @[]})
+  (def memo @{})
+  (def active @{})
+  (var depth 0)
+  (defn- callee-def [cd]
+    (def cname (string (cd :name)))
+    (def cands (filter (fn [cid] (deep= (((get defs cid) :d) :bytecode) (cd :bytecode)))
+                       (get name-ids cname @[])))
+    (when (= 1 (length cands))
+      (def cid (cands 0))
+      (def cdef ((get defs cid) :d))
+      (when (cdef :bytecode-words) [cid cdef])))
+  (defn- shape-id [cid cdef]
+    (def ckey (string/format "%j" (descriptor-key cdef)))
+    (def code-id (or (get key->id ckey) (get (ext :shape-key->id) ckey) cid))
+    (unless (or (get exec-set code-id) (get (ext :shape) code-id))
+      (put (ext :shape) code-id true)
+      (put (ext :shape-key->id) ckey code-id))
+    (put (ext :fwd) code-id true)
+    code-id)
+  (var nested-kind nil)
+  (defn- call-kind [abs nargs]
+    (when (and abs (= :fn (abs 0)) (< depth max-depth))
+      (nested-kind (abs 1) nargs)))
+  (put ext :call-kind call-kind)
+  (set nested-kind
+    (fn [f nargs]
+      (def cd (disasm f))
+      (when (disasm-ok? cd nargs)
+        (def hit (callee-def cd))
+        (when hit
+          (def [cid cdef] hit)
+          (def memo-key [cid nargs])
+          (if (has-key? memo memo-key) (get memo memo-key)
+            (if (get active cid) nil
+              (do
+                (put active cid true)
+                (++ depth)
+                (def pl (analyze cd (array/new-filled nargs nil) ext))
+                (-- depth)
+                (put active cid nil)
+                (def linked-cand (get kernel-ids cid))
+                (def body (when pl (string "nx_tin_" cid)))
+                (def code-id (when pl (shape-id cid cdef)))
+                (when pl
+                  (buffer/push-string (ext :protos)
+                    (string "static int " body "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls);\n"))
+                  (buffer/push-string (ext :code) (emit-body body cd pl ext)))
+                (when linked-cand (put (ext :linked-cands) cid nargs))
+                (def kind
+                  (when (or pl linked-cand)
+                    @{:extra (if pl (pl :calls) 0)
+                      :headroom (if pl (+ (cdef :slotcount) 12 (pl :headroom)) 12)
+                      :emit
+                      (fn [out callee dst tail num]
+                        (out "    {")
+                        (when linked-cand
+                          (def checks (string/join (seq [i :range [0 nargs]] (string " && " (num (string "a[" i "]")))) ""))
+                          (out "#if NX_LINKED_" cid)
+                          (out "      if (bender_native_linked_shim_ok(" callee ", NX_LINKED_" cid "_WRAPPER, " nargs ")" checks ") {")
+                          (out "        (*polls)++; " dst " = NX_LINKED_" cid "_CALL(a); na = 0; " tail " }")
+                          (out "#endif"))
+                        (when pl
+                          (out "      if (bender_native_inline_nested_ok(" callee ", &nx_" code-id "_code, " nargs ")) {")
+                          (out "        Bender nr; if (!" body "(bender_unwrap_function(" callee ")->def, a, &nr, polls)) return 0;")
+                          (out "        (*polls)++; " dst " = nr; na = 0; " tail " }"))
+                        (out "      return 0; }"))}))
+                (put memo memo-key kind)
+                kind)))))))
+  ext)
+
+# Plan the tail sites of every executor. Returns nothing; sites accumulate in
+# (ext :tail-sites): executor id -> @{pc {:tail-c "..."}}.
+(defn plan-tails [ext opts]
+  (def inl (opts :inline))
+  (def analyze (get (get inl 'analyze) :value))
+  (def emit-body (get (get inl 'emit-body) :value))
+  (def defs (opts :defs))
+  (def profile-index (opts :profile-index))
+  (def name-ids (opts :name-ids))
+  (def descriptor-key (get (get inl 'descriptor-key) :value))
+  (def key->id @{})
+  (eachp [id key] (opts :executor-keys)
+    (def sk (string/format "%j" key))
+    (unless (get key->id sk) (put key->id sk id)))
+  (def exec-set @{})
+  (each id (opts :executors) (put exec-set id true))
+  (when profile-index
+    (each eid (opts :executors)
+      (def d ((get defs eid) :d))
+      (def bc (d :bytecode))
+      (def consts (or (d :constants) []))
+      (for k 1 (length bc)
+        (def ins (bc k))
+        (def prev (bc (- k 1)))
+        (when (and (= 'tcall (ins 0)) (= 'ldc (prev 0)) (= (prev 1) (ins 1))
+                   (< (prev 2) (length consts)) (function? (consts (prev 2))))
+          (def cd (disasm (consts (prev 2))))
+          (def cname (string (cd :name)))
+          (def cands (filter (fn [cid] (deep= (((get defs cid) :d) :bytecode) (cd :bytecode)))
+                             (get name-ids cname @[])))
+          (when (and (= 1 (length cands)) (not (cd :vararg))
+                     (= (cd :arity) (cd :min-arity) (cd :max-arity))
+                     (empty? (or (cd :defs) [])) (empty? (or (cd :environments) []))
+                     (>= (bucket-calls (get profile-index cname)) min-tail-calls))
+            (def cid (cands 0))
+            (def cdef ((get defs cid) :d))
+            (def pl (when (cdef :bytecode-words) (analyze cd (array/new-filled (cd :arity) nil) ext)))
+            (when pl
+              (def ckey (string/format "%j" (descriptor-key cdef)))
+              (def code-id (or (get key->id ckey) (get (ext :shape-key->id) ckey) cid))
+              (unless (or (get exec-set code-id) (get (ext :shape) code-id))
+                (put (ext :shape) code-id true)
+                (put (ext :shape-key->id) ckey code-id))
+              (put (ext :fwd) code-id true)
+              (def fname (string "nx_tail_" eid "_" k))
+              (buffer/push-string (ext :protos)
+                (string "static int " fname "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls);\n"))
+              (buffer/push-string (ext :code) (emit-body fname cd pl ext))
+              (def maxp (+ 1 (pl :calls)))
+              (def headroom (+ (cdef :slotcount) 12 (pl :headroom)))
+              (def c @"")
+              (defn out [& xs] (buffer/push-string c ;(map string xs)) (buffer/push-string c "\n"))
+              (out "NX_TICK();")
+              (out "/* AI-authored (S1-b) tail site: " cname " evaluated inline, returned from this frame. */")
+              (out "{ Bender nxcallee_ = s[" (ins 1) "];")
+              (out "  int32_t nxargc_ = f->stacktop - f->stackstart;")
+              (out "  if ((bender_native_s1b & 1) && nxargc_ == " (cd :arity)
+                   " && f->stackstart + " headroom " <= f->maxstack"
+                   " && bender_native_tail_return_ok(f)"
+                   " && bender_native_inline_ok(f, nxcallee_, &nx_" code-id "_code, nxargc_)"
+                   " && bender_native_poll_room(" maxp ")) {")
+              (out "    Bender nxir_; int32_t nxip_ = 1;")
+              (out "    if (" fname "(bender_unwrap_function(nxcallee_)->def, f->data + f->stackstart, &nxir_, &nxip_)) {")
+              (out "      bender_native_poll_consume(nxip_);")
+              (out "      bender_native_tail_return(f, nxir_, pc);")
+              (out "      NX_FLUSH(); return BENDER_NATIVE_FRAME;")
+              (out "    }")
+              (out "  }")
+              (out "}")
+              (out "NX_BOUNDARY(" k "); /* tcall: VM executes once */")
+              (def per (or (get (ext :tail-sites) eid) @{}))
+              (put per k {:tail-c (string c)})
+              (put (ext :tail-sites) eid per)
+              (array/push (ext :lines) (string "native-inline-tail " eid " " k " " cname " callee=" cid
+                                               " maxpolls=" maxp " headroom=" headroom)))))))))
+
+# Merge the tail sites into the S1-a plan's per-executor site tables.
+(defn merge-sites [ext sites]
+  (eachp [eid per] (ext :tail-sites)
+    (def into (or (get sites eid) @{}))
+    (eachp [k site] per (put into k site))
+    (put sites eid into))
+  (each l (ext :lines) (print l)))
+
+(defn protos [ext] (string (ext :protos)))
+
+# The deferred C: NX_LINKED_<id> selectors for every kernel a body may call,
+# then the S1-a plan's bodies and this module's bodies. `linked` is the
+# entry list returned by emit-linked-kernels.
+(defn deferred-c [ext linked s1a-body]
+  (def b @"/* AI-authored (S1-b) inline bodies, after the linked wrappers they may call. */\n")
+  (eachp [cid nargs] (ext :linked-cands)
+    (def l (find (fn [e] (= (e :id) cid)) linked))
+    (if (and l (= nargs (length (l :pt))) (or (= (l :rt) :double) (= (l :rt) :number)))
+      (do
+        (def args (string/join (seq [i :range [0 nargs]] (string "bender_unwrap_number((A)[" i "])")) ", "))
+        (buffer/push-string b (string "#define NX_LINKED_" cid " 1\n"
+                                      "#define NX_LINKED_" cid "_WRAPPER n_link_" cid "_wrapper\n"
+                                      "#define NX_LINKED_" cid "_CALL(A) bender_wrap_number(" (l :cname) "(" args "))\n")))
+      (buffer/push-string b (string "#define NX_LINKED_" cid " 0\n"))))
+  (buffer/push-string b s1a-body)
+  (buffer/push-string b (ext :code))
+  (string b))

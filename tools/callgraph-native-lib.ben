@@ -314,6 +314,7 @@
   # Static-inline NaN-box helpers for every kernel and executor below.
   (buffer/push-string cout loop-executor/nanbox-inline-prelude)
   (buffer/push-string cout "\n")
+  (set native-inline-kernels kernels)
   (def executors (emit-executors cout outdir))
   (buffer/push-string cout "/* int32-domain bitwise helpers: boxed Bender errors outside int32\n * (integral doubles accepted); results wrap int32; shift counts mask\n * to 5 bits. Callers range/integrality-check operands (fail loud). */\nstatic int32_t k_band32(int32_t a, int32_t b) { return a & b; }\nstatic int32_t k_bor32(int32_t a, int32_t b) { return a | b; }\nstatic int32_t k_bxor32(int32_t a, int32_t b) { return a ^ b; }\nstatic int32_t k_sl32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a << ((uint32_t)b & 31u)); }\nstatic int32_t k_sr32(int32_t a, int32_t b) { uint32_t n = (uint32_t)b & 31u; int32_t r = (int32_t)((uint32_t)a >> n); if ((a < 0) && (n != 0)) { r |= (int32_t)(~0u << (32u - n)); } return r; }\nstatic int32_t k_sru32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a >> ((uint32_t)b & 31u)); }\n\n")
   # Phase 2/3: one static slot per distinct string/keyword/symbol
@@ -357,6 +358,8 @@
     (buffer/push-string cout (k :wrapper))
     (buffer/push-string cout "\n"))
   (def linked (emit-linked-kernels cout kernels))
+  # AI-authored (S1-b): inline bodies that may call linked wrappers.
+  (if native-inline-deferred (buffer/push-string cout (native-inline-deferred linked)) nil)
   # --- FFI alias tier: plan, emit, manifest ------------------------------
   # The census above is the static contract; emit only where THIS image
   # actually contains a definition with the verified body shape (a refusal
