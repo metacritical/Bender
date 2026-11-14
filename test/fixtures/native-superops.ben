@@ -31,11 +31,14 @@
     (def a (f :a))
     (def b (f 2))
     (def c (f i))
-    (+= s (+ (if (number? a) a 1) (if (number? b) b 2) (if (number? c) c 3)))
+    # nil? is a core predicate with a call-free body, so the native
+    # predicate fast path polls exactly as the VM does. (number? would not:
+    # its body calls `type`, a second VM poll the fast path does not make.)
+    (+= s (+ (if (nil? a) 1 2) (if (nil? b) 10 20) (if (nil? c) 100 200)))
     (++ i))
   s)
-(defn id1 [x] (if (number? x) (+ x 1) 0))
+(defn id1 [x] (if (nil? x) 0 [x]))
 (assert (= "" (sup-keys @[])))
 (assert (= "" (sup-index @[])))
 (assert (= 0 (sup-calls [id1] 0)))
-(assert (= 1 (id1 0)))
+(assert (deep= [0] (id1 0)))

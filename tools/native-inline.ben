@@ -194,7 +194,7 @@
             (do
               (put kinds pc kind)
               (++ calls)
-              (setv (ins 1) (if (and (= kind :indexed) (atom-val argv)) [:atom false] nil))
+              (setv (ins 1) (if (= kind :indexed) (if (atom-val argv) [:atom false] nil) nil))
               (next1))))
         (or (= op 'ret) (= op 'retn)) nil
         (= op 'jmp) (flow pc (+ pc (ins 1)) @{:slots sl :pend pend})
@@ -311,10 +311,9 @@
         (do
           # AI-authored (bytecode increment 2): the single argument goes to
           # a[0], then exactly the planned call kind as for push + call.
-          (out "    a[0] = " (case op
-                               'callk (string "K[" (ins 3) "]")
-                               'calli (string "bender_wrap_integer(" (ins 3) ")")
-                               (r (ins 3))) "; na = 1;")
+          (out "    a[0] = " (if (= op 'callk) (string "K[" (ins 3) "]")
+                               (if (= op 'calli) (string "bender_wrap_integer(" (ins 3) ")")
+                                 (r (ins 3)))) "; na = 1;")
           (emit-call-kind out (r (ins 2)) ((plan :kinds) pc) (r (ins 1)) nxt num))
         (or (= op 'call) (= op 'tcall))
         (let [cslot (if (= op 'call) (ins 2) (ins 1))
@@ -466,7 +465,7 @@
         (for k 1 (- (length bc) 1)
           (def ins (bc k))
           (def prev (bc (- k 1)))
-          (when (and (or (= 'call (ins 0)) (get loop-executor/call-superops (ins 0)))
+          (when (and (if (= 'call (ins 0)) true (get loop-executor/call-superops (ins 0)))
                      (= 'ldc (prev 0)) (= (prev 1) (ins 2))
                      (< (prev 2) (length consts)) (function? (consts (prev 2)))
                      (< k (length ce)))

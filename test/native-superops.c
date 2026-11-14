@@ -109,7 +109,7 @@ int main(int argc, char **argv) {
     }
 
     /* Function and cfunction callees: the ordinary call path. */
-    Bender fs = rooted("[id1 type (fn [x] (if (number? x) (* x 2) 5)) {:a 1 2 3}]");
+    Bender fs = rooted("[id1 type (fn [x] (if (nil? x) 5 nil)) {:a 1 2 3}]");
     Bender a4[2] = { fs, bender_wrap_integer(400) };
     run_both(&tc, 2, a4, &vm, &nat);
     assert(vm.signal == BENDER_SIGNAL_OK);

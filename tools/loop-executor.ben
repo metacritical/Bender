@@ -112,9 +112,10 @@ static inline int nx_checkint(Bender x) {
 # iteration). Each op falls back to its original PC before any effect when the
 # fast path does not apply, so the VM remains the semantic authority.
 (def native-control {'call true 'push true 'push2 true 'push3 true
-                     'mkscr true 'next true 'len true})
+                     'mkscr true 'next true 'len true
+                     'callk true 'calli true 'call1 true})
 # AI-authored (bytecode increment 2): the one-argument call
-# superinstructions (callk A B K, calli A B n, call1 A B x). Each is a `call`
+# superinstructions (also admitted through `native-control` above) (callk A B K, calli A B n, call1 A B x). Each is a `call`
 # whose single argument is a constant-pool entry, an integer or a slot
 # rather than a pushed value; they go through the same call ladder
 # (tools/loop-executor-call.ben) and fall back to their own PC, where the
@@ -134,7 +135,7 @@ static inline int nx_checkint(Bender x) {
 (defn- allowed-op? [op]
   (or (get simple op) (get arithmetic op) (get comparisons op)
       (get branches op) (get boundaries op) (get native-control op)
-      (get bitwise op) (get shifts op) (= op 'bnot) (get call-superops op)
+      (get bitwise op) (get shifts op) (= op 'bnot)
       (= op 'in) (= op 'inim) (= op 'get) (= op 'puti)))
 
 (defn- base-eligible? [d]
