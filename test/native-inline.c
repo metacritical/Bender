@@ -1,0 +1,150 @@
+/* AI-authored native-vs-VM differential for the S1-a call-tree inliner
+ * (tools/native-inline.ben): value-specialized pure inline bodies at executor
+ * call sites, guarded by callee identity (bender_native_inline_ok) and exact
+ * poll accounting (bender_native_poll_room / _consume).
+ *
+ * Built against native.c generated from test/fixtures/native-inline.ben WITH a
+ * training profile (test/native-inline-train.ben: names "sq" and "half"), in
+ * every matrix case of test/suite-native-diff.sh. Each run compares result,
+ * error text and parked interrupt PC trace with the VM oracle; besides the
+ * matrix budget every case also runs at quantum budgets 11 and 37, where the
+ * inline body does run and interrupts land on both sides of it.
+ *
+ * Covered: specialized hits (zero call exits), names the training never saw,
+ * a non-string name, a non-number argument (the VM's error), tuple/table
+ * receivers for the container callee, a traced callee, an active profile, a
+ * detached callee descriptor, the run-time kill switch, and a collection. */
+#include <stdarg.h>
+#include "state.h"
+#include "fiber.h"
+#include NATIVE_EXECUTOR_C
+#include NATIVE_IDS_H
+#include "native-diff-harness.h"
+
+static BenderFunction *caller, *fn_ease2, *fn_seg;
+
+static uint64_t call_exits(void) {
+    return bender_native_exit_stat(JOP_CALL) + bender_native_exit_stat(JOP_TAILCALL);
+}
+
+/* VM oracle vs native at `budget`; returns the native run's call exits. */
+static uint64_t run_at(int budget, Bender names, Bender ps, int n, NxhRun *vm) {
+    Bender argv[3] = { names, ps, bender_wrap_integer(n) };
+    NxhRun nat;
+    nxh_run_fn(caller, 0, &NX_CODE(inline_sum), budget, 3, argv, vm);
+    uint64_t e0 = NX_ENTRIES(inline_sum), x0 = call_exits();
+    nxh_run_fn(caller, 1, &NX_CODE(inline_sum), budget, 3, argv, &nat);
+    assert(NX_ENTRIES(inline_sum) > e0 && "native descriptor never entered");
+    nxh_same(vm, &nat);
+    return call_exits() - x0;
+}
+
+/* Every case at the matrix budget plus two budgets that let inline bodies
+ * run between interrupts. Returns the exits at the matrix budget. */
+static uint64_t check(const char *what, Bender names, Bender ps, int n, BenderSignal want) {
+    NxhRun vm;
+    uint64_t x = run_at(TEST_BUDGET, names, ps, n, &vm);
+    assert(vm.signal == want);
+    run_at(11, names, ps, n, &vm);
+    run_at(37, names, ps, n, &vm);
+    printf("%s: matches VM (call exits=%llu)\n", what, (unsigned long long)x);
+    return x;
+}
+
+static Bender arr(int n, ...) {
+    va_list ap;
+    va_start(ap, n);
+    BenderArray *a = bender_array(n);
+    for (int i = 0; i < n; i++) bender_array_push(a, va_arg(ap, Bender));
+    va_end(ap);
+    Bender v = bender_wrap_array(a);
+    bender_gcroot(v);
+    return v;
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    /* The fixture imports ./native-inline-lib relative to its own file. */
+    bender_init();
+    bender_vm.quantum = 0;
+    nxh_env = bender_core_env(NULL);
+    bender_gcroot(bender_wrap_table(nxh_env));
+    {
+        char set[512];
+        snprintf(set, sizeof set, "(setdyn :current-file \"%s\")", argv[1]);
+        nxh_run(set);
+    }
+    nxh_load(argv[1]);
+    caller = nxh_lookup("inline-sum");
+    fn_ease2 = nxh_lookup("L/ease2");
+    fn_seg = nxh_lookup("L/seg");
+
+#ifdef TEST_NATIVE_DISABLED
+    assert(!bender_native_register(caller, &NX_CODE(inline_sum)));
+    assert(!bender_native_register(fn_ease2, &NX_CODE(ease2)));
+    puts("default-off: inline caller and callee shape registration refused");
+    bender_deinit();
+    return 0;
+#endif
+
+    /* Callee shape-only descriptors: identity proofs, never entered. */
+    assert(bender_native_register(fn_ease2, &NX_CODE(ease2)));
+    assert(bender_native_register(fn_seg, &NX_CODE(seg)));
+    assert(fn_ease2->def->native_code == &NX_CODE(ease2));
+
+    Bender sq = bender_cstringv("sq"), half = bender_cstringv("half");
+    Bender lin = bender_cstringv("lin"), other = bender_cstringv("other");
+    Bender ps = arr(3, bender_wrap_number(0.25), bender_wrap_number(0.75), bender_wrap_number(0.5));
+    Bender trained = arr(2, sq, half);
+
+    uint64_t x = check("specialized names sq/half", trained, ps, 40, BENDER_SIGNAL_OK);
+    if (TEST_BUDGET >= 200) assert(x == 0 && "trained call sites left the executor");
+
+    x = check("untrained names lin/other mixed with sq", arr(3, lin, other, sq), ps, 40, BENDER_SIGNAL_OK);
+    if (TEST_BUDGET >= 200) assert(x > 0 && "untrained name did not take the ordinary call");
+
+    check("keyword name", arr(1, bender_ckeywordv("sq")), ps, 10, BENDER_SIGNAL_OK);
+
+    /* A string where math/pow needs a number: the VM's error, natively too. */
+    check("non-number argument", trained, arr(2, bender_wrap_number(0.5), bender_cstringv("x")), 4,
+          BENDER_SIGNAL_ERROR);
+
+    /* Container callee with other receiver kinds. */
+    Bender *tu = bender_tuple_begin(2);
+    tu[0] = bender_wrap_number(0.5);
+    tu[1] = bender_wrap_number(0.25);
+    Bender tup = bender_wrap_tuple(bender_tuple_end(tu));
+    bender_gcroot(tup);
+    check("tuple receiver", trained, tup, 12, BENDER_SIGNAL_OK);
+
+    /* Traced callee: the VM prints a trace line for each call, so the inline
+     * body must stand aside. */
+    fn_ease2->gc.flags |= BENDER_FUNCFLAG_TRACE;
+    x = check("traced callee", trained, ps, 6, BENDER_SIGNAL_OK);
+    if (TEST_BUDGET >= 200) assert(x > 0 && "traced callee was inlined");
+    fn_ease2->gc.flags &= ~BENDER_FUNCFLAG_TRACE;
+
+    /* Profile recording: every call must reach the profiler. */
+    bender_profile_start();
+    x = check("profile active", trained, ps, 6, BENDER_SIGNAL_OK);
+    if (TEST_BUDGET >= 200) assert(x > 0 && "inlined while profiling");
+    bender_vm.profile_table = NULL;
+
+    /* Detached callee descriptor: identity unproven, ordinary calls. */
+    fn_ease2->def->native_code = NULL;
+    x = check("detached callee descriptor", trained, ps, 6, BENDER_SIGNAL_OK);
+    if (TEST_BUDGET >= 200) assert(x > 0 && "inlined an unproven callee");
+    assert(bender_native_register(fn_ease2, &NX_CODE(ease2)));
+
+    /* Run-time kill switch. */
+    bender_native_s1a = 0;
+    x = check("run-time switch off", trained, ps, 6, BENDER_SIGNAL_OK);
+    if (TEST_BUDGET >= 200) assert(x > 0 && "run-time switch did not disable inlining");
+    bender_native_s1a = 1;
+
+    bender_collect();
+    x = check("after a collection", trained, ps, 40, BENDER_SIGNAL_OK);
+    if (TEST_BUDGET >= 200) assert(x == 0);
+    bender_deinit();
+    return 0;
+}

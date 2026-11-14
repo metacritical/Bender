@@ -39,7 +39,8 @@ BENDER_STATIC_LIBRARY=build/libbender.a
 BENDER_PATH?=$(LIBDIR)/bender
 # Tool files `bender --aot` needs at run time (see aot-tools-dir in
 # src/boot/boot.ben). callgraph and mkimage import ./infer, ./loop-executor and
-# ./native-pure-leaf; callgraph is split into tools/callgraph-*.ben modules it
+# ./native-pure-leaf (callgraph-executors also loads ./native-inline.ben by
+# name when the S1-a inliner is enabled); callgraph is split into tools/callgraph-*.ben modules it
 # imports from its own directory, and it slurps work-profile-template.c from its own
 # directory; profile-merge.ben and profile-divergence.ben are spawned by boot.ben
 # (PGO aggregation, and the divergence report for more than one PGO record). The tools
@@ -70,7 +71,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
-	tools/loop-executor.ben tools/native-pure-leaf.ben tools/profile-merge.ben \
+	tools/loop-executor.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/profile-merge.ben \
 	tools/profile-divergence.ben tools/work-profile-template.c \
 	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/

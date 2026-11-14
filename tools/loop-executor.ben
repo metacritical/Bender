@@ -342,7 +342,7 @@ static inline int nx_checkint(Bender x) {
 # only chooses WHERE the guard is emitted; an un-narrowed PC behaves exactly
 # as it did before the feature existed, and a narrowed PC still proves the
 # live callee at run time inside bender_native_call_enter.
-(defn emit [id d &opt cont-pcs receivers]
+(defn emit [id d &opt cont-pcs receivers inline-sites]
   (def b @"")
   (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
   (def tag (string "nx_" id))
@@ -432,6 +432,10 @@ static inline int nx_checkint(Bender x) {
            "#ifndef NX_FIELD_SLOW\n#define NX_FIELD_SLOW bender_native_table_field_slow\n#endif\n"
            (field-hint-decls field-pcs)
            "(void) nxs3_;\n")
+         "")
+       # AI-authored (S1-a): run-time switch for call-tree inline sites.
+       (if (if inline-sites (not (empty? inline-sites)) false)
+         "const int nxs1_ = bender_native_s1a;\n(void) nxs1_;\n"
          "")
        "NX_ENTRY();"
        "\n#define NX_EXIT(K,R) do { *pc = d->bytecode + (K); NX_FLUSH(); return (R); } while (0)"
@@ -698,6 +702,25 @@ static inline int nx_checkint(Bender x) {
           (out "{ Bender nxcallee_ = s[" (string c) "];")
           (out "  if (f->stack_overflowed) { NX_EXIT(" (string k) ", BENDER_NATIVE_VM); }")
           (out "  int32_t nxargc_ = f->stacktop - f->stackstart;")
+          # AI-authored (S1-a) call-tree inline site (tools/native-inline.ben):
+          # a pure, identity-proven callee is evaluated by a generated C body
+          # with exact poll accounting; any refusal falls through to the
+          # ordinary call path below with nothing changed.
+          (def isite (if inline-sites (get inline-sites k) nil))
+          (if isite
+            (do
+              (out "  if ((nxs1_ & 1) && nxargc_ == " (string (isite :argc))
+                   " && bender_native_inline_ok(f, nxcallee_, &" (isite :code) ", nxargc_)"
+                   " && bender_native_poll_room(" (string (isite :maxp)) ")) {")
+              (out "    Bender nxir_; int32_t nxip_ = 1;")
+              (out "    if (" (isite :fn) "(bender_unwrap_function(nxcallee_)->def, f->data + f->stackstart, &nxir_, &nxip_)) {")
+              (out "      bender_native_poll_consume(nxip_);")
+              (out "      s[" (string a) "] = nxir_;")
+              (out "      f->stacktop = f->stackstart;")
+              (out "      goto L" (string (+ k 1)) ";")
+              (out "    }")
+              (out "  }"))
+            nil)
           # AI-authored call-ladder specialisation. The four helpers below were
           # tried in a fixed order for every call (predicate, push-string,
           # container, alias), each an out-of-line call that fails on its first

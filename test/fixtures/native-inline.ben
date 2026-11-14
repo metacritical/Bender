@@ -1,0 +1,20 @@
+# AI-authored fixture for the S1-a call-tree inliner (tools/native-inline.ben).
+# inline-sum is the loop executor whose call sites get inlined; its callees
+# live in native-inline-lib.ben:
+#   ease2  a pure string `case` over an easing name (like ttfx `ease`); PGO
+#          training (test/native-inline-train.ben) sees only "sq" and "half",
+#          so the inliner emits one value-specialized body per name;
+#   seg    a pure two-way container read (like ttfx ctx-seg-start).
+# The differential harness (test/native-inline.c) also feeds names and values
+# the training never saw.
+(import ./native-inline-lib :as L)
+(defn inline-sum [names ps n]
+  (var s 0) (var i 0)
+  (while (< i n)
+    (def nm (in names (% i (length names))))
+    (+= s (L/ease2 nm (in ps (% i (length ps)))))
+    (+= s (L/seg ps (if (= 0 (% i 2)) -1 0)))
+    (++ i))
+  s)
+# The emitter analyses only definitions reachable from the top-level thunk.
+(assert (= 0 (inline-sum @["lin"] @[1 2] 0)))

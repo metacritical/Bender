@@ -1,0 +1,495 @@
+# tools/native-inline.ben -- AI-authored (S1-a): call-tree inlining of pure
+# callees into Tier-B executors.
+#
+# For a hot, PGO-monomorphic call site in an executor whose callee is a
+# constant Bender function, this module translates the callee's bytecode into
+# a C function
+#
+#   static int nx_inl_<caller>_<pc>(const BenderFuncDef *cd, const Bender *argv,
+#                                   Bender *out, int32_t *polls)
+#
+# that computes the callee's result without a call frame. The caller guards it
+# (loop-executor `call` emission):
+#   - bender_native_inline_ok: the live callee's definition carries the
+#     callee's descriptor (attached by exact structural match), current
+#     validation epoch, not traced, no profile being recorded, no breakpoint,
+#     no pending overflow, argc == arity;
+#   - bender_native_poll_room(max): every poll the VM would make on the way
+#     (the call itself plus each call inside the body) passes, so no
+#     interrupt point can be hidden inside the inline body;
+# and charges exactly the polls the VM would have made
+# (bender_native_poll_consume).
+#
+# The body is PURE: it reads its arguments and the callee's live constant
+# pool, does number arithmetic and comparisons, reads containers through the
+# executors' container fast path, and calls only cfunctions proven pure at run
+# time (bender_native_pure_math_cfun / bender_native_is_indexed_cfun). It
+# never allocates, mutates, signals or raises. Every case it does not handle
+# returns 0 ("deopt") BEFORE any effect, and the caller then performs the
+# ordinary call at the original PC -- so a deopt is exact by construction.
+#
+# Value specialization: when PGO :vals shows a closed set of at most four
+# string values for one parameter (ease's easing name), one body is emitted
+# per value. A small abstract interpretation predicts the outcome of every
+# branch that depends only on constants (the `case` chain) and keeps only the
+# predicted path; each predicted decision is still re-computed at run time
+# from the live values and a mismatch deopts. The dispatcher selects the body
+# by comparing the argument's bytes with the specialized value.
+#
+# This module is loaded with `require` only when BENDER_NATIVE_S1A is not "0"
+# (callgraph-executors), so it never affects the switch-off output.
+
+(import ./loop-executor :as loop-executor)
+
+(def- max-inline-ops 200)
+(def- min-site-calls 64)
+(def- max-variants 4)
+
+(def- pure-math-unary
+  {"math/floor" true "math/ceil" true "math/sqrt" true "math/sin" true
+   "math/cos" true "math/tan" true "math/exp" true "math/log" true
+   "math/abs" true "math/trunc" true "math/round" true})
+(def- pure-math-binary {"math/pow" true "math/atan2" true "math/hypot" true})
+
+(defn- cfun-name [v]
+  (when (cfunction? v)
+    (def s (string v))
+    (when (and (string/has-prefix? "<cfunction " s) (string/has-suffix? ">" s))
+      (string/slice s 11 -2))))
+
+(defn- atom? [v]
+  (or (nil? v) (boolean? v) (number? v) (string? v) (keyword? v) (symbol? v)))
+
+(defn- const-abs [v]
+  (cond
+    (cfunction? v) [:cfun (cfun-name v)]
+    (function? v) [:fn v]
+    (atom? v) [:atom v]
+    nil))
+
+(defn- atom-val [x] (when (and x (= :atom (x 0))) [(x 1)]))
+
+(defn- truthy? [v] (not (or (nil? v) (= v false))))
+
+(def- arith {'add "+" 'sub "-" 'mul "*" 'div "/"})
+(def- arith-im {'addim "+" 'subim "-" 'mulim "*" 'divim "/"})
+(def- cmp {'lt "<" 'gt ">" 'lte "<=" 'gte ">="})
+(def- cmp-im {'ltim "<" 'gtim ">"})
+
+(defn- merge-state [a b]
+  (if (nil? a) b
+    (do
+      (unless (= (length (a :pend)) (length (b :pend))) (break :conflict))
+      @{:slots (map (fn [x y] (if (deep= x y) x nil)) (a :slots) (b :slots))
+        :pend (map (fn [x y] (if (deep= x y) x nil)) (a :pend) (b :pend))})))
+
+(defn- call-kind [callee-abs nargs]
+  # :math1 / :math2 / :indexed / :container, or nil (unsupported)
+  (cond
+    (and callee-abs (= :cfun (callee-abs 0)))
+    (let [nm (callee-abs 1)]
+      (cond
+        (and (get pure-math-unary nm) (= nargs 1)) :math1
+        (and (get pure-math-binary nm) (= nargs 2)) :math2
+        (and (= nm "indexed?") (= nargs 1)) :indexed
+        nil))
+    (nil? callee-abs) (if (= nargs 1) :container nil)
+    nil))
+
+# Abstract interpretation over the callee's bytecode (forward jumps only).
+# Returns {:reach [bool...] :pred {pc taken?} :kinds {pc kind} :calls n} or nil
+# when the body cannot be inlined.
+(defn analyze [cd args-abs]
+  (def bc (cd :bytecode))
+  (def K (or (cd :constants) []))
+  (def n (length bc))
+  (def nslots (cd :slotcount))
+  (def states (array/new-filled n nil))
+  (def reach (array/new-filled n false))
+  (def pred @{})
+  (def kinds @{})
+  (var calls 0)
+  (var count 0)
+  (var ok true)
+  (def slots0 (array/new-filled nslots nil))
+  (for i 0 (min (length args-abs) nslots) (put slots0 i (args-abs i)))
+  (put states 0 @{:slots slots0 :pend @[]})
+  (put reach 0 true)
+  (defn flow [from to st]
+    (if (<= to from) (set ok false)
+      (if (>= to n) (set ok false)
+        (do
+          (def m (merge-state (states to) st))
+          (if (= m :conflict) (set ok false)
+            (do (put states to m) (put reach to true)))))))
+  (var pc 0)
+  (while (and ok (< pc n))
+    (when (reach pc)
+      (++ count)
+      (when (> count max-inline-ops) (set ok false))
+      (def st (states pc))
+      (def sl (array/slice (st :slots)))
+      (def pend (array/slice (st :pend)))
+      (def ins (bc pc))
+      (def op (ins 0))
+      (defn setv [a v] (if (< a nslots) (put sl a v) (set ok false)))
+      (defn next1 [] (flow pc (+ pc 1) @{:slots sl :pend pend}))
+      (cond
+        (= op 'ldc) (do (setv (ins 1) (if (< (ins 2) (length K)) (const-abs (K (ins 2))) nil)) (next1))
+        (= op 'ldi) (do (setv (ins 1) [:atom (ins 2)]) (next1))
+        (= op 'ldn) (do (setv (ins 1) [:atom nil]) (next1))
+        (= op 'ldt) (do (setv (ins 1) [:atom true]) (next1))
+        (= op 'ldf) (do (setv (ins 1) [:atom false]) (next1))
+        (= op 'movn) (do (setv (ins 1) (sl (ins 2))) (next1))
+        (= op 'movf) (do (setv (ins 2) (sl (ins 1))) (next1))
+        (or (get arith op) (get arith-im op) (get cmp op) (get cmp-im op)
+            (= op 'mod) (= op 'divf))
+        (do (setv (ins 1) nil) (next1))
+        (or (= op 'eq) (= op 'neq))
+        (let [x (atom-val (sl (ins 2))) y (atom-val (sl (ins 3)))]
+          (setv (ins 1) (if (and x y)
+                          [:atom (if (= op 'eq) (= (x 0) (y 0)) (not= (x 0) (y 0)))]
+                          nil))
+          (next1))
+        (or (= op 'eqim) (= op 'neqim))
+        (let [x (atom-val (sl (ins 2)))]
+          (setv (ins 1)
+                (if x
+                  (let [e (and (number? (x 0)) (= (x 0) (ins 3)))]
+                    [:atom (if (= op 'eqim) e (not e))])
+                  nil))
+          (next1))
+        (or (= op 'push) (= op 'push2) (= op 'push3))
+        (do
+          (for j 1 (length ins) (array/push pend (sl (ins j))))
+          (when (> (length pend) 8) (set ok false))
+          (next1))
+        (or (= op 'call) (= op 'tcall))
+        (let [cslot (if (= op 'call) (ins 2) (ins 1))
+              kind (call-kind (sl cslot) (length pend))]
+          (if (nil? kind) (set ok false)
+            (do
+              (put kinds pc kind)
+              (++ calls)
+              (def r (if (and (= kind :indexed) (atom-val (pend 0))) [:atom false] nil))
+              (array/clear pend)
+              (when (= op 'call) (setv (ins 1) r) (next1)))))
+        (or (= op 'ret) (= op 'retn)) nil
+        (= op 'jmp) (flow pc (+ pc (ins 1)) @{:slots sl :pend pend})
+        (or (= op 'jmpif) (= op 'jmpno) (= op 'jmpni) (= op 'jmpnn))
+        (let [x (atom-val (sl (ins 1)))
+              target (+ pc (ins 2))]
+          (if x
+            (let [v (x 0)
+                  taken (case op
+                          'jmpif (truthy? v)
+                          'jmpno (not (truthy? v))
+                          'jmpni (nil? v)
+                          (not (nil? v)))]
+              (put pred pc taken)
+              (if taken
+                (flow pc target @{:slots sl :pend pend})
+                (next1)))
+            (do
+              (flow pc target @{:slots sl :pend (array/slice pend)})
+              (next1))))
+        (set ok false)))
+    (++ pc))
+  (if ok {:reach reach :pred pred :kinds kinds :calls calls} nil))
+
+(defn- cs [x] (string x))
+
+(defn- emit-body [fname cd plan]
+  (def bc (cd :bytecode))
+  (def n (length bc))
+  (def nslots (cd :slotcount))
+  (def b @"")
+  (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
+  (out "static int " fname "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls) {")
+  (out "    const Bender *K = cd->constants;")
+  (out "    Bender r[" (max 1 nslots) "]; Bender a[8]; int32_t na = 0;")
+  (out "    for (int32_t i = 0; i < " (max 1 nslots) "; i++) r[i] = bender_wrap_nil();")
+  (for i 0 (min (cd :arity) nslots) (out "    r[" i "] = argv[" i "];"))
+  (out "    (void) na; (void) a;")
+  (defn r [i] (string "r[" i "]"))
+  (defn num [x] (string "bender_checktype(" x ", BENDER_NUMBER)"))
+  (defn un [x] (string "bender_unwrap_number(" x ")"))
+  (for pc 0 n
+    (when ((plan :reach) pc)
+      (def ins (bc pc))
+      (def op (ins 0))
+      (def nxt (string "goto L" (+ pc 1) ";"))
+      (out "L" pc ":;")
+      (cond
+        (= op 'ldc) (out "    " (r (ins 1)) " = K[" (ins 2) "]; " nxt)
+        (= op 'ldi) (out "    " (r (ins 1)) " = bender_wrap_integer(" (ins 2) "); " nxt)
+        (= op 'ldn) (out "    " (r (ins 1)) " = bender_wrap_nil(); " nxt)
+        (= op 'ldt) (out "    " (r (ins 1)) " = bender_wrap_true(); " nxt)
+        (= op 'ldf) (out "    " (r (ins 1)) " = bender_wrap_false(); " nxt)
+        (= op 'movn) (out "    " (r (ins 1)) " = " (r (ins 2)) "; " nxt)
+        (= op 'movf) (out "    " (r (ins 2)) " = " (r (ins 1)) "; " nxt)
+        (get arith op)
+        (out "    if (!" (num (r (ins 2))) " || !" (num (r (ins 3))) ") return 0; "
+             (r (ins 1)) " = bender_wrap_number(" (un (r (ins 2))) " " (arith op) " " (un (r (ins 3))) "); " nxt)
+        (get arith-im op)
+        (out "    if (!" (num (r (ins 2))) ") return 0; "
+             (r (ins 1)) " = bender_wrap_number(" (un (r (ins 2))) " " (arith-im op) " (double)(" (ins 3) ")); " nxt)
+        (= op 'mod)
+        (out "    if (!" (num (r (ins 2))) " || !" (num (r (ins 3))) ") return 0; "
+             "{ double x1 = " (un (r (ins 2))) ", x2 = " (un (r (ins 3))) "; "
+             (r (ins 1)) " = (x2 == 0) ? bender_wrap_number(x1) : bender_wrap_number(x1 - x2 * floor(x1 / x2)); } " nxt)
+        (= op 'divf)
+        (out "    if (!" (num (r (ins 2))) " || !" (num (r (ins 3))) ") return 0; "
+             (r (ins 1)) " = bender_wrap_number(floor(" (un (r (ins 2))) " / " (un (r (ins 3))) ")); " nxt)
+        (get cmp op)
+        (out "    if (!" (num (r (ins 2))) " || !" (num (r (ins 3))) ") return 0; "
+             (r (ins 1)) " = bender_wrap_boolean(" (un (r (ins 2))) " " (cmp op) " " (un (r (ins 3))) "); " nxt)
+        (get cmp-im op)
+        (out "    if (!" (num (r (ins 2))) ") return 0; "
+             (r (ins 1)) " = bender_wrap_boolean(" (un (r (ins 2))) " " (cmp-im op) " (double)(" (ins 3) ")); " nxt)
+        (or (= op 'eq) (= op 'neq))
+        (let [x (r (ins 2)) y (r (ins 3)) neg (if (= op 'eq) "" "!")]
+          # Exactly JOP_EQUALS/JOP_NOT_EQUALS = bender_equals, except the
+          # cases that can traverse or call a hook (same-type tuple, struct,
+          # abstract), which deopt.
+          (out "    { BenderType ta = bender_type(" x "), tb = bender_type(" y ");")
+          (out "      if (ta == tb && (ta == BENDER_TUPLE || ta == BENDER_STRUCT || ta == BENDER_ABSTRACT)) return 0;")
+          (out "      " (r (ins 1)) " = bender_wrap_boolean(" neg "(ta == tb && bender_equals(" x ", " y "))); } " nxt))
+        (= op 'eqim)
+        (out "    " (r (ins 1)) " = bender_wrap_boolean(" (num (r (ins 2))) " && (" (un (r (ins 2))) " == (double)(" (ins 3) "))); " nxt)
+        (= op 'neqim)
+        (out "    " (r (ins 1)) " = bender_wrap_boolean(!" (num (r (ins 2))) " || (" (un (r (ins 2))) " != (double)(" (ins 3) "))); " nxt)
+        (or (= op 'push) (= op 'push2) (= op 'push3))
+        (do
+          (for j 1 (length ins) (out "    a[na++] = " (r (ins j)) ";"))
+          (out "    " nxt))
+        (or (= op 'call) (= op 'tcall))
+        (let [cslot (if (= op 'call) (ins 2) (ins 1))
+              callee (r cslot)
+              kind ((plan :kinds) pc)
+              dst (if (= op 'call) (r (ins 1)) "*out")
+              tail (if (= op 'call) nxt "return 1;")]
+          (case kind
+            :math1
+            (out "    if (!bender_checktype(" callee ", BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(" callee ")) != 1 || !" (num "a[0]") ") return 0;"
+                 " (*polls)++; " dst " = bender_unwrap_cfunction(" callee ")(1, a); na = 0; " tail)
+            :math2
+            (out "    if (!bender_checktype(" callee ", BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(" callee ")) != 2 || !" (num "a[0]") " || !" (num "a[1]") ") return 0;"
+                 " (*polls)++; " dst " = bender_unwrap_cfunction(" callee ")(2, a); na = 0; " tail)
+            :indexed
+            (out "    if (!bender_checktype(" callee ", BENDER_CFUNCTION) || !bender_native_is_indexed_cfun(bender_unwrap_cfunction(" callee "))) return 0;"
+                 " (*polls)++; " dst " = bender_unwrap_cfunction(" callee ")(1, a); na = 0; " tail)
+            :container
+            (out "    { Bender co; if (!bender_native_container_call_fast(" callee ", 1, a, &co)) return 0;"
+                 " (*polls)++; " dst " = co; na = 0; } " tail)))
+        (= op 'ret) (out "    *out = " (r (ins 1)) "; return 1;")
+        (= op 'retn) (out "    *out = bender_wrap_nil(); return 1;")
+        (= op 'jmp) (out "    goto L" (+ pc (ins 1)) ";")
+        (or (= op 'jmpif) (= op 'jmpno) (= op 'jmpni) (= op 'jmpnn))
+        (let [x (r (ins 1))
+              test (case op
+                     'jmpif (string "bender_truthy(" x ")")
+                     'jmpno (string "!bender_truthy(" x ")")
+                     'jmpni (string "bender_checktype(" x ", BENDER_NIL)")
+                     (string "!bender_checktype(" x ", BENDER_NIL)"))
+              target (+ pc (ins 2))
+              p (get (plan :pred) pc)]
+          (cond
+            (= p true) (out "    if (!(" test ")) return 0; goto L" target ";")
+            (= p false) (out "    if (" test ") return 0; goto L" (+ pc 1) ";")
+            (out "    if (" test ") goto L" target "; goto L" (+ pc 1) ";"))))))
+  (out "}")
+  (string b))
+
+(defn- c-string-literal [s]
+  (def b @"\"")
+  (each c s
+    (cond
+      (or (= c 34) (= c 92)) (buffer/push-string b (string "\\" (string/from-bytes c)))
+      (and (>= c 32) (< c 127)) (buffer/push-byte b c)
+      (buffer/push-string b (string/format "\\%03o" c))))
+  (buffer/push-string b "\"")
+  (string b))
+
+# Fold a name bucket's :calledges rows (same rule as callgraph-executors).
+(defn- fold-calledges [bucket]
+  (var acc nil)
+  (var opened false)
+  (each row bucket
+    (def ce (get row :calledges))
+    (cond
+      (or (nil? ce) (= ce :open) (not (indexed? ce))) (set opened true)
+      (nil? acc) (set acc (map |$ ce))
+      (not= (length acc) (length ce)) (set opened true)
+      (set acc (map (fn [l r]
+                      (cond (nil? l) r (nil? r) l
+                            (or (= l true) (= l :open) (= r true) (= r :open)) :open
+                            (not= (l 0) (r 0)) :open
+                            @[(l 0) (+ (l 1) (r 1)) (+ (l 2) (r 2))]))
+                    acc ce))))
+  (if opened nil acc))
+
+# Closed string value set per parameter slot from :vals (union over rows);
+# nil when unobserved, open or not all strings.
+(defn- fold-vals [bucket slot]
+  (var acc @[])
+  (var bad false)
+  (each row bucket
+    (def v (get (get row :vals @[]) slot))
+    (cond
+      (nil? v) nil
+      (not (indexed? v)) (set bad true)
+      (each x v
+        (if (string? x)
+          (unless (index-of x acc) (array/push acc x))
+          (set bad true)))))
+  (if (or bad (empty? acc) (> (length acc) max-variants)) nil acc))
+
+(defn- descriptor-key [d]
+  [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
+   (map (fn [x] (if (loop-executor/primitive-constant? x) (tuple (type x) x) :opaque))
+        (or (d :constants) []))
+   (d :bytecode-words)])
+
+# Shape-only descriptor: the exact structural contract of a callee whose
+# body is only ever run inline. Its region mask is all zero, so the VM never
+# enters it; it exists so lazy attachment proves the live definition's
+# identity for bender_native_inline_ok.
+(defn emit-shape [id d]
+  (def b @"")
+  (defn out [& xs] (buffer/push-string b ;(map string xs)) (buffer/push-string b "\n"))
+  (def tag (string "nx_" id))
+  (def n (length (d :bytecode)))
+  (def nwords (if (zero? n) 0 (+ 1 (div (- n 1) 64))))
+  (out "/* AI-authored (S1-a) shape-only descriptor for " (d :name) ": identity proof for inline callers; never entered. */")
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
+       tag "_ops, " tag "_vmexits, " tag "_conts;")
+  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) { (void) f; (void) d; (void) pc; return BENDER_NATIVE_VM; }")
+  (out "static const uint32_t " tag "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
+  (out "static const BenderNativeConstant " tag "_constants[] = {")
+  (each x (or (d :constants) [])
+    (if (loop-executor/primitive-constant? x)
+      (out "{" (case (type x) :number "BENDER_NUMBER" :boolean "BENDER_BOOLEAN" "BENDER_NIL")
+           "," (if (number? x) (string/format "%#.17g" x) (if x "1" "0")) "},")
+      (out "{((BenderType)BENDER_NATIVE_OPAQUE),0},")))
+  (out "{BENDER_NIL,0}};")
+  (when (> nwords 0)
+    (out "static const uint64_t " tag "_mask[] = {"
+         (string/join (seq [_ :range [0 nwords]] "0x0000000000000000") ",") "};"))
+  (out "static const BenderNativeCode " tag "_code = {" tag "," tag "_words," tag "_constants,"
+       (if (zero? nwords) "NULL," (string tag "_mask,"))
+       (string/join (map string [n (d :slotcount) (d :arity) (d :min-arity) (d :max-arity)
+                                 (d :flags) (length (or (d :constants) []))]) ",") ","
+       nwords "};")
+  (string b))
+
+# Plan inline sites for the selected executors.
+# opts: :defs :executors :executor-keys :profile-index :name-ids
+# Returns @{:sites @{executor-id @{pc site}} :shape @{callee-id true} :c "..."
+#           :lines @["native-inline ..."]}
+(defn plan [opts]
+  (def defs (opts :defs))
+  (def profile-index (opts :profile-index))
+  (def name-ids (opts :name-ids))
+  (def key->id @{})
+  (eachp [id key] (opts :executor-keys) (unless (get key->id key) (put key->id key id)))
+  (def exec-set @{})
+  (each id (opts :executors) (put exec-set id true))
+  (def sites @{})
+  (def shape @{})
+  (def code @"")
+  (def lines @[])
+  (def fwd @{})
+  (when profile-index
+    (each eid (opts :executors)
+      (def info (get defs eid))
+      (def d (info :d))
+      (def bc (d :bytecode))
+      (def consts (or (d :constants) []))
+      (def bucket (get profile-index (info :name)))
+      (def ce (and bucket (fold-calledges bucket)))
+      (when ce
+        (for k 1 (- (length bc) 1)
+          (def ins (bc k))
+          (def prev (bc (- k 1)))
+          (when (and (= 'call (ins 0)) (= 'ldc (prev 0)) (= (prev 1) (ins 2))
+                     (< (prev 2) (length consts)) (function? (consts (prev 2)))
+                     (< k (length ce)))
+            (def f (consts (prev 2)))
+            (def cd (disasm f))
+            (def cname (string (cd :name)))
+            (def slot (ce k))
+            (when (os/getenv "BENDER_INLINE_DEBUG")
+              (eprint "inline-debug site " eid " " k " " cname " slot=" (string/format "%j" slot)
+                      " arity=" (cd :arity) "/" (cd :min-arity) "/" (cd :max-arity)
+                      " vararg=" (cd :vararg) " defs=" (length (or (cd :defs) []))
+                      " envs=" (length (or (cd :environments) []))
+                      " cands=" (length (get name-ids cname @[]))))
+            (when (and (indexed? slot) (= 3 (length slot)) (= (slot 0) cname)
+                       (>= (slot 1) min-site-calls)
+                       (not (cd :vararg)) (= (cd :arity) (cd :min-arity) (cd :max-arity))
+                       (empty? (or (cd :defs) [])) (empty? (or (cd :environments) [])))
+              # The callee's own analysis definition (same name and bytecode).
+              (def cands (filter (fn [cid] (deep= (((get defs cid) :d) :bytecode) (cd :bytecode)))
+                                 (get name-ids cname @[])))
+              (when (= 1 (length cands))
+                (def cid (cands 0))
+                (def cdef ((get defs cid) :d))
+                (when (cdef :bytecode-words)
+                  (def ckey (descriptor-key cdef))
+                  (def code-id (or (get key->id ckey) cid))
+                  (def cbucket (get profile-index cname))
+                  # Value specialization on the first parameter with a closed
+                  # string :vals set; otherwise one generic body.
+                  (var vslot nil)
+                  (var vals nil)
+                  (when cbucket
+                    (for i 0 (cd :arity)
+                      (when (nil? vslot)
+                        (def vs (fold-vals cbucket i))
+                        (when vs (set vslot i) (set vals vs)))))
+                  (def base (string "nx_inl_" eid "_" k))
+                  (def variants @[])
+                  (if vals
+                    (eachp [vi v] vals
+                      (def args (array/new-filled (cd :arity) nil))
+                      (put args vslot [:atom v])
+                      (def pl (analyze cd args))
+                      (when pl (array/push variants [v (string base "_v" vi) pl])))
+                    (let [pl (analyze cd (array/new-filled (cd :arity) nil))]
+                      (when pl (array/push variants [nil (string base "_g") pl]))))
+                  (unless (empty? variants)
+                    (var maxp 0)
+                    (each [v fname pl] variants
+                      (set maxp (max maxp (+ 1 (pl :calls))))
+                      (buffer/push-string code (emit-body fname cd pl)))
+                    # Dispatcher: pick the body specialized for the argument's
+                    # bytes; anything else deopts to the ordinary call.
+                    (buffer/push-string code
+                      (string "static int " base "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls) {\n"))
+                    (if vals
+                      (do
+                        (buffer/push-string code
+                          (string "    if (!bender_checktype(argv[" vslot "], BENDER_STRING)) return 0;\n"
+                                  "    { const uint8_t *sx = bender_unwrap_string(argv[" vslot "]); int32_t n = bender_string_length(sx);\n"))
+                        (each [v fname pl] variants
+                          (buffer/push-string code
+                            (string "      if (n == " (length v) " && !memcmp(sx, " (c-string-literal v) ", " (length v) ")) return "
+                                    fname "(cd, argv, out, polls);\n")))
+                        (buffer/push-string code "    }\n    return 0;\n}\n"))
+                      (buffer/push-string code
+                        (string "    return " ((variants 0) 1) "(cd, argv, out, polls);\n}\n")))
+                    (unless (or (get exec-set code-id) (get shape code-id)) (put shape code-id true))
+                    (put fwd code-id true)
+                    (def per (or (get sites eid) @{}))
+                    (put per k {:fn base :code (string "nx_" code-id "_code") :argc (cd :arity) :maxp maxp})
+                    (put sites eid per)
+                    (array/push lines (string "native-inline " eid " " k " " cname " callee=" cid
+                                              " variants=" (string/join (map (fn [x] (string (or (x 0) "*"))) variants) ",")
+                                              " maxpolls=" maxp)))))))))))
+  (def head @"")
+  (when (not (empty? fwd))
+    (buffer/push-string head "/* AI-authored (S1-a) call-tree inline bodies (tools/native-inline.ben). */\n#include <string.h>\n")
+    (each id (sort (keys fwd))
+      (buffer/push-string head (string "static const BenderNativeCode nx_" id "_code;\n"))))
+  @{:sites sites :shape shape :c (string head code) :lines lines})
