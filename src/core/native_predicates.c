@@ -90,6 +90,14 @@ static int bender_native_preds_ready;
  * Anything else -- a backward jump, a resume, an unknown callee, a
  * breakpoint bit -- returns 0 and the predicate is left to the VM.
  *
+ * The count is derived once, at registration: a breakpoint bit makes it 0
+ * only if it is already present then. Counts are not re-derived when a
+ * breakpoint is set later, when the predicate is traced, or on a native
+ * epoch change, so such a predicate keeps its fast path (and its count).
+ * This is not a regression: the fast path never ran the predicate's frame,
+ * so breakpoints and traces inside a core predicate were already skipped
+ * natively before poll accounting existed.
+ *
  * Boot bodies (src/boot/boot.ben), generation 2 codegen:
  *   nil? true? false?          (ld* 1) (eq 2 0 1) (ret 2)           -> 1
  *   empty?                     (ldn 1) (next 2 0 1) (eq ..) (ret)    -> 1
