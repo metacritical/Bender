@@ -13,6 +13,26 @@ machine() {
   echo "bun: $(bun --version 2>/dev/null || echo n/a)"
 }
 
+FAILED=0
+# check <label> <expected> <cmd...>: run once, require exit status 0 and an
+# exact stdout match. A nonzero exit status is a real failure, not noise.
+check() {
+  local label="$1" expected="$2"; shift 2
+  local out status
+  out=$("$@" 2>/dev/null)
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL $label: exit status $status (expected 0)"
+    FAILED=1
+  elif [ "$out" != "$expected" ]; then
+    echo "FAIL $label: output mismatch"
+    diff <(printf '%s\n' "$out") <(printf '%s\n' "$expected") | head -10
+    FAILED=1
+  else
+    echo "OK $label"
+  fi
+}
+
 # time_case <label> <cmd...>: run REPS times, print each + stats
 time_case() {
   local label="$1"; shift
@@ -50,12 +70,17 @@ echo
 
 # correctness first (fail fast on mismatch)
 echo "--- correctness ---"
-diff <($B nbody.ben 1000 2>/dev/null) <(printf -- '-0.169075164\n-0.169087605\n') && echo "nbody 1000 OK"
-diff <($B spectralnorm.ben 100 2>/dev/null) <(printf -- '1.274219991\n') && echo "spectral 100 OK"
-diff <($B fannkuch.ben 7 2>/dev/null) <(printf -- '228\nPfannkuchen(7) = 16\n') && echo "fannkuch 7 OK"
-diff <(/tmp/bg-nbody 1000 2>/dev/null) <(printf -- '-0.169075164\n-0.169087605\n') && echo "nbody native OK"
-diff <(/tmp/bg-spectral 100 2>/dev/null) <(printf -- '1.274219991\n') && echo "spectral native OK"
-diff <(/tmp/bg-fannkuch 7 2>/dev/null) <(printf -- '228\nPfannkuchen(7) = 16\n') && echo "fannkuch native OK"
+check "nbody 1000 source" '-0.169075164
+-0.169087605' $B nbody.ben 1000
+check "spectral 100 source" '1.274219991' $B spectralnorm.ben 100
+check "fannkuch 7 source" '228
+Pfannkuchen(7) = 16' $B fannkuch.ben 7
+check "nbody 1000 native" '-0.169075164
+-0.169087605' /tmp/bg-nbody 1000
+check "spectral 100 native" '1.274219991' /tmp/bg-spectral 100
+check "fannkuch 7 native" '228
+Pfannkuchen(7) = 16' /tmp/bg-fannkuch 7
+[ "$FAILED" -eq 0 ] || { echo; echo "correctness FAILED"; exit 1; }
 echo
 
 echo "--- perf ---"

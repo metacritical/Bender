@@ -107,5 +107,6 @@
   (for step 0 n (advance DT xs ys zs vxs vys vzs ms))
   (print (string/format "%.9f" (energy xs ys zs vxs vys vzs ms))))
 
-# top-level call runs in AOT images; os/exit beats the CLI auto-call
-(os/exit (main))
+# top-level call runs in AOT images; os/exit beats the CLI auto-call.
+# main returns nil, so exit with an explicit 0 to report success.
+(os/exit (do (main) 0))
