@@ -35,7 +35,7 @@ change, which is the same approach the FFI alias tier takes
 3. `tools/mkimage.ben` finds the unique function object across all loaded
    module environments (`module/cache`) that matches every manifest fact.
    It then prepends `(native-link-install '<function> <id>)`.
-4. At image start, `bender_native_link_install` (src/core/bytecode.c)
+4. At image start, `bender_native_link_install` (src/core/native_link.c)
    rewrites the definition in place into `push args; ldc wrapper; tcall`
    and sets `BENDER_FUNCDEF_FLAG_FFI_ALIAS`. As a result, JOP_CALL and loop
    executors call the wrapper directly. The original body's contents
