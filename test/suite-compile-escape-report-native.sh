@@ -1,7 +1,7 @@
 #!/bin/sh
 # AI-authored narrow existing-executor witness; not a broad native/AOT gate.
 # Requires a hash-verified isolated runtime from suite-compile-escape-report.sh.
-# RIPWIRE_TEST_DEPS: src/core/bytecode.c src/core/compile.c test/c/test-compile-escape-report-native.c test/c0-fixture-source.py
+# RIPWIRE_TEST_DEPS: src/core/bytecode.c src/core/bytecode_inventory.c src/core/compile.c test/c/test-compile-escape-report-native.c test/c0-fixture-source.py
 set -eu
 : "${C0_FIXTURE_SOURCE:?select source-verified isolated fixture directory}"
 root=$C0_FIXTURE_SOURCE

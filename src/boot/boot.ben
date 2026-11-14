@@ -7670,6 +7670,7 @@
      "src/core/proc.h"
      "src/core/regalloc.h"
      "src/core/compile.h"
+     "src/core/bytecode_internal.h"
      "src/core/emit.h"
      "src/core/symcache.h"])
 
@@ -7680,6 +7681,18 @@
      "src/core/asm.c"
      "src/core/buffer.c"
      "src/core/bytecode.c"
+     # Modules split from bytecode.c follow it directly so its code stays one
+     # contiguous block in the amalgamation (layout-sensitive; see
+     # docs/internals/bytecode-module-map.md).
+     "src/core/bytecode_lvn.c"
+     "src/core/bytecode_flow.c"
+     "src/core/bytecode_movopt.c"
+     "src/core/bytecode_inline.c"
+     "src/core/bytecode_optimize.c"
+     "src/core/bytecode_inventory.c"
+     "src/core/native_predicates.c"
+     "src/core/native_registry.c"
+     "src/core/native_link.c"
      "src/core/capi.c"
      "src/core/cfuns.c"
      "src/core/compile.c"
