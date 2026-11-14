@@ -280,8 +280,13 @@
             (out "    if (!bender_checktype(" callee ", BENDER_CFUNCTION) || !bender_native_is_indexed_cfun(bender_unwrap_cfunction(" callee "))) return 0;"
                  " (*polls)++; " dst " = bender_unwrap_cfunction(" callee ")(1, a); na = 0; " tail)
             :container
-            (out "    { Bender co; if (!bender_native_container_call_fast(" callee ", 1, a, &co)) return 0;"
-                 " (*polls)++; " dst " = co; na = 0; } " tail)))
+            # Only true containers: a keyword or symbol callee is a method
+            # call in the VM (and raises for these shapes), never a read.
+            (do
+              (out "    if (!bender_checktypes(" callee ", BENDER_TFLAG_DICTIONARY | BENDER_TFLAG_INDEXED | BENDER_TFLAG_STRING | BENDER_TFLAG_BUFFER)) return 0;")
+              (out "    { Bender co; if (!bender_native_container_call_fast(" callee ", 1, a, &co)) return 0;"
+                   " (*polls)++; " dst " = co; na = 0; } " tail))
+            (error (string "native-inline: unplanned call kind " kind))))
         (= op 'ret) (out "    *out = " (r (ins 1)) "; return 1;")
         (= op 'retn) (out "    *out = bender_wrap_nil(); return 1;")
         (= op 'jmp) (out "    goto L" (+ pc (ins 1)) ";")

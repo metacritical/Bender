@@ -118,6 +118,12 @@ int main(int argc, char **argv) {
     bender_gcroot(tup);
     check("tuple receiver", trained, tup, 12, BENDER_SIGNAL_OK);
 
+    /* Keyword and symbol receivers for the container callee (seg's (p 0)):
+     * the VM treats (:ab 0) / ('ab 0) as method calls and raises; the inline
+     * body must deopt so the VM raises the same error. */
+    check("keyword receiver :ab", trained, bender_ckeywordv("ab"), 4, BENDER_SIGNAL_ERROR);
+    check("symbol receiver ab", trained, bender_csymbolv("ab"), 4, BENDER_SIGNAL_ERROR);
+
     /* Traced callee: the VM prints a trace line for each call, so the inline
      * body must stand aside. */
     fn_ease2->gc.flags |= BENDER_FUNCFLAG_TRACE;
