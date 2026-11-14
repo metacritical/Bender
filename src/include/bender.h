@@ -1344,6 +1344,26 @@ typedef struct BenderNativeCode {
 BENDER_API int bender_native_register(BenderFunction *, const BenderNativeCode *);
 BENDER_API int bender_native_matches(BenderFuncDef *, const BenderNativeCode *);
 BENDER_API int bender_native_poll(int condition);
+/* AI-authored (S1-a) call-tree inlining support. A generated executor may
+ * evaluate a pure callee inline (a C translation of its bytecode) instead of
+ * performing the call, only when bender_native_inline_ok proves the callee's
+ * identity: `callee` is a Bender function whose definition has `code` (the
+ * callee's registered descriptor) attached and structurally verified for the
+ * current validation epoch, it is not traced, no profile is being recorded,
+ * the fiber is not at a breakpoint or overflowing, and argc fits its arity.
+ * bender_native_poll_room(n) is 1 when n consecutive interrupt polls would all
+ * pass (so the inline body cannot hide an interrupt point); the caller then
+ * charges exactly the polls the VM would have made with
+ * bender_native_poll_consume. bender_native_s1a is the run-time kill switch
+ * (BENDER_NATIVE_S1A=<mask> at init; bit 1 enables inlining). */
+BENDER_API extern int bender_native_s1a;
+BENDER_API int bender_native_inline_ok(BenderFiber *fiber, Bender callee,
+                                       const BenderNativeCode *code, int32_t argc);
+BENDER_API int bender_native_poll_room(int32_t n);
+BENDER_API void bender_native_poll_consume(int32_t n);
+/* Pure cfunctions an inline body may call directly (see math.c/corelib.c). */
+BENDER_API int bender_native_pure_math_cfun(BenderCFunction f);
+BENDER_API int bender_native_is_indexed_cfun(BenderCFunction f);
 /* Validate/normalize a closure environment before native read-only access. */
 BENDER_API int bender_env_valid(BenderFuncEnv *env);
 BENDER_API BenderCFunction bender_native_alias_cfun(Bender callee, int32_t argc);

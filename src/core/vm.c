@@ -454,6 +454,67 @@ int bender_native_poll(int condition) {
 #endif
 }
 
+/* AI-authored (S1-a): see bender.h. Exact poll accounting for inline
+ * callee bodies: vm_poll_condition trips when auto_suspend is set or when a
+ * decrement reaches zero, so n polls in a row all pass iff auto_suspend is
+ * clear and either there is no quantum or more than n remain. */
+BENDER_API int bender_native_s1a = 1;
+
+BENDER_API int bender_native_poll_room(int32_t n) {
+#ifdef BENDER_NO_INTERPRETER_INTERRUPT
+    (void)n;
+    return 1;
+#else
+    if (bender_atomic_load_relaxed(&bender_vm.auto_suspend)) return 0;
+    if (!bender_vm.quantum) return 1;
+    return bender_vm.quantum_remaining > n;
+#endif
+}
+
+BENDER_API void bender_native_poll_consume(int32_t n) {
+#ifdef BENDER_NO_INTERPRETER_INTERRUPT
+    (void)n;
+#else
+    if (bender_vm.quantum) bender_vm.quantum_remaining -= n;
+#endif
+}
+
+BENDER_API int bender_native_inline_ok(BenderFiber *fiber, Bender callee,
+                                       const BenderNativeCode *code, int32_t argc) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    if (!bender_checktype(callee, BENDER_FUNCTION)) return 0;
+    BenderFunction *fn = bender_unwrap_function(callee);
+    BenderFuncDef *def = fn->def;
+    /* Identity: the definition carries exactly this descriptor, attached by
+     * exact structural match (every bytecode word, primitive constants,
+     * arity, flags). Opaque constants are re-read and guarded by the inline
+     * body itself. */
+    if (NULL == def || def->native_code != code) return 0;
+    /* Everything JOP_CALL would do besides running the body must be absent:
+     * a trace line, a profile record, a breakpoint, an overflow error. */
+    if (fn->gc.flags & BENDER_FUNCFLAG_TRACE) return 0;
+    if (NULL != bender_vm.profile_table) return 0;
+    if (fiber->flags & BENDER_FIBER_BREAKPOINT) return 0;
+    if (fiber->stack_overflowed) return 0;
+    if (fiber->stacktop > fiber->maxstack) return 0;
+    /* Calls made inside the callee check stacktop > maxstack against the
+     * callee's frame (stackstart + slotcount + frame header + its pushed
+     * arguments, at most 8 in an inline body): require that headroom so no
+     * inline body can hide a "stack overflow" the VM would raise. */
+    if ((int64_t) fiber->stackstart + def->slotcount + BENDER_FRAME_SIZE + 8 > fiber->maxstack) return 0;
+    if (def->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_NEEDSENV |
+                      BENDER_FUNCDEF_FLAG_STRUCTARG | BENDER_FUNCDEF_FLAG_NAMEDARGS)) return 0;
+    if (def->environments_length != 0) return 0;
+    if (argc != def->arity || argc < def->min_arity || argc > def->max_arity) return 0;
+    if ((def->native_verified != code || def->native_verified_epoch != bender_vm.native_epoch) &&
+            !bender_native_revalidate(def)) return 0;
+    return 1;
+#else
+    (void) fiber; (void) callee; (void) code; (void) argc;
+    return 0;
+#endif
+}
+
 /* Native executors may call an installed FFI alias wrapper directly only
  * under the exact conditions of the VM's alias fast path: function callee,
  * runtime alias marker, no trace hook, no active profiler, matching argc,
@@ -4118,6 +4179,10 @@ int bender_init(void) {
     {
         const char *s3 = getenv("BENDER_NATIVE_S3LITE");
         if (NULL != s3) bender_native_s3lite = atoi(s3);
+    }
+    {
+        const char *s1 = getenv("BENDER_NATIVE_S1A");
+        if (NULL != s1) bender_native_s1a = atoi(s1);
     }
     bender_vm.native_continuations = 0;
     bender_vm.native_continuation_refusals = 0;

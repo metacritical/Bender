@@ -312,6 +312,21 @@ BENDER_DEFINE_MATH2OP(hypot, hypot, "(math/hypot a b)", "Returns c from the equa
 BENDER_DEFINE_MATH2OP(nextafter, nextafter,  "(math/next x y)", "Returns the next representable floating point value after x in the direction of y.")
 #endif
 
+/* AI-authored (S1-a). Identify the numeric math cfunctions an executor's
+ * inline callee body may call directly, instead of through JOP_CALL: returns
+ * the exact argument count they take (every argument a number), or 0. With
+ * that arity and numeric arguments these bodies only read argv and return a
+ * number: no allocation, callback, signal or error is reachable. Calling the
+ * cfunction itself (not a re-implementation) keeps results bit-identical. */
+BENDER_API int bender_native_pure_math_cfun(BenderCFunction f) {
+    if (f == bender_floor || f == bender_ceil || f == bender_sqrt ||
+            f == bender_sin || f == bender_cos || f == bender_tan ||
+            f == bender_exp || f == bender_log || f == bender_fabs ||
+            f == bender_trunc || f == bender_round) return 1;
+    if (f == bender_pow || f == bender_atan2 || f == bender_hypot) return 2;
+    return 0;
+}
+
 BENDER_CORE_FN(bender_not, "(not x)", "Returns the boolean inverse of x.") {
     bender_fixarity(argc, 1);
     return bender_wrap_boolean(!bender_truthy(argv[0]));
