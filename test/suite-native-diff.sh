@@ -97,4 +97,9 @@ run_fixture fieldhint test/fixtures/native-field-hint.ben test/native-field-hint
 run_fixture inline test/fixtures/native-inline.ben test/native-inline.c test/native-inline-train.ben
 run_fixture superops test/fixtures/native-superops.ben test/native-superops.c
 run_fixture predpolls test/fixtures/native-predicate-polls.ben test/native-predicate-polls.c
+# The same fixture with superinstructions off (generation-1 push + call
+# sites): the unfused JOP_CALL path of the predicate ladder. The subshell
+# keeps the switch out of later fixtures; a failure still stops the suite.
+(export BENDER_CODEGEN_SUPEROPS=0
+ run_fixture predpolls-gen1 test/fixtures/native-predicate-polls.ben test/native-predicate-polls.c)
 echo "native differential matrix passed: $root"
