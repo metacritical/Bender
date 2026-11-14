@@ -1516,6 +1516,9 @@ struct BenderFuncDef {
      * every invalidation (resume, breakpoint write, publication). */
     const BenderNativeCode *native_verified;
     uint64_t native_verified_epoch;
+    /* AI-authored (S1-a): 1 + the native_code_epoch at which this def's
+     * attached descriptor was last proven for inline use (0 = never). */
+    uint64_t native_inline_epoch;
     uint32_t *closure_bitset; /* Bit set indicating which slots can be referenced by closures. */
 
     /* Various debug information */

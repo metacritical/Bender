@@ -506,8 +506,14 @@ BENDER_API int bender_native_inline_ok(BenderFiber *fiber, Bender callee,
                       BENDER_FUNCDEF_FLAG_STRUCTARG | BENDER_FUNCDEF_FLAG_NAMEDARGS)) return 0;
     if (def->environments_length != 0) return 0;
     if (argc != def->arity || argc < def->min_arity || argc > def->max_arity) return 0;
-    if ((def->native_verified != code || def->native_verified_epoch != bender_vm.native_epoch) &&
-            !bender_native_revalidate(def)) return 0;
+    /* Identity proof cached per definition under the code-mutation epoch
+     * (state.h): re-proven after any breakpoint write, invalidation or
+     * publication, and whenever another descriptor was verified since. */
+    if (def->native_verified != code || def->native_inline_epoch == 0 ||
+            def->native_inline_epoch != bender_vm.native_code_epoch + 1) {
+        if (!bender_native_revalidate(def) || def->native_verified != code) return 0;
+        def->native_inline_epoch = bender_vm.native_code_epoch + 1; /* 0 = never */
+    }
     return 1;
 #else
     (void) fiber; (void) callee; (void) code; (void) argc;

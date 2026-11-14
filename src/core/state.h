@@ -181,6 +181,15 @@ struct BenderVM {
      * descriptor publication; a def's cached verdict is usable only at
      * the epoch it was proven at (see BenderFuncDef.native_verified). */
     uint64_t native_epoch;
+    /* AI-authored (S1-a): code-mutation epoch. Bumped only where a
+     * definition's code or attachments change through the runtime's own
+     * APIs -- debugger breakpoint writes and every other
+     * bender_native_invalidate, and descriptor publication -- not on VM
+     * resume. Inline callee bodies (bender_native_inline_ok) cache their
+     * identity proof under it, because a resume happens on every
+     * C-to-Bender callback and re-proving a 600-word callee each time cost
+     * more than the inlining saved. */
+    uint64_t native_code_epoch;
 
     /* The current running fiber on the current thread.
      * Set and unset by functions in vm.c */

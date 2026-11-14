@@ -824,6 +824,7 @@ BENDER_API int bender_ffi_alias_install(BenderFunction *f, int32_t thunk_index, 
      * shim cannot match a descriptor anyway). */
     d->native_code = NULL;
     d->native_verified = NULL;
+    d->native_inline_epoch = 0;
     d->native_verified_epoch = 0;
     int32_t w = 0;
     int32_t off = 0;

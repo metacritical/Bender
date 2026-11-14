@@ -64,6 +64,7 @@ static Bender arr(int n, ...) {
 
 int main(int argc, char **argv) {
     assert(argc == 2);
+    setvbuf(stdout, NULL, _IONBF, 0);
     /* The fixture imports ./native-inline-lib relative to its own file. */
     bender_init();
     bender_vm.quantum = 0;
@@ -135,6 +136,25 @@ int main(int argc, char **argv) {
     x = check("detached callee descriptor", trained, ps, 6, BENDER_SIGNAL_OK);
     if (TEST_BUDGET >= 200) assert(x > 0 && "inlined an unproven callee");
     assert(bender_native_register(fn_ease2, &NX_CODE(ease2)));
+
+    /* A breakpoint write in the callee invalidates its cached identity
+     * proof (code-mutation epoch): the next inline_ok refuses, and accepts
+     * again once the breakpoint is cleared. */
+    {
+        Bender fargs[3] = { trained, ps, bender_wrap_integer(0) };
+        BenderFiber *fb = bender_fiber(caller, 64, 3, fargs);
+        assert(fb);
+        bender_gcroot(bender_wrap_fiber(fb));
+        fb->stackstart = fb->stacktop;
+        Bender cal = bender_wrap_function(fn_ease2);
+        assert(bender_native_inline_ok(fb, cal, &NX_CODE(ease2), 2));
+        bender_debug_break(fn_ease2->def, 1);
+        assert(!bender_native_inline_ok(fb, cal, &NX_CODE(ease2), 2) && "breakpoint not seen by inline proof");
+        bender_debug_unbreak(fn_ease2->def, 1);
+        assert(bender_native_inline_ok(fb, cal, &NX_CODE(ease2), 2));
+        bender_gcunroot(bender_wrap_fiber(fb));
+        puts("breakpoint in callee: inline identity proof refused, then restored");
+    }
 
     /* Run-time kill switch. */
     bender_native_s1a = 0;
