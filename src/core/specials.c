@@ -622,6 +622,7 @@ static int namelocal(BenderCompiler *c, const uint8_t *head, int32_t flags, Bend
                             ret.envindex >= 0;
     /* optimization for `(def x my-def)` - don't emit a movn/movf instruction, we can just alias my-def */
     /* TODO - implement optimization for `(def x my-var)` correctly as well w/ de-aliasing */
+    int coalesced = 0;
     int canAlias = !(flags & BENDER_SLOT_MUTABLE) &&
                    !(ret.flags & BENDER_SLOT_MUTABLE) &&
                    (ret.flags & BENDER_SLOT_NAMED) &&
@@ -637,6 +638,7 @@ static int namelocal(BenderCompiler *c, const uint8_t *head, int32_t flags, Bend
          * unowned local; name it in place instead of `movn named temp`. */
         isUnnamedRegister = 1; /* the name now owns the slot: never free it */
         c->def_coalesce_index = -1; /* consumed; see benderc_bind_pair */
+        coalesced = 1;
     } else if (!isUnnamedRegister) {
         /* Slot is not able to be named */
         BenderSlot localslot = benderc_farslot(c);
@@ -648,6 +650,16 @@ static int namelocal(BenderCompiler *c, const uint8_t *head, int32_t flags, Bend
         def_flags |= BENDER_DEFFLAG_NO_UNUSED;
     }
     benderc_nameslot(c, head, ret, def_flags);
+    if (coalesced) {
+        /* benderc_nameslot dates the binding from the last emitted
+         * instruction, which here is the producer itself (the call that
+         * writes the slot), so a debugger stopped at that call would list
+         * the binding with the temp's stale value. Date it from the next
+         * instruction instead, i.e. once the value is in the slot. (On the
+         * copy path the last instruction is the movn, as before.) */
+        c->scope->syms[bender_v_count(c->scope->syms) - 1].birth_pc =
+            (uint32_t) bender_v_count(c->buffer);
+    }
     return !isUnnamedRegister;
 }
 

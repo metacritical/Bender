@@ -214,6 +214,16 @@
 (def locals ((first (debug/stack dfib)) :locals))
 (assert (and (= 2 (get locals 'r)) (= 4 (get locals 's))) "debug locals show coalesced defs")
 (assert (deep= [2 4] (resume dfib)) "resumes after debug")
+# A coalesced binding is born after its producer: while the rhs call runs,
+# the caller's frame does not list the binding (its slot is still stale).
+(def outer (load-src "(fn [h] (def v (h 1)) (debug) v)" false))
+(def ofib (fiber/new (fn [] (outer (fn [x] (debug) (+ x 1)))) :d))
+(resume ofib)
+(def caller-frame ((debug/stack ofib) 1))
+(assert (not (has-key? (caller-frame :locals) 'v)) "binding not listed during its rhs call")
+(resume ofib)
+(assert (= 2 (get ((first (debug/stack ofib)) :locals) 'v)) "binding listed after its rhs call")
+(assert (= 2 (resume ofib)) "outer completes")
 
 # ---------------------------------------------------------------------------
 # 4. Quantum preemption still reaches a loop whose body holds only lowered

@@ -606,9 +606,10 @@
           (when (and (= 'ldc (op 0)) (= ci (op 2)))
             (when hit (error "mkimage: duplicate placeholder call site"))
             # Two binding shapes are proven: the pre-increment-1 codegen's
-            # `call A; movn named A`, and (AI-authored, bytecode increment 1
-            # copy coalescing) the call writing the named slot directly,
-            # where the symbolmap entry is born at the call itself.
+            # `call A; movn named A` (binding born at the movn), and
+            # (AI-authored, bytecode increment 1 copy coalescing) the call
+            # writing the named slot directly, where the binding is born at
+            # the instruction after the call. Both are born at pc + 2.
             (def call-shape (and (> pc 1) (< (+ pc 1) (length ins))
                                  (= 'push ((ins (- pc 1)) 0))
                                  (= 'call ((ins (+ pc 1)) 0))
@@ -616,8 +617,8 @@
             (def copied (and call-shape (< (+ pc 2) (length ins))
                              (= 'movn ((ins (+ pc 2)) 0))
                              (= ((ins (+ pc 1)) 1) ((ins (+ pc 2)) 2))))
-            (def binding-pc (if copied (+ pc 2) (+ pc 1)))
-            (def binding-slot ((ins binding-pc) 1))
+            (def binding-slot (if call-shape ((ins (if copied (+ pc 2) (+ pc 1))) 1) nil))
+            (def binding-pc (+ pc 2))
             (unless (and call-shape
                          (or copied
                              (find (fn [m] (and (= (m 0) binding-pc) (= (m 2) binding-slot)
