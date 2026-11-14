@@ -19,7 +19,7 @@ authorship and license header.
 | `src/core/bytecode_inline.c` | 172 | `bender_bytecode_inline_chunk` |
 | `src/core/bytecode_inventory.c` | 449 | bounded C0 inventory diagnostic `bender_bytecode_inventory` |
 | `src/core/native_registry.c` | 388 | executor descriptors: exact structural match (`native_structure_matches`, the verifier opcode allowlist read by `test/native-executor-allowlist.py`), `bender_native_matches`, revalidation, registration, registry and buckets, lazy attach, epochs, stats |
-| `src/core/native_predicates.c` | 212 | core-predicate recognition (`bender_native_register_predicates`, `bender_native_core_predicate`) |
+| `src/core/native_predicates.c` | 354 | core-predicate recognition (`bender_native_register_predicates`, `bender_native_core_predicate`); AI-authored poll accounting added after the split: `bender_native_core_predicate_polled` (the executor fast path, charging the VM's exact polls) and `bender_native_core_predicate_vm_polls` (the per-predicate VM poll count derived at registration) |
 | `src/core/native_link.c` | 180 | linkage installer `bender_native_link_install` |
 
 The S1-a inline identity and poll machinery (`bender_native_inline_ok`,
