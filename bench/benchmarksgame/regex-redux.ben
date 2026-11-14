@@ -1,0 +1,81 @@
+# regex-redux: match and substitute DNA patterns (benchmarksgame).
+# Usage: bender regex-redux.ben < input.fasta
+#   (correctness: fasta.ben 1000 | bender regex-redux.ben)
+# Spec: https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/regexredux.html
+# Official input (fasta N=1000) and expected output:
+#   https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/regexredux-input.txt
+#   https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/regexredux-output.txt
+#
+# The task is defined in terms of regex patterns and actions. Bender has no
+# regular-expression engine; it has PEGs, which are equally expressive for
+# these patterns, so each regex below is translated to the equivalent PEG
+# rule and the same sequence of "one pattern at a time" actions is performed.
+# The translation is spelled out next to each pattern.
+
+# Count occurrences of each 8-mer pattern, printing "<pattern> <count>". One
+# pattern at a time, as the spec requires.
+(defn count-patterns [bases patterns]
+  (each p patterns
+    (print (string (p 0) " " (length (peg/find-all (p 1) bases))))))
+
+# [cgt] -> (set "cgt"); a|b -> (choice ...); literals stay literals.
+(def EIGHT-MERS
+  [["agggtaaa|tttaccct"
+    ~(choice "agggtaaa" "tttaccct")]
+   ["[cgt]gggtaaa|tttaccc[acg]"
+    ~(choice (* (set "cgt") "gggtaaa") (* "tttaccc" (set "acg")))]
+   ["a[act]ggtaaa|tttacc[agt]t"
+    ~(choice (* "a" (set "act") "ggtaaa") (* "tttacc" (set "agt") "t"))]
+   ["ag[act]gtaaa|tttac[agt]ct"
+    ~(choice (* "ag" (set "act") "gtaaa") (* "tttac" (set "agt") "ct"))]
+   ["agg[act]taaa|ttta[agt]cct"
+    ~(choice (* "agg" (set "act") "taaa") (* "ttta" (set "agt") "cct"))]
+   ["aggg[acg]aaa|ttt[cgt]ccct"
+    ~(choice (* "aggg" (set "acg") "aaa") (* "ttt" (set "cgt") "ccct"))]
+   ["agggt[cgt]aa|tt[acg]accct"
+    ~(choice (* "agggt" (set "cgt") "aa") (* "tt" (set "acg") "accct"))]
+   ["agggta[cgt]a|t[acg]taccct"
+    ~(choice (* "agggta" (set "cgt") "a") (* "t" (set "acg") "taccct"))]
+   ["agggtaa[cgt]|[acg]ttaccct"
+    ~(choice (* "agggtaa" (set "cgt")) (* (set "acg") "ttaccct"))]])
+
+# The magic substitution patterns, applied one at a time in this order.
+# Each entry is [regex-spelling substitution peg-rule].
+(def MAGIC
+  [["tHa[Nt]" "<4>"
+    ~(* "tHa" (set "Nt"))]
+   ["aND|caN|Ha[DS]|WaS" "<3>"
+    ~(choice "aND" "caN" (* "Ha" (set "DS")) "WaS")]
+   ["a[NSt]|BY" "<2>"
+    ~(choice (* "a" (set "NSt")) "BY")]
+   ["<[^>]*>" "|"
+    ~(* "<" (any (if-not ">" 1)) ">")]
+   # [^|][^|]* requires at least one non-pipe character, so the first
+   # non-pipe group is mandatory and the rest are optional.
+   ["\\|[^|][^|]*\\|" "-"
+    ~(* "|" (if-not "|" 1) (any (if-not "|" 1)) "|")]])
+
+(defn main [&]
+  (def raw (file/read stdin :all))
+  (def raw-length (length raw))
+  # Remove FASTA descriptions and then all linefeeds, recording the length
+  # before and after, as the spec prescribes.
+  (def no-headers
+    (peg/replace-all ~(* ">" (any (if-not "\n" 1)) "\n") "" raw))
+  (def bases (string (peg/replace-all ~(any "\n") "" no-headers)))
+  (def bases-length (length bases))
+
+  (count-patterns bases EIGHT-MERS)
+  (print)
+
+  (var text bases)
+  (each pair MAGIC
+    (set text (string (peg/replace-all (pair 2) (pair 1) text))))
+
+  (print raw-length)
+  (print bases-length)
+  (print (length text)))
+
+# top-level call runs in AOT images; os/exit beats the CLI auto-call.
+# main returns nil, so exit with an explicit 0 to report success.
+(os/exit (do (main) 0))
