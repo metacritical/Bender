@@ -7683,6 +7683,7 @@
      # Modules split from bytecode.c follow it directly so its code stays one
      # contiguous block in the amalgamation (layout-sensitive; see
      # docs/internals/bytecode-module-map.md).
+     "src/core/native_predicates.c"
      "src/core/native_link.c"
      "src/core/capi.c"
      "src/core/cfuns.c"
