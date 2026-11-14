@@ -59,6 +59,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-graph.ben \
 	tools/callgraph-profile.ben \
 	tools/callgraph-inference.ben \
+	tools/callgraph-superops.ben \
 	tools/callgraph-tier-a-ops.ben \
 	tools/callgraph-tier-a-flow.ben \
 	tools/callgraph-tier-a.ben \
