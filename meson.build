@@ -142,6 +142,7 @@ core_src = [
   'src/core/bytecode_inline.c',
   'src/core/bytecode_inventory.c',
   'src/core/bytecode_lvn.c',
+  'src/core/bytecode_movopt.c',
   'src/core/capi.c',
   'src/core/cfuns.c',
   'src/core/compile.c',

@@ -1,0 +1,326 @@
+/*
+* Copyright (c) 2026 Calvin Rose
+*
+* Permission is hereby granted, free of charge, to any person obtaining a copy
+* of this software and associated documentation files (the "Software"), to
+* deal in the Software without restriction, including without limitation the
+* rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+* sell copies of the Software, and to permit persons to whom the Software is
+* furnished to do so, subject to the following conditions:
+*
+* The above copyright notice and this permission notice shall be included in
+* all copies or substantial portions of the Software.
+*
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+* IN THE SOFTWARE.
+*/
+
+/* AI-authored module split: move optimization (unused-write removal) pass.
+ * Moved verbatim from src/core/bytecode.c (behavior-preserving refactor);
+ * see docs/internals/bytecode-module-map.md. */
+
+#ifndef BENDER_AMALG
+#include "features.h"
+#include <bender.h>
+#include "compile.h"
+#include "gc.h"
+#include "util.h"
+#include "vector.h"
+#include "bytecode_internal.h"
+#endif
+
+/* Traverse backwards and remove writes that are never read.
+ *
+ * Algorithm:
+ * 1. Keep a bitset for all slots
+ * 2. For every instruction, extract touched slots.
+ *    if slot is written to, check bit. If bit is already 1, remove instruction. Otherwise, mark bit to 1
+ *    if slot is read from, mark bit to 0
+ * 3. If we encounter a function call, set all bits to 0 for now. We can probably use the closure_bitset
+ *    for more fine-grained tracking.
+ *
+ * As is, this can't do much since most primitives have side effects. We should combine with the lattice_types
+ * analysis to allow removal of instructions that don't have side effects.
+ *
+ * mode == 0: Remove unused writes - bitset should be initialized to inverse of all dominated input
+ *            slots (root node is all 0s, exit node is all 1s).
+ * mode == 1: Fill bitset with input slots (uses) - slots that are read before writes
+ * mode == 2: Fill bitset with output slots (defs) - all written slots (currently disabled)
+ */
+static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb, uint32_t *bitset, int mode) {
+    if (bb.start >= bb.end) return; /* Degenerate block */
+    if (mode == 0) {
+        /* Flip bits */
+        for (int32_t word = 0; word < (((def->slotcount - 1) >> 5) + 1); word++) {
+            bitset[word] = ~bitset[word];
+        }
+    } else {
+        memset(bitset, 0x00, (def->slotcount + 7) / 8);
+    }
+    for (int32_t i = bb.end - 1; i >= bb.start; i--) {
+        int32_t ins[3];
+        int32_t out = -1;
+        int nins = 0;
+        int pin = 0; /* side effects, don't remove */
+        uint32_t I = def->bytecode[i];
+        uint32_t Iop = I & 0x7F;
+        uint32_t Ia = (I >> 8) & 0xFF;
+        uint32_t Ib = (I >> 16) & 0xFF;
+        uint32_t Ic = (I >> 24);
+        uint32_t Id = (I >> 8);
+        uint32_t Ie = (I >> 16);
+        /* Whenever we execute an instruction that can yield or await, clear the bitset.
+         * Closures could read some slots that seem to be unused, and then control could
+         * return to our function. */
+        switch (Iop) {
+            default:
+                bender_assert(0, "unhandled instruction");
+                continue;
+            case JOP_JUMP:
+            case JOP_NOOP:
+            case JOP_RETURN_NIL:
+                continue;
+
+            /* Side effects, don't remove */
+
+            /* Write A, Read E */
+            case JOP_CALL:
+                /* Similar logic applies to tail calls, but they are always at the end of blocks anyway */
+                out = Ia;
+                pin = 1;
+                nins = 1;
+                ins[0] = Ie;
+                break;
+            /* Write A, Read B */
+            case JOP_SIGNAL:
+                out = Ia;
+                nins = 1;
+                ins[0] = Ib;
+                pin = 1;
+                break;
+            /* Read A */
+            case JOP_TYPECHECK:
+            case JOP_JUMP_IF:
+            case JOP_JUMP_IF_NOT:
+            case JOP_JUMP_IF_NIL:
+            case JOP_JUMP_IF_NOT_NIL:
+            case JOP_SET_UPVALUE:
+                nins = 1;
+                pin = 1;
+                ins[0] = Ia;
+                break;
+            /* Read D */
+            case JOP_ERROR:
+            case JOP_RETURN:
+            case JOP_PUSH:
+            case JOP_PUSH_ARRAY:
+            case JOP_TAILCALL:
+                pin = 1;
+                nins = 1;
+                ins[0] = Id;
+                break;
+            case JOP_PUT:
+            case JOP_PUSH_3:
+                nins = 3;
+                pin = 1;
+                ins[0] = Ia;
+                ins[1] = Ib;
+                ins[2] = Ic;
+                break;
+            /* Write A */
+            case JOP_MAKE_ARRAY:
+            case JOP_MAKE_BUFFER:
+            case JOP_MAKE_STRING:
+            case JOP_MAKE_STRUCT:
+            case JOP_MAKE_TABLE:
+            case JOP_MAKE_TUPLE:
+            case JOP_MAKE_BRACKET_TUPLE:
+            case JOP_MAKE_SCRATCH_TUPLE:
+                out = Ia;
+                pin = 1; /* TODO - we need an instruction (or psuedo instruction) that can clear the stack but do nothing */
+                break;
+            case JOP_LOAD_INTEGER:
+            case JOP_LOAD_CONSTANT:
+            case JOP_LOAD_UPVALUE:
+            case JOP_CLOSURE:
+                out = Ia;
+                break;
+            /* Read A, B */
+            case JOP_PUT_INDEX:
+                nins = 2;
+                ins[0] = Ia;
+                ins[1] = Ib;
+                pin = 1;
+                break;
+            /* Read A, E */
+            case JOP_PUSH_2:
+                nins = 2;
+                ins[0] = Ia;
+                ins[1] = Ie;
+                pin = 1;
+                break;
+            /* A = B op C */
+            case JOP_PROPAGATE:
+            case JOP_RESUME:
+            case JOP_CANCEL:
+            case JOP_NEXT:
+                pin = 1;
+                out = Ia;
+                nins = 2;
+                ins[0] = Ib;
+                ins[1] = Ic;
+                break;
+
+            /* No side effects below, can remove.
+             * Some of these instructions may have side effects if
+             * the inputs are abstracts. */
+
+            /* Loads that write D */
+            case JOP_LOAD_NIL:
+            case JOP_LOAD_TRUE:
+            case JOP_LOAD_FALSE:
+            case JOP_LOAD_SELF:
+                out = Id;
+                break;
+
+            /* Moves and similar */
+            case JOP_MOVE_FAR:
+                out = Ie;
+                nins = 1;
+                ins[0] = Ia;
+                break;
+            case JOP_MOVE_NEAR:
+            case JOP_LENGTH:
+            case JOP_BNOT:
+                out = Ia;
+                nins = 1;
+                ins[0] = Ie;
+                break;
+
+            /* A = B op C */
+            case JOP_BAND:
+            case JOP_BOR:
+            case JOP_BXOR:
+            case JOP_ADD:
+            case JOP_SUBTRACT:
+            case JOP_MULTIPLY:
+            case JOP_DIVIDE:
+            case JOP_DIVIDE_FLOOR:
+            case JOP_MODULO:
+            case JOP_REMAINDER:
+            case JOP_SHIFT_LEFT:
+            case JOP_SHIFT_RIGHT:
+            case JOP_SHIFT_RIGHT_UNSIGNED:
+            case JOP_GREATER_THAN:
+            case JOP_LESS_THAN:
+            case JOP_EQUALS:
+            case JOP_COMPARE:
+            case JOP_IN:
+            case JOP_GET:
+            case JOP_GREATER_THAN_EQUAL:
+            case JOP_LESS_THAN_EQUAL:
+            case JOP_NOT_EQUALS:
+                out = Ia;
+                nins = 2;
+                ins[0] = Ib;
+                ins[1] = Ic;
+                break;
+
+            /* A = op B imm */
+            case JOP_ADD_IMMEDIATE:
+            case JOP_SUBTRACT_IMMEDIATE:
+            case JOP_MULTIPLY_IMMEDIATE:
+            case JOP_DIVIDE_IMMEDIATE:
+            case JOP_SHIFT_LEFT_IMMEDIATE:
+            case JOP_SHIFT_RIGHT_IMMEDIATE:
+            case JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE:
+            case JOP_GREATER_THAN_IMMEDIATE:
+            case JOP_LESS_THAN_IMMEDIATE:
+            case JOP_EQUALS_IMMEDIATE:
+            case JOP_NOT_EQUALS_IMMEDIATE:
+            case JOP_BAND_IMMEDIATE:
+            case JOP_BOR_IMMEDIATE:
+            case JOP_BXOR_IMMEDIATE:
+            case JOP_IN_IMMEDIATE:
+            case JOP_GET_INDEX:
+                out = Ia;
+                nins = 1;
+                ins[0] = Ib;
+                break;
+        }
+        /* Test and set output bit in bitmap. If already set, change to noop. */
+        /* Add check to avoid messing with upvalues */
+        if (mode == 0) {
+            if (out != -1) {
+                if (!pin && bs_read_bit(bitset, out) &&
+                        (!def->closure_bitset || !bs_read_bit(def->closure_bitset, out))) {
+                    def->bytecode[i] = JOP_NOOP;
+                }
+                bs_set_bit(bitset, out);
+            }
+            /* Clear input slots from bitmap */
+            for (int j = 0; j < nins; j++) {
+                bs_clear_bit(bitset, ins[j]);
+            }
+        } else if (mode == 1) {
+            /* Clear writes, set reads (in that order!) */
+            if (out != -1) bs_clear_bit(bitset, out);
+            for (int j = 0; j < nins; j++) {
+                bender_assert(ins[j] < def->slotcount, "slot too big");
+                bs_set_bit(bitset, ins[j]);
+            }
+        }
+    }
+}
+
+/* Generate use-def information for all basic blocks, then remove extra writes. */
+void bender_bytecode_movopt_full(BenderFuncDef *def, BytecodeBB *blocks, int32_t nblocks) {
+
+    /* Allocate nblocks bitmaps */
+    int32_t wordlen = ((def->slotcount - 1) >> 5) + 1;
+    bender_assert(wordlen > 0, "bad len");
+    uint32_t **bitsets = array_allocate(sizeof(uint32_t *), nblocks);
+    for (int32_t block_i = 0; block_i < nblocks; block_i++) {
+        bitsets[block_i] = array_allocate(sizeof(uint32_t), wordlen);
+        memset(bitsets[block_i], 0, wordlen * sizeof(uint32_t));
+    }
+
+    /* Find all local block inputs */
+    for (int32_t block_i = 0; block_i < nblocks; block_i++) {
+        bender_bytecode_movopt_basic_block(def, blocks[block_i], bitsets[block_i], 1);
+    }
+
+    /* Propagate inputs to predecessors */
+    int recur = 1;
+    while (recur) {
+        recur = 0;
+        for (int32_t block_i = 0; block_i < nblocks; block_i++) {
+            for (int j = 0; j < 2; j++) {
+                int32_t block_next = blocks[block_i].next[j];
+                if (block_next != -1) {
+                    for (int32_t i = 0; i < wordlen; i++) {
+                        uint32_t before = bitsets[block_i][i];
+                        bitsets[block_i][i] |= bitsets[block_next][i];
+                        if (before != bitsets[block_i][i]) recur = 1;
+                    }
+                }
+            }
+        }
+    }
+
+    /* Remove extra writes */
+    for (int32_t block_i = 0; block_i < nblocks; block_i++) {
+        bender_bytecode_movopt_basic_block(def, blocks[block_i], bitsets[block_i], 0);
+    }
+
+    /* Cleanup */
+    for (int32_t block_i = 0; block_i < nblocks; block_i++) {
+        bender_free(bitsets[block_i]);
+    }
+    bender_free(bitsets);
+}
