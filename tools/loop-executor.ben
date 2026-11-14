@@ -217,12 +217,14 @@ static inline int nx_checkint(Bender x) {
 # AI-authored (S3-lite). Emit-time kill switches, read once per callgraph
 # process. BENDER_NATIVE_S3LITE=0 turns the whole step off and makes every
 # emitted byte identical to the pre-S3-lite emitter (checked by
-# test-callgraph-golden). BENDER_NATIVE_FIELD_HINT=0 turns off the inline
-# keyword field reads alone.
+# test-callgraph-golden). The two sub-switches isolate its parts:
+# BENDER_NATIVE_FIELD_HINT=0 (inline keyword field reads) and
+# BENDER_NATIVE_EQ_IDENTITY=0 (native mixed-type / identity `=`).
 # The run-time twin is the BENDER_NATIVE_S3LITE bit mask read by the runtime
-# (bender_native_s3lite, src/core/table.c): bit 1 field reads.
+# (bender_native_s3lite, src/core/table.c): bit 1 field reads, bit 2 `=`.
 (def- s3lite-on (not= "0" (os/getenv "BENDER_NATIVE_S3LITE")))
 (def field-hint-on (if s3lite-on (not= "0" (os/getenv "BENDER_NATIVE_FIELD_HINT")) false))
+(def eq-identity-on (if s3lite-on (not= "0" (os/getenv "BENDER_NATIVE_EQ_IDENTITY")) false))
 
 # Keyword field-read sites: a non-terminal `call` whose single pushed
 # argument comes from `ldc` of a keyword constant immediately before it,
@@ -266,6 +268,16 @@ static inline int nx_checkint(Bender x) {
     (++ k))
   out)
 
+(defn- has-eq-op? [bc]
+  (var found false)
+  (var i 0)
+  (while (< i (length bc))
+    (def op ((bc i) 0))
+    (if (= op 'eq) (set found true))
+    (if (= op 'neq) (set found true))
+    (++ i))
+  found)
+
 (defn- field-hint-decls [field-pcs]
   (def b @"")
   (def ks (sort (keys field-pcs)))
@@ -289,7 +301,8 @@ static inline int nx_checkint(Bender x) {
   (def mask (region-mask (d :bytecode)))
   (def numeric-sum? (numeric-sum-pattern? d))
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
-  (def s3-used (not (empty? field-pcs)))
+  (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
+  (def s3-used (if has-eq true (not (empty? field-pcs))))
   (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
@@ -826,6 +839,21 @@ static inline int nx_checkint(Bender x) {
         (out "      nxta_ == BENDER_CFUNCTION || nxta_ == BENDER_FUNCTION)) {")
         (out "    s[" (string a) "] = bender_wrap_boolean(bender_equals(s[" (string c) "], s[" (string z) "])"
              (if (= op 'eq) "" " ? 0 : 1") ");")
+        (if eq-identity-on
+          (do
+            # AI-authored (S3-lite). JOP_EQUALS is bender_equals (vm.c):
+            # different types are unequal before any hook runs, and same-type
+            # tables, arrays, buffers, fibers and pointers compare by
+            # identity (bender_equals_leaf -> bender_bitwise_same). Only
+            # same-type tuples/structs (container traversal) and abstracts
+            # (user compare hook) stay VM boundaries. ttfx's (= nil prev)
+            # with a table prev is the mixed-type case.
+            (out "  } else if ((nxs3_ & 2) && (nxta_ != nxtb_ || nxta_ == BENDER_TABLE ||")
+            (out "      nxta_ == BENDER_ARRAY || nxta_ == BENDER_BUFFER || nxta_ == BENDER_FIBER ||")
+            (out "      nxta_ == BENDER_POINTER)) {")
+            (out "    s[" (string a) "] = bender_wrap_boolean((nxta_ == nxtb_ && bender_equals(s[" (string c) "], s[" (string z) "]))"
+                 (if (= op 'eq) "" " ? 0 : 1") ");"))
+          nil)
         (out "  } else { NX_BOUNDARY(" (string k) "); }")
         (out "}"))
 

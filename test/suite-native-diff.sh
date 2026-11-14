@@ -1,7 +1,7 @@
 #!/bin/sh
 # AI-authored runner for the native-vs-VM differential fixtures that drive
 # generated executor descriptors (identity-hashed table keys; puti;
-# S3-lite keyword field reads).
+# S3-lite keyword field reads and identity / mixed-type `=`).
 #
 # Requires a NATIVE_EXECUTORS=1 build. Run from the repository root through
 # the Make target (a prerequisite of test-executors; suite-native-executor.sh

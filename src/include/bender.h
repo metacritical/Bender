@@ -1395,8 +1395,8 @@ BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out);
  * own buckets also stores its bucket index into *hint. */
 BENDER_API Bender bender_native_table_field_slow(BenderTable *t, Bender key, uint32_t *hint);
 /* Run-time kill switch for the S3-lite executor fast paths (bit 1: inline
- * keyword field reads). Defaults to 3; BENDER_NATIVE_S3LITE=<mask> in the
- * environment overrides it at init. */
+ * keyword field reads, bit 2: native identity/mixed-type `=`). Defaults to
+ * 3; BENDER_NATIVE_S3LITE=<mask> in the environment overrides it at init. */
 BENDER_API extern int bender_native_s3lite;
 BENDER_API int bender_native_container_call_fast(Bender callee, int32_t argc,
         const Bender *argv, Bender *out);

@@ -1,5 +1,6 @@
-/* AI-authored native-vs-VM differential for the S3-lite inline keyword field
- * read at (record :key) call sites.
+/* AI-authored native-vs-VM differential for the S3-lite executor fast paths:
+ * the inline keyword field read at (record :key) call sites and the native
+ * identity / mixed-type `=`.
  *
  * Built against generated native.c from test/fixtures/native-field-hint.ben
  * and the generated ids.h (NXID_<fn> -> manifest id), under every matrix case
@@ -83,9 +84,11 @@ int main(int argc, char **argv) {
     nxh_init(argv[1]);
     BenderFunction *field_sum = nxh_lookup("field-sum");
     BenderFunction *mutate_read = nxh_lookup("mutate-read");
+    BenderFunction *eq_count = nxh_lookup("eq-count");
     BenderFunction *mutate = nxh_lookup("mutate");
     Target tf = { field_sum, &NX_CODE(field_sum), &NX_ENTRIES(field_sum) };
     Target tm = { mutate_read, &NX_CODE(mutate_read), &NX_ENTRIES(mutate_read) };
+    Target te = { eq_count, &NX_CODE(eq_count), &NX_ENTRIES(eq_count) };
 
 #ifdef TEST_NATIVE_DISABLED
     assert(!bender_native_register(field_sum, tf.code));
@@ -217,6 +220,70 @@ int main(int argc, char **argv) {
     assert(mt->count == mt2->count && mt->capacity == mt2->capacity);
     puts("delete / re-add / rehash / prototype between reads match VM");
 
+    /* ---- native identity / mixed-type `=` ---- */
+    BenderTable *t1 = rooted_table(1), *t2 = rooted_table(1);
+    BenderArray *a1 = bender_array(1), *a2 = bender_array(1);
+    bender_gcroot(bender_wrap_array(a1));
+    bender_gcroot(bender_wrap_array(a2));
+    BenderBuffer *b1 = bender_buffer(1), *b2 = bender_buffer(1);
+    bender_gcroot(bender_wrap_buffer(b1));
+    bender_gcroot(bender_wrap_buffer(b2));
+    static int ptr_a, ptr_b;
+    Bender xs_v[] = {
+        bender_wrap_nil(), bender_wrap_table(t1), bender_wrap_table(t1), bender_wrap_table(t1),
+        bender_wrap_array(a1), bender_wrap_array(a1), bender_wrap_buffer(b1), bender_wrap_buffer(b1),
+        bender_wrap_integer(1), bender_cstringv("x"), bender_ckeywordv("k"), bender_wrap_true(),
+        bender_wrap_pointer(&ptr_a), bender_wrap_pointer(&ptr_a), bender_wrap_table(t1),
+        bender_wrap_array(a1)
+    };
+    Bender ys_v[] = {
+        bender_wrap_table(t1), bender_wrap_nil(), bender_wrap_table(t1), bender_wrap_table(t2),
+        bender_wrap_array(a1), bender_wrap_array(a2), bender_wrap_buffer(b1), bender_wrap_buffer(b2),
+        bender_cstringv("1"), bender_cstringv("x"), bender_ckeywordv("k"), bender_wrap_nil(),
+        bender_wrap_pointer(&ptr_a), bender_wrap_pointer(&ptr_b), bender_wrap_array(a1),
+        bender_wrap_table(t1)
+    };
+    size_t npairs = sizeof xs_v / sizeof xs_v[0];
+    BenderArray *xs = bender_array((int32_t)npairs), *ys = bender_array((int32_t)npairs);
+    bender_gcroot(bender_wrap_array(xs));
+    bender_gcroot(bender_wrap_array(ys));
+    for (size_t i = 0; i < npairs; i++) {
+        bender_array_push(xs, xs_v[i]);
+        bender_array_push(ys, ys_v[i]);
+    }
+    Bender eargs[2] = { bender_wrap_array(xs), bender_wrap_array(ys) };
+    uint64_t q0 = exits(JOP_EQUALS) + exits(JOP_NOT_EQUALS);
+    run_both(&te, 2, eargs, &vm, &nat);
+    assert(vm.signal == BENDER_SIGNAL_OK);
+    assert(exits(JOP_EQUALS) + exits(JOP_NOT_EQUALS) == q0 && "identity / mixed-type = left the executor");
+    puts("identity and mixed-type = native: match VM, 0 equality exits");
+
+    /* Same-type tuples and structs still compare by content in the VM. */
+    Bender *tu1 = bender_tuple_begin(2), *tu2 = bender_tuple_begin(2);
+    tu1[0] = tu2[0] = bender_wrap_integer(1);
+    tu1[1] = tu2[1] = bender_wrap_integer(2);
+    Bender tup1 = bender_wrap_tuple(bender_tuple_end(tu1)), tup2 = bender_wrap_tuple(bender_tuple_end(tu2));
+    bender_gcroot(tup1);
+    bender_gcroot(tup2);
+    BenderArray *cx = bender_array(2), *cy = bender_array(2);
+    bender_gcroot(bender_wrap_array(cx));
+    bender_gcroot(bender_wrap_array(cy));
+    bender_array_push(cx, tup1); bender_array_push(cy, tup2);
+    bender_array_push(cx, st); bender_array_push(cy, st);
+    Bender cargs[2] = { bender_wrap_array(cx), bender_wrap_array(cy) };
+    q0 = exits(JOP_EQUALS) + exits(JOP_NOT_EQUALS);
+    run_both(&te, 2, cargs, &vm, &nat);
+    assert(vm.signal == BENDER_SIGNAL_OK);
+    assert(exits(JOP_EQUALS) + exits(JOP_NOT_EQUALS) > q0 && "content equality must stay in the VM");
+    puts("tuple / struct = still exit to the VM with identical results");
+
+    /* Run-time switch: bit 2 off sends mixed-type = back to the VM. */
+    bender_native_s3lite = 1;
+    q0 = exits(JOP_EQUALS) + exits(JOP_NOT_EQUALS);
+    run_both(&te, 2, eargs, &vm, &nat);
+    assert(exits(JOP_EQUALS) + exits(JOP_NOT_EQUALS) > q0 && "run-time switch did not disable native =");
+    bender_native_s3lite = 3;
+    puts("run-time switch off: mixed-type = exits to the VM with identical results");
 
     bender_collect();
     run_both(&tf, 1, fargs, &vm, &nat);
