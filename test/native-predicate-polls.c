@@ -15,7 +15,14 @@
  *    Budget 2 makes the VM interrupt inside number? and friends (the body's
  *    call to `type`): the native side must hand that call to the VM.
  * 3. The fast path really runs: without a quantum the native runs make no
- *    interpreted Bender-function call at all. */
+ *    interpreted Bender-function call except the `type`-based predicates on
+ *    abstract arguments, which are left to the VM: (type x) of an abstract is
+ *    its type's name, and abstracts whose types are named "number" and
+ *    "table" (built here) make number? and table? true.
+ *
+ * With BENDER_CODEGEN_SUPEROPS=0 (a second suite-native-diff.sh fixture
+ * run) the call sites are push + JOP_CALL instead of JOP_CALL_1, so the
+ * unfused call ladder is covered as well. */
 #include "state.h"
 #include "fiber.h"
 #include NATIVE_EXECUTOR_C
@@ -23,6 +30,16 @@
 #include "native-diff-harness.h"
 
 typedef struct { BenderFunction *fn; const BenderNativeCode *code; uint64_t *entries; } Target;
+
+static const BenderAbstractType AB_NUMBER = { .name = "number" };
+static const BenderAbstractType AB_TABLE = { .name = "table" };
+
+static int count_op(BenderFunction *fn, uint32_t op) {
+    int n = 0;
+    for (int32_t pc = 0; pc < fn->def->bytecode_length; pc++)
+        n += (fn->def->bytecode[pc] & 0x7F) == op;
+    return n;
+}
 
 /* Budget 1 parks on the same unexecuted call without progress (documented
  * interpreter policy), so its quantum is dropped after 100 interrupts; other
@@ -151,6 +168,14 @@ int main(int argc, char **argv) {
     return 0;
 #endif
 
+    {
+        const char *sup = getenv("BENDER_CODEGEN_SUPEROPS");
+        int gen1 = sup && !strcmp(sup, "0");
+        if (gen1) assert(count_op(direct, JOP_CALL_1) == 0 && count_op(direct, JOP_CALL) >= 7);
+        else assert(count_op(direct, JOP_CALL_1) >= 7 && count_op(dyn, JOP_CALL_1) >= 1);
+        printf("call sites: %s\n", gen1 ? "push + call (generation 1)" : "call1 (generation 2)");
+    }
+
     for (int i = 0; i < NPRED; i++) {
         Bender p = value_of(pred_names[i]);
         assert(bender_checktype(p, BENDER_FUNCTION));
@@ -181,10 +206,23 @@ int main(int argc, char **argv) {
     Bender a_direct[2] = { values, iters };
     Bender a_dyn[2] = { preds, values };
     Bender a_dyn_empty[2] = { empty_only, iters };
-    struct { const char *what; const Target *t; const Bender *args; } runs[] = {
-        { "pred-direct", &td, a_direct },
-        { "pred-dyn", &ty, a_dyn },
-        { "pred-dyn empty?", &ty, a_dyn_empty },
+    BenderArray *fk = bender_array(2);
+    bender_array_push(fk, bender_wrap_abstract(bender_abstract(&AB_NUMBER, 8)));
+    bender_array_push(fk, bender_wrap_abstract(bender_abstract(&AB_TABLE, 8)));
+    Bender fakes = bender_wrap_array(fk);
+    bender_gcroot(fakes);
+    Bender a_direct_ab[2] = { fakes, iters };
+    Bender a_dyn_ab[2] = { preds, fakes };
+    /* vm_calls: interpreted calls the native run still makes without a
+     * quantum, one per `type`-based predicate call on an abstract: 4 such
+     * predicates in pred-direct, 13 in type-preds; all-values holds one
+     * abstract (a parser), `fakes` two. */
+    struct { const char *what; const Target *t; const Bender *args; uint64_t vm_calls; } runs[] = {
+        { "pred-direct", &td, a_direct, 4 },
+        { "pred-dyn", &ty, a_dyn, 13 },
+        { "pred-dyn empty?", &ty, a_dyn_empty, 0 },
+        { "pred-direct abstract", &td, a_direct_ab, 8 },
+        { "pred-dyn abstract", &ty, a_dyn_ab, 26 },
     };
     static const int budgets[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 11 };
     static Trace vm, nat;
@@ -218,7 +256,15 @@ int main(int argc, char **argv) {
         nxh_same(&vm0, &nat0);
         printf("%s without quantum: %llu interpreted calls in the VM, %llu native\n", runs[r].what,
                (unsigned long long)(c1 - c0), (unsigned long long)(c2 - c1));
-        assert(c1 - c0 > 0 && c2 - c1 == 0 && "core predicate fast path not taken");
+        assert(c1 - c0 > 0 && c2 - c1 == runs[r].vm_calls && "core predicate fast path not taken");
+    }
+    /* number? and table? see the abstract types' names: 1 + 8, plus 4 for
+     * truthy? on each fake, plus 128 per empty iterable (six in iterables). */
+    {
+        Bender a2[2] = { fakes, iters };
+        nxh_run_fn(direct, 1, td.code, 0, 2, a2, &nat0);
+        printf("pred-direct on abstracts named number/table: %g\n", bender_unwrap_number(nat0.value));
+        assert(bender_equals(nat0.value, bender_wrap_number(1 + 8 + 4 + 4 + 6 * 128)));
     }
     bender_deinit();
     return 0;

@@ -42,7 +42,11 @@
    table? struct? array? tuple? buffer? fiber? truthy? true? false?])
 (def all-values
   [1 2.5 nil true false 'sym :kw "str" "" @"buf" @[] @[1] [] [1 2] @{} @{:a 1} {}
-   {:a 1} pred-dyn type (fiber/new (fn [] 1))])
+   {:a 1} pred-dyn type (fiber/new (fn [] 1)) (parser/new)])
+# (type x) of an abstract value is its type's name, so the `type`-based
+# predicates leave abstract arguments to the VM. The harness also passes
+# abstracts whose types are named "number" and "table", for which number?
+# and table? are true.
 (def iterables ["" "ab" @"" @"x" @[] @[1] [] [1] @{} @{:a 1} {} {:a 1} 'sym :kw])
 (assert (= 0 (pred-direct [] [])))
 (assert (= 0 (pred-dyn [] [])))

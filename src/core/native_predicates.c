@@ -283,6 +283,15 @@ BENDER_API int32_t bender_native_core_predicate_vm_polls(Bender callee) {
 }
 
 static int bender_native_pred_eval(int32_t i, Bender x, Bender *out) {
+    /* AI-authored: the `type`-based predicates (symbol? .. fiber?) compare
+     * (type x), which for an abstract value is the keyword of its type NAME:
+     * an abstract type named "number", "table", ... makes number?/table?
+     * true in the VM. The tag test below cannot see that, so an abstract
+     * argument is left to the VM (one predictable branch, cold for
+     * non-abstracts). */
+    if (i >= BENDER_NATIVE_PRED_SYMBOL && i <= BENDER_NATIVE_PRED_FIBER &&
+            bender_checktype(x, BENDER_ABSTRACT))
+        return 0;
     switch (i) {
         case BENDER_NATIVE_PRED_NIL:
             *out = bender_wrap_boolean(bender_checktype(x, BENDER_NIL));
