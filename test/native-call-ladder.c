@@ -8,8 +8,9 @@
  *    probed with a value of every Bender type; it may accept only its own class:
  *      core predicate / FFI alias   -> FUNCTION
  *      buffer/push-string           -> CFUNCTION
- *      container read               -> TABLE STRUCT ARRAY TUPLE STRING SYMBOL
- *                                      KEYWORD BUFFER
+ *      container read               -> TABLE STRUCT ARRAY TUPLE STRING BUFFER
+ *    (A KEYWORD or SYMBOL callee is a method call in the VM, not a byte read;
+ *    the container helper must refuse it -- see the keyword/symbol cases.)
  *    A helper that learns a new callee type fails here, before the dispatch can
  *    silently skip it.
  * 2. Differential: each callee class runs natively and in the VM (descriptor
@@ -36,7 +37,7 @@ static Cls class_of(BenderType t) {
         case BENDER_FUNCTION: return CLS_FUNCTION;
         case BENDER_CFUNCTION: return CLS_CFUNCTION;
         case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:
-        case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER:
+        case BENDER_STRING: case BENDER_BUFFER:
             return CLS_CONTAINER;
         default: return CLS_NONE;
     }
@@ -206,6 +207,8 @@ static Bender mk_tuple(void) {
     for (int i = 0; i < 3; i++) t[i] = bender_wrap_integer(i + 20);
     return bender_wrap_tuple(bender_tuple_end(t));
 }
+static Bender mk_kw(void) { return bender_ckeywordv("ab"); }
+static Bender mk_sym(void) { return bender_csymbolv("ab"); }
 static Bender mk_buf_bytes(void) {
     BenderBuffer *b = bender_buffer(4);
     for (int i = 0; i < 4; i++) bender_buffer_push_u8(b, (uint8_t)(30 + i));
@@ -263,6 +266,10 @@ int main(int argc, char **argv) {
     diff(&tc, "buffer-index", mk_buf_bytes, bender_wrap_integer(2), n, 0, 0);
     diff(&tc, "number-callee", mk_int, bender_wrap_integer(0), n, -1, 1);
     diff(&tc, "nil-callee", mk_nil, bender_wrap_integer(0), n, -1, 1);
+    /* (:ab 0) and ('ab 0) are method calls in the VM and raise; they must
+     * not be read as bytes natively (they once returned 97). */
+    diff(&tc, "keyword-callee", mk_kw, bender_wrap_integer(0), n, -1, 1);
+    diff(&tc, "symbol-callee", mk_sym, bender_wrap_integer(0), n, -1, 1);
 
     /* Calls the executor does not take: one VM exit per iteration, same results. */
     /* Ordinary Bender function callee read from the receiver slot: one VM exit

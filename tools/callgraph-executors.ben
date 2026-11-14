@@ -10,6 +10,21 @@
 (import ./callgraph-ctypes :prefix "")
 (import ./loop-executor :as loop-executor)
 
+# AI-authored (S1-a): the call-tree inliner lives in tools/native-inline.ben
+# and is loaded with `require` only when BENDER_NATIVE_S1A is not "0", so with
+# the switch off nothing it contains is compiled and every emitted byte
+# (including the analysed program's gensym numbering) matches the pre-S1-a
+# tools. The hook below avoids gensym-producing macros for the same reason.
+(def- s1a-self-file (dyn :current-file))
+(var- s1a-env nil)
+(defn- s1a-module []
+  (if s1a-env s1a-env
+    (do
+      (def cuts (string/find-all "/" s1a-self-file))
+      (def dir (if (empty? cuts) "./" (string/slice s1a-self-file 0 (+ 1 (last cuts)))))
+      (set s1a-env (dofile (string dir "native-inline.ben")))
+      s1a-env)))
+
 (defn emit-executors
   `With BENDER_NATIVE_EXECUTORS=1, select and emit Tier-B executors into
   cout and write their manifests under outdir. Returns the emitted ids.`
@@ -166,7 +181,9 @@
   # only chooses WHERE an inline read is emitted -- the read re-checks its
   # receiver and key at run time. With a profile but no row for the
   # definition (it never ran in training) the evidence is :cold and no
-  # inline read is emitted for it.
+  # inline read is emitted for it. A bucket that filter-profile-identities
+  # dropped is evidence of unknown ownership, not absence: those definitions
+  # fall back to the static site pattern.
   # (Written without gensym-producing macros; see loop-executor.ben.)
   (defn- fold-receivers [bucket]
     (var acc nil)
@@ -181,14 +198,37 @@
         (set acc (map (fn [x y] (cond (nil? x) y (nil? y) x [;x ;y])) acc r)))
       (++ i))
     (if bad nil acc))
+  (def s1a-plan
+    (if loop-executor/s1a-on
+      ((get (get (s1a-module) 'plan) :value)
+        {:defs defs :executors executors :executor-keys executor-keys
+         :profile-index profile-index :name-ids name-ids})
+      nil))
+  (def s1a-shape (if s1a-plan (s1a-plan :shape) @{}))
+  (def s1a-emit-shape (if s1a-plan (get (get (s1a-module) 'emit-shape) :value) nil))
+  (if s1a-plan (buffer/push-string cout (s1a-plan :c)) nil)
+  (var s1a-i 0)
+  (def s1a-ids (sort (keys s1a-shape)))
+  (while (< s1a-i (length s1a-ids))
+    (array/push executors (s1a-ids s1a-i))
+    (++ s1a-i))
+  (if s1a-plan (set s1a-i 0) nil)
+  (while (if s1a-plan (< s1a-i (length (s1a-plan :lines))) false)
+    (print ((s1a-plan :lines) s1a-i))
+    (++ s1a-i))
   (each id executors
     (def info (get defs id))
     (def bucket (if profile-index (get profile-index (info :name)) nil))
     (buffer/push-string cout
-      (loop-executor/emit id (info :d)
-                          (get cont-by-key (get executor-keys id))
-                          (if bucket (fold-receivers bucket)
-                            (if profile-index :cold nil)))))
+      (if (get s1a-shape id)
+        (s1a-emit-shape id (info :d))
+        (loop-executor/emit id (info :d)
+                            (get cont-by-key (get executor-keys id))
+                            (if bucket (fold-receivers bucket)
+                              (if profile-index
+                                (if (get profile-filtered (info :name)) nil :cold)
+                                nil))
+                            (if s1a-plan (get (s1a-plan :sites) id) nil)))))
   (each line continuation-lines (print line))
   (spit (string outdir "/native-continuations.txt")
         (if (empty? continuation-lines) ""

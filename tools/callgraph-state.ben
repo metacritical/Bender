@@ -182,6 +182,10 @@
 # --- PGO profile index (written by profile loading, read by inference and
 # emission).
 (var profile-index nil)
+# AI-authored: names whose profile buckets filter-profile-identities dropped
+# (evidence exists but does not verifiably belong to the one registered
+# definition). Their definitions are "unknown", never "never ran".
+(var profile-filtered @{})
 
 # --- Inference results (written by run-inference, read by every emitter).
 (var res nil)  # the infer/analyze result table

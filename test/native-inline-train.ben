@@ -1,0 +1,10 @@
+# AI-authored PGO training for test/fixtures/native-inline.ben: profile
+# inline-sum on the easing names "sq" and "half" only, and dump the profile
+# to the path given as the first argument. callgraph --profile then plans
+# value-specialized inline bodies for exactly those two names.
+(def out ((dyn :args) 1))
+(debug/profile-start)
+(def env (dofile "test/fixtures/native-inline.ben"))
+(def inline-sum (get-in env ['inline-sum :value]))
+(inline-sum @["sq" "half"] @[0.25 0.75 0.5] 200)
+(debug/profile-dump out)

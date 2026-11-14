@@ -1,0 +1,16 @@
+# AI-authored callee module for test/fixtures/native-inline.ben. The callees
+# live in an imported module so call sites reach them through a constant (the
+# imported function value), exactly like ttfx scene.ben -> easing.ben `ease`.
+(defn ease2 [name p]
+  (case name
+    "lin" p
+    "sq" (math/pow p 2)
+    "half" (if (< p 0.5) (* 2 p) (- 1 (math/sqrt (- 1 p))))
+    (* p 3)))
+(defn seg [p i]
+  (if (= i -1) (p 0) (p 1)))
+# Two callees with identical bytecode structure but different (opaque)
+# constants: one shared shape-only descriptor must prove both, and each
+# inline body must call its own definition's live cfunction.
+(defn s1 [x] (math/sin x))
+(defn c1 [x] (math/cos x))

@@ -261,9 +261,12 @@ BENDER_API int bender_native_container_call_fast(Bender callee, int32_t argc,
             *out = t[i];
             return 1;
         }
-        case BENDER_STRING:
-        case BENDER_SYMBOL:
-        case BENDER_KEYWORD: {
+        /* Only STRING indexes bytes. A KEYWORD or SYMBOL callee is a method
+         * call in the VM, never a byte read: JOP_CALL sends a keyword
+         * through resolve_method ("unknown method" for :ab), and a symbol
+         * reaches bender_method_invoke's default case, bender_in(arg, sym),
+         * which raises. Both fall through to the ordinary call path. */
+        case BENDER_STRING: {
             const uint8_t *str = bender_unwrap_string(callee);
             int32_t i, n = bender_string_length(str);
             if (!bender_checkint(argv[0])) return 0;

@@ -61,9 +61,14 @@ static int32_t slot_of(BenderTable *t, Bender kw) {
 
 /* A capacity-8 table whose :a is NOT in its home bucket: a colliding keyword
  * is inserted first. */
+static BenderTable *displaced_table_n(int32_t want, Bender ka, Bender kb, int a, int b);
 static BenderTable *displaced_table(Bender ka, Bender kb, int a, int b) {
-    BenderTable *t = rooted_table(4);
+    BenderTable *t = displaced_table_n(4, ka, kb, a, b);
     assert(t->capacity == 8);
+    return t;
+}
+static BenderTable *displaced_table_n(int32_t want, Bender ka, Bender kb, int a, int b) {
+    BenderTable *t = rooted_table(want);
     char name[32];
     Bender clash = bender_wrap_nil();
     for (int i = 0; i < 10000; i++) {
@@ -81,6 +86,7 @@ static BenderTable *displaced_table(Bender ka, Bender kb, int a, int b) {
 
 int main(int argc, char **argv) {
     assert(argc == 2);
+    setvbuf(stdout, NULL, _IONBF, 0);
     nxh_init(argv[1]);
     BenderFunction *field_sum = nxh_lookup("field-sum");
     BenderFunction *mutate_read = nxh_lookup("mutate-read");
@@ -181,6 +187,34 @@ int main(int argc, char **argv) {
     printf("field-read paths: 0 slow reads for 64 home-bucket reads; %llu slow of 64 displaced reads over %llu entries\n",
            (unsigned long long)dslow, (unsigned long long)dent);
 
+    /* Stale hint out of range within ONE entry: a large table whose :a is
+     * displaced to a high bucket sets the site hint, then a small table
+     * whose :a is also displaced must bounds-check that hint (ASan run). */
+    {
+        BenderTable *bigd = displaced_table_n(100, ka, kb, 20, 21);
+        assert(bigd->capacity >= 128);
+        int32_t hi = slot_of(bigd, ka);
+        BenderTable *smalld = displaced_table(ka, kb, 22, 23);
+        if (hi < smalld->capacity) printf("note: big displaced slot %d within small capacity\n", hi);
+        BenderArray *st2 = bender_array(4);
+        bender_gcroot(bender_wrap_array(st2));
+        bender_array_push(st2, bender_wrap_table(bigd));
+        bender_array_push(st2, bender_wrap_table(smalld));
+        bender_array_push(st2, bender_wrap_table(bigd));
+        Bender sargs[1] = { bender_wrap_array(st2) };
+        uint64_t s1 = slow_reads;
+        run_both(&tf, 1, sargs, &vm, &nat);
+        assert(vm.signal == BENDER_SIGNAL_OK);
+        printf("stale out-of-range hint within one entry: matches VM (slow reads=%llu, big slot=%d)\n",
+               (unsigned long long)(slow_reads - s1), hi);
+    }
+
+    /* No capacity-0 case: bender_table(n) for n >= 0 always allocates at
+     * least one bucket, and the VM's own lookup (bender_table_find) indexes
+     * data[hash & (capacity - 1)] unconditionally, so a capacity-0 table is
+     * not a state the runtime supports. The inline read still tests
+     * capacity before indexing. */
+
     /* Run-time kill switch off: same results via the container-call path. */
     bender_native_s3lite = 0;
     s0 = slow_reads;
@@ -229,19 +263,28 @@ int main(int argc, char **argv) {
     bender_gcroot(bender_wrap_buffer(b1));
     bender_gcroot(bender_wrap_buffer(b2));
     static int ptr_a, ptr_b;
+    BenderFiber *fb1 = bender_fiber(mutate, 64, 2, (Bender[]){ bender_wrap_nil(), bender_wrap_nil() });
+    BenderFiber *fb2 = bender_fiber(mutate, 64, 2, (Bender[]){ bender_wrap_nil(), bender_wrap_nil() });
+    assert(fb1 && fb2);
+    bender_gcroot(bender_wrap_fiber(fb1));
+    bender_gcroot(bender_wrap_fiber(fb2));
     Bender xs_v[] = {
         bender_wrap_nil(), bender_wrap_table(t1), bender_wrap_table(t1), bender_wrap_table(t1),
         bender_wrap_array(a1), bender_wrap_array(a1), bender_wrap_buffer(b1), bender_wrap_buffer(b1),
         bender_wrap_integer(1), bender_cstringv("x"), bender_ckeywordv("k"), bender_wrap_true(),
         bender_wrap_pointer(&ptr_a), bender_wrap_pointer(&ptr_a), bender_wrap_table(t1),
-        bender_wrap_array(a1)
+        bender_wrap_array(a1),
+        bender_wrap_fiber(fb1), bender_wrap_fiber(fb1), bender_wrap_function(field_sum),
+        bender_wrap_function(field_sum), bender_wrap_fiber(fb1)
     };
     Bender ys_v[] = {
         bender_wrap_table(t1), bender_wrap_nil(), bender_wrap_table(t1), bender_wrap_table(t2),
         bender_wrap_array(a1), bender_wrap_array(a2), bender_wrap_buffer(b1), bender_wrap_buffer(b2),
         bender_cstringv("1"), bender_cstringv("x"), bender_ckeywordv("k"), bender_wrap_nil(),
         bender_wrap_pointer(&ptr_a), bender_wrap_pointer(&ptr_b), bender_wrap_array(a1),
-        bender_wrap_table(t1)
+        bender_wrap_table(t1),
+        bender_wrap_fiber(fb1), bender_wrap_fiber(fb2), bender_wrap_function(field_sum),
+        bender_wrap_function(mutate), bender_wrap_function(field_sum)
     };
     size_t npairs = sizeof xs_v / sizeof xs_v[0];
     BenderArray *xs = bender_array((int32_t)npairs), *ys = bender_array((int32_t)npairs);
@@ -255,8 +298,12 @@ int main(int argc, char **argv) {
     uint64_t q0 = exits(JOP_EQUALS) + exits(JOP_NOT_EQUALS);
     run_both(&te, 2, eargs, &vm, &nat);
     assert(vm.signal == BENDER_SIGNAL_OK);
-    assert(exits(JOP_EQUALS) + exits(JOP_NOT_EQUALS) == q0 && "identity / mixed-type = left the executor");
-    puts("identity and mixed-type = native: match VM, 0 equality exits");
+    /* Every pair here is native, fibers and functions included (function
+     * pairs were already handled by the pre-S3-lite same-type path). */
+    printf("identity and mixed-type = (incl. fiber/function pairs): match VM, equality exits=%llu\n",
+           (unsigned long long)(exits(JOP_EQUALS) + exits(JOP_NOT_EQUALS) - q0));
+    assert(exits(JOP_EQUALS) + exits(JOP_NOT_EQUALS) == q0 &&
+           "identity / mixed-type = left the executor");
 
     /* Same-type tuples and structs still compare by content in the VM. */
     Bender *tu1 = bender_tuple_begin(2), *tu2 = bender_tuple_begin(2);

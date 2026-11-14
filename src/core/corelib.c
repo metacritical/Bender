@@ -712,6 +712,12 @@ BENDER_CORE_FN(bender_core_is_indexed,
     return bender_wrap_boolean(bender_checktypes(argv[0], BENDER_TFLAG_INDEXED));
 }
 
+/* AI-authored (S1-a): 1 when f is the core indexed? predicate (a pure type
+ * test on its single argument), so an executor inline body may call it. */
+BENDER_API int bender_native_is_indexed_cfun(BenderCFunction f) {
+    return f == bender_core_is_indexed;
+}
+
 BENDER_CORE_FN(bender_core_is_dictionary,
               "(dictionary? x)",
               "Check if x is a table or struct.") {

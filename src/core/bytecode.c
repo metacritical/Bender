@@ -2360,6 +2360,7 @@ BenderFuncDef *bender_funcdef_alloc(void) {
     def->native_attach_gen = 0;
     def->native_verified = NULL;
     def->native_verified_epoch = 0;
+    def->native_inline_epoch = 0;
     def->closure_bitset = NULL;
     def->flags = 0;
     def->slotcount = 0;
@@ -2489,8 +2490,12 @@ int bender_native_revalidate(BenderFuncDef *d) {
     const BenderNativeCode *n = d->native_code;
     if (d->native_verified == n && d->native_verified_epoch == bender_vm.native_epoch)
         return 1;
-    if (!native_structure_matches(d, n)) return 0;
-    if (d->native_verified != n && bender_verify(d) != 0) return 0;
+    /* A failed proof also drops the inline identity cache
+     * (native_inline_epoch, code-mutation epoch): otherwise a definition
+     * edited in a way only this full compare notices could keep inline
+     * bodies running while region entry already refuses it. */
+    if (!native_structure_matches(d, n)) { d->native_inline_epoch = 0; return 0; }
+    if (d->native_verified != n && bender_verify(d) != 0) { d->native_inline_epoch = 0; return 0; }
     d->native_verified = n;
     d->native_verified_epoch = bender_vm.native_epoch;
     return 1;
@@ -2789,6 +2794,7 @@ void bender_native_registry_add(const BenderNativeCode *n) {
     native_registry_gen++;
     bender_vm.native_possible = 1;
     bender_vm.native_epoch++; /* conservative: publication can enable attachment */
+    bender_vm.native_code_epoch++;
 #else
     (void)n;
 #endif
@@ -2796,6 +2802,7 @@ void bender_native_registry_add(const BenderNativeCode *n) {
 
 void bender_native_invalidate(void) {
     bender_vm.native_epoch++;
+    bender_vm.native_code_epoch++;
 }
 
 int bender_native_registry_count(void) {
@@ -2985,6 +2992,7 @@ BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wra
     o->native_code = NULL;
     o->native_attach_gen = 0;
     o->native_verified = NULL;
+    o->native_inline_epoch = 0;
     o->native_verified_epoch = 0;
     int32_t w = 0;
     int32_t off = 0;
@@ -3018,6 +3026,7 @@ BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wra
     d->symbolmap_length = 0;
     d->native_code = NULL;
     d->native_verified = NULL;
+    d->native_inline_epoch = 0;
     d->native_verified_epoch = 0;
     d->slotcount = arity + 1;
     bender_def_addflags(d);

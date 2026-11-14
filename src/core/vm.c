@@ -454,6 +454,78 @@ int bender_native_poll(int condition) {
 #endif
 }
 
+/* AI-authored (S1-a): see bender.h. Exact poll accounting for inline
+ * callee bodies: vm_poll_condition trips when auto_suspend is set or when a
+ * decrement reaches zero, so n polls in a row all pass iff auto_suspend is
+ * clear and either there is no quantum or more than n remain. */
+BENDER_API int bender_native_s1a = 1;
+/* Test-only: BENDER_NATIVE_FORCE_DEOPT=1 (read once with the masks) makes
+ * every inline identity guard fail, so every inline site takes the
+ * ordinary call path -- the differential proof that deopt is exact. */
+BENDER_API int bender_native_force_deopt = 0;
+
+BENDER_API int bender_native_poll_room(int32_t n) {
+#ifdef BENDER_NO_INTERPRETER_INTERRUPT
+    (void)n;
+    return 1;
+#else
+    if (bender_atomic_load_relaxed(&bender_vm.auto_suspend)) return 0;
+    if (!bender_vm.quantum) return 1;
+    return bender_vm.quantum_remaining > n;
+#endif
+}
+
+BENDER_API void bender_native_poll_consume(int32_t n) {
+#ifdef BENDER_NO_INTERPRETER_INTERRUPT
+    (void)n;
+#else
+    if (bender_vm.quantum) bender_vm.quantum_remaining -= n;
+#endif
+}
+
+BENDER_API int bender_native_inline_ok(BenderFiber *fiber, Bender callee,
+                                       const BenderNativeCode *code, int32_t argc) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    if (bender_native_force_deopt) return 0;
+    if (!bender_checktype(callee, BENDER_FUNCTION)) return 0;
+    BenderFunction *fn = bender_unwrap_function(callee);
+    BenderFuncDef *def = fn->def;
+    /* Identity: the definition carries exactly this descriptor, attached by
+     * exact structural match (every bytecode word, primitive constants,
+     * arity, flags). Opaque constants are re-read and guarded by the inline
+     * body itself. */
+    if (NULL == def || def->native_code != code) return 0;
+    /* Everything JOP_CALL would do besides running the body must be absent:
+     * a trace line, a profile record, a breakpoint, an overflow error. */
+    if (fn->gc.flags & BENDER_FUNCFLAG_TRACE) return 0;
+    if (NULL != bender_vm.profile_table) return 0;
+    if (fiber->flags & BENDER_FIBER_BREAKPOINT) return 0;
+    if (fiber->stack_overflowed) return 0;
+    if (fiber->stacktop > fiber->maxstack) return 0;
+    /* Calls made inside the callee check stacktop > maxstack against the
+     * callee's frame (stackstart + slotcount + frame header + its pushed
+     * arguments, at most 8 in an inline body): require that headroom so no
+     * inline body can hide a "stack overflow" the VM would raise. */
+    if ((int64_t) fiber->stackstart + def->slotcount + BENDER_FRAME_SIZE + 8 > fiber->maxstack) return 0;
+    if (def->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_NEEDSENV |
+                      BENDER_FUNCDEF_FLAG_STRUCTARG | BENDER_FUNCDEF_FLAG_NAMEDARGS)) return 0;
+    if (def->environments_length != 0) return 0;
+    if (argc != def->arity || argc < def->min_arity || argc > def->max_arity) return 0;
+    /* Identity proof cached per definition under the code-mutation epoch
+     * (state.h): re-proven after any breakpoint write, invalidation or
+     * publication, and whenever another descriptor was verified since. */
+    if (def->native_verified != code || def->native_inline_epoch == 0 ||
+            def->native_inline_epoch != bender_vm.native_code_epoch + 1) {
+        if (!bender_native_revalidate(def) || def->native_verified != code) return 0;
+        def->native_inline_epoch = bender_vm.native_code_epoch + 1; /* 0 = never */
+    }
+    return 1;
+#else
+    (void) fiber; (void) callee; (void) code; (void) argc;
+    return 0;
+#endif
+}
+
 /* Native executors may call an installed FFI alias wrapper directly only
  * under the exact conditions of the VM's alias fast path: function callee,
  * runtime alias marker, no trace hook, no active profiler, matching argc,
@@ -2247,6 +2319,24 @@ void bender_profile_dump(const char *path) {
     fclose(f);
     bender_gcunroot(bender_wrap_buffer(buf));
     bender_gcunroot(bender_wrap_array(out));
+}
+
+/* AI-authored: one-time read of the native run-time switches (see the
+ * call in bender_init). The claim is an atomic increment, so exactly one
+ * thread stores the values. A VM that initializes
+ * concurrently with the first one, before its stores land, may briefly
+ * run with the defaults (both switches on). That is exact either way:
+ * every fast path these masks guard is a verified equivalent of the path
+ * it skips. */
+static void native_switches_once(void) {
+    static volatile BenderAtomicInt claimed = 0;
+    if (bender_atomic_inc(&claimed) != 1) return;
+    const char *s3 = getenv("BENDER_NATIVE_S3LITE");
+    if (NULL != s3) bender_native_s3lite = atoi(s3);
+    const char *s1 = getenv("BENDER_NATIVE_S1A");
+    if (NULL != s1) bender_native_s1a = atoi(s1);
+    const char *fd = getenv("BENDER_NATIVE_FORCE_DEOPT");
+    if (NULL != fd) bender_native_force_deopt = atoi(fd);
 }
 
 /* Interpreter main loop */
@@ -4113,12 +4203,12 @@ int bender_init(void) {
     /* Native-to-native continuation is on unless explicitly disabled, so one
      * binary can run both halves of an A/B with an identical executor set. */
     bender_vm.native_continuation = getenv("BENDER_NATIVE_NO_CONTINUATION") == NULL;
-    /* AI-authored (S3-lite) run-time switch; written only when the variable
-     * is set, so concurrent VM inits never race on the default. */
-    {
-        const char *s3 = getenv("BENDER_NATIVE_S3LITE");
-        if (NULL != s3) bender_native_s3lite = atoi(s3);
-    }
+    /* AI-authored run-time switches (S3-lite, S1-a). These are process-wide
+     * ints that executors read without synchronization, so they are
+     * written exactly once per process, by the first VM init, before
+     * that VM can run native code. Worker VMs initialized later (possibly
+     * concurrently) see the claim already taken and never store. */
+    native_switches_once();
     bender_vm.native_continuations = 0;
     bender_vm.native_continuation_refusals = 0;
     bender_vm.native_returns = 0;

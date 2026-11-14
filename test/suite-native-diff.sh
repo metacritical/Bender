@@ -1,7 +1,8 @@
 #!/bin/sh
 # AI-authored runner for the native-vs-VM differential fixtures that drive
 # generated executor descriptors (identity-hashed table keys; puti;
-# S3-lite keyword field reads and identity / mixed-type `=`).
+# S3-lite keyword field reads and identity / mixed-type `=`; S1-a call-tree
+# inline bodies).
 #
 # Requires a NATIVE_EXECUTORS=1 build. Run from the repository root through
 # the Make target (a prerequisite of test-executors; suite-native-executor.sh
@@ -33,9 +34,20 @@ if ${CC:-cc} --version 2>/dev/null | grep -qi clang; then
 fi
 
 run_fixture() {
-    label=$1; fixture=$2; harness=$3
+    label=$1; fixture=$2; harness=$3; train=${4:-}
     gen="$root/$label-generated"
-    BENDER_NATIVE_EXECUTORS=1 ./build/bender tools/callgraph.ben "$fixture" \
+    # Optional 4th argument: a training script that writes a PGO profile
+    # (its first argument) for fixtures whose emission is profile-driven.
+    set --
+    if [ -n "$train" ]; then
+        ./build/bender "$train" "$root/$label-profile.jdn" > "$root/$label-train.log" 2>&1 || {
+            cat "$root/$label-train.log" >&2
+            echo "training failed for $fixture" >&2
+            exit 1
+        }
+        set -- --profile "$root/$label-profile.jdn"
+    fi
+    BENDER_NATIVE_EXECUTORS=1 ./build/bender tools/callgraph.ben "$fixture" "$@" \
         --emit-native-lib "$gen" > "$root/$label-emitter.log" 2>&1
     test -s "$gen/native-executors.txt" || {
         cat "$root/$label-emitter.log" >&2
@@ -81,4 +93,5 @@ run_fixture() {
 run_fixture identity test/fixtures/native-identity-key.ben test/native-identity-key.c
 run_fixture puti test/fixtures/native-puti.ben test/native-puti.c
 run_fixture fieldhint test/fixtures/native-field-hint.ben test/native-field-hint.c
+run_fixture inline test/fixtures/native-inline.ben test/native-inline.c test/native-inline-train.ben
 echo "native differential matrix passed: $root"
