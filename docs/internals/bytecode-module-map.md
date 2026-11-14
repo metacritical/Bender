@@ -15,7 +15,8 @@ authorship and license header.
 | `src/core/bytecode_optimize.c` | 485 | `bender_bytecode_optimize[_for_analysis]` driver, basic-block construction, unused constant/closure removal, slot compaction |
 | `src/core/bytecode_lvn.c` | 613 | local value numbering (one cohesive pass; above the preferred size, under the ceiling) |
 | `src/core/bytecode_flow.c` | 234 | dead-code marking, noop removal with symbol-map rewrite, jump threading |
-| `src/core/bytecode_movopt.c` | 326 | move optimization (unused-write removal) |
+| `src/core/bytecode_movopt.c` | 377 | move optimization (unused-write removal); since bytecode increment 3 also the AI-authored kill set (mode 2) and the generation-3 driver |
+| `src/core/bytecode_liveness.c` | 240 | AI-authored (bytecode increment 3, added after the split): kill-aware liveness for generation-3 dead-store removal and the debug symbol-map maintenance for removed stores (`docs/internals/bytecode-inc3-coalesce.md`) |
 | `src/core/bytecode_inline.c` | 172 | `bender_bytecode_inline_chunk` |
 | `src/core/bytecode_inventory.c` | 449 | bounded C0 inventory diagnostic `bender_bytecode_inventory` |
 | `src/core/native_registry.c` | 388 | executor descriptors: exact structural match (`native_structure_matches`, the verifier opcode allowlist read by `test/native-executor-allowlist.py`), `bender_native_matches`, revalidation, registration, registry and buckets, lazy attach, epochs, stats |

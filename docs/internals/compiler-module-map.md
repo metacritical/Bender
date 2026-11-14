@@ -20,12 +20,19 @@ bytecode, ABI or exported symbol changed.
 | `src/core/specials_destructure.c` | 318 | `destructure` (tuples, arrays, structs, tables, `&` rest, `:keys`/`:or`) |
 | `src/core/specials_def.c` | 511 | `set`, `var`, `def`: attribute tables, dohead destructuring, local naming, the var and def leaves, increment 1 def coalescing, the def analysis-retention sidecar (one cohesive family, just above the preferred size) |
 | `src/core/specials_cond.c` | 221 | branch-condition lowering for `if` and `while`: the legacy `(= nil x)` matcher and the increment 1 classifier with its jump-opcode selection |
-| `src/core/specials_control.c` | 445 | `if`, `do`, `upscope`, `benderc_addfuncdef`, `break`, `while` |
+| `src/core/specials_ctlcond.c` | 499 | AI-authored (bytecode increment 3, added after the split): conditions compiled in control context, and the generation-3 switch (`docs/internals/bytecode-inc3-coalesce.md`) |
+| `src/core/specials_ctlflow.c` | 221 | AI-authored (bytecode increment 3): generation-3 `if` (from its condition on) and `while`, which call into `specials_ctlcond.c` |
+| `src/core/specials_control.c` | 452 | `if`, `do`, `upscope`, `benderc_addfuncdef`, `break`, `while` |
 | `src/core/specials_fn.c` | 274 | `fn` |
 | `src/core/specials_table.c` | 62 | the special-form table and `benderc_special` |
 | `src/core/compile_internal.h` | 100 | private interface between these modules (see Linkage) |
 
 Superinstruction planning stays in its own module, `src/core/superops.c`.
+The increment 3 modules sit right after `specials_cond.c` in every build
+list. In the boot.ben amalgamation list they share its line, so that
+boot.ben's line numbers (and so the boot image's sourcemaps) do not move.
+`macroexpand1` and `benderc_negate_cond` became `BENDERC_PRIVATE` for
+them.
 
 ## Linkage
 
