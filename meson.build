@@ -128,6 +128,7 @@ core_headers = [
   'src/core/fiber.h',
   'src/core/regalloc.h',
   'src/core/compile.h',
+  'src/core/bytecode_internal.h',
   'src/core/emit.h',
   'src/core/symcache.h'
 ]
@@ -140,6 +141,7 @@ core_src = [
   'src/core/bytecode.c',
   'src/core/bytecode_inline.c',
   'src/core/bytecode_inventory.c',
+  'src/core/bytecode_lvn.c',
   'src/core/capi.c',
   'src/core/cfuns.c',
   'src/core/compile.c',
