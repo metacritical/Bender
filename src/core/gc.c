@@ -3675,6 +3675,21 @@ static BenderScratch *bender_mem2scratch(void *mem) {
     return s - 1;
 }
 
+/* AI-authored: bender_mark defers a value it reaches at depth 0 by pushing
+ * it onto the root array (bender_gcroot). Pop and mark everything above
+ * `base` (the root count when this collection's marking began). Marking a
+ * deferred value can defer more, so loop until the array is back at base.
+ * Every collection must call this after its LAST marking step and before
+ * its sweep: a deferred value left in the array is unmarked, so the sweep
+ * frees it, and the array then holds a dangling root that every later
+ * collection marks (test/suite-gc-deep-compile-overflow.ben). */
+static void bender_mark_drain_deferred(size_t base) {
+    while (base < bender_vm.root_count) {
+        Bender x = bender_vm.roots[--bender_vm.root_count];
+        bender_mark(x);
+    }
+}
+
 /* Mark the full root set (Phase 2a explicit roots + 2b-i shadow roots).
  * Shared by major and minor collections; in minors the table/array gate
  * (bender_gc_minor_skip) prunes old-clean subtrees during traversal. */
@@ -3733,10 +3748,7 @@ static void bender_mark_roots(void) {
                 bender_mark(xss->xfb[xi]);
         }
     }
-    while (orig_rootcount < bender_vm.root_count) {
-        Bender x = bender_vm.roots[--bender_vm.root_count];
-        bender_mark(x);
-    }
+    bender_mark_drain_deferred(orig_rootcount);
 }
 
 /* Minor-mode edge verifier (Phase 2b-iii debugging, env-gated via
@@ -4143,6 +4155,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * barriered. With BENDER_GC_SCOPED_FULL (the default) the full root set
      * is marked here; see bender_gc_scoped_mode. */
     bender_gc_minor_pruned = 0;
+    size_t deferred_base = bender_vm.root_count;
     if (fullroots) bender_mark_roots();
     bender_mark_fiber(f);
 #ifdef BENDER_EV
@@ -4226,6 +4239,10 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * risk from bucketing by it. */
     bender_xfb_mark_owned(ss, f->gc_owner);
     if (!fullroots) bender_ev_mark_shallow();
+    /* AI-authored: the steps after bender_mark_roots (the fiber, the pin
+     * set, this owner's xfb bucket -- whose entries can be dead containers
+     * holding deep young graphs) defer values past the mark depth too. */
+    bender_mark_drain_deferred(deferred_base);
     bender_vm.gc_mark_phase = 0;
     /* Full-root marking is a global minor's marking, so the same verifier
      * applies before the owner-filtered sweep. */
@@ -4466,6 +4483,7 @@ void bender_collect_process(BenderProcess *proc) {
      * value can still sit on another fiber's stack (a coroutine it resumed),
      * and fibers are what the narrow shared set skips. */
     bender_gc_minor_pruned = 0;
+    size_t deferred_base = bender_vm.root_count;
     if (BENDER_GC_SCOPED_FULL == bender_gc_scoped_mode()) bender_mark_roots();
     else bender_mark_proc_shared(f->gc_owner);
     bender_mark_fiber(f);
@@ -4476,6 +4494,9 @@ void bender_collect_process(BenderProcess *proc) {
     if (NULL != proc->stash) bender_mark(bender_wrap_array(proc->stash));
     if (NULL != proc->monitors) bender_mark(bender_wrap_array(proc->monitors));
     bender_mark(proc->exit_reason);
+    /* AI-authored: bender_mark_proc_shared does not drain, and the marks
+     * after either root path can defer values too. */
+    bender_mark_drain_deferred(deferred_base);
     bender_vm.gc_mark_phase = 0;
     if (BENDER_PROC_VERIFY_ON()) {
         /* Gather P-owned young unmarked candidates (bounded sample).
