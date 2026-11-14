@@ -173,6 +173,17 @@ int main(int argc, char **argv) {
         assert(bender_native_inline_ok(fb, cal, &NX_CODE(ease2), 2));
         bender_gcunroot(bender_wrap_fiber(fb));
         puts("breakpoint in callee: inline identity proof refused, then restored");
+        /* A failed structural proof (a raw edit seen by revalidation) must
+         * also drop the inline cache, even without an invalidation. */
+        uint32_t saved = fn_ease2->def->bytecode[1];
+        fn_ease2->def->bytecode[1] ^= 0x80;
+        bender_vm.native_epoch++; /* a resume: region entry would re-prove */
+        assert(!bender_native_revalidate(fn_ease2->def));
+        assert(fn_ease2->def->native_inline_epoch == 0 && "failed proof kept the inline cache");
+        assert(!bender_native_inline_ok(fb, cal, &NX_CODE(ease2), 2));
+        fn_ease2->def->bytecode[1] = saved;
+        assert(bender_native_inline_ok(fb, cal, &NX_CODE(ease2), 2));
+        puts("failed revalidation clears the inline identity cache");
     }
 
     /* Run-time kill switch. */

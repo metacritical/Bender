@@ -1348,9 +1348,17 @@ BENDER_API int bender_native_poll(int condition);
  * evaluate a pure callee inline (a C translation of its bytecode) instead of
  * performing the call, only when bender_native_inline_ok proves the callee's
  * identity: `callee` is a Bender function whose definition has `code` (the
- * callee's registered descriptor) attached and structurally verified for the
- * current validation epoch, it is not traced, no profile is being recorded,
- * the fiber is not at a breakpoint or overflowing, and argc fits its arity.
+ * callee's registered descriptor) attached and structurally verified at the
+ * current CODE-MUTATION epoch (bender_vm.native_code_epoch, cached per def in
+ * native_inline_epoch), it is not traced, no profile is being recorded, the
+ * fiber is not at a breakpoint or overflowing, and argc fits its arity.
+ * The code-mutation epoch moves only on bender_native_invalidate (debugger
+ * break/unbreak) and descriptor publication, not on VM resume, so any raw C
+ * edit to a definition's bytecode or constants MUST call
+ * bender_native_invalidate. Differences from the VM call path that are not
+ * semantics: an inline body skips the call's maybe_collect (only collection
+ * timing differs, the precedent of the core-predicate fast path), and
+ * inlined calls are not counted in native_interp_calls.
  * bender_native_poll_room(n) is 1 when n consecutive interrupt polls would all
  * pass (so the inline body cannot hide an interrupt point); the caller then
  * charges exactly the polls the VM would have made with
@@ -1462,12 +1470,15 @@ BENDER_API int bender_native_try_attach(BenderFuncDef *d);
 /* VM region re-entry validation for d->native_code: exact structural
  * compare, with bender_verify amortized to the first validation of the
  * (def, descriptor) pair (deterministic over the compared fields) and
- * the verdict cached for the current validation epoch. */
+ * the verdict cached for the current validation epoch. A failed proof also
+ * clears the definition's inline identity cache (native_inline_epoch). */
 BENDER_API int bender_native_revalidate(BenderFuncDef *d);
-/* Invalidate cached whole-definition validation verdicts (bumps the
- * per-VM epoch). Called on VM resume entry, debugger breakpoint writes,
- * and descriptor publication, so any def change between resumes forces
- * a fresh exact bender_native_matches at the next native region entry. */
+/* Invalidate cached whole-definition validation verdicts: bumps both the
+ * per-VM validation epoch (also bumped on every VM resume entry) and the
+ * code-mutation epoch that inline callee proofs use. Called by debugger
+ * breakpoint writes; any other raw C edit to a definition's bytecode or
+ * constants must call it too, so the next native region entry and the next
+ * inline use both re-run the exact bender_native_matches. */
 BENDER_API void bender_native_invalidate(void);
 BENDER_API uint64_t bender_native_stat(int which);
 BENDER_API uint64_t bender_native_exit_stat(int opcode);

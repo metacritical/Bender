@@ -2490,8 +2490,12 @@ int bender_native_revalidate(BenderFuncDef *d) {
     const BenderNativeCode *n = d->native_code;
     if (d->native_verified == n && d->native_verified_epoch == bender_vm.native_epoch)
         return 1;
-    if (!native_structure_matches(d, n)) return 0;
-    if (d->native_verified != n && bender_verify(d) != 0) return 0;
+    /* A failed proof also drops the inline identity cache
+     * (native_inline_epoch, code-mutation epoch): otherwise a definition
+     * edited in a way only this full compare notices could keep inline
+     * bodies running while region entry already refuses it. */
+    if (!native_structure_matches(d, n)) { d->native_inline_epoch = 0; return 0; }
+    if (d->native_verified != n && bender_verify(d) != 0) { d->native_inline_epoch = 0; return 0; }
     d->native_verified = n;
     d->native_verified_epoch = bender_vm.native_epoch;
     return 1;
