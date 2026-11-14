@@ -1,0 +1,332 @@
+# AI-authored (agent-implemented) durable suite for bytecode increment 2:
+# the one-argument call superinstructions callk / calli / call1
+# (docs/internals/bytecode-inc2-superops.md).
+#
+# Every case is compiled three ways in this process -- the generation-2
+# code generator, generation 1 (:no-superop-codegen, i.e. master's
+# default bytecode) and generation 0 (:legacy-codegen, the kill switch) --
+# and must agree on results, error values, the faulting frame's source
+# line/column and kind of instruction, whole stack traces, debugger
+# behaviour and quantum interrupt points. It also checks the bytecode
+# shapes, the verifier, asm/disasm and marshal round trips, inlining and
+# the profiler's per-PC receiver and call-edge evidence.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def modes [:superops :no-superops :legacy])
+
+(defn- mode-env [mode]
+  (def env (make-env))
+  (case mode
+    :no-superops (put env :no-superop-codegen true)
+    :legacy (put env :legacy-codegen true))
+  env)
+
+(defn- load-src
+  "Compile and run every form of src in a fresh env; return the last value."
+  [src mode]
+  (def env (mode-env mode))
+  (var result nil)
+  (each form (parse-all src)
+    (def thunk (compile form env "codegen-superops-case.ben"))
+    (unless (function? thunk)
+      (error (string "compile failed: " (get thunk :error))))
+    (set result (thunk)))
+  result)
+
+(def superops {'callk true 'calli true 'call1 true})
+(defn- ops [f] (map first ((disasm f) :bytecode)))
+(defn- count-op [f op] (length (filter |(= op $) (ops f))))
+(defn- has-superop? [f] (truthy? (find |(get superops $) (ops f))))
+# A superinstruction is a call: compare instruction kinds, not opcodes.
+(defn- kind [op] (if (get superops op) 'call op))
+
+(defn- frames [fib]
+  (map (fn [fr] [(fr :name) (fr :source-line) (fr :source-column) (fr :tail)
+                 (when (fr :pc) (kind (first (((disasm (fr :function)) :bytecode) (fr :pc)))))])
+       (filter |(get $ :function) (debug/stack fib))))
+
+(defn- outcome
+  "Run (f ;args) in a fresh fiber: the value, or the error with every
+  bytecode frame (name, line, column, tail flag, kind of faulting op)."
+  [f args]
+  (def fib (fiber/new (fn [] (f ;args)) :e))
+  (def v (resume fib))
+  # Each mode compiles its own constants and closures: printed heap
+  # addresses in messages are not part of the comparison.
+  (def v (if (string? v) (peg/replace-all '(* "0x" (some :h)) "0xADDR" v) v))
+  (if (= :error (fiber/status fib))
+    [:error v (frames fib)]
+    [:ok v]))
+
+(defn- verify-ok? [f] (function? (asm (disasm f))))
+
+# ---------------------------------------------------------------------------
+# 1. Shapes and generation stamps.
+
+(let [f (load-src "(fn [t p r i] [(t :k) (p 3) (r i)])" :superops)]
+  (assert (= 1 (count-op f 'callk)) "(t :k) -> callk")
+  (assert (= 1 (count-op f 'calli)) "(p 3) -> calli")
+  (assert (= 1 (count-op f 'call1)) "(r i) -> call1")
+  (assert (= 0 (count-op f 'push)) "no pushes left for one-argument calls")
+  (assert (= 0x40000000 (band ((disasm f) :flags) 0x60000000)) "generation 2 stamp"))
+(let [f (load-src "(fn [t p r i] [(t :k) (p 3) (r i)])" :no-superops)]
+  (assert (not (has-superop? f)) ":no-superop-codegen emits no superinstruction")
+  (assert (= 0x20000000 (band ((disasm f) :flags) 0x60000000)) "generation 1 stamp"))
+(let [f (load-src "(fn [t p r i] [(t :k) (p 3) (r i)])" :legacy)]
+  (assert (not (has-superop? f)) "legacy codegen emits no superinstruction")
+  (assert (= 0 (band ((disasm f) :flags) 0x60000000)) "generation 0 stamp"))
+# Tail calls, several arguments, nil/boolean keys, integers outside 0..255,
+# spliced arguments and var (ref) bindings keep the ordinary sequence.
+(each [src what] [["(fn [t] (t :k))" "tail call"]
+                  ["(fn [f a] (def x (f a 1)) x)" "two arguments"]
+                  ["(fn [t] (def x (t nil)) x)" "nil key"]
+                  ["(fn [t] (def x (t true)) x)" "boolean key"]
+                  ["(fn [t] (def x (t 256)) x)" "integer above 255"]
+                  ["(fn [t] (def x (t -1)) x)" "negative integer"]
+                  ["(fn [t xs] (def x (t ;xs)) x)" "spliced argument"]]
+  (assert (not (has-superop? (load-src src :superops))) (string what ": no superinstruction")))
+(assert (has-superop? (load-src "(fn [t] (def x (t 1.5)) x)" :superops)) "float key -> callk")
+(assert (has-superop? (load-src "(fn [t] (def x (t \"s\")) x)" :superops)) "string key -> callk")
+(assert (has-superop? (load-src "(fn [t] (def x (t 'sym)) x)" :superops)) "symbol key -> callk")
+(assert (has-superop? (load-src "(fn [t] (def x (t [1 2])) x)" :superops)) "tuple constant key -> callk")
+(assert (has-superop? (load-src "(fn [f x] (def y (f (+ x 1))) y)" :superops)) "computed argument -> call1")
+
+# The process-wide switches reach the boot image's compiler as well.
+(defn- run-out [env & args]
+  (def proc (os/spawn args :pe (merge @{} (os/environ) env {:out :pipe :err :out})))
+  (def [code data] (ev/gather (os/proc-wait proc) (ev/read (proc :out) :all)))
+  [code (string (or data ""))])
+(def probe "(prin (string/join (map |(string (first $)) ((disasm (fn [t] (def x (t :k)) x)) :bytecode)) \" \"))")
+(def [c1 o1] (run-out {} "./build/bender" "-e" probe))
+(def [c2 o2] (run-out {"BENDER_CODEGEN_SUPEROPS" "0"} "./build/bender" "-e" probe))
+(def [c3 o3] (run-out {"BENDER_CODEGEN_LEGACY" "1"} "./build/bender" "-e" probe))
+(assert (and (zero? c1) (string/has-prefix? "callk" o1)) "default: callk")
+(assert (and (zero? c2) (string/find "push" o2) (not (string/find "callk" o2))) "BENDER_CODEGEN_SUPEROPS=0: push + call")
+(assert (and (zero? c3) (string/find "push" o3) (not (string/find "callk" o3))) "BENDER_CODEGEN_LEGACY=1: push + call")
+
+# ---------------------------------------------------------------------------
+# 2. Differential corpus: every callee type through every superinstruction.
+
+(def proto-table "(table/setproto @{:own 1} @{:k :from-proto :own 0})")
+(def proto-struct "(struct/with-proto {:k :from-proto :own 0} :own 1)")
+(def callees
+  # [name constructor-source]
+  [["table" "@{:k 1 3 :three \"s\" :str 1.5 :flt 'sym :sym '(1 2) :tup}"]
+   ["table-proto" proto-table]
+   ["struct" "{:k 1 3 :three}"]
+   ["struct-proto" proto-struct]
+   ["array" "@[:a :b :c :d]"]
+   ["tuple" "[:a :b :c :d]"]
+   ["string" "\"abcd\""]
+   ["buffer" "@\"abcd\""]
+   ["keyword" ":k"]
+   ["symbol" "'k"]
+   ["nil" "nil"]
+   ["number" "7"]
+   ["boolean" "true"]
+   ["function" "(fn [x] [:got x])"]
+   ["function-arity2" "(fn [x y] [x y])"]
+   ["function-vararg" "(fn [& xs] xs)"]
+   ["function-error" "(fn [x] (error [:inner x]))"]
+   ["cfunction" "type"]
+   ["cfunction-error" "math/floor"]
+   ["abstract" "(int/s64 7)"]
+   ["abstract-file" "stdout"]])
+# Argument shapes, as source text for the argument position.
+(def keys-src ["3" "0" "9" "200" ":k" ":own" ":missing" "\"s\"" "1.5" "'sym" "'(1 2)" "x"])
+(def xs [3 :k nil -1 4 "s" @{:k 2}])
+
+(defn- corpus-src [lbl ctor key]
+  (string "(fn [x] (def c " ctor ") (def v (c " key ")) [:v v])"))
+
+(var cases 0)
+(each [lbl ctor] callees
+  (each key keys-src
+    (def src (corpus-src lbl ctor key))
+    (def fs (map |(load-src src $) modes))
+    (assert (verify-ok? (fs 0)) (string lbl " " key ": verifier accepts"))
+    (each x xs
+      (def outs (map |(outcome $ [x]) fs))
+      (++ cases)
+      (assert (and (deep= (outs 0) (outs 1)) (deep= (outs 0) (outs 2)))
+              (string lbl " (c " key ") x=" (string/format "%j" x) ": "
+                      (string/format "%q" outs))))))
+(assert (> cases 1500) "differential corpus ran")
+
+# Callees reached through upvalues, nested calls and keyword methods.
+(def corpus2
+  [["(fn [t] (def g (fn [] (t :k))) (def v (g)) v)" [[@{:k 1}] [[1 2]] [:k] [nil]]]
+   ["(fn [t] (def a (t :a)) (def b (a 1)) (def c ((t :f) b)) c)"
+    [[{:a [0 10] :f inc}] [{:a [0 :x] :f inc}] [{:a [0] :f inc}] [{:a nil}]]]
+   ["(fn [obj] (def v (:size obj)) v)" [[{:size (fn [self] 42)}] [@{}] [3]]]
+   ["(fn [o] (def m :get) (def v (m o)) v)" [[@{:get (fn [s] :ok)}] [@{}]]]
+   ["(fn [n] (defn r [k] (if (= k 0) 0 (do (def v (r (- k 1))) (+ v 1)))) (def out (r n)) out)"
+    [[10] [:k]]]
+   ["(fn [xs] (var s 0) (each i [0 1 2 5] (+= s (xs i))) s)" [[[1 2 3 4 5 6]] [[1 2]] [@{0 1}]]]])
+(eachp [i [src inputs]] corpus2
+  (def fs (map |(load-src src $) modes))
+  (each args inputs
+    (def outs (map |(outcome $ args) fs))
+    (assert (and (deep= (outs 0) (outs 1)) (deep= (outs 0) (outs 2)))
+            (string "corpus2 " i " " (string/format "%q" outs)))))
+
+# Stack overflow inside a superinstruction call chain (small maxstack).
+(defn- overflow-outcome [mode]
+  (def f (load-src "(fn rec [n] (def v (rec (+ n 1))) v)" mode))
+  (def fib (fiber/new (fn [] (f 0)) :e))
+  (fiber/setmaxstack fib 2000)
+  (def v (resume fib))
+  [v (fiber/status fib) (length (debug/stack fib)) (take 3 (frames fib))])
+(def ov (map overflow-outcome modes))
+(assert (= :error ((ov 0) 1)) "deep recursion overflows")
+(assert (and (deep= (ov 0) (ov 1)) (deep= (ov 0) (ov 2))) (string "stack overflow identical: " (string/format "%q" ov)))
+
+# ---------------------------------------------------------------------------
+# 3. Verifier, asm/disasm and marshal round trips.
+
+(def hand (asm '{:arity 3 :slotcount 5 :constants [:a]
+                 :bytecode [(callk 3 0 0) (calli 4 1 2) (call1 3 2 3) (ret 3)]}))
+(assert (= :hit (hand @{:a 1} @[0 0 7] {1 :hit})) "hand-assembled superinstructions run")
+(assert (deep= ((disasm hand) :bytecode) '@[(callk 3 0 0) (calli 4 1 2) (call1 3 2 3) (ret 3)])
+        "disasm shows the superinstruction operands")
+(defn- asm-error [src] (def [ok? e] (protect (asm src))) (if ok? nil e))
+(assert (asm-error '{:arity 1 :slotcount 2 :constants [] :bytecode [(callk 1 0 0) (ret 1)]})
+        "verifier rejects a callk constant index out of range")
+(assert (asm-error '{:arity 1 :slotcount 2 :constants [:a] :bytecode [(callk 1 0 256) (ret 1)]})
+        "assembler rejects a callk index above 255")
+(assert (asm-error '{:arity 1 :slotcount 2 :bytecode [(calli 1 0 256) (ret 1)]})
+        "assembler rejects a calli integer above 255")
+(assert (>= ((disasm (asm '{:arity 1 :bytecode [(call1 1 0 9) (ret 1)]})) :slotcount) 10)
+        "assembler sizes the frame for a call1 argument slot")
+(assert (asm-error '{:arity 1 :slotcount 2 :bytecode [(callk 1 0) (ret 1)]})
+        "callk needs three operands")
+(def big (load-src "(fn [t p r i] (def a (t :k)) (def b (p 3)) (def c (r i)) [a b c])" :superops))
+(def rt (asm (disasm big)))
+(assert (deep= ((disasm rt) :bytecode) ((disasm big) :bytecode)) "asm (disasm f) round-trips")
+(def args [{:k 1} [0 1 2 3] {5 :five} 5])
+(assert (deep= (rt ;args) (big ;args)) "round-tripped function computes the same")
+(def um (unmarshal (marshal big (invert (env-lookup root-env))) (env-lookup root-env)))
+(assert (deep= ((disasm um) :bytecode) ((disasm big) :bytecode)) "marshal round-trips the bytecode")
+(assert (deep= (um ;args) (big ;args)) "unmarshalled function computes the same")
+
+# ---------------------------------------------------------------------------
+# 4. Inlining at :optimize 2 keeps callee superinstructions exact.
+
+(defn- load-o2 [src mode]
+  (def env (mode-env mode))
+  (put env :optimize 2)
+  (var result nil)
+  (each form (parse-all src) (set result ((compile form env "o2.ben"))))
+  result)
+(def o2src "(defn fk [r] (def v (r :k)) v) (defn fi [r] (def v (r 2)) v) (defn f1 [r i] (def v (r i)) v) (fn [r q] [(fk r) (fi q) (f1 q 0)])")
+(def o2 (map |(load-o2 o2src $) modes))
+(assert (has-superop? (o2 0)) "inlined callees bring their superinstructions")
+(each args [[{:k 1} [7 8 9]] [@{} @[]] [:k [1]]]
+  (def outs (map |(outcome $ args) o2))
+  (assert (and (deep= (outs 0) (outs 1)) (deep= (outs 0) (outs 2)))
+          (string "inlined outcome " (string/format "%q" outs))))
+# A callee whose shifted callk index would leave 8 bits is not inlined.
+(def many-consts (string "(defn wide [r] (def v (r :zz)) v) (fn [r] [" (string/join (map |(string ":c" $) (range 260)) " ") " (wide r)])"))
+(def w (load-o2 many-consts :superops))
+(assert (verify-ok? w) "wide caller verifies")
+(assert (= 1 ((w {:zz 1}) 260)) "wide caller computes")
+
+# ---------------------------------------------------------------------------
+# 5. Debugger: breakpoints on and stepping over superinstructions.
+
+(defn- debug-run [mode]
+  (def f (load-src "(fn [t]\n  (def a (t :k))\n  (def b (a 1))\n  [a b])" mode))
+  (def bc ((disasm f) :bytecode))
+  # Break at the instruction that performs (a 1): the call that reads slot a.
+  (def call-pcs @[])
+  (eachp [i ins] bc (when (= 'call (kind (first ins))) (array/push call-pcs i)))
+  (debug/fbreak f (last call-pcs))
+  (def fib (fiber/new (fn [] (f {:k [10 20]})) :d))
+  (resume fib)
+  (def at (first (debug/stack fib)))
+  (def stop [(fiber/status fib) (at :source-line) (kind (first (bc (at :pc))))
+             (get (at :locals) 'a)])
+  (debug/unfbreak f (last call-pcs))
+  (def res (resume fib))
+  [stop res (fiber/status fib)])
+(def dbg (map debug-run modes))
+(assert (= :debug (get-in dbg [0 0 0])) "breakpoint on a superinstruction stops")
+# Locals are compared against generation 1 only: generation 0 predates
+# increment 1's def coalescing, so its binding is born one instruction later.
+(defn- sans-locals [r] [(slice (r 0) 0 3) (r 1) (r 2)])
+(assert (and (deep= (dbg 0) (dbg 1)) (deep= (sans-locals (dbg 0)) (sans-locals (dbg 2))))
+        (string "breakpoint behaviour identical: " (string/format "%q" dbg)))
+
+(defn- step-trace [mode]
+  (def f (load-src "(fn [t]\n  (def a (t :k))\n  (def b (a 1))\n  [a b])" mode))
+  (def fib (fiber/new (fn [] (debug) (f {:k [10 20]})) :d))
+  (resume fib)
+  (def lines @[])
+  (var guard 0)
+  (while (and (= :debug (fiber/status fib)) (< guard 200))
+    (++ guard)
+    (def top (first (debug/stack fib)))
+    (when (= "codegen-superops-case.ben" (top :source))
+      (array/push lines (top :source-line)))
+    (debug/step fib))
+  [(distinct lines) (fiber/status fib) (fiber/last-value fib)])
+(def steps (map step-trace modes))
+(assert (= :dead (get-in steps [0 1])) "stepping runs to completion")
+(assert (and (deep= (steps 0) (steps 1)) (deep= (steps 0) (steps 2))) (string "stepped lines identical: " (string/format "%q" steps)))
+
+# ---------------------------------------------------------------------------
+# 6. Quantum interrupt points (order-based, as in suite-quantum). The
+# superinstructions poll exactly like the JOP_CALL they replace, so the
+# progress a hog has made at each preemption is the same in every codegen.
+
+(defn- interrupt-trace [mode]
+  (def work (load-src ``(fn [t n prog]
+    (var s 0)
+    (for i 0 n
+      (+= s (t :a))
+      (+= s ((t :arr) 1))
+      (+= s ((t :f) i))
+      (put prog 0 i))
+    s)`` mode))
+  (def prog @[0])
+  (def log @[])
+  (var done false)
+  (def t @{:a 1 :arr @[1 2 3] :f (fn [i] 1)})
+  (ev/go (fn [] (work t 3000 prog) (set done true)))
+  (ev/go (fn [] (while (not done) (array/push log (prog 0)) (ev/sleep 0))))
+  (ev/sleep 2)
+  log)
+(def was-on (ev/timeslice))
+(ev/timeslice true)
+(def itr (map interrupt-trace modes))
+(ev/timeslice was-on)
+(assert (> (length (itr 0)) 5) "the hog was preempted repeatedly")
+(assert (and (deep= (itr 0) (itr 1)) (deep= (itr 0) (itr 2))) (string "interrupt points identical: " (string/format "%q" (map |(take 6 $) itr))))
+
+# ---------------------------------------------------------------------------
+# 7. Profiling: receiver evidence at the superinstruction's PC, call edges
+# at call1, calls counted.
+
+(def pf (load-src "(fn prof-case [t g x] (def a (t :k)) (def b (g x)) [a b])" :superops))
+(defn helper-g [x] x)
+(debug/profile-start)
+(for i 0 10 (pf @{:k i} helper-g i))
+(def profile-path (string (os/getenv "TMPDIR" "/tmp") "/superops-profile-" (os/getpid) ".jdn"))
+(debug/profile-dump profile-path)
+(def rows (parse (slurp profile-path)))
+(os/rm profile-path)
+(def row (find |(= "prof-case" (get ($ 0) 2)) rows))
+(assert row "superinstruction caller was profiled")
+(def info (row 1))
+(def pbc ((disasm pf) :bytecode))
+(def kpc (find-index |(= 'callk (first $)) pbc))
+(def gpc (find-index |(= 'call1 (first $)) pbc))
+(assert (= 2 (info :codegen)) "row is generation 2")
+(assert (= (length pbc) (length (info :receivers))) "receivers vector covers the bytecode")
+(assert (get (info :receivers) kpc) "container receiver recorded at the callk PC")
+(def edge (get (info :calledges) gpc))
+(assert (and (indexed? edge) (= "helper-g" (edge 0)) (= 10 (edge 1))) "call edge recorded at the call1 PC")
+
+(end-suite)
