@@ -162,13 +162,20 @@ BENDER_API void bender_native_register_predicates(BenderTable *env) {
         Bender v = bender_wrap_nil();
         BenderBindingType bt = bender_resolve(env,
             bender_unwrap_symbol(bender_native_pred_keys[i]), &v);
-        bender_native_pred_defs[i] =
+        BenderFuncDef *def =
             (bt != BENDER_BINDING_NONE && bender_checktype(v, BENDER_FUNCTION))
                 ? bender_unwrap_function(v)->def : NULL;
-        bender_native_pred_polls[i] = bender_native_pred_vm_polls(bender_native_pred_defs[i], typefn);
+        int32_t polls = bender_native_pred_vm_polls(def, typefn);
         /* No provable VM poll count: the predicate stays on the VM. */
-        if (!bender_native_pred_polls[i]) bender_native_pred_defs[i] = NULL;
-        if (bender_native_pred_defs[i]) found++;
+        if (polls <= 0) def = NULL;
+        /* Store the count before the definition that selects it (and
+         * retire any previous definition first), so a lookup never pairs a
+         * matching def with a stale or zero count; _polled also treats a
+         * count <= 0 as a miss. */
+        bender_native_pred_defs[i] = NULL;
+        bender_native_pred_polls[i] = def ? polls : 0;
+        bender_native_pred_defs[i] = def;
+        if (def) found++;
     }
     /* native_init sees the pre-boot core env (no Bender-defined predicates).
      * Keep the defs unresolved so the first executor call retries against
@@ -247,8 +254,9 @@ BENDER_API int bender_native_core_predicate_polled(Bender callee, int32_t argc,
     int32_t i, n;
     if (argc != 1) return BENDER_NATIVE_PREDICATE_MISS;
     i = bender_native_pred_index(callee);
-    if (i < 0 || !bender_native_pred_eval(i, argv[0], out)) return BENDER_NATIVE_PREDICATE_MISS;
+    if (i < 0) return BENDER_NATIVE_PREDICATE_MISS;
     n = bender_native_pred_polls[i];
+    if (n <= 0 || !bender_native_pred_eval(i, argv[0], out)) return BENDER_NATIVE_PREDICATE_MISS;
     if (n == 1)
         return bender_native_poll(1) ? BENDER_NATIVE_PREDICATE_INTERRUPT : BENDER_NATIVE_PREDICATE_HIT;
     if (bender_native_poll_room(n)) {
