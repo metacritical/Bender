@@ -212,6 +212,56 @@
 (assert (deep= (um ;args) (big ;args)) "unmarshalled function computes the same")
 
 # ---------------------------------------------------------------------------
+# 3b. Hand-assembled differential for the fallback paths the compiler never
+# emits: an argument already pending on the fiber stack before the
+# superinstruction (argc becomes 2, so containers must raise and functions
+# receive both arguments), and a frame whose one push meets maxstack (the
+# container fast path must not skip JOP_CALL's stack-overflow check). Each
+# superinstruction is compared with its legacy sequence on every callee kind
+# and on a sweep of fiber/setmaxstack limits that crosses stacktop ==
+# maxstack.
+
+# Every form starts with (ldn 3) so both sides have the same four-slot frame:
+# asm sizes the frame from the slots used, and a different frame size would
+# move the stack-overflow boundary by itself.
+(defn- hand [words] (asm {:arity 2 :constants [:k] :bytecode ['(ldn 3) ;words]}))
+(def hand-pairs
+  # [label superinstruction-form legacy-form]
+  [["callk" '[(callk 2 0 0) (ret 2)] '[(ldc 3 0) (push 3) (call 2 0) (ret 2)]]
+   ["calli" '[(calli 2 0 1) (ret 2)] '[(ldi 3 1) (push 3) (call 2 0) (ret 2)]]
+   ["call1" '[(call1 2 0 1) (ret 2)] '[(push 1) (call 2 0) (ret 2)]]
+   ["pending callk" '[(push 1) (callk 2 0 0) (ret 2)] '[(push 1) (ldc 3 0) (push 3) (call 2 0) (ret 2)]]
+   ["pending calli" '[(push 1) (calli 2 0 1) (ret 2)] '[(push 1) (ldi 3 1) (push 3) (call 2 0) (ret 2)]]
+   ["pending call1" '[(push 1) (call1 2 0 1) (ret 2)] '[(push 1) (push 1) (call 2 0) (ret 2)]]])
+(def hand-callees
+  [@{:k 1 1 :one} {:k 2} @[10 20 30] [10 20 30] "abc" @"abc"
+   (fn [a] [:one a]) (fn [a b] [:two a b]) (fn [& xs] xs) tuple :k 'k nil 7])
+(defn- hand-outcome [f c x maxstack]
+  (def fib (fiber/new (fn [] (f c x)) :e))
+  (when maxstack (fiber/setmaxstack fib maxstack))
+  (def v (resume fib))
+  (def v (if (string? v) (peg/replace-all '(* "0x" (some :h)) "0xADDR" v) v))
+  [(fiber/status fib) v])
+(var hand-cases 0)
+(var hand-overflows 0)
+(each [lbl sw lw] hand-pairs
+  (def fs (hand sw))
+  (def fl (hand lw))
+  (each c hand-callees
+    (each x [0 1 :k "s"]
+      (each m [nil ;(range 0 48)]
+        (def a (hand-outcome fs c x m))
+        (def b (hand-outcome fl c x m))
+        (++ hand-cases)
+        (when (and (= :error (a 0)) (= "stack overflow" (string (a 1)))) (++ hand-overflows))
+        (assert (deep= a b)
+                (string lbl " callee " (string/format "%q" c) " x=" (string/format "%q" x)
+                        " maxstack " (string/format "%j" m) ": " (string/format "%q" [a b])))))))
+(assert (> hand-cases 10000) "hand-assembled differential ran")
+(assert (all |(= 4 ((disasm (hand $)) :slotcount)) (mapcat |(slice $ 1) hand-pairs)) "equal frames on both sides")
+(assert (> hand-overflows 0) "the maxstack sweep reached JOP_CALL's stack-overflow check")
+
+# ---------------------------------------------------------------------------
 # 4. Inlining at :optimize 2 keeps callee superinstructions exact.
 
 (defn- load-o2 [src mode]
@@ -227,6 +277,23 @@
   (def outs (map |(outcome $ args) o2))
   (assert (and (deep= (outs 0) (outs 1)) (deep= (outs 0) (outs 2)))
           (string "inlined outcome " (string/format "%q" outs))))
+# With superinstructions off, inlining never copies them in from a callee
+# compiled with them (e.g. a generation-2 boot function): the call stays.
+(def sup-callee (load-o2 "(defn fk2 [r] (def v (r :k)) (def w (r 1)) (def x (r v)) [v w x]) fk2" :superops))
+(assert (has-superop? sup-callee) "generation-2 callee has superinstructions")
+(each mode [:no-superops :legacy]
+  (def env (mode-env mode))
+  (put env :optimize 2)
+  (put env 'fk2 @{:value sup-callee})
+  (def caller ((compile (parse "(fn [r] (def out (fk2 r)) out)") env "o2-cross.ben")))
+  (assert (not (has-superop? caller)) (string mode ": no superinstruction inlined into the caller"))
+  (assert (deep= (outcome caller [@{:k 1 1 :one}]) (outcome sup-callee [@{:k 1 1 :one}]))
+          (string mode ": cross-generation call computes the same")))
+(let [env (mode-env :superops)]
+  (put env :optimize 2)
+  (put env 'fk2 @{:value sup-callee})
+  (def caller ((compile (parse "(fn [r] (def out (fk2 r)) out)") env "o2-cross.ben")))
+  (assert (has-superop? caller) "generation 2 still inlines the callee's superinstructions"))
 # A callee whose shifted callk index would leave 8 bits is not inlined.
 (def many-consts (string "(defn wide [r] (def v (r :zz)) v) (fn [r] [" (string/join (map |(string ":c" $) (range 260)) " ") " (wide r)])"))
 (def w (load-o2 many-consts :superops))
@@ -280,6 +347,19 @@
 # 6. Quantum interrupt points (order-based, as in suite-quantum). The
 # superinstructions poll exactly like the JOP_CALL they replace, so the
 # progress a hog has made at each preemption is the same in every codegen.
+#
+# The observer must not depend on the wall clock. An earlier version woke a
+# sampler with (ev/sleep 0), a timer; the scheduler's fairness tick
+# (bender_sched_fairtick, src/core/ev.c) expires timers in the middle of the
+# run queue once at least 1 ms has passed since the last poll, so where the
+# sampler ran relative to the hog's quanta -- and therefore which progress
+# values it saw -- depended on timing (a rare make-test failure, frequent
+# under load or with longer hogs; BENDER_SCHED_FAIRTICK=0 made it vanish).
+# Here each observer step samples once and re-queues itself with ev/go, which
+# appends to the run queue without a timer: the queue strictly alternates
+# hog quantum, sample, hog quantum, ..., so every preemption is sampled exactly
+# once, in every codegen, whatever the timing. Completion is a channel, not a
+# fixed sleep.
 
 (defn- interrupt-trace [mode]
   (def work (load-src ``(fn [t n prog]
@@ -293,16 +373,24 @@
   (def prog @[0])
   (def log @[])
   (var done false)
+  (def finished (ev/chan 1))
   (def t @{:a 1 :arr @[1 2 3] :f (fn [i] 1)})
-  (ev/go (fn [] (work t 3000 prog) (set done true)))
-  (ev/go (fn [] (while (not done) (array/push log (prog 0)) (ev/sleep 0))))
-  (ev/sleep 2)
+  (defn observe []
+    (unless done
+      (array/push log (prog 0))
+      (ev/go observe)))
+  (ev/go (fn []
+           (defer (do (set done true) (ev/give finished true))
+             (work t 3000 prog))))
+  (ev/go observe)
+  (ev/take finished)
   log)
 (def was-on (ev/timeslice))
 (ev/timeslice true)
 (def itr (map interrupt-trace modes))
 (ev/timeslice was-on)
 (assert (> (length (itr 0)) 5) "the hog was preempted repeatedly")
+(assert (all |(< ;$) itr) "one sample per preemption (strictly increasing progress)")
 (assert (and (deep= (itr 0) (itr 1)) (deep= (itr 0) (itr 2))) (string "interrupt points identical: " (string/format "%q" (map |(take 6 $) itr))))
 
 # ---------------------------------------------------------------------------
@@ -328,5 +416,40 @@
 (assert (get (info :receivers) kpc) "container receiver recorded at the callk PC")
 (def edge (get (info :calledges) gpc))
 (assert (and (indexed? edge) (= "helper-g" (edge 0)) (= 10 (edge 1))) "call edge recorded at the call1 PC")
+
+# ---------------------------------------------------------------------------
+# 8. tools/callgraph-superops.ben: Tier-A's expanded view moves a
+# definition's PC-keyed facts to expanded PCs only for the duration of the
+# translation, and puts them back even when the translation raises.
+
+(import ../tools/callgraph-state :as cgs)
+(import ../tools/callgraph-superops :as cgx)
+(def xd {:bytecode [['ldc 1 0] ['callk 2 1 0] ['jmpno 2 2] ['calli 2 1 3] ['ret 2]]
+         :slotcount 3 :sourcemap [[1 1] [1 2] [1 3] [1 4] [1 5]]})
+(def [xd2 xat] (cgx/expand-def xd))
+(assert (deep= (xd2 :bytecode)
+               @[['ldc 1 0] ['ldc 3 0] ['push 3] ['call 2 1] ['jmpno 2 4] ['ldi 3 3] ['push 3] ['call 2 1] ['ret 2]])
+        "expansion and jump retargeting")
+(assert (deep= xat @[0 3 4 7 8]) "old pc -> expanded pc of the instruction")
+(assert (= 4 (xd2 :slotcount)) "one fresh temp slot")
+(def core0 @{1 "math/floor"})
+(def taccs0 @{3 {:kind :pread}})
+(put cgs/core-call-map 9001 core0)
+(def taccs-before cgs/taccs)
+(set cgs/taccs @{9001 taccs0})
+(var seen nil)
+(def [xok xerr] (protect (cgx/with-expanded 9001 xd @{9001 @{1 :callee}}
+                           (fn [d2 cm2]
+                             (set seen [(get cgs/core-call-map 9001) (get cgs/taccs 9001) (get cm2 9001)])
+                             (error "translation failed")))))
+(assert (not xok) "the error propagates")
+(assert (string/find "translation failed" (string xerr)) "with its own message")
+(assert (deep= seen [@{3 "math/floor"} @{7 {:kind :pread}} @{3 :callee}]) "facts moved to expanded PCs during the call")
+(assert (= core0 (get cgs/core-call-map 9001)) "core-call-map restored after an error")
+(assert (= taccs0 (get cgs/taccs 9001)) "taccs restored after an error")
+(assert (= 42 (cgx/with-expanded 9001 xd @{} (fn [d2 cm2] 42))) "normal return value passes through")
+(assert (= core0 (get cgs/core-call-map 9001)) "core-call-map restored after a return")
+(put cgs/core-call-map 9001 nil)
+(set cgs/taccs taccs-before)
 
 (end-suite)

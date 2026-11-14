@@ -99,7 +99,8 @@
 (defn with-expanded
   `Call (f d2 call-map2) on the expanded definition when d has call
   superinstructions (else (f d call-map)), with this id's PC-keyed facts
-  in core-call-map and taccs temporarily moved to expanded PCs.`
+  in core-call-map and taccs temporarily moved to expanded PCs. They are
+  put back whether f returns or raises.`
   [id d call-map f]
   (if (not (has-superops? d)) (f d call-map)
     (do
@@ -110,7 +111,12 @@
       (def old-taccs (if taccs (get taccs id) nil))
       (if old-core (put core-call-map id (remap old-core at)) nil)
       (if old-taccs (put taccs id (remap old-taccs at)) nil)
-      (def result (f d2 cm2))
+      # Run f in its own fiber so the shared tables are restored even when
+      # it raises; the error then continues with its original fiber and
+      # stack trace. (Plain fiber calls rather than defer/try: those macros
+      # gensym, which would renumber the analysed program's gensyms.)
+      (def fib (fiber/new (fn [] (f d2 cm2)) :e))
+      (def result (resume fib))
       (if old-core (put core-call-map id old-core) nil)
       (if old-taccs (put taccs id old-taccs) nil)
-      result)))
+      (if (= :error (fiber/status fib)) (propagate result fib) result))))

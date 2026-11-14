@@ -143,7 +143,13 @@ int benderc_superop_inline_fits(BenderCompiler *c, const BenderFuncDef *def, int
     int32_t base = bender_v_count(superop_function_scope(c)->consts) + nargs;
     for (int32_t i = 0; i < def->bytecode_length; i++) {
         uint32_t word = def->bytecode[i];
-        if ((word & 0x7F) == JOP_CALL_K && (int32_t)(word >> 24) + base > 0xFF) return 0;
+        uint32_t op = word & 0x7F;
+        /* A compiler with superinstructions off (BENDER_CODEGEN_SUPEROPS=0,
+         * :no-superop-codegen or the legacy switch) never emits them, so it
+         * must not copy them in by inlining a callee compiled with them
+         * (for example a generation-2 boot function): the call stays. */
+        if (!c->superop_codegen && bender_superop_is_call_op(op)) return 0;
+        if (op == JOP_CALL_K && (int32_t)(word >> 24) + base > 0xFF) return 0;
     }
     return 1;
 }
