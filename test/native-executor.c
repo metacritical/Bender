@@ -274,6 +274,19 @@ int main(int argc, char **argv) {
         assert(bender_checktype(pout, BENDER_BOOLEAN) && bender_unwrap_boolean(pout));
         pout = bender_wrap_nil();
         assert(!bender_native_core_predicate(bender_wrap_function(sum), 1, &nv, &pout));
+        /* AI-authored: the VM poll count derived from each boot body (one
+         * for the call, one more for a body's call to `type`); the
+         * native-vs-VM proof is test/native-predicate-polls.c. */
+        static const struct { const char *name; int32_t polls; } table[] = {
+            {"nil?", 1}, {"empty?", 1}, {"truthy?", 1}, {"true?", 1}, {"false?", 1},
+            {"symbol?", 2}, {"keyword?", 2}, {"string?", 2}, {"number?", 2},
+            {"boolean?", 2}, {"function?", 2}, {"cfunction?", 2}, {"table?", 2},
+            {"struct?", 2}, {"array?", 2}, {"tuple?", 2}, {"buffer?", 2}, {"fiber?", 2},
+        };
+        for (size_t i = 0; i < sizeof table / sizeof table[0]; i++)
+            assert(bender_native_core_predicate_vm_polls(
+                       bender_wrap_function(lookup(env, table[i].name))) == table[i].polls);
+        assert(bender_native_core_predicate_vm_polls(bender_wrap_function(sum)) == 0);
     }
 #ifdef TEST_NATIVE_DISABLED
     assert(!bender_native_register(sum, &nx_10_code));
