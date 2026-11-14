@@ -56,6 +56,13 @@ Observable differences, all inherent to removing instructions:
   argument is not yet on the fiber's argument stack (`push` already ran in
   the legacy sequence). Resuming gives the same result.
 - The temp slot is never written, so a debugger never sees the key in it.
+- The replaced `push` ended with a collection check (`maybe_collect`, via
+  `vm_checkgc_pcnext`); that check point is gone. The superinstruction
+  itself checks exactly where `JOP_CALL` does (after a function or
+  cfunction call, never on the container path), so one `maybe_collect`
+  per executed one-argument call disappears. This moves when a collection
+  may start (GC timing only); it never changes values, errors or what is
+  collected.
 
 ## Compiler (`src/core/superops.c`, hook in `benderc_call`)
 
@@ -70,7 +77,11 @@ uses a superinstruction when the argument is:
 
 Upvalues, `var` (ref) bindings, far slots, nil/boolean keys and integers
 outside 0..255 keep the legacy sequence. `:optimize 2` inlining refuses a
-callee whose shifted `callk` indices could leave 8 bits.
+callee whose shifted `callk` indices could leave 8 bits, and a compiler with
+superinstructions off (`BENDER_CODEGEN_SUPEROPS=0`, `:no-superop-codegen`,
+`BENDER_CODEGEN_LEGACY=1`) refuses to inline any callee that contains one
+(for example a generation-2 boot function), so its output never contains a
+superinstruction; such calls stay ordinary calls.
 
 ### Codegen generations and switches
 
