@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EMITTER = ROOT / "tools/loop-executor.ben"
-VERIFIER = ROOT / "src/core/bytecode.c"
+VERIFIER = ROOT / "src/core/native_registry.c"
 ASSEMBLER = ROOT / "src/core/asm.c"
 EXCLUDED = {"sru", "sruim"}  # uint32 domain; no corresponding native guard yet.
 EMITTER_ONLY = {"sl", "slim", "sr", "srim"}  # VM signed-shift parity unprovable outside defined domain.

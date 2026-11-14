@@ -1,0 +1,388 @@
+/*
+* Copyright (c) 2026 Calvin Rose
+*
+* Permission is hereby granted, free of charge, to any person obtaining a copy
+* of this software and associated documentation files (the "Software"), to
+* deal in the Software without restriction, including without limitation the
+* rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+* sell copies of the Software, and to permit persons to whom the Software is
+* furnished to do so, subject to the following conditions:
+*
+* The above copyright notice and this permission notice shall be included in
+* all copies or substantial portions of the Software.
+*
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+* IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+* FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+* AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+* LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+* IN THE SOFTWARE.
+*/
+
+/* AI-authored module split: native executor descriptors: exact structural
+ * match, revalidation, registration, registry and buckets, lazy attach,
+ * epochs and stats. Moved verbatim from src/core/bytecode.c
+ * (behavior-preserving refactor); see docs/internals/bytecode-module-map.md. */
+
+#ifndef BENDER_AMALG
+#include "features.h"
+#include <bender.h>
+#include "compile.h"
+#include "gc.h"
+#include "util.h"
+#include "vector.h"
+#endif
+
+/* Validate on entry, never on generated inner-loop label transitions. Native
+ * code cannot call, allocate, or expose control to code that can mutate a def.
+ * Stage 2 admits explicit VM-boundary opcodes (calls, pushes, collection
+ * access/mutation, allocation, division): the generated code exits to the
+ * VM at the boundary's original unexecuted PC, so boundaries are never
+ * executed natively but their words are still compared exactly. Opaque
+ * constant entries only assert that a pool index exists; the live value is
+ * loaded at execution time and never assumed.
+ *
+ * Split into the exact structural compare (scalars, every word, primitive
+ * constant bits, opcode allowlist) and the bytecode well-formedness gate
+ * (bender_verify). The structural compare is what the exact-match contract
+ * is about and runs at every native entry epoch; bender_verify is
+ * deterministic over those same compared fields and the checked environment
+ * bounds — only debug symbolmap data falls outside them and no supported path mutates it after
+ * creation — so the VM amortizes it to the first validation of a
+ * (definition, descriptor) pair. bender_native_matches (both parts) stays
+ * the full authority for registration, attachment and direct calls. */
+static int native_structure_matches(BenderFuncDef *d, const BenderNativeCode *n) {
+    if (!n || !n->execute || !n->words || n->length <= 0 ||
+            n->slotcount < 0 || n->arity < 0 || n->min_arity < 0 ||
+            n->max_arity < n->min_arity || n->constants_length < 0 ||
+            d->bytecode_length != n->length || d->slotcount != n->slotcount ||
+            d->arity != n->arity || d->min_arity != n->min_arity ||
+            d->max_arity != n->max_arity || d->flags != n->flags ||
+            d->constants_length != n->constants_length ||
+            d->environments_length < 0 || d->environments_length > 256 ||
+            d->defs_length || d->named_args_count ||
+            (d->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_NEEDSENV |
+                         BENDER_FUNCDEF_FLAG_STRUCTARG | BENDER_FUNCDEF_FLAG_NAMEDARGS))) return 0;
+    if (!n->region_mask || n->region_mask_words != (n->length + 63) / 64) return 0;
+    if (memcmp(d->bytecode, n->words, (size_t)n->length * sizeof(uint32_t))) return 0;
+    for (int32_t i = 0; i < n->constants_length; i++) {
+        if (!n->constants) return 0;
+        const BenderNativeConstant *c = n->constants + i;
+        if (c->type == (BenderType)BENDER_NATIVE_OPAQUE) continue; /* live pool load; no identity assumed */
+        Bender x = d->constants[i];
+        if (!bender_checktype(x, c->type)) return 0;
+        switch (c->type) {
+            case BENDER_NUMBER: {
+                double v = bender_unwrap_number(x);
+                if (memcmp(&v, &c->number, sizeof(double))) return 0;
+                break;
+            }
+            case BENDER_BOOLEAN:
+                if (bender_unwrap_boolean(x) != (c->number != 0)) return 0;
+                break;
+            case BENDER_NIL: break;
+            default: return 0;
+        }
+    }
+    for (int32_t i = 0; i < n->length; i++) {
+        switch (n->words[i] & 0xFF) {
+            case JOP_NOOP: case JOP_RETURN: case JOP_RETURN_NIL:
+            case JOP_LOAD_NIL: case JOP_LOAD_TRUE: case JOP_LOAD_FALSE:
+                break;
+            case JOP_LOAD_UPVALUE:
+                /* Environment count is instance-independent but not stored in
+                 * the descriptor. Recheck its verifier obligation each epoch;
+                 * captured slot C remains a per-instance execution guard. */
+                if ((int32_t)((n->words[i] >> 16) & 0xFF) >= d->environments_length) return 0;
+                break;
+            case JOP_LOAD_INTEGER: case JOP_LOAD_CONSTANT:
+            case JOP_MOVE_NEAR: case JOP_MOVE_FAR:
+            case JOP_ADD: case JOP_ADD_IMMEDIATE:
+            case JOP_SUBTRACT: case JOP_SUBTRACT_IMMEDIATE:
+            case JOP_MULTIPLY: case JOP_MULTIPLY_IMMEDIATE:
+            case JOP_LESS_THAN: case JOP_LESS_THAN_IMMEDIATE:
+            case JOP_GREATER_THAN: case JOP_GREATER_THAN_IMMEDIATE:
+            case JOP_LESS_THAN_EQUAL: case JOP_GREATER_THAN_EQUAL:
+            case JOP_EQUALS: case JOP_EQUALS_IMMEDIATE:
+            case JOP_NOT_EQUALS: case JOP_NOT_EQUALS_IMMEDIATE:
+            case JOP_JUMP: case JOP_JUMP_IF: case JOP_JUMP_IF_NOT:
+            case JOP_JUMP_IF_NIL: case JOP_JUMP_IF_NOT_NIL:
+            /* Stage 2: exact words for guarded native ops and VM boundaries. */
+            case JOP_CALL: case JOP_TAILCALL:
+            case JOP_PUSH: case JOP_PUSH_2: case JOP_PUSH_3:
+            case JOP_GET: case JOP_IN: case JOP_IN_IMMEDIATE: case JOP_GET_INDEX:
+            case JOP_LENGTH: case JOP_NEXT:
+            case JOP_PUT: case JOP_PUT_INDEX:
+            case JOP_MAKE_ARRAY: case JOP_MAKE_BUFFER:
+            case JOP_MAKE_TUPLE: case JOP_MAKE_SCRATCH_TUPLE:
+            case JOP_MAKE_STRING: case JOP_MAKE_STRUCT:
+            case JOP_MAKE_TABLE: case JOP_MAKE_BRACKET_TUPLE:
+            case JOP_BAND: case JOP_BOR: case JOP_BXOR: case JOP_BNOT:
+            /* Signed shifts remain emitter-only: VM C semantics are undefined
+             * outside the defined signed-shift domain; do not attach them. */
+            case JOP_DIVIDE: case JOP_DIVIDE_IMMEDIATE: case JOP_DIVIDE_FLOOR:
+            case JOP_MODULO: case JOP_REMAINDER: break;
+            default: return 0; /* Includes every breakpoint bit. */
+        }
+    }
+    return 1;
+}
+
+int bender_native_matches(BenderFuncDef *d, const BenderNativeCode *n) {
+    return native_structure_matches(d, n) && bender_verify(d) == 0;
+}
+
+/* VM region re-entry validation for a definition with a descriptor set:
+ * run the exact structural compare, amortizing bender_verify to the first
+ * validation of this (definition, descriptor) pair (deterministic over
+ * the structurally compared fields). Updates the definition's validation
+ * cache on success; a failure leaves the cache untouched so the next
+ * region entry re-runs the compare. */
+int bender_native_revalidate(BenderFuncDef *d) {
+    const BenderNativeCode *n = d->native_code;
+    if (d->native_verified == n && d->native_verified_epoch == bender_vm.native_epoch)
+        return 1;
+    /* A failed proof also drops the inline identity cache
+     * (native_inline_epoch, code-mutation epoch): otherwise a definition
+     * edited in a way only this full compare notices could keep inline
+     * bodies running while region entry already refuses it. */
+    if (!native_structure_matches(d, n)) { d->native_inline_epoch = 0; return 0; }
+    if (d->native_verified != n && bender_verify(d) != 0) { d->native_inline_epoch = 0; return 0; }
+    d->native_verified = n;
+    d->native_verified_epoch = bender_vm.native_epoch;
+    return 1;
+}
+
+int bender_native_register(BenderFunction *f, const BenderNativeCode *n) {
+    f->def->native_code = NULL;
+#ifdef BENDER_NATIVE_EXECUTORS
+    if (bender_native_matches(f->def, n)) {
+        f->def->native_code = n;
+        bender_vm.native_possible = 1;
+        /* Validation just ran; seed the re-entry cache at this epoch. */
+        f->def->native_verified = n;
+        f->def->native_verified_epoch = bender_vm.native_epoch;
+        return 1;
+    }
+#else
+    (void)n;
+#endif
+    return 0;
+}
+
+/* ---- Stage 2: descriptor registry and lazy structural attachment ----
+ * Linked descriptors are published once at module init. Definitions
+ * encountered by the VM (imported image constants, unmarshaled closures,
+ * later evaluation) attach lazily: the first dispatch after publication
+ * tries the unique structurally-matching descriptor once per generation.
+ * The registry is indexed by a cheap exact key (scalar shape fields plus
+ * a rolling hash over every bytecode word, computed once at publish), so
+ * an attach attempt hashes the definition once and runs the full
+ * bender_native_matches exact compare only on a key hit — definitions
+ * with no key hit do zero verify work. Names and keys never decide
+ * attachment; bender_native_matches does. */
+
+/* AI-authored: real programs emit hundreds of descriptors once private module
+ * functions are registered (ttfx: 902). The old cap of 256 silently dropped
+ * every descriptor past it, so those definitions could never attach. The
+ * tables are static and small (~20 bytes per slot). */
+#define BENDER_NATIVE_REGISTRY_MAX 4096
+#define BENDER_NATIVE_REGISTRY_BUCKETS 4096u /* power of two */
+
+#ifdef BENDER_NATIVE_EXECUTORS
+static const BenderNativeCode *native_registry[BENDER_NATIVE_REGISTRY_MAX];
+static uint64_t native_registry_keys[BENDER_NATIVE_REGISTRY_MAX];
+static int32_t native_registry_buckets[BENDER_NATIVE_REGISTRY_BUCKETS]; /* head idx+1, 0 empty */
+static int32_t native_registry_chain[BENDER_NATIVE_REGISTRY_MAX]; /* next idx, -1 end */
+static int32_t native_registry_len;
+static uint64_t native_registry_overflows; /* adds refused: registry full */
+static uint32_t native_registry_gen;
+
+/* Rolling FNV-1a over the exact scalar shape and every bytecode word.
+ * Equal keys are necessary for an exact structural match, never
+ * sufficient: the full bender_native_matches word compare still decides
+ * (a 64-bit key collision only costs one wasted exact compare). Constant
+ * entries are deliberately not hashed. Opaque descriptor entries assume
+ * nothing about the live pool value, so hashing the def's actual constant
+ * bits could diverge from an exactly-matching opaque descriptor — and
+ * could mask the primitive/opaque ambiguity the attach search must still
+ * detect. Constants are cheap to compare exactly after a key hit. */
+static uint64_t native_shape_key(int32_t length, int32_t slotcount, int32_t arity,
+                                 int32_t min_arity, int32_t max_arity, int32_t flags,
+                                 int32_t constants_length, const uint32_t *words) {
+    uint64_t h = 0xcbf29ce484222325ull;
+#define NATIVE_KEY_MIX(x) do { h ^= (uint64_t)(x); h *= 0x100000001b3ull; } while (0)
+    NATIVE_KEY_MIX(length);
+    NATIVE_KEY_MIX(slotcount);
+    NATIVE_KEY_MIX(arity);
+    NATIVE_KEY_MIX(min_arity);
+    NATIVE_KEY_MIX(max_arity);
+    NATIVE_KEY_MIX(flags);
+    NATIVE_KEY_MIX(constants_length);
+    for (int32_t i = 0; i < length; i++) NATIVE_KEY_MIX(words[i]);
+#undef NATIVE_KEY_MIX
+    return h;
+}
+
+static uint64_t native_def_key(const BenderFuncDef *d) {
+    return native_shape_key(d->bytecode_length, d->slotcount, d->arity,
+                            d->min_arity, d->max_arity, d->flags,
+                            d->constants_length, d->bytecode);
+}
+
+/* Cheap prefilter before whole-definition validation. */
+static int native_shape_prefilter(const BenderFuncDef *d, const BenderNativeCode *n) {
+    return d->bytecode_length == n->length && d->slotcount == n->slotcount &&
+           d->arity == n->arity && d->min_arity == n->min_arity &&
+           d->max_arity == n->max_arity && d->flags == n->flags &&
+           d->constants_length == n->constants_length;
+}
+#endif
+
+int bender_native_region_allowed(const BenderNativeCode *n, uint32_t pc) {
+    return n && n->region_mask && pc < (uint32_t)n->length &&
+           (n->region_mask[pc >> 6] & (1ull << (pc & 63)));
+}
+
+void bender_native_registry_add(const BenderNativeCode *n) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    if (!n || !n->execute) return;
+    if (native_registry_len < BENDER_NATIVE_REGISTRY_MAX) {
+        int32_t idx = native_registry_len++;
+        uint64_t key = native_shape_key(n->length, n->slotcount, n->arity,
+                                        n->min_arity, n->max_arity, n->flags,
+                                        n->constants_length, n->words);
+        uint32_t b = (uint32_t)key & (BENDER_NATIVE_REGISTRY_BUCKETS - 1);
+        native_registry[idx] = n;
+        native_registry_keys[idx] = key;
+        native_registry_chain[idx] = native_registry_buckets[b] - 1;
+        native_registry_buckets[b] = idx + 1;
+    } else {
+        static int warned;
+        native_registry_overflows++;
+        if (!warned) {
+            warned = 1;
+            fprintf(stderr, "bender: native descriptor registry full (%d); "
+                    "further executors cannot attach\n", BENDER_NATIVE_REGISTRY_MAX);
+        }
+    }
+    native_registry_gen++;
+    bender_vm.native_possible = 1;
+    bender_vm.native_epoch++; /* conservative: publication can enable attachment */
+    bender_vm.native_code_epoch++;
+#else
+    (void)n;
+#endif
+}
+
+void bender_native_invalidate(void) {
+    bender_vm.native_epoch++;
+    bender_vm.native_code_epoch++;
+}
+
+int bender_native_registry_count(void) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    return native_registry_len;
+#else
+    return 0;
+#endif
+}
+
+uint32_t bender_native_registry_generation(void) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    return native_registry_gen;
+#else
+    return 0;
+#endif
+}
+
+int bender_native_try_attach(BenderFuncDef *d) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    d->native_attach_gen = native_registry_gen;
+    if (d->native_code) return 1; /* explicit registration already won */
+    bender_vm.native_attach_attempts++;
+    uint64_t key = native_def_key(d);
+    uint32_t b = (uint32_t)key & (BENDER_NATIVE_REGISTRY_BUCKETS - 1);
+    const BenderNativeCode *unique = NULL;
+    int ambiguous = 0, prehits = 0;
+    for (int32_t ci = native_registry_buckets[b] - 1; ci >= 0 && !ambiguous;
+            ci = native_registry_chain[ci]) {
+        if (native_registry_keys[ci] != key) continue; /* bucket slot collision */
+        const BenderNativeCode *n = native_registry[ci];
+        if (!native_shape_prefilter(d, n)) continue; /* 64-bit key collision guard */
+        prehits++;
+        if (bender_native_matches(d, n)) {
+            if (unique) ambiguous = 1;
+            else unique = n;
+        }
+    }
+    (void)prehits; /* only read by BENDER_NATIVE_ATTACH_DEBUG diagnostics */
+    if (ambiguous) {
+        bender_vm.native_attach_ambiguous++;
+        return 0;
+    }
+    if (!unique) {
+        bender_vm.native_attach_nomatch++;
+#ifdef BENDER_NATIVE_ATTACH_DEBUG
+        fprintf(stderr, "native-attach: no descriptor for def name=%s len=%d slots=%d "
+                "arity=%d/%d/%d consts=%d flags=%x envs=%d prehits=%d\n",
+                d->name ? (const char *)d->name : "?", d->bytecode_length, d->slotcount,
+                d->arity, d->min_arity, d->max_arity, d->constants_length,
+                (unsigned)d->flags, d->environments_length, prehits);
+#endif
+        return 0;
+    }
+    d->native_code = unique;
+    /* Validation just ran; seed the re-entry cache at this epoch. */
+    d->native_verified = unique;
+    d->native_verified_epoch = bender_vm.native_epoch;
+    bender_vm.native_attach_attached++;
+#ifdef BENDER_NATIVE_ATTACH_DEBUG
+    fprintf(stderr, "native-attach: attached def name=%s len=%d\n",
+            d->name ? (const char *)d->name : "?", d->bytecode_length);
+#endif
+    return 1;
+#else
+    (void)d;
+    return 0;
+#endif
+}
+
+uint64_t bender_native_stat(int which) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    switch (which) {
+        case BENDER_NATIVE_STAT_ATTACH_ATTEMPTS: return bender_vm.native_attach_attempts;
+        case BENDER_NATIVE_STAT_ATTACH_ATTACHED: return bender_vm.native_attach_attached;
+        case BENDER_NATIVE_STAT_ATTACH_AMBIGUOUS: return bender_vm.native_attach_ambiguous;
+        case BENDER_NATIVE_STAT_ATTACH_NOMATCH: return bender_vm.native_attach_nomatch;
+        case BENDER_NATIVE_STAT_VM_EXITS: return bender_vm.native_vm_exits;
+        case BENDER_NATIVE_STAT_CONTINUATIONS: return bender_vm.native_continuations;
+        case BENDER_NATIVE_STAT_CONTINUATION_REFUSALS: return bender_vm.native_continuation_refusals;
+        case BENDER_NATIVE_STAT_NATIVE_RETURNS: return bender_vm.native_returns;
+        case BENDER_NATIVE_STAT_INTERP_CALLS: return bender_vm.native_interp_calls;
+        case BENDER_NATIVE_STAT_INTERP_DISPATCHES: return bender_vm.native_interp_dispatches;
+        case BENDER_NATIVE_STAT_ALLOCATIONS: return bender_vm.work_allocations;
+        case BENDER_NATIVE_STAT_ALLOC_BYTES: return bender_vm.work_alloc_bytes;
+        case BENDER_NATIVE_STAT_BARRIER_CALLS: return bender_vm.work_barrier_calls;
+        case BENDER_NATIVE_STAT_GC_MAJOR: return bender_vm.work_gc_major;
+        case BENDER_NATIVE_STAT_GC_MINOR: return bender_vm.work_gc_minor;
+        case BENDER_NATIVE_STAT_GC_FIBER_MINOR: return bender_vm.work_gc_fiber_minor;
+        case BENDER_NATIVE_STAT_GC_PROCESS_MINOR: return bender_vm.work_gc_process_minor;
+        case BENDER_NATIVE_STAT_REGISTRY_OVERFLOWS: return native_registry_overflows;
+        default: return 0;
+    }
+#else
+    (void)which;
+    return 0;
+#endif
+}
+
+uint64_t bender_native_exit_stat(int opcode) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    return (opcode >= 0 && opcode < 256) ? bender_vm.native_exit_opcodes[opcode] : 0;
+#else
+    (void)opcode;
+    return 0;
+#endif
+}
