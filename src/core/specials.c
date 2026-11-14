@@ -24,6 +24,7 @@
 #include "features.h"
 #include <bender.h>
 #include "compile.h"
+#include "compile_internal.h"
 #include "util.h"
 #include "vector.h"
 #include "emit.h"
@@ -54,7 +55,7 @@ static void check_24bit_jump(BenderCompiler *c, int32_t lab1, int32_t lab2) {
     }
 }
 
-static BenderSlot benderc_quote(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_quote(BenderFopts opts, int32_t argn, const Bender *argv) {
     if (argn != 1) {
         benderc_cerror(opts.compiler, "expected 1 argument to quote");
         return benderc_cslot(bender_wrap_nil());
@@ -62,7 +63,7 @@ static BenderSlot benderc_quote(BenderFopts opts, int32_t argn, const Bender *ar
     return benderc_cslot(argv[0]);
 }
 
-static BenderSlot benderc_splice(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_splice(BenderFopts opts, int32_t argn, const Bender *argv) {
     BenderSlot ret;
     if (!(opts.flags & BENDER_FOPTS_ACCEPT_SPLICE)) {
         benderc_cerror(opts.compiler, "splice can only be used in function parameters and data constructors, it has no effect here");
@@ -146,7 +147,7 @@ static BenderSlot quasiquote(BenderFopts opts, Bender x, int depth, int level) {
     }
 }
 
-static BenderSlot benderc_quasiquote(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_quasiquote(BenderFopts opts, int32_t argn, const Bender *argv) {
     if (argn != 1) {
         benderc_cerror(opts.compiler, "expected 1 argument to quasiquote");
         return benderc_cslot(bender_wrap_nil());
@@ -154,7 +155,7 @@ static BenderSlot benderc_quasiquote(BenderFopts opts, int32_t argn, const Bende
     return quasiquote(opts, argv[0], opts.compiler->recursion_guard, 0);
 }
 
-static BenderSlot benderc_unquote(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_unquote(BenderFopts opts, int32_t argn, const Bender *argv) {
     (void) argn;
     (void) argv;
     benderc_cerror(opts.compiler, "cannot use unquote here");
@@ -451,7 +452,7 @@ static const Bender *benderc_make_sourcemap(BenderCompiler *c) {
     return bender_tuple_end(tup);
 }
 
-static BenderSlot benderc_varset(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_varset(BenderFopts opts, int32_t argn, const Bender *argv) {
     if (argn != 2) {
         benderc_cerror(opts.compiler, "expected 2 arguments to set");
         return benderc_cslot(bender_wrap_nil());
@@ -753,7 +754,7 @@ static void check_metadata_lint(BenderCompiler *c, BenderTable *attr_table) {
     }
 }
 
-static BenderSlot benderc_var(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_var(BenderFopts opts, int32_t argn, const Bender *argv) {
     BenderCompiler *c = opts.compiler;
     BenderTable *attr_table = handleattr(c, "var", argn, argv);
     if (c->result.status == BENDER_COMPILE_ERROR) {
@@ -820,7 +821,7 @@ static int defleaf(
     return result;
 }
 
-static BenderSlot benderc_def(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_def(BenderFopts opts, int32_t argn, const Bender *argv) {
     BenderCompiler *c = opts.compiler;
     BenderTable *attr_table = handleattr(c, "def", argn, argv);
     if (c->result.status == BENDER_COMPILE_ERROR) {
@@ -1116,7 +1117,7 @@ static uint8_t benderc_cond_false_jump(BendercCondKind kind) {
  * ...
  * :done
  */
-static BenderSlot benderc_if(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_if(BenderFopts opts, int32_t argn, const Bender *argv) {
     BenderCompiler *c = opts.compiler;
     int32_t labelr, labeljr, labeld, labeljd;
     BenderFopts condopts, bodyopts;
@@ -1229,7 +1230,7 @@ static BenderSlot benderc_if(BenderFopts opts, int32_t argn, const Bender *argv)
 
 /* Compile a do form. Do forms execute their body sequentially and
  * evaluate to the last expression in the body. */
-static BenderSlot benderc_do(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_do(BenderFopts opts, int32_t argn, const Bender *argv) {
     int32_t i;
     BenderSlot ret = benderc_cslot(bender_wrap_nil());
     BenderCompiler *c = opts.compiler;
@@ -1254,7 +1255,7 @@ static BenderSlot benderc_do(BenderFopts opts, int32_t argn, const Bender *argv)
 
 /* Compile an upscope form. Upscope forms execute their body sequentially and
  * evaluate to the last expression in the body, but without lexical scope. */
-static BenderSlot benderc_upscope(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_upscope(BenderFopts opts, int32_t argn, const Bender *argv) {
     int32_t i;
     BenderSlot ret = benderc_cslot(bender_wrap_nil());
     BenderCompiler *c = opts.compiler;
@@ -1292,7 +1293,7 @@ static int32_t benderc_addfuncdef(BenderCompiler *c, BenderFuncDef *def) {
  *
  * jump :end or retn if in function
  */
-static BenderSlot benderc_break(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_break(BenderFopts opts, int32_t argn, const Bender *argv) {
     BenderCompiler *c = opts.compiler;
     BenderScope *scope = c->scope;
     if (argn > 1) {
@@ -1348,7 +1349,7 @@ static BenderSlot benderc_break(BenderFopts opts, int32_t argn, const Bender *ar
  * jump :whiletop
  * :done
  */
-static BenderSlot benderc_while(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_while(BenderFopts opts, int32_t argn, const Bender *argv) {
     BenderCompiler *c = opts.compiler;
     BenderSlot cond;
     BenderFopts subopts = benderc_fopts_default(c);
@@ -1513,7 +1514,7 @@ static BenderSlot benderc_while(BenderFopts opts, int32_t argn, const Bender *ar
     return benderc_cslot(bender_wrap_nil());
 }
 
-static BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bender *argv) {
+BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bender *argv) {
     BenderCompiler *c = opts.compiler;
     BenderFuncDef *def;
     BenderSlot ret;
@@ -1748,30 +1749,4 @@ error:
 error2:
     benderc_popscope(c);
     return benderc_cslot(bender_wrap_nil());
-}
-
-/* Keep in lexicographic order */
-static const BenderSpecial benderc_specials[] = {
-    {"break", benderc_break},
-    {"def", benderc_def},
-    {"do", benderc_do},
-    {"fn", benderc_fn},
-    {"if", benderc_if},
-    {"quasiquote", benderc_quasiquote},
-    {"quote", benderc_quote},
-    {"set", benderc_varset},
-    {"splice", benderc_splice},
-    {"unquote", benderc_unquote},
-    {"upscope", benderc_upscope},
-    {"var", benderc_var},
-    {"while", benderc_while}
-};
-
-/* Find a special */
-const BenderSpecial *benderc_special(const uint8_t *name) {
-    return bender_strbinsearch(
-               &benderc_specials,
-               sizeof(benderc_specials) / sizeof(BenderSpecial),
-               sizeof(BenderSpecial),
-               name);
 }
