@@ -568,6 +568,12 @@ BENDER_API void bender_native_set_pc(BenderFiber *fiber, uint32_t *pc) {
  * same GC check as JOP_CALL before leaving the effectful native region.
  * Collection/finalizers and arbitrary C callbacks can invalidate a cached
  * structural verdict, so the next native entry must revalidate all words. */
+/* AI-authored (S1-b): the VM's GC check for native code outside this file
+ * (src/core/native_inline.c tail returns). */
+BENDER_API void bender_native_maybe_collect(void) {
+    maybe_collect();
+}
+
 BENDER_API void bender_native_alias_after_call(void) {
     maybe_collect();
     bender_vm.native_epoch++;
@@ -2358,6 +2364,8 @@ static void native_switches_once(void) {
     if (NULL != s1) bender_native_s1a = atoi(s1);
     const char *fd = getenv("BENDER_NATIVE_FORCE_DEOPT");
     if (NULL != fd) bender_native_force_deopt = atoi(fd);
+    const char *s1b = getenv("BENDER_NATIVE_S1B");
+    if (NULL != s1b) bender_native_s1b = atoi(s1b);
 }
 
 /* Interpreter main loop */

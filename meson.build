@@ -196,7 +196,8 @@ core_src = [
   'src/core/vector.c',
   'src/core/vm.c',
   'src/core/wrap.c',
-  'src/core/superops.c'
+  'src/core/superops.c',
+  'src/core/native_inline.c'
 ]
 
 boot_src = [

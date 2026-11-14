@@ -275,7 +275,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/vector.c \
 				   src/core/vm.c \
 				   src/core/wrap.c \
-				   src/core/superops.c
+				   src/core/superops.c \
+				   src/core/native_inline.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \
