@@ -277,6 +277,23 @@
   (def outs (map |(outcome $ args) o2))
   (assert (and (deep= (outs 0) (outs 1)) (deep= (outs 0) (outs 2)))
           (string "inlined outcome " (string/format "%q" outs))))
+# With superinstructions off, inlining never copies them in from a callee
+# compiled with them (e.g. a generation-2 boot function): the call stays.
+(def sup-callee (load-o2 "(defn fk2 [r] (def v (r :k)) (def w (r 1)) (def x (r v)) [v w x]) fk2" :superops))
+(assert (has-superop? sup-callee) "generation-2 callee has superinstructions")
+(each mode [:no-superops :legacy]
+  (def env (mode-env mode))
+  (put env :optimize 2)
+  (put env 'fk2 @{:value sup-callee})
+  (def caller ((compile (parse "(fn [r] (def out (fk2 r)) out)") env "o2-cross.ben")))
+  (assert (not (has-superop? caller)) (string mode ": no superinstruction inlined into the caller"))
+  (assert (deep= (outcome caller [@{:k 1 1 :one}]) (outcome sup-callee [@{:k 1 1 :one}]))
+          (string mode ": cross-generation call computes the same")))
+(let [env (mode-env :superops)]
+  (put env :optimize 2)
+  (put env 'fk2 @{:value sup-callee})
+  (def caller ((compile (parse "(fn [r] (def out (fk2 r)) out)") env "o2-cross.ben")))
+  (assert (has-superop? caller) "generation 2 still inlines the callee's superinstructions"))
 # A callee whose shifted callk index would leave 8 bits is not inlined.
 (def many-consts (string "(defn wide [r] (def v (r :zz)) v) (fn [r] [" (string/join (map |(string ":c" $) (range 260)) " ") " (wide r)])"))
 (def w (load-o2 many-consts :superops))

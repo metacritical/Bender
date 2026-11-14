@@ -62,7 +62,8 @@ void benderc_superop_emit(BenderCompiler *c, BenderSlot retslot, BenderSlot fun,
                           const BenderSuperopPlan *plan);
 
 /* Inlining at :optimize 2 shifts callk constant indices by the caller's pool
- * size; refuse a callee whose shifted indices could leave 8 bits. */
+ * size; refuse a callee whose shifted indices could leave 8 bits, and refuse
+ * any callee with a superinstruction when c has them switched off. */
 int benderc_superop_inline_fits(BenderCompiler *c, const BenderFuncDef *def, int32_t nargs);
 
 /* Codegen generation stamped into FuncDef flags for this compiler. */
