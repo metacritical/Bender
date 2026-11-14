@@ -1365,6 +1365,8 @@ BENDER_API int bender_native_poll(int condition);
  * bender_native_poll_consume. bender_native_s1a is the run-time kill switch
  * (BENDER_NATIVE_S1A=<mask> at init; bit 1 enables inlining). */
 BENDER_API extern int bender_native_s1a;
+/* Test-only (BENDER_NATIVE_FORCE_DEOPT=1 at init): every inline guard fails. */
+BENDER_API extern int bender_native_force_deopt;
 BENDER_API int bender_native_inline_ok(BenderFiber *fiber, Bender callee,
                                        const BenderNativeCode *code, int32_t argc);
 BENDER_API int bender_native_poll_room(int32_t n);

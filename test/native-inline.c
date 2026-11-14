@@ -12,9 +12,12 @@
  *
  * Covered: specialized hits (zero call exits), two structurally identical
  * callees (math/sin, math/cos) sharing one shape descriptor, names the training never saw,
- * a non-string name, a non-number argument (the VM's error), tuple/table
- * receivers for the container callee, a traced callee, an active profile, a
- * detached callee descriptor, the run-time kill switch, and a collection. */
+ * a non-string name, a non-number argument (the VM's error), tuple, keyword
+ * and symbol receivers for the container callee, a traced callee, an active
+ * profile, a detached callee descriptor, a breakpoint and a failed
+ * revalidation, rebound callees (a different function, and a same-shape one
+ * whose live constant must be used), auto_suspend before the first poll,
+ * forced deopt at every site, the run-time kill switch, and a collection. */
 #include <stdarg.h>
 #include "state.h"
 #include "fiber.h"
@@ -50,6 +53,41 @@ static uint64_t check(const char *what, Bender names, Bender ps, int n, BenderSi
     run_at(37, names, ps, n, &vm);
     printf("%s: matches VM (call exits=%llu)\n", what, (unsigned long long)x);
     return x;
+}
+
+/* Index of `v` in the caller's constant pool (the call site's callee). */
+static int32_t const_index(BenderFunction *f, Bender v) {
+    for (int32_t i = 0; i < f->def->constants_length; i++)
+        if (bender_equals(f->def->constants[i], v)) return i;
+    assert(!"callee constant not found");
+    return -1;
+}
+
+/* Run with auto_suspend raised before the first poll and dropped at the
+ * first interrupt: returns that interrupt's PC (-1 if none) and the final
+ * result. */
+static int run_suspended(int native, int argc, const Bender *argv, Bender *res) {
+    BenderFiber *f = bender_fiber(caller, 64, argc, argv);
+    bender_gcroot(bender_wrap_fiber(f));
+    if (native) assert(bender_native_register(caller, &NX_CODE(inline_sum)));
+    else caller->def->native_code = NULL;
+    bender_vm.quantum = 0;
+    bender_atomic_inc(&bender_vm.auto_suspend);
+    int first = -1;
+    for (int i = 0; i < 64; i++) {
+        Bender x = bender_wrap_nil();
+        BenderSignal s = bender_continue(f, bender_wrap_nil(), &x);
+        if (s == BENDER_SIGNAL_INTERRUPT) {
+            if (first < 0) { first = nxh_pc_of(f); bender_atomic_dec(&bender_vm.auto_suspend); }
+            continue;
+        }
+        assert(s == BENDER_SIGNAL_OK);
+        *res = x;
+        break;
+    }
+    if (first < 0) bender_atomic_dec(&bender_vm.auto_suspend);
+    bender_gcunroot(bender_wrap_fiber(f));
+    return first;
 }
 
 static Bender arr(int n, ...) {
@@ -185,6 +223,58 @@ int main(int argc, char **argv) {
         assert(bender_native_inline_ok(fb, cal, &NX_CODE(ease2), 2));
         puts("failed revalidation clears the inline identity cache");
     }
+
+    /* Rebound callees. The call sites load their callee from the caller's
+     * constant pool, which the caller's descriptor treats as opaque, so a
+     * raw rebind is live at once. (1) ease2's site rebound to a different
+     * function: no proven identity, ordinary call to the new function.
+     * (2) c1's site rebound to s1, which has the SAME shape: identity holds,
+     * and the inline body must call s1's live constant (sin), as the VM
+     * does. Both are compared with the VM. */
+    {
+        int32_t ie = const_index(caller, bender_wrap_function(fn_ease2));
+        int32_t ic = const_index(caller, bender_wrap_function(fn_c1));
+        Bender other = nxh_run("(fn other-ease [name p] (* p 7))");
+        bender_gcroot(other);
+        caller->def->constants[ie] = other;
+        bender_native_invalidate();
+        x = check("rebound callee (different function)", trained, ps, 16, BENDER_SIGNAL_OK);
+        if (TEST_BUDGET >= 200) assert(x > 0 && "inlined a rebound, unproven callee");
+        caller->def->constants[ie] = bender_wrap_function(fn_ease2);
+        caller->def->constants[ic] = bender_wrap_function(fn_s1);
+        bender_native_invalidate();
+        check("rebound callee (same shape, other constant)", trained, ps, 16, BENDER_SIGNAL_OK);
+        caller->def->constants[ic] = bender_wrap_function(fn_c1);
+        bender_native_invalidate();
+    }
+
+    /* auto_suspend raised before the run: no inline body may run past the
+     * first poll; the first interrupt PC and the result match the VM. */
+    {
+        Bender sargs[3] = { trained, ps, bender_wrap_integer(16) };
+        Bender rv = bender_wrap_nil(), rn = bender_wrap_nil();
+        int pv = run_suspended(0, 3, sargs, &rv);
+        int pn = run_suspended(1, 3, sargs, &rn);
+        assert(pv == pn && "auto_suspend interrupt PC differs");
+        assert(bender_equals(rv, rn));
+#ifndef BENDER_NO_INTERPRETER_INTERRUPT
+        bender_atomic_inc(&bender_vm.auto_suspend);
+        assert(!bender_native_poll_room(1) && "poll room ignored auto_suspend");
+        bender_atomic_dec(&bender_vm.auto_suspend);
+#endif
+        printf("auto_suspend: first interrupt at pc %d natively and in the VM\n", pn);
+    }
+
+    /* Forced deopt (test-only BENDER_NATIVE_FORCE_DEOPT): every inline guard
+     * fails, every site takes the ordinary call, and results, errors and PC
+     * traces still match the VM. */
+    bender_native_force_deopt = 1;
+    x = check("forced deopt: trained names", trained, ps, 16, BENDER_SIGNAL_OK);
+    if (TEST_BUDGET >= 200) assert(x > 0 && "force-deopt did not deopt");
+    check("forced deopt: untrained names", arr(3, lin, other, sq), ps, 16, BENDER_SIGNAL_OK);
+    check("forced deopt: non-number argument", trained, arr(2, bender_wrap_number(0.5), bender_cstringv("x")), 4,
+          BENDER_SIGNAL_ERROR);
+    bender_native_force_deopt = 0;
 
     /* Run-time kill switch. */
     bender_native_s1a = 0;

@@ -459,6 +459,10 @@ int bender_native_poll(int condition) {
  * decrement reaches zero, so n polls in a row all pass iff auto_suspend is
  * clear and either there is no quantum or more than n remain. */
 BENDER_API int bender_native_s1a = 1;
+/* Test-only: BENDER_NATIVE_FORCE_DEOPT=1 (read once with the masks) makes
+ * every inline identity guard fail, so every inline site takes the
+ * ordinary call path -- the differential proof that deopt is exact. */
+BENDER_API int bender_native_force_deopt = 0;
 
 BENDER_API int bender_native_poll_room(int32_t n) {
 #ifdef BENDER_NO_INTERPRETER_INTERRUPT
@@ -482,6 +486,7 @@ BENDER_API void bender_native_poll_consume(int32_t n) {
 BENDER_API int bender_native_inline_ok(BenderFiber *fiber, Bender callee,
                                        const BenderNativeCode *code, int32_t argc) {
 #ifdef BENDER_NATIVE_EXECUTORS
+    if (bender_native_force_deopt) return 0;
     if (!bender_checktype(callee, BENDER_FUNCTION)) return 0;
     BenderFunction *fn = bender_unwrap_function(callee);
     BenderFuncDef *def = fn->def;
@@ -2330,6 +2335,8 @@ static void native_switches_once(void) {
     if (NULL != s3) bender_native_s3lite = atoi(s3);
     const char *s1 = getenv("BENDER_NATIVE_S1A");
     if (NULL != s1) bender_native_s1a = atoi(s1);
+    const char *fd = getenv("BENDER_NATIVE_FORCE_DEOPT");
+    if (NULL != fd) bender_native_force_deopt = atoi(fd);
 }
 
 /* Interpreter main loop */
