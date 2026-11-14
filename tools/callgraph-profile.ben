@@ -226,7 +226,9 @@
                                          (profile-source-matches? (info :source) (identity 0))))
                                   bucket)))
           (set valid false)))
-      (unless valid (put profile-index nm nil)))))
+      (unless valid
+        (put profile-filtered nm true)
+        (put profile-index nm nil)))))
 
 # --- Stream D step B gate: is struct-flattening a table param WORTH it? ---
 # A table param arrives as a real BenderTable* whose slots are hash

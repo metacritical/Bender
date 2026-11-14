@@ -1,0 +1,48 @@
+# AI-authored (S3-lite review nit b): with a PGO profile, a definition that
+# has no profile row never ran in training and gets no inline field reads
+# (:cold). A row that exists but is dropped by the identity filter (wrong
+# line or source) is evidence of unknown ownership, not absence: that
+# definition must keep the static field-site pattern.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def dir (string (or (os/getenv "TMPDIR") "/tmp") "/suite-native-field-cold-" (os/getpid)))
+(os/mkdir dir)
+(def src (string dir "/rd.ben"))
+(spit src "(defn rd [rs]\n  (var s 0) (var i 0)\n  (while (< i (length rs)) (+= s ((in rs i) :a)) (++ i))\n  s)\n(rd @[@{:a 1}])\n")
+
+(defn- emit [tag rows]
+  (def prof (string dir "/" tag ".jdn"))
+  (spit prof (string/format "%j" rows))
+  (def out (string dir "/" tag))
+  (os/mkdir out)
+  (def proc (os/spawn ["./build/bender" "tools/callgraph.ben" src "--profile" prof
+                       "--emit-native-lib" out]
+                      :pe (merge (os/environ) {"BENDER_NATIVE_EXECUTORS" "1"
+                                               "BENDER_NO_PROFILE" "1"}
+                                 {:out :pipe :err :pipe})))
+  (def [code _ _] (ev/gather (os/proc-wait proc) (ev/read (proc :out) :all) (ev/read (proc :err) :all)))
+  (assert (zero? code) (string tag ": callgraph failed"))
+  (def c (slurp (string out "/native.c")))
+  (not (nil? (string/find "uint32_t nxfh_" c))))
+
+# A real training row for rd (identity = source, first line, name).
+(def train (string dir "/train.jdn"))
+(debug/profile-start)
+(dofile src)
+(debug/profile-dump train)
+(debug/profile-stop)
+(var rd-row nil)
+(each r (parse (slurp train)) (when (= "rd" ((r 0) 2)) (set rd-row r)))
+(assert rd-row "training recorded rd")
+(defn- renamed [name line]
+  @[@[src line name] (rd-row 1)])
+
+(assert (emit "observed" @[rd-row])
+        "an observed definition keeps its field sites")
+(assert (not (emit "cold" @[(renamed "other" ((rd-row 0) 1))]))
+        "a definition PGO never saw gets no inline field reads")
+(assert (emit "filtered" @[(renamed "rd" 9999)])
+        "an identity-filtered bucket keeps the static field-site pattern")
+
+(end-suite)
