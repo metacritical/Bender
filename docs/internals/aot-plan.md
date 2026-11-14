@@ -1638,7 +1638,11 @@ default-configured tree.
 
 ### What therefore ACTUALLY remains in M4b (genuinely narrower than scoped)
 Per `ev/timeslice`'s docstring, quanta "never land inside C calls or pcall
-regions (poll points are Bender ops only)". So the real remaining gap is
+regions (poll points are Bender ops only)". (Poll points are calls and
+backward jumps. Since bytecode increment 1, a `(nil? x)` / `(not x)` that
+resolves to the core binding in a branch condition compiles to a direct
+branch and is no longer a call poll; back-edges still poll. See
+`docs/internals/bytecode-inc1-codegen.md`.) So the real remaining gap is
 exactly:
 1. **Non-cooperating C code**: a long-running FFI call or a C function that
    blocks without going through the ev loop cannot be preempted by quanta
