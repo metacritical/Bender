@@ -51,7 +51,7 @@
     "static Bender " cn "_install(int32_t argc, Bender *argv) {\n"
     " if (argc!=1 || !bender_checktype(argv[0], BENDER_FUNCTION)) bender_panic(\"native pure leaf install refused\");\n"
     " BenderFuncDef *d=bender_unwrap_function(argv[0])->def;\n"
-    " if (d->arity!=2 || d->min_arity!=2 || d->max_arity!=2 || d->slotcount!=3 || d->flags!=14417920 || d->constants_length || d->defs_length || d->environments_length || d->named_args_count || d->bytecode_length!=2 || !d->bytecode || d->bytecode[0]!=16777741u || d->bytecode[1]!=515u || !d->name || bender_cstrcmp(d->name,\"" nm "\") || !d->source || bender_cstrcmp(d->source,\"" src "\") || !d->sourcemap"
+    " if (d->arity!=2 || d->min_arity!=2 || d->max_arity!=2 || d->slotcount!=3 || (d->flags & ~0x60000000)!=14417920 || d->constants_length || d->defs_length || d->environments_length || d->named_args_count || d->bytecode_length!=2 || !d->bytecode || d->bytecode[0]!=16777741u || d->bytecode[1]!=515u || !d->name || bender_cstrcmp(d->name,\"" nm "\") || !d->source || bender_cstrcmp(d->source,\"" src "\") || !d->sourcemap"
     " || d->sourcemap[0].line!=" ((sm 0) 0) " || d->sourcemap[0].column!=" ((sm 0) 1)
     " || d->sourcemap[1].line!=" ((sm 1) 0) " || d->sourcemap[1].column!=" ((sm 1) 1)
     ") bender_panic(\"native pure leaf install refused\");\n"
