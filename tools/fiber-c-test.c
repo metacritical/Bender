@@ -307,6 +307,22 @@ static Bender c_noop(int32_t argc, Bender *argv) {
     return bender_wrap_nil();
 }
 
+#ifndef BENDER_WINDOWS
+/* Is the byte at p readable? Ask the kernel (a pipe write copies it in and
+ * fails with EFAULT when unmapped or PROT_NONE) instead of faulting. */
+static int byte_readable(const void *p) {
+    int fds[2];
+    char drain;
+    int ok;
+    if (pipe(fds) != 0) return -1;
+    ok = write(fds[1], p, 1) == 1;
+    if (ok) (void) read(fds[0], &drain, 1);
+    close(fds[0]);
+    close(fds[1]);
+    return ok;
+}
+#endif
+
 int main(int argc, char **argv) {
     (void) argc;
     (void) argv;
@@ -558,6 +574,23 @@ int main(int argc, char **argv) {
               strstr((const char *) bender_unwrap_string(r), "fiber native stack overflow") != NULL,
               "overflow raises catchably with its message");
         CHECK(bender_fiber_status(f) == BENDER_STATUS_ERROR, "overflowed fiber errors");
+#ifndef BENDER_WINDOWS
+        /* AI-authored hard-guard check: the red-zone touch committed the
+         * red zone, yet the mapping's lowest page must stay PROT_NONE so
+         * a stack that outruns the red zone faults instead of running
+         * into a writable neighbor mapping (this was the once-in-twenty
+         * "over-cap recursion dies by signal" flake). */
+        if (NULL != f->native_stack_base && NULL != f->native_stack) {
+            CHECK(f->native_stack_committed < f->native_stack,
+                  "red zone committed by the touch");
+            CHECK(byte_readable((char *) f->native_stack - 1) == 1,
+                  "red zone is readable once committed");
+            CHECK(byte_readable(f->native_stack_base) == 0,
+                  "mapping base stays unreadable (hard guard)");
+            CHECK((char *) f->native_stack_committed > (char *) f->native_stack_base,
+                  "red zone never commits down to the mapping base");
+        }
+#endif
         bender_gcunroot(bender_wrap_fiber(f));
     }
     {
