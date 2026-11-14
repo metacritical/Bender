@@ -1,7 +1,7 @@
 # Bytecode and native-descriptor module map
 
 AI-authored note for the agent-implemented split of the former 3,066-line
-`src/core/bytecode.c` (base master 90214cb6). The split was done at the
+`src/core/bytecode.c` (rebased onto master 025b55fd, merged as b02ec627). The split was done at the
 user's direction (AGENTS.md "Code organization": aim for 500 lines or fewer
 per file, 1,000 at most). The code moved verbatim: the only source edit is
 that the five bitset helpers became `static inline` in the shared header.
