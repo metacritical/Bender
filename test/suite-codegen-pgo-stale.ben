@@ -1,0 +1,119 @@
+# AI-authored (agent-implemented) PGO staleness suite for bytecode
+# increment 1. Profile rows key observations by [source line name], but
+# :edges, :receivers and :calledges are per-PC vectors of the profiled
+# bytecode. After a codegen change, a cached profile (e.g. one collected
+# by a pre-increment binary) would silently describe different PCs. The
+# VM therefore records the profiled FuncDef's codegen generation per row
+# (:codegen, absent for generation 0), profile-merge never accumulates rows
+# of different generations into one, and tools/callgraph.ben ignores the
+# per-PC evidence of rows whose generation differs from the registered
+# FuncDef's (per-function type evidence stays).
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" (os/getenv "TMPDIR" "/tmp"))
+                  "/bender-pgo-stale-suite-" (os/getpid)))
+(unless (assert (nil? (os/stat root)) "test root must be unused")
+  (error "refusing to reuse test root"))
+(os/mkdir root)
+(defn- path [name] (string root "/" name))
+
+(defn- run-out [env & args]
+  (def proc (os/spawn args :pe (merge @{} (os/environ) env {:out :pipe :err :out})))
+  (def [code data] (ev/gather (os/proc-wait proc) (ev/read (proc :out) :all)))
+  [code (string (or data ""))])
+
+(defn- row-named [rows nm] (find |(= nm (get ($ 0) 2)) rows))
+
+# ---- 1. The VM stamps rows with the profiled definition's generation ----
+(defn- compiled [legacy src]
+  (def env (make-env))
+  (put env :legacy-codegen legacy)
+  ((compile (parse src) env "pgo-stale-case.ben")))
+(def fnew (compiled false "(fn pgo-new [x] (if (nil? x) 0 (+ x 1)))"))
+(def fold (compiled true "(fn pgo-old [x] (if (nil? x) 0 (+ x 1)))"))
+(debug/profile-start)
+(for i 0 20 (fnew i) (fold i))
+(debug/profile-dump (path "inproc.jdn"))
+(def inproc (parse (slurp (path "inproc.jdn"))))
+(assert (= 1 (get ((row-named inproc "pgo-new") 1) :codegen)) "new codegen row carries :codegen 1")
+(assert (not (has-key? ((row-named inproc "pgo-old") 1) :codegen))
+        "legacy codegen row has no :codegen (unchanged dump format)")
+
+# ---- 2. profile-merge keeps generations apart and preserves the stamp ----
+(def ident @["m.ben" 3 "f"])
+(defn- prow [calls codegen ce]
+  (def info @{:calls calls :params @[@[:number]] :mins @[0] :maxs @[1]
+              :elems @[] :rets @[:number] :receivers @[nil nil] :calledges ce})
+  (when codegen (put info :codegen codegen))
+  @[ident info])
+(spit (path "m-old.jdn") (string/format "%j" @[(prow 2 nil @[@["g" 2 0] nil])]))
+(spit (path "m-new.jdn") (string/format "%j" @[(prow 3 1 @[nil @["h" 3 0]])]))
+(spit (path "m-new2.jdn") (string/format "%j" @[(prow 4 1 @[nil @["h" 4 0]])]))
+(def [c1 o1] (run-out {} "./build/bender" "tools/profile-merge.ben" "--accumulate"
+                      "--out" (path "m-mixed.jdn")
+                      (string "cached=" (path "m-old.jdn")) (string "run=" (path "m-new.jdn"))))
+(assert (zero? c1) (string "mixed-generation accumulate runs: " o1))
+(def mixed (parse (slurp (path "m-mixed.jdn"))))
+(assert (= 2 (length mixed)) "rows of different generations are not accumulated together")
+(assert (deep= @[nil 1] (map |(get ($ 1) :codegen) mixed)) "each row keeps its generation")
+(def [c2 o2] (run-out {} "./build/bender" "tools/profile-merge.ben" "--accumulate"
+                      "--out" (path "m-same.jdn")
+                      (string "cached=" (path "m-new.jdn")) (string "run=" (path "m-new2.jdn"))))
+(assert (zero? c2) (string "same-generation accumulate runs: " o2))
+(def same (parse (slurp (path "m-same.jdn"))))
+(assert (= 1 (length same)) "same-generation rows accumulate")
+(assert (= 1 (get ((same 0) 1) :codegen)) "accumulated row keeps :codegen")
+(assert (= 7 (get ((same 0) 1) :calls)) "accumulated calls")
+(spit (path "m-bad.jdn") (string/format "%j" @[(prow 1 "x" @[nil nil])]))
+(def [c3 _] (run-out {} "./build/bender" "tools/profile-merge.ben" "--accumulate"
+                     "--out" (path "m-badout.jdn") (string "run=" (path "m-bad.jdn"))))
+(assert (not (zero? c3)) "malformed :codegen is refused")
+
+# ---- 3. callgraph ignores per-PC evidence of another generation ----
+(def unit (path "unit.ben"))
+(spit unit (string
+  "(defn hot [t k]\n"
+  "  (def v (t k))\n"
+  "  (if (nil? v) 0 (+ v 1)))\n"
+  "(var s 0)\n"
+  "(for i 0 50 (set s (+ s (hot {:a i} :a))))\n"
+  "(print s)\n"))
+(spit (path "collect.ben") (string
+  "(debug/profile-start)\n"
+  "(dofile " (string/format "%j" unit) ")\n"
+  "(debug/profile-dump " (string/format "%j" (path "fresh.jdn")) ")\n"))
+(def [cc oc] (run-out {"BENDER_CODEGEN_LEGACY" "0"} "./build/bender" (path "collect.ben")))
+(assert (zero? cc) (string "profile collection runs: " oc))
+(def fresh (parse (slurp (path "fresh.jdn"))))
+(def hot-row (row-named fresh "hot"))
+(assert hot-row "hot was profiled")
+(assert (= 1 (get (hot-row 1) :codegen)) "fresh profile is generation 1")
+# A stale cache: the same rows as a pre-increment binary would write them.
+(def stale (map (fn [[id info]]
+                   (def old (merge @{} info))
+                   (put old :codegen nil)
+                   @[id old])
+                 fresh))
+(assert (all |(not (has-key? ($ 1) :codegen)) stale) "stale copy has no :codegen")
+(spit (path "stale.jdn") (string/format "%j" stale))
+
+(def msg "rows from another codegen generation: per-PC evidence ignored")
+(defn- callgraph [profile env]
+  (run-out env "./build/bender" "tools/callgraph.ben" unit "--profile" profile))
+(def [g1 out1] (callgraph (path "fresh.jdn") {"BENDER_CODEGEN_LEGACY" "0"}))
+(assert (zero? g1) (string "callgraph with fresh profile: " out1))
+(assert (string/find (string "profile " (length fresh) " rows") out1) "fresh profile loaded")
+(assert (not (string/find msg out1)) "fresh profile: per-PC evidence trusted")
+(def [g2 out2] (callgraph (path "stale.jdn") {"BENDER_CODEGEN_LEGACY" "0"}))
+(assert (zero? g2) (string "callgraph with stale profile: " out2))
+(assert (string/find msg out2) "stale profile: per-PC evidence ignored")
+# The kill switch makes the analysis generation 0: now the stamped
+# profile is the stale one and the unstamped one is trusted.
+(def [g3 out3] (callgraph (path "fresh.jdn") {"BENDER_CODEGEN_LEGACY" "1"}))
+(assert (and (zero? g3) (string/find msg out3)) "legacy analysis ignores generation-1 per-PC evidence")
+(def [g4 out4] (callgraph (path "stale.jdn") {"BENDER_CODEGEN_LEGACY" "1"}))
+(assert (and (zero? g4) (not (string/find msg out4))) "legacy analysis trusts generation-0 evidence")
+
+(end-suite)

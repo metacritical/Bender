@@ -81,6 +81,12 @@
     (def calls (get info :calls))
     (unless (and (number? calls) (>= calls 0) (= calls (math/trunc calls)))
       (profile-invalid "invalid call count"))
+    # AI-authored (bytecode increment 1): codegen generation of the profiled
+    # bytecode; absent means generation 0 (pre-increment codegen).
+    (def codegen (get info :codegen))
+    (unless (or (nil? codegen) (and (number? codegen) (= codegen (math/trunc codegen))
+                                    (<= 0 codegen 3)))
+      (profile-invalid "invalid codegen generation"))
     (profile-signatures (get info :signatures) calls)
     # Edge evidence is advisory until an IR consumer guards the original
     # bytecode shape. Reject malformed cache data rather than trusting it.
@@ -193,6 +199,7 @@
                             :mins (map prof-bound (get info :mins @[]))
                             :maxs (map prof-bound (get info :maxs @[]))
                             :calls (get info :calls 0)
+                            :codegen (get info :codegen 0)
                             :calledges (get info :calledges)
                             :receivers (get info :receivers)
                             :from (get info :from :home)
@@ -200,9 +207,18 @@
         (put profile-index nm bucket)))
     (print "profile " (length rows) " rows")))
 
+(var- stale-codegen-rows 0)
+
+(defn codegen-generation
+  `Codegen generation of a disassembled FuncDef: flag bits 29-30
+  (BENDER_FUNCDEF_FLAG_CODEGEN_MASK), 0 for the pre-increment codegen.`
+  [d]
+  (div (band (or (d :flags) 0) 0x60000000) 0x20000000))
+
 # Inference is keyed by name internally. Do not supply it evidence for a
 # different file/line or a same-named candidate: such a match can otherwise
 # appear to prove types for an unrelated retained definition.
+
 (defn filter-profile-identities
   `Drop every profile-index bucket that is not exactly the one registered
   definition's verified source/line/name identity.`
@@ -228,7 +244,23 @@
           (set valid false)))
       (unless valid
         (put profile-filtered nm true)
-        (put profile-index nm nil)))))
+        (put profile-index nm nil))
+      # AI-authored (bytecode increment 1): per-PC evidence (:calledges,
+      # :receivers) indexes the profiled bytecode. A row collected from
+      # another codegen generation than the registered FuncDef's describes
+      # different PCs, so that evidence is ignored; per-function evidence
+      # (signatures, param types, ranges) stays valid by identity.
+      (when valid
+        (def gen (codegen-generation ((defs ((get name-ids nm) 0)) :d)))
+        (put profile-index nm
+             (map (fn [row]
+                    (if (= gen (row :codegen)) row
+                      (do (++ stale-codegen-rows)
+                          (merge row {:calledges nil :receivers nil}))))
+                  bucket))))
+    (when (> stale-codegen-rows 0)
+      (print "profile " stale-codegen-rows
+             " rows from another codegen generation: per-PC evidence ignored"))))
 
 # --- Stream D step B gate: is struct-flattening a table param WORTH it? ---
 # A table param arrives as a real BenderTable* whose slots are hash
