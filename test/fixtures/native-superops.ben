@@ -1,0 +1,41 @@
+# AI-authored fixture for the call superinstructions in Tier-B executors
+# (bytecode increment 2): callk (r :a), calli (r 1) and call1 (r i) at
+# non-terminal sites. sup-keys reads dictionaries, sup-index reads indexed
+# values, sup-calls calls functions and cfunctions through the same shapes.
+# Each returns one string or number so the harness compares one value.
+(defn sup-keys [rs]
+  (def out @"")
+  (var i 0)
+  (while (< i (length rs))
+    (def r (in rs i))
+    (def a (r :a))
+    (def b (r 1))
+    (buffer/push-string out (string/format "%q %q|" a b))
+    (++ i))
+  (string out))
+(defn sup-index [rs]
+  (def out @"")
+  (var i 0)
+  (while (< i (length rs))
+    (def r (in rs i))
+    (def b (r 1))
+    (def c (r i))
+    (buffer/push-string out (string/format "%q %q|" b c))
+    (++ i))
+  (string out))
+(defn sup-calls [fs n]
+  (var s 0)
+  (var i 0)
+  (while (< i n)
+    (def f (in fs (% i (length fs))))
+    (def a (f :a))
+    (def b (f 2))
+    (def c (f i))
+    (+= s (+ (if (number? a) a 1) (if (number? b) b 2) (if (number? c) c 3)))
+    (++ i))
+  s)
+(defn id1 [x] (if (number? x) (+ x 1) 0))
+(assert (= "" (sup-keys @[])))
+(assert (= "" (sup-index @[])))
+(assert (= 0 (sup-calls [id1] 0)))
+(assert (= 1 (id1 0)))

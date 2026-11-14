@@ -155,10 +155,14 @@ int main(int argc, char **argv) {
 
     Bender fargs[1] = { bender_wrap_array(rs) };
     uint64_t c0 = exits(JOP_CALL);
+    /* AI-authored (bytecode increment 2): the generation-2 codegen compiles
+     * (r :a) to callk, so its exits are counted too. */
+    uint64_t ck0 = exits(JOP_CALL_K);
     run_both(&tf, 1, fargs, &vm, &nat);
     assert(vm.signal == BENDER_SIGNAL_OK);
     /* The VM run is the oracle; nxh_run_fn's VM half never exits. */
     assert(exits(JOP_CALL) == c0 && "keyword field read left the executor");
+    assert(exits(JOP_CALL_K) == ck0 && "keyword field read (callk) left the executor");
     puts("field reads native: hit/displaced/miss/tombstone/proto/shadow/struct/empty/rehash match VM, 0 call exits");
 
     /* Inline-path coverage. Home-bucket records never reach the slow path;
