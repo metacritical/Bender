@@ -7685,6 +7685,7 @@
      # contiguous block in the amalgamation (layout-sensitive; see
      # docs/internals/bytecode-module-map.md).
      "src/core/bytecode_lvn.c"
+     "src/core/bytecode_flow.c"
      "src/core/bytecode_movopt.c"
      "src/core/bytecode_inline.c"
      "src/core/bytecode_inventory.c"

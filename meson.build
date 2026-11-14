@@ -139,6 +139,7 @@ core_src = [
   'src/core/asm.c',
   'src/core/buffer.c',
   'src/core/bytecode.c',
+  'src/core/bytecode_flow.c',
   'src/core/bytecode_inline.c',
   'src/core/bytecode_inventory.c',
   'src/core/bytecode_lvn.c',
