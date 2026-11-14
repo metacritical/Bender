@@ -230,6 +230,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/io.c \
 				   src/core/marsh.c \
 				   src/core/math.c \
+				   src/core/native_link.c \
 				   src/core/net.c \
 				   src/core/os.c \
 				   src/core/parse.c \
