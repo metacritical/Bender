@@ -80,6 +80,9 @@ BENDERC_PRIVATE BenderSlot benderc_if(BenderFopts opts, int32_t argn, const Bend
     /* Compile condition */
     benderc_scope(&condscope, c, 0, "if");
 
+    if (c->ctlcond_codegen)
+        return benderc_if_ctlcond(opts, argv[0], truebody, falsebody, target);
+
     Bender condform = argv[0];
     if (c->legacy_codegen) {
         if (benderc_check_nil_form(condform, &condform, BENDER_FUN_EQ)) {
@@ -295,6 +298,10 @@ BENDERC_PRIVATE BenderSlot benderc_while(BenderFopts opts, int32_t argn, const B
         benderc_cerror(c, "expected at least 1 argument to while");
         return benderc_cslot(bender_wrap_nil());
     }
+
+    /* AI-authored (bytecode increment 3): generation 3 compiles the
+     * condition in control context (specials_ctlflow.c). */
+    if (c->ctlcond_codegen) return benderc_while_ctlcond(opts, argn, argv);
 
     labelwt = bender_v_count(c->buffer);
 

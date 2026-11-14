@@ -180,6 +180,8 @@ core_src = [
   'src/core/run.c',
   'src/core/specials.c',
   'src/core/specials_cond.c',
+  'src/core/specials_ctlcond.c',
+  'src/core/specials_ctlflow.c',
   'src/core/specials_control.c',
   'src/core/specials_def.c',
   'src/core/specials_destructure.c',

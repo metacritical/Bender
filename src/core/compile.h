@@ -228,6 +228,13 @@ struct BenderCompiler {
      * switch and under BENDER_CODEGEN_SUPEROPS=0. */
     int superop_codegen;
 
+    /* AI-authored (bytecode increment 3): nonzero compiles if/while
+     * conditions in control context (codegen generation 3, which also
+     * selects the kill-aware dead-store pass). Off under
+     * BENDER_CODEGEN_COALESCE=0, :no-coalesce-codegen and the switches
+     * above. */
+    int ctlcond_codegen;
+
     /* AI-authored (bytecode increment 1, item c): slot index that the next
      * def/var leaf may name in place instead of copying, or -1. */
     int32_t def_coalesce_index;

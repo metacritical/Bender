@@ -72,6 +72,7 @@ static void benderc_init(BenderCompiler *c, BenderTable *env, const uint8_t *whe
     c->optimize = to_optimization_level(bender_table_get_keyword(c->env, "optimize"));
     c->legacy_codegen = benderc_legacy_codegen_requested(c->env);
     c->superop_codegen = benderc_superop_codegen_requested(c->env, c->legacy_codegen);
+    c->ctlcond_codegen = benderc_ctlcond_codegen_requested(c->env, c->superop_codegen);
     c->def_coalesce_index = -1;
     Bender retain = bender_table_get_keyword(c->env, "retain-hinted-exports-for-analysis");
     c->retain_hinted_exports_for_analysis =

@@ -66,7 +66,4 @@ void benderc_superop_emit(BenderCompiler *c, BenderSlot retslot, BenderSlot fun,
  * any callee with a superinstruction when c has them switched off. */
 int benderc_superop_inline_fits(BenderCompiler *c, const BenderFuncDef *def, int32_t nargs);
 
-/* Codegen generation stamped into FuncDef flags for this compiler. */
-int32_t benderc_superop_generation(const BenderCompiler *c);
-
 #endif

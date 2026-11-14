@@ -93,6 +93,35 @@ typedef enum {
 BENDERC_PRIVATE int benderc_check_nil_form(Bender x, Bender *capture, uint32_t fun_tag);
 BENDERC_PRIVATE BendercCondKind benderc_branch_cond(BenderCompiler *c, Bender form, Bender *inner);
 BENDERC_PRIVATE uint8_t benderc_cond_false_jump(BendercCondKind kind);
+BENDERC_PRIVATE BendercCondKind benderc_negate_cond(BendercCondKind kind);
+
+/* AI-authored (bytecode increment 3): conditions compiled in control
+ * context (specials_ctlcond.c), used by if and while. A form compiled with
+ * `want` falls through when its truthiness equals want; `away` collects the
+ * jumps taken when it differs, `thru` jumps to the fall-through point.
+ * benderc_condjump returns BENDERC_CJ_TRUE/FALSE when the truthiness is
+ * known (no jump was added), else BENDERC_CJ_DYN. */
+typedef struct {
+    int32_t *away;
+    int32_t *thru;
+} BendercJumps;
+#define BENDERC_CJ_DYN 0
+#define BENDERC_CJ_TRUE 1
+#define BENDERC_CJ_FALSE 2
+BENDERC_PRIVATE int benderc_ctlcond_codegen_requested(BenderTable *env, int superop_codegen);
+BENDERC_PRIVATE int32_t benderc_codegen_generation(const BenderCompiler *c);
+BENDERC_PRIVATE int benderc_condjump(BenderCompiler *c, Bender form, int want, BendercJumps *j);
+BENDERC_PRIVATE void benderc_condjump_patch(BenderCompiler *c, int32_t *list, int32_t to);
+BENDERC_PRIVATE void benderc_condjump_emit(BenderCompiler *c, int32_t **list);
+BENDERC_PRIVATE void benderc_condjump_free(BendercJumps *j);
+/* Generation-3 if (from the condition on) and while (specials_ctlflow.c). */
+BENDERC_PRIVATE BenderSlot benderc_if_ctlcond(BenderFopts opts, Bender condform, Bender truebody,
+        Bender falsebody, BenderSlot target);
+BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn, const Bender *argv);
+
+/* Macro expansion step (compile_value.c), shared with the control-context
+ * condition compiler. */
+BENDERC_PRIVATE int macroexpand1(BenderCompiler *c, Bender x, Bender *out, const BenderSpecial **spec);
 
 /* Call compilation (compile_call.c), used by benderc_value. */
 BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, BenderSlot fun, const Bender *form);

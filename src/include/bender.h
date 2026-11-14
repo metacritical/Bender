@@ -1310,8 +1310,11 @@ struct BenderAbstractHead {
 #define BENDER_FUNCDEF_FLAG_CODEGEN_SHIFT 29
 #define BENDER_FUNCDEF_FLAG_CODEGEN_MASK 0x60000000
 /* Generation 2 (AI-authored, bytecode increment 2) adds the call
- * superinstructions; BENDER_CODEGEN_SUPEROPS=0 compiles generation 1. */
-#define BENDER_CODEGEN_GENERATION 2
+ * superinstructions; BENDER_CODEGEN_SUPEROPS=0 compiles generation 1.
+ * Generation 3 (AI-authored, bytecode increment 3) compiles if/while
+ * conditions in control context; BENDER_CODEGEN_COALESCE=0 compiles
+ * generation 2. */
+#define BENDER_CODEGEN_GENERATION 3
 #define BENDER_FUNCDEF_FLAG_TAG 0xFFFF
 
 /* Source mapping structure for a bytecode instruction */

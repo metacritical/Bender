@@ -231,7 +231,7 @@ static BenderSlot benderc_bufferctor(BenderFopts opts, Bender x) {
 
 /* Expand a macro one time. Also get the special form compiler if we
  * find that instead. */
-static int macroexpand1(
+BENDERC_PRIVATE int macroexpand1(
     BenderCompiler *c,
     Bender x,
     Bender *out,

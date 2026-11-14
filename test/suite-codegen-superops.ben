@@ -18,6 +18,10 @@
 
 (defn- mode-env [mode]
   (def env (make-env))
+  # AI-authored (bytecode increment 3): this suite checks generation 2;
+  # generation 3 (control-context conditions) is pinned off here and
+  # covered by suite-codegen-inc3.ben.
+  (put env :no-coalesce-codegen true)
   (case mode
     :no-superops (put env :no-superop-codegen true)
     :legacy (put env :legacy-codegen true))
