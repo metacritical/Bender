@@ -253,6 +253,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/regalloc.c \
 				   src/core/run.c \
 				   src/core/specials.c \
+				   src/core/specials_cond.c \
 				   src/core/specials_control.c \
 				   src/core/specials_fn.c \
 				   src/core/specials_table.c \
