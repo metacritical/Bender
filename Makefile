@@ -547,6 +547,17 @@ test-callgraph-golden: $(BENDER_TARGET)
 	@test -z '$(RUN)' || { echo 'test-callgraph-golden does not support cross-RUN' >&2; exit 1; }
 	@CALLGRAPH_GOLDEN_BASE='$(CALLGRAPH_GOLDEN_BASE)' CALLGRAPH_GOLDEN_SET='$(CALLGRAPH_GOLDEN_SET)' sh test/callgraph-golden.sh
 
+# Benchmarks Game suite correctness gate: runs every bench/benchmarksgame
+# program at its small reference size, from source and as a plain --aot image,
+# and requires exit status 0 and byte-identical output against
+# bench/benchmarksgame/expected/. Deliberately not part of `make test`, and
+# sized to finish in a few seconds (performance sizes live in run.sh).
+.PHONY: test-benchmarksgame
+test-benchmarksgame: $(BENDER_TARGET)
+	@test -z '$(RUN)' || { echo 'test-benchmarksgame does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	  sh bench/benchmarksgame/test-benchmarksgame.sh $(BENDER_TARGET)
+
 # The native executor suite is a shell script, so `make test` (which globs
 # test/suite*.ben) never runs it. It asserts real executor entry counts and
 # therefore REQUIRES a NATIVE_EXECUTORS=1 build; against a plain build it

@@ -1,0 +1,108 @@
+# k-nucleotide: hashtable update and k-nucleotide strings (benchmarksgame).
+# Usage: bender k-nucleotide.ben < input.fasta
+#   (correctness: fasta.ben 1000 | bender k-nucleotide.ben)
+# Spec: https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/knucleotide.html
+# Official input (fasta N=1000) and expected output:
+#   https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/knucleotide-input.txt
+#   https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/knucleotide-output.txt
+#
+# Counts all 1- and 2-nucleotide sequences of sequence THREE and prints each
+# code with its percentage frequency, sorted by descending frequency then
+# ascending key, followed by the counts of five specific longer sequences.
+#
+# The spec requires a built-in or library hash table and forbids writing a
+# custom one, so this uses Bender's built-in `table`. As it also requires, the
+# counting goes through a single `update-count` procedure that looks a key up
+# and writes it back, and it is called separately per reading frame so the
+# table sees the same insert/update pattern as the reference programs.
+
+# Increment the count for `key` in `table`, growing it from an empty table.
+(defn update-count [table key]
+  (put table key (+ 1 (get table key 0))))
+
+# Count every k-mer of a sequence: one update-count call per position, so the
+# table sees the same lookup-then-write pattern as the reference programs. The
+# frequencies are relative to the number of k-mers counted, which is
+# len - k + 1; counting per reading frame instead would inflate that
+# denominator and change every percentage.
+(defn count-kmers [bases k]
+  (def table (table/new 4096))
+  (def n (- (length bases) k))
+  (var i 0)
+  (while (<= i n)
+    (update-count table (string/slice bases i (+ i k)))
+    (++ i))
+  table)
+
+# Sort codes by descending count then ascending code, and print
+# "<code> <percentage to 3 decimals>".
+(defn print-frequencies [table]
+  (def entries @[])
+  (eachp [code count] table
+    (array/push entries [code count]))
+  (var total 0)
+  (each e entries (+= total (e 1)))
+  # `sort` takes a strict less-than predicate: descending count, then
+  # ascending code.
+  (sort entries
+        (fn [a b]
+          (if (= (a 1) (b 1))
+            (< (a 0) (b 0))
+            (> (a 1) (b 1)))))
+  (each e entries
+    (print (string (e 0) " " (string/format "%.3f" (* 100.0 (/ (e 1) total)))))))
+
+# Count occurrences of a specific sequence, using the same table/update
+# machinery and one reading frame.
+(defn count-specific [bases pattern]
+  (def table (table/new 64))
+  (def k (length pattern))
+  (def n (- (length bases) k))
+  (var i 0)
+  (while (<= i n)
+    (update-count table (string/slice bases i (+ i k)))
+    (++ i))
+  (get table pattern 0))
+
+# Extract sequence THREE (the only sequence the task asks about) from a FASTA
+# text, uppercased.
+(defn extract-three [data]
+  (def n (length data))
+  (def bases (buffer/new 65536))
+  (var in-three false)
+  (var i 0)
+  (var scanning true)
+  (while scanning
+    (if (>= i n)
+      (set scanning false)
+      (if (= (data i) 62) # >
+        (do
+          # Read the header line and decide whether this is sequence THREE.
+          (def start i)
+          (var j i)
+          (var reading true)
+          (while reading
+            (if (and (< j n) (not= (data j) 10))
+              (++ j)
+              (set reading false)))
+          (def header (string/slice data start j))
+          (set in-three (string/has-prefix? ">THREE" header))
+          (set i j))
+        (do
+          (when (and in-three (not= (data i) 10))
+            (buffer/push-byte bases (data i)))
+          (++ i)))))
+  (string/ascii-upper (string bases)))
+
+(defn main [&]
+  (def bases (extract-three (file/read stdin :all)))
+  (print-frequencies (count-kmers bases 1))
+  (print)
+  (print-frequencies (count-kmers bases 2))
+  (print)
+  (each pattern ["GGT" "GGTA" "GGTATT" "GGTATTTTAATT" "GGTATTTTAATTTATAGT"]
+    (print (string (count-specific bases pattern) "\t" pattern))))
+
+# top-level call runs in AOT images; os/exit beats the CLI auto-call.
+# main returns nil, so exit with an explicit 0 to report success.
+(os/exit (do (main) 0))

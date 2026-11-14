@@ -1,0 +1,92 @@
+# reverse-complement: read DNA sequences from stdin, write their reverse
+# complements in FASTA format (benchmarksgame).
+# Usage: bender revcomp.ben < input.fasta
+#   (correctness: fasta.ben 1000 | bender revcomp.ben)
+# Spec: https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/revcomp.html
+# Official input (fasta N=1000) and expected output:
+#   https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/revcomp-input.txt
+#   https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/revcomp-output.txt
+#
+# Each sequence's id/description line is echoed unchanged; its bases are
+# rewritten reversed and complemented, wrapped at 60 columns. The complement
+# table covers the IUPAC codes exactly as the spec lists them (uppercase and
+# lowercase both appear in fasta output).
+
+(def LINE-LEN 60)
+
+# Complement lookup built from the spec's code table. Anything not in the
+# table (there should be nothing but line endings) passes through unchanged.
+(defn make-complement-table []
+  (def t (array/new-filled 256 0))
+  (for i 0 256 (put t i i))
+  (def pairs
+    [["A" "T"] ["C" "G"] ["G" "C"] ["T" "A"] ["U" "A"]
+     ["M" "K"] ["R" "Y"] ["W" "W"] ["S" "S"] ["Y" "R"]
+     ["K" "M"] ["V" "B"] ["H" "D"] ["D" "H"] ["B" "V"]
+     ["N" "N"]])
+  (each p pairs
+    (def from ((string/bytes (p 0)) 0))
+    (def to ((string/bytes (p 1)) 0))
+    (put t from to)
+    # fasta output mixes lowercase and uppercase bases, but the official
+    # reverse-complement output is entirely uppercase: lowercase input bases
+    # complement to their uppercase complement.
+    (def lower-from (+ from 32))
+    (when (and (> lower-from 96) (< lower-from 123))
+      (put t lower-from to)))
+  t)
+
+(def complement (make-complement-table))
+
+# Reverse-complement one sequence (a string of bases without line endings)
+# into a buffer, wrapped at LINE-LEN columns.
+(defn emit-reverse-complement [buf bases]
+  (var col 0)
+  (var i (- (length bases) 1))
+  (while (>= i 0)
+    (buffer/push-byte buf (complement (bases i)))
+    (++ col)
+    (when (= col LINE-LEN)
+      (buffer/push-byte buf 10)
+      (set col 0))
+    (-- i))
+  (when (> col 0) (buffer/push-byte buf 10)))
+
+(defn main [&]
+  (def data (file/read stdin :all))
+  (def out (buffer/new (+ 65536 (length data))))
+  (var bases (buffer/new 65536))
+  (var in-seq false)
+  (def n (length data))
+  (var i 0)
+  (while (< i n)
+    (def b (data i))
+    (if (= b 62) # >
+      (do
+        # Flush the sequence we were accumulating, if any.
+        (when in-seq
+          (emit-reverse-complement out (string bases))
+          (buffer/clear bases))
+        (set in-seq true)
+        # Copy the header line through verbatim.
+        (var copying true)
+        (while copying
+          (if (and (< i n) (not= (data i) 10))
+            (do (buffer/push-byte out (data i))
+              (++ i))
+            (set copying false)))
+        (when (< i n)
+          (buffer/push-byte out 10)
+          (++ i)))
+      (do
+        # Accumulate bases, skipping line endings.
+        (when (not= b 10)
+          (buffer/push-byte bases b))
+        (++ i))))
+  (when in-seq
+    (emit-reverse-complement out (string bases)))
+  (file/write stdout out))
+
+# top-level call runs in AOT images; os/exit beats the CLI auto-call.
+# main returns nil, so exit with an explicit 0 to report success.
+(os/exit (do (main) 0))

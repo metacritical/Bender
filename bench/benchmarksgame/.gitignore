@@ -1,0 +1,5 @@
+# Reference outputs for the Benchmarks Game suite are checked in so
+# `make test-benchmarksgame` can verify against them offline. The root
+# .gitignore drops *.out (build artifacts), so re-include this directory.
+!expected/
+!expected/*.out

@@ -1,0 +1,64 @@
+# binary-trees: allocate, walk and free many perfect binary trees
+# (benchmarksgame).
+# Usage: bender binary-trees.ben N   (N=10 correctness, N=21 perf)
+# Spec: https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/binarytrees.html
+# Expected output N=10:
+#   https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/binarytrees-output.txt
+#
+# The work is to fully create perfect binary trees before any node is
+# collected, using the same shape as the reference C: a tree node is one
+# allocation whether it is a leaf or an interior node, so leaf nodes are the
+# same size as interior nodes and the allocation count is not optimized away.
+#
+# Node representation: a two-slot array. Interior nodes hold their children in
+# slots 0 and 1; leaf nodes are `array/new-filled 2` left empty (both slots
+# nil). Every node, leaf or interior, is exactly one two-slot array allocation
+# and `(if (t 0) ...)` distinguishes interior from leaf without a tag.
+
+# Build a perfect binary tree of the given depth; depth 0 is a leaf.
+(defn bottom-up-tree [depth]
+  (if (= depth 0)
+    (array/new-filled 2 nil)
+    (let [node (array/new-filled 2 nil)]
+      (put node 0 (bottom-up-tree (- depth 1)))
+      (put node 1 (bottom-up-tree (- depth 1)))
+      node)))
+
+# Walk the tree counting nodes; interior nodes contribute their children.
+(defn item-check [tree]
+  (if (tree 0)
+    (+ 1 (item-check (tree 0)) (item-check (tree 1)))
+    1))
+
+# Allocating and then walking/deallocating in each iteration means the trees
+# created in one iteration are all unreachable before the next, so the GC has
+# the whole batch to reclaim at once, as the benchmark intends.
+(defn main [&]
+  (def n (scan-number (get (dyn :args) 1 "10")))
+  (def min-depth 4)
+  (def max-depth (if (> min-depth n) min-depth n))
+  (def stretch-depth (+ max-depth 1))
+
+  (var stretch (bottom-up-tree stretch-depth))
+  (print (string "stretch tree of depth " stretch-depth
+                 "\t check: " (item-check stretch)))
+  # Drop the reference so the stretch tree becomes collectable.
+  (set stretch nil)
+
+  (def long-lived (bottom-up-tree max-depth))
+
+  (var d min-depth)
+  (while (<= d max-depth)
+    (def iterations (blshift 1 (+ (- max-depth d) min-depth)))
+    (var check 0)
+    (for i 0 iterations
+      (set check (+ check (item-check (bottom-up-tree d)))))
+    (print (string iterations "\t trees of depth " d "\t check: " check))
+    (+= d 2))
+
+  (print (string "long lived tree of depth " max-depth
+                 "\t check: " (item-check long-lived))))
+
+# top-level call runs in AOT images; os/exit beats the CLI auto-call.
+# main returns nil, so exit with an explicit 0 to report success.
+(os/exit (do (main) 0))

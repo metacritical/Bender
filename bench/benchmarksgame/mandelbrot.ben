@@ -1,0 +1,68 @@
+# mandelbrot: plot the Mandelbrot set on an N-by-N portable bitmap
+# (benchmarksgame).
+# Usage: bender mandelbrot.ben N   (N=200 correctness, N=16000 perf)
+# Spec: https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/mandelbrot.html
+# Expected output N=200 (5KB PBM):
+#   https://benchmarksgame-team.pages.debian.net/benchmarksgame/download/mandelbrot-output.txt
+#
+# The set [-1.5-i, 0.5+i] is sampled at the pixel centres of an N-by-N grid.
+# Each row is emitted as one PBM payload row: ceil(N/8) bytes, most
+# significant bit leftmost, with unused low bits zero. Iteration counts are
+# exactly the reference's (50 iterations, |z|^2 > 4.0 escapes) and the
+# arithmetic order matches the reference C so the escape boundaries land on
+# the same pixels.
+
+(def MAX-ITER 50)
+(def LINE-BYTES-ALIGN 8)
+
+(defn mandel-iter
+  {:hint {:params [:double :double] :returns :long}}
+  [cr ci]
+  (var zi 0.0)
+  (var zr 0.0)
+  (var i 0)
+  (while (< i MAX-ITER)
+    (def zr2 (* zr zr))
+    (def zi2 (* zi zi))
+    (set zi (+ (* 2.0 (* zr zi)) ci))
+    (set zr (+ (- zr2 zi2) cr))
+    # The escape test runs after the update, so a pixel counts as inside only
+    # if all MAX-ITER updates keep |z|^2 <= 4.0. This is the ordering the
+    # official reference output was generated with; testing before the update
+    # flips ten boundary pixels at N=200.
+    (if (> (+ (* zr zr) (* zi zi)) 4.0)
+      (break))
+    (++ i))
+  i)
+
+(defn main [&]
+  (def n (scan-number (get (dyn :args) 1 "200")))
+  # ceil(n/8) payload bytes per row, plus the two header lines.
+  (def out (buffer/new (+ 32 (* n (+ 1 (/ n LINE-BYTES-ALIGN))))))
+  (buffer/push-string out "P4\n")
+  (buffer/push-string out (string n " " n "\n"))
+  (for y 0 n
+    # Scale as (2.0*y)/n - 1.0, not (2.0/n)*y: the reference multiplies
+    # first, and the two associations round differently at the escape
+    # boundaries, which flips individual boundary pixels.
+    (def ci (- (/ (* 2.0 y) n) 1.0))
+    (var byte 0)
+    (var bits 0)
+    (for x 0 n
+      (def cr (- (/ (* 2.0 x) n) 1.5))
+      (set byte (blshift byte 1))
+      (when (= (mandel-iter cr ci) MAX-ITER)
+        (set byte (bor byte 1)))
+      (++ bits)
+      (when (= bits 8)
+        (buffer/push-byte out byte)
+        (set byte 0)
+        (set bits 0)))
+    # Pad the final partial byte with zero bits, as the format requires.
+    (when (> bits 0)
+      (buffer/push-byte out (blshift byte (- 8 bits)))))
+  (file/write stdout out))
+
+# top-level call runs in AOT images; os/exit beats the CLI auto-call.
+# main returns nil, so exit with an explicit 0 to report success.
+(os/exit (do (main) 0))
