@@ -177,6 +177,7 @@ core_src = [
   'src/core/specials_cond.c',
   'src/core/specials_control.c',
   'src/core/specials_def.c',
+  'src/core/specials_destructure.c',
   'src/core/specials_fn.c',
   'src/core/specials_table.c',
   'src/core/state.c',
