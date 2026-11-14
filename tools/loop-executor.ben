@@ -236,6 +236,8 @@ static inline int nx_checkint(Bender x) {
 # per-PC receiver-type vector for this definition (callgraph-executors):
 # when present and the same length as the bytecode, a site is kept only if
 # a TABLE was observed there, so cold and struct-only sites add no code.
+# `receivers` = :cold means a profile exists but never saw this definition
+# run: no field sites are emitted for it at all (code size, not semantics).
 #
 # The selection code below deliberately uses no gensym-producing macros
 # (and/or on non-symbols, for/each/seq/case, short-fn): the analysed
@@ -253,7 +255,7 @@ static inline int nx_checkint(Bender x) {
 (defn- receiver-has-table? [r]
   (if (indexed? r) (if (index-of :table r) true false) false))
 
-(defn field-read-pcs [d &opt receivers]
+(defn- field-read-pcs-1 [d receivers]
   (def bc (d :bytecode))
   (def consts0 (d :constants))
   (def consts (if consts0 consts0 []))
@@ -267,6 +269,9 @@ static inline int nx_checkint(Bender x) {
         (put out k true)))
     (++ k))
   out)
+
+(defn field-read-pcs [d &opt receivers]
+  (if (= receivers :cold) @{} (field-read-pcs-1 d receivers)))
 
 (defn- has-eq-op? [bc]
   (var found false)

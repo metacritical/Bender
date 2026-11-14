@@ -164,7 +164,9 @@
   # PC; any :open vector or length disagreement makes the evidence unknown
   # (nil), and unknown evidence falls back to the static site pattern. This
   # only chooses WHERE an inline read is emitted -- the read re-checks its
-  # receiver and key at run time.
+  # receiver and key at run time. With a profile but no row for the
+  # definition (it never ran in training) the evidence is :cold and no
+  # inline read is emitted for it.
   # (Written without gensym-producing macros; see loop-executor.ben.)
   (defn- fold-receivers [bucket]
     (var acc nil)
@@ -185,7 +187,8 @@
     (buffer/push-string cout
       (loop-executor/emit id (info :d)
                           (get cont-by-key (get executor-keys id))
-                          (if bucket (fold-receivers bucket) nil))))
+                          (if bucket (fold-receivers bucket)
+                            (if profile-index :cold nil)))))
   (each line continuation-lines (print line))
   (spit (string outdir "/native-continuations.txt")
         (if (empty? continuation-lines) ""
