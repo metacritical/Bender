@@ -78,4 +78,20 @@ BENDERC_PRIVATE int defleaf(
 /* Add a funcdef to the top most function scope (while and fn). */
 BENDERC_PRIVATE int32_t benderc_addfuncdef(BenderCompiler *c, BenderFuncDef *def);
 
+/* Jump-range checks (destructure, if, while). */
+BENDERC_PRIVATE void check_16bit_jump(BenderCompiler *c, int32_t lab1, int32_t lab2);
+BENDERC_PRIVATE void check_24bit_jump(BenderCompiler *c, int32_t lab1, int32_t lab2);
+
+/* Branch-condition lowering (bytecode increment 1), used by if and while.
+ * The enum moved here verbatim from specials.c. */
+typedef enum {
+    BENDERC_COND_TRUTHY,  /* branch on truthiness of the inner form */
+    BENDERC_COND_FALSY,   /* condition holds when the inner form is falsy */
+    BENDERC_COND_NIL,     /* condition holds when the inner form is nil */
+    BENDERC_COND_NOTNIL   /* condition holds when the inner form is not nil */
+} BendercCondKind;
+BENDERC_PRIVATE int benderc_check_nil_form(Bender x, Bender *capture, uint32_t fun_tag);
+BENDERC_PRIVATE BendercCondKind benderc_branch_cond(BenderCompiler *c, Bender form, Bender *inner);
+BENDERC_PRIVATE uint8_t benderc_cond_false_jump(BendercCondKind kind);
+
 #endif
