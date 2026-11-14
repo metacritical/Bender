@@ -1,0 +1,101 @@
+# suite-gc-deep-compile-overflow.ben -- scoped collections drain the
+# mark-depth overflow roots before they sweep (AI-authored regression test)
+#
+# bender_mark (gc.c) recurses at most BENDER_RECURSION_GUARD (1024) levels.
+# A value it meets at depth 0 is deferred by pushing it onto the root array
+# (bender_gcroot), and the collection must pop and mark those deferred
+# values before it sweeps. bender_mark_roots drained only what its own
+# marking deferred. A fiber-scoped minor (bender_collect_fiber_minor) and a
+# process collection (bender_collect_process) keep marking after it -- the
+# fiber, the C pin set, and this owner's remembered-set bucket
+# (bender_xfb_mark_owned) -- so a value deferred there was never marked.
+# The sweep freed it while it stayed in the root array, and later
+# collections marked the freed slot: "non-string block on string heap"
+# (bender_sweep_list) or a Bus error, and under BENDER_GC_VERIFY=1
+# "scoped minor mark incomplete".
+#
+# Compiling forms nested close to the compiler recursion limit builds such
+# a graph: each `and`/`or` expansion runs on a macro fiber, and a dead
+# shared-page container recorded in the owner's bucket holds the young
+# ~1000-deep remainder of the source. Child 1 compiles
+# `(if (and (f x) (and ... x)) 1 2)` at depths spanning the limit (and `or`
+# at half the depth: each `or` level expands two tuple levels) in three
+# codegen modes, all in one process, with a fiber-scoped collection between
+# the depths and a full collection after the last. It runs plain and under
+# BENDER_GC_VERIFY=1. Child 2 builds the shape directly: a pinned (owner-0)
+# array, dropped, holding a 3000-deep young tuple chain, then a scoped minor
+# of the owning fiber under BENDER_GC_VERIFY=1.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def compile-body ```
+(defn nest [op n]
+  (string "(fn [f x] (if " (string/repeat (string "(" op " (f x) ") n)
+          "x" (string/repeat ")" n) " 1 2))"))
+(defn res [src mode]
+  (def e (make-env))
+  (when mode (put e mode true))
+  (def r (compile (parse src) e "x.ben"))
+  (if (function? r) :ok (r :error)))
+(def out @[])
+(each [op lo hi] [['and 1012 1026] ['or 503 517]]
+  (for n lo hi
+    (each mode [nil :no-coalesce-codegen :legacy-codegen]
+      (array/push out [op n (res (nest op n) mode)]))
+    (debug/collect-fiber (fiber/current))))
+(gccollect)
+# The exact limit depth is a property of the build; check only that every
+# depth below some boundary compiles and every depth above it reports it.
+(def oks (filter |(= :ok ($ 2)) out))
+(def errs (filter |(= "recursed too deeply" ($ 2)) out))
+(defn depths [op rows] (map |($ 1) (filter |(= op ($ 0)) rows)))
+(def sane (and (= (length out) (+ (length oks) (length errs)))
+               (all |(and (pos? (length (depths $ oks))) (pos? (length (depths $ errs)))
+                          (< (max ;(depths $ oks)) (min ;(depths $ errs))))
+                    ['and 'or])))
+(print (if sane "spans-limit" "bad-results") " " (length oks) " " (length errs))
+```)
+
+(def direct-body ```
+(defn deep [n] (var t [:leaf "s"]) (for i 0 n (set t [t (string "v" i)])) t)
+(defn stash []
+  (def t @[])
+  (debug/pin-page t)
+  (array/push t (deep 3000))
+  ((debug/page-info t) :sweep-owner))
+(def f (fiber/new (fn []
+  # Attach the fiber (past 4 KiB) so it owns pages and takes scoped minors.
+  (def junk (seq [i :range [0 20000]] @[i]))
+  (def o (stash))
+  (debug/collect-fiber (fiber/current))
+  [o (pos? (debug/fiber-owner)) (length junk)])))
+(def r (resume f))
+(gccollect)
+(print (if (= r [0 true 20000]) "shape-ok" (string/format "precondition %j" r)))
+```)
+
+(def tmp (or (os/getenv "TMPDIR") "/tmp"))
+(defn run-child [tag body env]
+  (def script (string tmp "/bender-gc-deep-overflow-" (os/getpid) "-" tag ".ben"))
+  (def outf (string script ".out"))
+  (spit script body)
+  (def code (os/execute ["/bin/sh" "-c"
+                         (string "env -u BENDER_LANES -u BENDER_GC_VERIFY BENDER_NO_PROFILE=1 " env " "
+                                 "perl -e 'alarm 300; exec @ARGV' "
+                                 (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+  (def text (string/trim (slurp outf)))
+  (os/rm outf)
+  (os/rm script)
+  [code text])
+
+(def [c1 t1] (run-child "compile" compile-body ""))
+(assert (= 0 c1) (string "deep compiles with scoped minors between depths exit cleanly (exit " c1 ")"))
+(assert (string/has-prefix? "spans-limit " t1)
+        (string "depths below the limit compile, depths above report it (" t1 ")"))
+(def [c2 t2] (run-child "compile-verify" compile-body "BENDER_GC_VERIFY=1"))
+(assert (= 0 c2) (string "GC_VERIFY deep compiles: no incomplete scoped mark (exit " c2 ")"))
+(assert (= t1 t2) (string "GC_VERIFY deep compiles: same results (" t2 ")"))
+(def [c3 t3] (run-child "direct-verify" direct-body "BENDER_GC_VERIFY=1"))
+(assert (= 0 c3) (string "GC_VERIFY: scoped minor marks a deep chain behind a dead bucket entry (exit " c3 ")"))
+(assert (= "shape-ok" t3) (string "direct shape preconditions (" t3 ")"))
+(end-suite)
