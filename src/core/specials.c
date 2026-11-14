@@ -875,6 +875,102 @@ static int benderc_check_nil_form(Bender x, Bender *capture, uint32_t fun_tag) {
     return 0;
 }
 
+/* AI-authored (bytecode increment 1): branch-position condition lowering.
+ *
+ * The pre-increment matcher above only recognized `(= nil x)` when the
+ * form's head was already a function value (macro output such as each's
+ * `(,not= nil ,k)`). Source code has the symbol `=` there, so the
+ * jmpni/jmpnn lowering never fired for it. The functions below resolve the
+ * head the way the compiler would, but without any compiler side effect,
+ * and only accept a head whose global binding provably is the core value:
+ *
+ * - no enclosing lexical scope binds the symbol (a local `=` disables it);
+ * - the global binding is a plain constant def: macros, vars, :redef refs,
+ *   deprecated or missing bindings keep the generic path;
+ * - the value itself is then checked: the EQ/NEQ-tagged core functions for
+ *   `=`/`not=` (tags are only set by the C core).
+ *
+ * The lowering only removes `ldn`/`eq`/`neq` instructions that cannot
+ * fault and are not poll points, so results, errors, error sourcemap
+ * lines and quantum polls are unchanged. */
+typedef enum {
+    BENDERC_COND_TRUTHY,  /* branch on truthiness of the inner form */
+    BENDERC_COND_FALSY,   /* condition holds when the inner form is falsy */
+    BENDERC_COND_NIL,     /* condition holds when the inner form is nil */
+    BENDERC_COND_NOTNIL   /* condition holds when the inner form is not nil */
+} BendercCondKind;
+
+static int benderc_peek_global_head(BenderCompiler *c, Bender head, Bender *out) {
+    if (!bender_checktype(head, BENDER_SYMBOL)) {
+        *out = head;
+        return 1;
+    }
+    const uint8_t *sym = bender_unwrap_symbol(head);
+    for (BenderScope *scope = c->scope; scope; scope = scope->parent) {
+        for (int32_t i = bender_v_count(scope->syms) - 1; i >= 0; i--) {
+            if (scope->syms[i].sym == sym) return 0;
+        }
+    }
+    BenderBinding binding = bender_resolve_ext(c->env, sym);
+    if (binding.type != BENDER_BINDING_DEF) return 0;
+    if (binding.deprecation != BENDER_BINDING_DEP_NONE) return 0;
+    *out = binding.value;
+    return 1;
+}
+
+static int benderc_is_splice_form(Bender x) {
+    if (!bender_checktype(x, BENDER_TUPLE)) return 0;
+    BenderTuple tup = bender_unwrap_tuple(x);
+    if (bender_tuple_flag(tup) & BENDER_TUPLE_FLAG_BRACKETCTOR) return 0;
+    return bender_tuple_length(tup) >= 1 && bender_symeq(tup[0], "splice");
+}
+
+static int benderc_is_tagged_function(Bender x, uint32_t fun_tag) {
+    if (!bender_checktype(x, BENDER_FUNCTION)) return 0;
+    BenderFunction *fun = bender_unwrap_function(x);
+    return (fun->def->flags & BENDER_FUNCDEF_FLAG_TAG) == fun_tag;
+}
+
+/* Classify a branch condition. *inner receives the form that must still be
+ * evaluated; the kind says how its value decides the branch. */
+static BendercCondKind benderc_branch_cond(BenderCompiler *c, Bender form, Bender *inner) {
+    BendercCondKind kind = BENDERC_COND_TRUTHY;
+    *inner = form;
+    if (!bender_checktype(form, BENDER_TUPLE)) return kind;
+    BenderTuple tup = bender_unwrap_tuple(form);
+    if (bender_tuple_flag(tup) & BENDER_TUPLE_FLAG_BRACKETCTOR) return kind;
+    if (bender_tuple_length(tup) != 3) return kind;
+    if (benderc_is_splice_form(tup[1]) || benderc_is_splice_form(tup[2])) return kind;
+    Bender head;
+    if (!benderc_peek_global_head(c, tup[0], &head)) return kind;
+    int eq = benderc_is_tagged_function(head, BENDER_FUN_EQ);
+    int neq = !eq && benderc_is_tagged_function(head, BENDER_FUN_NEQ);
+    if (!eq && !neq) return kind;
+    /* Same operand preference as benderc_check_nil_form. */
+    if (bender_checktype(tup[1], BENDER_NIL)) {
+        *inner = tup[2];
+    } else if (bender_checktype(tup[2], BENDER_NIL)) {
+        *inner = tup[1];
+    } else {
+        return kind;
+    }
+    return eq ? BENDERC_COND_NIL : BENDERC_COND_NOTNIL;
+}
+
+/* Opcode that jumps when the classified condition does NOT hold. */
+static uint8_t benderc_cond_false_jump(BendercCondKind kind) {
+    switch (kind) {
+        case BENDERC_COND_FALSY:
+            return JOP_JUMP_IF;
+        case BENDERC_COND_NIL:
+            return JOP_JUMP_IF_NOT_NIL;
+        case BENDERC_COND_NOTNIL:
+            return JOP_JUMP_IF_NIL;
+        default:
+            return JOP_JUMP_IF_NOT;
+    }
+}
+
 /*
  * :condition
  * ...
@@ -920,10 +1016,16 @@ static BenderSlot benderc_if(BenderFopts opts, int32_t argn, const Bender *argv)
     benderc_scope(&condscope, c, 0, "if");
 
     Bender condform = argv[0];
-    if (benderc_check_nil_form(condform, &condform, BENDER_FUN_EQ)) {
-        ifnjmp = JOP_JUMP_IF_NOT_NIL;
-    } else if (benderc_check_nil_form(condform, &condform, BENDER_FUN_NEQ)) {
-        ifnjmp = JOP_JUMP_IF_NIL;
+    if (c->legacy_codegen) {
+        if (benderc_check_nil_form(condform, &condform, BENDER_FUN_EQ)) {
+            ifnjmp = JOP_JUMP_IF_NOT_NIL;
+        } else if (benderc_check_nil_form(condform, &condform, BENDER_FUN_NEQ)) {
+            ifnjmp = JOP_JUMP_IF_NIL;
+        }
+    } else {
+        Bender inner;
+        ifnjmp = benderc_cond_false_jump(benderc_branch_cond(c, condform, &inner));
+        condform = inner;
     }
 
     cond = benderc_value(condopts, condform);
@@ -933,6 +1035,7 @@ static BenderSlot benderc_if(BenderFopts opts, int32_t argn, const Bender *argv)
     if (cond.flags & BENDER_SLOT_CONSTANT) {
         int swap_condition = 0;
         if (ifnjmp == JOP_JUMP_IF_NOT && !bender_truthy(cond.constant)) swap_condition = 1;
+        if (ifnjmp == JOP_JUMP_IF && bender_truthy(cond.constant)) swap_condition = 1;
         if (ifnjmp == JOP_JUMP_IF_NIL && bender_checktype(cond.constant, BENDER_NIL)) swap_condition = 1;
         if (ifnjmp == JOP_JUMP_IF_NOT_NIL && !bender_checktype(cond.constant, BENDER_NIL)) swap_condition = 1;
         if (swap_condition) {
@@ -1136,15 +1239,40 @@ static BenderSlot benderc_while(BenderFopts opts, int32_t argn, const Bender *ar
      * jmpnl or jmpnn instructions. This let's us implement `(each ...)`
      * more efficiently. */
     Bender condform = argv[0];
-    if (benderc_check_nil_form(condform, &condform, BENDER_FUN_EQ)) {
-        is_nil_form = 1;
-        ifjmp = JOP_JUMP_IF_NIL;
-        ifnjmp = JOP_JUMP_IF_NOT_NIL;
-    }
-    if (benderc_check_nil_form(condform, &condform, BENDER_FUN_NEQ)) {
-        is_notnil_form = 1;
-        ifjmp = JOP_JUMP_IF_NOT_NIL;
-        ifnjmp = JOP_JUMP_IF_NIL;
+    int is_falsy_form = 0;
+    if (c->legacy_codegen) {
+        if (benderc_check_nil_form(condform, &condform, BENDER_FUN_EQ)) {
+            is_nil_form = 1;
+            ifjmp = JOP_JUMP_IF_NIL;
+            ifnjmp = JOP_JUMP_IF_NOT_NIL;
+        }
+        if (benderc_check_nil_form(condform, &condform, BENDER_FUN_NEQ)) {
+            is_notnil_form = 1;
+            ifjmp = JOP_JUMP_IF_NOT_NIL;
+            ifnjmp = JOP_JUMP_IF_NIL;
+        }
+    } else {
+        Bender inner;
+        switch (benderc_branch_cond(c, condform, &inner)) {
+            case BENDERC_COND_NIL:
+                is_nil_form = 1;
+                ifjmp = JOP_JUMP_IF_NIL;
+                ifnjmp = JOP_JUMP_IF_NOT_NIL;
+                break;
+            case BENDERC_COND_NOTNIL:
+                is_notnil_form = 1;
+                ifjmp = JOP_JUMP_IF_NOT_NIL;
+                ifnjmp = JOP_JUMP_IF_NIL;
+                break;
+            case BENDERC_COND_FALSY:
+                is_falsy_form = 1;
+                ifjmp = JOP_JUMP_IF_NOT;
+                ifnjmp = JOP_JUMP_IF;
+                break;
+            default:
+                break;
+        }
+        condform = inner;
     }
 
     /* Compile condition */
@@ -1157,6 +1285,8 @@ static BenderSlot benderc_while(BenderFopts opts, int32_t argn, const Bender *ar
                              ? !bender_checktype(cond.constant, BENDER_NIL)
                              : is_notnil_form
                              ? bender_checktype(cond.constant, BENDER_NIL)
+                             : is_falsy_form
+                             ? bender_truthy(cond.constant)
                              : !bender_truthy(cond.constant);
         if (never_executes) {
             benderc_popscope(c);
