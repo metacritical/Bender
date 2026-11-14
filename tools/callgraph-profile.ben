@@ -248,15 +248,20 @@
       # AI-authored (bytecode increment 1): per-PC evidence (:calledges,
       # :receivers) indexes the profiled bytecode. A row collected from
       # another codegen generation than the registered FuncDef's describes
-      # different PCs, so that evidence is ignored; per-function evidence
-      # (signatures, param types, ranges) stays valid by identity.
+      # different PCs. It stays in the bucket for its per-function evidence
+      # (signatures, param types, ranges, :vals, which are valid by
+      # identity) but is tagged :stale-codegen, and every per-PC fold
+      # (callgraph-executors fold-calledges/fold-receivers, native-inline
+      # fold-calledges) skips tagged rows. Skipping, not nil-ing: a nil
+      # per-PC vector would open the whole definition and discard the
+      # fresh rows' evidence in a mixed bucket.
       (when valid
         (def gen (codegen-generation ((defs ((get name-ids nm) 0)) :d)))
         (put profile-index nm
              (map (fn [row]
                     (if (= gen (row :codegen)) row
                       (do (++ stale-codegen-rows)
-                          (merge row {:calledges nil :receivers nil}))))
+                          (merge row {:stale-codegen true}))))
                   bucket))))
     (when (> stale-codegen-rows 0)
       (print "profile " stale-codegen-rows
