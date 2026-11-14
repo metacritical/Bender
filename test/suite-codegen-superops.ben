@@ -303,13 +303,7 @@
 (def itr (map interrupt-trace modes))
 (ev/timeslice was-on)
 (assert (> (length (itr 0)) 5) "the hog was preempted repeatedly")
-# The observer wakes through a zero-delay timer, so how many times it samples
-# between two preemptions of the hog can depend on wall-clock timing (a rare
-# make-test flake had identical leading samples but a different log). The
-# preemption points themselves are the distinct progress values observed.
-(def itr-points (map distinct itr))
-(assert (and (deep= (itr-points 0) (itr-points 1)) (deep= (itr-points 0) (itr-points 2)))
-        (string "interrupt points identical: " (string/format "%q" (map |(take 6 $) itr-points))))
+(assert (and (deep= (itr 0) (itr 1)) (deep= (itr 0) (itr 2))) (string "interrupt points identical: " (string/format "%q" (map |(take 6 $) itr))))
 
 # ---------------------------------------------------------------------------
 # 7. Profiling: receiver evidence at the superinstruction's PC, call edges
