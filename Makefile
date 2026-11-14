@@ -207,6 +207,7 @@ BENDER_LOCAL_HEADERS=src/core/features.h \
 					src/core/fiber.h \
 					src/core/regalloc.h \
 					src/core/compile.h \
+					src/core/compile_internal.h \
 					src/core/bytecode_internal.h \
 					src/core/emit.h \
 					src/core/symcache.h \
@@ -228,6 +229,10 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/capi.c \
 				   src/core/cfuns.c \
 				   src/core/compile.c \
+				   src/core/compile_api.c \
+				   src/core/compile_call.c \
+				   src/core/compile_funcdef.c \
+				   src/core/compile_value.c \
 				   src/core/corelib.c \
 				   src/core/debug.c \
 				   src/core/emit.c \
@@ -252,6 +257,12 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/regalloc.c \
 				   src/core/run.c \
 				   src/core/specials.c \
+				   src/core/specials_cond.c \
+				   src/core/specials_control.c \
+				   src/core/specials_def.c \
+				   src/core/specials_destructure.c \
+				   src/core/specials_fn.c \
+				   src/core/specials_table.c \
 				   src/core/state.c \
 				   src/core/string.c \
 				   src/core/strtod.c \

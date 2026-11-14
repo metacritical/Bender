@@ -19,8 +19,9 @@ below. No opcode was added; every change is in the compiler.
 `case`, `and`/`or` arms) and `while` conditions. Values in non-branch
 position are unchanged: `[(nil? x) (not x)]` still calls.
 
-Implementation: `benderc_branch_cond` and `benderc_bind_pair` in
-`src/core/specials.c`.
+Implementation: `benderc_branch_cond` in `src/core/specials_cond.c` and
+`benderc_bind_pair` in `src/core/specials_def.c` (split from specials.c; see
+`docs/internals/compiler-module-map.md`).
 
 ### Resolution rules (rebinding disables the lowering)
 

@@ -57,7 +57,7 @@
 (def compile-result (compile '(do (def unused 1) 42) (fiber/getenv (fiber/current)) "c0-source" lints))
 (assert (= :function (type compile-result)) "compile four-argument signature untouched")
 (each lint lints (assert (= 4 (length lint)) "lint tuple unchanged"))
-# Existing compiler env :optimize is the actual setting (compile.c reads it).
+# Existing compiler env :optimize is the actual setting (compile_api.c reads it).
 # Compare snapshots within each finalized input, not site counts across modes.
 (each mode [-1 0 1 2]
   (def env (make-env (curenv)))

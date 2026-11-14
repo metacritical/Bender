@@ -18,7 +18,7 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 # IN THE SOFTWARE.
 #
-# Clojure-style struct destructuring: :keys / :or (specials.c).
+# Clojure-style struct destructuring: :keys / :or (specials_destructure.c).
 # No :as whole-binding by design: {:as sym} keeps its legacy meaning
 # (bind (get m :as)), which import* depends on — pinned below.
 

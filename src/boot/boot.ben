@@ -7670,6 +7670,7 @@
      "src/core/proc.h"
      "src/core/regalloc.h"
      "src/core/compile.h"
+     "src/core/compile_internal.h"
      "src/core/bytecode_internal.h"
      "src/core/emit.h"
      "src/core/symcache.h"
@@ -7699,6 +7700,13 @@
      "src/core/capi.c"
      "src/core/cfuns.c"
      "src/core/compile.c"
+     # Modules split from compile.c follow it directly so its code stays one
+     # contiguous block in the amalgamation (layout-sensitive; see
+     # docs/internals/compiler-module-map.md).
+     "src/core/compile_call.c"
+     "src/core/compile_value.c"
+     "src/core/compile_funcdef.c"
+     "src/core/compile_api.c"
      "src/core/corelib.c"
      "src/core/debug.c"
      "src/core/emit.c"
@@ -7720,6 +7728,15 @@
      "src/core/regalloc.c"
      "src/core/run.c"
      "src/core/specials.c"
+     # Modules split from specials.c follow it directly
+     # so its code stays one contiguous block in the amalgamation
+     # (layout-sensitive; see docs/internals/compiler-module-map.md).
+     "src/core/specials_destructure.c"
+     "src/core/specials_def.c"
+     "src/core/specials_cond.c"
+     "src/core/specials_control.c"
+     "src/core/specials_fn.c"
+     "src/core/specials_table.c"
      "src/core/state.c"
      "src/core/string.c"
      "src/core/strtod.c"
