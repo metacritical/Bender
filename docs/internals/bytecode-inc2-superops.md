@@ -191,11 +191,19 @@ superinstruction call sites (887 vs 1,576 resolved `calls` edges, 753 vs
 definitions (140 vs 234 emitted executors) and five `--emit-native` cases
 find no emittable function.
 
-## Pre-existing finding (not changed here)
+## Pre-existing finding (fixed after this increment)
 
 The executor core-predicate fast path (`bender_native_core_predicate`)
-polls once, while predicates whose boot body calls `type`
+polled once, while predicates whose boot body calls `type`
 (`number?`, `symbol?`, ...: `(= (type x) :number)`) make two VM polls, so
-their native and VM interrupt points differ. The superinstruction region
+their native and VM interrupt points differed. The superinstruction region
 heuristics mirror the legacy ones so that no new native region reaches
 such calls (`callee-loaded?` in `tools/loop-executor.ben`).
+
+AI-authored fix (branch `agent/native-predicate-polls-1f2e9f47`): the call
+ladder now uses `bender_native_core_predicate_polled`
+(`src/core/native_predicates.c`), which derives each predicate's VM poll
+count from its live bytecode at registration and charges exactly that
+many polls. When the VM's interrupt would fall inside the predicate's body
+the executor hands the call to the VM at the call PC. Proof:
+`test/native-predicate-polls.c` in `test/suite-native-diff.sh`.
