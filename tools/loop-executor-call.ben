@@ -81,13 +81,19 @@
       # Bender functions. Match their exact core BenderFuncDef, poll, and
       # compute the boxed boolean inline. Rebinding any predicate gives
       # a different def and falls through to the VM.
+      # AI-authored: the helper charges the VM's exact polls (two for a
+      # body that calls `type`, see src/core/native_predicates.c); when a
+      # poll inside the predicate's body would trip, the VM performs the
+      # call at this PC so the interrupt lands where the VM's does.
       (out "    Bender nxpred_;")
-      (out "    if (bender_native_core_predicate(nxcallee_, nxargc_, " argv ", &nxpred_)) {")
-      (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+      (out "    int nxpk_ = bender_native_core_predicate_polled(nxcallee_, nxargc_, " argv ", &nxpred_);")
+      (out "    if (nxpk_ == BENDER_NATIVE_PREDICATE_HIT) {")
       (out "      s[" (string a) "] = nxpred_;")
       (out "      f->stacktop = f->stackstart;")
       (out "      goto L" (string (+ k 1)) ";")
       (out "    }")
+      (out "    if (nxpk_ == BENDER_NATIVE_PREDICATE_INTERRUPT) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+      (out "    if (nxpk_ == BENDER_NATIVE_PREDICATE_VM) { NX_EXIT(" (string k) ", BENDER_NATIVE_VM); }")
       (out "    nxfn_ = bender_native_alias_cfun(nxcallee_, nxargc_);")
       (out "    break; }")
       (out "  case BENDER_CFUNCTION: {")

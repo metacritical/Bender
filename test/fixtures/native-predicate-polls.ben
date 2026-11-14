@@ -1,0 +1,52 @@
+# AI-authored fixture for the executor core-predicate fast path
+# (bender_native_core_predicate_polled, src/core/native_predicates.c) and its
+# interrupt polls. Boot predicates whose body calls `type` -- number?,
+# symbol?, ... -- make two VM polls per call (the call, then the body's call
+# to `type`); nil?, empty?, truthy?, true? and false? make one.
+#
+# pred-direct calls constant callees (ldc + call1 at each site); nil? is
+# missing there because the compiler lowers a direct (nil? x) to jmpnn.
+# pred-dyn calls predicates loaded from an array slot, so nil? reaches the
+# call ladder too. Every result is one number for the harness to compare.
+(defn pred-direct [xs es]
+  (var n 0)
+  (var i 0)
+  (while (< i (length xs))
+    (def x (in xs i))
+    (if (number? x) (+= n 1))
+    (if (symbol? x) (+= n 2))
+    (if (truthy? x) (+= n 4))
+    (if (table? x) (+= n 8))
+    (if (true? x) (+= n 16))
+    (if (false? x) (+= n 32))
+    (if (string? x) (+= n 64))
+    (++ i))
+  (var j 0)
+  (while (< j (length es))
+    (if (empty? (in es j)) (+= n 128))
+    (++ j))
+  n)
+(defn pred-dyn [ps xs]
+  (var n 0)
+  (var i 0)
+  (while (< i (length ps))
+    (def p (in ps i))
+    (var j 0)
+    (while (< j (length xs))
+      (if (p (in xs j)) (+= n (+ i 1)))
+      (++ j))
+    (++ i))
+  n)
+(def type-preds
+  [nil? symbol? keyword? string? number? boolean? function? cfunction?
+   table? struct? array? tuple? buffer? fiber? truthy? true? false?])
+(def all-values
+  [1 2.5 nil true false 'sym :kw "str" "" @"buf" @[] @[1] [] [1 2] @{} @{:a 1} {}
+   {:a 1} pred-dyn type (fiber/new (fn [] 1)) (parser/new)])
+# (type x) of an abstract value is its type's name, so the `type`-based
+# predicates leave abstract arguments to the VM. The harness also passes
+# abstracts whose types are named "number" and "table", for which number?
+# and table? are true.
+(def iterables ["" "ab" @"" @"x" @[] @[1] [] [1] @{} @{:a 1} {} {:a 1} 'sym :kw])
+(assert (= 0 (pred-direct [] [])))
+(assert (= 0 (pred-dyn [] [])))

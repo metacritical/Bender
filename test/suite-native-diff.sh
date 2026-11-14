@@ -2,7 +2,8 @@
 # AI-authored runner for the native-vs-VM differential fixtures that drive
 # generated executor descriptors (identity-hashed table keys; puti;
 # S3-lite keyword field reads and identity / mixed-type `=`; S1-a call-tree
-# inline bodies; the call superinstructions callk/calli/call1).
+# inline bodies; the call superinstructions callk/calli/call1; the interrupt
+# polls of the core-predicate fast path).
 #
 # Requires a NATIVE_EXECUTORS=1 build. Run from the repository root through
 # the Make target (a prerequisite of test-executors; suite-native-executor.sh
@@ -95,4 +96,10 @@ run_fixture puti test/fixtures/native-puti.ben test/native-puti.c
 run_fixture fieldhint test/fixtures/native-field-hint.ben test/native-field-hint.c
 run_fixture inline test/fixtures/native-inline.ben test/native-inline.c test/native-inline-train.ben
 run_fixture superops test/fixtures/native-superops.ben test/native-superops.c
+run_fixture predpolls test/fixtures/native-predicate-polls.ben test/native-predicate-polls.c
+# The same fixture with superinstructions off (generation-1 push + call
+# sites): the unfused JOP_CALL path of the predicate ladder. The subshell
+# keeps the switch out of later fixtures; a failure still stops the suite.
+(export BENDER_CODEGEN_SUPEROPS=0
+ run_fixture predpolls-gen1 test/fixtures/native-predicate-polls.ben test/native-predicate-polls.c)
 echo "native differential matrix passed: $root"

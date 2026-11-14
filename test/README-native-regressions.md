@@ -213,6 +213,28 @@ fails the test.
   stores must show zero `JOP_PUT_INDEX` exits; every other case must exit
   before mutating so the VM performs it once.
 
+* `native-predicate-polls.c` (`fixtures/native-predicate-polls.ben`):
+  AI-authored. The core-predicate fast path's interrupt polls. It measures
+  each boot predicate's VM polls per call (2 for the 13 whose body calls
+  `type`, 1 for `nil?`, `empty?`, `truthy?`, `true?`, `false?`), then runs
+  constant-callee and slot-callee predicate loops natively and in the VM
+  under per-resume budgets 1-8, 11 and the build's own (via
+  `bender_vm.quantum_inherit`), comparing results, interrupt counts and the
+  (function, PC) of every interrupt; budget 2 must produce interrupts inside
+  a predicate's body. Without a quantum the native runs must make no
+  interpreted Bender-function call (the fast path ran) except one per
+  `type`-based predicate call on an abstract value: `(type x)` of an
+  abstract is its type's name, so those calls are left to the VM; the
+  harness passes abstracts whose types are named `number` and `table`.
+  The fixture runs twice, the second time with `BENDER_CODEGEN_SUPEROPS=0`
+  (push + `JOP_CALL` sites instead of `call1`). **Fail-before:** on
+  1f2e9f47 budget 2 interrupts in `number?` at PC 1 in the VM and at the
+  caller's call PC natively (279 vs 278 interrupts); without the abstract
+  guard the abstract run returns 777 natively vs 785 in the VM.
+  Known limit: each predicate's poll count is derived once at registration,
+  so a breakpoint or trace set later on a core predicate is still skipped
+  by the fast path, as it was before poll accounting.
+
 The CI `test-native-regressions` job invokes the target on Linux and macOS.
 
 ## Specialized tests, not the default matrix
