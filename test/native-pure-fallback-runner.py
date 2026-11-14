@@ -50,7 +50,8 @@ def input_hashes(config):
     paths.update(ROOT / name for name in (
         'Makefile', 'src/mainclient/shell.c', 'tools/patch-header.ben',
         'tools/callgraph.ben', 'tools/mkimage.ben', 'tools/native-pure-leaf.ben',
-        'tools/loop-executor.ben', 'tools/native-inline.ben', 'tools/infer.ben',
+        'tools/loop-executor.ben', 'tools/loop-executor-call.ben',
+        'tools/native-inline.ben', 'tools/infer.ben',
         'test/native-pure-fallback-runner.py', 'test/native-pure-fallback-runner-test.py',
         'test/native-pure-fallback-abi.h',
         'test/tier-a-pure-fallback.py', 'test/native-pure-leaf-membership.py',

@@ -5,6 +5,8 @@
 # ordinary dispatch performs them exactly once. Opaque (non-primitive) runtime
 # constants are loaded from the live pool; descriptors never embed GC pointers.
 
+(import ./loop-executor-call :as call-ladder)
+
 # AI-authored. Static-inline mirrors of the exported NaN-box helpers, emitted
 # into native.c right after `#include <bender.h>`. In a 64-bit NaN-box build
 # bender.h routes every bender_wrap_* / bender_unwrap_* through *exported*
@@ -689,184 +691,11 @@ static inline int nx_checkint(Bender x) {
         (out "  s[" (string a) "] = nxsc_;")
         (out "  f->stacktop = f->stackstart; }"))
 
-      # Native call to an installed FFI alias function. Arguments stay
-      # GC-scanned in JOP_CALL's C frame. After storing the result and
-      # checking GC, exit at the NEXT bytecode PC: callbacks/finalizers
-      # can invalidate the executor's structural verdict. Every other
-      # callee exits BEFORE the call with its argument stack untouched.
+      # Native call to an installed FFI alias function, container reads,
+      # core predicates, S1-a inline sites and native continuations: the
+      # call ladder in tools/loop-executor-call.ben (AI-authored split).
       (= op 'call)
-      (if (= k (- (length (d :bytecode)) 1))
-        (out "NX_BOUNDARY(" (string k) "); /* terminal call: VM owns it */")
-        (do
-          (out "NX_TICK();")
-          (out "{ Bender nxcallee_ = s[" (string c) "];")
-          (out "  if (f->stack_overflowed) { NX_EXIT(" (string k) ", BENDER_NATIVE_VM); }")
-          (out "  int32_t nxargc_ = f->stacktop - f->stackstart;")
-          # AI-authored (S1-a) call-tree inline site (tools/native-inline.ben):
-          # a pure, identity-proven callee is evaluated by a generated C body
-          # with exact poll accounting; any refusal falls through to the
-          # ordinary call path below with nothing changed.
-          (def isite (if inline-sites (get inline-sites k) nil))
-          (if isite
-            (do
-              (out "  if ((nxs1_ & 1) && nxargc_ == " (string (isite :argc))
-                   " && bender_native_inline_ok(f, nxcallee_, &" (isite :code) ", nxargc_)"
-                   " && bender_native_poll_room(" (string (isite :maxp)) ")) {")
-              (out "    Bender nxir_; int32_t nxip_ = 1;")
-              (out "    if (" (isite :fn) "(bender_unwrap_function(nxcallee_)->def, f->data + f->stackstart, &nxir_, &nxip_)) {")
-              (out "      bender_native_poll_consume(nxip_);")
-              (out "      s[" (string a) "] = nxir_;")
-              (out "      f->stacktop = f->stackstart;")
-              (out "      goto L" (string (+ k 1)) ";")
-              (out "    }")
-              (out "  }"))
-            nil)
-          # AI-authored call-ladder specialisation. The four helpers below were
-          # tried in a fixed order for every call (predicate, push-string,
-          # container, alias), each an out-of-line call that fails on its first
-          # check for most callees: a container read like (a :cur-fg) paid two
-          # failed helper calls before its own, a Bender-function call paid
-          # three. One inline switch on the callee's type tag now goes straight
-          # to the only helper that can accept that type; the helpers are
-          # mutually exclusive by construction:
-          #   FUNCTION   -> core predicate, FFI alias   (both require a function)
-          #   CFUNCTION  -> buffer/push-string          (requires cfun_buffer_chars)
-          #   TABLE STRUCT ARRAY TUPLE STRING SYMBOL KEYWORD BUFFER -> container read
-          # Every other type is accepted by none of them. Each branch keeps its
-          # helper, its single poll and its effect order exactly as before;
-          # a helper that declines (returns 0) falls out of the switch to the same
-          # alias/continuation/VM-exit tail as before. test/native-call-ladder.c
-          # pins the exclusivity so a helper that learns a new callee type
-          # cannot silently be skipped by this dispatch.
-          (out "  BenderCFunction nxfn_ = NULL;")
-          (out "  switch (bender_type(nxcallee_)) {")
-          (out "  case BENDER_FUNCTION: {")
-          # Boot predicates (nil?, empty?, symbol?, ...) are tiny pure
-          # Bender functions. Match their exact core BenderFuncDef, poll, and
-          # compute the boxed boolean inline. Rebinding any predicate gives
-          # a different def and falls through to the VM.
-          (out "    Bender nxpred_;")
-          (out "    if (bender_native_core_predicate(nxcallee_, nxargc_, f->data + f->stackstart, &nxpred_)) {")
-          (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
-          (out "      s[" (string a) "] = nxpred_;")
-          (out "      f->stacktop = f->stackstart;")
-          (out "      goto L" (string (+ k 1)) ";")
-          (out "    }")
-          (out "    nxfn_ = bender_native_alias_cfun(nxcallee_, nxargc_);")
-          (out "    break; }")
-          (out "  case BENDER_CFUNCTION: {")
-          # Exact two-argument buffer/push-string call: capacity-checked
-          # append with no allocation, collection, or signal. Poll before
-          # the commit so an interrupt leaves the argument stack untouched
-          # and the VM re-executes the call at this PC.
-          (out "    const uint8_t *nxbytes_ = NULL; int32_t nxlen_ = 0;")
-          (out "    if (bender_native_buffer_push_string_ready(nxcallee_, nxargc_, f->data + f->stackstart, &nxbytes_, &nxlen_)) {")
-          (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
-          (out "      Bender nxret_ = bender_native_buffer_push_string_commit(nxargc_, f->data + f->stackstart, nxbytes_, nxlen_);")
-          (out "      s[" (string a) "] = nxret_;")
-          (out "      f->stacktop = f->stackstart;")
-          (out "      goto L" (string (+ k 1)) ";")
-          (out "    }")
-          (out "    break; }")
-          # Container-as-function calls: (table key), (struct key),
-          # (array index), ... are exactly bender_in when argc == 1. The
-          # helper only accepts pure keys (see bender_native_pure_key_p in
-          # table.c) and in-range indices; all
-          # other cases (including the VM's range errors and method hooks)
-          # fall through. The read is side-effect-free, so a poll after the
-          # lookup can still exit with the argument stack untouched.
-          (when (get field-pcs k)
-            # AI-authored (S3-lite) keyword field read on a record table.
-            # A table holds each key at most once and no bucket between a
-            # key's home and its slot is ever empty (removal leaves a
-            # tombstone), so a bucket whose key has the query's exact bits
-            # is the bucket bender_table_find returns: its value is exactly
-            # bender_table_get's result, own key shadowing any prototype.
-            # Two bucket guesses are tried -- the keyword's home bucket and
-            # this site's last-hit index (a C local, bounds-checked against
-            # the live capacity) -- and every other case (displaced key,
-            # absent key, prototype lookup, any rehash) goes through
-            # bender_native_table_field_slow, which IS bender_table_get plus
-            # a hint update. Pure read: no allocation, callback or barrier.
-            # The single poll after the read is the container path's poll.
-            (def hint (string "nxfh_" k "_"))
-            (out "  case BENDER_TABLE: {")
-            (out "    if ((nxs3_ & 1) && nxargc_ == 1 && bender_checktype(f->data[f->stackstart], BENDER_KEYWORD)) {")
-            (out "      Bender nxkey_ = f->data[f->stackstart];")
-            (out "      BenderTable *nxt_ = bender_unwrap_table(nxcallee_);")
-            (out "      uint32_t nxcap_ = (uint32_t) nxt_->capacity;")
-            (out "      uint32_t nxi_ = (uint32_t) bender_string_hash(bender_unwrap_keyword(nxkey_)) & (nxcap_ - 1u);")
-            (out "      Bender nxco_;")
-            (out "      if (nxcap_ && NX_SAME_BITS(nxt_->data[nxi_].key, nxkey_)) nxco_ = nxt_->data[nxi_].value;")
-            (out "      else if (" hint " < nxcap_ && NX_SAME_BITS(nxt_->data[" hint "].key, nxkey_)) nxco_ = nxt_->data[" hint "].value;")
-            (out "      else nxco_ = NX_FIELD_SLOW(nxt_, nxkey_, &" hint ");")
-            (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
-            (out "      s[" (string a) "] = nxco_;")
-            (out "      f->stacktop = f->stackstart;")
-            (out "      goto L" (string (+ k 1)) ";")
-            (out "    }")
-            (out "    Bender nxco_;")
-            (out "    if (bender_native_container_call_fast(nxcallee_, nxargc_, f->data + f->stackstart, &nxco_)) {")
-            (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
-            (out "      s[" (string a) "] = nxco_;")
-            (out "      f->stacktop = f->stackstart;")
-            (out "      goto L" (string (+ k 1)) ";")
-            (out "    }")
-            (out "    break; }"))
-          (out (if (get field-pcs k)
-                 "  case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:"
-                 "  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:"))
-          (out "  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {")
-          (out "    Bender nxco_;")
-          (out "    if (bender_native_container_call_fast(nxcallee_, nxargc_, f->data + f->stackstart, &nxco_)) {")
-          (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
-          (out "      s[" (string a) "] = nxco_;")
-          (out "      f->stacktop = f->stackstart;")
-          (out "      goto L" (string (+ k 1)) ";")
-          (out "    }")
-          (out "    break; }")
-          (out "  default: break;")
-          (out "  }")
-          (out "  if (nxfn_) {")
-          (out "      /* Only the direct-wrapper path polls here. Ordinary")
-          (out "         JOP_CALL polls after fallback; never poll twice. */")
-          (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
-          # The wrapper can run arbitrary Bender code that reads the totals.
-          (out "      NX_FLUSH();")
-          (out "      Bender nxret_ = bender_native_alias_call(f, nxfn_, nxargc_, d->bytecode + " (string k) ");")
-          (out "      s = f->data + f->frame;")
-          (out "      s[" (string a) "] = nxret_;")
-          (out "      bender_native_alias_after_call();")
-          (out "      NX_VMEXIT(); NX_EXIT(" (string (+ k 1)) ", BENDER_NATIVE_VM);")
-          # Native-to-native continuation. The callee is read from a runtime
-          # slot, so its identity is proven at run time, never statically:
-          # bender_native_call_enter re-checks the whole safety list and is
-          # all-or-nothing. On 1 it has done exactly what JOP_CALL's function
-          # branch does (caller PC committed, bender_fiber_funcframe, GC
-          # check) and we hand the NEW frame's PC 0 back with
-          # BENDER_NATIVE_FRAME; the trampoline then runs the callee's own
-          # executor with no interpreter bounce. On 0 nothing was touched and
-          # the ordinary VM exit below performs the call exactly once --
-          # including its interrupt poll, which is why only the committed
-          # path (1 or 2) is ever polled here.
-          #
-          # Emitted ONLY at profile-selected PCs. Everywhere else this is a
-          # bare NX_EXIT to the VM, which is both the pre-continuation shape
-          # and measurably cheaper: an always-on attempt at every
-          # non-terminal call PC cost +0.6-1.0% geomean with no measurable
-          # chaining benefit (see the Implementation Notes in
-          # docs/internals/native-continuation-design.md).
-          (out "  } else {")
-          (if (and cont-pcs (get cont-pcs k))
-            (do
-              (out "      uint32_t *nxnpc_ = NULL;")
-              (out "      int nxcont_ = bender_native_call_enter(f, nxcallee_, nxargc_,")
-              (out "                                            d->bytecode + " (string k) ", &nxnpc_);")
-              (out "      if (nxcont_ == 1) { NX_CONT(); *pc = nxnpc_; NX_FLUSH(); return BENDER_NATIVE_FRAME; }")
-              (out "      if (nxcont_ == 2) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
-              (out "      NX_EXIT(" (string k) ", BENDER_NATIVE_VM);"))
-            (out "      NX_EXIT(" (string k) ", BENDER_NATIVE_VM);"))
-          (out "  } }")))
+      (call-ladder/emit-call-site out d k a c inline-sites field-pcs cont-pcs nil)
 
       # Native `next` for arrays, tuples, strings, and buffers. This is the
       # iterator used by `each`; tables, structs, abstracts, fibers, and
