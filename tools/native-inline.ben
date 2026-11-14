@@ -11,9 +11,12 @@
 # that computes the callee's result without a call frame. The caller guards it
 # (loop-executor `call` emission):
 #   - bender_native_inline_ok: the live callee's definition carries the
-#     callee's descriptor (attached by exact structural match), current
-#     validation epoch, not traced, no profile being recorded, no breakpoint,
-#     no pending overflow, argc == arity;
+#     callee's descriptor (attached by exact structural match), proven at the
+#     current code-mutation epoch (bumped by bender_native_invalidate --
+#     breakpoint writes -- and descriptor publication; raw C edits to
+#     bytecode or constants must call bender_native_invalidate), not traced,
+#     no profile being recorded, no breakpoint, no pending overflow,
+#     argc == arity;
 #   - bender_native_poll_room(max): every poll the VM would make on the way
 #     (the call itself plus each call inside the body) passes, so no
 #     interrupt point can be hidden inside the inline body;
@@ -36,7 +39,12 @@
 # from the live values and a mismatch deopts. The dispatcher selects the body
 # by comparing the argument's bytes with the specialized value.
 #
-# This module is loaded with `require` only when BENDER_NATIVE_S1A is not "0"
+# Not semantics, but observable in counters: an inline body skips the VM
+# call's maybe_collect, so only GC timing differs (the precedent of the
+# core-predicate fast path), and native_interp_calls does not count inlined
+# calls.
+#
+# This module is loaded with `dofile` only when BENDER_NATIVE_S1A is not "0"
 # (callgraph-executors), so it never affects the switch-off output.
 
 (import ./loop-executor :as loop-executor)
