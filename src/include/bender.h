@@ -1390,6 +1390,14 @@ BENDER_API int bender_native_table_put_fast_probe(Bender ds, Bender key, Bender 
 BENDER_API int bender_native_buffer_put_fast(Bender ds, Bender key, Bender value);
 BENDER_API int bender_native_array_put_fast(Bender ds, Bender key, Bender value);
 BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out);
+/* AI-authored (S3-lite): slow path of the executors' inline keyword field
+ * read. Returns exactly bender_table_get(t, key); when key is present in t's
+ * own buckets also stores its bucket index into *hint. */
+BENDER_API Bender bender_native_table_field_slow(BenderTable *t, Bender key, uint32_t *hint);
+/* Run-time kill switch for the S3-lite executor fast paths (bit 1: inline
+ * keyword field reads). Defaults to 3; BENDER_NATIVE_S3LITE=<mask> in the
+ * environment overrides it at init. */
+BENDER_API extern int bender_native_s3lite;
 BENDER_API int bender_native_container_call_fast(Bender callee, int32_t argc,
         const Bender *argv, Bender *out);
 BENDER_API int bender_native_table_put_fast(Bender ds, Bender key, Bender value);

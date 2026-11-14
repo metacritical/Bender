@@ -214,6 +214,67 @@ static inline int nx_checkint(Bender x) {
                     '[(ldi 1 0) (ldi 2 0) (lt 3 2 0) (jmpno 3 4)
                       (add 1 1 2) (addim 2 2 1) (jmp -4) (ret 1)]))))
 
+# AI-authored (S3-lite). Emit-time kill switches, read once per callgraph
+# process. BENDER_NATIVE_S3LITE=0 turns the whole step off and makes every
+# emitted byte identical to the pre-S3-lite emitter (checked by
+# test-callgraph-golden). BENDER_NATIVE_FIELD_HINT=0 turns off the inline
+# keyword field reads alone.
+# The run-time twin is the BENDER_NATIVE_S3LITE bit mask read by the runtime
+# (bender_native_s3lite, src/core/table.c): bit 1 field reads.
+(def- s3lite-on (not= "0" (os/getenv "BENDER_NATIVE_S3LITE")))
+(def field-hint-on (if s3lite-on (not= "0" (os/getenv "BENDER_NATIVE_FIELD_HINT")) false))
+
+# Keyword field-read sites: a non-terminal `call` whose single pushed
+# argument comes from `ldc` of a keyword constant immediately before it,
+#   (ldc r k) (push r) (call a callee)      e.g. (a :cur-fg)
+# Selection only decides WHERE the inline read is emitted; the emitted code
+# re-checks argc == 1, a TABLE callee and a KEYWORD argument at run time,
+# so a wrong guess (another entry path, a different live value) only takes
+# the existing container-call path. `receivers` (optional) is the PGO
+# per-PC receiver-type vector for this definition (callgraph-executors):
+# when present and the same length as the bytecode, a site is kept only if
+# a TABLE was observed there, so cold and struct-only sites add no code.
+#
+# The selection code below deliberately uses no gensym-producing macros
+# (and/or on non-symbols, for/each/seq/case, short-fn): the analysed
+# program's gensym numbers then stay identical to the pre-S3-lite tools,
+# which keeps test-callgraph-golden byte-identical with the switch off.
+(defn- field-site? [ins pushi ldci consts]
+  (cond
+    (not= 'call (ins 0)) false
+    (not= 'push (pushi 0)) false
+    (not= 'ldc (ldci 0)) false
+    (not= (ldci 1) (pushi 1)) false
+    (>= (ldci 2) (length consts)) false
+    (keyword? (consts (ldci 2)))))
+
+(defn- receiver-has-table? [r]
+  (if (indexed? r) (if (index-of :table r) true false) false))
+
+(defn field-read-pcs [d &opt receivers]
+  (def bc (d :bytecode))
+  (def consts0 (d :constants))
+  (def consts (if consts0 consts0 []))
+  (def n (length bc))
+  (def use-profile (if (indexed? receivers) (= (length receivers) n) false))
+  (def out @{})
+  (var k 2)
+  (while (< k (- n 1))
+    (when (field-site? (bc k) (bc (- k 1)) (bc (- k 2)) consts)
+      (when (if use-profile (receiver-has-table? (receivers k)) true)
+        (put out k true)))
+    (++ k))
+  out)
+
+(defn- field-hint-decls [field-pcs]
+  (def b @"")
+  (def ks (sort (keys field-pcs)))
+  (var i 0)
+  (while (< i (length ks))
+    (buffer/push-string b "uint32_t nxfh_" (string (ks i)) "_ = UINT32_MAX;\n")
+    (++ i))
+  (string b))
+
 # `cont-pcs` is the profile-narrowed set of call PCs (a table/struct used as
 # a set, or nil) at which a native-to-native continuation attempt is emitted.
 # nil or an empty set emits NO attempt anywhere, which is byte-for-byte the
@@ -221,12 +282,14 @@ static inline int nx_checkint(Bender x) {
 # only chooses WHERE the guard is emitted; an un-narrowed PC behaves exactly
 # as it did before the feature existed, and a narrowed PC still proves the
 # live callee at run time inside bender_native_call_enter.
-(defn emit [id d &opt cont-pcs]
+(defn emit [id d &opt cont-pcs receivers]
   (def b @"")
   (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
   (def tag (string "nx_" id))
   (def mask (region-mask (d :bytecode)))
   (def numeric-sum? (numeric-sum-pattern? d))
+  (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
+  (def s3-used (not (empty? field-pcs)))
   (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
@@ -289,6 +352,24 @@ static inline int nx_checkint(Bender x) {
        "#define NX_RETIRE(K) do { if (" tag "_retired[K] == UINT64_MAX) " tag "_retired_overflow[K] = 1; else " tag "_retired[K]++; } while (0)\n"
        "#else\n#define NX_RETIRE(K) ((void)0)\n#endif\n"
        "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\n#define NX_ARRAY_PUT bender_native_array_put_fast_probe\n#define NX_BUFFER_PUT bender_native_buffer_put_fast_probe\n#define NX_TABLE_PUT bender_native_table_put_fast_probe\n#define NX_COMMIT_NONE , 0, 0\n#else\n#define NX_ARRAY_PUT bender_native_array_put_fast\n#define NX_BUFFER_PUT bender_native_buffer_put_fast\n#define NX_TABLE_PUT bender_native_table_put_fast\n#define NX_COMMIT_NONE\n#endif\n"
+       (if s3-used
+         (string
+           # AI-authored (S3-lite): run-time kill switch, one global load
+           # per entry; per-site bucket hints live in C locals (no static or
+           # thread-local state), so lanes and re-entry cannot share them.
+           "const int nxs3_ = bender_native_s3lite;\n"
+           "#ifndef NX_SAME_BITS\n"
+           "#if defined(BENDER_NANBOX_64) || defined(BENDER_NANBOX_32)\n"
+           "#define NX_SAME_BITS(A, B) ((A).u64 == (B).u64)\n"
+           "#else\n"
+           "#define NX_SAME_BITS(A, B) ((A).type == (B).type && (A).as.u64 == (B).as.u64)\n"
+           "#endif\n#endif\n"
+           # Test seam: a differential harness may define NX_FIELD_SLOW before
+           # including native.c to count slow-path reads.
+           "#ifndef NX_FIELD_SLOW\n#define NX_FIELD_SLOW bender_native_table_field_slow\n#endif\n"
+           (field-hint-decls field-pcs)
+           "(void) nxs3_;\n")
+         "")
        "NX_ENTRY();"
        "\n#define NX_EXIT(K,R) do { *pc = d->bytecode + (K); NX_FLUSH(); return (R); } while (0)"
        "\n#define NX_NUM(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } while (0)"
@@ -608,7 +689,47 @@ static inline int nx_checkint(Bender x) {
           # other cases (including the VM's range errors and method hooks)
           # fall through. The read is side-effect-free, so a poll after the
           # lookup can still exit with the argument stack untouched.
-          (out "  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:")
+          (when (get field-pcs k)
+            # AI-authored (S3-lite) keyword field read on a record table.
+            # A table holds each key at most once and no bucket between a
+            # key's home and its slot is ever empty (removal leaves a
+            # tombstone), so a bucket whose key has the query's exact bits
+            # is the bucket bender_table_find returns: its value is exactly
+            # bender_table_get's result, own key shadowing any prototype.
+            # Two bucket guesses are tried -- the keyword's home bucket and
+            # this site's last-hit index (a C local, bounds-checked against
+            # the live capacity) -- and every other case (displaced key,
+            # absent key, prototype lookup, any rehash) goes through
+            # bender_native_table_field_slow, which IS bender_table_get plus
+            # a hint update. Pure read: no allocation, callback or barrier.
+            # The single poll after the read is the container path's poll.
+            (def hint (string "nxfh_" k "_"))
+            (out "  case BENDER_TABLE: {")
+            (out "    if ((nxs3_ & 1) && nxargc_ == 1 && bender_checktype(f->data[f->stackstart], BENDER_KEYWORD)) {")
+            (out "      Bender nxkey_ = f->data[f->stackstart];")
+            (out "      BenderTable *nxt_ = bender_unwrap_table(nxcallee_);")
+            (out "      uint32_t nxcap_ = (uint32_t) nxt_->capacity;")
+            (out "      uint32_t nxi_ = (uint32_t) bender_string_hash(bender_unwrap_keyword(nxkey_)) & (nxcap_ - 1u);")
+            (out "      Bender nxco_;")
+            (out "      if (nxcap_ && NX_SAME_BITS(nxt_->data[nxi_].key, nxkey_)) nxco_ = nxt_->data[nxi_].value;")
+            (out "      else if (" hint " < nxcap_ && NX_SAME_BITS(nxt_->data[" hint "].key, nxkey_)) nxco_ = nxt_->data[" hint "].value;")
+            (out "      else nxco_ = NX_FIELD_SLOW(nxt_, nxkey_, &" hint ");")
+            (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+            (out "      s[" (string a) "] = nxco_;")
+            (out "      f->stacktop = f->stackstart;")
+            (out "      goto L" (string (+ k 1)) ";")
+            (out "    }")
+            (out "    Bender nxco_;")
+            (out "    if (bender_native_container_call_fast(nxcallee_, nxargc_, f->data + f->stackstart, &nxco_)) {")
+            (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+            (out "      s[" (string a) "] = nxco_;")
+            (out "      f->stacktop = f->stackstart;")
+            (out "      goto L" (string (+ k 1)) ";")
+            (out "    }")
+            (out "    break; }"))
+          (out (if (get field-pcs k)
+                 "  case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:"
+                 "  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:"))
           (out "  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {")
           (out "    Bender nxco_;")
           (out "    if (bender_native_container_call_fast(nxcallee_, nxargc_, f->data + f->stackstart, &nxco_)) {")

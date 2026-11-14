@@ -201,6 +201,27 @@ BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out) 
     return 1;
 }
 
+/* AI-authored (S3-lite). Executors inline the common case of a keyword
+ * field read -- a bucket holding the query's exact key bits -- and call this
+ * for everything else: a displaced or absent key, prototype lookup, an empty
+ * table. Its result is bender_table_get's by construction (the own-table
+ * probe below is bender_table_get's first iteration, and a miss re-runs the
+ * full lookup with its prototype walk and depth limit). The hint is only an
+ * index guess for the next read at the same site; callers bounds-check it
+ * against the live capacity and re-validate the key before trusting it. */
+BENDER_API int bender_native_s3lite = 3;
+
+BENDER_API Bender bender_native_table_field_slow(BenderTable *t, Bender key, uint32_t *hint) {
+    if (t->capacity > 0) {
+        BenderKV *bucket = bender_table_find(t, key);
+        if (NULL != bucket && !bender_checktype(bucket->key, BENDER_NIL)) {
+            *hint = (uint32_t)(bucket - t->data);
+            return bucket->value;
+        }
+    }
+    return bender_table_get(t, key);
+}
+
 /* Non-function Bender values are callable with exactly one argument:
  * (table key), (struct key), (array index), (tuple index), and the byte
  * sequence types. The VM routes this through call_nonfn and
