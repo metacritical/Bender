@@ -141,3 +141,50 @@ as stale for their per-PC evidence (increment 1's machinery).
   build matrix; container superinstructions never leave the executor.
 - `test/suite-codegen-inc1.ben` now pins superinstructions off (it checks
   increment 1 alone); `test/suite-codegen-pgo-stale.ben` expects generation 2.
+
+## Measured (no wall-clock timing)
+
+Interpreted dispatches (`-DBENDER_OPCODE_HISTOGRAM` builds, ttfx from
+source, `--seed 42 --max-frames 400`, all five effects byte-identical to the
+Rust dumps in every configuration):
+
+| Effect | master 6b5c8402 | branch | change | branch + LEGACY=1 | branch + SUPEROPS=0 |
+|---|---:|---:|---:|---:|---:|
+| wipe | 9,380,901 | 7,361,309 | -21.5% | 10,237,610 | 9,268,777 |
+| highlight | 9,717,685 | 7,728,425 | -20.5% | 10,703,118 | 9,609,904 |
+| expand | 17,609,792 | 13,523,394 | -23.2% | 19,719,718 | 17,499,338 |
+| randomsequence | 15,571,211 | 12,380,174 | -20.5% | 17,156,069 | 15,460,024 |
+| scattered | 22,740,295 | 18,353,456 | -19.3% | 25,253,717 | 22,625,669 |
+| sum | 75,019,884 | 59,346,758 | **-20.9%** | 83,070,232 | 74,463,712 |
+
+The two switch columns keep the boot image's generation-2 code (the
+switches act on what is compiled at run time). The audit estimated -16.4%
+for the ttfx hot set alone; boot-library code gains as well.
+
+Instructions retired (`/usr/bin/time -l`, median of 3, five-effect sum) on
+the plain and the native AB images (five-workload `--pgo`; Boff = branch
+runtime and images built with `BENDER_CODEGEN_LEGACY=1`): B-img / M-img
+0.836, Boff-img / M-img 1.028; B-AB / M-AB 0.847, Boff-AB / M-AB 1.019.
+
+Native coverage of the ttfx AB image is unchanged: 109 executors, 84
+S3-lite field-read sites, 5 S1-a inline sites and 9 Tier-A kernels in both
+M-AB and B-AB, with identical per-function counts; B-AB's executors contain
+1,601 superinstruction call sites.
+
+`make test-callgraph-golden CALLGRAPH_GOLDEN_BASE=6b5c8402`: with
+`BENDER_CODEGEN_SUPEROPS=0` all 492 cases are byte-identical (the new tool
+code is gensym-neutral). With the default codegen 243 cases differ, all in
+the direction of master's tools not knowing the new opcodes: they miss the
+superinstruction call sites (887 vs 1,576 resolved `calls` edges, 753 vs
+272 `arity-unknown`), DCE reports "unrecognized op", Tier-B refuses those
+definitions (140 vs 234 emitted executors) and five `--emit-native` cases
+find no emittable function.
+
+## Pre-existing finding (not changed here)
+
+The executor core-predicate fast path (`bender_native_core_predicate`)
+polls once, while predicates whose boot body calls `type`
+(`number?`, `symbol?`, ...: `(= (type x) :number)`) make two VM polls, so
+their native and VM interrupt points differ. The superinstruction region
+heuristics mirror the legacy ones so that no new native region reaches
+such calls (`callee-loaded?` in `tools/loop-executor.ben`).
