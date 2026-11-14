@@ -35,6 +35,17 @@ Then the value must be:
   untraced, whose definition still has exactly the `ldn; eq; ret` shape.
 
 Splice operands and bracket tuples are never lowered.
+
+Two debugging hooks are judged at compile time only:
+
+- A `trace` placed on `nil?` after a function was compiled does not see
+  that function's lowered sites (a traced `nil?` at compile time keeps the
+  call).
+- A breakpoint set inside `nil?` (`debug/break`, which marks the opcode
+  word) does not block the lowering: the shape check masks opcodes with
+  `0x7F`, so a breakpoint on the core `nil?` is not hit from lowered sites.
+  It is still hit from value-position calls and from code compiled with the
+  kill switch.
 `test/suite-codegen-inc1.ben` covers local, global, `var`, macro and `:redef`
 rebindings, a same-shape copy of `nil?`, and a traced `nil?`.
 
@@ -45,9 +56,16 @@ allocated, unnamed local temp. It must not be a constant, named, mutable,
 ref, spliced or returned slot, a capture, a slot reached through a hint, a
 reserved temp register (240-255), or a slot an intrinsic already freed.
 Destructuring patterns and top-level `var`s keep the copy. The `def`/`var`
-form then evaluates to the named slot, so `do` never frees it. Symbol-map
-entries are born at the producing instruction, as they were born at the
-`movn` before.
+form then evaluates to the named slot, so `do` never frees it. A
+coalesced binding's symbol-map entry is born at the instruction after its
+producer, so a debugger stopped inside the rhs call does not list the
+binding with a stale value (on the copy path it is born at the `movn`, as
+before).
+
+One cost: a `def`/`var` used as the value of a nested `do` returns the
+named slot, which stays allocated until its scope ends, whereas the copy
+path returned a temp the caller could free. This can raise slot pressure
+slightly; it never changes values.
 
 ## Quantum poll points (decision recorded)
 
@@ -91,14 +109,37 @@ legacy codegen. Profile rows are keyed by `[source line name]`, but their
   are unchanged) and never reuses a profile entry across generations;
 - `tools/profile-merge.ben --accumulate` never merges rows of different
   generations;
-- `tools/callgraph-profile.ben` ignores the per-PC evidence of rows whose
-  generation differs from the registered FuncDef's and prints how many it
-  ignored. Per-function evidence (signatures, types, ranges) is kept.
+- `tools/callgraph-profile.ben` tags rows whose generation differs from
+  the registered FuncDef's `:stale-codegen` and prints how many there are.
+  Every per-PC fold (`callgraph-executors` `fold-calledges` and
+  `fold-receivers`, `native-inline` `fold-calledges`) skips tagged rows.
+  Per-function evidence (signatures, types, ranges, `:vals`) is kept. The
+  rows are skipped rather than nil-ed: a nil per-PC vector opens the whole
+  definition, which would discard the fresh rows of a mixed bucket.
 
 A pre-increment cached profile is therefore treated as generation 0. Its
 per-PC data is ignored by a generation-1 build and trusted by a kill-switched
 build, whose bytecode it does describe (`test/suite-codegen-pgo-stale.ben`).
 
+`asm` does not read `:flags`, so `(asm (disasm f))` produces a
+generation-0 definition: profiles collected from such a function are
+generation 0, like any hand-assembled code.
+
 Native pure-leaf certificates (`tools/native-pure-leaf.ben`, the C check
 emitted by `tools/callgraph-wrappers.ben`) mask the generation field: it has
 no semantics, and the exact bytecode words still pin the shape.
+
+## Analysis tools
+
+- `tools/callgraph-walk.ben` resolves a call through a captured binding by
+  environment index and slot. It used to match the slot only, which could
+  take the name of another environment's binding with the same slot
+  number; coalescing made such collisions more frequent (on ttfx it
+  resolved a closure's call to `floor-div` and cost that kernel).
+- `tools/callgraph-tier-a-flow.ben` counts `jmpnn`/`jmpni` in the
+  counted-loop upper-guard elision. Tier-A kernels currently refuse
+  `jmpnn`/`jmpni` outright (`native-skip ... unhandled op jmpni`), so a
+  hinted kernel whose body uses `(nil? x)`, `(= nil x)` or `(not= nil x)` as
+  a condition is refused under the new codegen where the legacy codegen's
+  `ldn; eq; jmpno` was accepted. ttfx loses no kernel to this; teaching
+  Tier-A the two branches is a follow-up.
