@@ -1312,8 +1312,13 @@ struct BenderAbstractHead {
 /* Generation 2 (AI-authored, bytecode increment 2) adds the call
  * superinstructions; BENDER_CODEGEN_SUPEROPS=0 compiles generation 1.
  * Generation 3 (AI-authored, bytecode increment 3) compiles if/while
- * conditions in control context; BENDER_CODEGEN_COALESCE=0 compiles
- * generation 2. */
+ * conditions in control context and removes dead stores with kill-aware
+ * liveness; BENDER_CODEGEN_COALESCE=0 compiles generation 2.
+ * Generation 3 uses the last value of the two-bit field. A generation 4
+ * must widen the field (taking another free flag bit, and teaching
+ * vm.c's profile rows, tools/profile-merge.ben's 0..3 range check and
+ * tools/native-pure-leaf.ben's mask the wider field) or move the
+ * generation out of the flags, before it can be stamped. */
 #define BENDER_CODEGEN_GENERATION 3
 #define BENDER_FUNCDEF_FLAG_TAG 0xFFFF
 

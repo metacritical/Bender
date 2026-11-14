@@ -7692,7 +7692,7 @@
      # docs/internals/bytecode-module-map.md).
      "src/core/bytecode_lvn.c"
      "src/core/bytecode_flow.c"
-     "src/core/bytecode_movopt.c"
+     "src/core/bytecode_movopt.c" "src/core/bytecode_liveness.c"
      "src/core/bytecode_inline.c"
      "src/core/bytecode_optimize.c"
      "src/core/bytecode_inventory.c"

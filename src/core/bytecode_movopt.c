@@ -50,14 +50,25 @@
  * mode == 0: Remove unused writes - bitset should be initialized to inverse of all dominated input
  *            slots (root node is all 0s, exit node is all 1s).
  * mode == 1: Fill bitset with input slots (uses) - slots that are read before writes
- * mode == 2: Fill bitset with output slots (defs) - all written slots (currently disabled)
+ * mode == 2: Fill bitset with output slots (defs) - all written slots (currently disabled;
+ *            mode 1 fills killset with them instead, see below)
+ *
+ * oldset (generation 3, bytecode_liveness.c): mode 0 starts bitset from the
+ * block's kill-aware live-out set and oldset from the generation-2
+ * propagated set. Only instructions that can neither fault nor dispatch a
+ * method (moves, loads, closures) are removed by the kill-aware deadness;
+ * every other removable instruction needs the generation-2 deadness, as
+ * before. Debug symbol maps are kept consistent.
  */
-static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb, uint32_t *bitset, int mode) {
+static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb, uint32_t *bitset, int mode,
+        uint32_t *oldset, uint32_t *killset) {
     if (bb.start >= bb.end) return; /* Degenerate block */
+    int killaware = oldset != NULL;
     if (mode == 0) {
         /* Flip bits */
         for (int32_t word = 0; word < (((def->slotcount - 1) >> 5) + 1); word++) {
             bitset[word] = ~bitset[word];
+            if (killaware) oldset[word] = ~oldset[word];
         }
     } else {
         memset(bitset, 0x00, (def->slotcount + 7) / 8);
@@ -266,19 +277,30 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
         /* Add check to avoid messing with upvalues */
         if (mode == 0) {
             if (out != -1) {
-                if (!pin && bs_read_bit(bitset, out) &&
+                int dead = (killaware && !bender_bytecode_dse_cannot_fault(Iop)) ? bs_read_bit(oldset, out)
+                           : bs_read_bit(bitset, out);
+                if (!pin && dead &&
                         (!def->closure_bitset || !bs_read_bit(def->closure_bitset, out))) {
-                    def->bytecode[i] = JOP_NOOP;
+                    int32_t movsrc = Iop == JOP_MOVE_NEAR ? (int32_t) Ie
+                                     : Iop == JOP_MOVE_FAR ? (int32_t) Ia : -1;
+                    if (!killaware || bender_bytecode_dse_debuginfo(def, i, out, movsrc))
+                        def->bytecode[i] = JOP_NOOP;
                 }
                 bs_set_bit(bitset, out);
+                if (killaware) bs_set_bit(oldset, out);
             }
             /* Clear input slots from bitmap */
             for (int j = 0; j < nins; j++) {
                 bs_clear_bit(bitset, ins[j]);
+                if (killaware) bs_clear_bit(oldset, ins[j]);
             }
         } else if (mode == 1) {
             /* Clear writes, set reads (in that order!) */
-            if (out != -1) bs_clear_bit(bitset, out);
+            if (out != -1) {
+                bs_clear_bit(bitset, out);
+                /* AI-authored (bytecode increment 3): the block's kill set. */
+                if (killset) bs_set_bit(killset, out);
+            }
             for (int j = 0; j < nins; j++) {
                 bender_assert(ins[j] < def->slotcount, "slot too big");
                 bs_set_bit(bitset, ins[j]);
@@ -299,9 +321,60 @@ void bender_bytecode_movopt_full(BenderFuncDef *def, BytecodeBB *blocks, int32_t
         memset(bitsets[block_i], 0, wordlen * sizeof(uint32_t));
     }
 
+    /* AI-authored (bytecode increment 3): generation 3 also needs each
+     * block's kill set (filled by the mode-1 scan), its live-out set and
+     * a copy of its use set; one allocation holds all three. */
+    int killaware = bender_bytecode_dse_killaware(def);
+    uint32_t **kills = NULL, **uses = NULL, **outs = NULL, *store = NULL;
+    if (killaware) {
+        kills = array_allocate(sizeof(uint32_t *), 3 * nblocks);
+        uses = kills + nblocks;
+        outs = uses + nblocks;
+        store = array_allocate(sizeof(uint32_t), 3 * nblocks * wordlen);
+        memset(store, 0, 3 * (size_t) nblocks * wordlen * sizeof(uint32_t));
+        for (int32_t block_i = 0; block_i < nblocks; block_i++) {
+            kills[block_i] = store + (size_t) block_i * wordlen;
+            uses[block_i] = store + ((size_t) nblocks + block_i) * wordlen;
+            outs[block_i] = store + (2 * (size_t) nblocks + block_i) * wordlen;
+        }
+    }
+
     /* Find all local block inputs */
     for (int32_t block_i = 0; block_i < nblocks; block_i++) {
-        bender_bytecode_movopt_basic_block(def, blocks[block_i], bitsets[block_i], 1);
+        bender_bytecode_movopt_basic_block(def, blocks[block_i], bitsets[block_i], 1, NULL, kills ? kills[block_i] : NULL);
+    }
+
+    /* Generation 3: solve kill-aware liveness and start each block's
+     * removal scan from its live-out set. */
+    if (killaware) {
+        for (int32_t block_i = 0; block_i < nblocks; block_i++)
+            memcpy(uses[block_i], bitsets[block_i], wordlen * sizeof(uint32_t));
+        bender_bytecode_liveness_solve(blocks, nblocks, wordlen, bitsets, uses, kills, outs);
+        /* The generation-2 propagated sets, for instructions that may fault. */
+        int recur = 1;
+        while (recur) {
+            recur = 0;
+            for (int32_t block_i = 0; block_i < nblocks; block_i++) {
+                for (int j = 0; j < 2; j++) {
+                    int32_t block_next = blocks[block_i].next[j];
+                    if (block_next != -1) {
+                        for (int32_t i = 0; i < wordlen; i++) {
+                            uint32_t before = uses[block_i][i];
+                            uses[block_i][i] |= uses[block_next][i];
+                            if (before != uses[block_i][i]) recur = 1;
+                        }
+                    }
+                }
+            }
+        }
+        for (int32_t block_i = 0; block_i < nblocks; block_i++) {
+            bender_bytecode_movopt_basic_block(def, blocks[block_i], outs[block_i], 0, uses[block_i], NULL);
+        }
+        for (int32_t block_i = 0; block_i < nblocks; block_i++) bender_free(bitsets[block_i]);
+        bender_free(bitsets);
+        bender_free(store);
+        bender_free(kills);
+        return;
     }
 
     /* Propagate inputs to predecessors */
@@ -324,7 +397,7 @@ void bender_bytecode_movopt_full(BenderFuncDef *def, BytecodeBB *blocks, int32_t
 
     /* Remove extra writes */
     for (int32_t block_i = 0; block_i < nblocks; block_i++) {
-        bender_bytecode_movopt_basic_block(def, blocks[block_i], bitsets[block_i], 0);
+        bender_bytecode_movopt_basic_block(def, blocks[block_i], bitsets[block_i], 0, NULL, NULL);
     }
 
     /* Cleanup */
