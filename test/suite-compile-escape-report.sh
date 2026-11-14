@@ -4,7 +4,7 @@
 # source in a unique private directory. C0_FIXTURE_SOURCE selects a prior
 # isolated directory ONLY after all source/generated hashes and flags verify.
 # Optional C0_TEST_CFLAGS must match its manifest (including sanitizer switches).
-# RIPWIRE_TEST_DEPS: src/core/bytecode.c src/core/bytecode_inventory.c src/core/compile.c src/core/compile.h test/c/test-compile-escape-report.c test/c0-fixture-source.py
+# RIPWIRE_TEST_DEPS: src/core/bytecode.c src/core/bytecode_inventory.c src/core/compile_api.c src/core/compile.h test/c/test-compile-escape-report.c test/c0-fixture-source.py
 set -eu
 export BENDER_NO_PROFILE=1
 export C0_TEST_CFLAGS=${C0_TEST_CFLAGS:--O1 -g -ffp-contract=off}
