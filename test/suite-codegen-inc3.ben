@@ -1,0 +1,390 @@
+# AI-authored (agent-implemented) durable suite for bytecode increment 3
+# (codegen generation 3, docs/internals/bytecode-inc3-coalesce.md):
+# if/while conditions compiled in control context, and kill-aware
+# dead-store removal with debug symbol-map maintenance.
+#
+# Every case is compiled three ways in this process -- generation 3, the
+# kill switch (:no-coalesce-codegen, generation 2) and the legacy codegen
+# (generation 0) -- and must agree on results, error values, every frame's
+# name/line/column/tail flag and kind of faulting instruction, side-effect
+# order, debugger locals and quantum interrupt points. It also checks the
+# bytecode shapes, generation stamps, the verifier, marshal round trips
+# and the profiler's generation tag.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def modes [:gen3 :gen2 :legacy])
+
+(defn- mode-env [mode]
+  (def env (make-env))
+  (case mode
+    :gen2 (put env :no-coalesce-codegen true)
+    :legacy (put env :legacy-codegen true))
+  env)
+
+(defn- load-src
+  "Compile and run every form of src in a fresh env; return the last value."
+  [src mode]
+  (def env (mode-env mode))
+  (var result nil)
+  (each form (parse-all src)
+    (def thunk (compile form env "codegen-inc3-case.ben"))
+    (unless (function? thunk)
+      (error (string "compile failed: " (get thunk :error))))
+    (set result (thunk)))
+  result)
+
+(def calls {'call true 'callk true 'calli true 'call1 true})
+(defn- kind [op] (if (get calls op) 'call op))
+(defn- ops [f] (map first ((disasm f) :bytecode)))
+(defn- count-op [f op] (length (filter |(= op $) (ops f))))
+(defn- count-calls [f] (length (filter |(= 'call (kind $)) (ops f))))
+
+(defn- frames [fib]
+  (map (fn [fr] [(fr :name) (fr :source-line) (fr :source-column) (fr :tail)
+                 (when (fr :pc) (kind (first (((disasm (fr :function)) :bytecode) (fr :pc)))))])
+       (filter |(get $ :function) (debug/stack fib))))
+
+(defn- outcome [f args]
+  (def fib (fiber/new (fn [] (f ;args)) :e))
+  (def v (resume fib))
+  (def v (if (string? v) (peg/replace-all '(* "0x" (some :h)) "0xADDR" v) v))
+  (if (= :error (fiber/status fib)) [:error v (frames fib)] [:ok v]))
+
+(defn- verify-ok? [f] (function? (asm (disasm f))))
+(defn- same3? [xs] (and (deep= (xs 0) (xs 1)) (deep= (xs 0) (xs 2))))
+
+# ---------------------------------------------------------------------------
+# 1. Shapes and generation stamps.
+
+(def and4 "(fn [r c bot top vleft right] (when (and (>= r bot) (<= r top) (>= c vleft) (<= c right)) :in))")
+(let [f (load-src and4 :gen3)]
+  (assert (= 0 (count-op f 'movn)) "and in control context: no join copies")
+  (assert (= 4 (count-op f 'jmpno)) "and in control context: one test per operand")
+  (assert (= 0 (count-op f 'jmp)) "and in control context: no join jumps")
+  (assert (= 0x60000000 (band ((disasm f) :flags) 0x60000000)) "generation 3 stamp"))
+(let [f (load-src and4 :gen2)]
+  (assert (> (count-op f 'movn) 0) "kill switch: materialized and")
+  (assert (= 0x40000000 (band ((disasm f) :flags) 0x60000000)) "kill switch: generation 2 stamp"))
+(let [f (load-src "(fn [prev a] (if (or (= nil prev) (> a 1)) :y :n))" :gen3)]
+  (assert (= 'jmpni (first (ops f))) "(or (= nil x) ...) operand lowers to jmpni")
+  (assert (= 0 (count-op f 'eq)) "no eq left"))
+(let [f (load-src "(fn [x y] (if (and (= x nil) y) 1 2))" :gen3)]
+  (assert (= 'jmpnn (first (ops f))) "(and (= x nil) ...) operand lowers to jmpnn"))
+# A nested (nil? x) / (not x) operand stays a call: generation 2 called it
+# (value context), and a call is a quantum poll point.
+(let [f (load-src "(fn [x y] (if (and (nil? x) (not y)) 1 2))" :gen3)
+      g (load-src "(fn [x y] (if (and (nil? x) (not y)) 1 2))" :gen2)]
+  (assert (= (count-calls f) (count-calls g) 2) "nested nil?/not keep their calls"))
+(let [f (load-src "(fn [x] (if (nil? x) 1 2))" :gen3)]
+  (assert (= 0 (count-calls f)) "a top-level (nil? x) condition is lowered, as in generation 2"))
+(let [f (load-src "(fn [x] (var i 0) (while (and (< i 10) (not= x nil)) (++ i)) i)" :gen3)]
+  (assert (= 0 (count-op f 'movn)) "while with and condition: no copies")
+  (assert (= 1 (count-op f 'jmpni)) "while: (not= x nil) operand -> jmpni"))
+# A single-leaf condition emits the generation-2 code.
+(each src ["(fn [x] (if x 1 2))" "(fn [x] (if (nil? x) 1 2))" "(fn [x] (if (not x) 1 2))"
+           "(fn [x] (when (= nil x) (print 1)))" "(fn [x] (var i 0) (while (< i x) (++ i)) i)"
+           "(fn [x] (if (f x) 1 2))"]
+  (def src (string "(defn f [x] x) " src))
+  (def a ((disasm (load-src src :gen3)) :bytecode))
+  (def b ((disasm (load-src src :gen2)) :bytecode))
+  (assert (deep= a b) (string "single leaf identical to generation 2: " src)))
+# Kill-aware dead stores: the for-loop binding copy, dead after value
+# numbering, survived generation 2 because a later block reads its reused
+# slot (y2/y3) before writing it.
+(def loops "(fn [row w p] (for c 0 w (put row c nil)) (var y0 (row 0)) (var y1 (row 1)) (var y2 (row 2)) (var y3 (row 3)) (when p (set y3 1) (set y2 1)) [y0 y1 y2 y3])")
+(assert (< (count-op (load-src loops :gen3) 'movn) (count-op (load-src loops :gen2) 'movn))
+        "kill-aware liveness removes the dead binding copy")
+# The process-wide switch matches the environment key.
+(defn- run-out [env & args]
+  (def proc (os/spawn args :pe (merge @{} (os/environ) env {:out :pipe :err :out})))
+  (def [code data] (ev/gather (os/proc-wait proc) (ev/read (proc :out) :all)))
+  [code (string (or data ""))])
+(def probe (string "(prin (string/format \"%j\" (disasm " and4 ")))"))
+(def [c1 o1] (run-out {"BENDER_CODEGEN_COALESCE" "0"} "./build/bender" "-e" probe))
+(def [c2 o2] (run-out {} "./build/bender" "-e" probe))
+(def gen2-dis (load-src (string "(string/format \"%j\" (disasm " and4 "))") :gen2))
+(assert (zero? c1) "BENDER_CODEGEN_COALESCE=0 runs")
+(assert (= 0x40000000 (band ((parse o1) :flags) 0x60000000)) "env switch: generation 2")
+(assert (deep= ((parse o1) :bytecode) ((parse gen2-dis) :bytecode)) "env switch = :no-coalesce-codegen")
+(assert (and (zero? c2) (= 0x60000000 (band ((parse o2) :flags) 0x60000000))
+             (not (deep= ((parse o2) :bytecode) ((parse o1) :bytecode)))) "default is generation 3")
+
+# ---------------------------------------------------------------------------
+# 2. Differential corpus: values, errors, frames and side-effect order.
+
+(def conds
+  ["(and a b)" "(or a b)" "(and a b c)" "(or a b c)" "(and a (or b c))" "(or (and a b) c)"
+   "(not (and a b))" "(not (or a b))" "(and (nil? a) b)" "(or (= nil a) (not= nil b))"
+   "(and (not a) (not (not b)))" "(and)" "(or)" "(and true a)" "(and a false)" "(or nil a)"
+   "(or 1 a)" "(and a nil b)" "(if a b c)" "(if (and a b) c a)" "(when a b)" "(unless a b)"
+   "(cond a b c)" "(do (log :side) (and a b))" "(and (log a) (log b))" "(or (log a) (log b) (log c))"
+   "(and (def _q (log a)) _q)" "(if (def _w (log b)) _w c)" "(do (def _g a) (if _g _g b))"
+   "(do (def _g a) (if _g _g (do (log _g) b)))" "(if (def _s a) (log _s) _s)"
+   "(and a (> (length a) 1))" "(or (< (length c) 2) (error \"short\"))"
+   "(and (log a) (error [:boom b]))" "(if-let [x a y b] (log [x y]) false)"
+   "(when-let [x (log a)] x)" "(and (case a 1 b :k c) c)" "(or (and a (nil? b)) (and (not a) c))"])
+(def vals [nil false true 0 1 "s" "long" @[1 2]])
+(defn- cond-src [cnd]
+  (string "(fn [a b c] (def trail @[]) (defn log [x] (array/push trail x) x)"
+          " [(if " cnd " :T :F) (do (var n 0) (while (and (< n 3) " cnd ") (++ n)) n) trail])"))
+(var ncases 0)
+(each cnd conds
+  (def fs (map |(load-src (cond-src cnd) $) modes))
+  (assert (verify-ok? (fs 0)) (string cnd ": verifier accepts"))
+  (each a vals
+    (each b [nil 1 "xy"]
+      (each c [false 2 [1 2 3]]
+        (++ ncases)
+        (def outs (map |(outcome $ [a b c]) fs))
+        (assert (same3? outs) (string cnd " " (string/format "%j" [a b c]) ": " (string/format "%q" outs)))))))
+(assert (> ncases 2500) "differential corpus ran")
+
+# Closures over condition bindings, the while-iife path, break in a
+# condition, yields across a condition and try/early exits.
+(def corpus2
+  [["(fn [a b] (if (and (def x a) (fn [] x)) ((and (def y b) (fn [] [a y])))))" [[1 2] [nil 2] [1 nil]]]
+   ["(fn [n] (var i 0) (def fs @[]) (while (and (< i n) (not= i 7)) (array/push fs (fn [] i)) (++ i)) (map |($) fs))" [[3] [9] [0]]]
+   ["(fn [n] (var i 0) (while (or (< i n) (break :out)) (++ i)) i)" [[3] [0]]]
+   ["(fn [xs] (var acc 0) (each x xs (when (and (number? x) (or (> x 2) (= x 0))) (+= acc x))) acc)" [[[1 2 3 0 :k 5]] [[]] [[nil]]]]
+   ["(fn [n] (def f (fiber/new (fn [] (var i 0) (while (and (< i n) (yield i)) (++ i)) :done))) (def out @[]) (var v (resume f true)) (while (not= (fiber/status f) :dead) (array/push out v) (set v (resume f (odd? (length out))))) [out v])" [[5] [0]]]
+   ["(fn [a] (try (if (and a (error [:in a])) 1 2) ([e] [:caught e])))" [[1] [nil]]]
+   ["(fn [a] (label out (when (or (nil? a) (return out :early)) :late)))" [[nil] [1]]]
+   ["(fn [t] (if (and (t :a) ((t :a) 1)) :y :n))" [[@{:a [0 1]}] [@{:a [0]}] [@{}] [nil]]]
+   ["(fn [x] (def y (+ x 1)) (def z y) (if (and (> z 2) (< y 10)) z y))" [[1] [5] [:k]]]
+   ["(fn [n] (var s 0) (for i 0 n (def j i) (def k (* j 2)) (+= s k)) s)" [[10] [0] [-3]]]])
+(eachp [i [src inputs]] corpus2
+  (def fs (map |(load-src src $) modes))
+  (assert (verify-ok? (fs 0)) (string "corpus2 " i ": verifier accepts"))
+  (each args inputs
+    (def outs (map |(outcome $ args) fs))
+    (assert (same3? outs) (string "corpus2 " i " " (string/format "%q" outs)))))
+
+# Compile errors: the recursion limit is reached at the same nesting depth
+# (dropped def/if frames still count), with the same message and position.
+# One child process per mode, two depths each (repeated compiles near the
+# limit in one process used to crash the collector; fixed in master by
+# ba7c80fe, and a child per mode keeps this probe independent of it).
+(def depth-script (string (os/getenv "TMPDIR" "/tmp") "/inc3-depth-" (os/getpid) ".ben"))
+(spit depth-script ``
+(defn nest [op n]
+  (string "(fn [f x] (if " (string/repeat (string "(" op " (f x) ") n) "x" (string/repeat ")" n) " 1 2))"))
+(def mode (let [m (get (dyn :args) 1)] (if (= m "gen3") nil (keyword m))))
+(defn res [src]
+  (def e (make-env))
+  (when mode (put e mode true))
+  (def r (compile (parse src) e "x.ben"))
+  (if (function? r) :ok [(r :error) (r :line) (r :column)]))
+(prin (string/format "%j" (map (fn [[op n]] (res (nest op n))) [['and 1018] ['and 1019] ['or 509] ['or 510]])))
+``)
+(def depth-rows
+  (map (fn [m]
+         (def [dc dout] (run-out {} "./build/bender" depth-script m))
+         (assert (zero? dc) (string "depth probe runs: " dout))
+         (parse dout))
+       ["gen3" "no-coalesce-codegen" "legacy-codegen"]))
+(os/rm depth-script)
+(assert (same3? depth-rows) (string "recursion limit identical: " (string/format "%q" depth-rows)))
+(assert (deep= (map |(= :ok $) (depth-rows 0)) @[true false true false])
+        (string "the limit lies between the probed depths: " (string/format "%q" depth-rows)))
+
+# Compile errors and lints are those of the value path, including in
+# bodies behind conditions that fold to a constant.
+(defn- compile-lints [src mode]
+  (def lints @[])
+  (def r (compile (parse src) (mode-env mode) "codegen-inc3-case.ben" lints))
+  [(if (function? r) :ok [(r :error) (r :line) (r :column)]) (map |(slice $ 0 2) lints)
+   (map |($ 2) lints)])
+(each src ["(fn [x] (while (and false x) (nope)))" "(fn [x] (if (and false x) (nope) 1))"
+           "(fn [x] (if (or 1 x) 1 (nope)))" "(fn [x] (when (and x (nope)) 1))"
+           "(fn [x] (while (and false false) (fn []) (error 1)))" "(fn [x] (if (and nil (nope)) 1 2))"
+           "(fn [x] (if (and (def y x) y) (do (def y 2) y) 3))" "(fn [x] (if (and (def _q x) (do (def z _q) z)) _q 3))"
+           "(fn [x] (if (or (def w x) w) 1 2))" "(fn [x] (if (and (nil? x) (not x) (= x nil)) 1 2))"]
+  (def rs (map |(compile-lints src $) modes))
+  (assert (same3? rs) (string "compile result and lints: " src " " (string/format "%q" rs))))
+
+# Dead-store removal never drops a computation that can fault or dispatch
+# to a method. Each op's result is dead (k is unused), but only kill-aware
+# liveness proves it, because a later block reads the reused slot (y2/y3);
+# generation 2 therefore runs the op, and so must generation 3.
+(def op-log @[])
+(def logged @{:+ (fn [a b] (array/push op-log [:+ b]) 0)
+              :- (fn [a b] (array/push op-log [:- b]) 0)
+              :r+ (fn [a b] (array/push op-log [:r+ b]) 0)
+              :compare (fn [a b] (array/push op-log [:cmp b]) 0)
+              :length (fn [a] (array/push op-log :len) 0)})
+(each op ["(+ c x)" "(- x 1)" "(+ x c)" "(in x c)" "(get x c)" "(< x c)" "(> x 1)" "(length x)"
+          "(* x 2)" "(band x c)" "(cmp x c)" "(= x c)"]
+  (def src (string "(fn [row w p x] (for c 0 w (def k " op ") (put row c nil))"
+                   " (var y0 (row 0)) (var y1 (row 1)) (var y2 (row 2)) (var y3 (row 3))"
+                   " (when p (set y3 1) (set y2 1)) [y0 y1 y2 y3])"))
+  (def fs (map |(load-src src $) modes))
+  (each x ["a" logged (int/s64 5) @[1 2] {:a 1} 3 nil]
+    (def outs (map (fn [f] (array/clear op-log) [(outcome f [@[1 2 3 4] 2 true x]) (array/slice op-log)]) fs))
+    # Against generation 2 only: the legacy codegen copies the rhs into k,
+    # and its (generation-2) pass then drops the op itself in-block -- the
+    # upstream behaviour for any dead result, unchanged here.
+    (assert (deep= (outs 0) (outs 1)) (string "dead " op " x=" (type x) ": " (string/format "%q" outs)))))
+
+# Only real gensyms are dropped: a macro in the branch that emits a
+# user-named _x still finds the binding.
+(let [src "(defmacro use-x [] '_x) (fn [v] (if (and (def _x v) (use-x)) :T :F))"
+      outs (map |(outcome (load-src src $) [1]) modes)]
+  (assert (same3? outs) (string "user _x binding kept: " (string/format "%q" outs))))
+(let [src "(defmacro use-x [] '_x) (fn [v] (if (or (do (def _x v) (if _x _x (use-x)))) :T :F))"
+      outs (map |(outcome (load-src src $) [nil]) modes)]
+  (assert (same3? outs) (string "user _x binding kept (or shape): " (string/format "%q" outs))))
+# false versus nil in every leaf position, and a var set inside a condition.
+(def corpus3
+  ["(fn [a b] (if (and (= nil a) (not= nil b)) :T :F))" "(fn [a b] (if (or (= a nil) (= b nil)) :T :F))"
+   "(fn [a b] (if (and a (= nil b)) :T :F))" "(fn [a b] (if (or (not= nil a) b) :T :F))"
+   "(fn [a b] (if (and (nil? a) (not b)) :T :F))" "(fn [a b] (while (and (= nil a) (not= false b)) (break :x)))"
+   "(fn [a b] (var x a) [(if (or x (do (set x nil) x)) :T :F) x])"
+   "(fn [a b] (var x a) [(if (and x (do (set x b) x)) :T :F) x])"
+   "(fn [a b] (var x a) [(if (or (= nil x) (do (set x nil) (= nil x))) :T :F) x])"
+   "(fn [a b] (var x a) (var n 0) (while (and (< n 3) (or x (do (set x b) false))) (++ n) (set x nil)) [n x])"])
+(each src corpus3
+  (def fs (map |(load-src src $) modes))
+  (each a [nil false true 0]
+    (each b [nil false 1]
+      (def outs (map |(outcome $ [a b]) fs))
+      (assert (same3? outs) (string src " " (string/format "%j" [a b]) ": " (string/format "%q" outs))))))
+
+# Marshal round trip of generation-3 code.
+(let [f (load-src (cond-src "(or (and a b) c)") :gen3)
+      g (unmarshal (marshal f make-image-dict) load-image-dict)]
+  (assert (deep= (outcome f [1 nil 2]) (outcome g [1 nil 2])) "marshal round trip"))
+
+# ---------------------------------------------------------------------------
+# 3. Debugger locals: a binding is never shown with a stale value or
+# before it is assigned. A breakpoint on every instruction of the case
+# function stops before each instruction executes.
+
+(defn- stops
+  "Run (f ;args) stopping before every instruction of f; call (visit
+  frame) at each stop. Returns [status value]."
+  [f args visit]
+  (def n (length ((disasm f) :bytecode)))
+  (for pc 0 n (debug/fbreak f pc))
+  (def fib (fiber/new (fn [] (f ;args)) :d))
+  (var v (resume fib))
+  (var guard 0)
+  (while (and (= :debug (fiber/status fib)) (< guard 5000))
+    (++ guard)
+    (visit (first (debug/stack fib)))
+    (set v (resume fib)))
+  (for pc 0 n (debug/unfbreak f pc))
+  [(fiber/status fib) v])
+
+(defn- locals-trace [mode]
+  (def f (load-src ``(fn [log1 log2]
+    (for c 0 5 (put log1 c true))
+    (for d 10 15 (put log2 d true))
+    [log1 log2])`` mode))
+  (def log1 @{})
+  (def log2 @{})
+  (def seen @[])
+  (var bad nil)
+  (def [status _]
+    (stops f [log1 log2]
+           (fn [top]
+             # (debug/stack lists one value per name, so the loops use two.)
+             (def c (or (get (top :locals) 'c) (get (top :locals) 'd)))
+             (when (not (nil? c))
+               (array/push seen c)
+               (def [lo hi log] (if (< c 10) [0 5 log1] [10 15 log2]))
+               # c is the iteration in progress: every earlier key is put, no later one.
+               (unless (and (<= lo c) (< c hi)
+                            (all |(get log $) (range lo c))
+                            (not (find |(get log $) (range (+ c 1) hi))))
+                 (set bad [mode (top :pc) c (keys log1) (keys log2)]))
+               (when (and (< c 10) (not (empty? log2))) (set bad [mode :stale c]))))))
+  [bad status (distinct seen)])
+(each mode modes
+  (def [bad status seen] (locals-trace mode))
+  (assert (nil? bad) (string "debug locals consistent: " (string/format "%q" bad)))
+  (assert (= :dead status) "breakpoint run completes"))
+(let [[_ _ seen] (locals-trace :gen3)]
+  (assert (deep= seen @[0 1 2 3 4 10 11 12 13 14]) (string "gen 3 shows every iteration of c: " (string/format "%q" seen))))
+
+# Bindings in and around a control-context condition: x is never stale,
+# y and z only once assigned; the visited source lines are the same.
+(defn- line-trace [mode]
+  (def f (load-src "(fn [a b]\n  (def x (+ a 1))\n  (when (and (> x 1)\n             (< b 5))\n    (def y (* x b))\n    (def z (+ y 1))\n    z))" mode))
+  (def lines @[])
+  (var bad nil)
+  (def [status v]
+    (stops f [3 2]
+           (fn [top]
+             (array/push lines (top :source-line))
+             (def l (top :locals))
+             (when (and (has-key? l 'x) (not= 4 (l 'x))) (set bad [:x (top :pc) l]))
+             (when (and (has-key? l 'y) (not= 8 (l 'y))) (set bad [:y (top :pc) l]))
+             (when (and (has-key? l 'z) (not= 9 (l 'z))) (set bad [:z (top :pc) l])))))
+  # Generation 0 predates this maintenance and shows stale y/z.
+  (unless (= mode :legacy)
+    (assert (nil? bad) (string "locals around a condition: " (string/format "%q" [mode bad]))))
+  [(distinct lines) status v])
+(def sl (map line-trace modes))
+(assert (= 9 (get-in sl [0 2])) "breakpoint run result")
+(assert (deep= (get-in sl [0 0]) (get-in sl [1 0])) (string "visited lines identical: " (string/format "%q" sl)))
+
+# A var whose dead initial store was removed is visible again once set.
+(let [f (load-src "(fn [x] (var a 10) (set a (do (def _y x) (if x 8 9))) a)" :gen3)
+      seen @[]]
+  (stops f [true] (fn [top] (def a (get (top :locals) 'a)) (when a (array/push seen a))))
+  (assert (and (not (empty? seen)) (all |(= 8 $) seen)) (string "a visible after set, never stale: " (string/format "%q" seen))))
+
+# ---------------------------------------------------------------------------
+# 4. Quantum interrupt points (order-based; see suite-codegen-superops.ben).
+# Control-context conditions and removed stores add or remove no call and
+# no backward jump, so the progress at each preemption is the same.
+
+(defn- interrupt-trace [mode]
+  (def work (load-src ``(fn [t n prog]
+    (var s 0)
+    (for i 0 n
+      (def j i)
+      (when (and (>= i 0) (or (nil? t) (t :a)) (< j n))
+        (+= s ((t :f) i)))
+      (for k 0 2 (put prog 1 k))
+      (put prog 0 i))
+    s)`` mode))
+  (def prog @[0 0])
+  (def log @[])
+  (var done false)
+  (def finished (ev/chan 1))
+  (def t @{:a 1 :f (fn [i] 1)})
+  (defn observe []
+    (unless done
+      (array/push log (prog 0))
+      (ev/go observe)))
+  (ev/go (fn []
+           (defer (do (set done true) (ev/give finished true))
+             (work t 3000 prog))))
+  (ev/go observe)
+  (ev/take finished)
+  log)
+(def was-on (ev/timeslice))
+(ev/timeslice true)
+(def itr (map interrupt-trace modes))
+(ev/timeslice was-on)
+(assert (> (length (itr 0)) 5) "the hog was preempted repeatedly")
+(assert (same3? itr) (string "interrupt points identical: " (string/format "%q" (map |(take 6 $) itr))))
+
+# ---------------------------------------------------------------------------
+# 5. Profiling: generation-3 rows are tagged 3.
+
+(def pf (load-src "(fn prof-inc3 [a b] (if (and a b) :y :n))" :gen3))
+(debug/profile-start)
+(for i 0 10 (pf i (odd? i)))
+(def profile-path (string (os/getenv "TMPDIR" "/tmp") "/inc3-profile-" (os/getpid) ".jdn"))
+(debug/profile-dump profile-path)
+(def rows (parse (slurp profile-path)))
+(os/rm profile-path)
+(def row (find |(= "prof-inc3" (get ($ 0) 2)) rows))
+(assert row "generation-3 function was profiled")
+(assert (= 3 ((row 1) :codegen)) "row is generation 3")
+
+(end-suite)

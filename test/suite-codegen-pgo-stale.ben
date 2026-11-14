@@ -116,6 +116,22 @@
 (assert (and (zero? g3) (string/find msg out3)) "legacy analysis ignores generation-1 per-PC evidence")
 (def [g4 out4] (callgraph (path "stale.jdn") {"BENDER_CODEGEN_LEGACY" "1"}))
 (assert (and (zero? g4) (not (string/find msg out4))) "legacy analysis trusts generation-0 evidence")
+# AI-authored (bytecode increment 3): generation 3 versus its kill switch
+# (BENDER_CODEGEN_COALESCE=0, generation 2), through the same mechanism.
+(spit (path "collect2.ben") (string
+  "(debug/profile-start)\n"
+  "(dofile " (string/format "%j" unit) ")\n"
+  "(debug/profile-dump " (string/format "%j" (path "gen2.jdn")) ")\n"))
+(def [cg2 og2] (run-out {"BENDER_CODEGEN_COALESCE" "0"} "./build/bender" (path "collect2.ben")))
+(assert (zero? cg2) (string "generation-2 profile collection runs: " og2))
+(def gen2 (parse (slurp (path "gen2.jdn"))))
+(assert (= 2 (get ((row-named gen2 "hot") 1) :codegen)) "kill-switched profile is generation 2")
+(def [g5 out5] (callgraph (path "gen2.jdn") {}))
+(assert (and (zero? g5) (string/find msg out5)) "generation-3 analysis ignores generation-2 per-PC evidence")
+(def [g6 out6] (callgraph (path "gen2.jdn") {"BENDER_CODEGEN_COALESCE" "0"}))
+(assert (and (zero? g6) (not (string/find msg out6))) "kill-switched analysis trusts generation-2 evidence")
+(def [g7 out7] (callgraph (path "fresh.jdn") {"BENDER_CODEGEN_COALESCE" "0"}))
+(assert (and (zero? g7) (string/find msg out7)) "kill-switched analysis ignores generation-3 per-PC evidence")
 
 # ---- 4. Emitted artifacts: stale per-PC evidence is really ignored ----
 # Stale rows stay in their bucket for per-function evidence but are skipped
