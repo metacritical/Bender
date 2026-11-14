@@ -151,6 +151,7 @@ core_src = [
   'src/core/capi.c',
   'src/core/cfuns.c',
   'src/core/compile.c',
+  'src/core/compile_api.c',
   'src/core/corelib.c',
   'src/core/debug.c',
   'src/core/emit.c',

@@ -7700,6 +7700,10 @@
      "src/core/capi.c"
      "src/core/cfuns.c"
      "src/core/compile.c"
+     # Modules split from compile.c follow it directly so its code stays one
+     # contiguous block in the amalgamation (layout-sensitive; see
+     # docs/internals/compiler-module-map.md).
+     "src/core/compile_api.c"
      "src/core/corelib.c"
      "src/core/debug.c"
      "src/core/emit.c"
