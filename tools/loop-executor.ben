@@ -192,21 +192,29 @@ static inline int nx_checkint(Bender x) {
 # vector of the bytecode's length), or, without that evidence, when its single
 # argument is an integer or keyword constant pushed right before it. This only
 # moves region ENTRY points; every op keeps its exact fallback.
+(defn- callee-loaded? [prev slot]
+  (if (= (prev 1) slot)
+    (if (= 'ldc (prev 0)) true (if (= 'ldu (prev 0)) true (= 'lds (prev 0))))
+    false))
+
 (defn- container-read-call? [bytecode i receivers]
   (def op ((bytecode i) 0))
   (if (if (= 'call op) false (not (get call-superops op))) false
     (if (if (indexed? receivers) (= (length receivers) (length bytecode)) false)
       (indexed? (receivers i))
       # Superinstructions: a constant argument is the (p 9) / (a :k) shape
-      # of ldi/ldc + push + call; a slot argument is not.
-      (if (= op 'calli) true
-      (if (= op 'callk) true
+      # of ldi/ldc + push + call -- unless the callee was loaded right
+      # before the call (a constant or captured function, e.g. (symbol? 'x)),
+      # which the legacy pattern (push directly before call) never matched
+      # either. A slot argument (call1) is not a container read.
+      (if (if (= op 'calli) true (= op 'callk))
+        (if (< i 1) true (not (callee-loaded? (bytecode (- i 1)) ((bytecode i) 2))))
       (if (= op 'call1) false
       (if (< i 2) false
         (if (not= 'push ((bytecode (- i 1)) 0)) false
           (if (not= ((bytecode (- i 2)) 1) ((bytecode (- i 1)) 1)) false
             (if (= 'ldi ((bytecode (- i 2)) 0)) true
-              (= 'ldc ((bytecode (- i 2)) 0))))))))))))
+              (= 'ldc ((bytecode (- i 2)) 0)))))))))))
 
 (defn- native-run-lengths-s1a [bytecode receivers]
   (def n (length bytecode))
