@@ -1,0 +1,139 @@
+# Benchmarks Game suite for Bender
+
+AI-authored programs for the [Computer Language Benchmarks Game][clbg] (CLBG),
+written in Bender and implemented by an AI agent. Sizes, algorithms and output
+formats follow the official single-threaded program descriptions; no
+parallelism is used anywhere.
+
+[clbg]: https://benchmarksgame-team.pages.debian.net/benchmarksgame/
+
+## Programs
+
+| Program | File | Small reference run | Performance run | Notes |
+| --- | --- | --- | --- | --- |
+| fasta | `fasta.ben` | `fasta.ben 1000` | `fasta.ben 700000` | Naive LCG, two weighted alphabets |
+| binary-trees | `binary-trees.ben` | `binary-trees.ben 10` | `binary-trees.ben 16` | One allocation per node, leaf included |
+| mandelbrot | `mandelbrot.ben` | `mandelbrot.ben 200` | `mandelbrot.ben 1600` | Binary PBM (P4) on stdout |
+| reverse-complement | `revcomp.ben` | `revcomp.ben < input.fa` | same, 400k-base input | FASTA on stdin |
+| k-nucleotide | `k-nucleotide.ben` | `k-nucleotide.ben < input.fa` | same, 400k-base input | Uses the built-in `table` |
+| regex-redux | `regex-redux.ben` | `regex-redux.ben < input.fa` | same, 400k-base input | PEG rules in place of regex |
+| n-body | `nbody.ben` | `nbody.ben 1000` | `nbody.ben 5000000` | Pre-existing, exit status fixed |
+| spectral-norm | `spectralnorm.ben` | `spectralnorm.ben 100` | `spectralnorm.ben 2000` | Pre-existing, exit status fixed |
+| fannkuch-redux | `fannkuch.ben` | `fannkuch.ben 7` | `fannkuch.ben 10` | Pre-existing, exit status fixed |
+
+`input.fa` for the correctness runs is `expected/input.1000.fa`; for the
+performance runs generate one with `fasta.ben 400000 > /tmp/input.fa`.
+
+Run a program directly:
+
+```sh
+bender bench/benchmarksgame/fasta.ben 1000
+bender bench/benchmarksgame/revcomp.ben < bench/benchmarksgame/expected/input.1000.fa
+```
+
+Every program exits 0 on success and writes its result to stdout.
+
+## Running the suite
+
+Correctness gate (fast, a few seconds):
+
+```sh
+make test-benchmarksgame
+```
+
+That target runs every program at its small reference size twice -- once from
+source and once as a plain `--aot` image -- and requires exit status 0 and
+output byte-identical to `expected/`. It is deliberately not part of
+`make test`.
+
+Timings, with the native and PGO build path:
+
+```sh
+bench/benchmarksgame/run.sh [reps]
+```
+
+`run.sh` first repeats the correctness checks against `expected/` (and fails
+before timing anything if one does not match), then reports mean/min/max
+elapsed seconds. It builds `--aot --native` images for the three programs that
+had native builds before this suite existed.
+
+Individual native/PGO build, which the suite is expected to support:
+
+```sh
+bender --aot bench/benchmarksgame/fasta.ben --native --pgo "1000" -o /tmp/fasta
+/tmp/fasta 1000 | cmp - bench/benchmarksgame/expected/fasta.1000.out
+```
+
+## Expected-output provenance
+
+Everything in `expected/` is either the official CLBG file or derived from it
+with this suite's own programs. The official files were downloaded from the
+CLBG `download/` directory:
+
+| File | Origin |
+| --- | --- |
+| `expected/fasta.1000.out` | `download/fasta-output.txt` (md5 `60cbd78a7793bcc8032ef153b4a37b56`) |
+| `expected/binary-trees.10.out` | `download/binarytrees-output.txt` |
+| `expected/mandelbrot.200.out` | `download/mandelbrot-output.txt` (5011-byte P4, 200x200) |
+| `expected/revcomp.1000.out` | `download/revcomp-output.txt` |
+| `expected/knucleotide.1000.out` | `download/knucleotide-output.txt` |
+| `expected/regexredux.1000.out` | `download/regexredux-output.txt` |
+| `expected/input.1000.fa` | This suite's `fasta.ben 1000` output |
+
+`expected/input.1000.fa` is byte-identical to the official
+`download/knucleotide-input.txt`, `download/revcomp-input.txt` and
+`download/regexredux-input.txt` (all the same file, md5
+`60cbd78a7793bcc8032ef153b4a37b56`). It is checked in so the gate needs no
+network access, and `make test-benchmarksgame` regenerates it and compares it
+before feeding it to the three FASTA readers.
+
+The reference outputs for the three pre-existing programs
+(`nbody.1000.out`, `spectralnorm.100.out`, `fannkuch.7.out`) are their
+documented results, which the programs already produced.
+
+Description pages used as the specifications:
+
+- fasta &mdash; <https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/fasta.html>
+- binary-trees &mdash; <https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/binarytrees.html>
+- mandelbrot &mdash; <https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/mandelbrot.html>
+- reverse-complement &mdash; <https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/revcomp.html>
+- k-nucleotide &mdash; <https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/knucleotide.html>
+- regex-redux &mdash; <https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/regexredux.html>
+
+## Implementation notes
+
+**regex-redux uses PEGs.** Bender has no regular-expression engine; it has
+PEGs, which are equally expressive for these patterns. Each regex from the
+spec is translated to an equivalent PEG rule and the translation is documented
+next to the pattern: `[cgt]` becomes `(set "cgt")`, `a|b` becomes
+`(choice ...)`, and literals stay literals. The three recorded lengths and all
+nine 8-mer counts match the official output.
+
+**mandelbrot is sensitive to two details.** The coordinate must scale as
+`(2.0*i)/N` rather than `(2.0/N)*i` (the two associate differently and round
+differently at escape boundaries), and the escape test must run *after* the z
+update. Testing before the update flips ten boundary pixels at N=200.
+
+**binary-trees allocates one node per tree node.** A node is a two-slot array
+and a leaf is the same array left empty, so leaves are the same allocation as
+interior nodes, as the benchmark requires.
+
+**k-nucleotide uses the built-in table.** The spec forbids a custom hash
+table, so counting goes through `table/new` and a single `update-count`
+procedure. Frequencies are relative to `len - k + 1` k-mers.
+
+## Not ported
+
+**pidigits.** Bender has no arbitrary-precision integer type; `pidigits`
+requires streaming bignum arithmetic, so it is out of scope for this suite.
+Adding it would mean either a bignum library as a separate module or a
+hand-rolled digit-array long-division, which is a language feature, not a
+benchmark port.
+
+**The parallel / threaded variants.** CLBG also publishes multi-threaded
+programs for several tasks (notably `binary-trees`, `mandelbrot` and
+`fannkuch-redux`). Only the single-threaded shapes are ported here; the
+task instructions for this suite called for single-threaded programs with no
+parallelism.
+
+The optional `regex-redux` task *is* ported (see above), using PEGs.
