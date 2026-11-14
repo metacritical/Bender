@@ -1450,6 +1450,20 @@ BENDER_API Bender bender_native_buffer_push_string_commit(int32_t argc,
 BENDER_API void bender_native_register_predicates(BenderTable *env);
 BENDER_API int bender_native_core_predicate(Bender callee, int32_t argc,
         const Bender *argv, Bender *out);
+/* AI-authored (src/core/native_predicates.c): the executor fast path with the
+ * VM's exact interrupt polls. A boot predicate whose body calls `type` makes
+ * two VM polls, others one; _vm_polls returns that count (0: not a
+ * recognized core predicate). _polled returns MISS (not handled, nothing
+ * done), HIT (*out set, polls charged), INTERRUPT (the call's own poll
+ * tripped: interrupt at the call PC) or VM (a poll inside the predicate's
+ * body would trip: nothing done, the VM must perform the call). */
+#define BENDER_NATIVE_PREDICATE_MISS 0
+#define BENDER_NATIVE_PREDICATE_HIT 1
+#define BENDER_NATIVE_PREDICATE_INTERRUPT 2
+#define BENDER_NATIVE_PREDICATE_VM 3
+BENDER_API int bender_native_core_predicate_polled(Bender callee, int32_t argc,
+        const Bender *argv, Bender *out);
+BENDER_API int32_t bender_native_core_predicate_vm_polls(Bender callee);
 /* Stage 2: VM-boundary regions. region_allowed gates whole-definition
  * validation to useful native starts (>= 3 native operations ahead).
  * registry_add publishes a linked descriptor; try_attach performs the
