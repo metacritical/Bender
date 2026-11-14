@@ -8,6 +8,15 @@
 - Prefer accurate technical distinctions alongside attribution, such as "explicit library implementation" versus "compiler-generated implementation." Do not substitute "typed" or "streamed" unless that actually describes the mechanism.
 - Preserve truthful attribution for existing human-authored or third-party work. Do not label all repository code as AI-authored or invent percentages of contribution.
 
+## Subagent model selection
+
+Choose the cheapest model that can do the task safely. This applies to every delegation an agent makes while working in this repository.
+
+- **Cheapest route** (`opengateway` / `deepseek/deepseek-v4.1-flash-ultrafast`; fall back to `claude-code` / `claude-sonnet-5-5` if that route fails): mechanical work. That covers behavior-preserving refactors and file splits that are proven by byte-identical outputs and full test suites, builds, test runs, measurement and timing runs, inventories and searches, and doc or comment fixes.
+- **Mid tier** (`claude-code` / `claude-sonnet-5-5`): routine reviews, small bug fixes with clear scope, and test additions.
+- **Strong tier** (`claude-code` / `claude-opus-5-5`): only where subtle correctness is at stake. That means new VM opcodes or interpreter changes, native code generation and specialization, GC, fiber, or concurrency runtime changes, compiler semantics changes, and independent reviews of those.
+- When unsure, pick the cheaper tier and rely on the verification gates. Escalate a task to a stronger model only after the cheaper one fails or the review finds a real defect.
+
 ## Code organization
 
 - File size targets: aim for 500 lines or fewer per source file; 1,000 lines is the ceiling. A file that grows past 1,000 lines must be refactored by splitting it into cohesive modules, each 1,000 lines or fewer (500 or fewer preferred), which the original includes or imports. Existing files over the ceiling are refactored as scheduled work, one at a time, with the same behavior-preservation proof as any split.
