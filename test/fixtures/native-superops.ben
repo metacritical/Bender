@@ -42,3 +42,29 @@
 (assert (= "" (sup-index @[])))
 (assert (= 0 (sup-calls [id1] 0)))
 (assert (deep= [0] (id1 0)))
+# VM-only twins for the small-quantum interrupt trace comparison: one quoted
+# body compiled with the generation-2 codegen and with superinstructions off
+# (generation 1, master's bytecode; generation 0 would also differ by
+# increment 1's nil? lowering, which removes a poll by design). Same source
+# positions, so interrupt points compare by line/column.
+(def- twin-form
+  '(fn [rs f]
+     (var s 0)
+     (var i 0)
+     (while (< i (length rs))
+       (def r (in rs i))
+       (def a (r :a))
+       (def b (r 1))
+       (def c (f i))
+       (if (nil? a) (++ s))
+       (if (nil? b) (++ s))
+       (if (nil? c) (++ s))
+       (++ i))
+     s))
+(defn- twin [plain]
+  (def e (make-env))
+  (put e :no-superop-codegen plain)
+  ((compile twin-form e "native-superops-twin")))
+(def twin-new (twin false))
+(def twin-legacy (twin true))
+(assert (= 0 (twin-new @[] (fn [x] x))))

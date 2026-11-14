@@ -46,6 +46,32 @@ static Bender rooted(const char *src) {
     return x;
 }
 
+/* VM-only run under `budget`, recording the source line/column of the
+ * innermost frame at every interrupt. */
+typedef struct { int n; int32_t line[512], col[512]; Bender value; } LineTrace;
+static void vm_line_trace(BenderFunction *fn, int budget, int argc, const Bender *argv, LineTrace *t) {
+    BenderFiber *f = bender_fiber(fn, 64, argc, argv);
+    bender_gcroot(bender_wrap_fiber(f));
+    fn->def->native_code = NULL;
+    bender_vm.quantum = budget;
+    t->n = 0;
+    for (int i = 0; i < 4096; i++) {
+        Bender x = bender_wrap_nil();
+        BenderSignal s = bender_continue(f, bender_wrap_nil(), &x);
+        if (s == BENDER_SIGNAL_OK) { t->value = x; break; }
+        assert(s == BENDER_SIGNAL_INTERRUPT);
+        BenderStackFrame *fr = bender_fiber_frame(f);
+        assert(fr->func && fr->func->def->sourcemap);
+        BenderSourceMapping m = fr->func->def->sourcemap[fr->pc - fr->func->def->bytecode];
+        if (t->n < 512) { t->line[t->n] = m.line; t->col[t->n] = m.column; }
+        t->n++;
+        if (t->n == 100) bender_vm.quantum = 0;
+        assert(t->n < 512);
+    }
+    bender_vm.quantum = 0;
+    bender_gcunroot(bender_wrap_fiber(f));
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -114,6 +140,24 @@ int main(int argc, char **argv) {
     run_both(&tc, 2, a4, &vm, &nat);
     assert(vm.signal == BENDER_SIGNAL_OK);
     printf("call paths: %g\n", bender_unwrap_number(nat.value));
+    /* Small quanta, VM only: the generation-2 twin (superinstructions) and
+     * the generation-1 twin (push + call) are preempted at the same source points.
+     * Each superinstruction polls exactly where its JOP_CALL polled. */
+    {
+        BenderFunction *tnew = nxh_lookup("twin-new"), *told = nxh_lookup("twin-legacy");
+        assert(count_op(tnew, JOP_CALL_K) >= 1 && count_op(tnew, JOP_CALL_1) >= 1);
+        assert(count_op(told, JOP_CALL_K) == 0 && count_op(told, JOP_CALL_1) == 0);
+        Bender targs[2] = { dicts, nxh_run("(fn [x] (if (odd? x) nil x))") };
+        bender_gcroot(targs[1]);
+        static LineTrace ln, lo;
+        vm_line_trace(tnew, TEST_BUDGET, 2, targs, &ln);
+        vm_line_trace(told, TEST_BUDGET, 2, targs, &lo);
+        assert(bender_equals(ln.value, lo.value));
+        assert(ln.n == lo.n && "interrupt count differs between codegens");
+        for (int i = 0; i < ln.n && i < 512; i++)
+            assert(ln.line[i] == lo.line[i] && ln.col[i] == lo.col[i] && "interrupt point differs");
+        printf("VM interrupt points, generation 2 vs 1: %d identical (budget %d)\n", ln.n, TEST_BUDGET);
+    }
     bender_deinit();
     return 0;
 }
