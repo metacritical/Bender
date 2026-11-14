@@ -248,4 +248,19 @@
   (assert (deep= @[:short :hog] order) "back-edge poll preempts the predicate hog"))
 (ev/timeslice was-on)
 
+# ---------------------------------------------------------------------------
+# 5. tools/callgraph-walk resolves a captured callee by environment AND slot.
+# Copy coalescing makes named bindings reuse temp slot numbers more often,
+# which exposed slot-only matching: on ttfx a closure's call through its own
+# captured local resolved to a module-level function with the same slot
+# number (a wrong edge and an arity-bad report). Upvalue symbolmap entries
+# are [:upvalue env slot name], ldu carries env and slot.
+(import ../tools/callgraph-walk :as W)
+(def upd {:symbolmap [[:upvalue 1 0 'helper] [:upvalue 0 0 'cb]
+                      [:upvalue 0 3 'groups] [:upvalue 0 3 '_0000h0]]})
+(assert (= "cb" (W/upvalue-name upd 0 0)) "env 0 slot 0 is the local, not env 1's binding")
+(assert (= "helper" (W/upvalue-name upd 1 0)) "env 1 slot 0")
+(assert (= "groups" (W/upvalue-name upd 0 3)) "first entry of an env/slot wins (aliases)")
+(assert (nil? (W/upvalue-name upd 1 3)) "no entry for that env/slot: unresolved")
+
 (end-suite)

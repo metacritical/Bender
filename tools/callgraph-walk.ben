@@ -26,14 +26,24 @@
       (break)))
   found)
 
-(defn upvalue-name [d upidx]
-  # upvalue entries are [:upvalue _ upidx name]; ldu carries the upidx
-  # in its third operand
+(defn upvalue-name [d envidx upidx]
+  # upvalue entries are [:upvalue envidx slot name] (the compiler encodes
+  # the environment index in the entry's second field); ldu carries the
+  # environment index in its second operand and the slot in its third.
+  # AI-authored fix (bytecode increment 1): match BOTH. Matching the slot
+  # alone could take the name of a binding of ANOTHER captured environment
+  # that happens to use the same slot number; copy coalescing (named
+  # bindings reuse temp slot numbers more often) exposed this on ttfx as a
+  # call resolved to the wrong definition. Within one environment the first
+  # entry still wins, as before (aliases such as each's gensym share a slot).
+  # (No extra and/or operands: their gensyms would renumber the analysed
+  # program's gensyms and churn every golden output.)
   (var found nil)
   (each e (or (d :symbolmap) @[])
     (when (and (= 4 (length e)) (= :upvalue (e 0)) (= (e 2) upidx))
-      (set found (string (e 3)))
-      (break)))
+      (when (= (e 1) envidx)
+        (set found (string (e 3)))
+        (break))))
   found)
 
 # Ops without a destination slot (everything else writes (ins 1)).
@@ -196,7 +206,7 @@
                 (++ resolved)
                 (set target caller-id))
               (= op 'ldu)
-              (do (def uname (if (>= (length ins) 4) (upvalue-name d (ins 3)) nil))
+              (do (def uname (if (>= (length ins) 4) (upvalue-name d (ins 2) (ins 3)) nil))
                 (if uname
                   (set target (resolve-name caller-id uname pc))
                   (array/push edges ["unknown" caller-id slot])))
