@@ -160,6 +160,49 @@ static inline int nx_checkint(Bender x) {
     (-- i))
   runs)
 
+# AI-authored (S1-a). Emit-time kill switch for the call-tree step:
+# BENDER_NATIVE_S1A=0 restores the pre-S1-a emitter byte for byte (checked by
+# test-callgraph-golden). The code below is written without gensym-producing
+# macros so that loading it does not renumber the analysed program's gensyms.
+(def s1a-on (not= "0" (os/getenv "BENDER_NATIVE_S1A")))
+
+# A `call` that reads a container -- (p 9), (a :k) -- is executed natively by
+# the call ladder (container fast path / inline field read), so it should not
+# end a native entry run the way a real call does. Otherwise a definition that
+# starts with (p k) reads (ctx-path-step: ldi; push; call) is never entered at
+# PC 0 and its first instructions always run in the VM. A site is a
+# container read when PGO observed a container receiver there (receivers
+# vector of the bytecode's length), or, without that evidence, when its single
+# argument is an integer or keyword constant pushed right before it. This only
+# moves region ENTRY points; every op keeps its exact fallback.
+(defn- container-read-call? [bytecode i receivers]
+  (if (not= 'call ((bytecode i) 0)) false
+    (if (if (indexed? receivers) (= (length receivers) (length bytecode)) false)
+      (indexed? (receivers i))
+      (if (< i 2) false
+        (if (not= 'push ((bytecode (- i 1)) 0)) false
+          (if (not= ((bytecode (- i 2)) 1) ((bytecode (- i 1)) 1)) false
+            (if (= 'ldi ((bytecode (- i 2)) 0)) true
+              (= 'ldc ((bytecode (- i 2)) 0)))))))))
+
+(defn- native-run-lengths-s1a [bytecode receivers]
+  (def n (length bytecode))
+  (def runs (array/new-filled n 0))
+  (var i (- n 1))
+  (while (>= i 0)
+    (def op ((bytecode i) 0))
+    (set (runs i) (cond
+                    (container-read-call? bytecode i receivers)
+                    (if (= i (- n 1)) 1 (+ 1 (runs (+ i 1))))
+                    (if (get boundaries op) (not= op 'put) false) 0
+                    (= op 'call) 0
+                    (= op 'ret) 0
+                    (= op 'retn) 0
+                    (= i (- n 1)) 1
+                    (+ 1 (runs (+ i 1)))))
+    (-- i))
+  runs)
+
 # Useful region starts: entry executes at least 3 native operations before the
 # next VM boundary, so whole-definition validation cost is not paid per
 # boundary or per single instruction.
@@ -177,13 +220,13 @@ static inline int nx_checkint(Bender x) {
   (or (<= n small-def-max)
       (>= ((native-run-lengths bc) 0) useful-min)))
 
-(defn- region-mask [bytecode]
+(defn- region-mask [bytecode &opt runs]
   # Array of little-endian 64-bit words as zero-padded 16-digit hex strings,
   # one bit per instruction PC (bit set = native entry allowed).
   (def n (length bytecode))
   (def marked (if (<= n small-def-max)
                (seq [_ :range [0 n]] true)
-               (map |(>= $ useful-min) (native-run-lengths bytecode))))
+               (map |(>= $ useful-min) (if runs runs (native-run-lengths bytecode)))))
   (def nwords (if (zero? n) 0 (+ 1 (div (- n 1) 64))))
   (def words @[])
   (for w 0 nwords
@@ -303,7 +346,9 @@ static inline int nx_checkint(Bender x) {
   (def b @"")
   (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
   (def tag (string "nx_" id))
-  (def mask (region-mask (d :bytecode)))
+  (def mask (if s1a-on
+               (region-mask (d :bytecode) (native-run-lengths-s1a (d :bytecode) receivers))
+               (region-mask (d :bytecode))))
   (def numeric-sum? (numeric-sum-pattern? d))
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
