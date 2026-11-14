@@ -62,9 +62,20 @@ void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
 #ifndef BENDER_FIBER_STACK_BYTES
 #define BENDER_FIBER_STACK_BYTES (2 * 1024 * 1024)
 #endif
-/* Guard size, fully locked behind the usable region. */
+/* Red zone: emergency space just below the usable window, committed on
+ * first touch (Phase D3) so an overflow can surface as a catchable error. */
 #ifndef BENDER_FIBER_GUARD_BYTES
 #define BENDER_FIBER_GUARD_BYTES (64 * 1024)
+#endif
+/* Hard guard (AI-authored): the lowest bytes of every mapping, below the
+ * red zone. The fault handler never commits it, so it stays PROT_NONE for
+ * the mapping's whole life. Without it, a red zone consumed to the mapping
+ * base left nothing between the stack and whatever writable mapping the
+ * kernel had placed just below (typically another fiber stack's committed
+ * top), and an over-cap descent ran on silently instead of faulting. Like
+ * the INIT/GROW sizes below, a multiple of the largest supported page. */
+#ifndef BENDER_FIBER_HARD_GUARD_BYTES
+#define BENDER_FIBER_HARD_GUARD_BYTES (64 * 1024)
 #endif
 /* Phase D (segmented growth): reserve the full window up front but commit
  * only this much initially, extending downward in CHUNK steps on guard
@@ -87,15 +98,17 @@ void bender_fiber_growstack_init(void) {}
  * growth is transparent to both switchers since stacks extend downward
  * and the saved sp never moves).
  *
- * Layout: [mapping base][red zone: guard, PROT_NONE, forever][usable:
- * reserved PROT_NONE, committed top-down from INIT in CHUNK steps].
+ * Layout: [mapping base][hard guard: PROT_NONE, forever][red zone:
+ * PROT_NONE until touched][usable: reserved PROT_NONE, committed
+ * top-down from INIT in CHUNK steps].
  * A fault anywhere in the uncommitted usable window commits down to
  * (and including) the faulting chunk and resumes; the faulting
  * instruction retries transparently. Single-step growth would miss
  * large single-frame jumps (deep GC/mark chains can move sp a long
  * way at once), so the commit target derives from the fault address
  * itself, rounded down to a chunk. A fault in the red zone is overflow
- * (slice 1: identified abort; catchable errors are the D3 follow-up).
+ * (slice 1: identified abort; catchable errors are the D3 follow-up);
+ * a fault in the hard guard below it is the fatal end of the mapping.
  * Anything else chains to the previously installed action (ASan, user
  * os/sigaction handlers). macOS delivers below-mapping faults as
  * SIGBUS, so both signals are handled with the same logic; Linux
@@ -171,6 +184,8 @@ static void bender_growstack_segv(int sig, siginfo_t *info, void *uctx) {
     if (NULL != base) {
         char *f = (char *) fault;
         size_t chunk = (size_t) BENDER_FIBER_STACK_GROW_BYTES;
+        /* The hard guard [base, redbase) is never committed. */
+        char *redbase = base + (size_t) BENDER_FIBER_HARD_GUARD_BYTES;
         if (f >= usable && f < committed) {
             /* Growth fault anywhere in the uncommitted window: commit
              * down to the faulting chunk (jump-proof) and resume. */
@@ -183,17 +198,17 @@ static void bender_growstack_segv(int sig, siginfo_t *info, void *uctx) {
                 return;
             }
             /* Commit failed: fall through and die below. */
-        } else if (f >= base && f < usable) {
+        } else if (f >= redbase && f < usable) {
             /* Red-zone entry (Phase D3): commit down to the faulting
-             * chunk the same way (bounded by the mapping base) and arm
+             * chunk the same way (bounded by the hard guard) and arm
              * the overflow flag; a call-path poll converts it to a
              * catchable error and clears it. Repeated entries consume
              * the red zone progressively, so straight-line descents
-             * without polls still terminate at the base instead of
-             * livelocking. Shared fibers get the identical treatment
+             * without polls still terminate at the hard guard instead
+             * of livelocking. Shared fibers get the identical treatment
              * (flag is per-fiber). */
-            uintptr_t off = (uintptr_t) (f - base);
-            char *target = base + (off / chunk) * chunk;
+            uintptr_t off = (uintptr_t) (f - redbase);
+            char *target = redbase + (off / chunk) * chunk;
             size_t len = (size_t) (committed - target);
             fiber->stack_overflowed = 1;
             if (len > 0 && 0 == mprotect(target, len, PROT_READ | PROT_WRITE)) {
@@ -202,10 +217,11 @@ static void bender_growstack_segv(int sig, siginfo_t *info, void *uctx) {
                 return;
             }
             /* Nothing left (or commit failed): fall through and die. */
-        } else if (NULL != fiber && f < base &&
-                committed == base) {
-            /* Below a fully consumed mapping: our overflow, out of red
-             * space. Name it, then die via the old action. */
+        } else if (NULL != fiber && f < redbase &&
+                (f >= base || committed == redbase)) {
+            /* In the hard guard, or below a mapping whose red zone is
+             * fully consumed: our overflow, out of red space. Name it,
+             * then die via the old action. */
             static const char msg[] = "bender: fiber native stack overflow\n";
             (void) write(STDERR_FILENO, msg, sizeof(msg) - 1);
         } else {
@@ -312,8 +328,10 @@ static void *fiber_native_stack_alloc(size_t *out_total, size_t *out_guard, void
 #else
     long page = sysconf(_SC_PAGESIZE);
     if (page <= 0) page = 4096;
-    size_t guard = ((size_t)BENDER_FIBER_GUARD_BYTES + (size_t)page - 1) /
-                   (size_t)page * (size_t)page;
+    size_t guard = (((size_t)BENDER_FIBER_GUARD_BYTES + (size_t)page - 1) /
+                    (size_t)page * (size_t)page) +
+                   (((size_t)BENDER_FIBER_HARD_GUARD_BYTES + (size_t)page - 1) /
+                    (size_t)page * (size_t)page);
     size_t total = guard + BENDER_FIBER_STACK_BYTES;
     void *p = mmap(NULL, total, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (MAP_FAILED == p) BENDER_OUT_OF_MEMORY;
