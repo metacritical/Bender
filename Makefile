@@ -231,6 +231,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/compile.c \
 				   src/core/compile_api.c \
 				   src/core/compile_funcdef.c \
+				   src/core/compile_value.c \
 				   src/core/corelib.c \
 				   src/core/debug.c \
 				   src/core/emit.c \

@@ -94,4 +94,7 @@ BENDERC_PRIVATE int benderc_check_nil_form(Bender x, Bender *capture, uint32_t f
 BENDERC_PRIVATE BendercCondKind benderc_branch_cond(BenderCompiler *c, Bender form, Bender *inner);
 BENDERC_PRIVATE uint8_t benderc_cond_false_jump(BendercCondKind kind);
 
+/* Call compilation (compile_call.c), used by benderc_value. */
+BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, BenderSlot fun, const Bender *form);
+
 #endif

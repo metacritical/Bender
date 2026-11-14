@@ -7703,6 +7703,7 @@
      # Modules split from compile.c follow it directly so its code stays one
      # contiguous block in the amalgamation (layout-sensitive; see
      # docs/internals/compiler-module-map.md).
+     "src/core/compile_value.c"
      "src/core/compile_funcdef.c"
      "src/core/compile_api.c"
      "src/core/corelib.c"
