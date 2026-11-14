@@ -174,6 +174,7 @@ core_src = [
   'src/core/regalloc.c',
   'src/core/run.c',
   'src/core/specials.c',
+  'src/core/specials_fn.c',
   'src/core/specials_table.c',
   'src/core/state.c',
   'src/core/string.c',

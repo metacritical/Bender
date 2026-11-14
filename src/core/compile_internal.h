@@ -60,4 +60,22 @@ BENDERC_PRIVATE BenderSlot benderc_break(BenderFopts opts, int32_t argn, const B
 BENDERC_PRIVATE BenderSlot benderc_while(BenderFopts opts, int32_t argn, const Bender *argv);
 BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bender *argv);
 
+/* Binding helpers: destructuring and the def leaf, used by fn. */
+BENDERC_PRIVATE int destructure(BenderCompiler *c,
+                                Bender left,
+                                BenderSlot right,
+                                int (*leaf)(BenderCompiler *c,
+                                            const uint8_t *sym,
+                                            BenderSlot s,
+                                            BenderTable *attr),
+                                BenderTable *attr);
+BENDERC_PRIVATE int defleaf(
+    BenderCompiler *c,
+    const uint8_t *sym,
+    BenderSlot s,
+    BenderTable *tab);
+
+/* Add a funcdef to the top most function scope (while and fn). */
+BENDERC_PRIVATE int32_t benderc_addfuncdef(BenderCompiler *c, BenderFuncDef *def);
+
 #endif
