@@ -1774,7 +1774,8 @@ enum BenderInstructionType {
     JINT_SSI, /* Slot(1), Slot(1), Immediate(1) */
     JINT_SSU, /* Slot(1), Slot(1), Unsigned Immediate(1) */
     JINT_SES, /* Slot(1), Environment(1), Far Slot(1) */
-    JINT_SC /* Slot(1), Constant(2) */
+    JINT_SC, /* Slot(1), Constant(2) */
+    JINT_SSC /* Slot(1), Slot(1), Constant(1) -- AI-authored, JOP_CALL_K */
 };
 
 /* All opcodes for the bytecode interpreter. */
@@ -1884,6 +1885,16 @@ enum BenderOpCode {
      * the array synchronously and never retains it. Appended at the end so
      * existing opcode numbers and marshalled bytecode are unchanged. */
     JOP_MAKE_SCRATCH_TUPLE,
+    /* AI-authored (bytecode increment 2): one-argument call
+     * superinstructions, appended so existing opcode numbers and marshalled
+     * bytecode are unchanged. Each is exactly `ld* T K; push T; call A B`
+     * without the write of T: A = destination, B = callee slot, C = the
+     * argument -- a constant-pool index (callk, JINT_SSC), an unsigned
+     * integer 0..255 (calli, JINT_SSU) or a slot (call1, JINT_SSS). The
+     * VM handlers live in src/core/vm_superops.h. */
+    JOP_CALL_K,
+    JOP_CALL_I,
+    JOP_CALL_1,
     JOP_INSTRUCTION_COUNT
 };
 

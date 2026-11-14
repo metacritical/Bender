@@ -223,6 +223,11 @@ struct BenderCompiler {
      * :legacy-codegen key in the compile environment). */
     int legacy_codegen;
 
+    /* AI-authored (bytecode increment 2): nonzero emits the one-argument
+     * call superinstructions (src/core/superops.c). Off under the legacy
+     * switch and under BENDER_CODEGEN_SUPEROPS=0. */
+    int superop_codegen;
+
     /* AI-authored (bytecode increment 1, item c): slot index that the next
      * def/var leaf may name in place instead of copying, or -1. */
     int32_t def_coalesce_index;

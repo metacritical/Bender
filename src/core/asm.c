@@ -75,6 +75,9 @@ static const BenderInstructionDef bender_ops[] = {
     {"bxor", JOP_BXOR},
     {"bxorim", JOP_BXOR_IMMEDIATE},
     {"call", JOP_CALL},
+    {"call1", JOP_CALL_1},
+    {"calli", JOP_CALL_I},
+    {"callk", JOP_CALL_K},
     {"clo", JOP_CLOSURE},
     {"cmp", JOP_COMPARE},
     {"cncl", JOP_CANCEL},
@@ -474,6 +477,15 @@ static uint32_t read_instruction(
                 bender_asm_error(a, "expected 2 arguments: (op, slot, constant)");
             instr |= doarg(a, BENDER_OAT_SLOT, 1, 1, 0, argt[1]);
             instr |= doarg(a, BENDER_OAT_CONSTANT, 2, 2, 0, argt[2]);
+            break;
+        }
+        case JINT_SSC: {
+            /* AI-authored (bytecode increment 2): (callk dest callee constant) */
+            if (bender_tuple_length(argt) != 4)
+                bender_asm_error(a, "expected 3 arguments: (op, slot, slot, constant)");
+            instr |= doarg(a, BENDER_OAT_SLOT, 1, 1, 0, argt[1]);
+            instr |= doarg(a, BENDER_OAT_SLOT, 2, 1, 0, argt[2]);
+            instr |= doarg(a, BENDER_OAT_CONSTANT, 3, 1, 0, argt[3]);
             break;
         }
     }
@@ -911,6 +923,7 @@ Bender bender_asm_decode_instruction(uint32_t instr) {
         case JINT_SSS:
         case JINT_SES:
         case JINT_SSU:
+        case JINT_SSC:
             ret = tup4(name,
                        bender_wrap_integer(oparg(1, 0xFF)),
                        bender_wrap_integer(oparg(2, 0xFF)),

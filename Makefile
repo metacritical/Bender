@@ -208,7 +208,9 @@ BENDER_LOCAL_HEADERS=src/core/features.h \
 					src/core/compile.h \
 					src/core/bytecode_internal.h \
 					src/core/emit.h \
-					src/core/symcache.h
+					src/core/symcache.h \
+					src/core/superops.h \
+					src/core/vm_superops.h
 
 BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/arena.c \
@@ -260,7 +262,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/value.c \
 				   src/core/vector.c \
 				   src/core/vm.c \
-				   src/core/wrap.c
+				   src/core/wrap.c \
+				   src/core/superops.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \

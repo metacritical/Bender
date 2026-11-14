@@ -112,7 +112,10 @@ const enum BenderInstructionType bender_instructions[JOP_INSTRUCTION_COUNT] = {
     JINT_SSU, /* JOP_BAND_IMMEDIATE, */
     JINT_SSU, /* JOP_BOR_IMMEDIATE, */
     JINT_SSU, /* JOP_BXOR_IMMEDIATE, */
-    JINT_SS /* JOP_MAKE_SCRATCH_TUPLE, */
+    JINT_SS, /* JOP_MAKE_SCRATCH_TUPLE, */
+    JINT_SSC, /* JOP_CALL_K, */
+    JINT_SSU, /* JOP_CALL_I, */
+    JINT_SSS /* JOP_CALL_1, */
 };
 
 /* Keep track of how large corelib is. Useful
@@ -192,6 +195,13 @@ int bender_verify(BenderFuncDef *def) {
             case JINT_SC: {
                 if ((int32_t)((instr >> 8) & 0xFF) >= sc) return 4;
                 if ((int32_t)(instr >> 16) >= def->constants_length) return 7;
+                continue;
+            }
+            case JINT_SSC: {
+                /* AI-authored (bytecode increment 2): JOP_CALL_K. */
+                if ((int32_t)((instr >> 8) & 0xFF) >= sc ||
+                        (int32_t)((instr >> 16) & 0xFF) >= sc) return 4;
+                if ((int32_t)(instr >> 24) >= def->constants_length) return 7;
                 continue;
             }
             case JINT_SES: {

@@ -255,6 +255,9 @@ void bender_bytecode_remove_unused_constants(BenderFuncDef *def) {
             case JOP_LOAD_CONSTANT:
                 bs_set_bit(bitset, E);
                 continue;
+            case JOP_CALL_K: /* AI-authored (bytecode increment 2) */
+                bs_set_bit(bitset, code[pc] >> 24);
+                continue;
         }
     }
 
@@ -286,6 +289,9 @@ void bender_bytecode_remove_unused_constants(BenderFuncDef *def) {
                     continue;
                 case JOP_LOAD_CONSTANT:
                     code[pc] = (code[pc] & 0xFFFF) | (constant_remaps[E] << 16);
+                    continue;
+                case JOP_CALL_K: /* remapped index only shrinks: stays 8-bit */
+                    code[pc] = (code[pc] & 0xFFFFFF) | (constant_remaps[code[pc] >> 24] << 24);
                     continue;
             }
         }
@@ -360,6 +366,7 @@ void bender_bytecode_compact_slots(BenderFuncDef *def) {
                 break;
             case JINT_SSI:
             case JINT_SSU:
+            case JINT_SSC:
                 nslots = 2;
                 slots[0] = (code[pc] >> 8) & 0xFFU;
                 slots[1] = (code[pc] >> 16) & 0xFFU;
@@ -403,6 +410,7 @@ void bender_bytecode_compact_slots(BenderFuncDef *def) {
                 break;
             case JINT_SSI:
             case JINT_SSU:
+            case JINT_SSC:
                 code[pc] = (code[pc] & 0xFF0000FFU) | ((slots[0] & 0xFF) << 8) | ((slots[1] & 0xFF) << 16);
                 break;
             case JINT_SSS:

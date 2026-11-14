@@ -84,6 +84,13 @@ uint32_t *bender_bytecode_inline_chunk(BenderFuncDef *idef,
             case JINT_SSS:
                 newi += (slot_delta << 8) | (slot_delta << 16) | (slot_delta << 24);
                 break;
+            case JINT_SSC:
+                /* AI-authored (bytecode increment 2): JOP_CALL_K. The
+                 * compiler only inlines when every shifted index still fits
+                 * 8 bits (benderc_superop_inline_fits). */
+                bender_assert((newi >> 24) + const_delta <= 0xFF, "inlined callk constant index too big");
+                newi += (slot_delta << 8) | (slot_delta << 16) | (const_delta << 24);
+                break;
         }
         if (is_tail) {
             bender_v_push(code, newi);

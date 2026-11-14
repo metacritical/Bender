@@ -96,6 +96,14 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
                 nins = 1;
                 ins[0] = Ie;
                 break;
+            /* AI-authored (bytecode increment 2): write A, read callee B */
+            case JOP_CALL_K:
+            case JOP_CALL_I:
+                out = Ia;
+                pin = 1;
+                nins = 1;
+                ins[0] = Ib;
+                break;
             /* Write A, Read B */
             case JOP_SIGNAL:
                 out = Ia;
@@ -169,6 +177,7 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
             case JOP_RESUME:
             case JOP_CANCEL:
             case JOP_NEXT:
+            case JOP_CALL_1:
                 pin = 1;
                 out = Ia;
                 nins = 2;
