@@ -193,7 +193,7 @@ static inline int nx_checkint(Bender x) {
 # argument is an integer or keyword constant pushed right before it. This only
 # moves region ENTRY points; every op keeps its exact fallback.
 (defn- callee-loaded? [prev slot]
-  (if (= (prev 1) slot)
+  (if (= (get prev 1) slot)
     (if (= 'ldc (prev 0)) true (if (= 'ldu (prev 0)) true (= 'lds (prev 0))))
     false))
 
