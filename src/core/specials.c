@@ -27,6 +27,7 @@
 #include "util.h"
 #include "vector.h"
 #include "emit.h"
+#include "state.h"
 #endif
 
 static int bad_16bit_jump(int32_t lab1, int32_t lab2) {
@@ -931,30 +932,104 @@ static int benderc_is_tagged_function(Bender x, uint32_t fun_tag) {
     return (fun->def->flags & BENDER_FUNCDEF_FLAG_TAG) == fun_tag;
 }
 
-/* Classify a branch condition. *inner receives the form that must still be
- * evaluated; the kind says how its value decides the branch. */
-static BendercCondKind benderc_branch_cond(BenderCompiler *c, Bender form, Bender *inner) {
-    BendercCondKind kind = BENDERC_COND_TRUTHY;
-    *inner = form;
-    if (!bender_checktype(form, BENDER_TUPLE)) return kind;
-    BenderTuple tup = bender_unwrap_tuple(form);
-    if (bender_tuple_flag(tup) & BENDER_TUPLE_FLAG_BRACKETCTOR) return kind;
-    if (bender_tuple_length(tup) != 3) return kind;
-    if (benderc_is_splice_form(tup[1]) || benderc_is_splice_form(tup[2])) return kind;
-    Bender head;
-    if (!benderc_peek_global_head(c, tup[0], &head)) return kind;
-    int eq = benderc_is_tagged_function(head, BENDER_FUN_EQ);
-    int neq = !eq && benderc_is_tagged_function(head, BENDER_FUN_NEQ);
-    if (!eq && !neq) return kind;
-    /* Same operand preference as benderc_check_nil_form. */
-    if (bender_checktype(tup[1], BENDER_NIL)) {
-        *inner = tup[2];
-    } else if (bender_checktype(tup[2], BENDER_NIL)) {
-        *inner = tup[1];
-    } else {
-        return kind;
+/* The core `not` cfunction (math.c), identified by pointer like the
+ * `string` fold in compile.c: a user binding is a different value. */
+Bender bender_not(int32_t argc, Bender *argv);
+
+/* AI-authored (bytecode increment 1, item b): the core `nil?` is a
+ * boot.ben Bender function, `(defn nil? [x] (= x nil))`. A candidate is
+ * accepted only when it is the very function bound to `nil?` in this VM's
+ * core environment (so any user rebinding, local or global, disables the
+ * lowering), is not being traced, and its definition still has exactly
+ * the one-argument `ldn; eq; ret` shape. The shape check keeps the
+ * lowering semantically exact even if the core binding itself were
+ * replaced in place. */
+static int benderc_is_core_nilp(Bender value) {
+    if (!bender_checktype(value, BENDER_FUNCTION)) return 0;
+    BenderFunction *f = bender_unwrap_function(value);
+    if (f->gc.flags & BENDER_FUNCFLAG_TRACE) return 0;
+    if (NULL == bender_vm.core_env) return 0;
+    Bender core = bender_wrap_nil();
+    if (bender_resolve(bender_vm.core_env, bender_csymbol("nil?"), &core) != BENDER_BINDING_DEF)
+        return 0;
+    if (!bender_checktype(core, BENDER_FUNCTION) || bender_unwrap_function(core) != f) return 0;
+    BenderFuncDef *def = f->def;
+    if (def->arity != 1 || def->min_arity != 1 || def->max_arity != 1) return 0;
+    if (def->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_STRUCTARG |
+                      BENDER_FUNCDEF_FLAG_NAMEDARGS)) return 0;
+    if (def->bytecode_length != 3 || def->environments_length != 0) return 0;
+    uint32_t i0 = def->bytecode[0], i1 = def->bytecode[1], i2 = def->bytecode[2];
+    if ((i0 & 0x7F) != JOP_LOAD_NIL || (i1 & 0x7F) != JOP_EQUALS || (i2 & 0x7F) != JOP_RETURN)
+        return 0;
+    uint32_t nilreg = (i0 >> 8) & 0xFF;
+    uint32_t dest = (i1 >> 8) & 0xFF, lhs = (i1 >> 16) & 0xFF, rhs = i1 >> 24;
+    if (nilreg == 0 || dest != ((i2 >> 8) & 0xFFFFFF)) return 0;
+    return (lhs == 0 && rhs == nilreg) || (lhs == nilreg && rhs == 0);
+}
+
+static BendercCondKind benderc_negate_cond(BendercCondKind kind) {
+    switch (kind) {
+        case BENDERC_COND_TRUTHY:
+            return BENDERC_COND_FALSY;
+        case BENDERC_COND_FALSY:
+            return BENDERC_COND_TRUTHY;
+        case BENDERC_COND_NIL:
+            return BENDERC_COND_NOTNIL;
+        default:
+            return BENDERC_COND_NIL;
     }
-    return eq ? BENDERC_COND_NIL : BENDERC_COND_NOTNIL;
+}
+
+/* Classify a branch condition. *inner receives the form that must still be
+ * evaluated; the kind says how its value decides the branch.
+ *
+ * Item (b): `(nil? x)` becomes a nil test of x and `(not x)` flips the
+ * sense of x's own classification (so `(not (nil? x))` is a not-nil test
+ * and `(not (not x))` a truthiness test of x). Both functions are total
+ * for exactly one argument, so no error can be lost. The lowered call is
+ * no longer a JOP_CALL and therefore no longer a quantum poll point; every
+ * remaining call and back-edge polls exactly as before. */
+static BendercCondKind benderc_branch_cond(BenderCompiler *c, Bender form, Bender *inner) {
+    int negated = 0;
+    BendercCondKind kind = BENDERC_COND_TRUTHY;
+    for (int depth = 0; depth < 16; depth++) {
+        if (!bender_checktype(form, BENDER_TUPLE)) break;
+        BenderTuple tup = bender_unwrap_tuple(form);
+        if (bender_tuple_flag(tup) & BENDER_TUPLE_FLAG_BRACKETCTOR) break;
+        int32_t len = bender_tuple_length(tup);
+        if (len != 2 && len != 3) break;
+        if (benderc_is_splice_form(tup[1]) || (len == 3 && benderc_is_splice_form(tup[2]))) break;
+        Bender head;
+        if (!benderc_peek_global_head(c, tup[0], &head)) break;
+        if (len == 2) {
+            if (bender_checktype(head, BENDER_CFUNCTION) &&
+                    bender_unwrap_cfunction(head) == bender_not) {
+                negated = !negated;
+                form = tup[1];
+                continue;
+            }
+            if (benderc_is_core_nilp(head)) {
+                kind = BENDERC_COND_NIL;
+                form = tup[1];
+            }
+            break;
+        }
+        int eq = benderc_is_tagged_function(head, BENDER_FUN_EQ);
+        int neq = !eq && benderc_is_tagged_function(head, BENDER_FUN_NEQ);
+        if (!eq && !neq) break;
+        /* Same operand preference as benderc_check_nil_form. */
+        if (bender_checktype(tup[1], BENDER_NIL)) {
+            form = tup[2];
+        } else if (bender_checktype(tup[2], BENDER_NIL)) {
+            form = tup[1];
+        } else {
+            break;
+        }
+        kind = eq ? BENDERC_COND_NIL : BENDERC_COND_NOTNIL;
+        break;
+    }
+    *inner = form;
+    return negated ? benderc_negate_cond(kind) : kind;
 }
 
 /* Opcode that jumps when the classified condition does NOT hold. */
