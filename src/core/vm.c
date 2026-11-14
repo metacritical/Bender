@@ -4113,6 +4113,12 @@ int bender_init(void) {
     /* Native-to-native continuation is on unless explicitly disabled, so one
      * binary can run both halves of an A/B with an identical executor set. */
     bender_vm.native_continuation = getenv("BENDER_NATIVE_NO_CONTINUATION") == NULL;
+    /* AI-authored (S3-lite) run-time switch; written only when the variable
+     * is set, so concurrent VM inits never race on the default. */
+    {
+        const char *s3 = getenv("BENDER_NATIVE_S3LITE");
+        if (NULL != s3) bender_native_s3lite = atoi(s3);
+    }
     bender_vm.native_continuations = 0;
     bender_vm.native_continuation_refusals = 0;
     bender_vm.native_returns = 0;

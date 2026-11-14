@@ -1,0 +1,48 @@
+# AI-authored fixture for the S3-lite executor fast paths:
+#   field-sum    reads two keyword fields with call syntax, (r :a) / (r :b),
+#                from every record in `rs` -- the inline bucket-hint read.
+#   mutate-read  reads (t :a), then calls the Bender function `mut` (a VM
+#                exit) which may delete, re-add or rehash t between reads.
+#   eq-count     `=` and `not=` over parallel value lists -- the native
+#                identity / mixed-type equality.
+# Each returns one number so the differential harness compares one value.
+# A record field value is a number or nil; nil counts as a miss.
+(defn field-sum [rs]
+  (var s 0) (var miss 0) (var i 0)
+  (while (< i (length rs))
+    (def r (in rs i))
+    (def a (r :a))
+    (def b (r :b))
+    (if a (+= s a) (++ miss))
+    (if b (+= s (* 100 b)) (++ miss))
+    (++ i))
+  (+ (* s 1000) miss))
+(defn mutate-read [t mut n]
+  (var s 0) (var i 0)
+  (while (< i n)
+    (def v (t :a))
+    (if v (+= s v) (+= s 1000000))
+    (mut t i)
+    (++ i))
+  s)
+(defn eq-count [xs ys]
+  (var e 0) (var i 0)
+  (while (< i (length xs))
+    (when (= (in xs i) (in ys i)) (++ e))
+    (when (not= (in xs i) (in ys i)) (+= e 100))
+    (++ i))
+  e)
+# Mutator used by mutate-read: step i chooses the change.
+(defn mutate [t i]
+  (case (% i 6)
+    0 (put t :a nil)                        # delete (tombstone)
+    1 (put t :a (+ i 1))                    # re-add after delete
+    2 (for j 0 40 (put t (keyword "m" i "-" j) j)) # grow: rehash
+    3 (put t :a nil)
+    4 (table/setproto t @{:a 7})            # absent own key, prototype hit
+    5 (put t :a 5)))                        # own key shadows the prototype
+# The emitter analyses only definitions reachable from the top-level thunk.
+(assert (= 0 (field-sum @[])))
+(assert (= 1 (mutate-read @{:a 1} (fn [t i] nil) 1)))
+(assert (= 1 (eq-count @[1] @[1])))
+(assert (table? (mutate @{} 0)))

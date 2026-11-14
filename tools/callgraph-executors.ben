@@ -159,10 +159,36 @@
     (def merged (or (get cont-by-key key) @{}))
     (each pc (keys pcs) (put merged pc true))
     (put cont-by-key key merged))
+  # AI-authored (S3-lite): per-PC receiver types for field-read site
+  # selection (loop-executor/field-read-pcs). A name bucket's rows union per
+  # PC; any :open vector or length disagreement makes the evidence unknown
+  # (nil), and unknown evidence falls back to the static site pattern. This
+  # only chooses WHERE an inline read is emitted -- the read re-checks its
+  # receiver and key at run time. With a profile but no row for the
+  # definition (it never ran in training) the evidence is :cold and no
+  # inline read is emitted for it.
+  # (Written without gensym-producing macros; see loop-executor.ben.)
+  (defn- fold-receivers [bucket]
+    (var acc nil)
+    (var bad false)
+    (var i 0)
+    (while (< i (length bucket))
+      (def r (get (bucket i) :receivers))
+      (cond
+        (not (indexed? r)) (set bad true)
+        (nil? acc) (set acc (map (fn [x] x) r))
+        (not= (length acc) (length r)) (set bad true)
+        (set acc (map (fn [x y] (cond (nil? x) y (nil? y) x [;x ;y])) acc r)))
+      (++ i))
+    (if bad nil acc))
   (each id executors
+    (def info (get defs id))
+    (def bucket (if profile-index (get profile-index (info :name)) nil))
     (buffer/push-string cout
-      (loop-executor/emit id ((get defs id) :d)
-                          (get cont-by-key (get executor-keys id)))))
+      (loop-executor/emit id (info :d)
+                          (get cont-by-key (get executor-keys id))
+                          (if bucket (fold-receivers bucket)
+                            (if profile-index :cold nil)))))
   (each line continuation-lines (print line))
   (spit (string outdir "/native-continuations.txt")
         (if (empty? continuation-lines) ""

@@ -194,6 +194,7 @@
                             :maxs (map prof-bound (get info :maxs @[]))
                             :calls (get info :calls 0)
                             :calledges (get info :calledges)
+                            :receivers (get info :receivers)
                             :from (get info :from :home)
                             :type-from (get info :type-from @[])})
         (put profile-index nm bucket)))
