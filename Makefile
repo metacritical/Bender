@@ -520,7 +520,7 @@ test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) bu
 .PHONY: test-callgraph-golden
 test-callgraph-golden: $(BENDER_TARGET)
 	@test -z '$(RUN)' || { echo 'test-callgraph-golden does not support cross-RUN' >&2; exit 1; }
-	@CALLGRAPH_GOLDEN_BASE='$(CALLGRAPH_GOLDEN_BASE)' sh test/callgraph-golden.sh
+	@CALLGRAPH_GOLDEN_BASE='$(CALLGRAPH_GOLDEN_BASE)' CALLGRAPH_GOLDEN_SET='$(CALLGRAPH_GOLDEN_SET)' sh test/callgraph-golden.sh
 
 # The native executor suite is a shell script, so `make test` (which globs
 # test/suite*.ben) never runs it. It asserts real executor entry counts and

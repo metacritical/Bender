@@ -12,6 +12,7 @@
 #
 #   make test-callgraph-golden                       # baseline HEAD
 #   make test-callgraph-golden CALLGRAPH_GOLDEN_BASE=<rev>
+#   make test-callgraph-golden CALLGRAPH_GOLDEN_SET="BENDER_NATIVE_S1A=0"
 #
 # Extra local inputs (e.g. a large out-of-tree program) can be added with
 #   CALLGRAPH_GOLDEN_EXTRA="/abs/entry.ben[=/abs/profile.jdn] ..."
@@ -36,7 +37,20 @@ headtools="$repo/tools"
 # between the two sides or leak into a run.
 unset BENDER_NATIVE_EXECUTORS BENDER_EXECUTOR_EDGE_MIN_CALLS \
     BENDER_EXECUTOR_LEAF_MIN_CALLS BENDER_EXEC_DEBUG BENDER_CALL_DEBUG \
-    BENDER_SHAPE_REPORT BENDER_SEED_DEBUG BENDER_PROFILE BENDER_PROFILE_OUT
+    BENDER_SHAPE_REPORT BENDER_SEED_DEBUG BENDER_PROFILE BENDER_PROFILE_OUT \
+    BENDER_NATIVE_S3LITE BENDER_NATIVE_FIELD_HINT BENDER_NATIVE_EQ_IDENTITY \
+    BENDER_NATIVE_S1A BENDER_INLINE_DEBUG
+# Emit-time switches to apply to BOTH sides, e.g. the kill-switch-off proof:
+#   make test-callgraph-golden CALLGRAPH_GOLDEN_BASE=<rev> \
+#     CALLGRAPH_GOLDEN_SET="BENDER_NATIVE_S3LITE=0 BENDER_NATIVE_S1A=0"
+# Anything else the caller exports is dropped above, so it cannot make the two
+# sides differ or silently change what is compared.
+for kv in ${CALLGRAPH_GOLDEN_SET:-}; do
+    case $kv in
+        BENDER_NATIVE_*=*) export "$kv" ;;
+        *) echo "callgraph-golden: CALLGRAPH_GOLDEN_SET accepts BENDER_NATIVE_*=value only: $kv" >&2; exit 2 ;;
+    esac
+done
 export BENDER_NO_PROFILE=1
 fx=test/fixtures
 gx=$fx/callgraph-golden
