@@ -152,6 +152,7 @@ core_src = [
   'src/core/cfuns.c',
   'src/core/compile.c',
   'src/core/compile_api.c',
+  'src/core/compile_call.c',
   'src/core/compile_funcdef.c',
   'src/core/compile_value.c',
   'src/core/corelib.c',
