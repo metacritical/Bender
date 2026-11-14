@@ -113,6 +113,19 @@ static inline int nx_checkint(Bender x) {
 # fast path does not apply, so the VM remains the semantic authority.
 (def native-control {'call true 'push true 'push2 true 'push3 true
                      'mkscr true 'next true 'len true})
+# AI-authored (bytecode increment 2): the one-argument call
+# superinstructions (callk A B K, calli A B n, call1 A B x). Each is a `call`
+# whose single argument is a constant-pool entry, an integer or a slot
+# rather than a pushed value; they go through the same call ladder
+# (tools/loop-executor-call.ben) and fall back to their own PC, where the
+# VM re-executes the whole superinstruction.
+(def call-superops {'callk true 'calli true 'call1 true})
+
+# C expression of a call superinstruction's argument (z = its C field).
+(defn superop-arg [op z]
+  (if (= op 'callk) (string "d->constants[" z "]")
+    (if (= op 'calli) (string "bender_wrap_integer(" z ")")
+      (string "s[" z "]"))))
 
 (defn primitive-constant? [x]
   (or (nil? x) (boolean? x)
@@ -121,7 +134,7 @@ static inline int nx_checkint(Bender x) {
 (defn- allowed-op? [op]
   (or (get simple op) (get arithmetic op) (get comparisons op)
       (get branches op) (get boundaries op) (get native-control op)
-      (get bitwise op) (get shifts op) (= op 'bnot)
+      (get bitwise op) (get shifts op) (= op 'bnot) (get call-superops op)
       (= op 'in) (= op 'inim) (= op 'get) (= op 'puti)))
 
 (defn- base-eligible? [d]
@@ -155,6 +168,7 @@ static inline int nx_checkint(Bender x) {
   (while (>= i 0)
     (def op ((bytecode i) 0))
     (set (runs i) (cond
+                    (get call-superops op) 0
                     (or (and (get boundaries op) (not= op 'put)) (= op 'call)) 0
                     (or (= op 'ret) (= op 'retn)) 0
                     (= i (- n 1)) 1
@@ -178,14 +192,20 @@ static inline int nx_checkint(Bender x) {
 # argument is an integer or keyword constant pushed right before it. This only
 # moves region ENTRY points; every op keeps its exact fallback.
 (defn- container-read-call? [bytecode i receivers]
-  (if (not= 'call ((bytecode i) 0)) false
+  (def op ((bytecode i) 0))
+  (if (if (= 'call op) false (not (get call-superops op))) false
     (if (if (indexed? receivers) (= (length receivers) (length bytecode)) false)
       (indexed? (receivers i))
+      # Superinstructions: a constant argument is the (p 9) / (a :k) shape
+      # of ldi/ldc + push + call; a slot argument is not.
+      (if (= op 'calli) true
+      (if (= op 'callk) true
+      (if (= op 'call1) false
       (if (< i 2) false
         (if (not= 'push ((bytecode (- i 1)) 0)) false
           (if (not= ((bytecode (- i 2)) 1) ((bytecode (- i 1)) 1)) false
             (if (= 'ldi ((bytecode (- i 2)) 0)) true
-              (= 'ldc ((bytecode (- i 2)) 0)))))))))
+              (= 'ldc ((bytecode (- i 2)) 0))))))))))))
 
 (defn- native-run-lengths-s1a [bytecode receivers]
   (def n (length bytecode))
@@ -198,6 +218,7 @@ static inline int nx_checkint(Bender x) {
                     (if (= i (- n 1)) 1 (+ 1 (runs (+ i 1))))
                     (if (get boundaries op) (not= op 'put) false) 0
                     (= op 'call) 0
+                    (get call-superops op) 0
                     (= op 'ret) 0
                     (= op 'retn) 0
                     (= i (- n 1)) 1
@@ -297,6 +318,14 @@ static inline int nx_checkint(Bender x) {
     (>= (ldci 2) (length consts)) false
     (keyword? (consts (ldci 2)))))
 
+# AI-authored (bytecode increment 2): the same site as one superinstruction,
+#   (callk a callee k)                      k a keyword constant
+(defn- callk-field-site? [ins consts]
+  (cond
+    (not= 'callk (ins 0)) false
+    (>= (ins 3) (length consts)) false
+    (keyword? (consts (ins 3)))))
+
 (defn- receiver-has-table? [r]
   (if (indexed? r) (if (index-of :table r) true false) false))
 
@@ -307,9 +336,10 @@ static inline int nx_checkint(Bender x) {
   (def n (length bc))
   (def use-profile (if (indexed? receivers) (= (length receivers) n) false))
   (def out @{})
-  (var k 2)
+  (var k 0)
   (while (< k (- n 1))
-    (when (field-site? (bc k) (bc (- k 1)) (bc (- k 2)) consts)
+    (when (if (callk-field-site? (bc k) consts) true
+            (if (< k 2) false (field-site? (bc k) (bc (- k 1)) (bc (- k 2)) consts)))
       (when (if use-profile (receiver-has-table? (receivers k)) true)
         (put out k true)))
     (++ k))
@@ -696,6 +726,8 @@ static inline int nx_checkint(Bender x) {
       # call ladder in tools/loop-executor-call.ben (AI-authored split).
       (= op 'call)
       (call-ladder/emit-call-site out d k a c inline-sites field-pcs cont-pcs nil)
+      (get call-superops op)
+      (call-ladder/emit-call-site out d k a c inline-sites field-pcs cont-pcs (superop-arg op z))
 
       # Native `next` for arrays, tuples, strings, and buffers. This is the
       # iterator used by `each`; tables, structs, abstracts, fibers, and

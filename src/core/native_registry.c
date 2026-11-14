@@ -110,6 +110,9 @@ static int native_structure_matches(BenderFuncDef *d, const BenderNativeCode *n)
             case JOP_JUMP_IF_NIL: case JOP_JUMP_IF_NOT_NIL:
             /* Stage 2: exact words for guarded native ops and VM boundaries. */
             case JOP_CALL: case JOP_TAILCALL:
+            /* AI-authored (bytecode increment 2): call superinstructions,
+             * emitted through the same call ladder as JOP_CALL. */
+            case JOP_CALL_K: case JOP_CALL_I: case JOP_CALL_1:
             case JOP_PUSH: case JOP_PUSH_2: case JOP_PUSH_3:
             case JOP_GET: case JOP_IN: case JOP_IN_IMMEDIATE: case JOP_GET_INDEX:
             case JOP_LENGTH: case JOP_NEXT:
