@@ -610,10 +610,16 @@
             # (AI-authored, bytecode increment 1 copy coalescing) the call
             # writing the named slot directly, where the binding is born at
             # the instruction after the call. Both are born at pc + 2.
-            (def call-shape (and (> pc 1) (< (+ pc 1) (length ins))
-                                 (= 'push ((ins (- pc 1)) 0))
-                                 (= 'call ((ins (+ pc 1)) 0))
-                                 (= (op 1) ((ins (+ pc 1)) 2))))
+            # AI-authored (bytecode increment 2): the generation-2 codegen
+            # emits the same site as `ldc r P; call1 A r x` (no push).
+            (def fused (and (< (+ pc 1) (length ins)) (= 'call1 ((ins (+ pc 1)) 0))))
+            (def call-shape (and (< (+ pc 1) (length ins))
+                                 (= (op 1) ((ins (+ pc 1)) 2))
+                                 (if fused
+                                   (> pc 0)
+                                   (and (> pc 1)
+                                        (= 'push ((ins (- pc 1)) 0))
+                                        (= 'call ((ins (+ pc 1)) 0))))))
             (def copied (and call-shape (< (+ pc 2) (length ins))
                              (= 'movn ((ins (+ pc 2)) 0))
                              (= ((ins (+ pc 1)) 1) ((ins (+ pc 2)) 2))))
@@ -625,13 +631,14 @@
                                                 (= (m 3) nm)))
                                    (d :symbolmap))))
               (error "mkimage: protected call shape refused"))
-            (var argslot ((ins (- pc 1)) 1))
-            (var origin (ins (- pc 2)))
+            (var argslot (if fused ((ins (+ pc 1)) 3) ((ins (- pc 1)) 1)))
+            (def origin-pc (if fused (- pc 1) (- pc 2)))
+            (var origin (ins origin-pc))
             (when (= 'movn (origin 0))
-              (unless (and (= argslot (origin 1)) (>= pc 3))
+              (unless (and (= argslot (origin 1)) (>= origin-pc 1))
                 (error "mkimage: protected original forwarding refused"))
               (set argslot (origin 2))
-              (set origin (ins (- pc 3))))
+              (set origin (ins (- origin-pc 1))))
             (unless (and (= 'clo (origin 0)) (= argslot (origin 1))
                          (pure-leaf/matches? (get protected nm) ((d :defs) (origin 2)))
                          (find (fn [m] (and (= (m 0) binding-pc)

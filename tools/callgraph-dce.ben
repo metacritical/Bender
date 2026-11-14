@@ -64,6 +64,7 @@
     'cmp true 'next true 'in true 'len true 'get true 'put true 'puti true
     'jmp true 'jmpif true 'jmpno true 'jmpni true 'jmpnn true
     'call true 'tcall true 'ret true 'retn true 'err true 'res true
+    'callk true 'calli true 'call1 true
     'push true 'push2 true 'push3 true 'pusha true
     'mkarr true 'mktup true 'mkbtp true 'mkbuf true 'mkstr true 'mkstu true
     'mktab true})
@@ -81,7 +82,7 @@
     'lt true 'ltim true 'gt true 'gtim true 'lte true 'gte true
     'eq true 'eqim true 'neq true 'neqim true 'ltu true 'gtu true
     'cmp true 'next true 'in true 'len true 'get true
-    'call true 'tcall true
+    'call true 'tcall true 'callk true 'calli true 'call1 true
     'mkarr true 'mktup true 'mkbtp true 'mkbuf true 'mkstr true 'mkstu true
     'mktab true})
 
@@ -158,6 +159,23 @@
       # Call sites: pattern 2 when a fn value is a pending ARGUMENT
       # (callee slot is not a push and never reaches `pending`).
       (or (= op 'call) (= op 'tcall))
+      (do (when (pending-fn?)
+          (set bad [2 pc "function value pending as call argument"]))
+        (set pending @[]))
+
+      # AI-authored (bytecode increment 2): call superinstructions pass
+      # their one argument directly -- a slot (call1) or a constant (callk).
+      (= op 'call1)
+      (do (when (if (pending-fn?) true (get fnslots (ins 3)))
+          (set bad [2 pc "function value pending as call argument"]))
+        (set pending @[]))
+      (= op 'callk)
+      (do (def kc (get consts (ins 3)))
+        (when (if (pending-fn?) true
+                (if (= :function (type kc)) true (= :cfunction (type kc))))
+          (set bad [2 pc "function value pending as call argument"]))
+        (set pending @[]))
+      (= op 'calli)
       (do (when (pending-fn?)
           (set bad [2 pc "function value pending as call argument"]))
         (set pending @[]))
