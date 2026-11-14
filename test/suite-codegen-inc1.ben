@@ -1,0 +1,218 @@
+# AI-authored (agent-implemented) durable suite for bytecode increment 1:
+#   (a) source-level (= nil x) / (not= nil x) branches -> jmpnn / jmpni,
+#   (b) (nil? x) / (not x) in branch position -> direct branches,
+#   (c) def/var copy coalescing (no `movn named temp`).
+# Every case is compiled twice in this process, once with the new code
+# generator and once with the legacy kill switch (:legacy-codegen in the
+# compile environment, the same switch as BENDER_CODEGEN_LEGACY=1), and
+# must agree on results, error values and the faulting instruction's
+# opcode and source line/column. It also asserts the new bytecode shapes,
+# that rebinding =, not=, nil? or not disables the lowering, that the
+# verifier accepts all new output, and the codegen generation stamp.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn- load-src
+  "Compile and run every form of src in a fresh env; return the last value."
+  [src legacy &opt setup]
+  (def env (make-env))
+  (put env :legacy-codegen legacy)
+  (when setup (setup env))
+  (var result nil)
+  (each form (parse-all src)
+    (def thunk (compile form env "codegen-inc1-case.ben"))
+    (unless (function? thunk)
+      (error (string "compile failed: " (get thunk :error))))
+    (set result (thunk)))
+  result)
+
+(defn- ops [f] (map first ((disasm f) :bytecode)))
+(defn- has-op? [f op] (truthy? (index-of op (ops f))))
+(defn- count-op [f op] (length (filter |(= op $) (ops f))))
+
+(defn- outcome
+  "Run (f ;args) in a fresh fiber. Errors report the message plus the
+  innermost bytecode frame's opcode at the faulting pc and its sourcemap."
+  [f args]
+  (def fib (fiber/new (fn [] (f ;args)) :e))
+  (def v (resume fib))
+  (if (= :error (fiber/status fib))
+    (let [frame (find |(get $ :pc) (debug/stack fib))
+          bc ((disasm (frame :function)) :bytecode)]
+      [:error v (frame :name)
+       (frame :source-line) (frame :source-column)
+       (first (bc (frame :pc)))])
+    [:ok v]))
+
+# asm runs bender_verify on the definition and all nested definitions.
+(defn- verify-ok? [f] (function? (asm (disasm f))))
+
+# ---------------------------------------------------------------------------
+# 1. Bytecode shapes of each lowering (new) versus the legacy codegen.
+
+(defn- both [src] [(load-src src false) (load-src src true)])
+
+(let [[n o] (both "(fn [x] (if (= nil x) :a :b))")]
+  (assert (= 'jmpnn (first (ops n))) "(= nil x) -> jmpnn")
+  (assert (not (has-op? n 'eq)) "(= nil x) has no eq")
+  (assert (has-op? o 'eq) "legacy (= nil x) keeps ldn/eq")
+  (assert (not (has-op? o 'jmpnn)) "legacy (= nil x) has no jmpnn"))
+(let [[n _] (both "(fn [x] (if (= x nil) :a :b))")]
+  (assert (= 'jmpnn (first (ops n))) "(= x nil) -> jmpnn"))
+(let [[n o] (both "(fn [x] (if (not= nil x) :a :b))")]
+  (assert (= 'jmpni (first (ops n))) "(not= nil x) -> jmpni")
+  (assert (has-op? o 'neq) "legacy (not= nil x) keeps neq"))
+(let [[n o] (both "(fn [x] (if (nil? x) :a :b))")]
+  (assert (= 'jmpnn (first (ops n))) "(nil? x) -> jmpnn")
+  (assert (not (has-op? n 'call)) "(nil? x) is not a call")
+  (assert (has-op? o 'call) "legacy (nil? x) is a call"))
+(let [[n o] (both "(fn [x] (if (not x) :a :b))")]
+  (assert (= 'jmpif (first (ops n))) "(not x) -> jmpif")
+  (assert (not (has-op? n 'call)) "(not x) is not a call")
+  (assert (has-op? o 'call) "legacy (not x) is a call"))
+(let [[n _] (both "(fn [x] (if (not (nil? x)) :a :b))")]
+  (assert (= 'jmpni (first (ops n))) "(not (nil? x)) -> jmpni"))
+(let [[n _] (both "(fn [x] (if (not (= nil x)) :a :b))")]
+  (assert (= 'jmpni (first (ops n))) "(not (= nil x)) -> jmpni"))
+(let [[n _] (both "(fn [x] (when (not (not x)) :a))")]
+  (assert (= 'jmpno (first (ops n))) "(not (not x)) -> jmpno")
+  (assert (not (has-op? n 'call)) "(not (not x)) has no call"))
+(let [[n o] (both "(fn [xs] (var i 0) (while (not (nil? (get xs i))) (++ i)) i)")]
+  (assert (has-op? n 'jmpni) "while (not (nil? ..)) -> jmpni")
+  (assert (= 0 (count-op n 'call)) "while condition has no call")
+  (assert (= 2 (count-op o 'call)) "legacy while condition has two calls"))
+(let [[n _] (both "(fn [x] (var y x) (var n 0) (while (not= nil y) (++ n) (set y (if (< n 3) y nil))) n)")]
+  (assert (has-op? n 'jmpni) "while (not= nil y) -> jmpni"))
+(let [[n o] (both "(fn [t] (def r (+ (t :a) 1)) (def s (+ r 2)) [r s])")]
+  (assert (= 0 (count-op n 'movn)) "def coalescing removes movn")
+  (assert (= 1 (count-op o 'movn)) "legacy def keeps one movn"))
+(let [[n o] (both "(fn [x] (var acc (* x 2)) (for i 0 3 (set acc (+ acc i))) acc)")]
+  (assert (= 0 (count-op n 'movn)) "var coalescing removes movn")
+  (assert (= 1 (count-op o 'movn)) "legacy var keeps movn"))
+(let [[n _] (both "(fn [x] (def y (var z (+ x 1))) (set z 100) [y z])")]
+  (assert (= 1 (count-op n 'movn)) "def of a var's value still copies"))
+# Non-branch positions are unchanged: nil?/not stay calls as values.
+(let [[n o] (both "(fn [x] [(nil? x) (not x)])")]
+  (assert (deep= (ops n) (ops o)) "value-position nil?/not unchanged"))
+# Splice operands and bracket tuples are never lowered.
+(let [[n o] (both "(fn [xs] (if (nil? ;xs) :a :b))")]
+  (assert (deep= (ops n) (ops o)) "(nil? ;xs) unchanged"))
+(let [[n o] (both "(fn [xs] (if (= nil ;xs) :a :b))")]
+  (assert (deep= (ops n) (ops o)) "(= nil ;xs) unchanged"))
+(let [[n o] (both "(fn [x] (if [= nil x] :a :b))")]
+  (assert (deep= (ops n) (ops o)) "bracket tuple unchanged"))
+
+# Codegen generation stamp (FuncDef flag bits 29-30).
+(let [[n o] (both "(fn [x] x)")]
+  (assert (= 0x20000000 (band ((disasm n) :flags) 0x60000000)) "new codegen generation 1")
+  (assert (= 0 (band ((disasm o) :flags) 0x60000000)) "legacy codegen generation 0"))
+
+# ---------------------------------------------------------------------------
+# 2. Rebinding =, not=, nil? or not disables the lowering.
+
+# Rebinding keeps the generic call: no lowered branch appears, the call is
+# still there, and the outcome equals the legacy codegen's.
+(defn- rebound [src what inputs &opt setup]
+  (def n (load-src src false setup))
+  (def o (load-src src true setup))
+  (assert (not (or (has-op? n 'jmpnn) (has-op? n 'jmpni) (has-op? n 'jmpif)))
+          (string what ": not lowered"))
+  (assert (or (has-op? n 'call) (has-op? n 'tcall) (not (has-op? o 'call)))
+          (string what ": call kept"))
+  (each args inputs
+    (assert (deep= (outcome n args) (outcome o args)) (string what ": same outcome"))))
+
+(rebound "(fn [x] (let [= (fn [a b] :rebound)] (if (= nil x) :t :f)))" "local =" [[nil] [1]])
+(rebound "(fn [x] (let [not= (fn [a b] false)] (if (not= nil x) :t :f)))" "local not=" [[nil] [1]])
+(rebound "(fn [x] (let [nil? (fn [a] false)] (if (nil? x) :t :f)))" "local nil?" [[nil] [1]])
+(rebound "(fn [x] (let [not (fn [a] a)] (if (not x) :t :f)))" "local not" [[nil] [1]])
+(rebound "(defn = [a b] :rebound) (fn [x] (if (= nil x) :t :f))" "global =" [[nil] [1]])
+(rebound "(defn not= [a b] false) (fn [x] (if (not= nil x) :t :f))" "global not=" [[nil] [1]])
+(rebound "(defn nil? [x] (= x 1)) (fn [x] (if (nil? x) :t :f))" "global nil?" [[nil] [1]])
+(rebound "(defn not [x] x) (fn [x] (if (not x) :t :f))" "global not" [[nil] [1]])
+(rebound "(def nil? (fn [x] (= x nil))) (fn [x] (if (nil? x) :t :f))" "same-shape nil? copy" [[nil] [1]])
+(rebound "(var nil? (fn [x] false)) (fn [x] (if (nil? x) :t :f))" "var nil?" [[nil] [1]])
+(rebound "(var not (fn [x] x)) (fn [x] (if (not x) :t :f))" "var not" [[nil] [1]])
+(rebound "(defmacro = [a b] true) (fn [x] (if (= nil x) :t :f))" "macro =" [[nil] [1]])
+(rebound "(defmacro nil? [a] false) (fn [x] (if (nil? x) :t :f))" "macro nil?" [[nil] [1]])
+(rebound "(def nil? (fn [x] false)) (fn [x] (if (nil? x) :t :f))" ":redef nil?" [[nil] [1]]
+         (fn [env] (put env :redef true)))
+(rebound "(def = (fn [a b] :rebound)) (fn [x] (if (= nil x) :t :f))" ":redef =" [[nil] [1]]
+         (fn [env] (put env :redef true)))
+# A tagged core value bound to another name still behaves as itself.
+(let [src "(def eqz not=) (fn [x] (if (eqz nil x) :t :f))"
+      n (load-src src false) o (load-src src true)]
+  (assert (= 'jmpni (first (ops n))) "alias of not= lowers by its own tag")
+  (each args [[nil] [1]]
+    (assert (deep= (outcome n args) (outcome o args)) "alias of not= same outcome")))
+# A traced nil? is not lowered (the trace would be lost).
+(trace nil?)
+(def traced (load-src "(fn [x] (if (nil? x) :t :f))" false))
+(untrace nil?)
+(assert (has-op? traced 'call) "traced nil? keeps the call")
+
+# The process-wide environment variable is the same kill switch.
+(defn- run-out [env & args]
+  (def proc (os/spawn args :pe (merge @{} (os/environ) env {:out :pipe :err :out})))
+  (def [code data] (ev/gather (os/proc-wait proc) (ev/read (proc :out) :all)))
+  [code (string (or data ""))])
+(def probe "(prin (string/join (map |(string (first $)) ((disasm (fn [x] (if (nil? x) 1 2))) :bytecode)) \" \"))")
+(def [c1 out-new] (run-out {"BENDER_CODEGEN_LEGACY" "0"} "./build/bender" "-e" probe))
+(def [c2 out-old] (run-out {"BENDER_CODEGEN_LEGACY" "1"} "./build/bender" "-e" probe))
+(assert (and (zero? c1) (string/has-prefix? "jmpnn" out-new)) "env 0: new codegen")
+(assert (and (zero? c2) (string/find "call" out-old)) "env 1: legacy codegen")
+
+# ---------------------------------------------------------------------------
+# 3. Results, errors and faulting-instruction sourcemaps match legacy.
+
+(def corpus
+  [["(fn [x] (if (= nil x) (error \"was nil\") (+ x 1)))" [[nil] [1] [:k]]]
+   ["(fn [x] (if (nil? x)\n  :none\n  (+ x :bad)))" [[nil] [1]]]
+   ["(fn [x] (if (not x) (error {:code 7}) (* x 2)))" [[nil] [false] [3] ["s"]]]
+   ["(fn [x] (if (not (nil? x)) (length x) (error \"no\")))" [[nil] [[1 2]] [5]]]
+   ["(fn [x y] (cond (nil? x) :xnil (not y) :yfalse (= nil y) :ynil :else (+ x y)))"
+    [[nil 1] [1 nil] [1 false] [1 2] [1 :k]]]
+   ["(fn [xs] (var i 0) (while (not (nil? (get xs i))) (++ i)) (+ i (get xs 0)))"
+    [[[1 2 3]] [[]] [[:a]]]]
+   ["(fn [t] (def r (+ (t :a) 1)) (def s (+ r 2)) (if (not= nil (t :b)) (/ s (t :b)) [r s]))"
+    [[{:a 1}] [{:a 1 :b 2}] [{:a "x"}] [{:a 1 :b :z}]]]
+   ["(fn [x] (var acc (* x 2)) (for i 0 3 (set acc (+ acc i))) (def out (string acc)) out)"
+    [[5] [1.5] [:k]]]
+   ["(fn [x] (def y (var z (+ x 1))) (set z 100) [y z])" [[1] [nil]]]
+   ["(fn [f] (def [a b] [(f 1) (f 2)]) (def c (do (f 3))) [a b c])" [[inc] [nil] [error]]]
+   ["(fn [x] (def y (+ x 1)) (def g (fn [] (+ y 1))) (g))" [[1] [:k]]]
+   ["(fn [x] (var y (+ x 1)) (def g (fn [] (set y (* y 2)))) (g) (g) y)" [[1] [:k]]]
+   ["(fn [x] (def a (+ x)) (def b (- x 5)) [a b])" [[4] [nil]]]
+   ["(fn [x] (when (and (not (nil? x)) (not= x 0)) (/ 10 x)))" [[nil] [0] [2] [:k]]]
+   ["(fn [x] (if (= nil nil) :always :never))" [[1]]]
+   ["(fn [x] (if (not 1) :never :always))" [[1]]]
+   ["(fn [x] (if (nil? nil) (+ x 1) :never))" [[1] [:k]]]
+   ["(fn [x] (while (not true) (error \"never\")) (if (not= nil false) x :never))" [[1]]]
+   ["(fn [xs] (seq [x :in xs :when (not (nil? x))] (if (not (odd? x)) x (- x))))"
+    [[[1 nil 2 3]] [[:k]]]]
+   ["(fn [m] (def r @[]) (eachp [k v] m (unless (nil? v) (array/push r (+ v 1)))) (sort r))"
+    [[{:a 1 :b 2}] [{:a :x}]]]
+   ["(fn [x] (let [a (+ x 1) b (* a 2) c (if (nil? b) 0 (- b 1))] (def d (+ a b c)) (error d)))"
+    [[1] [nil]]]])
+
+(eachp [i [src inputs]] corpus
+  (def n (load-src src false))
+  (def o (load-src src true))
+  (assert (verify-ok? n) (string "case " i ": verifier accepts new bytecode"))
+  (each args inputs
+    (def a (outcome n args))
+    (def b (outcome o args))
+    (assert (deep= a b)
+            (string "case " i " " (string/format "%q" args) ": "
+                    (string/format "%q" a) " vs " (string/format "%q" b)))))
+
+# Debugger locals see coalesced bindings at a breakpoint.
+(def dbg (load-src "(fn [t] (def r (+ (t :a) 1)) (def s (+ r 2)) (debug) [r s])" false))
+(def dfib (fiber/new (fn [] (dbg {:a 1})) :d))
+(resume dfib)
+(def locals ((first (debug/stack dfib)) :locals))
+(assert (and (= 2 (get locals 'r)) (= 4 (get locals 's))) "debug locals show coalesced defs")
+(assert (deep= [2 4] (resume dfib)) "resumes after debug")
+
+(end-suite)
