@@ -248,7 +248,10 @@
 (defn- call-pcs [f]
   (def out @[])
   (eachp [pc ins] ((disasm f) :bytecode)
-    (when (or (= 'call (ins 0)) (= 'tcall (ins 0))) (array/push out pc)))
+    # AI-authored (bytecode increment 2): callk/calli/call1 are calls too.
+    (when (or (= 'call (ins 0)) (= 'tcall (ins 0))
+              (= 'callk (ins 0)) (= 'calli (ins 0)) (= 'call1 (ins 0)))
+      (array/push out pc)))
   out)
 (def callrecv-calls (call-pcs prof-callrecv))
 (def table-pcs (receiver-pcs callrecv-info :table))

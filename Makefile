@@ -59,6 +59,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-graph.ben \
 	tools/callgraph-profile.ben \
 	tools/callgraph-inference.ben \
+	tools/callgraph-superops.ben \
 	tools/callgraph-tier-a-ops.ben \
 	tools/callgraph-tier-a-flow.ben \
 	tools/callgraph-tier-a.ben \
@@ -71,7 +72,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
-	tools/loop-executor.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/profile-merge.ben \
+	tools/loop-executor.ben tools/loop-executor-call.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/profile-merge.ben \
 	tools/profile-divergence.ben tools/work-profile-template.c \
 	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
@@ -208,7 +209,9 @@ BENDER_LOCAL_HEADERS=src/core/features.h \
 					src/core/compile.h \
 					src/core/bytecode_internal.h \
 					src/core/emit.h \
-					src/core/symcache.h
+					src/core/symcache.h \
+					src/core/superops.h \
+					src/core/vm_superops.h
 
 BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/arena.c \
@@ -260,7 +263,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/value.c \
 				   src/core/vector.c \
 				   src/core/vm.c \
-				   src/core/wrap.c
+				   src/core/wrap.c \
+				   src/core/superops.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \

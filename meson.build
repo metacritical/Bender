@@ -130,7 +130,9 @@ core_headers = [
   'src/core/compile.h',
   'src/core/bytecode_internal.h',
   'src/core/emit.h',
-  'src/core/symcache.h'
+  'src/core/symcache.h',
+  'src/core/superops.h',
+  'src/core/vm_superops.h'
 ]
 
 core_src = [
@@ -182,7 +184,8 @@ core_src = [
   'src/core/value.c',
   'src/core/vector.c',
   'src/core/vm.c',
-  'src/core/wrap.c'
+  'src/core/wrap.c',
+  'src/core/superops.c'
 ]
 
 boot_src = [

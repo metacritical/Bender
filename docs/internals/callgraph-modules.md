@@ -47,6 +47,7 @@ It runs the phases in the order the single script ran them:
 | `callgraph-graph.ben` | 198 | contracts + walk + duplicate-channel unification, listing, fixpoint, `reachable-from` |
 | `callgraph-profile.ben` | 302 | `profile-rows` validator, `profile-index`, identity filter, `BENDER_SHAPE_REPORT` |
 | `callgraph-inference.ben` | 74 | `infer/analyze` glue and its report lines |
+| `callgraph-superops.ben` | 116 | AI-authored (bytecode increment 2): legacy expansion of callk/calli/call1 for Tier-A (`with-expanded`) |
 | `callgraph-tier-a-ops.ben` | 258 | Tier-A opcode tables, C names/types/numbers/slots, flat-struct helpers, `dead-key-ldc?` |
 | `callgraph-tier-a-flow.ben` | 542 | `flow-check` and the operand/guard/call-shape/loop-bound analyses |
 | `callgraph-tier-a.ben` | 1284 | `:kernel` intrinsic lowering and `emit-fn-c` |

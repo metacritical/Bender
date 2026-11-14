@@ -451,6 +451,17 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                     continue;
                 }
 
+                /* AI-authored (bytecode increment 2): A = call B with an
+                 * immediate or constant argument; side effects. */
+                case JOP_CALL_K:
+                case JOP_CALL_I: {
+                    int32_t Bv = ctx.value_numbers[B];
+                    B = vn_find_reg(&ctx, Bv, B);
+                    code[pc] = recon_abc(opcode, A, B, C);
+                    ctx.value_numbers[A] = nextv++;
+                    continue;
+                }
+
                 /* A = op B w/ side effects */
                 case JOP_SIGNAL: {
                     int32_t Bv = ctx.value_numbers[B];
@@ -527,6 +538,7 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                 case JOP_NEXT:
                 case JOP_CANCEL:
                 case JOP_RESUME:
+                case JOP_CALL_1:
                 case JOP_PROPAGATE: {
                     int32_t Bv = ctx.value_numbers[B];
                     int32_t Cv = ctx.value_numbers[C];

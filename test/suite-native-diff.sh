@@ -2,7 +2,7 @@
 # AI-authored runner for the native-vs-VM differential fixtures that drive
 # generated executor descriptors (identity-hashed table keys; puti;
 # S3-lite keyword field reads and identity / mixed-type `=`; S1-a call-tree
-# inline bodies).
+# inline bodies; the call superinstructions callk/calli/call1).
 #
 # Requires a NATIVE_EXECUTORS=1 build. Run from the repository root through
 # the Make target (a prerequisite of test-executors; suite-native-executor.sh
@@ -94,4 +94,5 @@ run_fixture identity test/fixtures/native-identity-key.ben test/native-identity-
 run_fixture puti test/fixtures/native-puti.ben test/native-puti.c
 run_fixture fieldhint test/fixtures/native-field-hint.ben test/native-field-hint.c
 run_fixture inline test/fixtures/native-inline.ben test/native-inline.c test/native-inline-train.ben
+run_fixture superops test/fixtures/native-superops.ben test/native-superops.c
 echo "native differential matrix passed: $root"

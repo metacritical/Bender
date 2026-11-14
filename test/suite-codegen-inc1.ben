@@ -18,6 +18,9 @@
   [src legacy &opt setup]
   (def env (make-env))
   (put env :legacy-codegen legacy)
+  # Increment 1 is checked on its own: the call superinstructions of
+  # increment 2 (test/suite-codegen-superops.ben) are off here.
+  (put env :no-superop-codegen true)
   (when setup (setup env))
   (var result nil)
   (each form (parse-all src)

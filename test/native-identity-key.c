@@ -54,11 +54,12 @@ static void check(const Target *t, Bender recv, BenderArray *keys,
     nxh_run_fn(t->fn, 0, t->code, TEST_BUDGET, 2, argv, &vm);
     int vm_hash = hook_hash - h0, vm_cmp = hook_cmp - c0;
     h0 = hook_hash; c0 = hook_cmp;
-    uint64_t g0 = bender_native_exit_stat(JOP_GET), k0 = bender_native_exit_stat(JOP_CALL);
+    uint64_t g0 = bender_native_exit_stat(JOP_GET), k0 = bender_native_exit_stat(JOP_CALL) + bender_native_exit_stat(JOP_CALL_K) + bender_native_exit_stat(JOP_CALL_I) + bender_native_exit_stat(JOP_CALL_1);
     uint64_t e0 = *t->entries;
     nxh_run_fn(t->fn, 1, t->code, TEST_BUDGET, 2, argv, &nat);
     *get_exits = bender_native_exit_stat(JOP_GET) - g0;
-    *call_exits = bender_native_exit_stat(JOP_CALL) - k0;
+    /* AI-authored (bytecode increment 2): superinstruction call exits too. */
+    *call_exits = bender_native_exit_stat(JOP_CALL) + bender_native_exit_stat(JOP_CALL_K) + bender_native_exit_stat(JOP_CALL_I) + bender_native_exit_stat(JOP_CALL_1) - k0;
     *hash_delta = hook_hash - h0;
     assert(*t->entries > e0 && "native descriptor never entered");
     nxh_same(&vm, &nat);

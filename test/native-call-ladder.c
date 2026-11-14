@@ -137,6 +137,14 @@ static int same_container(Bender x, Bender y) {
     return 1;
 }
 
+/* AI-authored (bytecode increment 2): the generation-2 codegen compiles a
+ * one-argument call site to callk/calli/call1, so a "call exit" is an exit
+ * at any of the four call opcodes. */
+static uint64_t call_exit_stat(void) {
+    return bender_native_exit_stat(JOP_CALL) + bender_native_exit_stat(JOP_CALL_K) +
+           bender_native_exit_stat(JOP_CALL_I) + bender_native_exit_stat(JOP_CALL_1);
+}
+
 /* One differential case. expect_exits: required JOP_CALL region exits
  * (-1 = at least one, 0 = none, n>0 = exactly n). */
 static void diff(const Target *t, const char *label, Maker mk, Bender k, int n,
@@ -147,10 +155,10 @@ static void diff(const Target *t, const char *label, Maker mk, Bender k, int n,
     Bender a2[3] = { r2, k, bender_wrap_integer(n) };
     NxhRun vm, nat;
     nxh_run_fn(t->fn, 0, t->code, TEST_BUDGET, 3, a1, &vm);
-    uint64_t x0 = bender_native_exit_stat(JOP_CALL), e0 = *t->entries;
+    uint64_t x0 = call_exit_stat(), e0 = *t->entries;
     uint64_t v0 = bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS);
     nxh_run_fn(t->fn, 1, t->code, TEST_BUDGET, 3, a2, &nat);
-    uint64_t exits = bender_native_exit_stat(JOP_CALL) - x0;
+    uint64_t exits = call_exit_stat() - x0;
     /* Telemetry-independent execution proof: every fixture loop ends at a
      * `ret` boundary, so a run that entered the descriptor leaves at least one
      * VM exit. A zero call-exit count alone would also match a run that never

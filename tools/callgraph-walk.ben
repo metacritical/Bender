@@ -56,6 +56,11 @@
   @{'jmp true 'jmpif true 'jmpni true 'jmpnn true 'jmpno true
     'ret true 'retn true 'err true 'tcall true 'res true})
 
+# AI-authored (bytecode increment 2): one-argument call superinstructions
+# (callk/calli/call1 dest callee arg): a call through slot (ins 2) whose
+# argument count is exactly 1 and that pushes nothing.
+(def call-superops @{'callk true 'calli true 'call1 true})
+
 (defn resolve-name [caller-id tname pc]
   # shared tail: dynamic > declared extern > unique image def >
   # ambiguous > unknown. Returns the resolved target id, an extern
@@ -259,6 +264,7 @@
       # cleanly (ops before it are a different branch or call)
       (get flow-stop-ops op) (set ok false)
       (= op 'call) (set ok false)
+      (get call-superops op) (set ok false)
       (= op 'pusha) (set ok nil)
       (get load-ops op) nil   # arg temps / callee load: harmless
       (set ok nil))
@@ -267,8 +273,8 @@
   # clean boundary; anything else unknown means the pattern was broken
   (if (or (< j 0) (= ok false)) n nil))
 
-(defn audit-site [caller-id d pc slot tid]
-  (def n (call-arity d pc slot))
+(defn audit-site [caller-id d pc slot tid &opt known-arity]
+  (def n (if known-arity known-arity (call-arity d pc slot)))
   (if (nil? n)
     (do (++ arity-unknown)
       (array/push edges ["arity-unknown" caller-id]))
@@ -316,5 +322,9 @@
       (do (def tid (record-call id d pc (ins 1) core-names))
         (put cmap pc tid)
         (audit-site id d pc (ins 1) tid))
+      (get call-superops op)
+      (do (def tid (record-call id d pc (ins 2) core-names))
+        (put cmap pc tid)
+        (audit-site id d pc (ins 2) tid 1))
       nil)
     (++ pc)))

@@ -433,7 +433,8 @@ int main(int argc, char **argv) {
          * Boundary ops that only ever follow boxed instructions (like the
          * ldc before a call) are reached by ordinary dispatch and are not
          * region exits. */
-        assert(bender_native_exit_stat(JOP_CALL) > 0);
+        /* AI-authored (bytecode increment 2): or a call superinstruction. */
+        assert(bender_native_exit_stat(JOP_CALL) + bender_native_exit_stat(JOP_CALL_K) + bender_native_exit_stat(JOP_CALL_I) + bender_native_exit_stat(JOP_CALL_1) > 0);
         assert(bender_native_exit_stat(JOP_GET) > 0);
         assert(bender_native_exit_stat(JOP_PUT) > 0);
         printf("boundary counters: entries=%llu ops=%llu vmexits=%llu edges=%llu guards=%llu\n",

@@ -9,6 +9,7 @@
 (import ./callgraph-tier-a-ops :prefix "")
 (import ./callgraph-tier-a-flow :prefix "")
 (import ./infer)
+(import ./callgraph-superops :prefix "superop/")
 
 (defn intrinsic-ctype [kty]
   # C type of the native field; loads convert to the dest slot width
@@ -76,7 +77,7 @@
       (break [[(string "    " mem " = (" cty ")(" vexpr ");")
                (string "    s" dest " = " vexpr ";")]]))))
 
-(defn emit-fn-c [id d rt pt call-map emitted-names rts]
+(defn- emit-fn-c-1 [id d rt pt call-map emitted-names rts]
   (def arity (length pt))
   (when (d :vararg) (break [nil "vararg"]))
   # Phase 1: :nil is concrete too -- every 'ret/'retn site in a function
@@ -1282,3 +1283,9 @@
              (string/join pdecls ", ") ") {\n" (string/join lines "\n") "\n}")
       :externs used-externs}
      nil]))
+
+# AI-authored (bytecode increment 2): Tier-A translates call superinstructions
+# through their legacy push/call expansion (tools/callgraph-superops.ben).
+(defn emit-fn-c [id d rt pt call-map emitted-names rts]
+  (superop/with-expanded id d call-map
+    (fn [d2 cm2] (emit-fn-c-1 id d2 rt pt cm2 emitted-names rts))))

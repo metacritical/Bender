@@ -314,6 +314,12 @@
                   (and (or (= op (quote in)) (= op (quote inim)) (= op (quote get)))
                        (>= (length ins) 3) (= (ins 2) slot))
                   (++ reads)
+                  # AI-authored (bytecode increment 2): a call superinstruction
+                  # on the record is the same read with its key inline.
+                  (if (if (= op (quote callk)) true
+                        (if (= op (quote calli)) true (= op (quote call1))))
+                    (= (ins 2) slot) false)
+                  (++ reads)
                   # call syntax: push <slot> then call/tcall -- the record
                   # itself is the callee, so the pushed arg is the key
                   (and (or (= op (quote push)) (= op (quote push2)) (= op (quote push3)))

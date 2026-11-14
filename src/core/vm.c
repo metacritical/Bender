@@ -28,6 +28,7 @@
 #include "gc.h"
 #include "symcache.h"
 #include "util.h"
+#include "vm_superops.h"
 #endif
 
 #include <math.h>
@@ -259,7 +260,7 @@ static void bender_site_tick(BenderFunction *func, uint32_t *pc, int op_id) {
     if (!row) return;
     bender_site_saturate(&row->total);
     bender_site_saturate(&row->pc[offset]);
-    if (op_id == JOP_CALL || op_id == JOP_TAILCALL)
+    if (op_id == JOP_CALL || op_id == JOP_TAILCALL || bender_superop_is_call_op(op_id))
         bender_site_saturate(&row->call[offset]);
 }
 #define BENDER_SITE_TICK(op) bender_site_tick(func, pc, (op))
@@ -702,7 +703,7 @@ BENDER_API int bender_native_ret_pop(BenderFiber *fiber, uint32_t **pc) {
                 /* The caller's committed word decides the result slot. Refuse
                  * anything that is not a plain JOP_CALL -- a breakpoint bit,
                  * a resumed signal op, an unexpected shape: the VM owns it. */
-                if ((*cpc & 0xFF) != JOP_CALL) return 0;
+                if ((*cpc & 0xFF) != JOP_CALL && !bender_superop_is_call_op(*cpc & 0xFF)) return 0;
                 bender_fiber_popframe(fiber);
                 (fiber->data + fiber->frame)[(*cpc >> 8) & 0xFF] = retval;
                 cframe->pc = cpc + 1;
@@ -2454,9 +2455,9 @@ static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
         &&label_JOP_BOR_IMMEDIATE,
         &&label_JOP_BXOR_IMMEDIATE,
         &&label_JOP_MAKE_SCRATCH_TUPLE,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
+        &&label_JOP_CALL_K,
+        &&label_JOP_CALL_I,
+        &&label_JOP_CALL_1,
         &&label_unknown_op,
         &&label_unknown_op,
         &&label_unknown_op,
@@ -3095,6 +3096,7 @@ static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
         vm_maybe_overflow();
         vm_maybe_auto_suspend(1);
         Bender callee = stack[E];
+        BENDER_VM_SUPEROP_CALL_ENTRY(callee) /* AI-authored: superop fallback */
         if (fiber->stacktop > fiber->maxstack) {
             vm_throw("stack overflow");
         }
@@ -3195,6 +3197,9 @@ static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
             vm_pcnext();
         }
     }
+
+    /* AI-authored (bytecode increment 2): see src/core/vm_superops.h. */
+    BENDER_VM_SUPEROPS()
 
     VM_OP(JOP_TAILCALL) {
         vm_maybe_overflow();

@@ -1,0 +1,116 @@
+# tools/callgraph-superops.ben -- AI-authored (bytecode increment 2).
+#
+# The one-argument call superinstructions (callk A B k / calli A B n /
+# call1 A B x, docs/internals/bytecode-inc2-superops.md) are, by
+# definition, `ld* T k; push T; call A B` (call1: `push x; call A B`)
+# without the write of the temp T. Tier-A kernels (tools/callgraph-tier-a*.ben)
+# are standalone typed C functions that never share a PC with the VM, and
+# their analyses walk the push/call protocol in many places. Rather than
+# teach each of them three more shapes, Tier-A translates an EXPANDED copy
+# of a definition: every superinstruction is rewritten into its legacy
+# sequence, using one fresh temp slot past the definition's slots, and every
+# PC-keyed fact of that definition (call-map, core-call-map, taccs) is moved
+# to the expanded PC of its instruction (the `call` for a superinstruction).
+# Jump offsets are recomputed so every target is the first instruction of
+# its expansion. Executors (Tier-B) and descriptors always use the real
+# bytecode; nothing here changes what the VM runs.
+#
+# Uses no gensym-producing macros (see tools/loop-executor-call.ben).
+
+(import ./callgraph-state :prefix "")
+
+(def call-superops @{'callk true 'calli true 'call1 true})
+
+(defn has-superops? [d]
+  (var found false)
+  (var i 0)
+  (def code (if (d :bytecode) (d :bytecode) @[]))
+  (while (< i (length code))
+    (if (get call-superops ((code i) 0)) (set found true))
+    (++ i))
+  found)
+
+# old pc -> [first new pc, new pc of the instruction itself]
+(defn- pc-maps [code]
+  (def start @[])
+  (def at @[])
+  (var q 0)
+  (var i 0)
+  (while (< i (length code))
+    (def op ((code i) 0))
+    (array/push start q)
+    (if (= op 'call1)
+      (do (array/push at (+ q 1)) (+= q 2))
+      (if (get call-superops op)
+        (do (array/push at (+ q 2)) (+= q 3))
+        (do (array/push at q) (++ q))))
+    (++ i))
+  (array/push start q)
+  [start at])
+
+(defn- retarget [ins pc start]
+  (def op (ins 0))
+  (if (= op 'jmp)
+    [op (- (start (+ pc (ins 1))) (start pc))]
+    (if (if (= op 'jmpif) true (if (= op 'jmpno) true (if (= op 'jmpni) true (= op 'jmpnn))))
+      [op (ins 1) (- (start (+ pc (ins 2))) (start pc))]
+      ins)))
+
+(defn expand-def
+  `Return [d2 at] where d2 is d with every call superinstruction expanded
+  and at maps an old pc to the new pc of its (call) instruction.`
+  [d]
+  (def code (if (d :bytecode) (d :bytecode) @[]))
+  (def [start at] (pc-maps code))
+  (def temp (if (d :slotcount) (d :slotcount) 0))
+  (def sm (d :sourcemap))
+  (def out @[])
+  (def out-sm @[])
+  (var i 0)
+  (while (< i (length code))
+    (def ins (code i))
+    (def op (ins 0))
+    (def loc (if sm (get sm i) nil))
+    (defn emit [x] (array/push out x) (array/push out-sm loc))
+    (if (= op 'callk)
+      (do (emit ['ldc temp (ins 3)]) (emit ['push temp]) (emit ['call (ins 1) (ins 2)]))
+      (if (= op 'calli)
+        (do (emit ['ldi temp (ins 3)]) (emit ['push temp]) (emit ['call (ins 1) (ins 2)]))
+        (if (= op 'call1)
+          (do (emit ['push (ins 3)]) (emit ['call (ins 1) (ins 2)]))
+          (emit (retarget ins i start)))))
+    (++ i))
+  (def d2 (merge d {:bytecode out :slotcount (+ temp 1)}))
+  (if sm (put d2 :sourcemap out-sm) nil)
+  [d2 at])
+
+(defn- remap [t at]
+  (if (nil? t) nil
+    (do
+      (def r @{})
+      (def ks (keys t))
+      (var j 0)
+      (while (< j (length ks))
+        (def pc (ks j))
+        (put r (if (< pc (length at)) (at pc) pc) (get t pc))
+        (++ j))
+      r)))
+
+(defn with-expanded
+  `Call (f d2 call-map2) on the expanded definition when d has call
+  superinstructions (else (f d call-map)), with this id's PC-keyed facts
+  in core-call-map and taccs temporarily moved to expanded PCs.`
+  [id d call-map f]
+  (if (not (has-superops? d)) (f d call-map)
+    (do
+      (def [d2 at] (expand-def d))
+      (def cm-id (remap (get call-map id) at))
+      (def cm2 (merge call-map @{id (if cm-id cm-id @{})}))
+      (def old-core (get core-call-map id))
+      (def old-taccs (if taccs (get taccs id) nil))
+      (if old-core (put core-call-map id (remap old-core at)) nil)
+      (if old-taccs (put taccs id (remap old-taccs at)) nil)
+      (def result (f d2 cm2))
+      (if old-core (put core-call-map id old-core) nil)
+      (if old-taccs (put taccs id old-taccs) nil)
+      result)))

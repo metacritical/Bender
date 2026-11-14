@@ -209,6 +209,14 @@
 # ---------------------------------------------------------------------------
 
 
+# AI-authored (bytecode increment 2): one-argument call superinstructions
+# (callk dest callee k / calli dest callee n / call1 dest callee x) are
+# analysed as the push of their argument followed by `call dest callee` at
+# the same pc, which is exactly their semantics (the legacy ldc/ldi temp is
+# never written, so nothing else changes).
+(def call-superops @{'callk true 'calli true 'call1 true})
+(defn superop-as-call [ins] ['call (ins 1) (ins 2)])
+
 (def cmp-ops
   @{'eq true 'eqim true 'lt true 'ltim true 'gt true 'gtim true
     'lte true 'gte true
@@ -460,7 +468,22 @@
       # that opened it (diagnostic: table-open reports report it).
       (put tshapes-f slot nil)
       (put opened slot pc))
-    (each ins code
+    (each ins0 code
+      # Superinstruction: its argument is pushed first (type, constant-key
+      # evidence and the shaped-slot escape rule of `push`), then it is a
+      # `call` at this pc.
+      (def sop (ins0 0))
+      (when (get call-superops sop)
+        (if (= sop 'callk)
+          (do (def kv (get (get d :constants) (ins0 3)))
+            (array/push pending (const-num-type d (ins0 3)))
+            (array/push pending-kw (if (keyword? kv) kv nil)))
+          (if (= sop 'calli)
+            (do (array/push pending :long) (array/push pending-kw nil))
+            (do (when (get tshapes-f (ins0 3)) (shape-open (ins0 3)))
+              (array/push pending (get st (ins0 3) :unknown))
+              (array/push pending-kw (get kconst (ins0 3)))))))
+      (def ins (if (get call-superops sop) (superop-as-call ins0) ins0))
       (def op (ins 0))
       # Phase 5 pre-pass: runs BEFORE the lattice cond so mktab/call
       # still see the pending list of the PREVIOUS instructions, and so

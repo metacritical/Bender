@@ -28,7 +28,8 @@
 static BenderFunction *caller, *fn_ease2, *fn_seg, *fn_s1, *fn_c1;
 
 static uint64_t call_exits(void) {
-    return bender_native_exit_stat(JOP_CALL) + bender_native_exit_stat(JOP_TAILCALL);
+    /* AI-authored (bytecode increment 2): callk/calli/call1 are calls. */
+    return bender_native_exit_stat(JOP_CALL) + bender_native_exit_stat(JOP_TAILCALL) + bender_native_exit_stat(JOP_CALL_K) + bender_native_exit_stat(JOP_CALL_I) + bender_native_exit_stat(JOP_CALL_1);
 }
 
 /* VM oracle vs native at `budget`; returns the native run's call exits. */

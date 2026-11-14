@@ -37,7 +37,8 @@
 (for i 0 20 (fnew i) (fold i))
 (debug/profile-dump (path "inproc.jdn"))
 (def inproc (parse (slurp (path "inproc.jdn"))))
-(assert (= 1 (get ((row-named inproc "pgo-new") 1) :codegen)) "new codegen row carries :codegen 1")
+# AI-authored (bytecode increment 2): the default codegen is generation 2.
+(assert (= 2 (get ((row-named inproc "pgo-new") 1) :codegen)) "new codegen row carries :codegen 2")
 (assert (not (has-key? ((row-named inproc "pgo-old") 1) :codegen))
         "legacy codegen row has no :codegen (unchanged dump format)")
 
@@ -89,7 +90,7 @@
 (def fresh (parse (slurp (path "fresh.jdn"))))
 (def hot-row (row-named fresh "hot"))
 (assert hot-row "hot was profiled")
-(assert (= 1 (get (hot-row 1) :codegen)) "fresh profile is generation 1")
+(assert (= 2 (get (hot-row 1) :codegen)) "fresh profile is generation 2")
 # A stale cache: the same rows as a pre-increment binary would write them.
 (def stale (map (fn [[id info]]
                    (def old (merge @{} info))

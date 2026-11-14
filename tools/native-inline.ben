@@ -182,6 +182,20 @@
               (def r (if (and (= kind :indexed) (atom-val (pend 0))) [:atom false] nil))
               (array/clear pend)
               (when (= op 'call) (setv (ins 1) r) (next1)))))
+        # AI-authored (bytecode increment 2): (callk/calli/call1 a callee x)
+        # is push x + call with nothing else pending.
+        (get loop-executor/call-superops op)
+        (let [argv (cond
+                     (= op 'callk) (if (< (ins 3) (length K)) (const-abs (K (ins 3))) nil)
+                     (= op 'calli) [:atom (ins 3)]
+                     (sl (ins 3)))
+              kind (if (empty? pend) (call-kind (sl (ins 2)) 1) nil)]
+          (if (nil? kind) (set ok false)
+            (do
+              (put kinds pc kind)
+              (++ calls)
+              (setv (ins 1) (if (= kind :indexed) (if (atom-val argv) [:atom false] nil) nil))
+              (next1))))
         (or (= op 'ret) (= op 'retn)) nil
         (= op 'jmp) (flow pc (+ pc (ins 1)) @{:slots sl :pend pend})
         (or (= op 'jmpif) (= op 'jmpno) (= op 'jmpni) (= op 'jmpnn))
@@ -206,6 +220,28 @@
   (if ok {:reach reach :pred pred :kinds kinds :calls calls} nil))
 
 (defn- cs [x] (string x))
+
+# The C of one planned inline call (shared by call/tcall and the call
+# superinstructions; the arguments are already in a[0..na)).
+(defn- emit-call-kind [out callee kind dst tail num]
+  (case kind
+    :math1
+    (out "    if (!bender_checktype(" callee ", BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(" callee ")) != 1 || !" (num "a[0]") ") return 0;"
+         " (*polls)++; " dst " = bender_unwrap_cfunction(" callee ")(1, a); na = 0; " tail)
+    :math2
+    (out "    if (!bender_checktype(" callee ", BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(" callee ")) != 2 || !" (num "a[0]") " || !" (num "a[1]") ") return 0;"
+         " (*polls)++; " dst " = bender_unwrap_cfunction(" callee ")(2, a); na = 0; " tail)
+    :indexed
+    (out "    if (!bender_checktype(" callee ", BENDER_CFUNCTION) || !bender_native_is_indexed_cfun(bender_unwrap_cfunction(" callee "))) return 0;"
+         " (*polls)++; " dst " = bender_unwrap_cfunction(" callee ")(1, a); na = 0; " tail)
+    :container
+    # Only true containers: a keyword or symbol callee is a method
+    # call in the VM (and raises for these shapes), never a read.
+    (do
+      (out "    if (!bender_checktypes(" callee ", BENDER_TFLAG_DICTIONARY | BENDER_TFLAG_INDEXED | BENDER_TFLAG_STRING | BENDER_TFLAG_BUFFER)) return 0;")
+      (out "    { Bender co; if (!bender_native_container_call_fast(" callee ", 1, a, &co)) return 0;"
+           " (*polls)++; " dst " = co; na = 0; } " tail))
+    (error (string "native-inline: unplanned call kind " kind))))
 
 (defn- emit-body [fname cd plan]
   (def bc (cd :bytecode))
@@ -271,30 +307,21 @@
         (do
           (for j 1 (length ins) (out "    a[na++] = " (r (ins j)) ";"))
           (out "    " nxt))
+        (get loop-executor/call-superops op)
+        (do
+          # AI-authored (bytecode increment 2): the single argument goes to
+          # a[0], then exactly the planned call kind as for push + call.
+          (out "    a[0] = " (if (= op 'callk) (string "K[" (ins 3) "]")
+                               (if (= op 'calli) (string "bender_wrap_integer(" (ins 3) ")")
+                                 (r (ins 3)))) "; na = 1;")
+          (emit-call-kind out (r (ins 2)) ((plan :kinds) pc) (r (ins 1)) nxt num))
         (or (= op 'call) (= op 'tcall))
         (let [cslot (if (= op 'call) (ins 2) (ins 1))
               callee (r cslot)
               kind ((plan :kinds) pc)
               dst (if (= op 'call) (r (ins 1)) "*out")
               tail (if (= op 'call) nxt "return 1;")]
-          (case kind
-            :math1
-            (out "    if (!bender_checktype(" callee ", BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(" callee ")) != 1 || !" (num "a[0]") ") return 0;"
-                 " (*polls)++; " dst " = bender_unwrap_cfunction(" callee ")(1, a); na = 0; " tail)
-            :math2
-            (out "    if (!bender_checktype(" callee ", BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(" callee ")) != 2 || !" (num "a[0]") " || !" (num "a[1]") ") return 0;"
-                 " (*polls)++; " dst " = bender_unwrap_cfunction(" callee ")(2, a); na = 0; " tail)
-            :indexed
-            (out "    if (!bender_checktype(" callee ", BENDER_CFUNCTION) || !bender_native_is_indexed_cfun(bender_unwrap_cfunction(" callee "))) return 0;"
-                 " (*polls)++; " dst " = bender_unwrap_cfunction(" callee ")(1, a); na = 0; " tail)
-            :container
-            # Only true containers: a keyword or symbol callee is a method
-            # call in the VM (and raises for these shapes), never a read.
-            (do
-              (out "    if (!bender_checktypes(" callee ", BENDER_TFLAG_DICTIONARY | BENDER_TFLAG_INDEXED | BENDER_TFLAG_STRING | BENDER_TFLAG_BUFFER)) return 0;")
-              (out "    { Bender co; if (!bender_native_container_call_fast(" callee ", 1, a, &co)) return 0;"
-                   " (*polls)++; " dst " = co; na = 0; } " tail))
-            (error (string "native-inline: unplanned call kind " kind))))
+          (emit-call-kind out callee kind dst tail num))
         (= op 'ret) (out "    *out = " (r (ins 1)) "; return 1;")
         (= op 'retn) (out "    *out = bender_wrap_nil(); return 1;")
         (= op 'jmp) (out "    goto L" (+ pc (ins 1)) ";")
@@ -438,7 +465,8 @@
         (for k 1 (- (length bc) 1)
           (def ins (bc k))
           (def prev (bc (- k 1)))
-          (when (and (= 'call (ins 0)) (= 'ldc (prev 0)) (= (prev 1) (ins 2))
+          (when (and (if (= 'call (ins 0)) true (get loop-executor/call-superops (ins 0)))
+                     (= 'ldc (prev 0)) (= (prev 1) (ins 2))
                      (< (prev 2) (length consts)) (function? (consts (prev 2)))
                      (< k (length ce)))
             (def f (consts (prev 2)))

@@ -29,6 +29,7 @@
 #include "util.h"
 #include "state.h"
 #include "regalloc.h"
+#include "superops.h"
 #endif
 
 /* Core `string` cfunction (defined in corelib.c): identified by pointer
@@ -645,6 +646,8 @@ static int function_can_inline(BenderFopts opts, BenderFunction *func, BenderSlo
     if (def->flags & (BENDER_FUNCDEF_FLAG_NAMEDARGS | BENDER_FUNCDEF_FLAG_STRUCTARG | BENDER_FUNCDEF_FLAG_VARARG)) return 0;
     if (bender_v_count(slots) != def->min_arity) return 0; /* TODO - optional arguments */
     if (bender_v_count(slots) != def->max_arity) return 0;
+    /* AI-authored (bytecode increment 2): callk indices must stay 8-bit. */
+    if (!benderc_superop_inline_fits(opts.compiler, def, bender_v_count(slots))) return 0;
     /* Check for JOP_LOAD_SELF */
     for (int32_t i = 0; i < def->bytecode_length; i++) {
         if ((def->bytecode[i] & 0x7F) == JOP_LOAD_SELF) return 0;
@@ -777,7 +780,13 @@ static BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, BenderSlot f
         }
     }
     if (!specialized) {
-        int32_t min_arity = benderc_pushslots(c, slots);
+        /* AI-authored (bytecode increment 2): a non-tail one-argument call
+         * may use a call superinstruction instead of the push (superops.c). */
+        int is_tailcall = (opts.flags & BENDER_FOPTS_TAIL) &&
+                          !(c->scope->flags & BENDER_SCOPE_TOP);
+        BenderSuperopPlan superop;
+        int use_superop = !is_tailcall && benderc_superop_plan(c, slots, &superop);
+        int32_t min_arity = use_superop ? 1 : benderc_pushslots(c, slots);
         /* Check for provably incorrect function calls */
         if (fun.flags & BENDER_SLOT_CONSTANT) {
 
@@ -882,15 +891,15 @@ static BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, BenderSlot f
             }
         }
 
-        if ((opts.flags & BENDER_FOPTS_TAIL) &&
-                /* Prevent top level tail calls for better errors */
-                !(c->scope->flags & BENDER_SCOPE_TOP)) {
+        if (is_tailcall) {
+            /* Prevent top level tail calls for better errors */
             benderc_emit_s(c, JOP_TAILCALL, fun, 0);
             retslot = benderc_cslot(bender_wrap_nil());
             retslot.flags = BENDER_SLOT_RETURNED;
         } else {
             retslot = benderc_gettarget(opts);
-            benderc_emit_ss(c, JOP_CALL, retslot, fun, 1);
+            if (use_superop) benderc_superop_emit(c, retslot, fun, &superop);
+            else benderc_emit_ss(c, JOP_CALL, retslot, fun, 1);
         }
     }
     benderc_freeslots(c, slots);
@@ -1365,7 +1374,7 @@ BenderFuncDef *benderc_pop_funcdef(BenderCompiler *c, BenderString name) {
     /* Codegen generation stamp (see BENDER_FUNCDEF_FLAG_CODEGEN_MASK). The
      * legacy kill switch leaves the field 0, as before this increment. */
     if (!c->legacy_codegen)
-        def->flags |= (int32_t)((uint32_t) BENDER_CODEGEN_GENERATION << BENDER_FUNCDEF_FLAG_CODEGEN_SHIFT);
+        def->flags |= (int32_t)((uint32_t) benderc_superop_generation(c) << BENDER_FUNCDEF_FLAG_CODEGEN_SHIFT);
     if (scope->flags & BENDER_SCOPE_ENV) {
         def->flags |= BENDER_FUNCDEF_FLAG_NEEDSENV;
     }
@@ -1488,6 +1497,7 @@ static void benderc_init(BenderCompiler *c, BenderTable *env, const uint8_t *whe
     c->is_redef = bender_truthy(bender_table_get_keyword(c->env, "redef"));
     c->optimize = to_optimization_level(bender_table_get_keyword(c->env, "optimize"));
     c->legacy_codegen = benderc_legacy_codegen_requested(c->env);
+    c->superop_codegen = benderc_superop_codegen_requested(c->env, c->legacy_codegen);
     c->def_coalesce_index = -1;
     Bender retain = bender_table_get_keyword(c->env, "retain-hinted-exports-for-analysis");
     c->retain_hinted_exports_for_analysis =
