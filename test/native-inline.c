@@ -10,7 +10,8 @@
  * matrix budget every case also runs at quantum budgets 11 and 37, where the
  * inline body does run and interrupts land on both sides of it.
  *
- * Covered: specialized hits (zero call exits), names the training never saw,
+ * Covered: specialized hits (zero call exits), two structurally identical
+ * callees (math/sin, math/cos) sharing one shape descriptor, names the training never saw,
  * a non-string name, a non-number argument (the VM's error), tuple/table
  * receivers for the container callee, a traced callee, an active profile, a
  * detached callee descriptor, the run-time kill switch, and a collection. */
@@ -21,7 +22,7 @@
 #include NATIVE_IDS_H
 #include "native-diff-harness.h"
 
-static BenderFunction *caller, *fn_ease2, *fn_seg;
+static BenderFunction *caller, *fn_ease2, *fn_seg, *fn_s1, *fn_c1;
 
 static uint64_t call_exits(void) {
     return bender_native_exit_stat(JOP_CALL) + bender_native_exit_stat(JOP_TAILCALL);
@@ -79,6 +80,8 @@ int main(int argc, char **argv) {
     caller = nxh_lookup("inline-sum");
     fn_ease2 = nxh_lookup("L/ease2");
     fn_seg = nxh_lookup("L/seg");
+    fn_s1 = nxh_lookup("L/s1");
+    fn_c1 = nxh_lookup("L/c1");
 
 #ifdef TEST_NATIVE_DISABLED
     assert(!bender_native_register(caller, &NX_CODE(inline_sum)));
@@ -92,13 +95,23 @@ int main(int argc, char **argv) {
     assert(bender_native_register(fn_ease2, &NX_CODE(ease2)));
     assert(bender_native_register(fn_seg, &NX_CODE(seg)));
     assert(fn_ease2->def->native_code == &NX_CODE(ease2));
+    /* (math/sin x) and (math/cos x) are structurally identical: the plan
+     * emits ONE shape (s1's) and both call sites name it, so both
+     * definitions attach to it (a duplicate would make lazy attach
+     * ambiguous and stop both inlines). Each body calls its own live
+     * constant -- the results below prove sin and cos are not confused. */
+    assert(bender_native_register(fn_s1, &NX_CODE(s1)));
+    assert(bender_native_register(fn_c1, &NX_CODE(s1)));
+    assert(fn_c1->def->native_code == &NX_CODE(s1));
 
     Bender sq = bender_cstringv("sq"), half = bender_cstringv("half");
     Bender lin = bender_cstringv("lin"), other = bender_cstringv("other");
     Bender ps = arr(3, bender_wrap_number(0.25), bender_wrap_number(0.75), bender_wrap_number(0.5));
     Bender trained = arr(2, sq, half);
 
-    uint64_t x = check("specialized names sq/half", trained, ps, 40, BENDER_SIGNAL_OK);
+    /* 16 iterations stay inside one 200-poll quantum (about 9 polls per
+     * iteration), so at the default budget every call is inlined. */
+    uint64_t x = check("specialized names sq/half", trained, ps, 16, BENDER_SIGNAL_OK);
     if (TEST_BUDGET >= 200) assert(x == 0 && "trained call sites left the executor");
 
     x = check("untrained names lin/other mixed with sq", arr(3, lin, other, sq), ps, 40, BENDER_SIGNAL_OK);
@@ -169,7 +182,7 @@ int main(int argc, char **argv) {
     bender_native_s1a = 1;
 
     bender_collect();
-    x = check("after a collection", trained, ps, 40, BENDER_SIGNAL_OK);
+    x = check("after a collection", trained, ps, 16, BENDER_SIGNAL_OK);
     if (TEST_BUDGET >= 200) assert(x == 0);
     bender_deinit();
     return 0;

@@ -14,6 +14,7 @@
     (def nm (in names (% i (length names))))
     (+= s (L/ease2 nm (in ps (% i (length ps)))))
     (+= s (L/seg ps (if (= 0 (% i 2)) -1 0)))
+    (+= s (L/s1 i) (L/c1 i))
     (++ i))
   s)
 # The emitter analyses only definitions reachable from the top-level thunk.

@@ -9,3 +9,8 @@
     (* p 3)))
 (defn seg [p i]
   (if (= i -1) (p 0) (p 1)))
+# Two callees with identical bytecode structure but different (opaque)
+# constants: one shared shape-only descriptor must prove both, and each
+# inline body must call its own definition's live cfunction.
+(defn s1 [x] (math/sin x))
+(defn c1 [x] (math/cos x))

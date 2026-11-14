@@ -397,11 +397,22 @@
   (def profile-index (opts :profile-index))
   (def name-ids (opts :name-ids))
   (def key->id @{})
-  (eachp [id key] (opts :executor-keys) (unless (get key->id key) (put key->id key id)))
+  # Keys are compared by printed form: a descriptor key holds an array (the
+  # mapped constants), and arrays are table keys by identity.
+  (eachp [id key] (opts :executor-keys)
+    (def sk (string/format "%j" key))
+    (unless (get key->id sk) (put key->id sk id)))
   (def exec-set @{})
   (each id (opts :executors) (put exec-set id true))
   (def sites @{})
   (def shape @{})
+  # Descriptor key -> the one shape-only id emitted for it. Two callees with
+  # identical structure (e.g. (math/sin x) and (math/cos x): same words,
+  # opaque constants) must share ONE shape: two identical registered
+  # descriptors make lazy attachment ambiguous and it would silently attach
+  # neither. The shared shape is only an identity-of-structure proof; each
+  # inline body reads its own definition's live constants.
+  (def shape-key->id @{})
   (def code @"")
   (def lines @[])
   (def fwd @{})
@@ -441,8 +452,8 @@
                 (def cid (cands 0))
                 (def cdef ((get defs cid) :d))
                 (when (cdef :bytecode-words)
-                  (def ckey (descriptor-key cdef))
-                  (def code-id (or (get key->id ckey) cid))
+                  (def ckey (string/format "%j" (descriptor-key cdef)))
+                  (def code-id (or (get key->id ckey) (get shape-key->id ckey) cid))
                   (def cbucket (get profile-index cname))
                   # Value specialization on the first parameter with a closed
                   # string :vals set; otherwise one generic body.
@@ -484,7 +495,9 @@
                         (buffer/push-string code "    }\n    return 0;\n}\n"))
                       (buffer/push-string code
                         (string "    return " ((variants 0) 1) "(cd, argv, out, polls);\n}\n")))
-                    (unless (or (get exec-set code-id) (get shape code-id)) (put shape code-id true))
+                    (unless (or (get exec-set code-id) (get shape code-id))
+                      (put shape code-id true)
+                      (put shape-key->id ckey code-id))
                     (put fwd code-id true)
                     (def per (or (get sites eid) @{}))
                     (put per k {:fn base :code (string "nx_" code-id "_code") :argc (cd :arity) :maxp maxp})
