@@ -2316,6 +2316,22 @@ void bender_profile_dump(const char *path) {
     bender_gcunroot(bender_wrap_array(out));
 }
 
+/* AI-authored: one-time read of the native run-time switches (see the
+ * call in bender_init). The claim is an atomic increment, so exactly one
+ * thread stores the values. A VM that initializes
+ * concurrently with the first one, before its stores land, may briefly
+ * run with the defaults (both switches on). That is exact either way:
+ * every fast path these masks guard is a verified equivalent of the path
+ * it skips. */
+static void native_switches_once(void) {
+    static volatile BenderAtomicInt claimed = 0;
+    if (bender_atomic_inc(&claimed) != 1) return;
+    const char *s3 = getenv("BENDER_NATIVE_S3LITE");
+    if (NULL != s3) bender_native_s3lite = atoi(s3);
+    const char *s1 = getenv("BENDER_NATIVE_S1A");
+    if (NULL != s1) bender_native_s1a = atoi(s1);
+}
+
 /* Interpreter main loop */
 static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
 #ifdef BENDER_NATIVE_EXECUTORS
@@ -4180,16 +4196,12 @@ int bender_init(void) {
     /* Native-to-native continuation is on unless explicitly disabled, so one
      * binary can run both halves of an A/B with an identical executor set. */
     bender_vm.native_continuation = getenv("BENDER_NATIVE_NO_CONTINUATION") == NULL;
-    /* AI-authored (S3-lite) run-time switch; written only when the variable
-     * is set, so concurrent VM inits never race on the default. */
-    {
-        const char *s3 = getenv("BENDER_NATIVE_S3LITE");
-        if (NULL != s3) bender_native_s3lite = atoi(s3);
-    }
-    {
-        const char *s1 = getenv("BENDER_NATIVE_S1A");
-        if (NULL != s1) bender_native_s1a = atoi(s1);
-    }
+    /* AI-authored run-time switches (S3-lite, S1-a). These are process-wide
+     * ints that executors read without synchronization, so they are
+     * written exactly once per process, by the first VM init, before
+     * that VM can run native code. Worker VMs initialized later (possibly
+     * concurrently) see the claim already taken and never store. */
+    native_switches_once();
     bender_vm.native_continuations = 0;
     bender_vm.native_continuation_refusals = 0;
     bender_vm.native_returns = 0;
