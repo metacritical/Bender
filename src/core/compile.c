@@ -1488,6 +1488,7 @@ static void benderc_init(BenderCompiler *c, BenderTable *env, const uint8_t *whe
     c->is_redef = bender_truthy(bender_table_get_keyword(c->env, "redef"));
     c->optimize = to_optimization_level(bender_table_get_keyword(c->env, "optimize"));
     c->legacy_codegen = benderc_legacy_codegen_requested(c->env);
+    c->def_coalesce_index = -1;
     Bender retain = bender_table_get_keyword(c->env, "retain-hinted-exports-for-analysis");
     c->retain_hinted_exports_for_analysis =
         bender_checktype(retain, BENDER_BOOLEAN) && bender_truthy(retain);

@@ -630,6 +630,13 @@ static int namelocal(BenderCompiler *c, const uint8_t *head, int32_t flags, Bend
     if (canAlias) {
         ret.flags &= ~BENDER_SLOT_MUTABLE;
         isUnnamedRegister = 1; /* don't free slot after use - is an alias for another slot */
+    } else if (!isUnnamedRegister && c->def_coalesce_index >= 0 &&
+               ret.envindex < 0 && ret.index == c->def_coalesce_index) {
+        /* Copy coalescing (bytecode increment 1, item c): benderc_def /
+         * benderc_var proved this rhs temp is an allocated, otherwise
+         * unowned local; name it in place instead of `movn named temp`. */
+        isUnnamedRegister = 1; /* the name now owns the slot: never free it */
+        c->def_coalesce_index = -1; /* consumed; see benderc_bind_pair */
     } else if (!isUnnamedRegister) {
         /* Slot is not able to be named */
         BenderSlot localslot = benderc_farslot(c);
@@ -683,6 +690,48 @@ static int varleaf(
     }
 }
 
+/* AI-authored (bytecode increment 1, item c): may the leaf for a symbol
+ * binding name the rhs slot in place? Only a fresh, still-allocated,
+ * unnamed local temp qualifies: never a constant, a named local (which may
+ * alias), a mutable or ref slot, a capture, a splice, a slot reached
+ * through a hint (owned by the enclosing expression), the reserved
+ * temporary registers 240-255, or a slot that an intrinsic already freed
+ * (identity returns such as (+ x)). Under the legacy kill switch the rhs
+ * is always copied, as before. */
+static int benderc_def_can_coalesce(BenderCompiler *c, BenderFopts opts, Bender lhs, BenderSlot rhs) {
+    if (c->legacy_codegen) return 0;
+    if (!bender_checktype(lhs, BENDER_SYMBOL)) return 0;
+    if (opts.flags & BENDER_FOPTS_HINT) return 0;
+    if (rhs.flags & (BENDER_SLOT_CONSTANT | BENDER_SLOT_NAMED | BENDER_SLOT_MUTABLE |
+                     BENDER_SLOT_REF | BENDER_SLOT_RETURNED | BENDER_SLOT_SPLICED)) return 0;
+    if (rhs.envindex >= 0 || rhs.index < 0) return 0;
+    if (rhs.index >= 0xF0 && rhs.index <= 0xFF) return 0;
+    return benderc_regalloc_check(&c->scope->ra, rhs.index);
+}
+
+/* Bind one dohead pair, coalescing when allowed. Returns the slot the def
+ * or var form evaluates to: the rhs itself on the copy path (unchanged),
+ * or the now-named slot, so that callers (do, upscope) never free it. */
+static BenderSlot benderc_bind_pair(BenderCompiler *c, BenderFopts opts, SlotHeadPair pair,
+                                    int (*leaf)(BenderCompiler *, const uint8_t *, BenderSlot, BenderTable *),
+                                    BenderTable *attr, int32_t extra_flags) {
+    if (!benderc_def_can_coalesce(c, opts, pair.lhs, pair.rhs)) {
+        destructure(c, pair.lhs, pair.rhs, leaf, attr);
+        return pair.rhs;
+    }
+    int32_t saved = c->def_coalesce_index;
+    c->def_coalesce_index = pair.rhs.index;
+    destructure(c, pair.lhs, pair.rhs, leaf, attr);
+    /* A top-level var binds through a ref cell, not namelocal, and leaves
+     * the index unconsumed: that rhs stays an ordinary temp. */
+    int consumed = c->def_coalesce_index == -1;
+    c->def_coalesce_index = saved;
+    if (!consumed) return pair.rhs;
+    BenderSlot named = pair.rhs;
+    named.flags |= extra_flags | BENDER_SLOT_NAMED;
+    return named;
+}
+
 static void check_metadata_lint(BenderCompiler *c, BenderTable *attr_table) {
     if (!(c->scope->flags & BENDER_SCOPE_TOP) && attr_table && attr_table->count) {
         /* A macro is a normal lint, other metadata is a strict lint */
@@ -707,8 +756,7 @@ static BenderSlot benderc_var(BenderFopts opts, int32_t argn, const Bender *argv
     }
     BenderSlot ret = benderc_cslot(bender_wrap_nil());
     for (int32_t i = 0; i < bender_v_count(into); i++) {
-        destructure(c, into[i].lhs, into[i].rhs, varleaf, attr_table);
-        ret = into[i].rhs;
+        ret = benderc_bind_pair(c, opts, into[i], varleaf, attr_table, BENDER_SLOT_MUTABLE);
     }
     bender_v_free(into);
     return ret;
@@ -849,8 +897,7 @@ static BenderSlot benderc_def(BenderFopts opts, int32_t argn, const Bender *argv
     }
     BenderSlot ret = benderc_cslot(bender_wrap_nil());
     for (int32_t i = 0; i < bender_v_count(into); i++) {
-        destructure(c, into[i].lhs, into[i].rhs, defleaf, attr_table);
-        ret = into[i].rhs;
+        ret = benderc_bind_pair(c, opts, into[i], defleaf, attr_table, 0);
     }
     bender_v_free(into);
     return ret;

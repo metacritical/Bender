@@ -605,12 +605,24 @@
         (eachp [pc op] ins
           (when (and (= 'ldc (op 0)) (= ci (op 2)))
             (when hit (error "mkimage: duplicate placeholder call site"))
-            (unless (and (> pc 1) (< (+ pc 2) (length ins))
-                         (= 'push ((ins (- pc 1)) 0))
-                         (= 'call ((ins (+ pc 1)) 0))
-                         (= (op 1) ((ins (+ pc 1)) 2))
-                         (= 'movn ((ins (+ pc 2)) 0))
-                         (= ((ins (+ pc 1)) 1) ((ins (+ pc 2)) 2)))
+            # Two binding shapes are proven: the pre-increment-1 codegen's
+            # `call A; movn named A`, and (AI-authored, bytecode increment 1
+            # copy coalescing) the call writing the named slot directly,
+            # where the symbolmap entry is born at the call itself.
+            (def call-shape (and (> pc 1) (< (+ pc 1) (length ins))
+                                 (= 'push ((ins (- pc 1)) 0))
+                                 (= 'call ((ins (+ pc 1)) 0))
+                                 (= (op 1) ((ins (+ pc 1)) 2))))
+            (def copied (and call-shape (< (+ pc 2) (length ins))
+                             (= 'movn ((ins (+ pc 2)) 0))
+                             (= ((ins (+ pc 1)) 1) ((ins (+ pc 2)) 2))))
+            (def binding-pc (if copied (+ pc 2) (+ pc 1)))
+            (def binding-slot ((ins binding-pc) 1))
+            (unless (and call-shape
+                         (or copied
+                             (find (fn [m] (and (= (m 0) binding-pc) (= (m 2) binding-slot)
+                                                (= (m 3) nm)))
+                                   (d :symbolmap))))
               (error "mkimage: protected call shape refused"))
             (var argslot ((ins (- pc 1)) 1))
             (var origin (ins (- pc 2)))
@@ -621,8 +633,8 @@
               (set origin (ins (- pc 3))))
             (unless (and (= 'clo (origin 0)) (= argslot (origin 1))
                          (pure-leaf/matches? (get protected nm) ((d :defs) (origin 2)))
-                         (find (fn [m] (and (= (m 0) (+ pc 2))
-                                           (= (m 2) ((ins (+ pc 2)) 1)) (= (m 3) nm)))
+                         (find (fn [m] (and (= (m 0) binding-pc)
+                                           (= (m 2) binding-slot) (= (m 3) nm)))
                                (d :symbolmap)))
               (error "mkimage: protected original/binding proof refused"))
             (set hit {:path [] :constant ci :pc pc :original-def (origin 2)})))
