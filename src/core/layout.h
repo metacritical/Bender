@@ -43,14 +43,54 @@
  * default placement, as before. -DBENDER_NO_HOT_TEXT turns both macros
  * off, for measuring the unpinned layout. */
 #if !defined(BENDER_NO_HOT_TEXT) && defined(__GNUC__) && defined(__APPLE__) && defined(__MACH__)
-#define BENDER_HOT __attribute__((section("__TEXT,__text_hot,regular,pure_instructions")))
-#define BENDER_HOT_ENTRY __attribute__((aligned(4096)))
+#define BENDER_HOT_SECTION "__TEXT,__text_hot,regular,pure_instructions"
 #elif !defined(BENDER_NO_HOT_TEXT) && defined(__GNUC__) && defined(__ELF__)
-#define BENDER_HOT __attribute__((section(".text.hot")))
+#define BENDER_HOT_SECTION ".text.hot"
+#endif
+
+/* Entry phase: run_vm's byte offset within its page. Whole-program time
+ * also depends on where run_vm's opcode-handler jump targets fall within
+ * fetch groups (an 8-byte-period effect of about 0.7% on Apple M-series),
+ * so a page-aligned run_vm is not automatically in the fast phase. The
+ * value is a measured property of run_vm's current code on the machine it
+ * was tuned on (Apple arm64), not a portable constant: re-run
+ * bench/layout-phase-probe.sh whenever run_vm changes, and update it (see
+ * docs/internals/code-layout.md). Other targets keep phase 0. It must be a
+ * multiple of 4 below 4096; -DBENDER_HOT_ENTRY_PHASE=N overrides it for
+ * the probe, and make test-layout asserts run_vm's address mod 4096. */
+#ifndef BENDER_HOT_ENTRY_PHASE
+#if defined(__APPLE__) && defined(__aarch64__)
+#define BENDER_HOT_ENTRY_PHASE 0
+#else
+#define BENDER_HOT_ENTRY_PHASE 0
+#endif
+#endif
+#if (BENDER_HOT_ENTRY_PHASE) < 0 || (BENDER_HOT_ENTRY_PHASE) >= 4096 || (BENDER_HOT_ENTRY_PHASE) % 4 != 0
+#error "BENDER_HOT_ENTRY_PHASE must be a multiple of 4 in [0, 4096)"
+#endif
+
+#ifdef BENDER_HOT_SECTION
+#define BENDER_HOT __attribute__((section(BENDER_HOT_SECTION)))
+#if (BENDER_HOT_ENTRY_PHASE) == 0
 #define BENDER_HOT_ENTRY __attribute__((aligned(4096)))
+#define BENDER_HOT_ENTRY_PAD_HERE(name)
+#else
+/* A never-called, page-aligned function of exactly PHASE bytes of dead
+ * text, emitted directly in front of run_vm in the hot section. run_vm
+ * (4-byte function alignment on arm64) follows it at that page offset. */
+#define BENDER_HOT_ENTRY
+#define BENDER_HOT_PHASE_STR_(x) #x
+#define BENDER_HOT_PHASE_STR(x) BENDER_HOT_PHASE_STR_(x)
+#define BENDER_HOT_ENTRY_PAD_HERE(name) \
+    __attribute__((used, noinline, naked, aligned(4096), section(BENDER_HOT_SECTION))) void name(void); \
+    __attribute__((used, noinline, naked, aligned(4096), section(BENDER_HOT_SECTION))) void name(void) { \
+        __asm__ volatile(".space " BENDER_HOT_PHASE_STR(BENDER_HOT_ENTRY_PHASE)); \
+    }
+#endif
 #else
 #define BENDER_HOT
 #define BENDER_HOT_ENTRY
+#define BENDER_HOT_ENTRY_PAD_HERE(name)
 #endif
 
 /* Layout probe, for measurement only. Inert unless the runtime is compiled
