@@ -208,6 +208,7 @@ BENDER_LOCAL_HEADERS=src/core/features.h \
 					src/core/fiber.h \
 					src/core/regalloc.h \
 					src/core/compile.h \
+					src/core/gc_internal.h \
 					src/core/compile_internal.h \
 					src/core/bytecode_internal.h \
 					src/core/emit.h \

@@ -35,18 +35,25 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+/* AI-authored module split: the private interface shared with the modules
+ * split from this file. It carries the slab types and the shared
+ * declarations (see docs/internals/gc-module-map.md). Under the
+ * amalgamation the build emits it among the local headers, so it is only
+ * included here when the core is compiled file by file. */
+#include "gc_internal.h"
 #endif
 
+
 /* Debug switches on per-collection paths, read once (bender_env_flag_once). */
-static volatile int bender_root_trace_slot = -1;
-static volatile int bender_proc_verify_slot = -1;
-static volatile int bender_gc_verify_slot = -1;
+BENDERGC_PRIVATE volatile int bender_root_trace_slot = -1;
+BENDERGC_PRIVATE volatile int bender_proc_verify_slot = -1;
+BENDERGC_PRIVATE volatile int bender_gc_verify_slot = -1;
 #define BENDER_ROOT_TRACE_ON() bender_env_flag_once(&bender_root_trace_slot, "BENDER_ROOT_TRACE")
 #define BENDER_PROC_VERIFY_ON() bender_env_flag_once(&bender_proc_verify_slot, "BENDER_PROC_VERIFY")
 #define BENDER_GC_VERIFY_ON() bender_env_flag_once(&bender_gc_verify_slot, "BENDER_GC_VERIFY")
 /* BENDER_GC_VERIFY_OLD_HOLDERS=1: the minor verifier checks every old
  * holder, marked or not (its behavior before the pruned-array count). */
-static volatile int bender_gc_verify_old_slot = -1;
+BENDERGC_PRIVATE volatile int bender_gc_verify_old_slot = -1;
 #define BENDER_GC_VERIFY_OLD_HOLDERS_ON() bender_env_flag_once(&bender_gc_verify_old_slot, "BENDER_GC_VERIFY_OLD_HOLDERS")
 /* P3a/P3b switches (gc.h), each read once. */
 static volatile int bender_gc_lazy_mode_slot = -1;
@@ -84,28 +91,19 @@ int bender_gc_fiber_unattached(BenderFiber *f) {
 
 /* Containers the minor gate pruned (reached, left unmarked) during the
  * current global minor's mark; read by the minor verifier. */
-static BENDER_THREAD_LOCAL size_t bender_gc_minor_pruned = 0;
-
-#ifndef BENDER_NATIVE_TELEMETRY
-#define BENDER_NATIVE_TELEMETRY 1
-#endif
-#if defined(BENDER_NATIVE_EXECUTORS) && BENDER_NATIVE_TELEMETRY
-#define BENDER_GC_WORK_TICK(field) (++bender_vm.field)
-#else
-#define BENDER_GC_WORK_TICK(field) ((void)0)
-#endif
+BENDERGC_PRIVATE BENDER_THREAD_LOCAL size_t bender_gc_minor_pruned = 0;
 
 /* Helpers for marking the various gc types */
 static void bender_mark_funcenv(BenderFuncEnv *env);
 static void bender_mark_funcdef(BenderFuncDef *def);
 static void bender_mark_function(BenderFunction *func);
 static void bender_mark_array(BenderArray *array);
-static void bender_mark_table(BenderTable *table);
+BENDERGC_PRIVATE void bender_mark_table(BenderTable *table);
 static void bender_mark_struct(const BenderKV *st);
 static void bender_mark_tuple(const Bender *tuple);
 static void bender_mark_buffer(BenderBuffer *buffer);
 static void bender_mark_string(const uint8_t *str);
-static void bender_mark_fiber(BenderFiber *fiber);
+BENDERGC_PRIVATE void bender_mark_fiber(BenderFiber *fiber);
 static void bender_mark_abstract(void *adata);
 
 /* ------------------------------------------------------------------------
@@ -131,18 +129,17 @@ static void bender_mark_abstract(void *adata);
  * work. It grows with raw realloc for the same reason bender_gcroot does -- a
  * push must never be able to trigger the collection it is protecting against.
  * ---------------------------------------------------------------------- */
-static BENDER_THREAD_LOCAL BenderFuncEnv **env_queue = NULL;
-static BENDER_THREAD_LOCAL size_t env_queue_count = 0;
-static BENDER_THREAD_LOCAL size_t env_queue_capacity = 0;
-static BENDER_THREAD_LOCAL int env_queue_draining = 0;
+BENDERGC_PRIVATE BENDER_THREAD_LOCAL BenderFuncEnv **env_queue = NULL;
+BENDERGC_PRIVATE BENDER_THREAD_LOCAL size_t env_queue_count = 0;
+BENDERGC_PRIVATE BENDER_THREAD_LOCAL size_t env_queue_capacity = 0;
+BENDERGC_PRIVATE BENDER_THREAD_LOCAL int env_queue_draining = 0;
 
-static void bender_drain_env_queue(void);
 /* debug/gc-env-queue-stats: work-list reallocs and absorbs of
  * bender_drain_env_queue on this thread. */
 BENDER_THREAD_LOCAL uint64_t bender_env_queue_grows = 0;
 BENDER_THREAD_LOCAL uint64_t bender_env_queue_absorbs = 0;
 
-static void bender_env_queue_push(BenderFuncEnv *env) {
+BENDERGC_PRIVATE void bender_env_queue_push(BenderFuncEnv *env) {
     size_t newcount = env_queue_count + 1;
     if (newcount > env_queue_capacity) {
         size_t newcap = env_queue_capacity ? env_queue_capacity * 2 : 64;
@@ -189,43 +186,26 @@ static void bender_env_queue_push(BenderFuncEnv *env) {
  * numbers read as not-visited). uint32 wrap needs the same entry to
  * survive, unvisited, exactly 2^32 collections -- accounting noise
  * only, same class as gc_owner wrap. */
-static int bender_threaded_visited(Bender marker) {
+BENDERGC_PRIVATE int bender_threaded_visited(Bender marker) {
     return bender_checktype(marker, BENDER_NUMBER)
            && bender_unwrap_number(marker) == (double) bender_vm.gc_visit_cycle;
 }
 #endif
 
 /* Local state that is only temporary for gc */
-static BENDER_THREAD_LOCAL uint32_t depth = BENDER_RECURSION_GUARD;
+BENDERGC_PRIVATE BENDER_THREAD_LOCAL uint32_t depth = BENDER_RECURSION_GUARD;
 #ifdef BENDER_GC_COUNT
-static long g_n_minor = 0, g_n_major = 0, g_n_owned = 0, g_n_proc = 0;
+BENDERGC_PRIVATE long g_n_minor = 0, g_n_major = 0, g_n_owned = 0, g_n_proc = 0;
 #endif
 
-/* Generational gate (Phase 2b-iii policy), defined with the slab code
- * below; used by the table/array markers. */
-static int bender_gc_minor_skip(BenderGCObject *mem);
-/* Object old for generational purposes (slab page age, or malloc-large);
- * defined with the slab code below. */
-static int bender_slab_obj_old(void *ptr);
-/* Step 1.3 owner for sweep filtering (0 = shared); defined below. */
-static uint32_t bender_slab_obj_owner(void *ptr);
-/* Reset generational slab state after a full sweep; defined below. */
-static void bender_slab_major_reset(void);
-/* Step 1.3 census removal at sweep-free; defined with the slab code. */
-static void bender_census_remove(BenderFiber *f);
-static void bender_fiber_drop_cursors(BenderFiber *f);
-static int bender_heap_verify_on(void);
-static void bender_slab_live_verify(const char *where);
-static void bender_sweep_heaps(int walk_fibers);
-static void bender_sweep_fiber_owned(BenderFiber *f);
-static void bender_sweep_proc_owned(BenderFiber *f);
-
+/* The generational gate, owner query, slab reset and the sweep entry
+ * points the markers below call are declared in gc_internal.h; their
+ * definitions live in the modules split from this file. */
 /* Hint to the GC that we may need to collect */
 void bender_gcpressure(size_t s) {
     bender_vm.next_collection += s;
 }
 
-static void bender_clear_all_reachable_bits(void);
 
 /* Phase 1.1 epoch mark: gc.c-local 4-bit epoch in flags 11-14. Stale
  * bits self-invalidate PROVIDED no listed block carries a stamp out of
@@ -237,7 +217,7 @@ static void bender_clear_all_reachable_bits(void);
  * With those, "nonzero stamp == marked this collection" holds for
  * every listed block at every sweep entry point, so the 15-value wrap
  * cannot resurrect a dead block as a false reachable verdict. */
-static BENDER_THREAD_LOCAL int32_t bender_gc_epoch = 0;
+BENDERGC_PRIVATE BENDER_THREAD_LOCAL int32_t bender_gc_epoch = 0;
 
 /* Stamp log. A collection that sweeps only some lists (a fiber-scoped
  * minor, a strict per-proc collection, a global minor, which skips the
@@ -261,7 +241,7 @@ static BENDER_THREAD_LOCAL int32_t bender_gc_epoch = 0;
 static BENDER_THREAD_LOCAL BenderGCObject **bender_stamp_log = NULL;
 static BENDER_THREAD_LOCAL size_t bender_stamp_log_n = 0;
 static BENDER_THREAD_LOCAL size_t bender_stamp_log_cap = 0;
-static BENDER_THREAD_LOCAL int bender_stamp_log_depth = 0;
+BENDERGC_PRIVATE BENDER_THREAD_LOCAL int bender_stamp_log_depth = 0;
 static BENDER_THREAD_LOCAL int bender_stamp_log_overflow = 0;
 static volatile int bender_stamp_log_slot = -1;
 static int bender_stamp_log_enabled(void) {
@@ -273,7 +253,7 @@ static int bender_stamp_log_enabled(void) {
     }
     return v;
 }
-static void bender_stamp_log_push(BenderGCObject *h) {
+BENDERGC_PRIVATE void bender_stamp_log_push(BenderGCObject *h) {
     if (bender_stamp_log_n == bender_stamp_log_cap) {
         size_t ncap = bender_stamp_log_cap ? bender_stamp_log_cap * 2 : 4096;
         BenderGCObject **nl = realloc(bender_stamp_log, ncap * sizeof(*nl));
@@ -286,13 +266,9 @@ static void bender_stamp_log_push(BenderGCObject *h) {
     }
     bender_stamp_log[bender_stamp_log_n++] = h;
 }
-static inline void bender_gc_stamp(BenderGCObject *h, int32_t epoch) {
-    h->flags = (h->flags & ~BENDER_MEM_EPOCH_MASK) | (epoch << BENDER_MEM_EPOCH_SHIFT);
-    if (bender_stamp_log_depth) bender_stamp_log_push(h);
-}
 /* Start logging for a partial-sweep collection; returns its segment start,
  * or (size_t) -1 when disabled. */
-static size_t bender_stamp_log_begin(void) {
+BENDERGC_PRIVATE size_t bender_stamp_log_begin(void) {
     if (!bender_stamp_log_enabled()) return (size_t) -1;
     /* A top-level collection (not re-entered from marking) drops whatever a
      * collection that longjmp'd out of marking left behind; those blocks may
@@ -304,9 +280,8 @@ static size_t bender_stamp_log_begin(void) {
     bender_stamp_log_depth++;
     return bender_stamp_log_n;
 }
-static void bender_clear_all_reachable_bits(void);
 /* After the collection's sweep: zero the stamps it logged. */
-static void bender_stamp_log_end(size_t start) {
+BENDERGC_PRIVATE void bender_stamp_log_end(size_t start) {
     if ((size_t) -1 == start) return;
     for (size_t i = start; i < bender_stamp_log_n; i++)
         bender_stamp_log[i]->flags &= ~BENDER_MEM_EPOCH_MASK;
@@ -326,14 +301,7 @@ static void bender_stamp_log_end(size_t start) {
     }
 }
 
-#undef bender_gc_mark
-#undef bender_gc_reachable
-#define bender_gc_mark(m) bender_gc_stamp((BenderGCObject *) bender_gc_header(m), bender_gc_epoch)
-#define bender_gc_reachable(m) \
-    (((bender_gc_header(m)->flags & BENDER_MEM_EPOCH_MASK) >> BENDER_MEM_EPOCH_SHIFT) \
-     == bender_gc_epoch)
-
-static void bender_gc_epoch_next(void) {
+BENDERGC_PRIVATE void bender_gc_epoch_next(void) {
     bender_gc_epoch = (bender_gc_epoch % 15) + 1;
     /* Re-base the proc-chain depth for a fresh, non-nested collection.
      * bender_procat_mark balances its own ++/--, but a longjmp out of the
@@ -532,7 +500,7 @@ static void bender_mark_array(BenderArray *array) {
     }
 }
 
-static void bender_mark_table(BenderTable *table) {
+BENDERGC_PRIVATE void bender_mark_table(BenderTable *table) {
 recur: /* Manual tail recursion */
     if (bender_gc_reachable(table))
         return;
@@ -599,7 +567,7 @@ static void bender_mark_funcenv(BenderFuncEnv *env) {
  *
  * env_queue grows with raw realloc, so pushing can never trigger a collection
  * (the same rule bender_gcroot follows). */
-static void bender_drain_env_queue(void) {
+BENDERGC_PRIVATE void bender_drain_env_queue(void) {
     BenderFuncEnv **outer_queue;
     size_t outer_count;
     size_t outer_cap;
@@ -702,7 +670,7 @@ static void bender_mark_function(BenderFunction *func) {
  * the only string-likes stashed raw); integer/buffer state needs nothing.
  * Runs inside bender_collect, where the compiler stack only ever holds
  * live C-stack state. */
-static void bender_mark_compiler(BenderCompiler *c) {
+BENDERGC_PRIVATE void bender_mark_compiler(BenderCompiler *c) {
     if (c->env) bender_mark_table(c->env);
     if (c->lints) bender_mark_array(c->lints);
     if (c->result.funcdef) bender_mark_funcdef(c->result.funcdef);
@@ -736,7 +704,7 @@ static void bender_mark_compiler(BenderCompiler *c) {
     }
 }
 
-static void bender_mark_fiber(BenderFiber *fiber) {
+BENDERGC_PRIVATE void bender_mark_fiber(BenderFiber *fiber) {
     int32_t i, j;
     BenderStackFrame *frame;
 recur:
@@ -913,7 +881,7 @@ void bender_gc_mark_fiber_shallow(BenderFiber *fiber) {
 /* Run an abstract block's finalizers. Shared by the full deinit below and
  * the process-exit teardown (bender_clear_memory_for_exit), so both paths
  * apply identical single-shot/tombstone semantics. */
-static void bender_deinit_abstract(BenderAbstractHead *head) {
+BENDERGC_PRIVATE void bender_deinit_abstract(BenderAbstractHead *head) {
     /* Poisoned (type == NULL) means the abstract was already
      * finalized and released by the refcount path: skip both the
      * tombstone and the finalizers, storage drops below. */
@@ -944,7 +912,7 @@ static void bender_deinit_abstract(BenderAbstractHead *head) {
 }
 
 /* Deinitialize a block of memory */
-static void bender_deinit_block(BenderGCObject *mem) {
+BENDERGC_PRIVATE void bender_deinit_block(BenderGCObject *mem) {
     switch (mem->flags & BENDER_MEM_TYPEBITS) {
         default:
         case BENDER_MEMORY_FUNCTION:
@@ -1070,7 +1038,7 @@ static void bender_deinit_block(BenderGCObject *mem) {
 }
 
 /* Check that a value x has been visited in the mark phase */
-static int bender_check_liveref(Bender x) {
+BENDERGC_PRIVATE int bender_check_liveref(Bender x) {
     switch (bender_type(x)) {
         default:
             return 1;
@@ -1120,7 +1088,7 @@ static int bender_check_liveref(Bender x) {
  * of floating to globals. Sound: every caller runs post-mark, so
  * unmarked-own is garbage; `clear_memory` bypasses the owned paths
  * (calls deinit directly, no fresh marks). */
-BENDER_HOT static void bender_sweep_list(BenderGCObject **head, int heap_kind, int is_minor,
+BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int heap_kind, int is_minor,
                              uint32_t only_owner) {
     BenderGCObject *previous = NULL;
     BenderGCObject *current = *head;
@@ -1211,7 +1179,7 @@ static void bender_sweep_weak_drop_list(BenderGCObject *current);
  * through the last weak-drop; after this they are gone (deinit'd and
  * released; the decref path poisons type — 3dbb2e0b — so any late raw
  * read is guarded). */
-static void bender_quarantine_drain(void) {
+BENDERGC_PRIVATE void bender_quarantine_drain(void) {
     int kind;
     for (kind = 0; kind < 3; kind++) {
         BenderGCObject *cur = bender_vm.gc_quarantine[kind];
@@ -1318,48 +1286,6 @@ void bender_sweep(void) {
 }
 
 /* Allocate some memory that is tracked for garbage collection */
-/* Phase 2b-iii slab allocator, generational (slab storage model).
- * Same lists, same deinit -- only the backing store changes from
- * one-malloc-per-object to carved pages with free lists. Objects larger
- * than the biggest class still use malloc (large path, always treated as
- * old). Freelist links overlay BenderGCObject.data.next: free slots are
- * not live objects. Pages are 16 KiB aligned so any slot address maps to
- * its page header with a mask; a live-page directory (binary searched)
- * plus a magic + bounds check keeps the mapping exact (never confused by
- * malloc'd blocks, never reads unmapped memory). All growth uses raw
- * allocation so slab paths never trigger the collections they serve.
- * Per-VM state (see BenderVM.slab_state).
- *
- * Generations are page-granular: a page's age counts survived minors
- * (0-1 young, 2+ old). This is sound with pointer-identity reasoning --
- * objects never move, and young allocations only ever land on young
- * pages, so a young page's occupants are all young (an old object on a
- * young page would have had to move there). The reverse is not true
- * (old pages freely hold young garbage until swept), which is why sweep
- * distinguishes per object, not per page. See bender_gc_barrier and
- * bender_collect_minor. */
-
-/* Page size is a power of two so bender_slab_page_for can mask a pointer down
- * to its page base.
- *
- * 4 KB (one OS page): a fresh process costs ~4 KB of slab instead of ~16 KB,
- * which is what makes the per-process memory target (~10 KB) reachable.
- *
- * This is safe again because the page table is now a hash set rather than a
- * sorted array. Shrinking the page multiplies the number of pages for the
- * same live bytes; against a sorted array that deepened every lookup and
- * every claim, and a real game degraded to 24 FPS with 134 stalled frames.
- * With O(1) lookup the page size is purely a memory trade, so the small page
- * is the right default. Do not reintroduce an ordered structure here without
- * re-measuring that game. */
-#define BENDER_SLAB_PAGE_SIZE 4096
-#define BENDER_SLAB_PAGE_MASK (~(uintptr_t)0xFFF)
-#define BENDER_SLAB_MAGIC 0x4A534C41u
-#define BENDER_SLAB_OLD_AGE 2
-
-/* Bytes of young allocation between minor collections. */
-#define BENDER_MINOR_THRESHOLD (256 * 1024)
-
 static const size_t bender_slab_classes[BENDER_SLAB_NCLASSES] =
     {32, 64, 96, 128, 192, 256, 384, 512};
 
@@ -1367,192 +1293,13 @@ static const size_t bender_slab_classes[BENDER_SLAB_NCLASSES] =
 _Static_assert(BENDER_SLAB_NCLASSES == 8,
     "nursery_cur literal in BenderFiber must match class count");
 
-/* Erlang-parity messaging fix: one per-owner bucket in the xfb
- * owner-bucketing side-structure (see BenderSlabState.xfb_buckets).
- * Chained on hash collision (owner % BENDER_XFB_NBUCKETS); a
- * fixed-size table is adequate here (lookup is O(chain length), and
- * with BENDER_XFB_NBUCKETS this large, chains stay short even at
- * hundreds of thousands of live owners). */
-#define BENDER_XFB_NBUCKETS 4096
-struct BenderXfbBucketNode {
-    uint32_t owner;
-    Bender *data;
-    size_t count;
-    size_t cap;
-    struct BenderXfbBucketNode *next;
-};
-
-typedef struct BenderSlabPage {
-    struct BenderSlabPage *next;
-    uint32_t magic;
-    int32_t class_index;
-    int32_t age;
-    int32_t dirty;
-    int32_t bump;
-    /* Step 1 (process heaps): owner id of the claiming fiber (first-
-     * claimer wins; recycled slots keep it). 0 means shared/host
-     * (allocated with no running fiber). Numeric (never a pointer), so
-     * fiber death can never dangle it. Approximate once bump pages are
-     * shared — per-fiber cur pages (slice 1.2) make young pages
-     * pure-owned. Read-only until then. */
-    uint32_t owner;
-    /* Step 1.2: set when a recycled slot is reused across owners. Mixed
-     * pages read as shared (owner 0) everywhere: accounting lumps them
-     * with shared, the barrier records their edges. Hot loops reusing
-     * their own slots keep pages pure. */
-    int32_t mixed;
-    /* P3.3: set when the claiming fiber is strict (spawn-isolated).
-     * Recycled slots inherit it with the page (keeps header bits and
-     * page owners in agreement — sweep filters by owner, the barrier
-     * by header bit). */
-    int32_t isolated;
-    /* G1b: occupied slots (bump handouts + freelist pops - releases). A
-     * page with live == 0 holds only free slots; with the arena on, a major
-     * hands it back (bender_slab_trim_pages). Exact because every
-     * whole-object free goes through bender_gc_release (gc.h). Recounted
-     * against the heap lists under BENDER_HEAP_VERIFY. */
-    int32_t live;
-    /* G1b: 1 while a bump cursor (ss->cur, ss->shy_cur or a fiber's
-     * nursery_cur) points here. A cursor page is never freed: the next bump
-     * would hand out a slot on a recycled or trimmed page. */
-    int32_t cursor;
-} BenderSlabPage;
-
-#ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
-/* The experiment is limited to actual 64-bit ABIs whose value alignment fits
- * every slab base/header/32-byte class stride. No allocator layout change. */
-typedef struct { char pad; Bender value; } BenderSlabInline8Alignment;
-typedef char BenderInline8SlabPointer64[sizeof(void *) == 8 ? 1 : -1];
-typedef char BenderInline8SlabValueAlignment[
-    offsetof(BenderSlabInline8Alignment, value) <= 8 ? 1 : -1];
-typedef char BenderInline8SlabHeaderAligned[
-    sizeof(BenderSlabPage) % offsetof(BenderSlabInline8Alignment, value) == 0 ? 1 : -1];
-typedef char BenderInline8SlabPageAligned[
-    BENDER_SLAB_PAGE_SIZE % offsetof(BenderSlabInline8Alignment, value) == 0 ? 1 : -1];
-typedef char BenderInline8SlabStrideAligned[
-    32 % offsetof(BenderSlabInline8Alignment, value) == 0 ? 1 : -1];
-#endif
-
-#define BENDER_SLAB_USABLE (BENDER_SLAB_PAGE_SIZE - sizeof(BenderSlabPage))
-#define BENDER_SLAB_SLOTS(p) ((void *)((char *)(p) + sizeof(BenderSlabPage)))
-
-#define BENDER_STACK_POOL_CLASSES 4
-#define BENDER_STACK_POOL_PAGES 4
-#define BENDER_STACK_POOL_OFFSET 256
-/* No linked slot freelists: every free slot is solely a bit in this header.
- * Last-slot free unlinks both page lists BEFORE returning any raw pages. */
-typedef struct BenderStackPoolPage {
-    uint32_t magic;
-    int cls, count, slots;
-    uint64_t used, seen;
-    void *owner;
-    struct BenderStackPoolPage *next, *prev;
-    struct BenderStackPoolPage *avail_next, *avail_prev;
-} BenderStackPoolPage;
-
-typedef struct BenderLaneRun {
-    struct BenderLaneRun *next, *prev, *hash_next;
-    void *base;
-    size_t pages;
-} BenderLaneRun;
-
-typedef struct {
-    /* G1a per-VM reserved arena (arena.h). Kept first so
-     * bender_slab_page_for reads base/hw from the same cache line as the
-     * directory count. arena_on is decided once, at slab-state creation. */
-    BenderLaneArena arena;
-    int arena_on;
-    int lane_pages_on;
-    BenderLanePageStats pool_stats;
-    BenderLaneRun *pool_runs;
-    BenderLaneRun *pool_hash[1024];
-    BenderStackPoolPage *stack_pages;
-    BenderStackPoolPage *stack_avail[BENDER_STACK_POOL_CLASSES];
-    size_t stack_slots;
-    BenderSlabPage *pages[BENDER_SLAB_NCLASSES];
-    BenderSlabPage *cur[BENDER_SLAB_NCLASSES];
-    /* Shared bump pages for the HYBRID route (a fiber that has not yet
-     * allocated a page's worth; see page_shy in bender_slab_alloc). Kept
-     * separate from cur[] on purpose: a hybrid page is stamped owner 0 so the
-     * write barrier stays silent for a fiber whose objects straddle a shared
-     * page and its own, while cur[] keeps the spawn-construction ownership
-     * semantics that test/c/test-gc-proc-minor-no-candidates.c (A3) pins.
-     * One cursor cannot carry both stampings, so the pools are split. */
-    BenderSlabPage *shy_cur[BENDER_SLAB_NCLASSES];
-    BenderGCObject *young_free[BENDER_SLAB_NCLASSES];
-    BenderGCObject *old_free[BENDER_SLAB_NCLASSES];
-    BenderGCObject *strict_free[BENDER_SLAB_NCLASSES];
-    /* P3.3b segregated freelists: young slots on pure-strict pages
-     * file here (never in young_free), so strict fibers reuse strict
-     * slots (precise bits/owners) and legacy fibers never inherit
-     * strictness through recycling. Non-strict fibers never pop this
-     * list; strict fibers never pop young_free (they bump fresh pure
-     * pages instead). Survives majors (merge only touches old_free);
-     * dies at clear with the rest. */
-    /* Sorted directory of live page bases for exact membership: the
-     * mask+magic probe below must never read unmapped memory, and not
-     * every candidate pointer lives on a slab page (malloc large path,
-     * foreign memory). Pages are added rarely (one per 16 KiB of same
-     * class) and freed en-masse, so a sorted array with binary search
-     * is cheap and exact. Raw allocation (never triggers collections). */
-    BenderSlabPage **dir;
-    size_t dir_count;
-    size_t dir_cap;
-    /* Step 1.2 cross-fiber remembered set: containers whose stores
-     * crossed owner ids (see bender_gc_barrier). Plain Bender values
-     * (rooted via mark_roots); duplicates tolerated, pruned in 1.3.
-     * Capped: past the cap recording stops (stuck=1) rather than
-     * growing without bound — missing edges only matter once
-     * per-fiber minors consume the set (1.3), so failing open here is
-     * today's behavior exactly. */
-    Bender *xfb;
-    size_t xfb_count;
-    size_t xfb_cap;
-    int xfb_stuck;
-    /* Erlang-parity messaging fix, final form (docs/internals/
-     * proc-lanes.md): true owner-bucketing at INSERT time, replacing
-     * an earlier sorted-index attempt that only amortized correctly
-     * when scans were rare between rebuilds -- our workload scans
-     * (one fiber minor) on almost every insert, so that approach's
-     * unsorted-tail scan cost stayed quadratic in practice. This is
-     * a PARALLEL, additive side-structure: the main xfb array above,
-     * its insertion order, and bender_slab_owner_stats' rollback
-     * truncation are completely untouched. Every bucket append
-     * happens at the SAME single insert site as the main array (the
-     * owner, own_o, is already computed there -- free to reuse, no
-     * extra lookup). Confirmed safe to key by owner at insert time:
-     * bender_slab_obj_owner only ever transitions owner=K -> mixed/0,
-     * and a mixed-page object is already immune to any single-
-     * owner's scoped sweep regardless of marking (traced
-     * bender_sweep_list's own filter), so a stale bucket entry after
-     * that transition is harmless -- same as any other "floats until
-     * major" over-conservative case already standard in this file.
-     * No rollback is implemented for buckets (bender_slab_owner_stats'
-     * self-edges may leave a few harmless stray entries pointing at
-     * real, live objects -- over-marking, never a premature free);
-     * buckets ARE cleared at major-reset and VM clear, same as xfb
-     * itself, for long-run hygiene. */
-    struct BenderXfbBucketNode **xfb_buckets;
-    /* Step 1.3 live-fiber census (all fibers with live memory,
-     * reachable or not): per-fiber minors mark every census fiber so
-     * no unreaped referrer can dangle (an unreached foreign-old fiber
-     * holding target-young would otherwise). Appended at birth
-     * (alloc + unmarshal), swap-removed at free, reset at clear.
-     * Over-marking (dead fibers) only floats garbage until major. */
-    BenderFiber **fibers;
-    size_t fibers_count;
-    size_t fibers_cap;
-} BenderSlabState;
-
 /* Erlang-parity messaging fix: free every chain node + its data array
  * in the owner-bucket table, then the table itself. Used at both VM
  * clear and major-reset (buckets carry no rollback semantics of
  * their own, see the BenderSlabState.xfb_buckets comment -- safe to
  * drop entirely at either point, same as xfb_count=0 is). */
-static void bender_xfb_bucket_append(BenderSlabState *ss, uint32_t owner, Bender cobj);
-static void bender_xfb_bucket_append_once(BenderSlabState *ss, uint32_t owner, Bender cobj);
 
-static void bender_xfb_buckets_free(BenderSlabState *ss) {
+BENDERGC_PRIVATE void bender_xfb_buckets_free(BenderSlabState *ss) {
     if (NULL == ss->xfb_buckets) return;
     for (size_t b = 0; b < BENDER_XFB_NBUCKETS; b++) {
         struct BenderXfbBucketNode *node = ss->xfb_buckets[b];
@@ -1586,26 +1333,7 @@ static int bender_gc_arena_wanted(void) {
 #endif
 }
 
-/* G1a: is `p` inside this VM's handed-out arena pages? One subtraction and
- * one compare; false for every pointer when the arena is off (base NULL,
- * hw 0). */
-#define BENDER_SLAB_IN_ARENA(ss, p) \
-    ((uintptr_t) (p) - (uintptr_t) (ss)->arena.base < (uintptr_t) (ss)->arena.hw)
-
-/* asan-arena: arena pages are invisible to ASan's allocator, so the slab
- * poisons them itself: a fresh page's slot area, every free slot's body (the
- * GC header stays readable: freelists link through data.next). Fallback
- * pages are malloc memory that ASan already tracks; they are left alone. */
-#ifdef BENDER_ARENA_ASAN
-#include <sanitizer/asan_interface.h>
-#define BENDER_SLAB_POISON(p, n) ASAN_POISON_MEMORY_REGION((p), (n))
-#define BENDER_SLAB_UNPOISON(p, n) ASAN_UNPOISON_MEMORY_REGION((p), (n))
-#else
-#define BENDER_SLAB_POISON(p, n) ((void) 0)
-#define BENDER_SLAB_UNPOISON(p, n) ((void) 0)
-#endif
-
-BENDER_HOT static BenderSlabState *bender_slab_state(void) {
+BENDER_HOT BENDERGC_PRIVATE BenderSlabState *bender_slab_state(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL == ss) {
         ss = bender_malloc(sizeof(BenderSlabState));
@@ -1627,14 +1355,14 @@ BENDER_HOT static BenderSlabState *bender_slab_state(void) {
 }
 
 /* Size class for a total object size, or -1 for the malloc large path. */
-static int bender_slab_class_for(size_t size) {
+BENDERGC_PRIVATE int bender_slab_class_for(size_t size) {
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
         if (size <= bender_slab_classes[i]) return i;
     }
     return -1;
 }
 
-static void *bender_slab_page_alloc(BenderSlabState *ss) {
+BENDERGC_PRIVATE void *bender_slab_page_alloc(BenderSlabState *ss) {
     /* G1a: carve from the arena while it has room; a NULL (reservation
      * exhausted, or the OS refused a commit) falls back to the malloc page
      * below, which joins the hash directory. */
@@ -1653,7 +1381,7 @@ static void *bender_slab_page_alloc(BenderSlabState *ss) {
 #endif
 }
 
-static void bender_slab_page_free(BenderSlabState *ss, void *page) {
+BENDERGC_PRIVATE void bender_slab_page_free(BenderSlabState *ss, void *page) {
     /* Arena pages are released with the whole reservation at teardown. */
     if (BENDER_SLAB_IN_ARENA(ss, page)) return;
 #ifdef BENDER_WINDOWS
@@ -1699,7 +1427,7 @@ static size_t bender_slab_dir_hash(uintptr_t base) {
     return (size_t) h;
 }
 
-static BenderSlabPage *bender_slab_dir_lookup(BenderSlabState *ss, uintptr_t base) {
+BENDERGC_PRIVATE BenderSlabPage *bender_slab_dir_lookup(BenderSlabState *ss, uintptr_t base) {
     size_t mask = (size_t) ss->dir_cap - 1;
     size_t i = bender_slab_dir_hash(base) & mask;
     for (;;) {
@@ -1734,7 +1462,7 @@ static int bender_slab_dir_grow(BenderSlabState *ss, size_t ncap) {
 
 /* Insert a page into the table. Returns 0 on OOM (caller must drop the
  * page). Raw allocation only. */
-static int bender_slab_dir_insert(BenderSlabPage *page) {
+BENDERGC_PRIVATE int bender_slab_dir_insert(BenderSlabPage *page) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     uintptr_t base = (uintptr_t) page;
     /* Keep load factor <= 1/2 so probe chains stay short. */
@@ -1758,7 +1486,7 @@ static int bender_slab_dir_insert(BenderSlabPage *page) {
     return 1;
 }
 
-BENDER_HOT static BenderSlabPage *bender_slab_page_for(void *ptr) {
+BENDER_HOT BENDERGC_PRIVATE BenderSlabPage *bender_slab_page_for(void *ptr) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     BenderSlabPage *page;
     uintptr_t base;
@@ -1970,7 +1698,7 @@ void bender_fiber_stack_resize(BenderFiber *f, int32_t capacity) {
 /* Audit includes dead-but-unswept census fibers. A one-to-one recount proves
  * every occupied slot has exactly one fiber; returned pages have NO list
  * node, free slot link or fiber handle. Runs at every HEAP_VERIFY boundary. */
-static void bender_stack_pool_verify(BenderSlabState *ss, const char *where) {
+BENDERGC_PRIVATE void bender_stack_pool_verify(BenderSlabState *ss, const char *where) {
     if (!ss) return;
     size_t live = 0, raw_pages = 0, arena_pages = 0;
     /* Exact live run membership, including arena-off aligned fallback. */
@@ -2044,7 +1772,7 @@ static void bender_stack_pool_verify(BenderSlabState *ss, const char *where) {
 
 /* Object age for GC purposes: young pages hold only young objects (see
  * the header comment); anything else counts as old. */
-static int bender_slab_obj_old(void *ptr) {
+BENDERGC_PRIVATE int bender_slab_obj_old(void *ptr) {
     BenderSlabPage *page = bender_slab_page_for(ptr);
     if (NULL == page) return 1;
     return page->age >= BENDER_SLAB_OLD_AGE;
@@ -2084,7 +1812,7 @@ void bender_strict_debug_envs(BenderFunction *copy) {
 /* Step 1.3: owning fiber id for sweep filtering (0 = shared: mixed
  * pages, unowned pages, and malloc-large objects all read shared and
  * are spared by per-fiber sweeps). */
-static uint32_t bender_slab_obj_owner(void *ptr) {
+BENDERGC_PRIVATE uint32_t bender_slab_obj_owner(void *ptr) {
     BenderSlabPage *page = bender_slab_page_for(ptr);
     if (NULL == page) return 0;
     if (page->mixed) return 0;
@@ -2107,7 +1835,7 @@ static uint32_t bender_slab_obj_owner(void *ptr) {
  * blocks have no page and already read old/owner 0. */
 /* Pages this VM flipped to mixed through code-cache pinning (diagnostic for
  * BENDER_GC_MAJOR_LOG; pages can also turn mixed by cross-owner reuse). */
-static BENDER_THREAD_LOCAL size_t bender_gc_pin_flipped_pages = 0;
+BENDERGC_PRIVATE BENDER_THREAD_LOCAL size_t bender_gc_pin_flipped_pages = 0;
 
 static void bender_gc_pin_obj_shared(void *obj) {
     BenderSlabPage *page = bender_slab_page_for(obj);
@@ -2228,7 +1956,7 @@ void bender_gc_pin_obj_shared_for_test(void *obj) {
     bender_gc_pin_obj_shared(obj);
 }
 
-static void *bender_slab_alloc(int class_index) {
+BENDERGC_PRIVATE void *bender_slab_alloc(int class_index) {
     BenderSlabState *ss = bender_slab_state();
     size_t slot = bender_slab_classes[class_index];
     /* Step 1.2 requester: the running fiber (possibly NULL on host)
@@ -2457,7 +2185,7 @@ void bender_gc_release(BenderGCObject *mem) {
  * pages are still listed here: a flagged page is never freed, so the
  * header write is safe. P3b (cursors in f->gcx) must call this where it
  * frees gcx. */
-static void bender_fiber_drop_cursors(BenderFiber *f) {
+BENDERGC_PRIVATE void bender_fiber_drop_cursors(BenderFiber *f) {
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
         BenderSlabPage *p = f->nursery_cur[i];
         if (NULL == p) continue;
@@ -2468,7 +2196,7 @@ static void bender_fiber_drop_cursors(BenderFiber *f) {
 
 
 /* Free all slab pages (used at clear; freelists die with them). */
-static void bender_slab_free_pages(void) {
+BENDERGC_PRIVATE void bender_slab_free_pages(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL == ss) return;
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
@@ -2522,7 +2250,7 @@ static void bender_slab_free_pages(void) {
 
 /* Merge old freelists back into young ones (used at major collections,
  * when all ages reset below). O(chains), no searching. */
-static void bender_slab_merge_free(void) {
+BENDERGC_PRIVATE void bender_slab_merge_free(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL == ss) return;
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
@@ -2671,7 +2399,7 @@ static void bender_slab_trim_verify(BenderSlabState *ss) {
 /* Reset generational state after a full sweep: all pages back to young
  * (conservative restart -- the next minors re-segregate), dirty flags
  * clear, freelists merged, nursery counter restarted. O(pages). */
-static void bender_slab_major_reset(void) {
+BENDERGC_PRIVATE void bender_slab_major_reset(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL == ss) return;
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
@@ -2785,7 +2513,7 @@ static void bender_sweep_weak_drop_list(BenderGCObject *current) {
  * collects therefore pre-clear every bit before marking, restoring
  * the invariant explicitly. Cost: one O(heap) pass, same order as
  * the full collect itself. */
-static void bender_clear_all_reachable_bits(void) {
+BENDERGC_PRIVATE void bender_clear_all_reachable_bits(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     BenderGCObject *cur;
     size_t fi;
@@ -2809,7 +2537,7 @@ static void bender_clear_all_reachable_bits(void) {
     }
 }
 
-static void bender_sweep_kind(int kind, int is_minor, uint32_t only_owner,
+BENDERGC_PRIVATE void bender_sweep_kind(int kind, int is_minor, uint32_t only_owner,
                              int walk_fibers) {
     BenderGCObject **ghead;
     BenderSlabState *ss;
@@ -2907,7 +2635,7 @@ static void bender_slab_dir_verify(const char *where) {
     }
 }
 
-static int bender_heap_verify_on(void) {
+BENDERGC_PRIVATE int bender_heap_verify_on(void) {
     static int verify = -1;
     if (-1 == verify) verify = (NULL != getenv("BENDER_HEAP_VERIFY")) ? 1 : 0;
     return verify;
@@ -2937,7 +2665,7 @@ static int bender_slab_cursor_ref(BenderSlabPage *p, const char *where, const ch
  * quarantine. Every cursor pointer reaches a flagged page and every flagged
  * page is some cursor. Runs in bender_slab_major_reset, where `dirty` was
  * just cleared on every page; it is borrowed as the recount and left 0. */
-static void bender_slab_live_verify(const char *where) {
+BENDERGC_PRIVATE void bender_slab_live_verify(const char *where) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     size_t flagged = 0, refs = 0;
     int k;
@@ -2979,7 +2707,7 @@ static void bender_slab_live_verify(const char *where) {
     }
 }
 
-static void bender_heap_verify(const char *where) {
+BENDERGC_PRIVATE void bender_heap_verify(const char *where) {
     size_t total = 0;
     size_t kindtot[3] = {0, 0, 0};
     int kind;
@@ -3038,7 +2766,7 @@ static void bender_heap_verify(const char *where) {
  * death-migration chains into the globals (each chain walked once
  * for its tail). Parked chains hold marked survivors + old-unmarked
  * floated from dead fibers; both belong in the globals now. */
-static void bender_sweep_drain_pending(void) {
+BENDERGC_PRIVATE void bender_sweep_drain_pending(void) {
     int k;
     for (k = 0; k < 3; k++) {
         BenderGCObject *fl = (BenderGCObject *) bender_vm.sweep_pending[k];
@@ -3062,7 +2790,7 @@ static void bender_sweep_drain_pending(void) {
     }
 }
 
-static void bender_sweep_heaps(int walk_fibers) {
+BENDERGC_PRIVATE void bender_sweep_heaps(int walk_fibers) {
 bender_sweep_kind(2, bender_vm.gc_minor_phase, 0, walk_fibers);
     bender_sweep_kind(0, bender_vm.gc_minor_phase, 0, walk_fibers);
     bender_sweep_kind(1, bender_vm.gc_minor_phase, 0, walk_fibers);
@@ -3076,7 +2804,7 @@ bender_sweep_kind(2, bender_vm.gc_minor_phase, 0, walk_fibers);
  * unmarked blocks float until a global collection; foreign marked
  * blocks were already spared by the mark. All callers pass live
  * fibers (never freed mid-sweep here). */
-static void bender_sweep_fiber_owned(BenderFiber *f) {
+BENDERGC_PRIVATE void bender_sweep_fiber_owned(BenderFiber *f) {
     /* Erlang-parity messaging fix, fourth mechanism (docs/internals/
      * proc-lanes.md): this wide path (walking the global fiber
      * census on every call -- see bender_sweep_kind's walk_fibers=1)
@@ -3123,7 +2851,7 @@ bender_sweep_kind(2, 1, owner, 1);
  * pages (spawn/churn steady state) free here; mixed/large slots read
  * owner 0 and float the same way. No fiber objects live here (filing
  * invariant), so the census never mutates mid-walk. */
-static void bender_sweep_proc_owned(BenderFiber *f) {
+BENDERGC_PRIVATE void bender_sweep_proc_owned(BenderFiber *f) {
     uint32_t owner = f->gc_owner;
     bender_sweep_list((BenderGCObject **) &f->heap_lists[2], 2, 1, owner);
     bender_sweep_list((BenderGCObject **) &f->heap_lists[0], 0, 1, owner);
@@ -3132,7 +2860,7 @@ static void bender_sweep_proc_owned(BenderFiber *f) {
     bender_heap_verify("proc-owned");
 }
 
-static void bender_sweep_heaps_owned(BenderFiber *f) {
+BENDERGC_PRIVATE void bender_sweep_heaps_owned(BenderFiber *f) {
     bender_sweep_fiber_owned(f);
 }
 
@@ -3219,7 +2947,7 @@ void bender_census_add(BenderFiber *f) {
  * unsafe direction would silently drop a LIVE fiber out of the GC root
  * set -- a use-after-free -- so the fallback is mandatory, not
  * defensive clutter. */
-static void bender_census_remove(BenderFiber *f) {
+BENDERGC_PRIVATE void bender_census_remove(BenderFiber *f) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     size_t i;
     if (NULL == ss) return;
@@ -3279,7 +3007,7 @@ void bender_gc_touch(void *obj) {
  * Skipping is always safe; traversing is always safe; only skipping an
  * object with unbarriered young edges would be wrong, and every such
  * edge goes through bender_gc_barrier. */
-static int bender_gc_minor_skip(BenderGCObject *mem) {
+BENDERGC_PRIVATE int bender_gc_minor_skip(BenderGCObject *mem) {
     if (!bender_vm.gc_minor_phase) return 0;
     /* While any compilation is active, traverse everything: compilation
      * interleaves symbol/env table traffic (macroexpansion resolves and
@@ -3655,7 +3383,7 @@ BENDER_HOT void *bender_gcalloc(enum BenderMemoryType type, size_t size) {
     return (void *)mem;
 }
 
-static void free_one_scratch(BenderScratch *s) {
+BENDERGC_PRIVATE void free_one_scratch(BenderScratch *s) {
     if (NULL != s->finalize) {
         s->finalize((char *) s->mem);
     }
@@ -3663,14 +3391,14 @@ static void free_one_scratch(BenderScratch *s) {
 }
 
 /* Free all allocated scratch memory */
-static void bender_free_all_scratch(void) {
+BENDERGC_PRIVATE void bender_free_all_scratch(void) {
     for (size_t i = 0; i < bender_vm.scratch_len; i++) {
         free_one_scratch(bender_vm.scratch_mem[i]);
     }
     bender_vm.scratch_len = 0;
 }
 
-static BenderScratch *bender_mem2scratch(void *mem) {
+BENDERGC_PRIVATE BenderScratch *bender_mem2scratch(void *mem) {
     BenderScratch *s = (BenderScratch *)mem;
     return s - 1;
 }
@@ -3683,7 +3411,7 @@ static BenderScratch *bender_mem2scratch(void *mem) {
  * its sweep: a deferred value left in the array is unmarked, so the sweep
  * frees it, and the array then holds a dangling root that every later
  * collection marks (test/suite-gc-deep-compile-overflow.ben). */
-static void bender_mark_drain_deferred(size_t base) {
+BENDERGC_PRIVATE void bender_mark_drain_deferred(size_t base) {
     while (base < bender_vm.root_count) {
         Bender x = bender_vm.roots[--bender_vm.root_count];
         bender_mark(x);
@@ -3693,7 +3421,7 @@ static void bender_mark_drain_deferred(size_t base) {
 /* Mark the full root set (Phase 2a explicit roots + 2b-i shadow roots).
  * Shared by major and minor collections; in minors the table/array gate
  * (bender_gc_minor_skip) prunes old-clean subtrees during traversal. */
-static void bender_mark_roots(void) {
+BENDERGC_PRIVATE void bender_mark_roots(void) {
     uint32_t i;
     size_t orig_rootcount = bender_vm.root_count;
 #ifdef BENDER_EV
@@ -3801,7 +3529,7 @@ static int bender_gc_verify_young_marked(const char *holder, Bender v) {
     return 0;
 }
 
-static int bender_gc_verify_minor(void) {
+BENDERGC_PRIVATE int bender_gc_verify_minor(void) {
     int bad = 0;
     /* NOTE: bender_vm.blocks etc. are void* in the struct; cast through.
      * P3.5b Slice A: holders also live in per-fiber lists (pass ==
@@ -3934,7 +3662,7 @@ static int bender_gc_verify_minor(void) {
  * practice (directly profiled and self-corrected, see proc-lanes.md).
  * This append is O(1) amortized (same doubling-array pattern as the
  * main xfb array itself) and needs no sort of any kind. */
-static void bender_xfb_bucket_append(BenderSlabState *ss, uint32_t owner, Bender cobj) {
+BENDERGC_PRIVATE void bender_xfb_bucket_append(BenderSlabState *ss, uint32_t owner, Bender cobj) {
     if (NULL == ss->xfb_buckets) {
         ss->xfb_buckets = bender_malloc(BENDER_XFB_NBUCKETS * sizeof(struct BenderXfbBucketNode *));
         if (NULL == ss->xfb_buckets) return;
@@ -3965,7 +3693,7 @@ static void bender_xfb_bucket_append(BenderSlabState *ss, uint32_t owner, Bender
 
 /* Append unless cobj is already this owner's most recent entry (repeated
  * stores into one container record one edge). */
-static void bender_xfb_bucket_append_once(BenderSlabState *ss, uint32_t owner, Bender cobj) {
+BENDERGC_PRIVATE void bender_xfb_bucket_append_once(BenderSlabState *ss, uint32_t owner, Bender cobj) {
     if (NULL != ss->xfb_buckets) {
         struct BenderXfbBucketNode *node = ss->xfb_buckets[owner % BENDER_XFB_NBUCKETS];
         while (NULL != node && node->owner != owner) node = node->next;
@@ -3982,7 +3710,7 @@ static void bender_xfb_bucket_append_once(BenderSlabState *ss, uint32_t owner, B
  * O(1) hash lookup (chain length bounded by BENDER_XFB_NBUCKETS'
  * size relative to live owner count) + O(this owner's own entries).
  * No scan of any other owner's data at all; no sort, no rebuild. */
-static void bender_xfb_mark_owned(BenderSlabState *ss, uint32_t owner) {
+BENDERGC_PRIVATE void bender_xfb_mark_owned(BenderSlabState *ss, uint32_t owner) {
     if (NULL == ss->xfb_buckets) return;
     size_t slot = owner % BENDER_XFB_NBUCKETS;
     struct BenderXfbBucketNode *node = ss->xfb_buckets[slot];

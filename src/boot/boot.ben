@@ -7672,6 +7672,8 @@
      "src/core/proc.h"
      "src/core/regalloc.h"
      "src/core/compile.h"
+     # AI-authored module split: private interface of the gc.c modules.
+     "src/core/gc_internal.h"
      "src/core/compile_internal.h"
      "src/core/bytecode_internal.h"
      "src/core/emit.h"
