@@ -127,7 +127,7 @@ Bender bender_next(Bender ds, Bender key) {
     return bender_next_impl(ds, key, 0);
 }
 
-Bender bender_next_impl(Bender ds, Bender key, int is_interpreter) {
+BENDER_HOT Bender bender_next_impl(Bender ds, Bender key, int is_interpreter) {
     BenderType t = bender_type(ds);
     switch (t) {
         default:
@@ -300,7 +300,7 @@ static int bender_equals_containers(Bender x, Bender y) {
     return 1;
 }
 
-int bender_equals(Bender x, Bender y) {
+BENDER_HOT int bender_equals(Bender x, Bender y) {
     if (bender_type(x) != bender_type(y)) return 0;
     if (bender_checktypes(x, BENDER_TFLAG_TUPLE | BENDER_TFLAG_STRUCT)) return bender_equals_containers(x, y);
     return bender_equals_leaf(x, y);
@@ -316,7 +316,7 @@ static uint64_t murmur64(uint64_t h) {
 }
 
 /* Computes a hash value for a function */
-int32_t bender_hash(Bender x) {
+BENDER_HOT int32_t bender_hash(Bender x) {
     int32_t hash = 0;
     switch (bender_type(x)) {
         case BENDER_NIL:
@@ -460,7 +460,7 @@ bad:
 }
 
 /* Gets a value and returns. Can panic. */
-Bender bender_in(Bender ds, Bender key) {
+BENDER_HOT Bender bender_in(Bender ds, Bender key) {
     Bender value;
     BenderType type = bender_type(ds);
     switch (type) {
@@ -521,7 +521,7 @@ Bender bender_in(Bender ds, Bender key) {
     return value;
 }
 
-Bender bender_get(Bender ds, Bender key) {
+BENDER_HOT Bender bender_get(Bender ds, Bender key) {
     BenderType t = bender_type(ds);
     switch (t) {
         default:
@@ -685,7 +685,7 @@ int32_t bender_length(Bender x) {
     }
 }
 
-Bender bender_lengthv(Bender x) {
+BENDER_HOT Bender bender_lengthv(Bender x) {
     switch (bender_type(x)) {
         default:
             bender_panicf("expected %T, got %v", BENDER_TFLAG_LENGTHABLE, x);
@@ -773,7 +773,7 @@ void bender_putindex(Bender ds, int32_t index, Bender value) {
     }
 }
 
-void bender_put(Bender ds, Bender key, Bender value) {
+BENDER_HOT void bender_put(Bender ds, Bender key, Bender value) {
     BenderType type = bender_type(ds);
     switch (type) {
         default:
@@ -886,7 +886,7 @@ static int native_array_put_fast_impl(Bender ds, Bender key, Bender value
     return 1;
 }
 
-BENDER_API int bender_native_array_put_fast(Bender ds, Bender key, Bender value) {
+BENDER_HOT BENDER_API int bender_native_array_put_fast(Bender ds, Bender key, Bender value) {
 #if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
     return native_array_put_fast_impl(ds, key, value, NULL, NULL);
 #else

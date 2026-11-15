@@ -110,7 +110,7 @@ BenderTable *bender_table_weakkv(int32_t capacity) {
 
 /* Find the bucket that contains the given key. Will also return
  * bucket where key should go if not in the table. */
-BenderKV *bender_table_find(BenderTable *t, Bender key) {
+BENDER_HOT BenderKV *bender_table_find(BenderTable *t, Bender key) {
     return (BenderKV *) bender_dict_find(t->data, t->capacity, key);
 }
 
@@ -146,7 +146,7 @@ static void bender_table_rehash(BenderTable *t, int32_t size) {
 }
 
 /* Get a value out of the table */
-Bender bender_table_get(BenderTable *t, Bender key) {
+BENDER_HOT Bender bender_table_get(BenderTable *t, Bender key) {
     for (int i = BENDER_MAX_PROTO_DEPTH; t && i; t = t->proto, --i) {
         BenderKV *bucket = bender_table_find(t, key);
         if (NULL != bucket && !bender_checktype(bucket->key, BENDER_NIL))
@@ -231,7 +231,7 @@ BENDER_API Bender bender_native_table_field_slow(BenderTable *t, Bender key, uin
  * struct, abstract: see bender_native_pure_key_p), and all
  * other callee types stay with the VM so its errors and method hooks are
  * preserved. */
-BENDER_API int bender_native_container_call_fast(Bender callee, int32_t argc,
+BENDER_HOT BENDER_API int bender_native_container_call_fast(Bender callee, int32_t argc,
         const Bender *argv, Bender *out) {
     if (argc != 1) return 0;
     switch (bender_type(callee)) {
@@ -399,7 +399,7 @@ Bender bender_table_remove(BenderTable *t, Bender key) {
 }
 
 /* Put a value into the object */
-void bender_table_put(BenderTable *t, Bender key, Bender value) {
+BENDER_HOT void bender_table_put(BenderTable *t, Bender key, Bender value) {
     if (bender_checktype(key, BENDER_NIL)) return;
     if (bender_checktype(key, BENDER_NUMBER) && isnan(bender_unwrap_number(key))) return;
     if (bender_checktype(value, BENDER_NIL)) {

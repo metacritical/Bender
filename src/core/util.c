@@ -289,7 +289,7 @@ void safe_memcpy(void *dest, const void *src, size_t len) {
 
 /* Helper to find a value in a Bender struct or table. Returns the bucket
  * containing the key, or the first empty bucket if there is no such key. */
-const BenderKV *bender_dict_find(const BenderKV *buckets, int32_t cap, Bender key) {
+BENDER_HOT const BenderKV *bender_dict_find(const BenderKV *buckets, int32_t cap, Bender key) {
     int32_t index = bender_maphash(cap, bender_hash(key));
     int32_t i;
     const BenderKV *first_bucket = NULL;
