@@ -7,4 +7,6 @@
 (def caller (get-in env ['caller :value]))
 (def ctx0 (get-in env ['ctx0 :value]))
 (for i 0 200 (caller @[0.5 2.25 3.5 4.75] ctx0 8))
+(def alloc-loop (get-in env ['alloc-loop :value]))
+(alloc-loop 200)
 (debug/profile-dump out)

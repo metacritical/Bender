@@ -61,6 +61,9 @@ run_fixture() {
     # NXLINK_<name> <id> for every linked Tier-A kernel (emitter log).
     awk '/^native-linked /{ n = $3; gsub("-", "_", n); print "#define NXLINK_" n " " $2 }' \
         "$root/$label-emitter.log" >> "$gen/ids.h"
+    # NXINL_<callee> = the generated S1-a/S1-b inline body of its first site.
+    awk '/^native-inline /{ n = $4; gsub("[^A-Za-z0-9_]", "_", n); if (!(n in seen)) { seen[n] = 1; print "#define NXINL_" n " nx_inl_" $2 "_" $3 } }' \
+        "$root/$label-emitter.log" >> "$gen/ids.h"
     build_case() {
         name=$1; shift
         if ! {
