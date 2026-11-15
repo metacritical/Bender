@@ -57,10 +57,15 @@
  * bench/layout-phase-probe.sh whenever run_vm changes, and update it (see
  * docs/internals/code-layout.md). Other targets keep phase 0. It must be a
  * multiple of 4 below 4096; -DBENDER_HOT_ENTRY_PHASE=N overrides it for
- * the probe, and make test-layout asserts run_vm's address mod 4096. */
+ * the probe, and make test-layout asserts run_vm's address mod 4096.
+ *
+ * Current Apple arm64 value: tuned on an Apple M2 Pro for run_vm as of
+ * master ab3469df. Phases = 4 (mod 8) were 0.6-1.1% faster than phase 0 on
+ * mandelbrot; 52 was the one with no workload credibly slower in two
+ * sweeps (tmp/layout-phase-gate in the main checkout). */
 #ifndef BENDER_HOT_ENTRY_PHASE
 #if defined(__APPLE__) && defined(__aarch64__)
-#define BENDER_HOT_ENTRY_PHASE 0
+#define BENDER_HOT_ENTRY_PHASE 52
 #else
 #define BENDER_HOT_ENTRY_PHASE 0
 #endif
