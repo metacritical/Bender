@@ -1,0 +1,10 @@
+# AI-authored PGO training for test/fixtures/native-spec.ben (S4): run the
+# leaves often enough (variant 0 only, so the receiver profile is tables)
+# for them to be selected, then dump the profile to the path given as the
+# first argument.
+(def out ((dyn :args) 1))
+(debug/profile-start)
+(def env (dofile "test/fixtures/native-spec.ben"))
+(def run (get-in env ['run :value]))
+(for i 0 40 (run 12 0))
+(debug/profile-dump out)

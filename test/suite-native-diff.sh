@@ -3,7 +3,8 @@
 # generated executor descriptors (identity-hashed table keys; puti;
 # S3-lite keyword field reads and identity / mixed-type `=`; S1-a call-tree
 # inline bodies; the call superinstructions callk/calli/call1; the interrupt
-# polls of the core-predicate fast path).
+# polls of the core-predicate fast path; S4 whole-function specialized
+# executors).
 #
 # Requires a NATIVE_EXECUTORS=1 build. Run from the repository root through
 # the Make target (a prerequisite of test-executors; suite-native-executor.sh
@@ -104,6 +105,7 @@ run_fixture inline test/fixtures/native-inline.ben test/native-inline.c test/nat
 run_fixture tail test/fixtures/native-tail.ben test/native-tail.c test/native-tail-train.ben
 run_fixture superops test/fixtures/native-superops.ben test/native-superops.c
 run_fixture predpolls test/fixtures/native-predicate-polls.ben test/native-predicate-polls.c
+run_fixture spec test/fixtures/native-spec.ben test/native-spec.c test/native-spec-train.ben
 # The same fixture with superinstructions off (generation-1 push + call
 # sites): the unfused JOP_CALL path of the predicate ladder. The subshell
 # keeps the switch out of later fixtures; a failure still stops the suite.

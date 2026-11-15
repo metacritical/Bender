@@ -1,0 +1,39 @@
+# AI-authored fixture for the S4 whole-function specialized executors
+# (tools/native-spec.ben); the leaves and their callers are in
+# test/fixtures/native-spec-lib.ben. test/native-spec-train.ben profiles it;
+# test/native-spec.c compares every run with the VM.
+(import ./native-spec-lib :as L)
+
+# A scene: @[name ease sync looping all queue head map total estep]; a
+# frame: @[sym fg duration ticks].
+(defn frame [sym fg dur] @[sym fg dur 0])
+(defn scene [sync looping frames]
+  @[:s nil sync looping frames (seq [i :range [0 (length frames)]] i) 0 @[] 0 0])
+(defn record [i]
+  @{:active "a" :cur-sym " " :cur-fg nil :cur-col i :cur-row (* 2 i) :goal (+ i 7)
+    :pname (if (odd? i) "p" nil) :trail @[1 2 i] :path (if (even? i) @[i 9 (* 1.5 i) 2.25] nil)
+    :scenes @{"a" (scene (if (= 0 (% i 4)) (if (odd? i) "dist" "step") nil) (= i 5)
+                         @[(frame "x" @[1 2 3] 2) (frame "y" nil 1) (frame "z" @[i i i] 3)])}})
+
+# variant selects input shapes the bodies must handle (or hand to the VM):
+#   0 plain records; 1 records behind a prototype (field reads through the
+#   prototype take the slow path); 2 a struct among the records (a receiver
+#   type the profile never saw: the body deopts, the VM reads it); 3 a fractional id (wrong index type); 4 a record whose
+#   :cur-col is a string (the arithmetic raises in the VM);
+#   5 large records (capacity 64, keys displaced from their home buckets).
+(defn make-ctx [variant]
+  (def chars @[])
+  (for i 0 9
+    (def r (record i))
+    (array/push chars
+      (case variant
+        1 (table/setproto @{:cur-sym " "} r)
+        2 (if (= i 4) (freeze (put (put r :active nil) :pname nil)) r)
+        4 (if (= i 3) (put r :cur-col "s") r)
+        5 (do (for k 0 40 (put r (keyword "pad" k) k)) r)
+        r)))
+  @{:chars chars :ids (if (= variant 3) @[0 1 2.5 3] (seq [i :range [0 9]] i))})
+
+(defn run [n variant] (freeze (L/tick (make-ctx variant) n)))
+
+(assert (struct? (run 1 0)))

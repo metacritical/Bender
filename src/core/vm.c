@@ -2387,6 +2387,8 @@ static void native_switches_once(void) {
     if (NULL != fd) bender_native_force_deopt = atoi(fd);
     const char *s1b = getenv("BENDER_NATIVE_S1B");
     if (NULL != s1b) bender_native_s1b = atoi(s1b);
+    const char *s4 = getenv("BENDER_NATIVE_S4");
+    if (NULL != s4) bender_native_s4 = atoi(s4);
 }
 
 /* AI-authored layout probe (inert by default; see src/core/layout.h). */
