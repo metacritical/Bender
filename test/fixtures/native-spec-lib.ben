@@ -18,7 +18,9 @@
 #   motion  ctx-motion-move: empty?, an unsupported op (rem) handed to the
 #           VM and resumed after, and poke between two segments of the body.
 # tick is a loop executor whose calls of motion and step are continuation
-# sites into the S4 bodies.
+# sites into the S4 bodies; it also calls math/floor, the linked kernel and
+# divides in place (S4b, tools/native-spec-cfun.ben), as motion calls
+# math/sqrt inside its body.
 (defn rnd [x]
   (def f (math/floor x))
   (def d (- x f))
@@ -91,12 +93,13 @@
   (def n (length (a :trail)))
   (when (= 0 (% (a :cur-col) 5)) (poke a n))
   (put a :cur-col (+ (a :cur-col) 1))
-  (put a :cur-row (- (a :cur-row) (/ 1 n)))
+  (put a :cur-row (- (a :cur-row) (/ (math/sqrt n) n)))
   (when (not= (a :cur-col) (a :goal)) (break nil))
   (put a :pname nil))
 
 (defn tick [ctx n]
   (def ids (ctx :ids))
+  (var acc 0)
   (var i 0)
   (while (< i n)
     (var j 0)
@@ -104,6 +107,10 @@
       (motion ctx (ids j))
       (step ctx (ids j) ctx)
       (++ j))
+    # S4b in the loop executor: a core math function, the linked kernel's
+    # alias shim and number division without leaving the executor.
+    (set acc (+ acc (/ (math/floor (* 1.5 i)) 2) (rnd (* 0.37 i))))
     (++ i))
+  (put ctx :acc acc)
   ctx)
 

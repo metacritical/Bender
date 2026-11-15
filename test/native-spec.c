@@ -19,8 +19,11 @@
  * removes, re-inserts and rehashes the record between two body segments;
  * the Tier-A kernel before and after link installation; forced deopt at the
  * entry (FORCE_DEOPT=1) and at rotating points inside the bodies
- * (FORCE_DEOPT=2); the run-time switch (bodies off, continuations off); a
- * traced callee; and collections forced during the run. */
+ * (FORCE_DEOPT=2); the run-time switch (bodies off, continuations off, the
+ * executors' direct pure C function calls off); a traced callee; and
+ * collections forced during the run. The loop executor's direct calls of a
+ * core math function and of the linked kernel's alias shim, and its native
+ * division (S4b), are covered by the same comparisons. */
 #include <stdarg.h>
 #include "state.h"
 #include "fiber.h"
@@ -168,8 +171,12 @@ int main(int argc, char **argv) {
     bender_native_s4 = 0;
     check("run-time switch off", 0, 16, BENDER_SIGNAL_OK, 0);
     bender_native_s4 = 1;
-    check("continuations off", 0, 16, BENDER_SIGNAL_OK, 0);
+    check("continuations and direct C calls off", 0, 16, BENDER_SIGNAL_OK, 0);
     bender_native_s4 = 3;
+    check("direct C calls off", 0, 16, BENDER_SIGNAL_OK, 0);
+    bender_native_s4 = 5;
+    check("continuations off", 0, 16, BENDER_SIGNAL_OK, 0);
+    bender_native_s4 = 7;
 
     f_synced->gc.flags |= BENDER_FUNCFLAG_TRACE;
     /* The trace line goes to stderr in both runs; the call into the traced
