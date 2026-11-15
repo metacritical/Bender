@@ -244,11 +244,6 @@ if cc.has_argument('-fvisibility=hidden')
 else
   lib_cflags = []
 endif
-# AI-authored: hot-path code placement (docs/internals/code-layout.md), as in
-# the Makefile: 8-byte alignment of jump-only branch targets on clang/AArch64.
-if cc.get_id() == 'clang' and host_machine.cpu_family() == 'aarch64' and cc.has_multi_arguments('-mllvm', '-align-all-nofallthru-blocks=3')
-  lib_cflags += ['-mllvm', '-align-all-nofallthru-blocks=3']
-endif
 if get_option('shared')
   libbender = library('bender', benderc,
     include_directories : incdir,
