@@ -178,6 +178,7 @@ core_src = [
   'src/core/gc_barrier.c',
   'src/core/gc_roots.c',
   'src/core/gc_verify.c',
+  'src/core/gc_collect_scoped.c',
   'src/core/inttypes.c',
   'src/core/io.c',
   'src/core/marsh.c',

@@ -487,5 +487,8 @@ BENDERGC_PRIVATE int bender_gc_verify_minor(void);
 BENDERGC_PRIVATE void bender_xfb_bucket_append(BenderSlabState *ss, uint32_t owner, Bender cobj);
 BENDERGC_PRIVATE void bender_xfb_bucket_append_once(BenderSlabState *ss, uint32_t owner, Bender cobj);
 BENDERGC_PRIVATE void bender_xfb_mark_owned(BenderSlabState *ss, uint32_t owner);
+BENDERGC_PRIVATE void bender_fiber_minor_reset(BenderFiber *f);
+BENDERGC_PRIVATE int bender_proc_minor_has_candidates(BenderFiber *f);
+BENDERGC_PRIVATE void bender_proc_minor_clear_stamps(BenderFiber *f);
 
 #endif
