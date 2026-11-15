@@ -8,7 +8,11 @@
 #            reference arm of every ratio
 #   ROUNDS   timed rounds after one discarded warmup round (default 11)
 #   WORKS    workloads (default: mandelbrot nbody regex-redux, plus
-#            ttfx-expand ttfx-wipe ttfx-expand-AB when TTFX is set)
+#            ttfx-expand ttfx-wipe ttfx-expand-AB when TTFX is set;
+#            ttfx-wipe-AB is the same native image on wipe). Also
+#            available: spectralnorm revcomp k-nucleotide binary-trees
+#            fannkuch fasta (plain images) and mandelbrot-AB nbody-AB
+#            spectralnorm-AB (native PGO images)
 #   TTFX     path to a ttfx checkout (optional; enables the ttfx workloads)
 #   AB=1     also build NATIVE_EXECUTORS=1 runtimes; required by *-AB works
 #            (mandelbrot-AB and nbody-AB work without TTFX)
@@ -86,9 +90,12 @@ for p in $PHASES; do
       ttfx-expand|ttfx-wipe) img=ttfx; [ -e "$A/img/ttfx" ] && continue
         (cd "$TTFX" && env XDG_CACHE_HOME=$A/cache BENDER_AOT_TEST_ROOT=$A/aot \
           "$A/plain/build/bender" --aot janet-port/bin/ttfx-cli.ben -o "$A/img/ttfx") ;;
-      ttfx-expand-AB) img=ttfx-expand-AB
-        (cd "$TTFX" && env BENDER_NATIVE_EXECUTORS=1 BENDER_TOOLS=$A/exec/tools XDG_CACHE_HOME=$A/cache BENDER_AOT_TEST_ROOT=$A/aot \
-          "$A/exec/build/bender" --aot janet-port/bin/ttfx-cli.ben --native --pgo "$W expand" -o "$A/img/$img") ;;
+      ttfx-*-AB) img=ttfx-AB; [ -e "$A/img/ttfx-AB" ] && continue
+        # One native image, PGO-trained on all five effects in turn.
+        (cd "$TTFX" && for e in wipe highlight expand randomsequence scattered; do
+          env BENDER_NATIVE_EXECUTORS=1 BENDER_TOOLS=$A/exec/tools XDG_CACHE_HOME=$A/cache BENDER_AOT_TEST_ROOT=$A/aot \
+            "$A/exec/build/bender" --aot janet-port/bin/ttfx-cli.ben --native --pgo "$W $e" -o "$A/img/$img" || exit 1
+        done) ;;
       *-AB) prog=${w%-AB}; img=$w
         case $prog in mandelbrot) pa=200 ;; nbody) pa=1000 ;; spectralnorm) pa=100 ;; *) echo "no AB recipe for $w" >&2; exit 2 ;; esac
         (cd "$BG" && env BENDER_NATIVE_EXECUTORS=1 BENDER_TOOLS=$A/exec/tools XDG_CACHE_HOME=$A/cache BENDER_AOT_TEST_ROOT=$A/aot \
@@ -101,7 +108,7 @@ for p in $PHASES; do
   done
 done
 
-case " $WORKS " in *\ regex-redux\ *)
+case " $WORKS " in *\ regex-redux\ *|*\ revcomp\ *|*\ k-nucleotide\ *)
   (cd "$BG" && env XDG_CACHE_HOME=$OUT/arms/p$first/cache BENDER_AOT_TEST_ROOT=$OUT/arms/p$first/aot \
     "$OUT/arms/p$first/plain/build/bender" --aot fasta.ben -o "$OUT/fasta" < /dev/null) > "$OUT/logs/fasta.log" 2>&1 \
     && "$OUT/fasta" 400000 > "$OUT/input-400000.fa" || { echo "fasta input failed" >&2; exit 1; } ;;

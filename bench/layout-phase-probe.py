@@ -31,12 +31,17 @@ def works_table(outdir, ttfx):
         'spectralnorm': ('spectralnorm', ['1000'], None, None),
         'regex-redux': ('regex-redux', [], fa, None),
         'revcomp': ('revcomp', [], fa, None),
+        'k-nucleotide': ('k-nucleotide', [], fa, None),
+        'binary-trees': ('binary-trees', ['16'], None, None),
+        'fannkuch': ('fannkuch', ['10'], None, None),
+        'fasta': ('fasta', ['700000'], None, None),
         'mandelbrot-AB': ('mandelbrot-AB', ['1000'], None, None),
         'nbody-AB': ('nbody-AB', ['500000'], None, None),
         'spectralnorm-AB': ('spectralnorm-AB', ['1000'], None, None),
         'ttfx-expand': ('ttfx', t + ['expand'], None, ttfx),
         'ttfx-wipe': ('ttfx', t + ['wipe'], None, ttfx),
-        'ttfx-expand-AB': ('ttfx-expand-AB', t + ['expand'], None, ttfx),
+        'ttfx-expand-AB': ('ttfx-AB', t + ['expand'], None, ttfx),
+        'ttfx-wipe-AB': ('ttfx-AB', t + ['wipe'], None, ttfx),
     }
 
 ENV = dict(PATH='/usr/bin:/bin:/usr/sbin:/sbin', HOME=os.environ.get('HOME', '/tmp'), BENDER_NO_PROFILE='1',
