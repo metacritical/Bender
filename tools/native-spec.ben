@@ -114,11 +114,11 @@
         cid [:linked cid]
         (and (get pred-names nm) (= nargs 1)) [:pred nil]
         [:fcall ((cx :native-callee?) v)]))
-    (cfunction? v) [:exit nil]
+    (cfunction? v) (if (cx :cfun?) [:cfun nil] [:exit nil])
     [:container nil]))
 
 (defn- call-polls [kind]
-  (case (kind 0) :container 1 :linked 1 :pred pred-max-polls 0))
+  (case (kind 0) :container 1 :linked 1 :cfun 1 :pred pred-max-polls 0))
 
 # ------------------------------------------------------------- emitter ---
 (defn- cs [x] (string x))
@@ -476,6 +476,28 @@
               (kill st a) (put (st :num) a true) (put (st :tag) a :number)
               (put st :push 0)
               :fall)))
+        :cfun
+        # A C function constant: in place when nx_s4_pure_cfun (S4b,
+        # tools/native-spec-cfun.ben) proves it returns a number for these
+        # arguments -- a core math function or a clean kernel wrapper; the
+        # VM's call otherwise.
+        (let [n (if fused 1 argc)]
+          (if (nil? n)
+            (do (line (deopt)) :exit)
+            (do
+              (put (cx :resume) (+ k 1) true)
+              (line "{ BenderCFunction nxcf_ = bender_checktype(s[" c "], BENDER_CFUNCTION) ? bender_unwrap_cfunction(s[" c "]) : NULL;")
+              (if fused
+                (do (unless (= 0 (st :push)) (line "  if (f->stacktop != f->stackstart) " (deopt)))
+                    (line "  Bender nxca_[1]; nxca_[0] = " arg ";")
+                    (line "  if (!nxcf_ || !nx_s4_pure_cfun(nxcf_, 1, nxca_)) " (deopt))
+                    (line "  { Bender nxo_ = nxcf_(1, nxca_); nxnp_++; s[" a "] = nxo_; } }"))
+                (do (line "  if (f->stacktop - f->stackstart != " n ") " (deopt))
+                    (line "  if (!nxcf_ || !nx_s4_pure_cfun(nxcf_, " n ", f->data + f->stackstart)) " (deopt))
+                    (line "  { Bender nxo_ = nxcf_(" n ", f->data + f->stackstart); f->stacktop = f->stackstart; nxnp_++; s[" a "] = nxo_; } }")))
+              (kill st a)
+              (put st :push 0)
+              :fall)))
         :fcall
         (do
           # A Bender function call: the VM performs it at this PC. With the
@@ -788,6 +810,7 @@
   (defn make-cx [id d]
     (def recv ((opts :receivers) id))
     @{:bc (d :bytecode) :consts (or (d :constants) []) :nslots (d :slotcount)
+      :cfun? (opts :cfun)
       :linked-cid (fn [v nargs]
                     (def cid (def-of v))
                     (if (and cid (get kernel-ids cid) nargs

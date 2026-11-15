@@ -1491,7 +1491,8 @@ BENDER_API int32_t bender_native_core_predicate_vm_polls(Bender callee);
 /* AI-authored (S4, src/core/native_spec.c and native_predicates.c):
  * whole-function specialized executors (tools/native-spec.ben).
  * bender_native_s4 is the run-time kill switch (BENDER_NATIVE_S4=<mask>, read
- * once at init; bit 1 S4 bodies, bit 2 continuations into and out of them).
+ * once at init; bit 1 S4 bodies, bit 2 continuations into and out of them,
+ * bit 4 direct calls of pure C functions from executors).
  * _enter_ok is the per-entry guard (no profiler, breakpoint or pending
  * overflow, no pending arguments, room for `maxp` polls, not force-deopt 1);
  * _force_budget is the test-only rotating deopt point of

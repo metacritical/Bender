@@ -43,8 +43,9 @@
 
 /* Run-time kill switch (BENDER_NATIVE_S4=<mask>, read once by the VM with the
  * other native masks): bit 1 enables S4 bodies, bit 2 the native-to-native
- * continuations into and out of them. */
-BENDER_API int bender_native_s4 = 3;
+ * continuations into and out of them, bit 4 the executors' direct calls of
+ * pure C functions (tools/native-spec-cfun.ben). */
+BENDER_API int bender_native_s4 = 7;
 
 /* Test-only rotating deopt point for BENDER_NATIVE_FORCE_DEOPT=2: each entry
  * deopts at the n-th guarded op, n cycling through 1..BENDER_NATIVE_S4_FD_CYCLE.

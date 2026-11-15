@@ -9,6 +9,7 @@
 (import ./callgraph-state :prefix "")
 (import ./callgraph-ctypes :prefix "")
 (import ./loop-executor :as loop-executor)
+(import ./loop-executor-call :as call-ladder)
 
 # AI-authored (S1-a): the call-tree inliner lives in tools/native-inline.ben
 # and is loaded with `require` only when BENDER_NATIVE_S1A is not "0", so with
@@ -47,6 +48,17 @@
       (set s4-env (dofile (string dir "native-spec.ben")))
       s4-env)))
 (defn- s4-fn [sym] (get (get (s4-module) sym) :value))
+# AI-authored (S4b): the direct pure C function call helper,
+# tools/native-spec-cfun.ben, loaded only when the call ladder emits it.
+(var- s4c-env nil)
+(defn- s4c-module []
+  (if s4c-env s4c-env
+    (do
+      (def cuts (string/find-all "/" s1a-self-file))
+      (def dir (if (empty? cuts) "./" (string/slice s1a-self-file 0 (+ 1 (last cuts)))))
+      (set s4c-env (dofile (string dir "native-spec-cfun.ben")))
+      s4c-env)))
+(defn- s4c-fn [sym] (get (get (s4c-module) sym) :value))
 
 (defn emit-executors
   `With BENDER_NATIVE_EXECUTORS=1, select and emit Tier-B executors into
@@ -283,6 +295,13 @@
           (var si 0)
           (def sk (keys s1a-shape))
           (while (< si (length sk)) (put skip (sk si) true) (++ si))
+          # Tier-A kernels already have an unboxed body (and a wrapper the
+          # image binds by name); never give them a second descriptor.
+          (def kl (if native-inline-kernels native-inline-kernels @[]))
+          (set si 0)
+          (while (< si (length kl))
+            (if (get (kl si) :id) (put skip (get (kl si) :id) true) nil)
+            (++ si))
           (def an (keys ffi-alias-names))
           (set si 0)
           (while (< si (length an))
@@ -294,7 +313,7 @@
             {:defs defs :name-ids name-ids :profile-index profile-index
              :kernels native-inline-kernels :executor-keys executor-keys
              :executors (filter (fn [x] (nil? (get s1a-shape x))) executors)
-             :skip skip
+             :skip skip :cfun call-ladder/s4b-on
              :receivers (fn [rid]
                           (def rb (get profile-index ((get defs rid) :name)))
                           (if rb (fold-receivers rb) nil))}))
@@ -328,6 +347,19 @@
            (fn [linked]
              (string (if prev-deferred (prev-deferred linked) "")
                      ((s4-plan :deferred) linked)))))
+    nil)
+  # AI-authored (S4b): the ladder's pure C function test is declared before
+  # the executors and defined after the wrappers it compares against.
+  (if (if call-ladder/s4b-on (not (empty? executors)) false)
+    (do
+      (buffer/push-string cout (s4c-fn 'proto))
+      (def prev-deferred2 native-inline-deferred)
+      (def s4c-deferred (s4c-fn 'deferred))
+      (def s4c-kernels native-inline-kernels)
+      (set native-inline-deferred
+           (fn [linked]
+             (string (if prev-deferred2 (prev-deferred2 linked) "")
+                     (s4c-deferred s4c-kernels linked)))))
     nil)
   (each id executors
     (def info (get defs id))

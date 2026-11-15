@@ -1,0 +1,74 @@
+# tools/native-spec-cfun.ben -- AI-authored (S4, part b): calls of pure C
+# functions from Tier-B executors without leaving the executor.
+#
+# A loop executor exits to the VM at every call of a C function today: a core
+# math function (nbody's math/sqrt), a Tier-A kernel the image binds by name
+# (spectralnorm's A, a cfunction wrapper), or the FFI-alias shim of a
+# link-installed kernel (the alias path calls the wrapper, then exits at the
+# next PC and bumps the validation epoch). Each exit is an executor exit and
+# re-entry -- the transition the native tier must remove.
+#
+# Here the call ladder (tools/loop-executor-call.ben) instead asks
+#   nx_s4_pure_cfun(cf, argc, argv)
+# whether `cf` is a C function that, for exactly these arguments, can only
+# return a number: a core math function at its own arity
+# (bender_native_pure_math_cfun), or the wrapper of a clean numeric Tier-A
+# kernel of this image (every parameter and the return :double/:number, no
+# extern C calls, no abort/panic/exit/print path, transitively through the
+# kernels it calls) with all arguments numbers. Then the executor makes the
+# call's one poll, calls `cf` directly on the argument vector and continues
+# at the next PC. What the VM does besides that -- the C frame (only visible
+# to an error or a traceback, neither possible here) and the GC check after
+# the call (collection timing only: nothing here allocates) -- is the
+# precedent of the S1-a pure math calls in inline bodies.
+#
+# The helper is emitted after the kernel and linked wrappers it compares
+# against (callgraph-native-lib's deferred section); only its prototype
+# precedes the executors.
+
+(import ./callgraph-tier-a-ops :as ta)
+
+(def proto "static int nx_s4_pure_cfun(BenderCFunction cf, int32_t argc, const Bender *argv);\n")
+
+(def- numeric {:double true :number true})
+(def- unsafe ["abort(" "bender_panic" "fprintf(" "printf(" "exit("])
+
+(defn- clean-kernels [kernels]
+  (def plain (filter (fn [k] (and (k :id) (not (k :protected)) (not (k :dispatch)))) kernels))
+  (def ok @{})
+  (each k plain
+    (put ok (ta/emit-c-name (k :name))
+         (and (empty? (or (k :externs) []))
+              (not (some (fn [u] (string/find u (k :code))) unsafe))
+              (all (fn [t] (get numeric t)) (or (k :pt) []))
+              (get numeric (k :rt)))))
+  # A kernel is clean only if every kernel it calls is.
+  (var changed true)
+  (while changed
+    (set changed false)
+    (each k plain
+      (def cn (ta/emit-c-name (k :name)))
+      (when (get ok cn)
+        (each other plain
+          (def on (ta/emit-c-name (other :name)))
+          (when (and (not= on cn) (not (get ok on)) (string/find (string on "(") (k :code)))
+            (put ok cn false)
+            (set changed true))))))
+  (filter (fn [k] (get ok (ta/emit-c-name (k :name)))) plain))
+
+# The helper's definition, given the kernels and the linked entries.
+(defn deferred [kernels linked]
+  (def b @"/* AI-authored (S4b) pure C function calls from executors (tools/native-spec-cfun.ben). */\n")
+  (buffer/push-string b "static int nx_s4_pure_cfun(BenderCFunction cf, int32_t argc, const Bender *argv) {\n")
+  (buffer/push-string b "    for (int32_t i = 0; i < argc; i++) if (!bender_checktype(argv[i], BENDER_NUMBER)) return 0;\n")
+  (buffer/push-string b "    if (bender_native_pure_math_cfun(cf) == argc) return 1;\n")
+  (def clean (clean-kernels kernels))
+  (def linked-ids @{})
+  (each l linked (put linked-ids (l :id) l))
+  (each k clean
+    (def n (length (or (k :pt) [])))
+    (buffer/push-string b (string "    if (cf == " (ta/emit-c-name (k :name)) "_wrapper) return argc == " n ";\n"))
+    (when (get linked-ids (k :id))
+      (buffer/push-string b (string "    if (cf == n_link_" (k :id) "_wrapper) return argc == " n ";\n"))))
+  (buffer/push-string b "    return 0;\n}\n")
+  (string b))
