@@ -327,10 +327,15 @@ void bender_bytecode_movopt_full(BenderFuncDef *def, BytecodeBB *blocks, int32_t
     int killaware = bender_bytecode_dse_killaware(def);
     uint32_t **kills = NULL, **uses = NULL, **outs = NULL, *store = NULL;
     if (killaware) {
-        kills = array_allocate(sizeof(uint32_t *), 3 * nblocks);
+        /* AI-authored: compute the sizes in size_t and require they fit
+         * array_allocate's int32 count before allocating. */
+        size_t kill_count = 3 * (size_t) nblocks;
+        size_t store_count = kill_count * (size_t) wordlen;
+        bender_assert(store_count <= (size_t) INT32_MAX, "liveness store too large");
+        kills = array_allocate(sizeof(uint32_t *), (int32_t) kill_count);
         uses = kills + nblocks;
         outs = uses + nblocks;
-        store = array_allocate(sizeof(uint32_t), 3 * nblocks * wordlen);
+        store = array_allocate(sizeof(uint32_t), (int32_t) store_count);
         memset(store, 0, 3 * (size_t) nblocks * wordlen * sizeof(uint32_t));
         for (int32_t block_i = 0; block_i < nblocks; block_i++) {
             kills[block_i] = store + (size_t) block_i * wordlen;

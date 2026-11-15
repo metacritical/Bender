@@ -8,13 +8,19 @@ Checks that run_vm starts at page offset BENDER_HOT_ENTRY_PHASE (the value
 src/core/layout.h selects for the binary's target, or a
 -DBENDER_HOT_ENTRY_PHASE=N override in BUILD_CFLAGS) and, on Mach-O, that every
 function marked BENDER_HOT in src/core/*.c that survives in the binary lives
-in the __TEXT,__text_hot section. A build with -DBENDER_NO_HOT_TEXT, a target
+in the __TEXT,__text_hot section. On ELF, when readelf (or llvm-readelf) is
+available, each such function must be in .text.hot (a relocatable object) or in
+.text (a linked image, where the GNU default linker script folds .text.hot into
+.text, so a .text.hot name is not preserved); placement in any other section,
+e.g. .text.unlikely, fails. Without readelf the ELF section check is skipped
+with a note. A build with -DBENDER_NO_HOT_TEXT, a target
 other than Mach-O or ELF, or a binary without symbols is reported and
 skipped, not failed.
 """
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import sys
 
@@ -63,6 +69,21 @@ elif magic == b'\x7fELF':
             # LTO/IPA clones (run_vm.llvm.N, .constprop) map to their base name.
             where.setdefault(f[2].split('.')[0], (int(f[0], 16), None))
     hot_section = None
+    # AI-authored: section membership needs the section index of each
+    # symbol, which nm does not print; ask readelf when the host has one.
+    elf_sections = {}
+    readelf = next((t for t in ('readelf', 'llvm-readelf') if shutil.which(t)), None)
+    if readelf:
+        secs = {}
+        for line in subprocess.run([readelf, '-SW', binary], capture_output=True, text=True, check=True).stdout.splitlines():
+            m = re.match(r'\s*\[\s*(\d+)\]\s+(\S+)', line)
+            if m:
+                secs[m.group(1)] = m.group(2)
+        for line in subprocess.run([readelf, '-sW', binary], capture_output=True, text=True, check=True).stdout.splitlines():
+            f = line.split()
+            # Num: Value Size Type Bind Vis Ndx Name
+            if len(f) >= 8 and f[3] == 'FUNC' and f[6] in secs:
+                elf_sections.setdefault(f[7].split('.')[0].split('@')[0], secs[f[6]])
 else:
     print(f'layout gate: skipped (binary format {magic!r} has no hot section)')
     raise SystemExit(0)
@@ -92,4 +113,11 @@ found = sorted(n for n in marked if n in where)
 if hot_section:
     stray = [n for n in found if where[n][1] != hot_section]
     assert not stray, f'BENDER_HOT functions outside {hot_section}: {stray}'
+if magic == b'\x7fELF':
+    if elf_sections:
+        stray = sorted((n, elf_sections[n]) for n in found
+                       if n in elf_sections and not (elf_sections[n] == '.text' or elf_sections[n].startswith('.text.hot')))
+        assert not stray, f'BENDER_HOT functions outside .text/.text.hot: {stray}'
+    else:
+        print('layout gate: note: ELF section membership not checked (no readelf or no FUNC symbols)')
 print(f'layout gate: ok (run_vm at {addr:#x}, page offset {phase}, {len(found)}/{len(marked)} hot functions checked)')

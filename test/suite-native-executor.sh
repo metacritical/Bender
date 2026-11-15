@@ -132,6 +132,21 @@ if [ "$cf_exits" -gt 6000 ]; then
     echo "count-flips container reads exit to the VM: $cf_exits exits for 5040 calls" >&2; exit 1
 fi
 echo "capacity-boundary container reads stay native ($cf_exits exits for 5040 calls)"
+# AI-authored (bytecode increment 3 follow-up): the exit count above only
+# discriminates when the frame lands exactly at capacity, so also check the
+# generated source. Gen-3 fused call headers must not demand push room
+# (`f->stacktop + 1 > f->capacity`); the check belongs after the container
+# fast path, immediately before the poll / call_enter.
+BENDER_NATIVE_EXECUTORS=1 ./build/bender tools/callgraph.ben bench/benchmarksgame/fannkuch.ben \
+    --emit-native-lib "$root/fannkuch-generated" > "$root/fannkuch-emit.log" 2>&1
+fused_headers=$(grep -c 'f->stacktop != f->stackstart' "$root/fannkuch-generated/native.c" || true)
+test "$fused_headers" -gt 0
+if grep 'f->stacktop != f->stackstart' "$root/fannkuch-generated/native.c" | grep -q 'f->capacity'; then
+    echo "gen-3 fused call header still checks push room early" >&2; exit 1
+fi
+late_checks=$(grep -c 'if (f->stacktop + 1 > f->capacity) { NX_' "$root/fannkuch-generated/native.c" || true)
+test "$late_checks" -gt 0
+echo "push-room check is late in generated native.c ($fused_headers fused headers, $late_checks late checks)"
 build_case() {
     name=$1
     shift

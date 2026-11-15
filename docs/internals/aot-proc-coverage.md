@@ -1,5 +1,7 @@
 # AOT on proc code: zero kernels, and why
 
+> Note (AI-authored): the `file:line` references below name `bytecode.c`, `compile.c`, `specials.c` and `tools/callgraph.ben` as they were when this was written; those files have since been split into modules, so the line numbers no longer match. See [callgraph-modules.md](callgraph-modules.md) to find the current location.
+
 Historical measurements on `bench/cross-runtime/wave.ben` at `60cfe06b`
 found no spawn improvement and no emitted native kernels for that program.
 Neither result implies that all proc-using programs must remain interpreted:

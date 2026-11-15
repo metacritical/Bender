@@ -4238,7 +4238,16 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * sweep regardless of marking, so there is no premature-free
      * risk from bucketing by it. */
     bender_xfb_mark_owned(ss, f->gc_owner);
-    if (!fullroots) bender_ev_mark_shallow();
+    /* AI-authored: drain the deferred roots BEFORE the shallow event-loop
+     * mark. bender_ev_mark_shallow stamps the epoch that
+     * bender_mark_fiber's early-out tests, so a fiber that is both queued
+     * and sitting in the deferred array would skip its frames if the
+     * shallow mark ran first. Drain, shallow-mark, then drain again for
+     * anything the shallow mark itself deferred. */
+    if (!fullroots) {
+        bender_mark_drain_deferred(deferred_base);
+        bender_ev_mark_shallow();
+    }
     /* AI-authored: the steps after bender_mark_roots (the fiber, the pin
      * set, this owner's xfb bucket -- whose entries can be dead containers
      * holding deep young graphs) defer values past the mark depth too. */

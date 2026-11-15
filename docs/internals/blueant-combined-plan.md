@@ -1,5 +1,7 @@
 # Combined Plan: Stalin-Inspired ttfx Kernel Perf + Bender Erlang-Parity Messaging
 
+> Note (AI-authored): the `file:line` references below name `bytecode.c`, `compile.c`, `specials.c` and `tools/callgraph.ben` as they were when this was written; those files have since been split into modules, so the line numbers no longer match. See [callgraph-modules.md](callgraph-modules.md) to find the current location.
+
 > Historical planning record, reviewed against `5180da8a` on 2026-10-18.
 > Instructions, HEAD references, measurements and open/done labels below describe
 > the original session, not current execution instructions. Current compiler work:

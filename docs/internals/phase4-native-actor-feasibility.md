@@ -1,5 +1,7 @@
 # Phase 4: native wave-actor feasibility at `35671ede`
 
+> Note (AI-authored): the `file:line` references below name `bytecode.c`, `compile.c`, `specials.c` and `tools/callgraph.ben` as they were when this was written; those files have since been split into modules, so the line numbers no longer match. See [callgraph-modules.md](callgraph-modules.md) to find the current location.
+
 **Scope and verdict.** This is a read-only feasibility record, not an implementation or a claim of native actor parity. The matched workload is **`bench/cross-runtime/wave.ben`**, not `bench/wave.ben`: its sink receives and reports at line 23; each forwarding closure captures `downstream` and evaluates `(proc/send downstream (+ 1 (proc/recv)))` at line 28. The chain sends its initial value at line 33 and asserts `result = n` at line 37. The committed matrix identifies its clean detached source revision and build provenance in [`bench/results/phase4-controlled-35671ede/matrix/README.md`](../../bench/results/phase4-controlled-35671ede/matrix/README.md), lines 3–27, 29–38. No actor body was emitted as an unboxed native kernel in either observed build.
 
 ## Observed compiler refusal, not an inferred diagnostic

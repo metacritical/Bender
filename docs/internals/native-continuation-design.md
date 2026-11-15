@@ -1,5 +1,7 @@
 # Native-to-native continuation: design
 
+> Note (AI-authored): the `file:line` references below name `bytecode.c`, `compile.c`, `specials.c` and `tools/callgraph.ben` as they were when this was written; those files have since been split into modules, so the line numbers no longer match. See [bytecode-module-map.md](bytecode-module-map.md), [callgraph-modules.md](callgraph-modules.md) to find the current location.
+
 Date: 2026-10-23
 Status: design only (no code changed by this document)
 Scope: `tools/loop-executor.ben`, `tools/callgraph.ben`, `src/core/vm.c`,

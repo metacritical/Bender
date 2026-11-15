@@ -7,7 +7,7 @@ simply be enabled.
 
 ## 1. The default is 0
 
-`to_optimization_level` (`src/core/compile.c:1331`) returns **0** when
+`to_optimization_level` (`src/core/compile_api.c:43`) returns **0** when
 `*optimize*` is not an integer, and `*optimize*`'s own docstring
 (`src/boot/boot.ben:1573`) says *"Default is 0, and higher integer
 levels will enable more optimization."*

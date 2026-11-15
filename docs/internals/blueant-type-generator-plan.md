@@ -1,5 +1,7 @@
 # Bender Type-Generator Extension — C Codegen for High-Level Types + Flip-Type Dispatch
 
+> Note (AI-authored): the `file:line` references below name `bytecode.c`, `compile.c`, `specials.c` and `tools/callgraph.ben` as they were when this was written; those files have since been split into modules, so the line numbers no longer match. See [callgraph-modules.md](callgraph-modules.md) to find the current location.
+
 > Historical design, reviewed against `5180da8a` on 2026-10-18. Phases 1–5
 > landed with narrower scopes in `e8763040`, `9356e218`, `10ec22df`, `09eefd05`,
 > and `cbdfffe6`. Phase 5 is local closed-shape table flattening, not general

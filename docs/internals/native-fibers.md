@@ -408,8 +408,9 @@ commits at most down to the hard guard, which the fault handler never
 commits, so it is `PROT_NONE` for the mapping's whole life. Before this,
 the red zone was the lowest part of the mapping and one touch committed
 all of it to the base, leaving no unmapped page below the stack; when the
-kernel had placed another fiber stack's committed top directly below, an
-over-cap descent ran on silently into that neighbor instead of faulting.
+kernel had placed any writable mapping directly below (for example another
+fiber stack's committed top), an over-cap descent ran on silently into that
+neighbor instead of faulting.
 That was the intermittent `FAIL: over-cap recursion dies by signal` /
 `over-cap death names the stack` in `make fibertest` (about 1 run in 20,
 more under load or with a different address layout). `tools/fiber-c-test.c`
