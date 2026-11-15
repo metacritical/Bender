@@ -170,6 +170,7 @@ core_src = [
   'src/core/gc_sweep.c',
   'src/core/gc_slab.c',
   'src/core/gc_stack.c',
+  'src/core/gc_owner.c',
   'src/core/inttypes.c',
   'src/core/io.c',
   'src/core/marsh.c',

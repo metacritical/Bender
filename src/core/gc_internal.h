@@ -440,6 +440,7 @@ BENDERGC_PRIVATE void bender_stack_pool_verify(BenderSlabState *ss, const char *
 /* gc_owner.c */
 BENDERGC_PRIVATE int bender_slab_obj_old(void *ptr);
 BENDERGC_PRIVATE uint32_t bender_slab_obj_owner(void *ptr);
+BENDERGC_PRIVATE void bender_gc_pin_obj_shared(void *obj);
 BENDERGC_EXTERN BENDER_THREAD_LOCAL size_t bender_gc_pin_flipped_pages;
 
 /* gc_alloc.c */
