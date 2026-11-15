@@ -2,7 +2,7 @@
 # interpreters, while its own run still writes a useful cached profile.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-aot-profile-env-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-aot-profile-env-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 # AI-authored: this suite checks auto-PGO, which BENDER_NO_PROFILE turns

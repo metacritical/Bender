@@ -1,7 +1,7 @@
 # -Oz is a binary-only size mode, not a change to PGO parity semantics.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-aot-size-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-aot-size-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def source (string tmp-iso "/bender-aot-size-source.ben"))

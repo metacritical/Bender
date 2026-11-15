@@ -13,7 +13,7 @@
 # proc sends to a main-VM proc.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-p2-lane0-inbox-slots-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-lane0-inbox-slots-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def script (string (string tmp-iso "/bender-p2-lane0-slots-") (os/getpid) ".ben"))

@@ -20,7 +20,7 @@
 
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-profile-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-profile-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 # PGO phase 1: VM type-profile collector. stop returns the live table;

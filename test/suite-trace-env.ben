@@ -10,7 +10,7 @@
 # suite behaves the same under BENDER_LANES unset/0/2.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-trace-env-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-trace-env-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def exe (dyn :executable))

@@ -25,7 +25,7 @@
 # BENDER_GC_SCOPED_FULLROOTS=0.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-lazy-attach-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-lazy-attach-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def body ```

@@ -22,7 +22,7 @@
 # skipped; the child runs with BENDER_GC_SCOPED_FULLROOTS=0 to measure it.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-profile-scoped-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-profile-scoped-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def script (string (string tmp-iso "/bender-gc-profile-scoped-") (os/getpid) ".ben"))

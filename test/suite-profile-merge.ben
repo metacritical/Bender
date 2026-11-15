@@ -3,7 +3,7 @@
 
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-profile-merge-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-profile-merge-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 # Subprocess capture: [exit-code stdout], after suite-ev's exec-slurp

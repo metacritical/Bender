@@ -84,7 +84,7 @@
                             :fallback (s :fallback-pages)}))
 ``)
 
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-arena-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-arena-" (os/getpid)))
 (os/mkdir tmp-iso)
 (def script (string (string tmp-iso "/bender-arena-") (os/getpid) ".ben"))
 (spit script child-code)

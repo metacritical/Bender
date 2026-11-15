@@ -26,7 +26,7 @@
 #     :number/string/composite field values stay boxed.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-native-struct-shape-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-native-struct-shape-" (os/getpid)))
 (os/mkdir tmp-iso)
 (def root (string tmp-iso "/bender-aot-native-struct-shape-suite"))
 (os/execute ["/bin/rm" "-rf" root] :p)

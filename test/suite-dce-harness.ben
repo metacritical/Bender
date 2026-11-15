@@ -18,7 +18,7 @@
 # harness's self-test below is exactly what caught this.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-dce-harness-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-dce-harness-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def root (string tmp-iso "/bender-dce-harness-suite"))

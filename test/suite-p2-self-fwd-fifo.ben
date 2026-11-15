@@ -18,7 +18,7 @@
 # registered right after it and sends m2.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-p2-self-fwd-fifo-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-self-fwd-fifo-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def script (string (string tmp-iso "/bender-p2-self-fwd-fifo-") (os/getpid) ".ben"))

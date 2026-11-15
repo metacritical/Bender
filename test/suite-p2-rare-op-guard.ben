@@ -15,7 +15,7 @@
 # procs, deliver a cross-lane message and stop cleanly.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-p2-rare-op-guard-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-rare-op-guard-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def script (string (string tmp-iso "/bender-p2-rare-op-guard-") (os/getpid) ".ben"))

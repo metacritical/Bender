@@ -18,7 +18,7 @@
 # their values. The proc/lanes-stats shape with parked procs runs too.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-verify-large-holder-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-verify-large-holder-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def body ```

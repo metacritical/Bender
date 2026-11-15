@@ -8,7 +8,7 @@
 # Runs in a child interpreter so BENDER_SPAWN_BATCH applies from startup.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-spawn-batch-order-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-spawn-batch-order-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def script (string (string tmp-iso "/bender-spawn-batch-order-") (os/getpid) ".ben"))

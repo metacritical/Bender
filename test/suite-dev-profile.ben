@@ -7,7 +7,7 @@
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
-(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" "/tmp")
+(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
                   "/bender-development-profile-suite-" (os/getpid)))
 (os/execute ["/bin/rm" "-rf" root] :p)
 (os/mkdir root)

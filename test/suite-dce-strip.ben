@@ -50,7 +50,7 @@
 # cannot produce a non-empty set yet.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-dce-strip-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-dce-strip-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def root (string tmp-iso "/bender-dce-strip-suite"))

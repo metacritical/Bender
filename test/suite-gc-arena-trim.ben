@@ -17,7 +17,7 @@
 # on a wrong live count or on a freelist slot or cursor on a free page.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-arena-trim-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-arena-trim-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def child-code ``

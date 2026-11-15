@@ -12,7 +12,7 @@
 # lane's root count after its latest drain, proc/lanes-stats) must not grow.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-p2-inbox-root-leak-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-inbox-root-leak-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def script (string (string tmp-iso "/bender-p2-inbox-root-leak-") (os/getpid) ".ben"))

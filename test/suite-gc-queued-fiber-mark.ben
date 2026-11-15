@@ -27,7 +27,7 @@
 # turns a missing completion (or a crashed child fiber) into a hard failure.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-queued-fiber-mark-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-queued-fiber-mark-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def probes

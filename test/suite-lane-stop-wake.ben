@@ -7,7 +7,7 @@
 # Runs in a child interpreter under a hard time limit.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-lane-stop-wake-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-lane-stop-wake-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def script (string (string tmp-iso "/bender-lane-stop-wake-") (os/getpid) ".ben"))

@@ -16,7 +16,7 @@
 # applies from startup; a hard alarm turns a hang into a failure.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-shallow-mark-order-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-shallow-mark-order-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def script (string (string tmp-iso "/bender-gc-shallow-mark-order-") (os/getpid) ".ben"))

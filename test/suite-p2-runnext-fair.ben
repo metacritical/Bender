@@ -20,7 +20,7 @@
 # Before the fix both waited for the pair to stop (~busy seconds).
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-p2-runnext-fair-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-runnext-fair-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def busy 1.5)

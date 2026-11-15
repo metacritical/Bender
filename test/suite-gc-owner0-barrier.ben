@@ -17,7 +17,7 @@
 # code-cache pinning does to cached-def pages).
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-owner0-barrier-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-owner0-barrier-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 (def child-code ``

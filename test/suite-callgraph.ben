@@ -20,7 +20,7 @@
 
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-callgraph-" (os/getpid)))
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-callgraph-" (os/getpid)))
 (os/mkdir tmp-iso)
 
 # Phase 4 step 1 (registration): tools/callgraph.ben extracts the
