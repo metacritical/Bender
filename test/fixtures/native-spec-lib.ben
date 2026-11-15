@@ -1,0 +1,109 @@
+# AI-authored module for test/fixtures/native-spec.ben (S4). Like ttfx's
+# scene.ben the leaves, their callees and the loop calling them live in an
+# imported module, so every call site reaches its callee through a constant.
+#   rnd    round-half-even shape: a Tier-A kernel the differential harness
+#          link-installs; the S4 body then calls the kernel in place.
+#   reset  a Bender callee with its own loop (the leaf exits to the VM at
+#          the call and resumes at the next PC).
+#   poke   a callee that MUTATES the record the leaf is reading: it removes
+#          and re-adds keys and grows the table past a rehash, so the leaf's
+#          resume entry must not trust anything it learned before the call.
+# The leaves mirror ttfx's hot loop-free leaves:
+#   step    ctx-step-animation: record reads through call syntax, packed
+#           array scenes and frames, in-range array puts, existing-key and
+#           nil (removal) table puts, a Bender call handed to the VM
+#           (reset, with its own loop) and resumed after;
+#   synced  ctx-step-synced: string `=`, division, a core predicate (nil?),
+#           a link-installed Tier-A kernel (rnd) called in place;
+#   motion  ctx-motion-move: empty?, an unsupported op (rem) handed to the
+#           VM and resumed after, and poke between two segments of the body.
+# tick is a loop executor whose calls of motion and step are continuation
+# sites into the S4 bodies.
+(defn rnd [x]
+  (def f (math/floor x))
+  (def d (- x f))
+  (cond (< d 0.5) f
+        (> d 0.5) (+ f 1)
+        (if (= 0 (mod f 2)) f (+ f 1))))
+(defn reset [sc]
+  (each fr (sc 4) (put fr 3 0))
+  (put sc 6 0))
+(defn poke [a n]
+  (put a :cur-fg nil)
+  (for i 0 n (put a (keyword "extra" i) i))
+  (put a :cur-fg @[n n n])
+  (put a :mark n)
+  a)
+
+(defn synced [ctx id a sc &opt effect]
+  (def p (a :path))
+  (if (nil? p)
+    (do (def f ((sc 4) (- (length (sc 4)) 1)))
+        (put a :cur-sym (f 0))
+        (put a :cur-fg (f 1))
+        (put a :active nil))
+    (do (var ratio 0.0)
+        (if (= (sc 2) "step")
+          (do (def den (if (< (p 1) 1) 1 (p 1)))
+              (def num (if (< (p 0) 1) 1 (p 0)))
+              (set ratio (/ num den)))
+          (do (def total (if (< (p 2) 1.0) 1.0 (p 2)))
+              (var rem (- (p 2) (p 3)))
+              (when (< rem 1.0) (set rem 1.0))
+              (set ratio (/ (- total rem) total))))
+        (var fin (- (length (sc 4)) 1))
+        (when (< fin 0) (set fin 0))
+        (var fi (rnd (* ratio fin)))
+        (when (< fi 0) (set fi 0))
+        (when (> fi fin) (set fi fin))
+        (def f ((sc 4) fi))
+        (put a :cur-sym (f 0))
+        (put a :cur-fg (f 1)))))
+
+(defn step [ctx id &opt effect]
+  (def a ((ctx :chars) id))
+  (when (= nil (a :active)) (break nil))
+  (def sc (get (a :scenes) (a :active)))
+  (when (or (= nil sc) (>= (sc 6) (length (sc 5)))) (break nil))
+  (when (sc 2)
+    (synced ctx id a sc effect)
+    (break nil))
+  (def f ((sc 4) ((sc 5) (sc 6))))
+  (put f 3 (+ (f 3) 1))
+  (when (= (f 3) (f 2))
+    (put f 3 0)
+    (put sc 6 (+ (sc 6) 1))
+    (when (and (sc 3) (>= (sc 6) (length (sc 5))))
+      (put sc 6 0)))
+  (put a :cur-sym (f 0))
+  (put a :cur-fg (f 1))
+  (when (>= (sc 6) (length (sc 5)))
+    (reset sc)
+    (def done (a :active))
+    (put a :active nil)
+    (put a :done done)))
+
+(defn motion [ctx id]
+  (def a ((ctx :chars) id))
+  (def pname (a :pname))
+  (when (= nil pname) (break nil))
+  (when (empty? (a :trail)) (break nil))
+  (def n (length (a :trail)))
+  (when (= 0 (% (a :cur-col) 5)) (poke a n))
+  (put a :cur-col (+ (a :cur-col) 1))
+  (put a :cur-row (- (a :cur-row) (/ 1 n)))
+  (when (not= (a :cur-col) (a :goal)) (break nil))
+  (put a :pname nil))
+
+(defn tick [ctx n]
+  (def ids (ctx :ids))
+  (var i 0)
+  (while (< i n)
+    (var j 0)
+    (while (< j (length ids))
+      (motion ctx (ids j))
+      (step ctx (ids j) ctx)
+      (++ j))
+    (++ i))
+  ctx)
+
