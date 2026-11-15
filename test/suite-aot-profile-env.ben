@@ -3,6 +3,11 @@
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
+# AI-authored: this suite checks auto-PGO, which BENDER_NO_PROFILE turns
+# off. A value inherited from the caller (benchmark and gate shells set it)
+# must not reach the children, so drop it for everything spawned below.
+(os/setenv "BENDER_NO_PROFILE" nil)
+
 (def cache "/tmp/bender-aot-profile-env-cache")
 (def source "/tmp/bender-aot-profile-env-source.ben")
 (def binary "/tmp/bender-aot-profile-env-binary")
