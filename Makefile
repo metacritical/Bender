@@ -98,7 +98,19 @@ RUN:=$(RUN)
 
 COMMON_CFLAGS:=-std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC
 BOOT_CFLAGS:=-DBENDER_BOOTSTRAP -DBENDER_BUILD=$(BENDER_BUILD) -O0 $(COMMON_CFLAGS) -g
-BUILD_CFLAGS:=$(CFLAGS) $(COMMON_CFLAGS)
+# AI-authored: hot-path code placement (docs/internals/code-layout.md). The
+# page-aligned hot text region is source-level (src/core/layout.h). This flag
+# aligns every jump-only branch target, which includes each interpreter opcode
+# handler, to 8 bytes on clang/AArch64, where the measured instruction-fetch
+# effect lives. Other compilers and targets keep their defaults. Override
+# with LAYOUT_CFLAGS= to measure without it.
+ifndef LAYOUT_CFLAGS
+LAYOUT_CFLAGS:=$(shell $(HOSTCC) -dM -E -x c /dev/null 2>/dev/null | grep -q '__aarch64__ 1' \
+	&& $(HOSTCC) -dM -E -x c /dev/null 2>/dev/null | grep -q '__clang__ 1' \
+	&& $(HOSTCC) -mllvm -align-all-nofallthru-blocks=3 -x c -c -o /dev/null /dev/null 2>/dev/null \
+	&& echo '-mllvm -align-all-nofallthru-blocks=3')
+endif
+BUILD_CFLAGS:=$(CFLAGS) $(COMMON_CFLAGS) $(LAYOUT_CFLAGS)
 
 # Native loop/leaf executor tier (experimental, opt-in at BOTH build and run
 # time). `make NATIVE_EXECUTORS=1` compiles the tier in; the runtime still
