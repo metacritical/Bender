@@ -252,6 +252,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/gc_alloc.c \
 				   src/core/gc_trim.c \
 				   src/core/gc_sweep_heaps.c \
+				   src/core/gc_census.c \
 				   src/core/inttypes.c \
 				   src/core/io.c \
 				   src/core/marsh.c \
