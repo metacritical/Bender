@@ -43,12 +43,13 @@ improvement from a placement accident.
 **Hot text region** (`src/core/layout.h`). `BENDER_HOT` places a function in
 a dedicated text section: `__TEXT,__text_hot` on Mach-O, or `.text.hot` on
 ELF, which the GNU default linker script groups at the start of `.text`.
-`run_vm` also carries `BENDER_HOT_ENTRY`, a 4096-byte alignment, which makes
-the whole section page-aligned. Each hot function therefore sits at a fixed
-page offset that depends only on the hot functions themselves. The size of
-the rest of the runtime, the AOT image's own code and the executable's load
-commands no longer move it. `run_vm` is always at page offset 0. The section
-costs under one page of padding. No linker flags are involved, so every link
+The section is page-aligned: either `run_vm` itself carries a 4096-byte
+alignment (`BENDER_HOT_ENTRY`, phase 0), or a page-aligned dead pad sits in
+front of it (see the entry phase below). Each hot function therefore sits at
+a fixed page offset that depends only on the hot functions themselves. The
+size of the rest of the runtime, the AOT image's own code and the
+executable's load commands no longer move it. The section costs under one
+page of padding. No linker flags are involved, so every link
 of `libbender.a` (AOT images, embedders) gets the region. PE/COFF and
 non-GNU compilers get the default placement. `-DBENDER_NO_HOT_TEXT` turns the
 region off, for measurements.
@@ -68,15 +69,50 @@ programs:
 To add a function, put one `BENDER_HOT` token on its definition. Keep the
 set small: everything in it shares the hot pages.
 
+**Entry phase** (`BENDER_HOT_ENTRY_PHASE` in `src/core/layout.h`). `run_vm`
+starts at this byte offset within its page. A non-zero phase is made by
+`BENDER_HOT_ENTRY_PAD_HERE` in `src/core/vm.c`: a never-called, page-aligned
+function of exactly that many bytes, emitted in the hot section directly in
+front of `run_vm`. The hot functions emitted after `run_vm` shift with it;
+the ones before it do not. Page offset 0 is not automatically fast: it puts
+`run_vm`'s jump targets in whichever class of the 8-byte-period effect its
+code happens to give. For `run_vm` as of master ab3469df on an Apple M2 Pro,
+phase 0 was the slow class (mandelbrot img about 0.4% slower than the
+unpinned master it replaced), and phases = 4 (mod 8) were 0.6-1.1% faster
+on mandelbrot. The Apple arm64 default is 52, the phase that was best with
+no workload credibly slower in two sweeps (AI-authored measurements in
+`tmp/layout-phase-gate/` in the main checkout). Other targets use 0, since
+the value is untested there. `-DBENDER_HOT_ENTRY_PHASE=N` (a multiple of 4
+below 4096) overrides it.
+
+**Re-run the probe when `run_vm` changes.** The phase is a property of
+`run_vm`'s current code, not a portable constant. A change that moves
+`run_vm`'s later handlers by 4 bytes (any odd number of instructions added or
+removed ahead of them) can flip the class, so a feature that changes
+`run_vm` should re-run `bench/layout-phase-probe.sh OUTDIR` on a quiet
+machine and update the constant if another phase is now better:
+
+    TTFX=/path/to/ttfx bench/layout-phase-probe.sh /tmp/phase-probe-new
+
+It copies the working tree, rebuilds the runtime once per phase (default
+0, 4, ..., 60), checks every runtime's and image's `run_vm` page offset,
+builds the workload images (mandelbrot, nbody, regex-redux, and with `TTFX`
+set ttfx expand/wipe plain images and an expand native AB image), and
+prints a table of paired cycles ratios against phase 0 with bootstrap 95%
+CIs. Pick the phase that is best overall with no cell credibly slower, and
+gate the change against master with a phase-0 build of the same source as
+the layout control.
+
 ## Probe and gate
 
 - `-DBENDER_LAYOUT_PAD=N` inserts N bytes of dead text in front of `run_vm`
   (in `.text`, outside the hot region). It is inert by default. A probe
   build is a layout control for gates: if a feature's effect is smaller than
   the spread across probe builds, it is not established.
-- `make test-layout` (part of `make test`) checks that `run_vm` is
-  page-aligned and, on Mach-O, that every `BENDER_HOT` function in the binary
-  is in the hot section (on ELF only `run_vm`'s alignment is checked). It is
+- `make test-layout` (part of `make test`) checks that `run_vm`'s address
+  mod 4096 equals `BENDER_HOT_ENTRY_PHASE` (the default for the binary's
+  target, or a `-DBENDER_HOT_ENTRY_PHASE=N` in the build flags) and, on Mach-O, that every `BENDER_HOT` function in the binary
+  is in the hot section (on ELF only `run_vm`'s page offset is checked). It is
   skipped for cross builds (`RUN` set). With `BENDER_NO_AMALG=1` each
   translation unit gets its own hot section, so only `run_vm` stays pinned.
 
@@ -86,7 +122,8 @@ The region pins hot code against changes *outside* it. A change to a hot
 function still moves the hot functions emitted after it, and a change inside
 `run_vm` still moves its later opcode handlers by 4-byte steps. That
 8-byte-period effect (about 0.7%) is a real property of the new code, not
-noise, but gates should know it exists. Data placement is not pinned, and
+noise, but gates should know it exists, and the entry phase only fixes it
+for the `run_vm` it was tuned on. Data placement is not pinned, and
 neither are the generated kernels of `--native` images, which sit in the
 image's own `.text`. A function that becomes hot and is not in the set
 floats as before.
