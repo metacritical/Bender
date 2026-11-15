@@ -57,12 +57,6 @@ int benderc_superop_codegen_requested(BenderTable *env, int legacy_codegen) {
     return !(v && v[0] == '0' && v[1] == '\0');
 }
 
-int32_t benderc_superop_generation(const BenderCompiler *c) {
-    /* Generation 1 is increment 1 alone; BENDER_CODEGEN_GENERATION (2)
-     * adds the superinstructions. */
-    return c->superop_codegen ? BENDER_CODEGEN_GENERATION : 1;
-}
-
 static BenderScope *superop_function_scope(BenderCompiler *c) {
     BenderScope *scope = c->scope;
     while (scope) {

@@ -133,7 +133,7 @@ BenderFuncDef *benderc_pop_funcdef(BenderCompiler *c, BenderString name) {
     /* Codegen generation stamp (see BENDER_FUNCDEF_FLAG_CODEGEN_MASK). The
      * legacy kill switch leaves the field 0, as before this increment. */
     if (!c->legacy_codegen)
-        def->flags |= (int32_t)((uint32_t) benderc_superop_generation(c) << BENDER_FUNCDEF_FLAG_CODEGEN_SHIFT);
+        def->flags |= (int32_t)((uint32_t) benderc_codegen_generation(c) << BENDER_FUNCDEF_FLAG_CODEGEN_SHIFT);
     if (scope->flags & BENDER_SCOPE_ENV) {
         def->flags |= BENDER_FUNCDEF_FLAG_NEEDSENV;
     }

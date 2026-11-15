@@ -141,7 +141,7 @@ static int benderc_is_core_nilp(Bender value) {
     return (lhs == 0 && rhs == nilreg) || (lhs == nilreg && rhs == 0);
 }
 
-static BendercCondKind benderc_negate_cond(BendercCondKind kind) {
+BENDERC_PRIVATE BendercCondKind benderc_negate_cond(BendercCondKind kind) {
     switch (kind) {
         case BENDERC_COND_TRUTHY:
             return BENDERC_COND_FALSY;

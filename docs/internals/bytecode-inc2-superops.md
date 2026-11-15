@@ -85,7 +85,9 @@ superinstruction; such calls stay ordinary calls.
 
 ### Codegen generations and switches
 
-- Default: generation **2** (FuncDef flag bits 29-30).
+- Default: generation **2** (FuncDef flag bits 29-30). Since bytecode
+  increment 3 the default is generation 3; `BENDER_CODEGEN_COALESCE=0`
+  restores generation 2 (`docs/internals/bytecode-inc3-coalesce.md`).
 - `BENDER_CODEGEN_SUPEROPS=0`, or a truthy `:no-superop-codegen` in the
   compile environment: generation 1, byte-for-byte master's (increment 1)
   bytecode.

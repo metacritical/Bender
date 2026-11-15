@@ -66,6 +66,15 @@ void bender_bytecode_dead_code(BenderFuncDef *def);
 void bender_bytecode_remove_noops(BenderFuncDef *def);
 void bender_bytecode_jump_threading(BenderFuncDef *def);
 void bender_bytecode_movopt_full(BenderFuncDef *def, BytecodeBB *blocks, int32_t nblocks);
+/* AI-authored (bytecode increment 3): kill-aware liveness and debug
+ * symbol-map maintenance for generation-3 dead-store removal
+ * (bytecode_liveness.c). */
+int bender_bytecode_dse_killaware(const BenderFuncDef *def);
+int bender_bytecode_dse_cannot_fault(uint32_t op);
+void bender_bytecode_liveness_solve(const BytecodeBB *blocks, int32_t nblocks, int32_t wordlen,
+                                    uint32_t **ins, uint32_t **const uses, uint32_t **const kills,
+                                    uint32_t **outs);
+int bender_bytecode_dse_debuginfo(BenderFuncDef *def, int32_t pc, int32_t slot, int32_t movsrc);
 void bender_bytecode_remove_unused_constants(BenderFuncDef *def);
 void bender_bytecode_compact_slots(BenderFuncDef *def);
 

@@ -226,6 +226,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/bytecode_inventory.c \
 				   src/core/bytecode_lvn.c \
 				   src/core/bytecode_movopt.c \
+				   src/core/bytecode_liveness.c \
 				   src/core/bytecode_optimize.c \
 				   src/core/capi.c \
 				   src/core/cfuns.c \
@@ -259,6 +260,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/run.c \
 				   src/core/specials.c \
 				   src/core/specials_cond.c \
+				   src/core/specials_ctlcond.c \
+				   src/core/specials_ctlflow.c \
 				   src/core/specials_control.c \
 				   src/core/specials_def.c \
 				   src/core/specials_destructure.c \
