@@ -175,6 +175,7 @@ core_src = [
   'src/core/gc_trim.c',
   'src/core/gc_sweep_heaps.c',
   'src/core/gc_census.c',
+  'src/core/gc_barrier.c',
   'src/core/inttypes.c',
   'src/core/io.c',
   'src/core/marsh.c',

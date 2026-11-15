@@ -114,6 +114,10 @@ struct BenderXfbBucketNode {
     size_t cap;
     struct BenderXfbBucketNode *next;
 };
+/* Step 1.2 cap: past this many cross-fiber edges, recording stops
+ * (stuck) instead of growing without bound. Pruning lands in 1.3. */
+#define BENDER_XFB_MAX (1024 * 1024)
+
 
 typedef struct BenderSlabPage {
     struct BenderSlabPage *next;
