@@ -98,35 +98,43 @@ a struct record, a fractional id, an operand that makes the VM raise, large
 tables with displaced keys, a callee that removes, re-inserts and rehashes
 the record between body segments, FORCE_DEOPT 1 and 2, run-time masks 0, 1,
 3, 5, a traced callee and forced collections. ttfx: all five effects
-byte-identical to the Rust dumps with the normal image, with
-`BENDER_NATIVE_FORCE_DEOPT=1`, `=2`, `BENDER_NATIVE_S4=0` and `=1`.
+byte-identical to the Rust dumps with the normal image and with
+`BENDER_NATIVE_FORCE_DEOPT=1`, `=2` and `BENDER_NATIVE_S4=0`, `1`, `3`, `5`.
+An independent AI review signed off the exactness argument; its findings
+(bit-4 gating of in-body C calls, a float-to-int cast, predicate trace and
+headroom, resume entries after predicate and kernel sites) are fixed.
+Known inherited debts: the Tier-B ladder's direct paths (container,
+predicate, push-string, S4b) do not repeat JOP_CALL's `stacktop >
+maxstack` check, and resume entries at a `ret` ignore run-time bit 1
+(exact either way).
 
 **Instructions retired** (median of 3; five-workload `--pgo` native AB
 images; M = master 5815b147, S4off = this branch emitted with
-`BENDER_NATIVE_S4=0`, S4 = this branch):
+`BENDER_NATIVE_S4=0` (its `native.c` is byte-identical to M's), S4 = this
+branch at 76a1ee40):
 
 | ttfx effect | M | S4off | S4 | S4 vs M |
 |---|---:|---:|---:|---:|
-| wipe | 572.26M | 572.42M | 542.20M | −5.3% |
-| highlight | 575.41M | 575.14M | 553.36M | −3.8% |
-| expand | 1005.36M | 1006.36M | 970.06M | −3.5% |
-| randomsequence | 773.87M | 774.55M | 728.72M | −5.8% |
-| scattered | 1093.18M | 1093.78M | 1060.22M | −3.0% |
+| wipe | 572.26M | 572.42M | 542.90M | −5.1% |
+| highlight | 575.41M | 575.14M | 551.80M | −4.1% |
+| expand | 1005.36M | 1006.36M | 954.31M | −5.1% |
+| randomsequence | 773.87M | 774.55M | 727.59M | −6.0% |
+| scattered | 1093.18M | 1093.78M | 1045.57M | −4.4% |
 
-Interpreted dispatches fall 42-56% (wipe 1.61M → 0.94M, scattered 3.29M →
-1.66M); S4off's work counters are identical to M's.
+Interpreted dispatches fall 39-61% (wipe 1.61M → 0.94M, scattered 3.29M →
+1.39M); S4off's work counters are identical to M's.
 
 | Benchmarks Game (AB, one training workload) | M | S4off | S4 | S4 vs M |
 |---|---:|---:|---:|---:|
-| nbody 500000 | 25.918G | 25.935G | 24.142G | −6.9% |
-| spectralnorm 800 | 18.579G | 18.568G | 12.085G | −35.0% |
-| fannkuch 9 | 5.903G | 5.903G | 5.901G | 0.0% |
-| fasta 250000 | 10.072G | 10.042G | 10.044G | −0.3% |
-| binary-trees 14 | 8.473G | 8.449G | 8.456G | −0.2% |
-| mandelbrot 800 | 4.846G | 4.840G | 4.842G | −0.1% |
-| revcomp | 1.790G | 1.790G | 1.793G | +0.2% |
-| k-nucleotide | 10.523G | 10.502G | 10.503G | −0.2% |
-| regex-redux | 4.726G | 4.729G | 4.731G | +0.1% |
+| nbody 500000 | 25.918G | 25.935G | 24.100G | −7.0% |
+| spectralnorm 800 | 18.579G | 18.568G | 12.079G | −35.0% |
+| fannkuch 9 | 5.903G | 5.903G | 5.900G | −0.1% |
+| fasta 250000 | 10.072G | 10.042G | 10.023G | −0.5% |
+| binary-trees 14 | 8.473G | 8.449G | 8.447G | −0.3% |
+| mandelbrot 800 | 4.846G | 4.840G | 4.838G | −0.2% |
+| revcomp | 1.790G | 1.790G | 1.787G | −0.2% |
+| k-nucleotide | 10.523G | 10.502G | 10.508G | −0.1% |
+| regex-redux | 4.726G | 4.729G | 4.724G | −0.0% |
 
 All outputs identical to the master interpreter's.
 
