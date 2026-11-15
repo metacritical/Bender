@@ -168,6 +168,7 @@ core_src = [
   'src/core/gc.c',
   'src/core/gc_mark.c',
   'src/core/gc_sweep.c',
+  'src/core/gc_slab.c',
   'src/core/inttypes.c',
   'src/core/io.c',
   'src/core/marsh.c',

@@ -169,6 +169,14 @@ typedef char BenderInline8SlabStrideAligned[
 #define BENDER_SLAB_USABLE (BENDER_SLAB_PAGE_SIZE - sizeof(BenderSlabPage))
 #define BENDER_SLAB_SLOTS(p) ((void *)((char *)(p) + sizeof(BenderSlabPage)))
 
+/* Allocate some memory that is tracked for garbage collection */
+static const size_t bender_slab_classes[BENDER_SLAB_NCLASSES] =
+    {32, 64, 96, 128, 192, 256, 384, 512};
+
+/* Fiber nursery cursors pair with the class table above. */
+_Static_assert(BENDER_SLAB_NCLASSES == 8,
+    "nursery_cur literal in BenderFiber must match class count");
+
 #define BENDER_STACK_POOL_CLASSES 4
 #define BENDER_STACK_POOL_PAGES 4
 #define BENDER_STACK_POOL_OFFSET 256
