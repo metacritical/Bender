@@ -149,9 +149,10 @@ frame #0: bender_mark(...) at gc.c:165
 `bender_mark` → `bender_mark_function` → `bender_mark_funcenv` → ... each link of the
 chain is one more C stack frame. There is a recursion guard
 (`BENDER_RECURSION_GUARD 1024`, `src/include/bender.h:296`, consulted at
-`src/core/gc.c:166` via the `depth` counter), but it only diverts marking to
+`src/core/gc_mark.c` via the `depth` counter), but it only diverts marking to
 `bender_gcroot` — appending to `bender_vm.roots` — which **does not mark
-transitively in that pass**. Depth is reset at `gc.c:2668`, `2956`, `3031`, `3083`.
+transitively in that pass**. Depth is reset at the top of every collection
+body (`src/core/gc_collect.c`, `src/core/gc_collect_scoped.c`).
 The effect is that a chain deeper than the guard can leave reachable objects in an
 inconsistent state, and the C stack itself overflows before any guard can help.
 

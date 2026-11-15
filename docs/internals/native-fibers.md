@@ -62,7 +62,7 @@ Pieces (all in `src/`):
 4. `continue` moves its tail `run_vm` call into the fiber's own trampoline
    (`bender_fiber_trampoline` in `src/core/vm.c`); every `bender_try` jmp_buf
    now lives on the fiber's native stack, so no longjmp crosses stacks.
-5. `bender_mark_fiber` (`src/core/gc.c`) marks the new `in_value` /
+5. `bender_mark_fiber` (`src/core/gc_mark.c`) marks the new `in_value` /
    `out_payload` slots (plus `interrupt_value` since M4b-1);
    unmarshalled fibers get stacks via
    `bender_fiber_ensure_native_stack` (`src/core/marsh.c`).
@@ -126,7 +126,7 @@ Mechanics (all in `src/`):
    establishes their chain on first entry as before. `suspend_mode`
    records the resume path (0 = re-enter `run_vm` from the trampoline,
    1 = swap into the frozen C stack); the trampoline resets it on every
-   publish. `resume_fiber` (marked in `src/core/gc.c`) identifies the
+   publish. `resume_fiber` (marked in `src/core/gc_mark.c`) identifies the
    resumer for the exchange.
 4. Errors keep exact legacy semantics (longjmp to the nearest try, frame
    and try-state handling untouched); `(signal :yield)` via longjmp
@@ -222,7 +222,7 @@ explicitly. Shipped on this checkout; full suite green on `-O2` and
      stack (`BenderVM.compiler_stack`, pushed/popped in
      `benderc_init`/`benderc_deinit`) marking env, lints, result def,
      scope consts/symbols/nested defs (`bender_mark_compiler` in
-     `src/core/gc.c`).
+     `src/core/gc_mark.c`).
    - `marshal`/`unmarshal` state (buffers, lookup vectors with raw
      def/env pointers) unrooted: collections suspended for the whole
      operation with panic-safe re-raise (`src/core/marsh.c`).

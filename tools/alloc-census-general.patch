@@ -17,6 +17,16 @@
 # bench/results/alloc-census-fb62f304/README.md. Overhead measured at
 # 0-15% wall time (ttfx decrypt/scattered, wave).
 #
+#
+# NOTE (AI-authored, gc.c split): gc.c has since been split into the modules
+# listed in docs/internals/gc-module-map.md, so the context lines and line
+# numbers below no longer match the working tree. The code these hunks touch
+# now lives in:
+#   src/core/gc_barrier.c      bender_gcalloc
+#   src/core/gc_sweep_heaps.c  bender_sweep_kind
+#
+# Re-anchor with `patch -p0 --fuzz=3` and `git apply -3`, or apply by hand at
+# the named module. The instrumentation itself is unchanged.
 diff --git a/src/conf/benderconf.h b/src/conf/benderconf.h
 index 2e1f842b..9e1cf50b 100644
 --- a/src/conf/benderconf.h
