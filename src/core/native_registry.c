@@ -52,7 +52,7 @@
  * creation — so the VM amortizes it to the first validation of a
  * (definition, descriptor) pair. bender_native_matches (both parts) stays
  * the full authority for registration, attachment and direct calls. */
-static int native_structure_matches(BenderFuncDef *d, const BenderNativeCode *n) {
+BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNativeCode *n) {
     if (!n || !n->execute || !n->words || n->length <= 0 ||
             n->slotcount < 0 || n->arity < 0 || n->min_arity < 0 ||
             n->max_arity < n->min_arity || n->constants_length < 0 ||

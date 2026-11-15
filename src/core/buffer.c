@@ -115,7 +115,7 @@ void bender_buffer_setcount(BenderBuffer *buffer, int32_t count) {
 
 /* Adds capacity for enough extra bytes to the buffer. Ensures that the
  * next n bytes pushed to the buffer will not cause a reallocation */
-void bender_buffer_extra(BenderBuffer *buffer, int32_t n) {
+BENDER_HOT void bender_buffer_extra(BenderBuffer *buffer, int32_t n) {
     /* Check for buffer overflow */
     if ((int64_t)n + buffer->count > INT32_MAX) {
         bender_panic("buffer overflow");
@@ -327,7 +327,7 @@ BENDER_CORE_FN(cfun_buffer_chars,
  * panic on a non-bytes value, or use a different callee. `commit` then
  * does only the capacity-checked copy, so it cannot allocate, collect, or
  * signal. The executor polls between the two calls. */
-BENDER_API int bender_native_buffer_push_string_ready(
+BENDER_HOT BENDER_API int bender_native_buffer_push_string_ready(
     Bender callee, int32_t argc, const Bender *argv,
     const uint8_t **bytes, int32_t *len) {
     BenderBuffer *buffer;
@@ -347,7 +347,7 @@ BENDER_API int bender_native_buffer_push_string_ready(
     return 1;
 }
 
-BENDER_API Bender bender_native_buffer_push_string_commit(
+BENDER_HOT BENDER_API Bender bender_native_buffer_push_string_commit(
     int32_t argc, const Bender *argv, const uint8_t *bytes, int32_t len) {
     BenderBuffer *buffer = bender_unwrap_buffer(argv[0]);
     (void)argc;

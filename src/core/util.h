@@ -27,6 +27,7 @@
 #include "features.h"
 #include <bender.h>
 #include "state.h"
+#include "layout.h"
 #endif
 
 #include <stdio.h>

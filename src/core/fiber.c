@@ -907,7 +907,7 @@ static Bender make_struct_n(const Bender *args, int32_t n) {
 }
 
 /* Push a stack frame to a fiber */
-int bender_fiber_funcframe(BenderFiber *fiber, BenderFunction *func) {
+BENDER_HOT int bender_fiber_funcframe(BenderFiber *fiber, BenderFunction *func) {
     BenderStackFrame *newframe;
 
     int32_t i;
@@ -970,7 +970,7 @@ int bender_fiber_funcframe(BenderFiber *fiber, BenderFunction *func) {
 
 /* If a frame has a closure environment, detach it from
  * the stack and have it keep its own values */
-static void bender_env_detach(BenderFuncEnv *env) {
+BENDER_HOT static void bender_env_detach(BenderFuncEnv *env) {
     /* Check for closure environment */
     if (env) {
         bender_env_valid(env);
@@ -1047,7 +1047,7 @@ void bender_env_maybe_detach(BenderFuncEnv *env) {
 }
 
 /* Create a tail frame for a function */
-int bender_fiber_funcframe_tail(BenderFiber *fiber, BenderFunction *func) {
+BENDER_HOT int bender_fiber_funcframe_tail(BenderFiber *fiber, BenderFunction *func) {
     int32_t i;
     int32_t nextframetop = fiber->frame + func->def->slotcount;
     int32_t nextstacktop = nextframetop + BENDER_FRAME_SIZE;

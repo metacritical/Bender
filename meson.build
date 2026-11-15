@@ -122,6 +122,7 @@ incdir = include_directories(['src/include', '.'])
 core_headers = [
   'src/core/features.h',
   'src/core/util.h',
+  'src/core/layout.h',
   'src/core/state.h',
   'src/core/gc.h',
   'src/core/vector.h',

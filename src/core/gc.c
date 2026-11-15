@@ -357,7 +357,7 @@ static void bender_gc_epoch_next(void) {
 
 /* Mark a value */
 /* Mark a value */
-void bender_mark(Bender x) {
+BENDER_HOT void bender_mark(Bender x) {
     if (depth) {
         depth--;
         switch (bender_type(x)) {
@@ -1120,7 +1120,7 @@ static int bender_check_liveref(Bender x) {
  * of floating to globals. Sound: every caller runs post-mark, so
  * unmarked-own is garbage; `clear_memory` bypasses the owned paths
  * (calls deinit directly, no fresh marks). */
-static void bender_sweep_list(BenderGCObject **head, int heap_kind, int is_minor,
+BENDER_HOT static void bender_sweep_list(BenderGCObject **head, int heap_kind, int is_minor,
                              uint32_t only_owner) {
     BenderGCObject *previous = NULL;
     BenderGCObject *current = *head;
@@ -1605,7 +1605,7 @@ static int bender_gc_arena_wanted(void) {
 #define BENDER_SLAB_UNPOISON(p, n) ((void) 0)
 #endif
 
-static BenderSlabState *bender_slab_state(void) {
+BENDER_HOT static BenderSlabState *bender_slab_state(void) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     if (NULL == ss) {
         ss = bender_malloc(sizeof(BenderSlabState));
@@ -1758,7 +1758,7 @@ static int bender_slab_dir_insert(BenderSlabPage *page) {
     return 1;
 }
 
-static BenderSlabPage *bender_slab_page_for(void *ptr) {
+BENDER_HOT static BenderSlabPage *bender_slab_page_for(void *ptr) {
     BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
     BenderSlabPage *page;
     uintptr_t base;
@@ -3321,7 +3321,7 @@ static int bender_gc_minor_skip(BenderGCObject *mem) {
  * the container joins the cross-fiber remembered set for per-fiber
  * minors (1.3). Shared either side needs nothing (shared space is
  * always traversed). Hot path unchanged when same-owner. */
-void bender_gc_barrier(void *obj, Bender value) {
+BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
     BENDER_GC_WORK_TICK(work_barrier_calls);
     BenderType t = bender_type(value);
     if (t == BENDER_NIL || t == BENDER_BOOLEAN || t == BENDER_NUMBER ||
@@ -3540,7 +3540,7 @@ void bender_gc_barrier(void *obj, Bender value) {
     }
 }
 
-void *bender_gcalloc(enum BenderMemoryType type, size_t size) {
+BENDER_HOT void *bender_gcalloc(enum BenderMemoryType type, size_t size) {
     BenderGCObject *mem;
 
     /* Make sure everything is inited */

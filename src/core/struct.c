@@ -48,7 +48,7 @@ BenderKV *bender_struct_begin(int32_t count) {
 
 /* Find an item in a struct without looking for prototypes. Should be similar to bender_dict_find, but
  * specialized to structs (slightly more compact). */
-const BenderKV *bender_struct_find(const BenderKV *st, Bender key) {
+BENDER_HOT const BenderKV *bender_struct_find(const BenderKV *st, Bender key) {
     int32_t cap = bender_struct_capacity(st);
     int32_t index = bender_maphash(cap, bender_hash(key));
     int32_t i;
@@ -167,7 +167,7 @@ Bender bender_struct_rawget(const BenderKV *st, Bender key) {
 }
 
 /* Get an item from a struct */
-Bender bender_struct_get(const BenderKV *st, Bender key) {
+BENDER_HOT Bender bender_struct_get(const BenderKV *st, Bender key) {
     for (int i = BENDER_MAX_PROTO_DEPTH; st && i; --i, st = bender_struct_proto(st)) {
         const BenderKV *kv = bender_struct_find(st, key);
         if (NULL != kv && !bender_checktype(kv->key, BENDER_NIL)) {

@@ -446,7 +446,7 @@ static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *
  * exactly this expression, including auto_suspend's short circuit. */
 #define vm_poll_condition(COND) ((COND) && (bender_atomic_load_relaxed(&bender_vm.auto_suspend) || \
             (bender_vm.quantum && --bender_vm.quantum_remaining <= 0)))
-int bender_native_poll(int condition) {
+BENDER_HOT int bender_native_poll(int condition) {
 #ifdef BENDER_NO_INTERPRETER_INTERRUPT
     (void)condition;
     return 0;
@@ -690,7 +690,7 @@ refuse:
 #endif
 }
 
-BENDER_API int bender_native_ret_pop(BenderFiber *fiber, uint32_t **pc) {
+BENDER_HOT BENDER_API int bender_native_ret_pop(BenderFiber *fiber, uint32_t **pc) {
 #ifdef BENDER_NATIVE_EXECUTORS
     if (!bender_vm.native_continuation) return 0;
     if (fiber->flags & BENDER_FIBER_BREAKPOINT) return 0;
@@ -761,7 +761,7 @@ BENDER_API int bender_native_ret_pop(BenderFiber *fiber, uint32_t **pc) {
  * longjmp would have to unwind (no gcroot, no lock, no counter needing a
  * decrement), so a panic inside a chained callee unwinds through this one C
  * frame as an ordinary two-frame Bender chain. */
-static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
+BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
     int budget = BENDER_NATIVE_CHAIN_BUDGET;
     for (;;) {
         BenderNativeStep step = d->native_code->execute(f, d, pc);
@@ -2389,8 +2389,12 @@ static void native_switches_once(void) {
     if (NULL != s1b) bender_native_s1b = atoi(s1b);
 }
 
-/* Interpreter main loop */
-static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
+/* AI-authored layout probe (inert by default; see src/core/layout.h). */
+BENDER_LAYOUT_PAD_HERE(bender_layout_probe_pad)
+
+/* Interpreter main loop. AI-authored placement: page-aligned, inside the hot
+ * text region (src/core/layout.h). */
+BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
 #ifdef BENDER_NATIVE_EXECUTORS
     /* New resume: invalidate cached whole-definition validation verdicts.
      * Any change to a definition made between resumes (debugger
@@ -3922,7 +3926,7 @@ Bender bender_fiber_yield(Bender v) {
  * longjmp targets never cross fiber boundaries: every signal handler
  * (jmp_buf) and return register lives in this loop's BenderTryState on the
  * fiber's stack. */
-void bender_fiber_trampoline(void) {
+BENDER_HOT void bender_fiber_trampoline(void) {
     for (;;) {
         BenderFiber *fiber = bender_vm.fiber;
         BenderSignal sig;
@@ -4004,7 +4008,7 @@ static BenderSignal bender_continue_no_check(BenderFiber *fiber, Bender in, Bend
     return sig;
 }
 
-static BenderSignal bender_continue_no_check_inner(BenderFiber *fiber, Bender in, Bender *out) {
+BENDER_HOT static BenderSignal bender_continue_no_check_inner(BenderFiber *fiber, Bender in, Bender *out) {
 
     /* M4b-2 quantum driver: every resume — loop-scheduled or direct —
      * starts with a fresh poll budget. UNCONDITIONAL (not gated on

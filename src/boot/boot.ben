@@ -7662,6 +7662,8 @@
   (def local-headers
     ["src/core/state.h"
      "src/core/util.h"
+     # AI-authored: code-placement controls (docs/internals/code-layout.md).
+     "src/core/layout.h"
      "src/core/gc.h"
      "src/core/arena.h"
      "src/core/vector.h"
