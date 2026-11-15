@@ -2389,6 +2389,9 @@ static void native_switches_once(void) {
     if (NULL != s1b) bender_native_s1b = atoi(s1b);
 }
 
+/* AI-authored layout probe (inert by default; see src/core/layout.h). */
+BENDER_LAYOUT_PAD_HERE(bender_layout_probe_pad)
+
 /* Interpreter main loop */
 static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
 #ifdef BENDER_NATIVE_EXECUTORS

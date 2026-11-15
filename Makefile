@@ -200,6 +200,7 @@ BENDER_HEADERS=src/include/bender.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/features.h \
 					src/core/util.h \
+					src/core/layout.h \
 					src/core/state.h \
 					src/core/gc.h \
 					src/core/arena.h \
