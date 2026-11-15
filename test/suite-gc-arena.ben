@@ -84,10 +84,12 @@
                             :fallback (s :fallback-pages)}))
 ``)
 
-(def script (string "/tmp/bender-arena-" (os/getpid) ".ben"))
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-arena-" (os/getpid)))
+(os/mkdir tmp-iso)
+(def script (string (string tmp-iso "/bender-arena-") (os/getpid) ".ben"))
 (spit script child-code)
 (defn run-child [lbl extra]
-  (def out-file (string "/tmp/bender-arena-" (os/getpid) "-" lbl ".out"))
+  (def out-file (string (string tmp-iso "/bender-arena-") (os/getpid) "-" lbl ".out"))
   (def f (file/open out-file :w))
   (def env (merge (os/environ) {"BENDER_NO_PROFILE" "1"} extra))
   (def status (os/execute [(dyn *executable*) script] :ep (merge env {:out f})))
@@ -130,3 +132,4 @@
                       "BENDER_GC_ARENA_TEARDOWN" "protect" "BENDER_FULL_TEARDOWN" "1"}))
 (os/rm script)
 (print "suite-gc-arena: ok")
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)

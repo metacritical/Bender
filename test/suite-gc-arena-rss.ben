@@ -14,6 +14,8 @@
 # show no trimming at all.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-arena-rss-" (os/getpid)))
+(os/mkdir tmp-iso)
 
 (def child-code ``
 (def mib (* 1024 1024))
@@ -50,10 +52,10 @@
    :hw2 hw2}))
 ``)
 
-(def script (string "/tmp/bender-arena-rss-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-arena-rss-") (os/getpid) ".ben"))
 (spit script child-code)
 (defn run-child [lbl extra]
-  (def out-file (string "/tmp/bender-arena-rss-" (os/getpid) "-" lbl ".out"))
+  (def out-file (string (string tmp-iso "/bender-arena-rss-") (os/getpid) "-" lbl ".out"))
   (def f (file/open out-file :w))
   (def env (merge (os/environ) {"BENDER_NO_PROFILE" "1" "BENDER_GC_ARENA" "1"} extra))
   (def status (os/execute [(dyn *executable*) script] :ep (merge env {:out f})))
@@ -90,4 +92,5 @@
   (assert (= 0 (off :free-pages)) "BENDER_GC_ARENA_TRIM=0 frees no pages"))
 
 (os/rm script)
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

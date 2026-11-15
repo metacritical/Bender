@@ -17,6 +17,8 @@
 # code-cache pinning does to cached-def pages).
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-owner0-barrier-" (os/getpid)))
+(os/mkdir tmp-iso)
 
 (def child-code ``
 (defn tiny-maker [ch] (ev/give ch @{}))
@@ -86,10 +88,10 @@
 # One fresh process per run: slots recycled from an earlier run's dead
 # fibers would put the stored values on mixed pages (precondition failure).
 (def child-env (merge (os/environ) {"BENDER_NO_PROFILE" "1"}))
-(def script (string "/tmp/bender-owner0-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-owner0-") (os/getpid) ".ben"))
 (spit script child-code)
 (defn run-child [mode]
-  (def out-file (string "/tmp/bender-owner0-" (os/getpid) "-" mode ".out"))
+  (def out-file (string (string tmp-iso "/bender-owner0-") (os/getpid) "-" mode ".out"))
   (def f (file/open out-file :w))
   (def status (os/execute [(dyn *executable*) script mode] :ep (merge child-env {:out f})))
   (file/close f)
@@ -109,4 +111,5 @@
           (string lbl ": the consumer's scoped minor keeps values T still references"))
   (assert (= 0 (r :corrupted)) (string lbl ": T's holder reads every stored value intact")))
 
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

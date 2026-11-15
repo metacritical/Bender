@@ -15,8 +15,10 @@
 # collector runs on the main VM and, in a second child, on a worker lane.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-p2-inbox-wakeup-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def script (string "/tmp/bender-p2-inbox-wakeup-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-p2-inbox-wakeup-") (os/getpid) ".ben"))
 (spit script ```
 (def actors 2000)
 (def worker? (= "worker" (os/getenv "WAKEUP_COLLECTOR")))
@@ -83,4 +85,5 @@
 (check "main-VM collector" "")
 (check "worker-lane collector" "WAKEUP_COLLECTOR=worker")
 (os/rm script)
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

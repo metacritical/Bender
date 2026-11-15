@@ -27,6 +27,8 @@
 # turns a missing completion (or a crashed child fiber) into a hard failure.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-queued-fiber-mark-" (os/getpid)))
+(os/mkdir tmp-iso)
 
 (def probes
   {"r4" ```
@@ -90,7 +92,7 @@
 (print (length out) " " (sum out))
 ```})
 
-(def script-base (string "/tmp/bender-gc-queued-fiber-mark-" (os/getpid)))
+(def script-base (string (string tmp-iso "/bender-gc-queued-fiber-mark-") (os/getpid)))
 (defn run-child [path n]
   (def outf (string script-base ".out"))
   (def code (os/execute ["/bin/sh" "-c"
@@ -123,4 +125,5 @@
 (def [wcode wtext] (run-child wf 5000))
 (assert (= 0 wcode) (string "wave-fiber 5000 exits cleanly (exit " wcode ")"))
 (assert (= "fibers=5000 result=5000" wtext) (string "wave-fiber 5000 reaches the end (" wtext ")"))
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

@@ -22,8 +22,10 @@
 # skipped; the child runs with BENDER_GC_SCOPED_FULLROOTS=0 to measure it.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-profile-scoped-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def script (string "/tmp/bender-gc-profile-scoped-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-gc-profile-scoped-") (os/getpid) ".ben"))
 (spit script ```
 (def n (scan-number (get (dyn :args) 1)))
 (debug/profile-start)
@@ -90,4 +92,5 @@
 
 (os/rm script)
 (os/rm outf)
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

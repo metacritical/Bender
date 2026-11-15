@@ -15,6 +15,8 @@
 # still see its values.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-proc-chain-depth-" (os/getpid)))
+(os/mkdir tmp-iso)
 
 (def body ```
 (def out (ev/chan 64))
@@ -50,7 +52,7 @@
 (def bad (filter (fn [[k s tail m]] (not (and (= s (* 8 k)) (= tail (string "p" k)) (= m :go)))) got))
 (print (length got) " " (length bad) " " (if (pos? gminors) "gminors" "no-gminors"))
 ```)
-(def script (string "/tmp/bender-gc-proc-chain-depth-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-gc-proc-chain-depth-") (os/getpid) ".ben"))
 (spit script body)
 (defn run-child [env]
   (def outf (string script ".out"))
@@ -69,4 +71,5 @@
         (string "global minors ran and every proc kept its stack values (" t1 ")"))
 (assert (= 0 c2) (string "GC_VERIFY child: every reachable young value stays marked (exit " c2 ")"))
 (assert (= "20 0 gminors" t2) (string "GC_VERIFY child: every proc kept its stack values (" t2 ")"))
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

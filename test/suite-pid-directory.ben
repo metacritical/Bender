@@ -16,6 +16,8 @@
 # Lanes are started explicitly, so the suite also runs under BENDER_LANES=0/2.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-pid-directory-" (os/getpid)))
+(os/mkdir tmp-iso)
 
 (def slot-span 16777216) # 2^24
 (defn slot-of [serial] (% serial slot-span))
@@ -136,7 +138,7 @@
 # whose dispatcher was busy past it must still wake its parked procs (their
 # pids are swept, but the lane holds the objects), or the lane never exits
 # and neither does the program. Runs in a child with a hard time limit.
-(def straggler (string "/tmp/bender-pid-straggler-" (os/getpid) ".ben"))
+(def straggler (string (string tmp-iso "/bender-pid-straggler-") (os/getpid) ".ben"))
 (spit straggler ```
 (proc/lanes-start 1)
 (def ready (ev/thread-chan 1))
@@ -174,4 +176,5 @@
 (assert (string/find "alive-after-sweep=false" child-text)
         (string "the sweep ran while the lane was still alive (" (string/trim child-text) ")"))
 
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

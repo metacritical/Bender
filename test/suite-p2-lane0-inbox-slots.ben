@@ -13,8 +13,10 @@
 # proc sends to a main-VM proc.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-p2-lane0-inbox-slots-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def script (string "/tmp/bender-p2-lane0-slots-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-p2-lane0-slots-") (os/getpid) ".ben"))
 (spit script ```
 (repeat 6 (proc/lanes-start 1) (proc/lanes-stop))
 (proc/lanes-start 1)
@@ -37,4 +39,5 @@
 (os/rm outf)
 (assert (= 0 code) (string "child exits cleanly (" code ")"))
 (assert (= "(:hi 1)" text) (string "a worker-lane send reaches a main-VM proc after the cycles (" text ")"))
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

@@ -17,6 +17,8 @@
 # on a wrong live count or on a freelist slot or cursor on a free page.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-gc-arena-trim-" (os/getpid)))
+(os/mkdir tmp-iso)
 
 (def child-code ``
 (when (not ((debug/arena-stats) :on)) (print "{:on false}") (os/exit 0))
@@ -59,10 +61,10 @@
                             :untrims (or (s :untrims) 0)}))
 ``)
 
-(def script (string "/tmp/bender-arena-trim-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-arena-trim-") (os/getpid) ".ben"))
 (spit script child-code)
 (defn run-child [lbl extra]
-  (def out-file (string "/tmp/bender-arena-trim-" (os/getpid) "-" lbl ".out"))
+  (def out-file (string (string tmp-iso "/bender-arena-trim-") (os/getpid) "-" lbl ".out"))
   (def f (file/open out-file :w))
   (def env (merge (os/environ) {"BENDER_NO_PROFILE" "1" "BENDER_GC_ARENA" "1"} extra))
   (def status (os/execute [(dyn *executable*) script] :ep (merge env {:out f})))
@@ -92,4 +94,5 @@
   (assert (> (r :untrims) 0) "a rebuilt heap brings trimmed units back"))
 
 (os/rm script)
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

@@ -8,8 +8,10 @@
 # Runs in a child interpreter so BENDER_SPAWN_BATCH applies from startup.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-spawn-batch-order-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def script (string "/tmp/bender-spawn-batch-order-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-spawn-batch-order-") (os/getpid) ".ben"))
 (spit script ```
 (proc/lanes-start 2)
 (def out (ev/thread-chan 4))
@@ -34,4 +36,5 @@
 (os/rm outf)
 (assert (= 0 code) (string "the child ran (" code "): " text))
 (assert (= "hello" (string/trim text)) (string "a send through a handle that left before its batch flushed is delivered (" (string/trim text) ")"))
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)
