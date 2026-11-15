@@ -282,6 +282,18 @@ BENDER_API int32_t bender_native_core_predicate_vm_polls(Bender callee) {
     return i < 0 ? 0 : bender_native_pred_polls[i];
 }
 
+/* AI-authored (S4): the predicate without any poll, for S4 bodies that have
+ * proven room for every poll of the whole body up front. Returns the number
+ * of polls the VM makes for this call (the caller charges them), or 0 with
+ * *out untouched when `callee` is not a core predicate or the value is not
+ * handled natively. */
+BENDER_API int32_t bender_native_core_predicate_n(Bender callee, Bender x, Bender *out) {
+    int32_t i = bender_native_pred_index(callee);
+    if (i < 0) return 0;
+    if (bender_native_pred_polls[i] <= 0 || !bender_native_pred_eval(i, x, out)) return 0;
+    return bender_native_pred_polls[i];
+}
+
 static int bender_native_pred_eval(int32_t i, Bender x, Bender *out) {
     /* AI-authored: the `type`-based predicates (symbol? .. fiber?) compare
      * (type x), which for an abstract value is the keyword of its type NAME:

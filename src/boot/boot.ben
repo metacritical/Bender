@@ -7756,7 +7756,9 @@
      "src/core/superops.c"
      # AI-authored (S1-b) native inline support; also last, for the same
      # layout reason.
-     "src/core/native_inline.c"])
+     "src/core/native_inline.c"
+     # AI-authored (S4) whole-function specialization support; last too.
+     "src/core/native_spec.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

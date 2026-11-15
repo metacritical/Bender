@@ -1488,6 +1488,25 @@ BENDER_API int bender_native_core_predicate(Bender callee, int32_t argc,
 BENDER_API int bender_native_core_predicate_polled(Bender callee, int32_t argc,
         const Bender *argv, Bender *out);
 BENDER_API int32_t bender_native_core_predicate_vm_polls(Bender callee);
+/* AI-authored (S4, src/core/native_spec.c and native_predicates.c):
+ * whole-function specialized executors (tools/native-spec.ben).
+ * bender_native_s4 is the run-time kill switch (BENDER_NATIVE_S4=<mask>, read
+ * once at init; bit 1 S4 bodies, bit 2 continuations into and out of them).
+ * _enter_ok is the per-entry guard (no profiler, breakpoint or pending
+ * overflow, no pending arguments, room for `maxp` polls, not force-deopt 1);
+ * _force_budget is the test-only rotating deopt point of
+ * BENDER_NATIVE_FORCE_DEOPT=2 (0 otherwise); _table_remove_fast is
+ * `put table key nil` for a pure key (bender_table_put's removal);
+ * _core_predicate_n evaluates a core predicate without polling and returns
+ * the VM's poll count for the call (0: not handled, nothing done). */
+BENDER_API extern int bender_native_s4;
+BENDER_API int bender_native_s4_enter_ok(BenderFiber *f, int32_t maxp);
+BENDER_API int32_t bender_native_s4_force_budget(void);
+BENDER_API int bender_native_table_remove_fast(Bender ds, Bender key, Bender value);
+BENDER_API int32_t bender_native_core_predicate_n(Bender callee, Bender x, Bender *out);
+/* The existing-key store of bender_table_put (value, then both barriers) for
+ * a bucket proven to hold exactly `key`. */
+BENDER_API void bender_native_table_kv_set(BenderTable *t, BenderKV *kv, Bender key, Bender value);
 /* Stage 2: VM-boundary regions. region_allowed gates whole-definition
  * validation to useful native starts (>= 3 native operations ahead).
  * registry_add publishes a linked descriptor; try_attach performs the
