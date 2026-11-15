@@ -35,6 +35,18 @@
       (set s1b-env (dofile (string dir "native-inline-tree.ben")))
       s1b-env)))
 (defn- s1b-fn [sym] (get (get (s1b-module) sym) :value))
+# AI-authored (S4): whole-function specialized leaves, tools/native-spec.ben,
+# loaded the same way only when BENDER_NATIVE_S4 is not "0" (the emit-time
+# kill switch: with it off nothing below runs and native.c is unchanged).
+(var- s4-env nil)
+(defn- s4-module []
+  (if s4-env s4-env
+    (do
+      (def cuts (string/find-all "/" s1a-self-file))
+      (def dir (if (empty? cuts) "./" (string/slice s1a-self-file 0 (+ 1 (last cuts)))))
+      (set s4-env (dofile (string dir "native-spec.ben")))
+      s4-env)))
+(defn- s4-fn [sym] (get (get (s4-module) sym) :value))
 
 (defn emit-executors
   `With BENDER_NATIVE_EXECUTORS=1, select and emit Tier-B executors into
@@ -257,10 +269,72 @@
   (while (if s1a-plan (< s1a-i (length (s1a-plan :lines))) false)
     (print ((s1a-plan :lines) s1a-i))
     (++ s1a-i))
+  # AI-authored (S4): select the specialized leaves after the S1 plan, so a
+  # definition that already has a descriptor (an executor or an S1 shape) is
+  # never given a second, ambiguous one. Their bodies follow the linked
+  # wrappers (native-inline-deferred); continuation sites into them from the
+  # ordinary executors join the profile-selected ones, marked :s4 so the
+  # emitted attempt is gated by the run-time S4 bit.
+  (def s4-plan
+    (if (if (= "1" (os/getenv "BENDER_NATIVE_EXECUTORS")) (not= "0" (os/getenv "BENDER_NATIVE_S4")) false)
+      (if profile-index
+        (do
+          (def skip @{})
+          (var si 0)
+          (def sk (keys s1a-shape))
+          (while (< si (length sk)) (put skip (sk si) true) (++ si))
+          (def an (keys ffi-alias-names))
+          (set si 0)
+          (while (< si (length an))
+            (def fids (get name-ids (an si) @[]))
+            (var fj 0)
+            (while (< fj (length fids)) (put skip (fids fj) true) (++ fj))
+            (++ si))
+          ((s4-fn 'plan)
+            {:defs defs :name-ids name-ids :profile-index profile-index
+             :kernels native-inline-kernels :executor-keys executor-keys
+             :executors (filter (fn [x] (nil? (get s1a-shape x))) executors)
+             :skip skip
+             :receivers (fn [rid]
+                          (def rb (get profile-index ((get defs rid) :name)))
+                          (if rb (fold-receivers rb) nil))}))
+        nil)
+      nil))
+  (def s4-ids @{})
+  (if (if s4-plan (not (empty? (s4-plan :ids))) false)
+    (do
+      (var si 0)
+      (def sids (s4-plan :ids))
+      (while (< si (length sids)) (put s4-ids (sids si) true) (array/push executors (sids si)) (++ si))
+      (set si 0)
+      (def slines (s4-plan :lines))
+      (while (< si (length slines)) (print (slines si)) (++ si))
+      (def ceids (keys (s4-plan :cont)))
+      (set si 0)
+      (while (< si (length ceids))
+        (def per (get (s4-plan :cont) (ceids si)))
+        (def ckey (get executor-keys (ceids si)))
+        (def merged0 (get cont-by-key ckey))
+        (def merged (if merged0 merged0 @{}))
+        (def cpcs (keys per))
+        (var cj 0)
+        (while (< cj (length cpcs))
+          (if (get merged (cpcs cj)) nil (put merged (cpcs cj) (get per (cpcs cj))))
+          (++ cj))
+        (put cont-by-key ckey merged)
+        (++ si))
+      (def prev-deferred native-inline-deferred)
+      (set native-inline-deferred
+           (fn [linked]
+             (string (if prev-deferred (prev-deferred linked) "")
+                     ((s4-plan :deferred) linked)))))
+    nil)
   (each id executors
     (def info (get defs id))
     (def bucket (if profile-index (get profile-index (info :name)) nil))
     (buffer/push-string cout
+      (if (get s4-ids id)
+        (get (s4-plan :early) id)
       (if (get s1a-shape id)
         (s1a-emit-shape id (info :d))
         (loop-executor/emit id (info :d)
@@ -269,7 +343,7 @@
                               (if profile-index
                                 (if (get profile-filtered (info :name)) nil :cold)
                                 nil))
-                            (if s1a-plan (get (s1a-plan :sites) id) nil)))))
+                            (if s1a-plan (get (s1a-plan :sites) id) nil))))))
   (each line continuation-lines (print line))
   (spit (string outdir "/native-continuations.txt")
         (if (empty? continuation-lines) ""

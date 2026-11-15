@@ -226,8 +226,13 @@
       # chaining benefit (see the Implementation Notes in
       # docs/internals/native-continuation-design.md).
       (out "  } else {")
+      # AI-authored (S4): a continuation site into an S4 body
+      # (tools/native-spec.ben) is marked :s4 and runs only while the S4
+      # run-time bit 2 is set; with S4 off at emit time no site is :s4.
+      (def s4c (if cont-pcs (= :s4 (get cont-pcs k)) false))
       (if (and cont-pcs (get cont-pcs k))
         (do
+          (if s4c (out "      if (bender_native_s4 & 2) {") nil)
           (out "      uint32_t *nxnpc_ = NULL;")
           (if (if fused push-room-late false)
             (out "      if (f->stacktop + 1 > f->capacity) { NX_EXIT(" (string k) ", BENDER_NATIVE_VM); }")
@@ -244,6 +249,7 @@
               (out "      f->stacktop--;")
               (out "      if (nxcont_ == 2) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }"))
             (out "      if (nxcont_ == 2) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }"))
+          (if s4c (out "      }") nil)
           (out "      NX_EXIT(" (string k) ", BENDER_NATIVE_VM);"))
         (out "      NX_EXIT(" (string k) ", BENDER_NATIVE_VM);"))
       (out "  } }"))))

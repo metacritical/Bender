@@ -1,0 +1,865 @@
+# tools/native-spec.ben -- AI-authored (S4): whole-function specialized
+# executors for hot loop-free leaves (docs/internals/native-spec-s4.md).
+#
+# A selected definition gets ONE executor descriptor whose body is a
+# straight translation of its bytecode into C with type knowledge, instead of
+# the per-op boxed Tier-B body of tools/loop-executor.ben:
+#
+#   - the body runs on the live VM frame `s` from an entry PC (PC 0, or the
+#     instruction after a call the body handed to the VM) to its first exit;
+#   - every slot write is stored through to `s`, so the frame holds exactly
+#     the VM's state at every instruction boundary; an exit ("deopt") at PC k
+#     therefore only charges the polls made so far and returns to the VM at
+#     k, which executes k once -- no partial effect of k is ever visible;
+#   - numbers produced or checked once live in C doubles (nxd<slot>_), so
+#     later uses skip the tag check and the unbox; comparison results feeding
+#     a branch stay C ints; facts about a slot die when it is written and at
+#     merges where a predecessor lacks them (one C variable per slot, so a
+#     merge needs no glue code);
+#   - one entry guard (bender_native_s4_enter_ok plus the PGO parameter tags
+#     at PC 0) replaces every per-op validity check that cannot change inside
+#     a body: profiler, breakpoint, pending overflow, pending arguments, and
+#     room for every poll of the longest path from that entry;
+#   - container reads use the S3-lite keyword hint path, puts the executor
+#     put fast paths (plus pure-key nil removal), calls of core predicates and
+#     of link-installed Tier-A kernels run in place with the VM's exact poll
+#     count; every other call is an exit at its own PC (optionally entering
+#     the callee's executor through bender_native_call_enter);
+#   - no op of a body allocates, so every GC point stays the VM's own.
+#
+# The definition is loop-free (forward jumps only), so one forward pass in PC
+# order sees every predecessor of a PC before the PC itself. The pass runs
+# twice with the same transfer functions: once to learn the call kinds and
+# the jump targets, once to emit.
+#
+# Loaded with `dofile` by callgraph-executors only when BENDER_NATIVE_S4 is
+# not "0"; with the switch off nothing here runs and native.c is unchanged.
+
+(import ./loop-executor :as lx)
+
+(def- s4-min-calls
+  (let [raw (os/getenv "BENDER_NATIVE_S4_MIN_CALLS")
+        n (if raw (scan-number raw) nil)]
+    (if (number? n) n 1000)))
+# A body must run at least this many native ops from PC 0 before its first
+# certain exit, or the entry costs more than it saves.
+(def- s4-min-run 8)
+# A core predicate call costs the VM at most this many polls (one for the
+# call, one per `type` call in its body); a larger count deopts at run time.
+(def- pred-max-polls 4)
+(def- pred-names
+  {"nil?" true "empty?" true "symbol?" true "keyword?" true "string?" true
+   "number?" true "boolean?" true "function?" true "cfunction?" true
+   "table?" true "struct?" true "array?" true "tuple?" true "buffer?" true
+   "fiber?" true "truthy?" true "true?" true "false?" true})
+
+(def- arith {'add "+" 'sub "-" 'mul "*" 'div "/"})
+(def- arith-im {'addim "+" 'subim "-" 'mulim "*" 'divim "/"})
+(def- cmp {'lt "<" 'gt ">" 'lte "<=" 'gte ">="})
+(def- cmp-im {'ltim "<" 'gtim ">"})
+(def- jumps {'jmp true 'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
+(def- c-tags {:table "BENDER_TABLE" :array "BENDER_ARRAY" :tuple "BENDER_TUPLE"
+              :number "BENDER_NUMBER" :string "BENDER_STRING" :keyword "BENDER_KEYWORD"
+              :nil "BENDER_NIL" :boolean "BENDER_BOOLEAN" :struct "BENDER_STRUCT"
+              :buffer "BENDER_BUFFER" :function "BENDER_FUNCTION"})
+
+(defn- jump-target [k ins] (if (= 'jmp (ins 0)) (+ k (ins 1)) (+ k (ins 2))))
+
+(defn loop-free? [bc]
+  (var ok true)
+  (eachp [k ins] bc
+    (when (and (get jumps (ins 0)) (<= (jump-target k ins) k)) (set ok false)))
+  ok)
+
+(defn eligible? [d]
+  (and (d :bytecode-words) (not (d :vararg)) (not (d :structarg)) (not (d :namedargs))
+       (= 0 (band (or (d :flags) 0) 0x20000))
+       (empty? (or (d :defs) []))
+       (loop-free? (d :bytecode))))
+
+# ---------------------------------------------------------------- state ---
+(defn- st-new [] @{:num @{} :tag @{} :bool @{} :const @{} :push 0})
+(defn- st-clone [s]
+  @{:num (table/clone (s :num)) :tag (table/clone (s :tag)) :bool (table/clone (s :bool))
+    :const (table/clone (s :const)) :push (s :push)})
+(defn- inter [a b]
+  (def out @{})
+  (eachp [k v] a (when (= v (get b k)) (put out k v)))
+  out)
+(defn- st-merge [a b]
+  (if (nil? a) (st-clone b)
+    @{:num (inter (a :num) (b :num)) :tag (inter (a :tag) (b :tag))
+      :bool (inter (a :bool) (b :bool)) :const (inter (a :const) (b :const))
+      :push (if (= (a :push) (b :push)) (a :push) nil)}))
+(defn- kill [st a]
+  (put (st :num) a nil) (put (st :tag) a nil) (put (st :bool) a nil) (put (st :const) a nil))
+
+# --------------------------------------------------------- call classes ---
+# The kind of a call-family op: :container (a read of the callee value),
+# :pred (a core predicate constant), :linked (a link-installed Tier-A kernel
+# constant, `cid` in the kernels), :fcall (any other Bender function constant:
+# an exit), :exit (a cfunction or unhandled constant).
+(defn- call-kind [cx st op ins]
+  (def c (ins 2))
+  (def ci (get (st :const) c))
+  (def consts (cx :consts))
+  (def v (if ci (get consts ci) nil))
+  (def nargs (if (get lx/call-superops op) 1 (st :push)))
+  (cond
+    (nil? ci) [:container nil]
+    (function? v)
+    (let [nm (string (get (disasm v) :name))
+          cid ((cx :linked-cid) v nargs)]
+      (cond
+        cid [:linked cid]
+        (and (get pred-names nm) (= nargs 1)) [:pred nil]
+        [:fcall ((cx :native-callee?) v)]))
+    (cfunction? v) [:exit nil]
+    [:container nil]))
+
+(defn- call-polls [kind]
+  (case (kind 0) :container 1 :linked 1 :pred pred-max-polls 0))
+
+# ------------------------------------------------------------- emitter ---
+(defn- cs [x] (string x))
+
+(defn- arg-expr [op ins]
+  (case op
+    'callk (string "d->constants[" (ins 3) "]")
+    'calli (string "bender_wrap_integer(" (ins 3) ")")
+    'call1 (string "s[" (ins 3) "]")
+    nil))
+
+# Emit one op at PC k with in-state st (mutated into the fall-through
+# out-state). Returns :fall when control can continue to k + 1.
+(defn- emit-op [cx k st]
+  (def out (cx :out))
+  (def bc (cx :bc))
+  (def ins (bc k))
+  (def op (ins 0))
+  (def nslots (cx :nslots))
+  (defn line [& xs] (out ;xs))
+  (defn deopt [] (string "NXS_DEOPT(" k ");"))
+  (defn num-of [x]
+    # C double for slot x; checks and caches it when not already known.
+    (if (get (st :num) x) (string "nxd" x "_")
+      (do
+        (line "if (!bender_checktype(s[" x "], BENDER_NUMBER)) " (deopt))
+        (line "nxd" x "_ = bender_unwrap_number(s[" x "]);")
+        (put (cx :dslots) x true)
+        (put (st :num) x true)
+        (put (st :tag) x :number)
+        (string "nxd" x "_"))))
+  (defn set-num [a expr]
+    (line "{ double nxr_ = " expr "; nxd" a "_ = nxr_; s[" a "] = bender_wrap_number(nxr_); }")
+    (put (cx :dslots) a true)
+    (kill st a)
+    (put (st :num) a true)
+    (put (st :tag) a :number))
+  (defn set-bool [a expr]
+    (line "nxb" a "_ = (" expr "); s[" a "] = bender_wrap_boolean(nxb" a "_);")
+    (put (cx :bslots) a true)
+    (kill st a)
+    (put (st :bool) a true)
+    (put (st :tag) a :boolean))
+  (defn tag-known? [x t] (= t (get (st :tag) x)))
+  (defn flow [to]
+    (def ss (cx :states))
+    (put ss to (st-merge (get ss to) st)))
+  (defn jump [to] (put (cx :targets) to true) (flow to) (line "goto L" to ";"))
+  (line "NXS_FD(" k "); NX_TICK();")
+  (cond
+    (= op 'noop) :fall
+    (= op 'ldc)
+    (let [a (ins 1) i (ins 2) v (get (cx :consts) i)]
+      (line "s[" a "] = d->constants[" i "];")
+      (kill st a)
+      (put (st :const) a i)
+      (cond
+        (and (number? v) (lx/primitive-constant? v))
+        (do (line "nxd" a "_ = bender_unwrap_number(s[" a "]);")
+            (put (cx :dslots) a true) (put (st :num) a true) (put (st :tag) a :number))
+        (nil? v) (put (st :tag) a :nil)
+        (boolean? v) (put (st :tag) a :boolean))
+      :fall)
+    (= op 'ldi) (do (set-num (ins 1) (string "(double)(" (ins 2) ")")) :fall)
+    # The current closure's environment, exactly the Tier-B executor's ldu:
+    # validated before any write; anything unusual is the VM's.
+    (= op 'ldu)
+    (let [a (ins 1) c (ins 2) z (ins 3)]
+      (line "{ BenderFunction *nxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;")
+      (line "  if (!nxfn_ || nxfn_->def != d || d->environments_length <= " c ") " (deopt))
+      (line "  BenderFuncEnv *nxenv_ = nxfn_->envs[" c "];")
+      (line "  if (!nxenv_ || nxenv_->length <= " z " || !bender_env_valid(nxenv_)) " (deopt))
+      (line "  s[" a "] = nxenv_->offset > 0 ? nxenv_->as.fiber->data[nxenv_->offset + " z "] : nxenv_->as.values[" z "]; }")
+      (kill st a)
+      :fall)
+    (= op 'ldn) (do (line "s[" (ins 1) "] = bender_wrap_nil();") (kill st (ins 1)) (put (st :tag) (ins 1) :nil) :fall)
+    (= op 'ldt) (do (set-bool (ins 1) "1") :fall)
+    (= op 'ldf) (do (set-bool (ins 1) "0") :fall)
+    (or (= op 'movn) (= op 'movf))
+    (let [[a b] (if (= op 'movn) [(ins 1) (ins 2)] [(ins 2) (ins 1)])]
+      (line "s[" a "] = s[" b "];")
+      (def n (get (st :num) b)) (def t (get (st :tag) b))
+      (def bo (get (st :bool) b)) (def ci (get (st :const) b))
+      (kill st a)
+      (when n (line "nxd" a "_ = nxd" b "_;") (put (cx :dslots) a true) (put (st :num) a true))
+      (when bo (line "nxb" a "_ = nxb" b "_;") (put (cx :bslots) a true) (put (st :bool) a true))
+      (when t (put (st :tag) a t))
+      (when ci (put (st :const) a ci))
+      :fall)
+    (get arith op)
+    (let [x (num-of (ins 2)) y (num-of (ins 3))]
+      (set-num (ins 1) (string x " " (arith op) " " y)) :fall)
+    (get arith-im op)
+    (let [x (num-of (ins 2))]
+      (set-num (ins 1) (string x " " (arith-im op) " (double)(" (ins 3) ")")) :fall)
+    (get cmp op)
+    (let [x (num-of (ins 2)) y (num-of (ins 3))]
+      (set-bool (ins 1) (string x " " (cmp op) " " y)) :fall)
+    (get cmp-im op)
+    (let [x (num-of (ins 2))]
+      (set-bool (ins 1) (string x " " (cmp-im op) " (double)(" (ins 3) ")")) :fall)
+    (or (= op 'eqim) (= op 'neqim))
+    (let [b (ins 2) e (= op 'eqim)]
+      (if (get (st :num) b)
+        (set-bool (ins 1) (string "nxd" b "_ " (if e "==" "!=") " (double)(" (ins 3) ")"))
+        (set-bool (ins 1)
+                  (if e
+                    (string "bender_checktype(s[" b "], BENDER_NUMBER) && bender_unwrap_number(s[" b "]) == (double)(" (ins 3) ")")
+                    (string "!bender_checktype(s[" b "], BENDER_NUMBER) || bender_unwrap_number(s[" b "]) != (double)(" (ins 3) ")"))))
+      :fall)
+    (or (= op 'eq) (= op 'neq))
+    (let [b (ins 2) c (ins 3) neg (if (= op 'eq) "" "!")]
+      (if (and (get (st :num) b) (get (st :num) c))
+        (set-bool (ins 1) (string neg "(nxd" b "_ == nxd" c "_)"))
+        (do
+          # JOP_EQUALS is bender_equals: different types are unequal before
+          # any hook; same-type numbers compare as doubles; same-type leaves
+          # other than abstracts compare without callbacks. Same-type
+          # tuples/structs (traversal) and abstracts (compare hook) exit.
+          (line "{ BenderType nxta_ = bender_type(s[" b "]), nxtb_ = bender_type(s[" c "]);")
+          (line "  if (nxta_ == nxtb_ && (nxta_ == BENDER_TUPLE || nxta_ == BENDER_STRUCT || nxta_ == BENDER_ABSTRACT)) " (deopt))
+          (line "  nxb" (ins 1) "_ = " neg "(nxta_ == nxtb_ && bender_equals(s[" b "], s[" c "])); }")
+          (line "s[" (ins 1) "] = bender_wrap_boolean(nxb" (ins 1) "_);")
+          (put (cx :bslots) (ins 1) true)
+          (kill st (ins 1)) (put (st :bool) (ins 1) true) (put (st :tag) (ins 1) :boolean)))
+      :fall)
+    (get jumps op)
+    (let [to (jump-target k ins) a (ins 1)]
+      (if (= op 'jmp) (do (jump to) :jump)
+        (let [t (get (st :tag) a)
+              # Static decisions from proven facts.
+              known-nil (= t :nil)
+              known-non-nil (and t (not= t :nil))
+              known-truthy (and t (not= t :nil) (not= t :boolean))
+              truth (if (get (st :bool) a) (string "nxb" a "_") (string "bender_truthy(s[" a "])"))
+              taken (case op
+                      'jmpif (cond known-nil false known-truthy true nil)
+                      'jmpno (cond known-nil true known-truthy false nil)
+                      'jmpni (cond known-nil true known-non-nil false nil)
+                      'jmpnn (cond known-nil false known-non-nil true nil))
+              test (case op
+                     'jmpif truth
+                     'jmpno (string "!" truth)
+                     'jmpni (string "bender_checktype(s[" a "], BENDER_NIL)")
+                     (string "!bender_checktype(s[" a "], BENDER_NIL)"))]
+          (cond
+            (= taken true) (do (jump to) :jump)
+            (= taken false) :fall
+            (do
+              (line "if (" test ") {")
+              # Branch facts: the taken side of jmpni knows nil.
+              (def saved (st-clone st))
+              (when (= op 'jmpni) (put (st :tag) a :nil))
+              (jump to)
+              (line "}")
+              (def keep (st-clone saved))
+              (when (= op 'jmpnn) (put (keep :tag) a :nil))
+              (put st :num (keep :num)) (put st :tag (keep :tag))
+              (put st :bool (keep :bool)) (put st :const (keep :const))
+              :fall)))))
+    (= op 'len)
+    (let [a (ins 1) c (ins 2)]
+      (line "{ Bender nxlv_ = s[" c "]; int32_t nxln_;")
+      (line "  switch (bender_type(nxlv_)) {")
+      (line "  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: nxln_ = bender_string_length(bender_unwrap_string(nxlv_)); break;")
+      (line "  case BENDER_ARRAY: nxln_ = bender_unwrap_array(nxlv_)->count; break;")
+      (line "  case BENDER_BUFFER: nxln_ = bender_unwrap_buffer(nxlv_)->count; break;")
+      (line "  case BENDER_TUPLE: nxln_ = bender_tuple_length(bender_unwrap_tuple(nxlv_)); break;")
+      (line "  case BENDER_STRUCT: nxln_ = bender_struct_length(bender_unwrap_struct(nxlv_)); break;")
+      (line "  case BENDER_TABLE: nxln_ = bender_unwrap_table(nxlv_)->count; break;")
+      (line "  default: " (deopt) " }")
+      (line "  nxlen_ = nxln_; }")
+      (set-num a "(double) nxlen_")
+      :fall)
+    (= op 'get)
+    (let [a (ins 1) c (ins 2) z (ins 3)]
+      (line "{ Bender nxds_ = s[" c "], nxkey_ = s[" z "], nxo_;")
+      (line "  if (bender_checktype(nxds_, BENDER_ARRAY)) { BenderArray *nxa_ = bender_unwrap_array(nxds_);")
+      (line "    nxo_ = (bender_checkint(nxkey_) && (uint32_t) bender_unwrap_integer(nxkey_) < (uint32_t) nxa_->count) ? nxa_->data[bender_unwrap_integer(nxkey_)] : bender_wrap_nil();")
+      (line "  } else if (bender_checktype(nxds_, BENDER_TUPLE)) { const Bender *nxt_ = bender_unwrap_tuple(nxds_);")
+      (line "    nxo_ = (bender_checkint(nxkey_) && (uint32_t) bender_unwrap_integer(nxkey_) < (uint32_t) bender_tuple_length(nxt_)) ? nxt_[bender_unwrap_integer(nxkey_)] : bender_wrap_nil();")
+      (line "  } else if (bender_checktype(nxds_, BENDER_BUFFER)) { BenderBuffer *nxb_ = bender_unwrap_buffer(nxds_);")
+      (line "    nxo_ = (bender_checkint(nxkey_) && (uint32_t) bender_unwrap_integer(nxkey_) < (uint32_t) nxb_->count) ? bender_wrap_integer(nxb_->data[bender_unwrap_integer(nxkey_)]) : bender_wrap_nil();")
+      (line "  } else if (!bender_native_table_get_fast(nxds_, nxkey_, &nxo_)) " (deopt))
+      (line "  s[" a "] = nxo_; }")
+      (kill st a)
+      :fall)
+    (= op 'geti)
+    (let [a (ins 1) c (ins 2) z (ins 3)]
+      (line "{ Bender nxds_ = s[" c "], nxo_;")
+      (line "  if (bender_checktype(nxds_, BENDER_ARRAY)) { BenderArray *nxa_ = bender_unwrap_array(nxds_);")
+      (line "    nxo_ = ((uint32_t)(" z ") < (uint32_t) nxa_->count) ? nxa_->data[" z "] : bender_wrap_nil();")
+      (line "  } else if (bender_checktype(nxds_, BENDER_TUPLE)) { const Bender *nxt_ = bender_unwrap_tuple(nxds_);")
+      (line "    nxo_ = ((uint32_t)(" z ") < (uint32_t) bender_tuple_length(nxt_)) ? nxt_[" z "] : bender_wrap_nil();")
+      (line "  } else if (bender_checktype(nxds_, BENDER_STRING) || bender_checktype(nxds_, BENDER_SYMBOL) || bender_checktype(nxds_, BENDER_KEYWORD)) {")
+      (line "    BenderString nxs_ = bender_unwrap_string(nxds_);")
+      (line "    nxo_ = ((uint32_t)(" z ") < (uint32_t) bender_string_length(nxs_)) ? bender_wrap_integer(nxs_[" z "]) : bender_wrap_nil();")
+      (line "  } else if (bender_checktype(nxds_, BENDER_BUFFER)) { BenderBuffer *nxb_ = bender_unwrap_buffer(nxds_);")
+      (line "    nxo_ = ((uint32_t)(" z ") < (uint32_t) nxb_->count) ? bender_wrap_integer(nxb_->data[" z "]) : bender_wrap_nil();")
+      (line "  } else " (deopt))
+      (line "  s[" a "] = nxo_; }")
+      (kill st a)
+      :fall)
+    (or (= op 'in) (= op 'inim))
+    (let [a (ins 1) c (ins 2) z (ins 3)
+          key (if (= op 'inim) (string "(double)(uint32_t)(" z ")") (num-of z))]
+      (line "{ Bender nxds_ = s[" c "], nxo_; double nxk_ = " key "; int32_t nxi_ = (int32_t) nxk_;")
+      (line "  if (nxk_ != (double) nxi_ || nxi_ < 0) " (deopt))
+      (line "  if (bender_checktype(nxds_, BENDER_ARRAY)) { BenderArray *nxa_ = bender_unwrap_array(nxds_);")
+      (line "    if (nxi_ >= nxa_->count) " (deopt) " nxo_ = nxa_->data[nxi_];")
+      (line "  } else if (bender_checktype(nxds_, BENDER_TUPLE)) { const Bender *nxt_ = bender_unwrap_tuple(nxds_);")
+      (line "    if (nxi_ >= bender_tuple_length(nxt_)) " (deopt) " nxo_ = nxt_[nxi_];")
+      (line "  } else " (deopt))
+      (line "  s[" a "] = nxo_; }")
+      (kill st a)
+      :fall)
+    (or (= op 'push) (= op 'push2) (= op 'push3))
+    (let [n (- (length ins) 1)]
+      (line "if (f->stacktop + " n " > f->maxstack || f->stacktop + " n " > f->capacity) " (deopt))
+      (for j 1 (length ins) (line "f->data[f->stacktop++] = s[" (ins j) "];"))
+      (put st :push (if (st :push) (+ (st :push) n) nil))
+      :fall)
+    (or (= op 'put) (= op 'puti))
+    (let [ds (ins 1)
+          key (if (= op 'put) (string "s[" (ins 2) "]") (string "bender_wrap_integer(" (ins 3) ")"))
+          val (if (= op 'put) (string "s[" (ins 3) "]") (string "s[" (ins 2) "]"))
+          kw? (and (= op 'put) (get (st :const) (ins 2))
+                   (keyword? (get (cx :consts) (get (st :const) (ins 2)))))]
+      # The barrier can raise (strict heaps): polls charged and the PC
+      # committed first, exactly as at the VM's put.
+      (line "{ Bender nxds_ = s[" ds "], nxkey_ = " key ", nxval_ = " val ";")
+      (line "  NXS_POLLS(); ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->pc = d->bytecode + " k ";")
+      (when kw?
+        (def h (string "nxph_" k "_"))
+        (put (cx :hints) h true)
+        (line "#if !(defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE)")
+        (line "  if (" (if (tag-known? ds :table) "" "bender_checktype(nxds_, BENDER_TABLE) && ")
+              "bender_checktype(nxkey_, BENDER_KEYWORD) && !bender_checktype(nxval_, BENDER_NIL)) {")
+        (line "    BenderTable *nxt_ = bender_unwrap_table(nxds_); uint32_t nxcap_ = (uint32_t) nxt_->capacity;")
+        (line "    uint32_t nxi_ = (uint32_t) bender_string_hash(bender_unwrap_keyword(nxkey_)) & (nxcap_ - 1u);")
+        (line "    BenderKV *nxkv_ = NULL;")
+        (line "    if (nxcap_ && NX_SAME_BITS(nxt_->data[nxi_].key, nxkey_)) nxkv_ = nxt_->data + nxi_;")
+        (line "    else if (" h " < nxcap_ && NX_SAME_BITS(nxt_->data[" h "].key, nxkey_)) nxkv_ = nxt_->data + " h ";")
+        (line "    else if (nxcap_) { BenderKV *nxf_ = (BenderKV *) bender_table_find(nxt_, nxkey_);")
+        (line "      if (nxf_ && NX_SAME_BITS(nxf_->key, nxkey_)) { nxkv_ = nxf_; " h " = (uint32_t)(nxf_ - nxt_->data); } }")
+        (line "    if (nxkv_) { bender_native_table_kv_set(nxt_, nxkv_, nxkey_, nxval_); goto NXP" k "; }")
+        (line "  }")
+        (line "#endif"))
+      (line "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+      (line "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+      (line "      !NX_TABLE_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
+      (line "      !bender_native_table_remove_fast(nxds_, nxkey_, nxval_)) " (deopt))
+      (when kw? (line "#if !(defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE)")
+        (line "  NXP" k ":;") (line "#endif"))
+      (line "}")
+      :fall)
+    (or (= op 'call) (get lx/call-superops op))
+    (let [kind (call-kind cx st op ins)
+          a (ins 1) c (ins 2)
+          fused (get lx/call-superops op)
+          arg (arg-expr op ins)
+          argc (if fused 1 (st :push))]
+      (put (cx :kinds) k kind)
+      (case (kind 0)
+        :container
+        (do
+          # A plain call of an unknown callee is usually a function call
+          # (a container read is a superinstruction): resume after it.
+          (unless fused (put (cx :resume) (+ k 1) true))
+          (line "{ Bender nxc_ = s[" c "], nxo_;")
+          (if fused
+            (do
+              (unless (= 0 (st :push))
+                (line "  if (f->stacktop != f->stackstart) " (deopt)))
+              (line "  Bender nxkey_ = " arg ";"))
+            (if (= 1 argc)
+              (line "  Bender nxkey_ = f->data[f->stackstart];")
+              (do
+                (line "  if (f->stacktop - f->stackstart != 1) " (deopt))
+                (line "  Bender nxkey_ = f->data[f->stackstart];"))))
+          (def kci (if (= op 'callk) (ins 3) nil))
+          (def kw? (and kci (keyword? (get (cx :consts) kci))))
+          (def int? (or (= op 'calli) (and (= op 'call1) (get (st :num) (ins 3)))))
+          (cond
+            kw?
+            (let [h (string "nxfh_" k "_")
+                  # PGO saw only tables here: a non-table receiver deopts, so
+                  # the callee is a proven table afterwards.
+                  strict (or (tag-known? c :table) ((cx :table-only?) k))]
+              (put (cx :hints) h true)
+              (if strict
+                (unless (tag-known? c :table)
+                  (line "  if (!bender_checktype(nxc_, BENDER_TABLE)) " (deopt))))
+              (line "  if (" (if strict "" "bender_checktype(nxc_, BENDER_TABLE) && ")
+                    "bender_checktype(nxkey_, BENDER_KEYWORD)) {")
+              (line "    BenderTable *nxt_ = bender_unwrap_table(nxc_); uint32_t nxcap_ = (uint32_t) nxt_->capacity;")
+              (line "    uint32_t nxi_ = (uint32_t) bender_string_hash(bender_unwrap_keyword(nxkey_)) & (nxcap_ - 1u);")
+              (line "    if (nxcap_ && NX_SAME_BITS(nxt_->data[nxi_].key, nxkey_)) nxo_ = nxt_->data[nxi_].value;")
+              (line "    else if (" h " < nxcap_ && NX_SAME_BITS(nxt_->data[" h "].key, nxkey_)) nxo_ = nxt_->data[" h "].value;")
+              (line "    else nxo_ = NX_FIELD_SLOW(nxt_, nxkey_, &" h ");")
+              (line "  } else if (!bender_native_container_call_fast(nxc_, 1, &nxkey_, &nxo_)) " (deopt))
+              (when strict (put (cx :ctag) c :table)))
+            int?
+            (do
+              (line "  if (" (if (tag-known? c :array) "" "bender_checktype(nxc_, BENDER_ARRAY) && ")
+                    "bender_checkint(nxkey_)) {")
+              (line "    BenderArray *nxa_ = bender_unwrap_array(nxc_); int32_t nxi_ = bender_unwrap_integer(nxkey_);")
+              (line "    if (nxi_ < 0 || nxi_ >= nxa_->count) " (deopt) " nxo_ = nxa_->data[nxi_];")
+              (line "  } else if (!bender_native_container_call_fast(nxc_, 1, &nxkey_, &nxo_)) " (deopt)))
+            (line "  if (!bender_native_container_call_fast(nxc_, 1, &nxkey_, &nxo_)) " (deopt)))
+          (unless fused (line "  f->stacktop = f->stackstart;"))
+          (line "  nxnp_++; s[" a "] = nxo_; }")
+          (when (get (cx :ctag) c) (put (st :tag) c (get (cx :ctag) c)) (put (cx :ctag) c nil))
+          (kill st a)
+          (put st :push 0)
+          :fall)
+        :pred
+        (do
+          (line "{ Bender nxo_; int32_t nxn_;")
+          (if fused
+            (unless (= 0 (st :push)) (line "  if (f->stacktop != f->stackstart) " (deopt)))
+            (unless (= 1 argc) (line "  if (f->stacktop - f->stackstart != 1) " (deopt))))
+          (line "  nxn_ = bender_native_core_predicate_n(s[" c "], "
+                (if fused arg "f->data[f->stackstart]") ", &nxo_);")
+          (line "  if (nxn_ <= 0 || nxn_ > " pred-max-polls ") " (deopt))
+          (unless fused (line "  f->stacktop = f->stackstart;"))
+          (line "  nxnp_ += nxn_; s[" a "] = nxo_; }")
+          (kill st a)
+          (put (st :tag) a :boolean)
+          (put st :push 0)
+          :fall)
+        :linked
+        (let [cid (kind 1) n (if fused 1 argc)]
+          (if (nil? n)
+            (do (line (deopt)) :exit)
+            (do
+              (put (cx :linked) cid n)
+              (line "#if NX_S4LINK_" cid)
+              (line "{ Bender nxla_[" n "];")
+              (if fused
+                (do (unless (= 0 (st :push)) (line "  if (f->stacktop != f->stackstart) " (deopt)))
+                    (line "  nxla_[0] = " arg ";"))
+                (do (line "  if (f->stacktop - f->stackstart != " n ") " (deopt))
+                    (for i 0 n (line "  nxla_[" i "] = f->data[f->stackstart + " i "];"))))
+              (line "  if (!bender_native_linked_shim_ok(s[" c "], NX_S4LINK_" cid "_WRAPPER, " n ")"
+                    (string/join (seq [i :range [0 n]] (string " || !bender_checktype(nxla_[" i "], BENDER_NUMBER)")) "")
+                    ") " (deopt))
+              (line "  { Bender nxo_ = NX_S4LINK_" cid "_CALL(nxla_);")
+              (unless fused (line "    f->stacktop = f->stackstart;"))
+              (line "    nxnp_++; s[" a "] = nxo_; nxd" a "_ = bender_unwrap_number(nxo_); } }")
+              (line "#else")
+              (line (deopt))
+              (line "#endif")
+              (put (cx :dslots) a true)
+              (kill st a) (put (st :num) a true) (put (st :tag) a :number)
+              (put st :push 0)
+              :fall)))
+        :fcall
+        (do
+          # A Bender function call: the VM performs it at this PC. With the
+          # continuation bit, enter the callee's own executor directly (all
+          # or nothing, bender_native_call_enter).
+          (put (cx :resume) (+ k 1) true)
+          (when (kind 1)
+            (line "if (nxs4_ & 2) {")
+            (line "  uint32_t *nxnpc_ = NULL; int nxcont_;")
+            (if fused
+              (do
+                (line "  if (f->stacktop == f->stackstart && f->stacktop + 1 <= f->capacity) {")
+                (line "    NXS_POLLS(); f->data[f->stacktop++] = " arg ";")
+                (line "    nxcont_ = bender_native_call_enter(f, s[" c "], 1, d->bytecode + " k ", &nxnpc_);")
+                (line "    if (nxcont_ == 1) { NX_CONT(); *pc = nxnpc_; NX_FLUSH(); return BENDER_NATIVE_FRAME; }")
+                (line "    f->stacktop--;")
+                (line "    if (nxcont_ == 2) { NX_VMEXIT(); NX_EXIT(" k ", BENDER_NATIVE_INTERRUPT); }")
+                (line "  }"))
+              (do
+                (line "  NXS_POLLS();")
+                (line "  nxcont_ = bender_native_call_enter(f, s[" c "], f->stacktop - f->stackstart, d->bytecode + " k ", &nxnpc_);")
+                (line "  if (nxcont_ == 1) { NX_CONT(); *pc = nxnpc_; NX_FLUSH(); return BENDER_NATIVE_FRAME; }")
+                (line "  if (nxcont_ == 2) { NX_VMEXIT(); NX_EXIT(" k ", BENDER_NATIVE_INTERRUPT); }")))
+            (line "}"))
+          (line (deopt))
+          :exit)
+        (do (line (deopt) " /* call: VM */") :exit)))
+    (do
+      # ret / retn / tcall / allocation / division family / everything else:
+      # the VM executes this PC once. After a non-terminal unsupported op the
+      # body may be re-entered at the next PC.
+      (when (not (or (= op 'ret) (= op 'retn) (= op 'tcall) (= op 'err)))
+        (put (cx :resume) (+ k 1) true))
+      (line (deopt) " /* " op ": VM */")
+      :exit)))
+
+# Longest poll count from each PC to an exit (DAG, reverse PC order).
+(defn- max-polls [cx]
+  (def bc (cx :bc))
+  (def n (length bc))
+  (def mp (array/new-filled (+ n 1) 0))
+  (var k (- n 1))
+  (while (>= k 0)
+    (def ins (bc k))
+    (def op (ins 0))
+    (def kind (get (cx :kinds) k))
+    (def here (if kind (call-polls kind) 0))
+    (def term (or (and kind (or (= :fcall (kind 0)) (= :exit (kind 0))))
+                  (= op 'ret) (= op 'retn) (= op 'tcall)
+                  (get (cx :exits) k)))
+    (put mp k
+         (if term 0
+           (if (get jumps op)
+             (let [to (jump-target k ins)]
+               (+ here (if (= op 'jmp) (get mp to 0) (max (get mp to 0) (get mp (+ k 1) 0)))))
+             (+ here (get mp (+ k 1) 0)))))
+    (-- k))
+  mp)
+
+# Most native ops on any path from PC 0 to its first exit (the
+# profitability floor: a body that always exits within a few ops costs more
+# than it saves).
+(defn- entry-run [cx]
+  (def bc (cx :bc))
+  (def n (length bc))
+  (def rl (array/new-filled (+ n 1) 0))
+  (var k (- n 1))
+  (while (>= k 0)
+    (def ins (bc k))
+    (def op (ins 0))
+    (def reached (get (cx :states) k))
+    (put rl k
+         (cond
+           (nil? reached) 0
+           (get (cx :exits) k) 0
+           (= op 'jmp) (+ 1 (get rl (jump-target k ins) 0))
+           (get jumps op) (+ 1 (max (get rl (jump-target k ins) 0) (get rl (+ k 1) 0)))
+           (+ 1 (get rl (+ k 1) 0))))
+    (-- k))
+  (get rl 0 0))
+
+# One pass over the body from `entries` (PC 0 starts from the entry-guard
+# facts, every other entry from no facts). Learns the call kinds, exits,
+# resume points and jump targets of this pass and writes its C to (cx :out).
+(defn- run-pass [cx entries entry-facts]
+  (put cx :states @{})
+  (put cx :kinds @{})
+  (put cx :exits @{})
+  (put cx :resume @{})
+  (put cx :targets @{})
+  (put cx :hints @{})
+  (put cx :dslots (table/clone (cx :dslots0)))
+  (put cx :bslots @{})
+  (put cx :linked @{})
+  (put cx :ctag @{})
+  (def ss (cx :states))
+  (each e entries
+    (put ss e (st-merge (get ss e) (if (= e 0) entry-facts (st-new)))))
+  (def bc (cx :bc))
+  (for k 0 (length bc)
+    (def st (get ss k))
+    (when st
+      (when (or (get (cx :targets) k) (get (cx :entry-set) k)) ((cx :out) "L" k ":;"))
+      (def w (st-clone st))
+      (def r (emit-op cx k w))
+      (when (= r :exit) (put (cx :exits) k true))
+      (when (and (= r :fall) (< (+ k 1) (length bc)))
+        (put ss (+ k 1) (st-merge (get ss (+ k 1)) w))))))
+
+# Operand positions of an instruction that name a slot the op reads as a
+# value (not as a pass-through push or move).
+(defn- slot-operands [op]
+  (cond
+    (or (get arith op) (get cmp op) (= op 'eq) (= op 'neq) (= op 'get) (= op 'in)) [2 3]
+    (or (get arith-im op) (get cmp-im op) (= op 'eqim) (= op 'neqim) (= op 'len)
+        (= op 'geti) (= op 'inim) (= op 'callk) (= op 'calli) (= op 'call)) [2]
+    (= op 'call1) [2 3]
+    (= op 'put) [1 2 3]
+    (= op 'puti) [1 2]
+    (and (get jumps op) (not= op 'jmp)) [1]
+    []))
+
+# Profiled parameter tags at PC 0 (a slot is guarded only when every
+# observed call agreed on one tag and the body reads the slot as more than a
+# pass-through value).
+(defn- param-tags [d bucket]
+  (def out @{})
+  (when bucket
+    (def arity (d :arity))
+    (def used @{})
+    (each ins (d :bytecode)
+      (each j (slot-operands (ins 0)) (when (< j (length ins)) (put used (ins j) true))))
+    (for i 0 arity
+      (var t nil) (var ok true)
+      (each row bucket
+        (def ps (get row :params))
+        (def p (if (indexed? ps) (get ps i) nil))
+        # Merged profiles repeat a tag once per workload: the slot is
+        # monomorphic when every entry of every row is the same tag.
+        (if (and (indexed? p) (not (empty? p)))
+          (each pt p (if (or (nil? t) (= t pt)) (set t pt) (set ok false)))
+          (set ok false)))
+      (when (and ok t (get c-tags t) (get used i) (not= t :nil))
+        (put out i t))))
+  out)
+
+(defn- ret-op? [cx e] (let [op ((get (cx :bc) e) 0)] (or (= op 'ret) (= op 'retn))))
+
+(defn- emit-body [cx id d bucket]
+  (def tag (string "nx_" id))
+  (def b @"")
+  (put cx :out (fn [& xs] (buffer/push-string b ;(map cs xs)) (buffer/push-string b "\n")))
+  (def guards (param-tags d bucket))
+  (def ef (st-new))
+  (put cx :dslots0 @{})
+  (eachp [i t] guards
+    (put (ef :tag) i t)
+    (when (= t :number) (put (ef :num) i true) (put (cx :dslots0) i true)))
+  # Iterate to a fixed point of the entry set: a resume entry (the PC after
+  # a call the body hands to the VM) can lose facts at merges and change the
+  # kinds below it. Only the last pass's C is kept.
+  (var entries @[0])
+  (var go true)
+  (var rounds 0)
+  (while go
+    (buffer/clear b)
+    (def body-entries (filter (fn [e] (or (= e 0) (not (ret-op? cx e)))) entries))
+    (put cx :entry-set (tabseq [e :in body-entries] e true))
+    (run-pass cx body-entries ef)
+    (def next (sort (filter (fn [e] (< e (length (cx :bc)))) (keys (merge @{0 true} (cx :resume))))))
+    (++ rounds)
+    (if (or (deep= next entries) (> rounds 8)) (set go false) (set entries next)))
+  (def mp (max-polls cx))
+  (def run (entry-run cx))
+  (def body (string b))
+  (buffer/clear b)
+  (def out (cx :out))
+  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (out "Bender *s = f->data + f->frame;")
+  (out "#if defined(__GNUC__) || defined(__clang__)\n#define NXS_UNLIKELY(X) __builtin_expect(!!(X), 0)\n#else\n#define NXS_UNLIKELY(X) (X)\n#endif")
+  (out "#if BENDER_NATIVE_TELEMETRY")
+  (out "#define NX_ENTRY() (" tag "_entries++)")
+  (out "uint64_t nxl_fallbacks_ = 0, nxl_ops_ = 0, nxl_vmexits_ = 0, nxl_conts_ = 0;")
+  (out "#define NX_TICK() (nxl_ops_++)\n#define NX_FALLBACK() (nxl_fallbacks_++)\n#define NX_VMEXIT() (nxl_vmexits_++)\n#define NX_CONT() (nxl_conts_++)")
+  (out "#define NX_FLUSH() do { " tag "_fallbacks += nxl_fallbacks_; " tag "_ops += nxl_ops_; " tag "_vmexits += nxl_vmexits_; " tag "_conts += nxl_conts_; nxl_fallbacks_ = nxl_ops_ = nxl_vmexits_ = nxl_conts_ = 0; } while (0)")
+  (out "#else\n#define NX_ENTRY() ((void)0)\n#define NX_TICK() ((void)0)\n#define NX_FALLBACK() ((void)0)\n#define NX_VMEXIT() ((void)0)\n#define NX_CONT() ((void)0)\n#define NX_FLUSH() ((void)0)\n#endif")
+  (out "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\n#define NX_ARRAY_PUT bender_native_array_put_fast_probe\n#define NX_BUFFER_PUT bender_native_buffer_put_fast_probe\n#define NX_TABLE_PUT bender_native_table_put_fast_probe\n#define NX_COMMIT_NONE , 0, 0\n#else\n#define NX_ARRAY_PUT bender_native_array_put_fast\n#define NX_BUFFER_PUT bender_native_buffer_put_fast\n#define NX_TABLE_PUT bender_native_table_put_fast\n#define NX_COMMIT_NONE\n#endif")
+  (out "#ifndef NX_SAME_BITS\n#if defined(BENDER_NANBOX_64) || defined(BENDER_NANBOX_32)\n#define NX_SAME_BITS(A, B) ((A).u64 == (B).u64)\n#else\n#define NX_SAME_BITS(A, B) ((A).type == (B).type && (A).as.u64 == (B).as.u64)\n#endif\n#endif")
+  (out "#ifndef NX_FIELD_SLOW\n#define NX_FIELD_SLOW bender_native_table_field_slow\n#endif")
+  (out "#define NX_EXIT(K,R) do { *pc = d->bytecode + (K); NX_FLUSH(); return (R); } while (0)")
+  (out "#define NXS_POLLS() do { if (nxnp_) { bender_native_poll_consume(nxnp_); nxnp_ = 0; } } while (0)")
+  (out "#define NXS_DEOPT(K) do { NXS_POLLS(); NX_VMEXIT(); NX_EXIT(K, BENDER_NATIVE_VM); } while (0)")
+  (out "#define NXS_FD(K) do { if (NXS_UNLIKELY(nxfd_ != 0) && --nxfd_ == 0) NXS_DEOPT(K); } while (0)")
+  (out "const int nxs4_ = bender_native_s4; int32_t nxnp_ = 0, nxfd_ = 0, nxlen_ = 0;")
+  (out "(void) nxs4_; (void) nxlen_;")
+  (each x (sort (keys (cx :dslots))) (out "double nxd" x "_ = 0.0; (void) nxd" x "_;"))
+  (each x (sort (keys (cx :bslots))) (out "int nxb" x "_ = 0; (void) nxb" x "_;"))
+  (each h (sort (keys (cx :hints))) (out "uint32_t " h " = UINT32_MAX;"))
+  (out "NX_ENTRY();")
+  (out "switch (*pc - d->bytecode) {")
+  (each e entries
+    (if (and (not= e 0) (ret-op? cx e))
+      # A return resume: hand straight back (the trampoline's ret_pop pops
+      # the frame natively when it can).
+      (out "case " e ": NX_VMEXIT(); NX_EXIT(" e ", BENDER_NATIVE_VM);")
+      (out "case " e ": goto NXE" e ";")))
+  (out "default: return BENDER_NATIVE_VM; }")
+  (each e entries
+    (unless (and (not= e 0) (ret-op? cx e))
+      (def g (if (= e 0)
+               (string/join (seq [[i t] :pairs guards] (string " || !bender_checktype(s[" i "], " (c-tags t) ")")) "")
+               ""))
+      (out "NXE" e ": if (!(nxs4_ & 1) || !bender_native_s4_enter_ok(f, " (get mp e 0) ")" g ") { NX_FALLBACK(); NX_FLUSH(); return BENDER_NATIVE_VM; }")
+      (out "if (NXS_UNLIKELY(bender_native_force_deopt == 2)) nxfd_ = bender_native_s4_force_budget();")
+      (when (= e 0)
+        (eachp [i t] guards
+          (when (= t :number)
+            (out "nxd" i "_ = bender_unwrap_number(s[" i "]);"))))
+      (out "goto L" e ";")))
+  (buffer/push-string b body)
+  (out "#undef NXS_UNLIKELY\n#undef NX_EXIT\n#undef NXS_POLLS\n#undef NXS_DEOPT\n#undef NXS_FD\n#undef NX_COMMIT_NONE\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n#undef NX_TABLE_PUT\n#undef NX_ENTRY\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n#undef NX_CONT\n#undef NX_FLUSH")
+  (out "}")
+  {:c (string b) :entries entries :maxp mp :run run :guards guards :linked (cx :linked)})
+
+# ------------------------------------------------------------- planning ---
+(defn- descriptor-key [d]
+  [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
+   (map (fn [x] (if (lx/primitive-constant? x) (tuple (type x) x) :opaque))
+        (or (d :constants) []))
+   (d :bytecode-words)])
+
+(defn- region-words [n entries]
+  (def nwords (if (zero? n) 0 (+ 1 (div (- n 1) 64))))
+  (def set @{})
+  (each e entries (put set e true))
+  (seq [w :range [0 nwords]]
+    (def chars @[])
+    (each nib (range 15 -1 -1)
+      (var v 0)
+      (for bit 0 4
+        (def i (+ (* w 64) (* nib 4) bit))
+        (when (and (< i n) (get set i)) (set v (+ v (blshift 1 bit)))))
+      (array/push chars (string/format "%x" v)))
+    (string "0x" (string/join chars))))
+
+# Descriptor and declarations (emitted with the other executors). The body
+# itself is emitted later (deferred-c), after the linked-kernel wrappers it
+# may call.
+(defn- emit-early [id d entries]
+  (def tag (string "nx_" id))
+  (def b @"")
+  (defn out [& xs] (buffer/push-string b ;(map cs xs)) (buffer/push-string b "\n"))
+  (def n (length (d :bytecode)))
+  (def mask (region-words n entries))
+  (out "/* AI-authored (S4) whole-function specialized executor for " (d :name) " (tools/native-spec.ben). */")
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
+       tag "_ops, " tag "_vmexits, " tag "_conts;")
+  (out "static const uint32_t " tag "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
+  (out "static const BenderNativeConstant " tag "_constants[] = {")
+  (each x (or (d :constants) [])
+    (if (lx/primitive-constant? x)
+      (out "{" (case (type x) :number "BENDER_NUMBER" :boolean "BENDER_BOOLEAN" "BENDER_NIL")
+           "," (if (number? x) (string/format "%#.17g" x) (if x "1" "0")) "},")
+      (out "{((BenderType)BENDER_NATIVE_OPAQUE),0},")))
+  (out "{BENDER_NIL,0}};")
+  (when (not (empty? mask))
+    (out "static const uint64_t " tag "_mask[] = {" (string/join mask ",") "};"))
+  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc);")
+  (out "static const BenderNativeCode " tag "_code = {" tag "," tag "_words," tag "_constants,"
+       (if (empty? mask) "NULL," (string tag "_mask,"))
+       (string/join (map string [n (d :slotcount) (d :arity) (d :min-arity) (d :max-arity)
+                                 (d :flags) (length (or (d :constants) []))]) ",") ","
+       (length mask) "};")
+  (string b))
+
+# opts: :defs :name-ids :profile-index :kernels :executor-keys :executors
+#       :skip (ids that must not get an S4 descriptor: S1 shape ids, FFI
+#       alias wrappers) :receivers (fn [id] -> per-PC receiver vector or nil)
+# Returns @{:ids [...] :early @{id "C"} :deferred (fn [linked] "C") :lines [...]
+#           :cont @{executor-id @{pc :s4}}}
+(defn plan [opts]
+  (def defs (opts :defs))
+  (def name-ids (opts :name-ids))
+  (def profile-index (opts :profile-index))
+  (def taken-keys @{})
+  (eachp [_ key] (opts :executor-keys) (put taken-keys (string/format "%j" key) true))
+  (def kernel-ids @{})
+  (each k (or (opts :kernels) [])
+    (when (and (k :id) (not (k :protected)) (not (k :dispatch)))
+      (put kernel-ids (k :id) true)))
+  (def memo @{})
+  (defn def-of [v]
+    # The analysis definition of a function constant (unique by name and
+    # bytecode), or nil.
+    (if (has-key? memo v) (get memo v)
+      (do
+        (def cd (disasm v))
+        (def cands (filter (fn [cid] (deep= (((get defs cid) :d) :bytecode) (cd :bytecode)))
+                           (get name-ids (string (cd :name)) @[])))
+        (def r (if (= 1 (length cands)) (cands 0) nil))
+        (put memo v r)
+        r)))
+  (def native-ids @{})
+  (each id (opts :executors) (put native-ids id true))
+  (defn bucket-of [id] (if profile-index (get profile-index ((get defs id) :name)) nil))
+  (defn calls-of [id]
+    (var n 0)
+    (each row (or (bucket-of id) []) (+= n (get row :calls 0)))
+    n)
+  (defn make-cx [id d]
+    (def recv ((opts :receivers) id))
+    @{:bc (d :bytecode) :consts (or (d :constants) []) :nslots (d :slotcount)
+      :linked-cid (fn [v nargs]
+                    (def cid (def-of v))
+                    (if (and cid (get kernel-ids cid) nargs
+                             (= nargs (((get defs cid) :d) :arity)))
+                      cid nil))
+      :native-callee? (fn [v] (def cid (def-of v)) (if (and cid (get native-ids cid)) true false))
+      :table-only? (fn [k]
+                     (def r (if (indexed? recv) (get recv k) nil))
+                     (and (indexed? r) (= 1 (length r)) (= :table (r 0))))})
+  (def cands @[])
+  (def seen-keys @{})
+  (when profile-index
+    (each id (range (length defs))
+      (def info (get defs id))
+      (def d (info :d))
+      (def key (string/format "%j" (descriptor-key d)))
+      (when (and (nil? (info :name-duplicate)) (not (get (opts :skip) id))
+                 (not (get taken-keys key)) (not (get seen-keys key))
+                 (eligible? d) (>= (calls-of id) s4-min-calls))
+        (def r (emit-body (make-cx id d) id d (bucket-of id)))
+        (when (>= (r :run) s4-min-run)
+          (put seen-keys key true)
+          (array/push cands id)))))
+  # Second round with the final native set: calls into these bodies (and
+  # into other executors) may continue natively.
+  (each id cands (put native-ids id true))
+  (def early @{})
+  (def late @"")
+  (def lines @[])
+  (def linked-need @{})
+  (each id cands
+    (def d ((get defs id) :d))
+    (def r (emit-body (make-cx id d) id d (bucket-of id)))
+    (put early id (emit-early id d (r :entries)))
+    (buffer/push-string late (r :c))
+    (eachp [cid n] (r :linked) (put linked-need cid n))
+    (array/push lines (string "native-spec " id " " (d :name) " entries=" (string/join (map string (r :entries)) ",")
+                              " maxpolls=" (get (r :maxp) 0) " run=" (r :run)
+                              " guards=" (string/join (seq [[i t] :pairs (r :guards)] (string i ":" t)) ","))))
+  # Native-to-native continuation sites INTO the bodies from the ordinary
+  # executors: a `call` (or call superinstruction) whose callee constant is
+  # loaded right before it and is an S4 definition.
+  (def s4-set @{})
+  (each id cands (put s4-set id true))
+  (def cont @{})
+  (each eid (opts :executors)
+    (def d ((get defs eid) :d))
+    (def bc (or (d :bytecode) []))
+    (def consts (or (d :constants) []))
+    (for k 1 (length bc)
+      (def ins (bc k))
+      (def prev (bc (- k 1)))
+      (def cslot (if (or (= 'call (ins 0)) (get lx/call-superops (ins 0))) (ins 2) nil))
+      (when (and cslot (= 'ldc (prev 0)) (= (prev 1) cslot) (< (prev 2) (length consts))
+                 (function? (consts (prev 2))) (< k (- (length bc) 1)))
+        (def cid (def-of (consts (prev 2))))
+        (when (and cid (get s4-set cid))
+          (def per (or (get cont eid) @{}))
+          (put per k :s4)
+          (put cont eid per)
+          (array/push lines (string "native-spec-cont " eid " " k " " (((get defs cid) :d) :name)))))))
+  @{:ids cands :early early :lines lines :cont cont
+    :deferred
+    (fn [linked]
+      (def b @"/* AI-authored (S4) specialized bodies, after the linked wrappers they may call. */\n")
+      (eachp [cid nargs] linked-need
+        (def l (find (fn [e] (= (e :id) cid)) linked))
+        (if (and l (= nargs (length (l :pt))) (or (= (l :rt) :double) (= (l :rt) :number)))
+          (let [args (string/join (seq [i :range [0 nargs]] (string "bender_unwrap_number((A)[" i "])")) ", ")]
+            (buffer/push-string b (string "#define NX_S4LINK_" cid " 1\n"
+                                          "#define NX_S4LINK_" cid "_WRAPPER n_link_" cid "_wrapper\n"
+                                          "#define NX_S4LINK_" cid "_CALL(A) (n_link_" cid "_HIT(), bender_wrap_number(" (l :cname) "(" args ")))\n")))
+          (buffer/push-string b (string "#define NX_S4LINK_" cid " 0\n"))))
+      (buffer/push-string b late)
+      (string b))})
