@@ -249,6 +249,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/gc_slab.c \
 				   src/core/gc_stack.c \
 				   src/core/gc_owner.c \
+				   src/core/gc_alloc.c \
 				   src/core/inttypes.c \
 				   src/core/io.c \
 				   src/core/marsh.c \
