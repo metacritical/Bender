@@ -1,12 +1,14 @@
 # -Oz is a binary-only size mode, not a change to PGO parity semantics.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-aot-size-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def source "/tmp/bender-aot-size-source.ben")
-(def regular "/tmp/bender-aot-size-regular")
-(def small "/tmp/bender-aot-size-small")
-(def hybrid "/tmp/bender-aot-size-hybrid")
-(def gated "/tmp/bender-aot-size-gated")
+(def source (string tmp-iso "/bender-aot-size-source.ben"))
+(def regular (string tmp-iso "/bender-aot-size-regular"))
+(def small (string tmp-iso "/bender-aot-size-small"))
+(def hybrid (string tmp-iso "/bender-aot-size-hybrid"))
+(def gated (string tmp-iso "/bender-aot-size-gated"))
 (spit source "(defn twice [x] (* x 2))\n(print (twice 42))\n")
 (assert (= 0 (os/execute ["./build/bender" "--aot" source "-o" regular] :p))
         "ordinary AOT builds")
@@ -32,7 +34,7 @@
 (assert (deep= (output regular) (output hybrid)) "hybrid size output agrees")
 (assert (deep= (output regular) (output gated)) "gated size output agrees")
 (assert (not= 0 (os/execute ["./build/bender" "--aot" source "-Oz" "-c"
-                              "-o" "/tmp/bender-aot-size-invalid"] :p))
+                              "-o" (string tmp-iso "/bender-aot-size-invalid")] :p))
         "size mode rejects source-only build")
 # UPX cannot package Mach-O; do not install an unchecked output.
 (when (= (os/which) :macos)
@@ -41,4 +43,5 @@
                               "-o" packed] :p))
           "UPX rejects unsupported Mach-O target")
   (assert (nil? (os/stat packed)) "UPX rejection installs no binary"))
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

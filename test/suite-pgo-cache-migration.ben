@@ -12,7 +12,9 @@
 # which replays oracles, stays strict).
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def root "/tmp/bender-pgo-cache-migration")
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-pgo-cache-migration-" (os/getpid)))
+(os/mkdir tmp-iso)
+(def root (string tmp-iso "/bender-pgo-cache-migration"))
 (os/execute ["/bin/rm" "-rf" root] :p)
 (os/mkdir root)
 (def app (string root "/app.ben"))
@@ -124,4 +126,5 @@
 (file/close native-fh)
 (assert (= (string (slurp seed-out)) (string (slurp native-out)))
         "native workload output matches the interpreter oracle")
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

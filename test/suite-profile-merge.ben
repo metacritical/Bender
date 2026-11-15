@@ -3,6 +3,8 @@
 
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-profile-merge-" (os/getpid)))
+(os/mkdir tmp-iso)
 
 # Subprocess capture: [exit-code stdout], after suite-ev's exec-slurp
 # (gather reads while waiting, so big outputs cannot deadlock).
@@ -19,12 +21,12 @@
   (zero? code))
 
 # ---- C2: merge tags provenance, concatenates deterministically ----
-(spit "/tmp/pmg-home.jdn"
+(spit (string tmp-iso "/pmg-home.jdn")
   (string/format "%j"
     @[@[@["h.ben" 1 "wfn"]
         @{:calls 3 :params @[@[:number]] :mins @[0] :maxs @[9]
           :elems @[] :rets @[:number]}]]))
-(spit "/tmp/pmg-work.jdn"
+(spit (string tmp-iso "/pmg-work.jdn")
   (string/format "%j"
     @[@[@["h.ben" 1 "wfn"]
         @{:calls 2 :params @[@[:number]] :mins @[10] :maxs @[20]
@@ -33,10 +35,10 @@
         @{:calls 1 :params @[@[:string]] :mins @[nil] :maxs @[nil]
           :elems @[] :rets @[:string]}]]))
 (assert (run-ok "./build/bender" "tools/profile-merge.ben"
-                "--out" "/tmp/pmg-merged.jdn"
-                "home=/tmp/pmg-home.jdn" "worker=/tmp/pmg-work.jdn")
+                "--out" (string tmp-iso "/pmg-merged.jdn")
+                (string "home=" tmp-iso "/pmg-home.jdn") (string "worker=" tmp-iso "/pmg-work.jdn"))
         "merge runs")
-(def merged (parse (slurp "/tmp/pmg-merged.jdn")))
+(def merged (parse (slurp (string tmp-iso "/pmg-merged.jdn"))))
 (assert (= 3 (length merged)) "merge concatenates")
 (assert (deep= @["h.ben" 1 "wfn"] ((merged 0) 0)) "order stable")
 (assert (= :home (get ((merged 0) 1) :from)) "home tagged")
@@ -47,54 +49,54 @@
 (assert (deep= @[0] (get ((merged 0) 1) :mins)) "home mins kept")
 # bare paths: first=:home, rest=:worker.
 (assert (run-ok "./build/bender" "tools/profile-merge.ben"
-                "--out" "/tmp/pmg-bare.jdn"
-                "/tmp/pmg-home.jdn" "/tmp/pmg-work.jdn")
+                "--out" (string tmp-iso "/pmg-bare.jdn")
+                (string tmp-iso "/pmg-home.jdn") (string tmp-iso "/pmg-work.jdn"))
         "merge bare paths")
-(def bare (parse (slurp "/tmp/pmg-bare.jdn")))
+(def bare (parse (slurp (string tmp-iso "/pmg-bare.jdn"))))
 (assert (= :home (get ((bare 0) 1) :from)) "bare first is home")
 (assert (= :worker (get ((bare 1) 1) :from)) "bare rest is worker")
 # bad inputs fail loud (nonzero exit), not silent.
 (assert (not (run-ok "./build/bender" "tools/profile-merge.ben"
-                     "--out" "/tmp/pmg-x.jdn"
-                     "home=/tmp/does-not-exist.jdn"))
+                     "--out" (string tmp-iso "/pmg-x.jdn")
+                     (string "home=" tmp-iso "/does-not-exist.jdn")))
         "merge missing file fails")
 (assert (not (run-ok "./build/bender" "tools/profile-merge.ben"))
         "merge usage fails")
 # empty inputs merge to empty (identity).
-(spit "/tmp/pmg-empty.jdn" (string/format "%j" @[]))
+(spit (string tmp-iso "/pmg-empty.jdn") (string/format "%j" @[]))
 (assert (run-ok "./build/bender" "tools/profile-merge.ben"
-                "--out" "/tmp/pmg-empty-out.jdn"
-                "home=/tmp/pmg-empty.jdn" "worker=/tmp/pmg-empty.jdn")
+                "--out" (string tmp-iso "/pmg-empty-out.jdn")
+                (string "home=" tmp-iso "/pmg-empty.jdn") (string "worker=" tmp-iso "/pmg-empty.jdn"))
         "merge empty runs")
-(assert (deep= @[] (parse (slurp "/tmp/pmg-empty-out.jdn")))
+(assert (deep= @[] (parse (slurp (string tmp-iso "/pmg-empty-out.jdn"))))
         "empty merge is empty")
 
 # ---- C3: provenance report (seed vs conflict, home vs worker) ----
-(spit "/tmp/pmg-fix.ben"
+(spit (string tmp-iso "/pmg-fix.ben")
   "(defn wseed [x] (+ x 1))\n(defn wconf [x] (+ x 1))\n(wseed 1)\n(wconf 1)\n")
-(spit "/tmp/pmg-phome.jdn"
+(spit (string tmp-iso "/pmg-phome.jdn")
   (string/format "%j"
-    @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+    @[@[@[(string tmp-iso "/pmg-fix.ben") 1 "wseed"]
         @{:calls 2 :params @[@[:number]] :mins @[1] :maxs @[5]
           :elems @[] :rets @[:number]}]
-      @[@["/tmp/pmg-fix.ben" 2 "wconf"]
+      @[@[(string tmp-iso "/pmg-fix.ben") 2 "wconf"]
         @{:calls 1 :params @[@[:number]] :mins @[1] :maxs @[1]
           :elems @[] :rets @[:number]}]]))
-(spit "/tmp/pmg-pwork.jdn"
+(spit (string tmp-iso "/pmg-pwork.jdn")
   (string/format "%j"
-    @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+    @[@[@[(string tmp-iso "/pmg-fix.ben") 1 "wseed"]
         @{:calls 3 :params @[@[:number]] :mins @[10] :maxs @[20]
           :elems @[] :rets @[:number]}]
-      @[@["/tmp/pmg-fix.ben" 2 "wconf"]
+      @[@[(string tmp-iso "/pmg-fix.ben") 2 "wconf"]
         @{:calls 1 :params @[@[:string]] :mins @[nil] :maxs @[nil]
           :elems @[] :rets @[:string]}]]))
 (assert (run-ok "./build/bender" "tools/profile-merge.ben"
-                "--out" "/tmp/pmg-pm.jdn"
-                "home=/tmp/pmg-phome.jdn" "worker=/tmp/pmg-pwork.jdn")
+                "--out" (string tmp-iso "/pmg-pm.jdn")
+                (string "home=" tmp-iso "/pmg-phome.jdn") (string "worker=" tmp-iso "/pmg-pwork.jdn"))
         "merge for provenance")
 (def [cg-code cg-text]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
-           "--profile" "/tmp/pmg-pm.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-fix.ben")
+           "--profile" (string tmp-iso "/pmg-pm.jdn")))
 (assert (zero? cg-code) "callgraph runs on merged profile")
 (assert (string/find "profile-seed wseed 0 number home,worker" cg-text)
         "unanimous seed with both provenances")
@@ -102,66 +104,66 @@
         "conflict with per-type provenances")
 
 # ---- C5: worker-only evidence seeds a kernel the home run never saw ----
-(spit "/tmp/pmg-wonly.ben"
+(spit (string tmp-iso "/pmg-wonly.ben")
   "(defn wkernel [x] (+ x 1))\n(wkernel 1)\n")
 # home profile: wkernel never observed (no rows at all).
-(spit "/tmp/pmg-woh.jdn" (string/format "%j" @[]))
+(spit (string tmp-iso "/pmg-woh.jdn") (string/format "%j" @[]))
 # worker profile: one double observation.
-(spit "/tmp/pmg-wow.jdn"
+(spit (string tmp-iso "/pmg-wow.jdn")
   (string/format "%j"
-    @[@[@["/tmp/pmg-wonly.ben" 1 "wkernel"]
+    @[@[@[(string tmp-iso "/pmg-wonly.ben") 1 "wkernel"]
         @{:calls 5 :params @[@[:double]] :mins @[0.5] :maxs @[2.5]
           :elems @[] :rets @[:double]}]]))
 (assert (run-ok "./build/bender" "tools/profile-merge.ben"
-                "--out" "/tmp/pmg-wo.jdn"
-                "home=/tmp/pmg-woh.jdn" "worker=/tmp/pmg-wow.jdn")
+                "--out" (string tmp-iso "/pmg-wo.jdn")
+                (string "home=" tmp-iso "/pmg-woh.jdn") (string "worker=" tmp-iso "/pmg-wow.jdn"))
         "merge worker-only")
 # home-only: no seed line (nothing observed anywhere).
 (def [cg-h-code cg-h-text]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-wonly.ben"
-           "--profile" "/tmp/pmg-woh.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-wonly.ben")
+           "--profile" (string tmp-iso "/pmg-woh.jdn")))
 (assert (zero? cg-h-code) "callgraph runs on empty profile")
 (assert (nil? (string/find "profile-seed wkernel" cg-h-text))
         "no seed without evidence")
 # merged: worker-only evidence seeds.
 (def [cg-m-code cg-m-text]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-wonly.ben"
-           "--profile" "/tmp/pmg-wo.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-wonly.ben")
+           "--profile" (string tmp-iso "/pmg-wo.jdn")))
 (assert (zero? cg-m-code) "callgraph runs on worker-only profile")
 (assert (string/find "profile-seed wkernel 0 double worker" cg-m-text)
         "worker-only evidence seeds")
 
 # ---- inf-bearing profile loads (non-finite bounds serialize as tagged
 # strings; the loader used to die on unknown symbol inf) ----
-(spit "/tmp/pmg-inf.jdn"
+(spit (string tmp-iso "/pmg-inf.jdn")
   (string/format "%j"
-    @[@[@["/tmp/pmg-wonly.ben" 1 "wkernel"]
+    @[@[@[(string tmp-iso "/pmg-wonly.ben") 1 "wkernel"]
         @{:calls 5 :params @[@[:double]] :mins @["-inf"] :maxs @["inf"]
           :elems @[] :rets @[:double] :from :worker}]]))
 (def [cg-i-code cg-i-text]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-wonly.ben"
-           "--profile" "/tmp/pmg-inf.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-wonly.ben")
+           "--profile" (string tmp-iso "/pmg-inf.jdn")))
 (assert (zero? cg-i-code) "callgraph loads inf-bearing profile")
 (assert (string/find "profile-seed wkernel 0 double worker" cg-i-text)
         "inf-bearing evidence still seeds")
 
 # ---- Run-over-run accumulation: union observations, retain type origins,
 # expand ranges, and never seed a conflicting slot. ----
-(spit "/tmp/pmg-acc-a.jdn" (string/format "%j"
-  @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+(spit (string tmp-iso "/pmg-acc-a.jdn") (string/format "%j"
+  @[@[@[(string tmp-iso "/pmg-fix.ben") 1 "wseed"]
       @{:calls 2 :params @[@[:number]] :mins @[2] :maxs @[9]
         :elems @[] :rets @[:number] :from :home :edges @[0 2 3 1]
          :receivers @[@[:array] @[:table]]}]]))
-(spit "/tmp/pmg-acc-b.jdn" (string/format "%j"
-  @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+(spit (string tmp-iso "/pmg-acc-b.jdn") (string/format "%j"
+  @[@[@[(string tmp-iso "/pmg-fix.ben") 1 "wseed"]
       @{:calls 3 :params @[@[:string]] :mins @[-4] :maxs @["inf"]
         :elems @[] :rets @[:string] :from :worker :edges @[1 4 2 0]
          :receivers @[@[:tuple] @[:table]]}]]))
 (assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
-                "--out" "/tmp/pmg-acc-out.jdn"
-                "cached=/tmp/pmg-acc-a.jdn" "run=/tmp/pmg-acc-b.jdn")
+                "--out" (string tmp-iso "/pmg-acc-out.jdn")
+                (string "cached=" tmp-iso "/pmg-acc-a.jdn") (string "run=" tmp-iso "/pmg-acc-b.jdn"))
         "accumulation runs")
-(def accumulated (parse (slurp "/tmp/pmg-acc-out.jdn")))
+(def accumulated (parse (slurp (string tmp-iso "/pmg-acc-out.jdn"))))
 (def ai ((accumulated 0) 1))
 (assert (= 1 (length accumulated)) "same identity coalesces")
 (assert (= 5 (get ai :calls)) "counts add")
@@ -173,17 +175,17 @@
 (assert (deep= @["inf"] (get ai :maxs)) "range max expands")
 (assert (deep= @[:home :worker] (get ai :from)) "origins union")
 (def [acc-code acc-log] (run-out "./build/bender" "tools/callgraph.ben"
-                                 "/tmp/pmg-fix.ben" "--profile" "/tmp/pmg-acc-out.jdn"))
+                                 (string tmp-iso "/pmg-fix.ben") "--profile" (string tmp-iso "/pmg-acc-out.jdn")))
 (assert (zero? acc-code) "callgraph accepts accumulated profile")
 (assert (string/find "profile-conflict wseed 0 number:home string:worker" acc-log)
         "conflict reports per-type provenance")
 (assert (nil? (string/find "profile-seed wseed" acc-log)) "conflict never seeds")
 # Re-merge an already accumulated row: origin maps remain per type.
 (assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
-                "--out" "/tmp/pmg-acc-twice.jdn"
-                "cached=/tmp/pmg-acc-out.jdn" "run=/tmp/pmg-acc-a.jdn")
+                "--out" (string tmp-iso "/pmg-acc-twice.jdn")
+                (string "cached=" tmp-iso "/pmg-acc-out.jdn") (string "run=" tmp-iso "/pmg-acc-a.jdn"))
         "reaccumulation runs")
-(def twice (parse (slurp "/tmp/pmg-acc-twice.jdn")))
+(def twice (parse (slurp (string tmp-iso "/pmg-acc-twice.jdn"))))
 (assert (= 7 (get ((twice 0) 1) :calls)) "third-run calls add")
 (assert (deep= @[1 8 8 2] (get ((twice 0) 1) :edges))
         "reaccumulation preserves PC counts")
@@ -195,25 +197,25 @@
 # Closed evidence unions under the recorder's caps; :open is sticky; a row
 # without the field opens the merged slots instead of letting one side's
 # partial history look closed.
-(spit "/tmp/pmg-sh-a.jdn" (string/format "%j"
-  @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+(spit (string tmp-iso "/pmg-sh-a.jdn") (string/format "%j"
+  @[@[@[(string tmp-iso "/pmg-fix.ben") 1 "wseed"]
       @{:calls 2 :params @[@[:table] @[:string]] :mins @[nil nil] :maxs @[nil nil]
         :elems @[] :rets @[:number] :from :home
         :vals @[nil @["in_out_back"] :open]
         :shapes @[@[@[:id :b :a]] nil @[@[:x]]]
         :keysets @[@[@[:a :id] @[:a :b :id]] nil :open]}]]))
-(spit "/tmp/pmg-sh-b.jdn" (string/format "%j"
-  @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+(spit (string tmp-iso "/pmg-sh-b.jdn") (string/format "%j"
+  @[@[@[(string tmp-iso "/pmg-fix.ben") 1 "wseed"]
       @{:calls 3 :params @[@[:table] @[:string]] :mins @[nil nil] :maxs @[nil nil]
         :elems @[] :rets @[:number] :from :worker
         :vals @[nil @["in_out_quart" "in_out_back"] @["z"]]
         :shapes @[@[@[:a :id :c] @[:a :b :id]] nil @[@[:y]]]
         :keysets @[@[@[:a :c :id] @[:a :c :id]] nil @[@[:q] @[:q]]]}]]))
 (assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
-                "--out" "/tmp/pmg-sh-out.jdn"
-                "cached=/tmp/pmg-sh-a.jdn" "run=/tmp/pmg-sh-b.jdn")
+                "--out" (string tmp-iso "/pmg-sh-out.jdn")
+                (string "cached=" tmp-iso "/pmg-sh-a.jdn") (string "run=" tmp-iso "/pmg-sh-b.jdn"))
         "shape-evidence accumulation runs")
-(def shi (((parse (slurp "/tmp/pmg-sh-out.jdn")) 0) 1))
+(def shi (((parse (slurp (string tmp-iso "/pmg-sh-out.jdn"))) 0) 1))
 (assert (deep= @[nil @["in_out_back" "in_out_quart"] :open] (get shi :vals))
         "value sets union, dedupe, keep :open sticky")
 (assert (deep= @[@[:a :b :id] @[:a :c :id]] ((get shi :shapes) 0))
@@ -223,49 +225,49 @@
         "keysets intersect required keys and union the rest")
 (assert (= :open ((get shi :keysets) 2)) "an open keyset stays open")
 (def [sh-cg-code sh-cg-log]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
-           "--profile" "/tmp/pmg-sh-out.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-fix.ben")
+           "--profile" (string tmp-iso "/pmg-sh-out.jdn")))
 (assert (zero? sh-cg-code) (string "callgraph accepts merged shape evidence: " sh-cg-log))
 # Caps: a fifth distinct key set opens :shapes; a ninth value opens :vals.
-(spit "/tmp/pmg-sh-c.jdn" (string/format "%j"
-  @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+(spit (string tmp-iso "/pmg-sh-c.jdn") (string/format "%j"
+  @[@[@[(string tmp-iso "/pmg-fix.ben") 1 "wseed"]
       @{:calls 1 :params @[@[:table] @[:string]] :mins @[nil nil] :maxs @[nil nil]
         :elems @[] :rets @[:number] :from :home
         :vals @[nil @["a" "b" "c" "d" "e" "f" "g"]]
         :shapes @[@[@[:p] @[:q] @[:r]] nil]
         :keysets @[@[@[:p] @[:p]] nil]}]]))
 (assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
-                "--out" "/tmp/pmg-sh-cap.jdn"
-                "cached=/tmp/pmg-sh-out.jdn" "run=/tmp/pmg-sh-c.jdn")
+                "--out" (string tmp-iso "/pmg-sh-cap.jdn")
+                (string "cached=" tmp-iso "/pmg-sh-out.jdn") (string "run=" tmp-iso "/pmg-sh-c.jdn"))
         "capped accumulation runs")
-(def capi (((parse (slurp "/tmp/pmg-sh-cap.jdn")) 0) 1))
+(def capi (((parse (slurp (string tmp-iso "/pmg-sh-cap.jdn"))) 0) 1))
 (assert (= :open ((get capi :shapes) 0)) "more than four key sets open :shapes")
 (assert (= :open ((get capi :vals) 1)) "more than eight values open :vals")
 (assert (deep= @[@[] @[:a :b :c :id :p]] ((get capi :keysets) 0))
         "keysets stay closed under a narrow union")
 # A row with no history for these fields opens the other side's slots.
 (assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
-                "--out" "/tmp/pmg-sh-nohist.jdn"
-                "cached=/tmp/pmg-sh-a.jdn" "run=/tmp/pmg-acc-b.jdn")
+                "--out" (string tmp-iso "/pmg-sh-nohist.jdn")
+                (string "cached=" tmp-iso "/pmg-sh-a.jdn") (string "run=" tmp-iso "/pmg-acc-b.jdn"))
         "history-less accumulation runs")
-(def nhi (((parse (slurp "/tmp/pmg-sh-nohist.jdn")) 0) 1))
+(def nhi (((parse (slurp (string tmp-iso "/pmg-sh-nohist.jdn"))) 0) 1))
 (assert (deep= @[:open :open :open] (get nhi :vals))
         "a run without :vals cannot keep a closed value set")
 (assert (deep= @[:open :open :open] (get nhi :keysets))
         "a run without :keysets cannot keep a closed summary")
 # Malformed evidence fails loud in both tools.
-(spit "/tmp/pmg-sh-bad.jdn" (string/format "%j"
-  @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+(spit (string tmp-iso "/pmg-sh-bad.jdn") (string/format "%j"
+  @[@[@[(string tmp-iso "/pmg-fix.ben") 1 "wseed"]
       @{:calls 1 :params @[@[:table]] :mins @[nil] :maxs @[nil]
         :elems @[] :rets @[:number] :from :home
         :keysets @[@[@[:a :z] @[:a]]]}]]))
 (assert (not (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
-                     "--out" "/tmp/pmg-sh-bad-out.jdn"
-                     "cached=/tmp/pmg-sh-bad.jdn" "run=/tmp/pmg-sh-a.jdn"))
+                     "--out" (string tmp-iso "/pmg-sh-bad-out.jdn")
+                     (string "cached=" tmp-iso "/pmg-sh-bad.jdn") (string "run=" tmp-iso "/pmg-sh-a.jdn")))
         "required keys outside the union are refused by the merge")
 (def [bad-ks-code bad-ks-text]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
-           "--profile" "/tmp/pmg-sh-bad.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-fix.ben")
+           "--profile" (string tmp-iso "/pmg-sh-bad.jdn")))
 (assert (not (zero? bad-ks-code)) "malformed keyset summary refused by callgraph")
 (assert (string/find "invalid PGO profile" bad-ks-text) "malformed keyset diagnostic")
 
@@ -273,90 +275,91 @@
 # (BENDER_PROFILE_EDGE_MAXPC) are accepted by both tools; longer ones are
 # refused. Lengths stay mutually consistent (edges = 2 x receivers).
 (defn- long-row [npc calls]
-  @[@["/tmp/pmg-fix.ben" 1 "wseed"]
+  @[@[(string tmp-iso "/pmg-fix.ben") 1 "wseed"]
     @{:calls calls :params @[@[:number]] :mins @[1] :maxs @[1]
       :elems @[] :rets @[:number] :from :home
       :edges (array/new-filled (* 2 npc) 1)
       :receivers (seq [pc :range [0 npc]] (if (= pc 300) @[:table] nil))
       :calledges (array/new-filled npc nil)}])
-(spit "/tmp/pmg-long-a.jdn" (string/format "%j" @[(long-row 313 1)]))
-(spit "/tmp/pmg-long-b.jdn" (string/format "%j" @[(long-row 313 2)]))
+(spit (string tmp-iso "/pmg-long-a.jdn") (string/format "%j" @[(long-row 313 1)]))
+(spit (string tmp-iso "/pmg-long-b.jdn") (string/format "%j" @[(long-row 313 2)]))
 (assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
-                "--out" "/tmp/pmg-long-out.jdn"
-                "cached=/tmp/pmg-long-a.jdn" "run=/tmp/pmg-long-b.jdn")
+                "--out" (string tmp-iso "/pmg-long-out.jdn")
+                (string "cached=" tmp-iso "/pmg-long-a.jdn") (string "run=" tmp-iso "/pmg-long-b.jdn"))
         "313-PC vectors accumulate")
-(def longi (((parse (slurp "/tmp/pmg-long-out.jdn")) 0) 1))
+(def longi (((parse (slurp (string tmp-iso "/pmg-long-out.jdn"))) 0) 1))
 (assert (= 626 (length (get longi :edges))) "long edge vector kept")
 (assert (deep= @[:table] ((get longi :receivers) 300)) "receiver past PC 256 kept")
 (def [long-code long-text]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
-           "--profile" "/tmp/pmg-long-out.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-fix.ben")
+           "--profile" (string tmp-iso "/pmg-long-out.jdn")))
 (assert (zero? long-code) (string "callgraph accepts 313-PC vectors: " long-text))
-(spit "/tmp/pmg-long-c.jdn" (string/format "%j" @[(long-row 1025 1)]))
+(spit (string tmp-iso "/pmg-long-c.jdn") (string/format "%j" @[(long-row 1025 1)]))
 (def [over-code over-text]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
-           "--profile" "/tmp/pmg-long-c.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-fix.ben")
+           "--profile" (string tmp-iso "/pmg-long-c.jdn")))
 (assert (not (zero? over-code)) "vectors past 1024 PCs are refused")
 (assert (string/find "invalid PGO profile" over-text) "oversized vector diagnostic")
 (assert (not (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
-                     "--out" "/tmp/pmg-long-over.jdn"
-                     "cached=/tmp/pmg-long-c.jdn" "run=/tmp/pmg-long-c.jdn"))
+                     "--out" (string tmp-iso "/pmg-long-over.jdn")
+                     (string "cached=" tmp-iso "/pmg-long-c.jdn") (string "run=" tmp-iso "/pmg-long-c.jdn")))
         "profile-merge refuses vectors past 1024 PCs")
 
 # Missing historical slots stay unknown rather than manufacturing unanimity.
-(spit "/tmp/pmg-missing.jdn" (string/format "%j"
-  @[@[@["/tmp/pmg-fix.ben" 1 "wseed"]
+(spit (string tmp-iso "/pmg-missing.jdn") (string/format "%j"
+  @[@[@[(string tmp-iso "/pmg-fix.ben") 1 "wseed"]
       @{:calls 1 :params @[] :mins @[] :maxs @[]
         :elems @[] :rets @[] :from :home}]]))
 (assert (run-ok "./build/bender" "tools/profile-merge.ben" "--accumulate"
-                "--out" "/tmp/pmg-unknown.jdn"
-                "cached=/tmp/pmg-missing.jdn" "home=/tmp/pmg-acc-a.jdn")
+                "--out" (string tmp-iso "/pmg-unknown.jdn")
+                (string "cached=" tmp-iso "/pmg-missing.jdn") (string "home=" tmp-iso "/pmg-acc-a.jdn"))
         "missing-slot merge runs")
-(def missing-slot ((get ((parse (slurp "/tmp/pmg-unknown.jdn")) 0) 1) :params))
+(def missing-slot ((get ((parse (slurp (string tmp-iso "/pmg-unknown.jdn"))) 0) 1) :params))
 (assert (nil? (missing-slot 0)) "missing evidence remains unknown")
-(assert (= :open (get (((parse (slurp "/tmp/pmg-unknown.jdn")) 0) 1) :edges))
+(assert (= :open (get (((parse (slurp (string tmp-iso "/pmg-unknown.jdn"))) 0) 1) :edges))
         "missing edge history cannot imply unobserved successors")
-(assert (= :open (get (((parse (slurp "/tmp/pmg-unknown.jdn")) 0) 1) :receivers))
+(assert (= :open (get (((parse (slurp (string tmp-iso "/pmg-unknown.jdn"))) 0) 1) :receivers))
         "missing receiver history cannot imply a monomorphic site")
 (def [unknown-code unknown-log]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-fix.ben"
-           "--profile" "/tmp/pmg-unknown.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-fix.ben")
+           "--profile" (string tmp-iso "/pmg-unknown.jdn")))
 (assert (zero? unknown-code) "callgraph accepts unknown slot")
 (assert (nil? (string/find "profile-seed wseed" unknown-log))
         "unknown history never seeds")
 
 # Cached profiles are data, never code: a hostile form must not execute.
-(spit "/tmp/pmg-hostile.jdn"
-  "(do (spit \"/tmp/pmg-profile-executed\" \"bad\") @[])\n")
-(try (os/rm "/tmp/pmg-profile-executed") ([_] nil))
+(spit (string tmp-iso "/pmg-hostile.jdn")
+  (string "(do (spit \"" tmp-iso "/pmg-profile-executed\" \"bad\") @[])\n"))
+(try (os/rm (string tmp-iso "/pmg-profile-executed")) ([_] nil))
 (def [evil-code evil-text]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-wonly.ben"
-           "--profile" "/tmp/pmg-hostile.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-wonly.ben")
+           "--profile" (string tmp-iso "/pmg-hostile.jdn")))
 (assert (not (zero? evil-code)) "executable profile form rejected")
-(assert (nil? (os/stat "/tmp/pmg-profile-executed")) "profile never executes code")
+(assert (nil? (os/stat (string tmp-iso "/pmg-profile-executed"))) "profile never executes code")
 (assert (string/find "invalid PGO profile" evil-text) "invalid profile diagnostic")
-(spit "/tmp/pmg-trailing.jdn" "@[] (spit \"/tmp/pmg-profile-executed\" \"bad\")\n")
+(spit (string tmp-iso "/pmg-trailing.jdn") (string "@[] (spit \"" tmp-iso "/pmg-profile-executed\" \"bad\")\n"))
 (def [trailing-code trailing-text]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-wonly.ben"
-           "--profile" "/tmp/pmg-trailing.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-wonly.ben")
+           "--profile" (string tmp-iso "/pmg-trailing.jdn")))
 (assert (not (zero? trailing-code)) "trailing form rejected")
-(assert (nil? (os/stat "/tmp/pmg-profile-executed")) "trailing form never executes")
-(spit "/tmp/pmg-bare.jdn" "[[\"/tmp/pmg-wonly.ben\" 1 \"wkernel\"] {:calls 1}]\n")
+(assert (nil? (os/stat (string tmp-iso "/pmg-profile-executed"))) "trailing form never executes")
+(spit (string tmp-iso "/pmg-bare.jdn") (string "[[\"" tmp-iso "/pmg-wonly.ben\" 1 \"wkernel\"] {:calls 1}]\n"))
 (def [bare-code bare-text]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-wonly.ben"
-           "--profile" "/tmp/pmg-bare.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-wonly.ben")
+           "--profile" (string tmp-iso "/pmg-bare.jdn")))
 (assert (not (zero? bare-code)) "bare tuple profile rejected")
 (assert (string/find "invalid PGO profile" bare-text) "bare tuple diagnostic")
-(spit "/tmp/pmg-malformed.jdn" (string/format "%j"
-  @[@[@["/tmp/pmg-wonly.ben" 1 "wkernel"]
+(spit (string tmp-iso "/pmg-malformed.jdn") (string/format "%j"
+  @[@[@[(string tmp-iso "/pmg-wonly.ben") 1 "wkernel"]
       @{:calls 1 :params @[@[:double]] :mins @[0]
         :maxs @[1] :elems @[] :rets @[:double]
         :type-from @[@{:double "not-origins"}]}]]))
 (def [malformed-code malformed-text]
-  (run-out "./build/bender" "tools/callgraph.ben" "/tmp/pmg-wonly.ben"
-           "--profile" "/tmp/pmg-malformed.jdn"))
+  (run-out "./build/bender" "tools/callgraph.ben" (string tmp-iso "/pmg-wonly.ben")
+           "--profile" (string tmp-iso "/pmg-malformed.jdn")))
 (assert (not (zero? malformed-code)) "malformed provenance rejected")
 (assert (string/find "invalid PGO profile" malformed-text)
         "malformed provenance diagnostic")
 
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)
