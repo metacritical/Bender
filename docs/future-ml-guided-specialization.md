@@ -110,3 +110,19 @@ truth.
 ## Proposed placement
 
 S8 in the main native track, after S0–S7 have landed and been measured.
+
+## Related: learned dispatch tuning (offline only)
+
+Discussed with the project owner, AI-authored summary. A model or a GPU in
+the interpreter's dispatch loop does not pay: a GPU round trip (5-50 us) is
+thousands of opcode dispatches (1-3 ns each), and software cannot act on a
+prediction early because the real next opcode is one load away. The CPU's
+own branch predictor is the right predictor; the VM's job is to give it
+well-shaped branches (threaded or tail-call dispatch, FE-3 in the plan).
+
+Where learning does help is offline, at build time: mine many PGO profiles
+to choose which opcode sequences to fuse into superinstructions, which
+generic opcodes to quicken into type-specialized ones, and the order of hot
+handlers in the hot text section (FE-4 / FE-5). Same rules as above: the
+choices only shape generated code, every specialization stays guarded, and
+the result must beat the heuristic choice on the frozen gates.
