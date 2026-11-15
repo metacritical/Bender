@@ -59,6 +59,8 @@
 # The helper's definition, given the kernels and the linked entries.
 (defn deferred [kernels linked]
   (def b @"/* AI-authored (S4b) pure C function calls from executors (tools/native-spec-cfun.ben). */\n")
+  # Not every image has a call site that uses it (-Wunused-function).
+  (buffer/push-string b "#if defined(__GNUC__) || defined(__clang__)\n__attribute__((unused))\n#endif\n")
   (buffer/push-string b "static int nx_s4_pure_cfun(BenderCFunction cf, int32_t argc, const Bender *argv) {\n")
   (buffer/push-string b "    int32_t n;\n")
   (def clean (clean-kernels kernels))

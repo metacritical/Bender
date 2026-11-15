@@ -130,11 +130,19 @@ int main(int argc, char **argv) {
     assert(bender_native_link_install(f_rnd, NXLINK_WRAPPER(rnd), 1));
     {
         uint64_t o0 = NX_OPS(step), o1 = NX_OPS(synced), o2 = NX_OPS(motion);
+#if BENDER_NATIVE_TELEMETRY
+        unsigned long long l0 = NXL_CAT(n_link_, NXLINK_rnd, _calls);
+#endif
         x = check("linked kernel called in place", 0, 24, BENDER_SIGNAL_OK, 0);
         /* Every body really ran native operations, not only entries. */
         if (TEST_BUDGET >= 200) {
             assert(x > 0);
             assert(NX_OPS(step) > o0 && NX_OPS(synced) > o1 && NX_OPS(motion) > o2);
+#if BENDER_NATIVE_TELEMETRY
+            /* The kernel was reached in place (S4 body and S4b ladder), not
+             * only through the VM's FFI-alias call. */
+            assert(NXL_CAT(n_link_, NXLINK_rnd, _calls) > l0);
+#endif
         }
         printf("native ops: step %llu synced %llu motion %llu\n",
                (unsigned long long)(NX_OPS(step) - o0), (unsigned long long)(NX_OPS(synced) - o1),

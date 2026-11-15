@@ -290,6 +290,16 @@ BENDER_API int32_t bender_native_core_predicate_vm_polls(Bender callee) {
 BENDER_API int32_t bender_native_core_predicate_n(Bender callee, Bender x, Bender *out) {
     int32_t i = bender_native_pred_index(callee);
     if (i < 0) return 0;
+    /* A traced predicate prints a trace line in the VM. */
+    if (bender_unwrap_function(callee)->gc.flags & BENDER_FUNCFLAG_TRACE) return 0;
+    /* A body that calls `type` checks the stack against maxstack inside its
+     * own frame: leave a call that could raise "stack overflow" to the VM. */
+    if (bender_native_pred_polls[i] > 1) {
+        BenderFiber *f = bender_vm.fiber;
+        BenderFuncDef *pd = bender_unwrap_function(callee)->def;
+        if (NULL == f || (int64_t) f->stacktop + 1 + BENDER_FRAME_SIZE + pd->slotcount + 8 > f->maxstack)
+            return 0;
+    }
     if (bender_native_pred_polls[i] <= 0 || !bender_native_pred_eval(i, x, out)) return 0;
     return bender_native_pred_polls[i];
 }

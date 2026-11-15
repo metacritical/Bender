@@ -325,8 +325,11 @@
     (or (= op 'in) (= op 'inim))
     (let [a (ins 1) c (ins 2) z (ins 3)
           key (if (= op 'inim) (string "(double)(uint32_t)(" z ")") (num-of z))]
-      (line "{ Bender nxds_ = s[" c "], nxo_; double nxk_ = " key "; int32_t nxi_ = (int32_t) nxk_;")
-      (line "  if (nxk_ != (double) nxi_ || nxi_ < 0) " (deopt))
+      # Range-checked before the conversion (a NaN or huge key is the VM's).
+      (line "{ Bender nxds_ = s[" c "], nxo_; double nxk_ = " key ";")
+      (line "  if (!(nxk_ >= 0.0 && nxk_ <= 2147483647.0)) " (deopt))
+      (line "  int32_t nxi_ = (int32_t) nxk_;")
+      (line "  if (nxk_ != (double) nxi_) " (deopt))
       (line "  if (bender_checktype(nxds_, BENDER_ARRAY)) { BenderArray *nxa_ = bender_unwrap_array(nxds_);")
       (line "    if (nxi_ >= nxa_->count) " (deopt) " nxo_ = nxa_->data[nxi_];")
       (line "  } else if (bender_checktype(nxds_, BENDER_TUPLE)) { const Bender *nxt_ = bender_unwrap_tuple(nxds_);")
@@ -437,6 +440,7 @@
           :fall)
         :pred
         (do
+          (put (cx :resume) (+ k 1) true)
           (line "{ Bender nxo_; int32_t nxn_;")
           (if fused
             (unless (= 0 (st :push)) (line "  if (f->stacktop != f->stackstart) " (deopt)))
@@ -455,6 +459,7 @@
           (if (nil? n)
             (do (line (deopt)) :exit)
             (do
+              (put (cx :resume) (+ k 1) true)
               (put (cx :linked) cid n)
               (line "#if NX_S4LINK_" cid)
               (line "{ Bender nxla_[" n "];")
@@ -490,10 +495,10 @@
               (if fused
                 (do (unless (= 0 (st :push)) (line "  if (f->stacktop != f->stackstart) " (deopt)))
                     (line "  Bender nxca_[1]; nxca_[0] = " arg ";")
-                    (line "  if (!nxcf_ || !nx_s4_pure_cfun(nxcf_, 1, nxca_)) " (deopt))
+                    (line "  if (!(nxs4_ & 4) || !nxcf_ || !nx_s4_pure_cfun(nxcf_, 1, nxca_)) " (deopt))
                     (line "  { Bender nxo_ = nxcf_(1, nxca_); nxnp_++; s[" a "] = nxo_; } }"))
                 (do (line "  if (f->stacktop - f->stackstart != " n ") " (deopt))
-                    (line "  if (!nxcf_ || !nx_s4_pure_cfun(nxcf_, " n ", f->data + f->stackstart)) " (deopt))
+                    (line "  if (!(nxs4_ & 4) || !nxcf_ || !nx_s4_pure_cfun(nxcf_, " n ", f->data + f->stackstart)) " (deopt))
                     (line "  { Bender nxo_ = nxcf_(" n ", f->data + f->stackstart); f->stacktop = f->stackstart; nxnp_++; s[" a "] = nxo_; } }")))
               (kill st a)
               (put st :push 0)
