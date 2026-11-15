@@ -71,12 +71,17 @@ void __asan_unpoison_memory_region(void const volatile *addr, size_t size);
  * red zone. The fault handler never commits it, so it stays PROT_NONE for
  * the mapping's whole life. Without it, a red zone consumed to the mapping
  * base left nothing between the stack and whatever writable mapping the
- * kernel had placed just below (typically another fiber stack's committed
- * top), and an over-cap descent ran on silently instead of faulting. Like
+ * kernel had placed just below (any writable mapping,
+ * e.g. another fiber stack's committed top), and an over-cap descent ran on silently instead of faulting. Like
  * the INIT/GROW sizes below, a multiple of the largest supported page. */
 #ifndef BENDER_FIBER_HARD_GUARD_BYTES
 #define BENDER_FIBER_HARD_GUARD_BYTES (64 * 1024)
 #endif
+/* AI-authored: the fault handler uses the unrounded value as the red-zone
+ * base while the mmap path rounds up to the page size, so they only agree
+ * when it is a multiple of every supported page (up to 16K). */
+typedef char bender_fiber_hard_guard_page_multiple_check
+    [(BENDER_FIBER_HARD_GUARD_BYTES > 0 && 0 == (BENDER_FIBER_HARD_GUARD_BYTES) % (16 * 1024)) ? 1 : -1];
 /* Phase D (segmented growth): reserve the full window up front but commit
  * only this much initially, extending downward in CHUNK steps on guard
  * faults. Both must stay multiples of any supported page size (4K/16K). */
