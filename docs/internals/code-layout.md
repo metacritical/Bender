@@ -75,8 +75,10 @@ set small: everything in it shares the hot pages.
   build is a layout control for gates: if a feature's effect is smaller than
   the spread across probe builds, it is not established.
 - `make test-layout` (part of `make test`) checks that `run_vm` is
-  page-aligned and that every `BENDER_HOT` function in the binary is in the
-  hot section.
+  page-aligned and, on Mach-O, that every `BENDER_HOT` function in the binary
+  is in the hot section (on ELF only `run_vm`'s alignment is checked). It is
+  skipped for cross builds (`RUN` set). With `BENDER_NO_AMALG=1` each
+  translation unit gets its own hot section, so only `run_vm` stays pinned.
 
 ## Limits
 

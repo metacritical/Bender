@@ -33,25 +33,34 @@ for path in sorted(core.glob('*.c')):
             assert m, f'{path.name}: cannot parse hot definition: {line}'
             marked.add(m.group(1))
 assert 'run_vm' in marked, 'run_vm must be marked BENDER_HOT'
+# Removing a marker must fail, not shrink the checked set silently.
+MIN_HOT = 35
+assert len(marked) >= MIN_HOT, f'only {len(marked)} BENDER_HOT definitions (expected >= {MIN_HOT})'
 
-if sys.platform == 'darwin':
+# Pick the parser from the target binary's format, not the host platform.
+with open(binary, 'rb') as fh:
+    magic = fh.read(4)
+MACHO = {b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xcf', b'\xfe\xed\xfa\xce', b'\xca\xfe\xba\xbe'}
+
+if magic in MACHO:
     out = subprocess.run(['nm', '-m', binary], capture_output=True, text=True, check=True).stdout
     where = {}
     for line in out.splitlines():
-        m = re.match(r'([0-9a-f]+) \(([^)]*)\) .*?_([A-Za-z_][A-Za-z0-9_]*)$', line)
+        m = re.match(r'([0-9a-f]+) \(([^)]*)\) .*?_([A-Za-z_][A-Za-z0-9_]*)((?:\.[A-Za-z0-9_.]+)?)$', line)
         if m:
             where.setdefault(m.group(3), (int(m.group(1), 16), m.group(2)))
     hot_section = '__TEXT,__text_hot'
-elif sys.platform.startswith(('linux', 'freebsd', 'netbsd', 'openbsd')):
+elif magic == b'\x7fELF':
     out = subprocess.run(['nm', '--defined-only', binary], capture_output=True, text=True, check=True).stdout
     where = {}
     for line in out.splitlines():
         f = line.split()
         if len(f) == 3 and f[1] in 'tT':
-            where.setdefault(f[2], (int(f[0], 16), None))
+            # LTO/IPA clones (run_vm.llvm.N, .constprop) map to their base name.
+            where.setdefault(f[2].split('.')[0], (int(f[0], 16), None))
     hot_section = None
 else:
-    print(f'layout gate: skipped (platform {sys.platform})')
+    print(f'layout gate: skipped (binary format {magic!r} has no hot section)')
     raise SystemExit(0)
 
 if 'run_vm' not in where:
