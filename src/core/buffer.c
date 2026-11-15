@@ -115,7 +115,7 @@ void bender_buffer_setcount(BenderBuffer *buffer, int32_t count) {
 
 /* Adds capacity for enough extra bytes to the buffer. Ensures that the
  * next n bytes pushed to the buffer will not cause a reallocation */
-void bender_buffer_extra(BenderBuffer *buffer, int32_t n) {
+BENDER_HOT void bender_buffer_extra(BenderBuffer *buffer, int32_t n) {
     /* Check for buffer overflow */
     if ((int64_t)n + buffer->count > INT32_MAX) {
         bender_panic("buffer overflow");

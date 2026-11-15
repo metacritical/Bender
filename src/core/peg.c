@@ -178,7 +178,7 @@ static int64_t peg_convert_u64_s64(uint64_t from, int width) {
  * returns NULL. Extra captures from successful child expressions can be
  * left on the capture stack.
  */
-static const uint8_t *peg_rule(
+BENDER_HOT static const uint8_t *peg_rule(
     PegState *s,
     const uint32_t *rule,
     const uint8_t *text) {
