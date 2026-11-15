@@ -2392,8 +2392,11 @@ static void native_switches_once(void) {
 /* AI-authored layout probe (inert by default; see src/core/layout.h). */
 BENDER_LAYOUT_PAD_HERE(bender_layout_probe_pad)
 
-/* Interpreter main loop. AI-authored placement: page-aligned, inside the hot
- * text region (src/core/layout.h). */
+/* AI-authored: sets run_vm's page offset (BENDER_HOT_ENTRY_PHASE). */
+BENDER_HOT_ENTRY_PAD_HERE(bender_hot_entry_pad)
+
+/* Interpreter main loop. AI-authored placement: at page offset
+ * BENDER_HOT_ENTRY_PHASE inside the hot text region (src/core/layout.h). */
 BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bender in) {
 #ifdef BENDER_NATIVE_EXECUTORS
     /* New resume: invalidate cached whole-definition validation verdicts.
