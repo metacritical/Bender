@@ -344,11 +344,22 @@ static Bender doframe(BenderStackFrame *frame) {
         /* Add local bindings */
         if (def->symbolmap) {
             BenderTable *local_bindings = bender_table(0);
+            /* AI-authored fix: a name can have several entries in one
+             * function (two (for c ...) loops, an inner def shadowing an
+             * outer one). Only entries in scope at this pc count, and among
+             * them the binding born last (the innermost) wins; a captured
+             * upvalue counts as born first. Out-of-scope entries used to
+             * overwrite the in-scope binding with nil, hiding it. Ties keep
+             * the earlier entry, as the old reverse scan did. */
+            BenderTable *priority = bender_table(0);
             for (int32_t i = def->symbolmap_length - 1; i >= 0; i--) {
                 BenderSymbolMap jsm = def->symbolmap[i];
                 Bender value = bender_wrap_nil();
                 uint32_t pc = (uint32_t)(frame->pc - def->bytecode);
+                int visible = 0;
+                double rank = 0.0;
                 if (jsm.birth_pc == UINT32_MAX) {
+                    visible = 1;
                     /* death_pc has secondary meaning here, we use it to encode the environment index */
                     if (jsm.death_pc < (uint32_t) def->environments_length) {
                         /* death_pc is in valid range */
@@ -365,11 +376,18 @@ static Bender doframe(BenderStackFrame *frame) {
                         }
                     }
                 } else if (pc >= jsm.birth_pc && pc < jsm.death_pc) {
+                    visible = 1;
+                    rank = (double) jsm.birth_pc + 1.0;
                     if (jsm.slot_index < (uint32_t) def->slotcount) {
                         value = stack[jsm.slot_index];
                     }
                 }
-                bender_table_put(local_bindings, bender_wrap_symbol(jsm.symbol), value);
+                if (!visible) continue;
+                Bender sym = bender_wrap_symbol(jsm.symbol);
+                Bender best = bender_table_get(priority, sym);
+                if (!bender_checktype(best, BENDER_NIL) && bender_unwrap_number(best) > rank) continue;
+                bender_table_put(priority, sym, bender_wrap_number(rank));
+                bender_table_put(local_bindings, sym, value);
             }
             bender_table_put(t, bender_ckeywordv("locals"), bender_wrap_table(local_bindings));
         }

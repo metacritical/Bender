@@ -30,5 +30,40 @@
 (debug/unfbreak map 1)
 (map inc [1 2 3])
 
+# AI-authored: debug/stack locals follow the binding in scope at the pc when
+# a function has several bindings of one name. Stop before every
+# instruction and record what `c` / `x` show.
+(defn- stop-everywhere [f args visit]
+  (def n (length ((disasm f) :bytecode)))
+  (for pc 0 n (debug/fbreak f pc))
+  (def fib (fiber/new (fn [] (f ;args)) :d))
+  (resume fib)
+  (while (= :debug (fiber/status fib))
+    (visit (first (debug/stack fib)))
+    (resume fib))
+  (for pc 0 n (debug/unfbreak f pc))
+  (fiber/last-value fib))
+# Two sequential bindings of c: the later one used to be hidden by the
+# earlier, out-of-scope entry.
+(defn- same-name [f]
+  (def a (do (def c (f 1)) (+ c 1)))
+  (def b (do (def c (f 2)) (+ c 2)))
+  [a b])
+(def cs @[])
+(def r1 (stop-everywhere same-name [identity] (fn [t] (def c (get (t :locals) 'c)) (when c (array/push cs c)))))
+(assert (deep= r1 [2 4]) "same-name result")
+(assert (index-of 2 cs) (string "the second c is visible: " (string/format "%q" cs)))
+(assert (all |(or (= $ 1) (= $ 2)) cs) "c only shows its own values")
+# An inner def shadows the outer one while it is in scope.
+(defn- shadow [a]
+  (def x a)
+  (def y (do (def x (+ a 100)) (+ x 1)))
+  [x y])
+(def xs @[])
+(def r2 (stop-everywhere shadow [1] (fn [t] (array/push xs (get (t :locals) 'x)))))
+(assert (deep= r2 [1 102]) "shadow result")
+(assert (index-of 101 xs) (string "the inner x shadows the outer one: " (string/format "%q" xs)))
+(assert (all |(or (nil? $) (= $ 1) (= $ 101)) xs) "x only shows a value it holds")
+
 (end-suite)
 
