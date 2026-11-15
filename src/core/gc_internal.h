@@ -389,10 +389,24 @@ BENDERGC_PRIVATE void bender_stamp_log_end(size_t start);
 BENDERGC_PRIVATE void bender_gc_epoch_next(void);
 BENDERGC_PRIVATE void bender_clear_all_reachable_bits(void);
 
-/* gc_mark.c */
+/* gc_mark.c: the marking family. gc_mark.c itself keeps the definitions in
+ * source order; the declarations live here with the other shared ones. */
+BENDERGC_PRIVATE void bender_mark_funcenv(BenderFuncEnv *env);
+BENDERGC_PRIVATE void bender_mark_funcdef(BenderFuncDef *def);
+BENDERGC_PRIVATE void bender_mark_function(BenderFunction *func);
+BENDERGC_PRIVATE void bender_mark_array(BenderArray *array);
 BENDERGC_PRIVATE void bender_mark_table(BenderTable *table);
-BENDERGC_PRIVATE void bender_mark_compiler(BenderCompiler *c);
+BENDERGC_PRIVATE void bender_mark_struct(const BenderKV *st);
+BENDERGC_PRIVATE void bender_mark_tuple(const Bender *tuple);
+BENDERGC_PRIVATE void bender_mark_buffer(BenderBuffer *buffer);
+BENDERGC_PRIVATE void bender_mark_string(const uint8_t *str);
 BENDERGC_PRIVATE void bender_mark_fiber(BenderFiber *fiber);
+BENDERGC_PRIVATE void bender_mark_abstract(void *adata);
+BENDERGC_PRIVATE void bender_mark_compiler(BenderCompiler *c);
+BENDERGC_PRIVATE void bender_mark_many(const Bender *values, int32_t n);
+BENDERGC_PRIVATE void bender_mark_keys(const BenderKV *kvs, int32_t n);
+BENDERGC_PRIVATE void bender_mark_values(const BenderKV *kvs, int32_t n);
+BENDERGC_PRIVATE void bender_mark_kvs(const BenderKV *kvs, int32_t n);
 
 /* gc_sweep.c */
 BENDERGC_PRIVATE void bender_deinit_abstract(BenderAbstractHead *head);

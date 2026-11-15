@@ -7719,6 +7719,10 @@
      "src/core/fiber.c"
      "src/core/filewatch.c"
      "src/core/gc.c"
+     # Modules split from gc.c follow it directly so its code stays one
+     # contiguous block in the amalgamation (layout-sensitive; see
+     # docs/internals/gc-module-map.md).
+     "src/core/gc_mark.c"
      "src/core/inttypes.c"
      "src/core/io.c"
      "src/core/marsh.c"

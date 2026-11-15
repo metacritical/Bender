@@ -244,6 +244,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/fiber.c \
 				   src/core/filewatch.c \
 				   src/core/gc.c \
+				   src/core/gc_mark.c \
 				   src/core/inttypes.c \
 				   src/core/io.c \
 				   src/core/marsh.c \
