@@ -27,9 +27,14 @@
 # pool, does number arithmetic and comparisons, reads containers through the
 # executors' container fast path, and calls only cfunctions proven pure at run
 # time (bender_native_pure_math_cfun / bender_native_is_indexed_cfun). It
-# never allocates, mutates, signals or raises. Every case it does not handle
-# returns 0 ("deopt") BEFORE any effect, and the caller then performs the
-# ordinary call at the original PC -- so a deopt is exact by construction.
+# never mutates, signals or raises. Every case it does not handle returns 0
+# ("deopt") BEFORE any effect, and the caller then performs the ordinary call
+# at the original PC -- so a deopt is exact by construction. Without the S1-b
+# extension it never allocates either; with it (tools/native-inline-tree.ben)
+# a body may build tuples (mktup, bender_tuple_n), which is unobservable
+# except for GC timing: an allocating body is flagged :allocs and its site
+# runs JOP_CALL's GC check when a collection is due (bender_native_gc_due),
+# and a tail site runs JOP_RETURN's in bender_native_tail_return.
 #
 # Value specialization: when PGO :vals shows a closed set of at most four
 # string values for one parameter (ease's easing name), one body is emitted
@@ -91,8 +96,9 @@
       @{:slots (map (fn [x y] (if (deep= x y) x nil)) (a :slots) (b :slots))
         :pend (map (fn [x y] (if (deep= x y) x nil)) (a :pend) (b :pend))})))
 
-(defn- call-kind [callee-abs nargs]
-  # :math1 / :math2 / :indexed / :container, or nil (unsupported)
+(defn- call-kind [callee-abs nargs &opt ext tail]
+  # :math1 / :math2 / :indexed / :container, a table kind from the S1-b
+  # extension (tools/native-inline-tree.ben), or nil (unsupported).
   (cond
     (and callee-abs (= :cfun (callee-abs 0)))
     (let [nm (callee-abs 1)]
@@ -102,12 +108,12 @@
         (and (= nm "indexed?") (= nargs 1)) :indexed
         nil))
     (nil? callee-abs) (if (= nargs 1) :container nil)
-    nil))
+    (if ext ((ext :call-kind) callee-abs nargs tail) nil)))
 
 # Abstract interpretation over the callee's bytecode (forward jumps only).
 # Returns {:reach [bool...] :pred {pc taken?} :kinds {pc kind} :calls n} or nil
 # when the body cannot be inlined.
-(defn analyze [cd args-abs]
+(defn analyze [cd args-abs &opt ext]
   (def bc (cd :bytecode))
   (def K (or (cd :constants) []))
   (def n (length bc))
@@ -117,6 +123,9 @@
   (def pred @{})
   (def kinds @{})
   (var calls 0)
+  (var headroom 0)
+  (var ext-used false)
+  (var allocs false)
   (var count 0)
   (var ok true)
   (def slots0 (array/new-filled nslots nil))
@@ -174,11 +183,15 @@
           (next1))
         (or (= op 'call) (= op 'tcall))
         (let [cslot (if (= op 'call) (ins 2) (ins 1))
-              kind (call-kind (sl cslot) (length pend))]
+              kind (call-kind (sl cslot) (length pend) ext (= op 'tcall))]
           (if (nil? kind) (set ok false)
             (do
               (put kinds pc kind)
               (++ calls)
+              (if (table? kind) (set calls (+ calls (kind :extra))) nil)
+              (if (table? kind) (set headroom (max headroom (kind :headroom))) nil)
+              (if (table? kind) (set ext-used true) nil)
+              (if (table? kind) (if (kind :allocs) (set allocs true) nil) nil)
               (def r (if (and (= kind :indexed) (atom-val (pend 0))) [:atom false] nil))
               (array/clear pend)
               (when (= op 'call) (setv (ins 1) r) (next1)))))
@@ -189,15 +202,25 @@
                      (= op 'callk) (if (< (ins 3) (length K)) (const-abs (K (ins 3))) nil)
                      (= op 'calli) [:atom (ins 3)]
                      (sl (ins 3)))
-              kind (if (empty? pend) (call-kind (sl (ins 2)) 1) nil)]
+              kind (if (empty? pend) (call-kind (sl (ins 2)) 1 ext) nil)]
           (if (nil? kind) (set ok false)
             (do
               (put kinds pc kind)
               (++ calls)
+              (if (table? kind) (set calls (+ calls (kind :extra))) nil)
+              (if (table? kind) (set headroom (max headroom (kind :headroom))) nil)
+              (if (table? kind) (set ext-used true) nil)
+              (if (table? kind) (if (kind :allocs) (set allocs true) nil) nil)
               (setv (ins 1) (if (= kind :indexed) (if (atom-val argv) [:atom false] nil) nil))
               (next1))))
         (or (= op 'ret) (= op 'retn)) nil
         (= op 'jmp) (flow pc (+ pc (ins 1)) @{:slots sl :pend pend})
+        # AI-authored (S1-b) extension ops, only with an ext: tuple
+        # construction and the pure get / len reads.
+        (= op 'mktup)
+        (if ext (do (set ext-used true) (set allocs true) (setv (ins 1) nil) (array/clear pend) (next1)) (set ok false))
+        (= op 'get) (if ext (do (set ext-used true) (setv (ins 1) nil) (next1)) (set ok false))
+        (= op 'len) (if ext (do (set ext-used true) (setv (ins 1) nil) (next1)) (set ok false))
         (or (= op 'jmpif) (= op 'jmpno) (= op 'jmpni) (= op 'jmpnn))
         (let [x (atom-val (sl (ins 1)))
               target (+ pc (ins 2))]
@@ -217,13 +240,15 @@
               (next1))))
         (set ok false)))
     (++ pc))
-  (if ok {:reach reach :pred pred :kinds kinds :calls calls} nil))
+  (if ok {:reach reach :pred pred :kinds kinds :calls calls :headroom headroom
+            :ext-used ext-used :allocs allocs} nil))
 
 (defn- cs [x] (string x))
 
 # The C of one planned inline call (shared by call/tcall and the call
 # superinstructions; the arguments are already in a[0..na)).
 (defn- emit-call-kind [out callee kind dst tail num]
+  (if (table? kind) ((kind :emit) out callee dst tail num)
   (case kind
     :math1
     (out "    if (!bender_checktype(" callee ", BENDER_CFUNCTION) || bender_native_pure_math_cfun(bender_unwrap_cfunction(" callee ")) != 1 || !" (num "a[0]") ") return 0;"
@@ -241,9 +266,9 @@
       (out "    if (!bender_checktypes(" callee ", BENDER_TFLAG_DICTIONARY | BENDER_TFLAG_INDEXED | BENDER_TFLAG_STRING | BENDER_TFLAG_BUFFER)) return 0;")
       (out "    { Bender co; if (!bender_native_container_call_fast(" callee ", 1, a, &co)) return 0;"
            " (*polls)++; " dst " = co; na = 0; } " tail))
-    (error (string "native-inline: unplanned call kind " kind))))
+    (error (string "native-inline: unplanned call kind " kind)))))
 
-(defn- emit-body [fname cd plan]
+(defn- emit-body [fname cd plan &opt ext]
   (def bc (cd :bytecode))
   (def n (length bc))
   (def nslots (cd :slotcount))
@@ -322,6 +347,37 @@
               dst (if (= op 'call) (r (ins 1)) "*out")
               tail (if (= op 'call) nxt "return 1;")]
           (emit-call-kind out callee kind dst tail num))
+        # AI-authored (S1-b) extension ops (planned only with an ext).
+        # mktup: exactly JOP_MAKE_TUPLE's bender_tuple_n (gcalloc never
+        # collects, so values held in C locals stay valid); its GC check is
+        # skipped like every inline call's (collection timing only).
+        (= op 'mktup)
+        (out "    " (r (ins 1)) " = bender_wrap_tuple(bender_tuple_n(a, na)); na = 0; " nxt)
+        # get: the executor `get` fast path -- array/tuple/buffer with the
+        # nil-on-invalid rule, table with a pure key; anything else deopts.
+        (= op 'get)
+        (let [ds (r (ins 2)) key (r (ins 3)) dst (r (ins 1))]
+          (out "    { Bender ds = " ds ", key = " key ";")
+          (out "      if (bender_checktype(ds, BENDER_ARRAY)) { BenderArray *xa = bender_unwrap_array(ds);")
+          (out "        " dst " = (bender_checkint(key) && (uint32_t) bender_unwrap_integer(key) < (uint32_t) xa->count) ? xa->data[bender_unwrap_integer(key)] : bender_wrap_nil();")
+          (out "      } else if (bender_checktype(ds, BENDER_TUPLE)) { const Bender *xt = bender_unwrap_tuple(ds);")
+          (out "        " dst " = (bender_checkint(key) && (uint32_t) bender_unwrap_integer(key) < (uint32_t) bender_tuple_length(xt)) ? xt[bender_unwrap_integer(key)] : bender_wrap_nil();")
+          (out "      } else if (bender_checktype(ds, BENDER_BUFFER)) { BenderBuffer *xb = bender_unwrap_buffer(ds);")
+          (out "        " dst " = (bender_checkint(key) && (uint32_t) bender_unwrap_integer(key) < (uint32_t) xb->count) ? bender_wrap_integer(xb->data[bender_unwrap_integer(key)]) : bender_wrap_nil();")
+          (out "      } else { Bender xo; if (!bender_native_table_get_fast(ds, key, &xo)) return 0; " dst " = xo; } } " nxt))
+        # len: builtin LENGTH for the receivers the executor `len` handles.
+        (= op 'len)
+        (let [x (r (ins 2)) dst (r (ins 1))]
+          (out "    { Bender lx = " x "; int32_t ln;")
+          (out "      switch (bender_type(lx)) {")
+          (out "      case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: ln = bender_string_length(bender_unwrap_string(lx)); break;")
+          (out "      case BENDER_ARRAY: ln = bender_unwrap_array(lx)->count; break;")
+          (out "      case BENDER_BUFFER: ln = bender_unwrap_buffer(lx)->count; break;")
+          (out "      case BENDER_TUPLE: ln = bender_tuple_length(bender_unwrap_tuple(lx)); break;")
+          (out "      case BENDER_STRUCT: ln = bender_struct_length(bender_unwrap_struct(lx)); break;")
+          (out "      case BENDER_TABLE: ln = bender_unwrap_table(lx)->count; break;")
+          (out "      default: return 0; }")
+          (out "      " dst " = bender_wrap_integer(ln); } " nxt))
         (= op 'ret) (out "    *out = " (r (ins 1)) "; return 1;")
         (= op 'retn) (out "    *out = bender_wrap_nil(); return 1;")
         (= op 'jmp) (out "    goto L" (+ pc (ins 1)) ";")
@@ -441,18 +497,20 @@
     (unless (get key->id sk) (put key->id sk id)))
   (def exec-set @{})
   (each id (opts :executors) (put exec-set id true))
+  (def ext (opts :ext))
   (def sites @{})
-  (def shape @{})
+  (def shape (if (opts :shape) (opts :shape) @{}))
   # Descriptor key -> the one shape-only id emitted for it. Two callees with
   # identical structure (e.g. (math/sin x) and (math/cos x): same words,
   # opaque constants) must share ONE shape: two identical registered
   # descriptors make lazy attachment ambiguous and it would silently attach
   # neither. The shared shape is only an identity-of-structure proof; each
   # inline body reads its own definition's live constants.
-  (def shape-key->id @{})
+  (def shape-key->id (if (opts :shape-key->id) (opts :shape-key->id) @{}))
   (def code @"")
+  (def protos @"")
   (def lines @[])
-  (def fwd @{})
+  (def fwd (if (opts :fwd) (opts :fwd) @{}))
   (when profile-index
     (each eid (opts :executors)
       (def info (get defs eid))
@@ -508,17 +566,21 @@
                     (eachp [vi v] vals
                       (def args (array/new-filled (cd :arity) nil))
                       (put args vslot [:atom v])
-                      (def pl (analyze cd args))
+                      (def pl (analyze cd args ext))
                       (when pl (array/push variants [v (string base "_v" vi) pl])))
-                    (let [pl (analyze cd (array/new-filled (cd :arity) nil))]
+                    (let [pl (analyze cd (array/new-filled (cd :arity) nil) ext)]
                       (when pl (array/push variants [nil (string base "_g") pl]))))
                   (unless (empty? variants)
                     (var maxp 0)
                     (each [v fname pl] variants
                       (set maxp (max maxp (+ 1 (pl :calls))))
-                      (buffer/push-string code (emit-body fname cd pl)))
+                      (buffer/push-string code (emit-body fname cd pl ext)))
                     # Dispatcher: pick the body specialized for the argument's
                     # bytes; anything else deopts to the ordinary call.
+                    (if ext
+                      (buffer/push-string protos
+                        (string "static int " base "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls);\n"))
+                      nil)
                     (buffer/push-string code
                       (string "static int " base "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls) {\n"))
                     (if vals
@@ -538,7 +600,21 @@
                       (put shape-key->id ckey code-id))
                     (put fwd code-id true)
                     (def per (or (get sites eid) @{}))
-                    (put per k {:fn base :code (string "nx_" code-id "_code") :argc (cd :arity) :maxp maxp})
+                    # S1-b: a site that needs the extension carries the whole
+                    # inline tree's frame headroom (and the run-time S1-b bit).
+                    (var hdr 0)
+                    (var used false)
+                    (var allocs false)
+                    (var vi2 0)
+                    (while (< vi2 (length variants))
+                      (def vpl ((variants vi2) 2))
+                      (set hdr (max hdr (vpl :headroom)))
+                      (if (vpl :ext-used) (set used true) nil)
+                      (if (vpl :allocs) (set allocs true) nil)
+                      (++ vi2))
+                    (put per k {:fn base :code (string "nx_" code-id "_code") :argc (cd :arity) :maxp maxp
+                                :headroom (if used (+ hdr (cdef :slotcount) 12) nil)
+                                :allocs (if allocs true nil)})
                     (put sites eid per)
                     (array/push lines (string "native-inline " eid " " k " " cname " callee=" cid
                                               " variants=" (string/join (map (fn [x] (string (or (x 0) "*"))) variants) ",")
@@ -548,4 +624,5 @@
     (buffer/push-string head "/* AI-authored (S1-a) call-tree inline bodies (tools/native-inline.ben). */\n#include <string.h>\n")
     (each id (sort (keys fwd))
       (buffer/push-string head (string "static const BenderNativeCode nx_" id "_code;\n"))))
-  @{:sites sites :shape shape :c (string head code) :lines lines})
+  @{:sites sites :shape shape :c (string head code) :lines lines
+    :head (string head protos) :body (string code)})

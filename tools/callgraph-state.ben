@@ -186,6 +186,12 @@
 # (evidence exists but does not verifiably belong to the one registered
 # definition). Their definitions are "unknown", never "never ran".
 (var profile-filtered @{})
+# AI-authored (S1-b): the Tier-A kernel list, published by emit-native-lib
+# before the executors are emitted (the inliner plans calls to kernels that
+# may be link-installed), and the inliner's deferred C: a function of the
+# linked-kernel entries, emitted after the linked wrappers it references.
+(var native-inline-kernels nil)
+(var native-inline-deferred nil)
 
 # --- Inference results (written by run-inference, read by every emitter).
 (var res nil)  # the infer/analyze result table

@@ -564,6 +564,33 @@ BENDER_API void bender_native_set_pc(BenderFiber *fiber, uint32_t *pc) {
     bender_stack_frame(fiber->data + fiber->frame)->pc = pc;
 }
 
+/* AI-authored (S1-b): the VM's GC check for native code outside this file
+ * (src/core/native_inline.c tail returns). */
+BENDER_API void bender_native_maybe_collect(void) {
+    maybe_collect();
+}
+
+/* AI-authored (S1-b): 1 exactly when maybe_collect() would collect now --
+ * its three triggers (major pressure, the current fiber's scoped minor, the
+ * global minor), evaluated without collecting. An executor that stored the
+ * result of an ALLOCATING inline call checks this where JOP_CALL would run
+ * maybe_collect, and when it is due leaves to the VM after collecting
+ * (bender_native_alias_after_call), so collections still happen at the
+ * same call boundaries. */
+BENDER_API int bender_native_gc_due(void) {
+    BenderFiber *mcf_ = bender_vm.fiber;
+    if (bender_vm.next_collection >= bender_vm.gc_interval
+            + bender_vm.gc_major_live_blocks * BENDER_FULL_SCALE) return 1;
+    if (NULL != mcf_ && mcf_->gc_nursery_bytes >= bender_vm.gc_minor_threshold) {
+        size_t fth_ = bender_vm.gc_minor_threshold;
+        if (!(mcf_->heap_strict && NULL != mcf_->proc))
+            fth_ += (size_t) mcf_->gc_minor_blocks * BENDER_FIBER_MINOR_SCALE;
+        if (mcf_->gc_nursery_bytes >= fth_) return 1;
+    }
+    return bender_vm.gc_young_bytes >= bender_vm.gc_minor_threshold
+        + (size_t) bender_vm.block_count * BENDER_FIBER_MINOR_SCALE;
+}
+
 /* The caller has already stored the result in a scanned frame slot. Do the
  * same GC check as JOP_CALL before leaving the effectful native region.
  * Collection/finalizers and arbitrary C callbacks can invalidate a cached
@@ -2358,6 +2385,8 @@ static void native_switches_once(void) {
     if (NULL != s1) bender_native_s1a = atoi(s1);
     const char *fd = getenv("BENDER_NATIVE_FORCE_DEOPT");
     if (NULL != fd) bender_native_force_deopt = atoi(fd);
+    const char *s1b = getenv("BENDER_NATIVE_S1B");
+    if (NULL != s1b) bender_native_s1b = atoi(s1b);
 }
 
 /* Interpreter main loop */

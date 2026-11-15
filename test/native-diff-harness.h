@@ -113,6 +113,41 @@ static void nxh_run_fn(BenderFunction *fn, int native, const BenderNativeCode *c
     bender_gcunroot(bender_wrap_fiber(f));
 }
 
+/* AI-authored: like nxh_run_fn, but with a run-time poll budget. The
+ * `budget` of nxh_run_fn only enables the quantum (every resume starts with
+ * the compile-time BENDER_QUANTUM_BUDGET); this variant hands every resume
+ * exactly `budget` polls through bender_vm.quantum_inherit, so one build can
+ * check interrupt-PC parity at several budgets. */
+static void nxh_run_fn_budget(BenderFunction *fn, int native, const BenderNativeCode *code,
+                              int budget, int argc, const Bender *argv, NxhRun *r) {
+    BenderFiber *f = bender_fiber(fn, 64, argc, argv);
+    bender_gcroot(bender_wrap_fiber(f));
+    if (native) assert(bender_native_register(fn, code));
+    else fn->def->native_code = NULL;
+    bender_vm.quantum = 1;
+    r->interrupts = 0;
+    r->signal = BENDER_SIGNAL_OK;
+    r->value = bender_wrap_nil();
+    for (int i = 0; i < 4096; i++) {
+        Bender x = bender_wrap_nil();
+        bender_vm.quantum_inherit = budget;
+        BenderSignal s = bender_continue(f, bender_wrap_nil(), &x);
+        if (s == BENDER_SIGNAL_OK || s == BENDER_SIGNAL_ERROR) {
+            r->signal = s;
+            r->value = x;
+            break;
+        }
+        assert(s == BENDER_SIGNAL_INTERRUPT);
+        if (r->interrupts < 512) r->pcs[r->interrupts] = nxh_pc_of(f);
+        r->interrupts++;
+        if (r->interrupts == 400) bender_vm.quantum = 0;
+        assert(r->interrupts < 512);
+    }
+    bender_vm.quantum = 0;
+    bender_vm.quantum_inherit = 0;
+    bender_gcunroot(bender_wrap_fiber(f));
+}
+
 /* Differential: identical signal, result/error text and interrupt PC trace.
  * Error values are compared by their formatted text. */
 static void nxh_same(const NxhRun *a, const NxhRun *b) {

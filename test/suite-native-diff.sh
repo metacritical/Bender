@@ -58,6 +58,12 @@ run_fixture() {
     # NXID_<name with - as _> <manifest id>
     awk '{ n = $2; gsub("-", "_", n); print "#define NXID_" n " " $1 }' \
         "$gen/native-executors.txt" > "$gen/ids.h"
+    # NXLINK_<name> <id> for every linked Tier-A kernel (emitter log).
+    awk '/^native-linked /{ n = $3; gsub("-", "_", n); print "#define NXLINK_" n " " $2 }' \
+        "$root/$label-emitter.log" >> "$gen/ids.h"
+    # NXINL_<callee> = the generated S1-a/S1-b inline body of its first site.
+    awk '/^native-inline /{ n = $4; gsub("[^A-Za-z0-9_]", "_", n); if (!(n in seen)) { seen[n] = 1; print "#define NXINL_" n " nx_inl_" $2 "_" $3 } }' \
+        "$root/$label-emitter.log" >> "$gen/ids.h"
     build_case() {
         name=$1; shift
         if ! {
@@ -95,6 +101,7 @@ run_fixture identity test/fixtures/native-identity-key.ben test/native-identity-
 run_fixture puti test/fixtures/native-puti.ben test/native-puti.c
 run_fixture fieldhint test/fixtures/native-field-hint.ben test/native-field-hint.c
 run_fixture inline test/fixtures/native-inline.ben test/native-inline.c test/native-inline-train.ben
+run_fixture tail test/fixtures/native-tail.ben test/native-tail.c test/native-tail-train.ben
 run_fixture superops test/fixtures/native-superops.ben test/native-superops.c
 run_fixture predpolls test/fixtures/native-predicate-polls.ben test/native-predicate-polls.c
 # The same fixture with superinstructions off (generation-1 push + call

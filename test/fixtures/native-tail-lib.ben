@@ -1,0 +1,30 @@
+# AI-authored callee module for test/fixtures/native-tail.ben (S1-b). Like
+# ttfx scene.ben/color.ben, the callees live in an imported module, so call
+# sites reach them through constants (the imported function values).
+#   lerp2  pure, returns a fresh tuple (nested inline with mktup); its
+#          result is discarded by coord, like geom-lerp-point in ttfx.
+#   rnd    round-half-even shape: a Tier-A kernel candidate that the
+#          differential harness link-installs (bender_native_link_install);
+#          before that its original body is inlined (nested).
+#   px     tail-calls rnd: a linked kernel reached by JOP_TAILCALL costs the
+#          VM two polls (no FFI-alias fast path on tail calls).
+#   pair   allocates (mktup) at an ordinary call site.
+#   coord  the tail callee (ctx-coord-on-line shape).
+#   active a pure record predicate using get and len (ctx-char-active?).
+(defn lerp2 [x0 y0 x1 y1 t]
+  [(+ (* (- 1 t) x0) (* t x1)) (+ (* (- 1 t) y0) (* t y1))])
+(defn rnd [x]
+  (def f (math/floor x))
+  (def d (- x f))
+  (cond (< d 0.5) f
+        (> d 0.5) (+ f 1)
+        (if (= 0 (mod f 2)) f (+ f 1))))
+(defn coord [x0 y0 x1 y1 t]
+  (lerp2 x0 y0 x1 y1 t)
+  [(rnd (+ (* (- 1 t) x0) (* t x1))) (rnd (+ (* (- 1 t) y0) (* t y1)))])
+(defn active [ctx i]
+  (def c ((ctx :chars) i))
+  (if (c :on) true
+    (< (get (ctx :scenes) (c :s)) (length (ctx :chars)))))
+(defn px [x] (rnd (* x 2.5)))
+(defn pair [a b] [a b])

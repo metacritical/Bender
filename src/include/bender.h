@@ -1379,6 +1379,22 @@ BENDER_API int bender_native_poll(int condition);
 BENDER_API extern int bender_native_s1a;
 /* Test-only (BENDER_NATIVE_FORCE_DEOPT=1 at init): every inline guard fails. */
 BENDER_API extern int bender_native_force_deopt;
+/* AI-authored (S1-b, src/core/native_inline.c): nested and linked callees
+ * inside inline bodies, and tail sites returning from the executor frame.
+ * bender_native_s1b is the run-time kill switch (BENDER_NATIVE_S1B=<mask>,
+ * read once at init; bit 1 enables every S1-b site, no other bit is used).
+ * bender_native_maybe_collect is JOP_RETURN's / JOP_CALL's GC check (vm.c
+ * maybe_collect); bender_native_gc_due is 1 exactly when that check would
+ * collect now (executors exit to the VM after an allocating inline call
+ * when it is). */
+BENDER_API extern int bender_native_s1b;
+BENDER_API int bender_native_inline_nested_ok(Bender callee, const BenderNativeCode *code,
+                                              int32_t argc);
+BENDER_API int bender_native_linked_shim_ok(Bender callee, BenderCFunction wrapper, int32_t argc);
+BENDER_API int bender_native_tail_return_ok(BenderFiber *f);
+BENDER_API void bender_native_tail_return(BenderFiber *f, Bender value, uint32_t **pc);
+BENDER_API void bender_native_maybe_collect(void);
+BENDER_API int bender_native_gc_due(void);
 BENDER_API int bender_native_inline_ok(BenderFiber *fiber, Bender callee,
                                        const BenderNativeCode *code, int32_t argc);
 BENDER_API int bender_native_poll_room(int32_t n);

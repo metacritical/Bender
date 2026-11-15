@@ -36,9 +36,9 @@ static uint64_t call_exits(void) {
 static uint64_t run_at(int budget, Bender names, Bender ps, int n, NxhRun *vm) {
     Bender argv[3] = { names, ps, bender_wrap_integer(n) };
     NxhRun nat;
-    nxh_run_fn(caller, 0, &NX_CODE(inline_sum), budget, 3, argv, vm);
+    nxh_run_fn_budget(caller, 0, &NX_CODE(inline_sum), budget, 3, argv, vm);
     uint64_t e0 = NX_ENTRIES(inline_sum), x0 = call_exits();
-    nxh_run_fn(caller, 1, &NX_CODE(inline_sum), budget, 3, argv, &nat);
+    nxh_run_fn_budget(caller, 1, &NX_CODE(inline_sum), budget, 3, argv, &nat);
     assert(NX_ENTRIES(inline_sum) > e0 && "native descriptor never entered");
     nxh_same(vm, &nat);
     return call_exits() - x0;

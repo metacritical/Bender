@@ -182,6 +182,11 @@ static inline int nx_checkint(Bender x) {
 # test-callgraph-golden). The code below is written without gensym-producing
 # macros so that loading it does not renumber the analysed program's gensyms.
 (def s1a-on (not= "0" (os/getenv "BENDER_NATIVE_S1A")))
+# AI-authored (S1-b): emit-time switch for the call-tree step 2
+# (tools/native-inline-tree.ben: tail sites, nested and linked callees, the
+# get / len / mktup body ops). BENDER_NATIVE_S1B=0 restores the S1-a output
+# byte for byte. It only acts when the S1-a inliner itself is on.
+(def s1b-on (not= "0" (os/getenv "BENDER_NATIVE_S1B")))
 
 # A `call` that reads a container -- (p 9), (a :k) -- is executed natively by
 # the call ladder (container fast path / inline field read), so it should not
@@ -760,6 +765,10 @@ static inline int nx_checkint(Bender x) {
         (out "  else { NX_BOUNDARY(" (string k) "); }")
         (out "  s[" (string a) "] = ((nxi_ >= 0 && nxi_ < nxl_) ? bender_wrap_integer(nxi_) : bender_wrap_nil()); }"))
 
+      # AI-authored (S1-b): a planned tail site (tools/native-inline-tree.ben)
+      # carries its complete C, ending in this same boundary on refusal.
+      (if (= op 'tcall) (if inline-sites (if (get inline-sites k) ((get inline-sites k) :tail-c) nil) nil) nil)
+      (out ((get inline-sites k) :tail-c))
       (get boundaries op) (out "NX_BOUNDARY(" (string k) "); /* " (string op) ": VM executes once */")
 
       # Equality on primitive non-numbers. The generic comparison path below

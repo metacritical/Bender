@@ -72,7 +72,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
-	tools/loop-executor.ben tools/loop-executor-call.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/profile-merge.ben \
+	tools/loop-executor.ben tools/loop-executor-call.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/profile-merge.ben \
 	tools/profile-divergence.ben tools/work-profile-template.c \
 	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
@@ -275,7 +275,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/vector.c \
 				   src/core/vm.c \
 				   src/core/wrap.c \
-				   src/core/superops.c
+				   src/core/superops.c \
+				   src/core/native_inline.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \

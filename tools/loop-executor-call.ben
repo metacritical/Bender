@@ -46,6 +46,9 @@
       (if isite
         (do
           (out "  if ((nxs1_ & 1) && nxargc_ == " (string (isite :argc))
+               (if (isite :headroom)
+                 (string " && (bender_native_s1b & 1) && f->stackstart + " (isite :headroom) " <= f->maxstack")
+                 "")
                " && bender_native_inline_ok(f, nxcallee_, &" (isite :code) ", nxargc_)"
                " && bender_native_poll_room(" (string (isite :maxp)) ")) {")
           (out "    Bender nxir_; int32_t nxip_ = 1;")
@@ -53,6 +56,12 @@
           (out "      bender_native_poll_consume(nxip_);")
           (out "      s[" (string a) "] = nxir_;")
           (out "      f->stacktop = f->stackstart;")
+          # AI-authored (S1-b): an allocating body (mktup) gets JOP_CALL's GC
+          # check: when a collection is due, collect and leave to the VM at
+          # the next PC, exactly like the alias-call path.
+          (if (isite :allocs)
+            (out "      if (bender_native_gc_due()) { NX_FLUSH(); bender_native_alias_after_call(); NX_VMEXIT(); NX_EXIT(" (string (+ k 1)) ", BENDER_NATIVE_VM); }")
+            nil)
           (out "      goto L" (string (+ k 1)) ";")
           (out "    }")
           (out "  }"))
