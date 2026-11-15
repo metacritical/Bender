@@ -1,5 +1,7 @@
 # Typed-path capability audit
 
+> Note (AI-authored): the `file:line` references below name `bytecode.c`, `compile.c`, `specials.c` and `tools/callgraph.ben` as they were when this was written; those files have since been split into modules, so the line numbers no longer match. See [callgraph-modules.md](callgraph-modules.md) to find the current location.
+
 Date: 2026-10-23
 Status: audit only — **no tracked file in either repo was modified or committed.**
 Scope: `tools/callgraph.ben`, `tools/infer.ben`, `tools/loop-executor.ben`,

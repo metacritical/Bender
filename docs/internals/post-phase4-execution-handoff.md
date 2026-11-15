@@ -1,5 +1,7 @@
 # Post-Phase-4 execution handoff
 
+> Note (AI-authored): the `file:line` references below name `bytecode.c`, `compile.c`, `specials.c` and `tools/callgraph.ben` as they were when this was written; those files have since been split into modules, so the line numbers no longer match. See [callgraph-modules.md](callgraph-modules.md) to find the current location.
+
 ## Purpose and scope
 
 Deliver a trustworthy worked example and an evidence-led decision about the next AOT compiler improvement for a representative game operation. This is not a request to maximize actor count, add a JIT, promise C++/Rust parity, or implement an optimization regardless of evidence.
