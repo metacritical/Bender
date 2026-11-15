@@ -8,7 +8,9 @@
 # interpreter. See docs/internals/native-linked-kernels.md.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def root "/tmp/bender-aot-native-linked-suite")
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-native-linked-" (os/getpid)))
+(os/mkdir tmp-iso)
+(def root (string tmp-iso "/bender-aot-native-linked-suite"))
 (os/execute ["/bin/rm" "-rf" root] :p)
 (os/mkdir root)
 (def lib (string root "/linklib.ben"))
@@ -86,4 +88,5 @@
 # one guard failure that must run the boxed original.
 (assert (string/find "name=lk_rhe calls=9 fallbacks=1" err) (string "linked kernel hit counts: " err))
 (assert (not (string/find "native link install refused" err)) "runtime install accepted the definition")
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

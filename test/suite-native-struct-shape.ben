@@ -26,7 +26,9 @@
 #     :number/string/composite field values stay boxed.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def root "/tmp/bender-aot-native-struct-shape-suite")
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-native-struct-shape-" (os/getpid)))
+(os/mkdir tmp-iso)
+(def root (string tmp-iso "/bender-aot-native-struct-shape-suite"))
 (os/execute ["/bin/rm" "-rf" root] :p)
 (os/mkdir root)
 (def env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
@@ -178,4 +180,5 @@
 (assert (r6 :interp) "same source passes identically under the interpreter")
 (assert (r6 :match) "NEGATIVE: string-field boxed-fallback output byte-matches the interpreter")
 
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

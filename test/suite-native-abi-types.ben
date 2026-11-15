@@ -10,7 +10,9 @@
 # bool parameter flow through a real native call.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def root "/tmp/bender-aot-native-abi-suite")
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-native-abi-types-" (os/getpid)))
+(os/mkdir tmp-iso)
+(def root (string tmp-iso "/bender-aot-native-abi-suite"))
 (os/execute ["/bin/rm" "-rf" root] :p)
 (os/mkdir root)
 (def source (string root "/app.ben"))
@@ -114,4 +116,5 @@
         "ABI guard build succeeds")
 (assert (= 0 (os/execute [guard-binary] :e env))
         "wrong-type calls panic inside the native wrappers")
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

@@ -19,8 +19,10 @@
 # the gate (never as a safety argument on its own).
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-dce-reachable-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def root "/tmp/bender-dce-reachable-suite")
+(def root (string tmp-iso "/bender-dce-reachable-suite"))
 (os/execute ["/bin/sh" "-c" (string "rm -rf " root)] :p)
 (os/mkdir root)
 
@@ -116,4 +118,5 @@
 (assert (not (nil? (string/find "dynamic call site" dyn-out)))
         "pattern 3 diagnostic cites the dynsite taint")
 
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

@@ -13,8 +13,10 @@
 # CORRECT answer -- never a crash, never wrong output.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (or (os/getenv "TMPDIR") "/tmp") "/bender-native-dispatch-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def root "/tmp/bender-aot-native-dispatch-suite")
+(def root (string tmp-iso "/bender-aot-native-dispatch-suite"))
 (os/execute ["/bin/rm" "-rf" root] :p)
 (os/mkdir root)
 (os/mkdir (string root "/cache"))
@@ -171,4 +173,5 @@
 (assert (= :open (get (get (vals-row "vopen") :vals) 0))
         "over-cap slot (>8 distinct values) is marked :open, never a huge set")
 
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)
