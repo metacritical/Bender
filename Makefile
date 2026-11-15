@@ -512,11 +512,15 @@ endif
 
 # AI-authored read-only placement gate for the page-aligned hot text region
 # (src/core/layout.h, docs/internals/code-layout.md).
+.PHONY: test-no-fixed-tmp
+test-no-fixed-tmp:
+	@$(PYTHON) test/test-no-fixed-tmp.py
+
 .PHONY: test-layout
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit test-callable-array test-layout $(FIBERTEST_FOR_TEST)
+test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit test-callable-array test-layout test-no-fixed-tmp $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
