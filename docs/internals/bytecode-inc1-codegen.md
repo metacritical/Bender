@@ -99,6 +99,40 @@ settable as a dynamic binding), restores the pre-increment code generator
 byte-for-byte. This includes poll points. It affects compilation only: a
 runtime built with it set at build time also has a legacy boot image.
 
+### Known limitation: stale debugger locals under the legacy codegen
+
+AI-authored note. The legacy codegen (generation 0) copies every `def`
+result into its named slot. The dead-store pass then often drops that
+copy, because value numbering redirected the binding's uses to the
+source. Neither pass touches the symbol map, so the binding's entry still
+names the slot the copy would have written. In this example `debug/stack`
+lists `y` and `z` with `true`, the `and` temporaries left in those slots,
+from the instruction after each binding is born until the function
+returns:
+
+```janet
+(fn [a b]
+  (def x (+ a 1))
+  (when (and (> x 1) (< b 5))
+    (def y (* x b))
+    (def z (+ y 1))
+    z))
+```
+
+Generations 1 and 2 coalesce such copies (item c above), so this shape
+shows correct values there. The pass can still drop other stores to named
+slots without updating the symbol map in those generations. The
+increment 3 branch's generation 3 maintains the symbol map whenever it
+removes a store (`docs/internals/bytecode-inc3-coalesce.md` on that
+branch).
+
+This is deliberately left unfixed for generation 0. The kill switch
+promises the pre-increment bytecode byte for byte, and that includes
+symbol maps: the canonical corpus dump compares them. So the legacy
+codegen is for reproducing old bytecode, not for debugging.
+`test/suite-codegen-inc3.ben` (increment 3) exempts generation 0 from its
+locals check for this reason.
+
 ## Codegen generation and PGO
 
 Compiler-produced FuncDefs carry a two-bit codegen generation in flag bits
