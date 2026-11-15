@@ -7,8 +7,10 @@
 # Runs in a child interpreter under a hard time limit.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-lane-stop-wake-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def script (string "/tmp/bender-lane-stop-wake-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-lane-stop-wake-") (os/getpid) ".ben"))
 (spit script ```
 (proc/lanes-start 2)
 (def ok (ev/thread-chan 1))
@@ -26,4 +28,5 @@
 (assert (= 0 (run "")) "a lane's unregistered parked children are woken at stop (no pool env)")
 (assert (= 0 (run "BENDER_LANES=2")) "the same with BENDER_LANES=2")
 (os/rm script)
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

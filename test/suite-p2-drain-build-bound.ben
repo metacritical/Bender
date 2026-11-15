@@ -13,8 +13,10 @@
 # built procs), not the burst size.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-drain-build-bound-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def script (string "/tmp/bender-p2-drain-build-bound-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-p2-drain-build-bound-") (os/getpid) ".ben"))
 (spit script ```
 (proc/lanes-start 1)
 (def ready (ev/thread-chan 1))
@@ -57,4 +59,5 @@
   (assert (<= runq-max 12000)
           (string "the run queue stays near one drain's build bound during a batched burst (max "
                   runq-max ")")))
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

@@ -15,8 +15,10 @@
 # the run queue seen at each wake step must stay near one chunk.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-stop-pace-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def script (string "/tmp/bender-p2-stop-pace-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-p2-stop-pace-") (os/getpid) ".ben"))
 (spit script ```
 (def n 8000)
 (proc/lanes-start 1)
@@ -75,4 +77,5 @@
   (assert (<= runq-max 1024)
           (string "the run queue stays near one chunk while the stop wakes procs (max "
                   runq-max " at a wake step)")))
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

@@ -23,7 +23,9 @@
 # is unaffected and is this phase's positive, proven capability.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def root "/tmp/bender-aot-native-keyword-suite")
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-native-keyword-" (os/getpid)))
+(os/mkdir tmp-iso)
+(def root (string tmp-iso "/bender-aot-native-keyword-suite"))
 (os/execute ["/bin/rm" "-rf" root] :p)
 (os/mkdir root)
 (def env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
@@ -107,4 +109,5 @@
 (assert (r3 :run) "boxed fallback still produces correct output for the dispatch case")
 (assert (r3 :interp) "same source passes identically under the interpreter")
 
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

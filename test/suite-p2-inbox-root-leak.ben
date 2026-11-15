@@ -12,8 +12,10 @@
 # lane's root count after its latest drain, proc/lanes-stats) must not grow.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-inbox-root-leak-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def script (string "/tmp/bender-p2-inbox-root-leak-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-p2-inbox-root-leak-") (os/getpid) ".ben"))
 (spit script ```
 (proc/lanes-start 1)
 (def done (ev/thread-chan 4))
@@ -48,4 +50,5 @@
   (assert (= 1 lane) "lane 1 keeps serving after the failed ops")
   (assert (< (- r1 r0) 30)
           (string "failed inbox ops leave no roots behind (" r0 " -> " r1 ")")))
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

@@ -25,6 +25,8 @@
 # BENDER_GC_SCOPED_FULLROOTS=0.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-lazy-attach-" (os/getpid)))
+(os/mkdir tmp-iso)
 
 (def body ```
 (def mode (get (dyn :args) 1))
@@ -63,7 +65,7 @@
       (/ (- ((debug/gc-env-queue-stats) :absorbs) (e0 :absorbs)) n))
     (printf "%.2f %.2f" (wave 2000) (wave 8000))))
 ```)
-(def script (string "/tmp/bender-gc-lazy-attach-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-gc-lazy-attach-") (os/getpid) ".ben"))
 (spit script body)
 (defn run-child [env mode]
   (def outf (string script ".out"))
@@ -98,4 +100,5 @@
 (assert (and (= 2000 rb) (= 0 sb)) (string "ATTACH_BYTES=1 attaches every proc (" rb " " sb ")"))
 
 (os/rm script)
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

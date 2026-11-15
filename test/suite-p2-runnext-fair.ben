@@ -20,11 +20,13 @@
 # Before the fix both waited for the pair to stop (~busy seconds).
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-runnext-fair-" (os/getpid)))
+(os/mkdir tmp-iso)
 
 (def busy 1.5)
 (def bound 0.5)
 
-(def script (string "/tmp/bender-p2-runnext-fair-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-p2-runnext-fair-") (os/getpid) ".ben"))
 (spit script (string/format ```
 (def busy %q)
 (def shape (keyword (get (dyn :args) 1 "plain")))
@@ -107,4 +109,5 @@
 (run-shape "BENDER_TIMESLICE=0" "plain")
 (run-shape "BENDER_TIMESLICE=0" "try")
 (os/rm script)
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

@@ -4,7 +4,7 @@
  * build of this checkout (state.h's BenderVM layout must match the archive):
  *   cc -Isrc/include -Isrc/conf -Isrc/core \
  *      test/c/test-threaded-abstract-mark-claim.c build/libbender.a \
- *      -lm -lpthread -ldl -o /tmp/bender-test-threaded-claim
+ *      -lm -lpthread -ldl -o "${TMPDIR:-/tmp}/bender-test-threaded-claim"
  */
 #include "bender.h"
 #include "state.h"

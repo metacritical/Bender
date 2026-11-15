@@ -18,6 +18,8 @@
 # their values. The proc/lanes-stats shape with parked procs runs too.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-verify-large-holder-" (os/getpid)))
+(os/mkdir tmp-iso)
 
 (def body ```
 (gcsetinterval 4000000000)
@@ -48,7 +50,7 @@
              (= (kept-a 40) "kept-a40")))
 (print (if ok "intact" "corrupt") " " (if (pos? gminors) "gminors" "no-gminors"))
 ```)
-(def script (string "/tmp/bender-gc-verify-large-holder-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-gc-verify-large-holder-") (os/getpid) ".ben"))
 (spit script body)
 (defn run-child [env]
   (def outf (string script ".out"))
@@ -66,4 +68,5 @@
 (assert (= "intact gminors" t1) (string "global minors ran and kept large holders read back (" t1 ")"))
 (assert (= 0 c2) (string "GC_VERIFY child: dropped large holders are not reported (exit " c2 ")"))
 (assert (= "intact gminors" t2) (string "GC_VERIFY child: kept large holders read back (" t2 ")"))
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

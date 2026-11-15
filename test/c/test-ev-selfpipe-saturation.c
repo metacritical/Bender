@@ -3,7 +3,7 @@
  * Compile after `make build/libbender.a`:
  *   cc -Isrc/include -Isrc/conf -Isrc/core \
  *      test/c/test-ev-selfpipe-saturation.c build/libbender.a \
- *      -lm -lpthread -ldl -o /tmp/bender-test-selfpipe-saturation
+ *      -lm -lpthread -ldl -o "${TMPDIR:-/tmp}/bender-test-selfpipe-saturation"
  * This probes the existing bounded-failure policy, not successful delivery:
  * exhaustion currently asserts. Keep it in a child so the test runner lives.
  */

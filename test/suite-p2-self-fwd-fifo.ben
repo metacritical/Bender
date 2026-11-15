@@ -18,8 +18,10 @@
 # registered right after it and sends m2.
 (import ./helper :prefix "" :exit true)
 (start-suite)
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-self-fwd-fifo-" (os/getpid)))
+(os/mkdir tmp-iso)
 
-(def script (string "/tmp/bender-p2-self-fwd-fifo-" (os/getpid) ".ben"))
+(def script (string (string tmp-iso "/bender-p2-self-fwd-fifo-") (os/getpid) ".ben"))
 (spit script ```
 (proc/lanes-start 1)
 (def ready (ev/thread-chan 1))
@@ -68,4 +70,5 @@
   (assert (= 0 code) (string "child exits cleanly (" code ")"))
   (assert (= "(:m1 :m2)" text)
           (string "the target receives one sender's messages in send order (" text ")")))
+(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)
