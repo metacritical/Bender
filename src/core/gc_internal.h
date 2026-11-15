@@ -414,6 +414,7 @@ BENDERGC_PRIVATE void bender_deinit_block(BenderGCObject *mem);
 BENDERGC_PRIVATE int bender_check_liveref(Bender x);
 BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int heap_kind, int is_minor, uint32_t only_owner);
 BENDERGC_PRIVATE void bender_quarantine_drain(void);
+BENDERGC_PRIVATE void bender_sweep_weak_drop_list(BenderGCObject *current);
 
 /* gc_slab.c */
 BENDERGC_PRIVATE BenderSlabState *bender_slab_state(void);

@@ -7723,6 +7723,7 @@
      # contiguous block in the amalgamation (layout-sensitive; see
      # docs/internals/gc-module-map.md).
      "src/core/gc_mark.c"
+     "src/core/gc_sweep.c"
      "src/core/inttypes.c"
      "src/core/io.c"
      "src/core/marsh.c"
