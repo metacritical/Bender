@@ -518,7 +518,13 @@ else
 FIBERTEST_FOR_TEST=fibertest
 endif
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit test-callable-array $(FIBERTEST_FOR_TEST)
+# AI-authored read-only placement gate for the page-aligned hot text region
+# (src/core/layout.h, docs/internals/code-layout.md).
+.PHONY: test-layout
+test-layout: $(BENDER_TARGET)
+	$(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'
+
+test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit test-callable-array test-layout $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
