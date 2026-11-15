@@ -1,0 +1,13 @@
+# AI-authored: suite-aot-profile-env.ben must pass even when the caller's
+# environment has BENDER_NO_PROFILE=1 (benchmark and gate shells export
+# it). Before the suite dropped the variable for its children, the image it
+# builds wrote no auto-PGO profile and the suite failed.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1" :out :pipe :err :out}))
+(def proc (os/spawn ["./build/bender" "test/suite-aot-profile-env.ben"] :pe env))
+(def [code out] (ev/gather (os/proc-wait proc) (ev/read (proc :out) :all)))
+(assert (= 0 code) (string "suite-aot-profile-env passes with BENDER_NO_PROFILE=1 inherited:\n" out))
+
+(end-suite)
