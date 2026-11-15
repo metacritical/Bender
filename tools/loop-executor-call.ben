@@ -25,6 +25,29 @@
 (def s4b-on (if (= "0" (os/getenv "BENDER_NATIVE_S4")) false
               (not= "0" (os/getenv "BENDER_NATIVE_S4_CFUN"))))
 
+# A call site whose callee is a cfunction constant loaded right before it
+# can only take the direct path when that constant is a core math function:
+# any other constant (buffer/push-byte, string/format, ...) would pay the test
+# on every call for nothing, so no test is emitted there. Callees from slots,
+# environments (a kernel wrapper bound by name) and functions keep it.
+(def- s4b-pure-names
+  {"math/floor" true "math/ceil" true "math/sqrt" true "math/sin" true "math/cos" true
+   "math/tan" true "math/exp" true "math/log" true "math/abs" true "math/trunc" true
+   "math/round" true "math/pow" true "math/atan2" true "math/hypot" true})
+(defn- s4b-site? [d k c]
+  (def bc (d :bytecode))
+  (def prev (if (> k 0) (get bc (- k 1)) nil))
+  (def consts (if (d :constants) (d :constants) []))
+  (if (if prev (if (= 'ldc (prev 0)) (= (prev 1) c) false) false)
+    (let [v (get consts (prev 2))]
+      (if (cfunction? v)
+        (let [nm (string v)]
+          (if (string/has-prefix? "<cfunction " nm)
+            (if (get s4b-pure-names (string/slice nm 11 -2)) true false)
+            false))
+        true))
+    true))
+
 # The C of a direct pure C function call (nx_s4_pure_cfun proved `cf` returns
 # a number for these arguments): the call's one poll, the call, next PC.
 (defn- emit-pure-cfun [out k a cf argv]
@@ -151,7 +174,7 @@
       (out "      goto L" (string (+ k 1)) ";")
       (out "    }")
       # AI-authored (S4b): a core math function or a clean kernel wrapper.
-      (if s4b-on (emit-pure-cfun out k a "bender_unwrap_cfunction(nxcallee_)" argv) nil)
+      (if (if s4b-on (s4b-site? d k c) false) (emit-pure-cfun out k a "bender_unwrap_cfunction(nxcallee_)" argv) nil)
       (out "    break; }")
       # Container-as-function calls: (table key), (struct key),
       # (array index), ... are exactly bender_in when argc == 1. The
