@@ -117,6 +117,21 @@ test "$on_total" = "$off_total"
 test "$off_edges" = "0"
 test "$on_edges" -gt 0
 echo "native continuation chain and counter identity passed"
+# AI-authored (bytecode increment 3): fannkuch's count-flips frame ends
+# exactly at the fiber stack's capacity. Its container reads push nothing,
+# so they must stay native; when the executor demanded room for a push it
+# never makes, every read exited to the VM (99,504 exits for 5,040 calls
+# at size 7), and nothing ever grew the stack.
+BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot bench/benchmarksgame/fannkuch.ben --native \
+    --no-auto-pgo -o "$root/fannkuch" > "$root/fannkuch-build.log" 2>&1
+"$root/fannkuch" --work-profile - 7 > "$root/fannkuch.out" 2> "$root/fannkuch.prof"
+grep -q 'Pfannkuchen(7) = 16' "$root/fannkuch.out"
+cf_exits=$(sed -n 's/.*"name":"count-flips","entries":[0-9]*,"ops":[0-9]*,"vm_exits":\([0-9]*\).*/\1/p' "$root/fannkuch.prof" | head -1)
+test -n "$cf_exits"
+if [ "$cf_exits" -gt 6000 ]; then
+    echo "count-flips container reads exit to the VM: $cf_exits exits for 5040 calls" >&2; exit 1
+fi
+echo "capacity-boundary container reads stay native ($cf_exits exits for 5040 calls)"
 build_case() {
     name=$1
     shift

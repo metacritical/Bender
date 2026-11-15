@@ -19,6 +19,15 @@
 # program's gensyms (test-callgraph-golden).
 
 (defn emit-call-site [out d k a c inline-sites field-pcs cont-pcs fused]
+  # AI-authored (bytecode increment 3): in generation-3 definitions the
+  # fused sites check the fiber's push capacity only on the paths that push
+  # (FFI alias, continuation). The read paths (container, core predicate)
+  # push nothing, and the VM's own fast path checks only maxstack, so a frame
+  # ending exactly at the stack's capacity used to exit at every container
+  # read with nothing ever growing the stack (fannkuch's count-flips,
+  # 1.79x slower). Earlier generations emit exactly what they did. (No
+  # `and`: on symbols it binds a gensym, renumbering the analysed program's.)
+  (def push-room-late (>= (band (brshift (get d :flags 0) 29) 3) 3))
   (def argv (if fused "nxargv_" "f->data + f->stackstart"))
   (def argv0 (if fused "nxargv_[0]" "f->data[f->stackstart]"))
   (if (= k (- (length (d :bytecode)) 1))
@@ -34,7 +43,9 @@
           # pending pushed argument or a push the VM would grow or reject
           # is the VM's case: exit before any effect, the VM re-executes
           # the whole superinstruction at this PC.
-          (out "  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack || f->stacktop + 1 > f->capacity) { NX_BOUNDARY(" (string k) "); }")
+          (if push-room-late
+            (out "  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack) { NX_BOUNDARY(" (string k) "); }")
+            (out "  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack || f->stacktop + 1 > f->capacity) { NX_BOUNDARY(" (string k) "); }"))
           (out "  Bender nxargv_[1]; nxargv_[0] = " fused ";")
           (out "  int32_t nxargc_ = 1;"))
         (out "  int32_t nxargc_ = f->stacktop - f->stackstart;"))
@@ -181,6 +192,11 @@
       (out "  if (nxfn_) {")
       (out "      /* Only the direct-wrapper path polls here. Ordinary")
       (out "         JOP_CALL polls after fallback; never poll twice. */")
+      # Room for the push, checked before the poll so the VM's
+      # re-execution polls exactly once.
+      (if (if fused push-room-late false)
+        (out "      if (f->stacktop + 1 > f->capacity) { NX_BOUNDARY(" (string k) "); }")
+        nil)
       (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
       # A wrapper takes its arguments from the fiber stack (C frame).
       (if fused (out "      f->data[f->stacktop++] = nxargv_[0];") nil)
@@ -213,6 +229,9 @@
       (if (and cont-pcs (get cont-pcs k))
         (do
           (out "      uint32_t *nxnpc_ = NULL;")
+          (if (if fused push-room-late false)
+            (out "      if (f->stacktop + 1 > f->capacity) { NX_EXIT(" (string k) ", BENDER_NATIVE_VM); }")
+            nil)
           # call_enter builds the callee frame from the fiber stack; a
           # refusal (0) or its poll (2) touches nothing, so the pushed
           # argument is taken back before the VM re-executes this PC.
