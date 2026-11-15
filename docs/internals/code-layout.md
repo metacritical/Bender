@@ -74,15 +74,20 @@ starts at this byte offset within its page. A non-zero phase is made by
 `BENDER_HOT_ENTRY_PAD_HERE` in `src/core/vm.c`: a never-called, page-aligned
 function of exactly that many bytes, emitted in the hot section directly in
 front of `run_vm`. The hot functions emitted after `run_vm` shift with it;
-the ones before it do not. Page offset 0 is not automatically fast: it puts
-`run_vm`'s jump targets in whichever class of the 8-byte-period effect its
-code happens to give. For `run_vm` as of master ab3469df on an Apple M2 Pro,
-phase 0 was the slow class (mandelbrot img about 0.4% slower than the
-unpinned master it replaced), and phases = 4 (mod 8) were 0.6-1.1% faster
-on mandelbrot. The Apple arm64 default is 52, the phase that was best with
-no workload credibly slower in two sweeps (AI-authored measurements in
-`tmp/layout-phase-gate/` in the main checkout). Other targets use 0, since
-the value is untested there. `-DBENDER_HOT_ENTRY_PHASE=N` (a multiple of 4
+the ones before it do not. The phase decides which class of the
+8-byte-period effect each opcode handler's jump target falls in, and that
+is per handler: a 4-byte shift moves every handler to the other class, so
+it speeds up the programs whose hot handlers were slow and slows down the
+programs whose hot handlers were fast.
+
+For `run_vm` as of master ab3469df on an Apple M2 Pro (AI-authored
+measurements in `tmp/layout-phase-gate/` in the main checkout), every phase
+= 4 (mod 8) made mandelbrot img about 0.8% faster than phase 0 (that
+recovers its 0.4% cost of pinning) but made revcomp img about 0.8% slower,
+and most also slowed k-nucleotide img, by up to 1.4%. The candidate gated
+against master (phase 52) also cost ttfx-wipe AB 1.1% and spectralnorm AB
+0.3%. No phase recovered mandelbrot without a regression elsewhere, so the
+default stays 0 on every target. `-DBENDER_HOT_ENTRY_PHASE=N` (a multiple of 4
 below 4096) overrides it.
 
 **Re-run the probe when `run_vm` changes.** The phase is a property of
@@ -90,14 +95,18 @@ below 4096) overrides it.
 `run_vm`'s later handlers by 4 bytes (any odd number of instructions added or
 removed ahead of them) can flip the class, so a feature that changes
 `run_vm` should re-run `bench/layout-phase-probe.sh OUTDIR` on a quiet
-machine and update the constant if another phase is now better:
+machine and update the constant only if a phase is better with no cell
+credibly slower:
 
     TTFX=/path/to/ttfx bench/layout-phase-probe.sh /tmp/phase-probe-new
 
 It copies the working tree, rebuilds the runtime once per phase (default
 0, 4, ..., 60), checks every runtime's and image's `run_vm` page offset,
-builds the workload images (mandelbrot, nbody, regex-redux, and with `TTFX`
-set ttfx expand/wipe plain images and an expand native AB image), and
+builds the workload images (by default mandelbrot, nbody, regex-redux, and
+with `TTFX` set ttfx expand/wipe plain images and a five-effect PGO native
+image; `WORKS` adds revcomp, k-nucleotide, binary-trees, fannkuch, fasta,
+spectralnorm and some native images; include revcomp and k-nucleotide,
+which moved the other way last time), and
 prints a table of paired cycles ratios against phase 0 with bootstrap 95%
 CIs. Pick the phase that is best overall with no cell credibly slower, and
 gate the change against master with a phase-0 build of the same source as
