@@ -56,6 +56,12 @@
           (out "      bender_native_poll_consume(nxip_);")
           (out "      s[" (string a) "] = nxir_;")
           (out "      f->stacktop = f->stackstart;")
+          # AI-authored (S1-b): an allocating body (mktup) gets JOP_CALL's GC
+          # check: when a collection is due, collect and leave to the VM at
+          # the next PC, exactly like the alias-call path.
+          (if (isite :allocs)
+            (out "      if (bender_native_gc_due()) { NX_FLUSH(); bender_native_alias_after_call(); NX_VMEXIT(); NX_EXIT(" (string (+ k 1)) ", BENDER_NATIVE_VM); }")
+            nil)
           (out "      goto L" (string (+ k 1)) ";")
           (out "    }")
           (out "  }"))

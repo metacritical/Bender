@@ -37,7 +37,8 @@
 # Frame headroom: the site proves stackstart + the tree's summed frame sizes
 # fit under maxstack, so no nested VM call could have raised "stack overflow".
 #
-# Run-time switch: bit 1 of BENDER_NATIVE_S1B (bender_native_s1b).
+# Run-time switches: bit 1 of BENDER_NATIVE_S1B (bender_native_s1b), and the
+# S1-a inliner's own bit (bender_native_s1a) at tail sites as at call sites.
 
 (def- min-tail-calls 64)
 (def- max-depth 3)
@@ -75,6 +76,7 @@
   (def ext @{:shape @{} :shape-key->id @{} :fwd @{}
              :code @"" :protos @"" :linked-cands @{} :tail-sites @{} :lines @[]})
   (def memo @{})
+  (def bodies @{})
   (def active @{})
   (var depth 0)
   (defn- callee-def [cd]
@@ -94,51 +96,63 @@
     (put (ext :fwd) code-id true)
     code-id)
   (var nested-kind nil)
-  (defn- call-kind [abs nargs]
+  (defn- call-kind [abs nargs tail]
     (when (and abs (= :fn (abs 0)) (< depth max-depth))
-      (nested-kind (abs 1) nargs)))
+      (nested-kind (abs 1) nargs tail)))
   (put ext :call-kind call-kind)
   (set nested-kind
-    (fn [f nargs]
+    (fn [f nargs tail]
       (def cd (disasm f))
       (when (disasm-ok? cd nargs)
         (def hit (callee-def cd))
         (when hit
           (def [cid cdef] hit)
-          (def memo-key [cid nargs])
+          # A tail call and a plain call of the same kernel cost the VM a
+          # different number of polls (below), so they are distinct kinds.
+          (def memo-key [cid nargs (if tail true false)])
           (if (has-key? memo memo-key) (get memo memo-key)
             (if (get active cid) nil
               (do
                 (put active cid true)
                 (++ depth)
-                (def pl (analyze cd (array/new-filled nargs nil) ext))
+                (def pl (if (has-key? bodies cid) (get bodies cid)
+                          (analyze cd (array/new-filled nargs nil) ext)))
                 (-- depth)
                 (put active cid nil)
                 (def linked-cand (get kernel-ids cid))
                 (def body (when pl (string "nx_tin_" cid)))
                 (def code-id (when pl (shape-id cid cdef)))
-                (when pl
+                (when (and pl (not (has-key? bodies cid)))
                   (buffer/push-string (ext :protos)
                     (string "static int " body "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls);\n"))
                   (buffer/push-string (ext :code) (emit-body body cd pl ext)))
+                (put bodies cid pl)
                 (when linked-cand (put (ext :linked-cands) cid nargs))
+                # VM polls beyond the call's own one. The nested original: its
+                # body's polls. A linked shim reached by JOP_CALL: none (the
+                # FFI-alias fast path calls the wrapper directly). Reached by
+                # JOP_TAILCALL there is no fast path: the tail call polls,
+                # frames into the shim, and the shim's own `tcall wrapper`
+                # polls again -- one extra.
+                (def linked-polls (if tail 2 1))
                 (def kind
                   (when (or pl linked-cand)
-                    @{:extra (if pl (pl :calls) 0)
+                    @{:extra (max (if pl (pl :calls) 0) (if linked-cand (- linked-polls 1) 0))
+                      :allocs (if pl (pl :allocs) false)
                       :headroom (if pl (+ (cdef :slotcount) 12 (pl :headroom)) 12)
                       :emit
-                      (fn [out callee dst tail num]
+                      (fn [out callee dst ctail num]
                         (out "    {")
                         (when linked-cand
                           (def checks (string/join (seq [i :range [0 nargs]] (string " && " (num (string "a[" i "]")))) ""))
                           (out "#if NX_LINKED_" cid)
                           (out "      if (bender_native_linked_shim_ok(" callee ", NX_LINKED_" cid "_WRAPPER, " nargs ")" checks ") {")
-                          (out "        (*polls)++; " dst " = NX_LINKED_" cid "_CALL(a); na = 0; " tail " }")
+                          (out "        *polls += " linked-polls "; " dst " = NX_LINKED_" cid "_CALL(a); na = 0; " ctail " }")
                           (out "#endif"))
                         (when pl
                           (out "      if (bender_native_inline_nested_ok(" callee ", &nx_" code-id "_code, " nargs ")) {")
                           (out "        Bender nr; if (!" body "(bender_unwrap_function(" callee ")->def, a, &nr, polls)) return 0;")
-                          (out "        (*polls)++; " dst " = nr; na = 0; " tail " }"))
+                          (out "        (*polls)++; " dst " = nr; na = 0; " ctail " }"))
                         (out "      return 0; }"))}))
                 (put memo memo-key kind)
                 kind)))))))
@@ -200,7 +214,7 @@
               (out "/* AI-authored (S1-b) tail site: " cname " evaluated inline, returned from this frame. */")
               (out "{ Bender nxcallee_ = s[" (ins 1) "];")
               (out "  int32_t nxargc_ = f->stacktop - f->stackstart;")
-              (out "  if ((bender_native_s1b & 1) && nxargc_ == " (cd :arity)
+              (out "  if ((bender_native_s1a & 1) && (bender_native_s1b & 1) && nxargc_ == " (cd :arity)
                    " && f->stackstart + " headroom " <= f->maxstack"
                    " && bender_native_tail_return_ok(f)"
                    " && bender_native_inline_ok(f, nxcallee_, &nx_" code-id "_code, nxargc_)"
@@ -242,7 +256,8 @@
         (def args (string/join (seq [i :range [0 nargs]] (string "bender_unwrap_number((A)[" i "])")) ", "))
         (buffer/push-string b (string "#define NX_LINKED_" cid " 1\n"
                                       "#define NX_LINKED_" cid "_WRAPPER n_link_" cid "_wrapper\n"
-                                      "#define NX_LINKED_" cid "_CALL(A) bender_wrap_number(" (l :cname) "(" args "))\n")))
+                                      # the wrapper's hit counter, as when it is called
+                                      "#define NX_LINKED_" cid "_CALL(A) (n_link_" cid "_HIT(), bender_wrap_number(" (l :cname) "(" args ")))\n")))
       (buffer/push-string b (string "#define NX_LINKED_" cid " 0\n"))))
   (buffer/push-string b s1a-body)
   (buffer/push-string b (ext :code))

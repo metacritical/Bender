@@ -27,9 +27,14 @@
 # pool, does number arithmetic and comparisons, reads containers through the
 # executors' container fast path, and calls only cfunctions proven pure at run
 # time (bender_native_pure_math_cfun / bender_native_is_indexed_cfun). It
-# never allocates, mutates, signals or raises. Every case it does not handle
-# returns 0 ("deopt") BEFORE any effect, and the caller then performs the
-# ordinary call at the original PC -- so a deopt is exact by construction.
+# never mutates, signals or raises. Every case it does not handle returns 0
+# ("deopt") BEFORE any effect, and the caller then performs the ordinary call
+# at the original PC -- so a deopt is exact by construction. Without the S1-b
+# extension it never allocates either; with it (tools/native-inline-tree.ben)
+# a body may build tuples (mktup, bender_tuple_n), which is unobservable
+# except for GC timing: an allocating body is flagged :allocs and its site
+# runs JOP_CALL's GC check when a collection is due (bender_native_gc_due),
+# and a tail site runs JOP_RETURN's in bender_native_tail_return.
 #
 # Value specialization: when PGO :vals shows a closed set of at most four
 # string values for one parameter (ease's easing name), one body is emitted
@@ -91,7 +96,7 @@
       @{:slots (map (fn [x y] (if (deep= x y) x nil)) (a :slots) (b :slots))
         :pend (map (fn [x y] (if (deep= x y) x nil)) (a :pend) (b :pend))})))
 
-(defn- call-kind [callee-abs nargs &opt ext]
+(defn- call-kind [callee-abs nargs &opt ext tail]
   # :math1 / :math2 / :indexed / :container, a table kind from the S1-b
   # extension (tools/native-inline-tree.ben), or nil (unsupported).
   (cond
@@ -103,7 +108,7 @@
         (and (= nm "indexed?") (= nargs 1)) :indexed
         nil))
     (nil? callee-abs) (if (= nargs 1) :container nil)
-    (if ext ((ext :call-kind) callee-abs nargs) nil)))
+    (if ext ((ext :call-kind) callee-abs nargs tail) nil)))
 
 # Abstract interpretation over the callee's bytecode (forward jumps only).
 # Returns {:reach [bool...] :pred {pc taken?} :kinds {pc kind} :calls n} or nil
@@ -120,6 +125,7 @@
   (var calls 0)
   (var headroom 0)
   (var ext-used false)
+  (var allocs false)
   (var count 0)
   (var ok true)
   (def slots0 (array/new-filled nslots nil))
@@ -177,7 +183,7 @@
           (next1))
         (or (= op 'call) (= op 'tcall))
         (let [cslot (if (= op 'call) (ins 2) (ins 1))
-              kind (call-kind (sl cslot) (length pend) ext)]
+              kind (call-kind (sl cslot) (length pend) ext (= op 'tcall))]
           (if (nil? kind) (set ok false)
             (do
               (put kinds pc kind)
@@ -185,6 +191,7 @@
               (if (table? kind) (set calls (+ calls (kind :extra))) nil)
               (if (table? kind) (set headroom (max headroom (kind :headroom))) nil)
               (if (table? kind) (set ext-used true) nil)
+              (if (table? kind) (if (kind :allocs) (set allocs true) nil) nil)
               (def r (if (and (= kind :indexed) (atom-val (pend 0))) [:atom false] nil))
               (array/clear pend)
               (when (= op 'call) (setv (ins 1) r) (next1)))))
@@ -203,6 +210,7 @@
               (if (table? kind) (set calls (+ calls (kind :extra))) nil)
               (if (table? kind) (set headroom (max headroom (kind :headroom))) nil)
               (if (table? kind) (set ext-used true) nil)
+              (if (table? kind) (if (kind :allocs) (set allocs true) nil) nil)
               (setv (ins 1) (if (= kind :indexed) (if (atom-val argv) [:atom false] nil) nil))
               (next1))))
         (or (= op 'ret) (= op 'retn)) nil
@@ -210,7 +218,7 @@
         # AI-authored (S1-b) extension ops, only with an ext: tuple
         # construction and the pure get / len reads.
         (= op 'mktup)
-        (if ext (do (set ext-used true) (setv (ins 1) nil) (array/clear pend) (next1)) (set ok false))
+        (if ext (do (set ext-used true) (set allocs true) (setv (ins 1) nil) (array/clear pend) (next1)) (set ok false))
         (= op 'get) (if ext (do (set ext-used true) (setv (ins 1) nil) (next1)) (set ok false))
         (= op 'len) (if ext (do (set ext-used true) (setv (ins 1) nil) (next1)) (set ok false))
         (or (= op 'jmpif) (= op 'jmpno) (= op 'jmpni) (= op 'jmpnn))
@@ -233,7 +241,7 @@
         (set ok false)))
     (++ pc))
   (if ok {:reach reach :pred pred :kinds kinds :calls calls :headroom headroom
-            :ext-used ext-used} nil))
+            :ext-used ext-used :allocs allocs} nil))
 
 (defn- cs [x] (string x))
 
@@ -596,14 +604,17 @@
                     # inline tree's frame headroom (and the run-time S1-b bit).
                     (var hdr 0)
                     (var used false)
+                    (var allocs false)
                     (var vi2 0)
                     (while (< vi2 (length variants))
                       (def vpl ((variants vi2) 2))
                       (set hdr (max hdr (vpl :headroom)))
                       (if (vpl :ext-used) (set used true) nil)
+                      (if (vpl :allocs) (set allocs true) nil)
                       (++ vi2))
                     (put per k {:fn base :code (string "nx_" code-id "_code") :argc (cd :arity) :maxp maxp
-                                :headroom (if used (+ hdr (cdef :slotcount) 12) nil)})
+                                :headroom (if used (+ hdr (cdef :slotcount) 12) nil)
+                                :allocs (if allocs true nil)})
                     (put sites eid per)
                     (array/push lines (string "native-inline " eid " " k " " cname " callee=" cid
                                               " variants=" (string/join (map (fn [x] (string (or (x 0) "*"))) variants) ",")

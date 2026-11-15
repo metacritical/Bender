@@ -45,8 +45,9 @@
 #endif
 
 /* Run-time kill switch (BENDER_NATIVE_S1B=<mask>, read once by the VM with
- * the other native masks): bit 1 tail sites and nested/linked callees,
- * bit 2 the extended pure ops (get, len, mktup) at ordinary sites. */
+ * the other native masks): bit 1 enables every S1-b inline site -- tail
+ * sites, and ordinary sites whose bodies need nested/linked callees or the
+ * extended pure ops (get, len, mktup). No other bit is used. */
 BENDER_API int bender_native_s1b = 3;
 
 /* Identity of a callee called from INSIDE an inline body: the same proof
@@ -98,11 +99,14 @@ BENDER_API int bender_native_linked_shim_ok(Bender callee, BenderCFunction wrapp
 }
 
 /* The caller frame a tail return would resume, or NULL. Exactly the
- * refusal set of bender_native_ret_pop (vm.c): a breakpoint, an active
+ * refusal set of bender_native_ret_pop (vm.c): the native-continuation
+ * switch off, a breakpoint, an active
  * profile (bender_profile_return must run), an ENTRANCE frame (its return
  * is a signal out of run_vm), a TAILCALL frame, the root frame, a C caller
  * frame, and a caller whose committed word is not a call. */
 static uint32_t *tail_return_cpc(BenderFiber *f) {
+    /* BENDER_NATIVE_NO_CONTINUATION stops every native frame crossing. */
+    if (!bender_vm.native_continuation) return NULL;
     if (f->flags & BENDER_FIBER_BREAKPOINT) return NULL;
     if (NULL != bender_vm.profile_table) return NULL;
     if (f->frame == 0) return NULL;
