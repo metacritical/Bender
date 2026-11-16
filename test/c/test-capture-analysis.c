@@ -1,15 +1,21 @@
-/* AI-authored C1 finite contracts. Exact generated full amalgamation only.
+/* AI-authored C1 finite contracts. Exact full amalgamation or matching static ABI.
  * No malformed object is executed. Cycle controls restored before any GC.
- * Source-only pending independent review: no build/run claimed. */
-#ifndef C1_AMALGAMATION
-#error "Use the exact source-bound full amalgamation"
-#endif
+ * Source/config-qualified results are recorded separately for each build. */
+#ifdef C1_AMALGAMATION
 #include C1_AMALGAMATION
+#else
+#include "features.h"
+#include <bender.h>
+#include "state.h"
+#include "bytecode_capture_model.h"
+#endif
 #ifdef NDEBUG
 #error "C1 contracts require active assertions"
 #endif
 #include <assert.h>
 #include <stdio.h>
+#include <stddef.h>
+#include <string.h>
 
 static BenderTable *c1_env;
 static int64_t c1_checks;

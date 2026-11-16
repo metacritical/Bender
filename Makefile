@@ -537,12 +537,18 @@ test-no-fixed-tmp:
 
 # AI-authored private C1 diagnostic contracts; no language API or lowering.
 .PHONY: test-capture-analysis
+ifeq ($(BENDER_NO_AMALG), 1)
+test-capture-analysis: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		test/c/test-capture-analysis.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-capture-analysis-modular
+	BENDER_LANES=0 $(RUN) ./build/test-capture-analysis-modular
+else
 test-capture-analysis: $(BENDER_TARGET) build/bender.h build/c/bender.c
-	@test '$(BENDER_NO_AMALG)' != 1 || { echo 'C1 fixture unsupported: requires full amalgamation' >&2; exit 1; }
 	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
 		-DC1_AMALGAMATION='"$(abspath build/c/bender.c)"' \
 		test/c/test-capture-analysis.c $(CLIBS) -o build/test-capture-analysis
 	BENDER_LANES=0 $(RUN) ./build/test-capture-analysis
+endif
 
 .PHONY: test-layout
 test-layout: $(BENDER_TARGET)
