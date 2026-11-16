@@ -44,7 +44,8 @@ typedef struct {
     BenderCaptureUse uses[C1_CAPTURE_WORDS];
 } BenderCaptureResult;
 /* Caller supplies rooted finalized objects with real readable backing storage,
- * valid GC metadata, and exclusive single-threaded access: no host/debug writes.
+ * valid GC metadata (including readable closure_bitset extent ceil(slotcount/32)),
+ * and exclusive single-threaded access: no host/debug writes.
  * No arbitrary-pointer validation or concurrency guarantee. Output must not alias
  * input storage. Result is a snapshot diagnostic, never an execution capability.
  * Limits may only narrow hard caps. NULL limits selects hard caps. No allocation

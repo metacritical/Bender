@@ -10,6 +10,7 @@ typedef struct {
     int32_t writes[256], definition[256];
     BenderCaptureValueKind kinds[256];
     uint64_t bits[256];
+    int32_t closure_slot;
     BenderCaptureLimits cap;
     BenderCaptureResult *out;
 } CaptureScan;
@@ -109,6 +110,7 @@ static int capture_parent(CaptureScan *s, const BenderFuncDef *p) {
             if (s->out->closure_pc >= 0 || (w >> 16) != 0)
                 return capture_fail(s, C1_REASON_SHAPE);
             closure_slot = (w >> 8) & 255;
+            s->closure_slot = closure_slot;
             s->writes[closure_slot]++;
             s->out->closure_pc = pc;
         } else if (op == JOP_RETURN) {
@@ -126,6 +128,12 @@ static int capture_parent(CaptureScan *s, const BenderFuncDef *p) {
 }
 static int capture_use(CaptureScan *s, const BenderFuncDef *p, int32_t slot, int32_t pc) {
     BenderCaptureResult *r = s->out;
+    if (slot == s->closure_slot) return capture_fail(s, C1_REASON_ALIAS);
+    if (p->closure_bitset) {
+        if (!capture_work(s, 1)) return 0;
+        if (!(p->closure_bitset[slot >> 5] & (UINT32_C(1) << (slot & 31))))
+            return capture_fail(s, C1_REASON_ENV);
+    }
     int32_t index = 0;
     while (index < r->cell_count) {
         if (!capture_work(s, 1)) return 0;
@@ -136,7 +144,8 @@ static int capture_use(CaptureScan *s, const BenderFuncDef *p, int32_t slot, int
         if (index == s->cap.max_cells) return capture_fail(s, C1_REASON_LIMIT);
         int parameter = slot < p->arity;
         if ((parameter && s->writes[slot] != 0) || (!parameter &&
-                (s->writes[slot] != 1 || s->definition[slot] >= r->closure_pc)))
+                (s->writes[slot] != 1 || s->definition[slot] < 0 ||
+                 s->definition[slot] >= r->closure_pc || s->kinds[slot] == C1_VALUE_UNKNOWN)))
             return capture_fail(s, C1_REASON_WRITE);
         BenderCaptureCell *cell = r->cells + r->cell_count++;
         cell->slot = slot;
@@ -181,6 +190,8 @@ void bender_capture_analyze(BenderFunction *factory, const BenderCaptureLimits *
     CaptureScan s;
     memset(&s, 0, sizeof(s));
     s.out = result;
+    s.closure_slot = -1;
+    for (int32_t i = 0; i < 256; i++) s.definition[i] = -1;
     if (!capture_limits(&s, limit) || !factory) return;
     size_t mark = bender_gcshadow_mark();
     bender_gcshadow_push(bender_wrap_function(factory));
