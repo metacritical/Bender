@@ -6,7 +6,7 @@ from pathlib import Path
 import argparse,hashlib,importlib.util,json,os,re,subprocess,sys
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('c0',ROOT/'test/c0-fixture-source.py');c0=importlib.util.module_from_spec(spec);spec.loader.exec_module(c0)
-INPUTS=['src/core/array.c','src/core/vm.c','src/core/gc.c','src/core/util.h','src/core/state.h','src/include/bender.h','test/c/test-array-inline8.c','test/suite-array-inline8.ben','test/inline8-focused.py','test/inline8-measure.c']
+INPUTS=['src/core/array.c','src/core/vm.c','src/core/gc.c','src/core/gc_mark.c','src/core/gc_sweep.c','src/core/gc_slab.c','src/core/gc_stack.c','src/core/gc_owner.c','src/core/gc_alloc.c','src/core/gc_trim.c','src/core/gc_sweep_heaps.c','src/core/gc_census.c','src/core/gc_barrier.c','src/core/gc_roots.c','src/core/gc_verify.c','src/core/gc_collect_scoped.c','src/core/gc_collect.c','src/core/gc_teardown.c','src/core/gc_scratch.c','src/core/gc_internal.h','src/core/util.h','src/core/state.h','src/include/bender.h','test/c/test-array-inline8.c','test/suite-array-inline8.ben','test/inline8-focused.py','test/inline8-measure.c']
 ENV={k:v for k,v in os.environ.items() if not k.startswith(('BENDER_','JANET_')) and k not in ('CFLAGS','CPPFLAGS','LDFLAGS','CPATH','LIBRARY_PATH','MAKEFLAGS','MFLAGS')}
 BASE=['cc','-std=c99','-O1','-g','-ffp-contract=off','-Isrc/include','-Isrc/conf','-Isrc/core']
 NATIVE=[]

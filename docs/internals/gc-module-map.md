@@ -1,0 +1,120 @@
+# Garbage collector module map
+
+AI-authored note for the agent-implemented split of the former 5,193-line
+`src/core/gc.c` (branch `agent/split-gc-5815b147`, based on master 5815b147).
+The user directed the split under the AGENTS.md "Code organization" rule (aim
+for 500 lines or fewer per file, 1,000 at most). It follows the method of the
+bytecode and compiler splits (`docs/internals/bytecode-module-map.md`,
+`docs/internals/compiler-module-map.md`). The code moved verbatim, and the
+original code keeps its authorship and license header. No behavior, ABI or
+exported symbol changed.
+
+| File | Lines | Contents |
+|---|---:|---|
+| `src/core/gc.c` | 226 | the lazily attached GC policy, the pressure hint, the phase 1.1 collection epoch, the stamp log, and `bender_gc_epoch_next` |
+| `src/core/gc_internal.h` | 494 | private interface between these modules (see Linkage), the slab storage types, the shared macros |
+| `src/core/gc_mark.c` | 688 | `bender_mark` and its recursion budget, the per-type markers, the bunch markers, the iterative closure-environment work list and its drain, funcdef and function marking, compiler root marking, the fiber marker and the shallow fiber mark |
+| `src/core/gc_sweep.c` | 453 | abstract finalizers, `bender_deinit_block`, the liveref check, `bender_sweep_list` with its generational and owner filters, the quarantine drain and its cap, `bender_sweep` |
+| `src/core/gc_slab.c` | 351 | the size-class lookup, the owner-bucket teardown, the arena switch, the per-VM slab state, the page allocator, the page directory, the hot page-for-pointer probe, the G1c lane pages |
+| `src/core/gc_stack.c` | 218 | the fiber stack pool over the lane pages, and the pool accounting check |
+| `src/core/gc_owner.c` | 232 | object age and owning-fiber queries, the P-lanes code-cache pinning family, the arena statistics, `bender_gc_page_info`, the pinning test hook |
+| `src/core/gc_alloc.c` | 356 | `bender_slab_alloc` with its bump, shy and recycled routes, `bender_gc_release`, a dying fiber's cursors, page teardown, the old-list merge |
+| `src/core/gc_trim.c` | 210 | the G1b trim mode, the freelist purge, the trim pass and its check, the major reset |
+| `src/core/gc_sweep_heaps.c` | 483 | the weak-drop walk, the stale reachable-bit clear, the per-kind sweep driver, the page-table and heap verifiers, the parked-fiber drain, the global and owned sweeps |
+| `src/core/gc_census.c` | 213 | the per-owner page-count introspection table, census insertion and swap removal, the scoped-immunity query, `bender_gc_touch`, the minor reachability gate |
+| `src/core/gc_barrier.c` | 394 | the generational write barrier and its owner-bucket append, the remembered-set cap, `bender_gcalloc` |
+| `src/core/gc_roots.c` | 144 | scratch teardown and lookup, the deferred-value drain, `bender_mark_roots` |
+| `src/core/gc_verify.c` | 209 | the young-edge verifier and the minor verifier (development only, env-gated) |
+| `src/core/gc_collect_scoped.c` | 676 | the cross-fiber remembered set's owner buckets, the per-fiber minor reset and no-candidate short circuits, the scoped-mode switch, the retire lists, `bender_collect_fiber_minor`, the per-proc shared roots, the proc verifier, `bender_collect_process` |
+| `src/core/gc_collect.c` | 296 | the per-lane probe clock, the probed entry points, the major-census log, `bender_collect`, the minor and full collect bodies |
+| `src/core/gc_teardown.c` | 373 | the root array and identity comparison, the shadow roots, unrooting, the census splice, the process-exit finalizers, `bender_clear_memory`, the GC suspend primitives |
+| `src/core/gc_scratch.c` | 118 | the scratch memory API |
+
+`gc_mark.c` (688) and `gc_collect_scoped.c` (676) are above the 500-line
+preference and well under the 1,000-line ceiling. Each is one cohesive family:
+marking, and the scoped/per-owner collections. The compiler split kept two
+modules above the preference for the same reason (`specials_def.c`,
+`specials_ctlcond.c`). The totals are larger than a plain line shuffle because
+every module carries the project license header, the AI-authored module note
+and its own include block.
+
+## Linkage
+
+Two macros in `gc_internal.h` carry the split, both modelled on
+`BENDERC_PRIVATE`:
+
+- `BENDERGC_PRIVATE` is `static` under `BENDER_AMALG` and empty otherwise.
+  Every helper this header declares was `static` before the split. In the
+  amalgamation — one translation unit, which builds the shipped runtime — it
+  stays `static`, so the generated code and its layout are unchanged. Compiled
+  file by file (the bootstrap compiler, meson, `BENDER_NO_AMALG`) it gets
+  external linkage, so the split modules can call each other.
+- `BENDERGC_EXTERN` is the companion for file-scope variables: `static` under
+  the amalgamation, so the one definition the owning module keeps serves the
+  whole unit; `extern` otherwise, so the definition lives in exactly one
+  object.
+
+The variables that had to be shared this way are the four debug switch slots,
+`bender_gc_minor_pruned`, `depth` (the mark recursion budget), the
+`BENDER_GC_COUNT` counters, `bender_gc_epoch`, `bender_stamp_log_depth`, the
+four closure-environment work-list fields and `bender_gc_pin_flipped_pages`.
+
+The shared macros are the epoch stamp and reachability pair (moved verbatim,
+`bender_gc_stamp` included as a header-local `static inline`, the same
+treatment the bytecode split gave its bitset helpers), the
+`BENDER_ROOT_TRACE_ON` / `BENDER_PROC_VERIFY_ON` / `BENDER_GC_VERIFY_ON` /
+`BENDER_GC_VERIFY_OLD_HOLDERS_ON` switch macros, `BENDER_GC_WORK_TICK`, the
+optional `BENDER_NATIVE_TELEMETRY` default, `BENDER_XFB_MAX`, `BENDER_SLAB_IN_ARENA`
+and the ASan poison pair.
+
+Types moved verbatim into the header because more than one module needs them:
+the slab size and age constants, `BenderSlabPage`, `BenderStackPoolPage`,
+`BenderLaneRun`, `BenderSlabState`, the xfb bucket node, the inline8 alignment
+asserts, and the size-class ceiling table. The table is `static const` in the
+header under both build modes, which is sound because each module that uses it
+only ever reads it and the amalgamation has exactly one copy.
+
+Every helper that was `static` and is used by only one module stayed `static`
+in that module. The ones with no caller outside their module but which belong
+to a family whose siblings the header declares were spelled `BENDERGC_PRIVATE`
+rather than `static`, so all helpers of a module share one linkage rule.
+
+## Build lists
+
+The modules are listed in the Makefile (`BENDER_CORE_SOURCES`, and the header in
+`BENDER_LOCAL_HEADERS`), in `meson.build` (`core_src`, `core_headers`) and in
+the amalgamation lists in `src/boot/boot.ben`. `build_win.bat` and `plan9.mk`
+glob `src/core/*.c`.
+
+In the amalgamation the new modules come directly after `gc.c`, in the order of
+the table above, which is the order the code had in the original file. The
+translation unit therefore holds the same code in the same order, so every
+function outside that block keeps its address. That matters because a 36-byte
+shift before `run_vm` was measured to move whole-program time by about 4%
+(`docs/internals/bytecode-module-map.md`). `gc_internal.h` is listed after
+`compile.h`, because it refers to `BenderCompiler`.
+
+Keep this ordering when adding or renaming modules here.
+
+## Hot text
+
+Six functions carry `BENDER_HOT`, and each kept its marker on its function as
+it moved: `bender_mark` (`gc_mark.c`), `bender_sweep_list` (`gc_sweep.c`),
+`bender_slab_state` and `bender_slab_page_for` (`gc_slab.c`),
+`bender_gc_barrier` and `bender_gcalloc` (`gc_barrier.c`).
+`make test-layout` still reports 34 of 35 hot functions checked with `run_vm`
+at page offset 0.
+
+## Observable differences
+
+`bender_assert` failure messages report the new file names and line numbers,
+and so do the `__FILE__`-derived strings and the cold assertion paths they
+carry. Nothing else is observable: the bytecode, the collections and the
+exports are identical, which the suites and the callgraph golden comparison
+verify.
+
+The development probe patches under `tools/` (`gc-spawn-probe.patch`,
+`alloc-census-probe.patch`, `slab-page-probe.patch`,
+`alloc-census-general.patch`) were written against the single file and no
+longer apply as-is; each now carries a note naming the module its hunks belong
+to.

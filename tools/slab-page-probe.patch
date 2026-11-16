@@ -12,6 +12,16 @@
 # granularity multiplied by per-fiber page ownership.
 #
 # Apply with:  patch -p0 < tools/slab-page-probe.patch
+#
+# NOTE (AI-authored, gc.c split): gc.c has since been split into the modules
+# listed in docs/internals/gc-module-map.md, so the context lines and line
+# numbers below no longer match the working tree. The code these hunks touch
+# now lives in:
+#   src/core/gc_slab.c     BenderSlabPage, the page allocator
+#   src/core/gc_alloc.c    bender_slab_alloc
+#
+# Re-anchor with `patch -p0 --fuzz=3` and `git apply -3`, or apply by hand at
+# the named module. The instrumentation itself is unchanged.
 --- src/core/gc.c	2026-10-31 17:51:51
 +++ /tmp/gc-with-pageprobe.c	2026-10-31 17:51:51
 @@ -157,6 +157,32 @@

@@ -24,6 +24,15 @@
 # from the same closure, yet the routed spawn marshal-copies one PER PROC.
 #
 # Apply with:  patch -p0 < tools/alloc-census-probe.patch
+#
+# NOTE (AI-authored, gc.c split): gc.c has since been split into the modules
+# listed in docs/internals/gc-module-map.md, so the context lines and line
+# numbers below no longer match the working tree. The code these hunks touch
+# now lives in:
+#   src/core/gc_barrier.c  bender_gc_barrier and bender_gcalloc
+#
+# Re-anchor with `patch -p0 --fuzz=3` and `git apply -3`, or apply by hand at
+# the named module. The instrumentation itself is unchanged.
 --- src/core/gc.c	2026-11-01 10:40:21
 +++ /tmp/gc-with-census.c	2026-11-01 10:40:21
 @@ -2540,10 +2540,60 @@

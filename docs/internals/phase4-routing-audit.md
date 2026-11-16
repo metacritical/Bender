@@ -143,7 +143,7 @@ graph work:
   (`src/boot/boot.ben:4023`), and `cli-main` reaches it at
   `src/boot/boot.ben:6970`. A fresh fiber means a fresh `gc_owner`, and
   nursery accounting plus the scoped-collection trigger are per owner
-  (`src/core/vm.c:305-318`, `src/core/gc.c:2790`).
+  (`src/core/vm.c:305-318`, `src/core/gc_census.c` `bender_gc_touch`).
 - An image is one marshalled environment loaded and run as a single entry
   (`src/boot/boot.ben:7055-7058`), i.e. the same shape as one `do` form.
 
@@ -272,6 +272,7 @@ them a 2-second sample of a 30-second run is unattributable.
 
 Useful existing seams: the completion collector entry
 (`src/core/ev.c:2514`), the scoped-candidate predicate
-(`src/core/gc.c:2766`), the dispatcher relay
+(`src/core/gc_collect_scoped.c` `bender_proc_minor_has_candidates`), the
+dispatcher relay
 (`src/boot/boot.ben:3709-3710`), the channel pack point
 (`src/core/ev.c:1047`), and the foreign wake (`src/core/ev.c:1776`).

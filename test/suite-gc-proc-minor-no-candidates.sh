@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run against an archive built with NATIVE_EXECUTORS=1 (counter assertions).
-# RIPWIRE_TEST_DEPS: src/core/gc.c test/c/test-gc-proc-minor-no-candidates.c
+# RIPWIRE_TEST_DEPS: src/core/gc.c src/core/gc_internal.h src/core/gc_mark.c src/core/gc_sweep.c src/core/gc_slab.c src/core/gc_stack.c src/core/gc_owner.c src/core/gc_alloc.c src/core/gc_trim.c src/core/gc_sweep_heaps.c src/core/gc_census.c src/core/gc_barrier.c src/core/gc_roots.c src/core/gc_verify.c src/core/gc_collect_scoped.c src/core/gc_collect.c src/core/gc_teardown.c src/core/gc_scratch.c test/c/test-gc-proc-minor-no-candidates.c
 set -eu
 : "${BENDER_AOT_TEST_ROOT:?set a private scratch root}"
 root=$(mktemp -d "$BENDER_AOT_TEST_ROOT/proc-minor-no-candidates-XXXXXXXX")

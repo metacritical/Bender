@@ -898,7 +898,7 @@ thread suite 25+/25 stable plus 64 KiB `gcsetinterval` runs over
 suite-boot/peg/ev/marsh green.
 
 Fixed along the way (both pre-existing, both crashers):
-- Slab `bender_slab_page_for` (`src/core/gc.c`) masked any pointer to
+- Slab `bender_slab_page_for` (`src/core/gc_slab.c`) masked any pointer to
   16 KiB and dereferenced it: malloc-large-path and foreign pointers
   could hit unmapped memory (ASan abort in `bender_gc_barrier` via
   `table_put`). Now a per-VM sorted live-page directory gates the
