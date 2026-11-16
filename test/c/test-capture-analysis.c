@@ -214,7 +214,7 @@ static void c1_review_regressions(void) {
 static void c1_negative_sources(void) {
     c1_decline("(fn [a] (var x a) (def f (fn [] x)) (set x a) f)");
     c1_decline("(fn [a p] (var x a) (def f (fn [] x)) (if p (set x 1)) f)");
-    c1_decline("(fn [a n] (var f nil) (while (> n 0) (set f (fn [] a)) (-- n)) f)");
+    c1_decline("(fn [a n] (var f nil) (var remaining n) (while (> remaining 0) (set f (fn [] a)) (-- remaining)) f)");
     c1_decline("(fn [a] (var x a) [(fn [] x) (fn [y] (set x y))])");
     c1_decline("(fn [a] (var x a) (fn [] (set x 1) x))");
     c1_decline("(fn [a] (print a) (fn [] a))");
