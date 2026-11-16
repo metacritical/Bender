@@ -7676,6 +7676,7 @@
      "src/core/gc_internal.h"
      "src/core/compile_internal.h"
      "src/core/bytecode_internal.h"
+     "src/core/bytecode_capture_model.h"
      "src/core/emit.h"
      "src/core/symcache.h"
      # AI-authored (bytecode increment 2): superinstruction support.
@@ -7698,6 +7699,7 @@
      "src/core/bytecode_inline.c"
      "src/core/bytecode_optimize.c"
      "src/core/bytecode_inventory.c"
+     "src/core/bytecode_capture.c"
      "src/core/native_predicates.c"
      "src/core/native_registry.c"
      "src/core/native_link.c"

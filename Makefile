@@ -213,6 +213,7 @@ BENDER_LOCAL_HEADERS=src/core/features.h \
 					src/core/gc_internal.h \
 					src/core/compile_internal.h \
 					src/core/bytecode_internal.h \
+					src/core/bytecode_capture_model.h \
 					src/core/emit.h \
 					src/core/symcache.h \
 					src/core/superops.h \
@@ -227,6 +228,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/bytecode_flow.c \
 				   src/core/bytecode_inline.c \
 				   src/core/bytecode_inventory.c \
+				   src/core/bytecode_capture.c \
 				   src/core/bytecode_lvn.c \
 				   src/core/bytecode_movopt.c \
 				   src/core/bytecode_liveness.c \
@@ -549,6 +551,21 @@ endif
 .PHONY: test-no-fixed-tmp
 test-no-fixed-tmp:
 	@$(PYTHON) test/test-no-fixed-tmp.py
+
+# AI-authored private C1 diagnostic contracts; no language API or lowering.
+.PHONY: test-capture-analysis
+ifeq ($(BENDER_NO_AMALG), 1)
+test-capture-analysis: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		test/c/test-capture-analysis.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-capture-analysis-modular
+	BENDER_LANES=0 $(RUN) ./build/test-capture-analysis-modular
+else
+test-capture-analysis: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DC1_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-capture-analysis.c $(CLIBS) -o build/test-capture-analysis
+	BENDER_LANES=0 $(RUN) ./build/test-capture-analysis
+endif
 
 .PHONY: test-layout
 test-layout: $(BENDER_TARGET)
