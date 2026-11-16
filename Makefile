@@ -567,6 +567,15 @@ test-capture-analysis: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	BENDER_LANES=0 $(RUN) ./build/test-capture-analysis
 endif
 
+# AI-authored ordinary baseline geometry only; no compact runtime path.
+.PHONY: test-capture-baseline
+test-capture-baseline: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	@test '$(BENDER_NO_AMALG)' != 1 || { echo 'capture baseline requires full amalgamation' >&2; exit 1; }
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DC1_BASELINE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-capture-baseline.c $(CLIBS) -o build/test-capture-baseline
+	BENDER_LANES=0 $(RUN) ./build/test-capture-baseline
+
 .PHONY: test-layout
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
