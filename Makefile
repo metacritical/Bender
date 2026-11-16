@@ -122,7 +122,9 @@ NATIVE_EXECUTORS_MODE:=$(NATIVE_EXECUTORS_MODE)-commit-probe
 endif
 
 # Disable amalgamated build
+BENDER_AMALGAMATION_MODE=amalgam
 ifeq ($(BENDER_NO_AMALG), 1)
+	BENDER_AMALGAMATION_MODE=image-only
 	BENDER_TARGET_OBJECTS+=$(patsubst src/%.c,build/%.bin.o,$(BENDER_CORE_SOURCES))
 	BENDER_BOOT_FLAGS+=image-only
 endif
@@ -322,8 +324,23 @@ build/%.boot.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile
 $(BENDER_BOOT): $(BENDER_BOOT_OBJECTS)
 	$(CC) $(BOOT_CFLAGS) -o $@ $(BENDER_BOOT_OBJECTS) $(CLIBS)
 
+# Switching modes changes the contents of bender.c, not just the link inputs.
+# Existing generated files may predate this stamp, so first use invalidates
+# them too. Wait a second when products exist for make 3.81's timestamp
+# resolution.
+.PHONY: amalgamation-mode-check
+amalgamation-mode-check:
+
+build/.amalgamation-mode: amalgamation-mode-check
+	@mode='$(BENDER_AMALGAMATION_MODE)'; stamp=$@; \
+	 if test -f "$$stamp" && test "$$(cat "$$stamp")" = "$$mode"; then :; \
+	 else \
+	   if test -f "$$stamp" || test -f build/c/bender.c; then sleep 1 || exit; fi; \
+	   printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; \
+	 fi
+
 # Now the reason we bootstrap in the first place
-build/c/bender.c: $(BENDER_BOOT) src/boot/boot.ben
+build/c/bender.c: $(BENDER_BOOT) src/boot/boot.ben build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
 
