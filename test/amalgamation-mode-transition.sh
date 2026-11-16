@@ -22,9 +22,11 @@ COMMON_CFLAGS='-std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidd
 LDFLAGS='-rdynamic'
 # Isolate inherited Make and compiler settings; Make and the embedder use the
 # same explicitly selected compiler, linker flags and platform libraries.
+clean_env() {
+    env -i PATH="$PATH" HOME="${HOME:-/tmp}" TMPDIR="${TMPDIR:-/tmp}" "$@"
+}
 run_make() {
-    env -i PATH="$PATH" HOME="${HOME:-/tmp}" TMPDIR="${TMPDIR:-/tmp}" \
-        "$MAKE" -j4 "CC=$CC" "HOSTCC=$CC" "HOSTAR=$AR" \
+    clean_env "$MAKE" -j4 "CC=$CC" "HOSTCC=$CC" "HOSTAR=$AR" \
         "CFLAGS=$CFLAGS" "LDFLAGS=$LDFLAGS" "LIBBENDER_LDFLAGS=$LDFLAGS" \
         "CLIBS=$LIBS" "$@"
 }
@@ -57,7 +59,7 @@ check_mode() {
     else
         grep -q '^/\* Amalgamated build' build/c/bender.c
     fi
-    "$AR" t build/libbender.a > build/amalg-test-members.txt
+    clean_env "$AR" t build/libbender.a > build/amalg-test-members.txt
     grep -qx 'bender.o' build/amalg-test-members.txt
     grep -qx 'shell.o' build/amalg-test-members.txt
     if test "$mode" = 1; then
@@ -72,7 +74,7 @@ check_mode() {
     # Link and execute a real embedder against the selected archive, in each
     # mode, with the explicitly selected runtime compiler and flags.
     # The fixed flag strings intentionally undergo shell word splitting.
-    "$CC" $CFLAGS $COMMON_CFLAGS -Ibuild $LDFLAGS build/amalg-test-embedder.c build/libbender.a $LIBS -o build/amalg-test-embedder
+    clean_env "$CC" $CFLAGS $COMMON_CFLAGS -Ibuild $LDFLAGS build/amalg-test-embedder.c build/libbender.a $LIBS -o build/amalg-test-embedder
     ./build/amalg-test-embedder
 }
 
