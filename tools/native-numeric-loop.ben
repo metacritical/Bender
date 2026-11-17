@@ -1,0 +1,134 @@
+# AI-authored, user-directed bounded scalar residency experiment. Opt in with
+# BENDER_NATIVE_NUMERIC_LOOP=1; unset/0 leaves the generic emitter unchanged.
+# This is one whole-definition contract, not general loop/type inference.
+(import ./bytecode-compat :as bc-compat)
+
+(def enabled (= "1" (os/getenv "BENDER_NATIVE_NUMERIC_LOOP")))
+(def- weighted-bytecode
+  '[(ldi 2 0) (ldi 3 0) (lt 4 3 0) (jmpno 4 5)
+    (mul 5 3 1) (add 2 2 5) (addim 3 3 1) (jmp -5) (ret 2)])
+
+# Do not consume gensyms on module load: the switch-off emitter must preserve
+# analyzed program names. Exact operands also refuse aliases and extra effects.
+(defn- exact-bytecode? [bc]
+  (var matches true)
+  (var i 0)
+  (while (< i 9)
+    (def ins (bc i))
+    (def expected (weighted-bytecode i))
+    (if (not= (length ins) (length expected)) (set matches false)
+      (if (not= (bc-compat/canonical-op (ins 0)) (expected 0)) (set matches false)
+        (do
+          (var j 1)
+          (while (< j (length expected))
+            (if (not= (ins j) (expected j)) (set matches false))
+            (++ j)))))
+    (++ i))
+  matches)
+
+(defn pattern? [d]
+  (if (not enabled) false
+    (cond
+      (not= 2 (d :arity)) false
+      (not= 2 (d :min-arity)) false
+      (not= 2 (d :max-arity)) false
+      (not= 6 (d :slotcount)) false
+      (d :vararg) false
+      (d :structarg) false
+      (d :namedargs) false
+      (not (empty? (if (d :constants) (d :constants) []))) false
+      (not (empty? (if (d :defs) (d :defs) []))) false
+      (not (empty? (if (d :environments) (d :environments) []))) false
+      # Only tags, source/name/symbol metadata and the codegen generation are
+      # harmless. Refuse NEEDSENV, captures, closure bitsets, FFI and unknown bits.
+      (not= 0 (band (if (d :flags) (d :flags) 0) (bnot 0x609cffff))) false
+      (not= 9 (length (d :bytecode))) false
+      (exact-bytecode? (d :bytecode)))))
+
+# Insert immediately after L2, before its unchanged generic comparison.
+# Every entry guard precedes writes; refusal falls through to generic PC2 in
+# this invocation. No pointer, allocation, call, capture or GC is in this region
+# except the existing nonallocating exact poll at each original backedge.
+# Extended-evaluation targets keep the generic operation-by-operation rounding.
+(defn emit-head []
+  ``#if FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_NUMERIC_LOOP) || BENDER_NATIVE_NUMERIC_LOOP)
+{
+#ifdef NX_NUMERIC_LOOP_ENTER
+    if (!NX_NUMERIC_LOOP_ENTER()) goto nxnr_generic2_;
+#endif
+    if (!bender_checktype(s[0], BENDER_NUMBER) ||
+        !bender_checktype(s[1], BENDER_NUMBER) ||
+        !bender_checktype(s[2], BENDER_NUMBER) ||
+        !bender_checktype(s[3], BENDER_NUMBER)) {
+        NX_FALLBACK(); goto nxnr_generic2_;
+    }
+    double nxnr_n_ = bender_unwrap_number(s[0]);
+    double nxnr_scale_ = bender_unwrap_number(s[1]);
+    double nxnr_acc_ = bender_unwrap_number(s[2]);
+    double nxnr_i_ = bender_unwrap_number(s[3]);
+    if (!(nxnr_n_ >= 0.0 && nxnr_n_ <= 1000000.0 && nxnr_n_ == floor(nxnr_n_) &&
+          nxnr_i_ >= 0.0 && nxnr_i_ <= nxnr_n_ && nxnr_i_ == floor(nxnr_i_) &&
+          nxnr_scale_ >= -1.0e100 && nxnr_scale_ <= 1.0e100 &&
+          nxnr_acc_ >= -1.0e100 && nxnr_acc_ <= 1.0e100)) {
+        NX_FALLBACK(); goto nxnr_generic2_;
+    }
+    /* Valid: n,scale,acc,i. Dirty: acc,i,product only after PC4..6.
+     * The comparison is overwritten at PC2; the incoming product may be
+     * nonnumeric and must remain bit-identical on a zero-trip exit. */
+    double nxnr_product_ = 0.0;
+    int nxnr_dirty_ = 0;
+#ifdef BENDER_NATIVE_NUMERIC_LOOP_HOOK
+    BENDER_NATIVE_NUMERIC_LOOP_HOOK(2);
+#endif
+    for (;;) {
+        int nxnr_condition_ = nxnr_i_ < nxnr_n_;
+        NX_TICK(); NX_RETIRE(2);
+#ifdef BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK
+        BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK(2);
+#endif
+        NX_TICK(); NX_RETIRE(3);
+#ifdef BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK
+        BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK(3);
+#endif
+        if (!nxnr_condition_) break;
+        /* Separate double operations; enclosing emitter disables contraction.
+         * Bounds keep every product and accumulated result finite. */
+        nxnr_product_ = nxnr_i_ * nxnr_scale_;
+        NX_TICK(); NX_RETIRE(4);
+#ifdef BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK
+        BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK(4);
+#endif
+        nxnr_acc_ = nxnr_acc_ + nxnr_product_;
+        NX_TICK(); NX_RETIRE(5);
+#ifdef BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK
+        BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK(5);
+#endif
+        nxnr_i_ = nxnr_i_ + 1.0;
+        nxnr_dirty_ = 1;
+        NX_TICK(); NX_RETIRE(6);
+#ifdef BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK
+        BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK(6);
+#endif
+        NX_TICK(); NX_EDGE();
+        if (bender_native_poll(1)) {
+            s[2] = bender_wrap_number(nxnr_acc_);
+            s[3] = bender_wrap_number(nxnr_i_);
+            s[4] = bender_wrap_true();
+            s[5] = bender_wrap_number(nxnr_product_);
+            NX_EXIT(7, BENDER_NATIVE_INTERRUPT);
+        }
+        NX_RETIRE(7);
+#ifdef BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK
+        BENDER_NATIVE_NUMERIC_LOOP_RETIRE_HOOK(7);
+#endif
+    }
+    if (nxnr_dirty_) {
+        s[2] = bender_wrap_number(nxnr_acc_);
+        s[3] = bender_wrap_number(nxnr_i_);
+        s[5] = bender_wrap_number(nxnr_product_);
+    }
+    s[4] = bender_wrap_false();
+    NX_BOUNDARY(8);
+}
+nxnr_generic2_:;
+#endif``)

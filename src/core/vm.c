@@ -2410,7 +2410,8 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
 
     /* opcode -> label lookup if using clang/GCC */
 #ifdef BENDER_USE_COMPUTED_GOTOS
-    static void *op_lookup[255] = {
+    /* All byte values, including debugger-marked opcodes, are valid indices. */
+    static void *op_lookup[256] = {
         &&label_JOP_NOOP,
         &&label_JOP_ERROR,
         &&label_JOP_TYPECHECK,
@@ -2496,6 +2497,10 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
         &&label_JOP_CALL_K,
         &&label_JOP_CALL_I,
         &&label_JOP_CALL_1,
+        &&label_JOP_ADD_NUM,
+        &&label_JOP_SUBTRACT_NUM,
+        &&label_JOP_MULTIPLY_NUM,
+        &&label_JOP_DIVIDE_NUM,
         &&label_unknown_op,
         &&label_unknown_op,
         &&label_unknown_op,
@@ -2663,10 +2668,6 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
         &&label_unknown_op,
         &&label_unknown_op,
         &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op,
-        &&label_unknown_op
     };
 #endif
 
@@ -2772,6 +2773,20 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
 
     VM_OP(JOP_ADD)
     vm_binop(+);
+
+    /* AI-authored guarded numeric aliases: declarations guide selection,
+     * never unchecked unboxing. Reuse the generic checks and overload path. */
+    VM_OP(JOP_ADD_NUM)
+    vm_binop(+);
+
+    VM_OP(JOP_SUBTRACT_NUM)
+    vm_binop(-);
+
+    VM_OP(JOP_MULTIPLY_NUM)
+    vm_binop(*);
+
+    VM_OP(JOP_DIVIDE_NUM)
+    vm_binop(/);
 
     VM_OP(JOP_SUBTRACT_IMMEDIATE)
     vm_binop_immediate(-);

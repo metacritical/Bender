@@ -1,0 +1,31 @@
+{
+  "elapsed_ns": {
+    "resident_control_geomean": 0.536396337215173,
+    "paired_bootstrap95": [
+      0.5338900846010414,
+      0.5387261136795835
+    ],
+    "control_median": 401905500.0,
+    "resident_median": 215336500.0
+  },
+  "process_instructions": {
+    "resident_control_geomean": 0.3589820307405057,
+    "paired_bootstrap95": [
+      0.35887782934662416,
+      0.3590934826878035
+    ],
+    "control_median": 8429142934.5,
+    "resident_median": 3025614001.5
+  },
+  "process_cycles": {
+    "resident_control_geomean": 0.5404934681711876,
+    "paired_bootstrap95": [
+      0.5378976574935954,
+      0.5429840955128697
+    ],
+    "control_median": 1333835751.5,
+    "resident_median": 719824338.0
+  },
+  "checksum_bits": "42a6bcc2a117c000",
+  "scope": "weighted scalar reduction only; same executable; boundary costs included"
+}

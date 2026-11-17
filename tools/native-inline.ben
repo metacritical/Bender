@@ -52,6 +52,8 @@
 # This module is loaded with `dofile` only when BENDER_NATIVE_S1A is not "0"
 # (callgraph-executors), so it never affects the switch-off output.
 
+(import ./bytecode-compat :as bc-compat)
+
 (import ./loop-executor :as loop-executor)
 
 (def- max-inline-ops 200)
@@ -148,7 +150,7 @@
       (def sl (array/slice (st :slots)))
       (def pend (array/slice (st :pend)))
       (def ins (bc pc))
-      (def op (ins 0))
+      (def op (bc-compat/canonical-op (ins 0)))
       (defn setv [a v] (if (< a nslots) (put sl a v) (set ok false)))
       (defn next1 [] (flow pc (+ pc 1) @{:slots sl :pend pend}))
       (cond
@@ -286,7 +288,7 @@
   (for pc 0 n
     (when ((plan :reach) pc)
       (def ins (bc pc))
-      (def op (ins 0))
+      (def op (bc-compat/canonical-op (ins 0)))
       (def nxt (string "goto L" (+ pc 1) ";"))
       (out "L" pc ":;")
       (cond

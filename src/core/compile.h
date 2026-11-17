@@ -90,6 +90,13 @@ typedef struct BenderFopts BenderFopts;
 typedef struct BenderFunOptimizer BenderFunOptimizer;
 typedef struct BenderSpecial BenderSpecial;
 typedef struct BenderRetainedDef BenderRetainedDef;
+typedef struct BenderNumericHint BenderNumericHint;
+
+/* AI-authored compiler-only candidates; independent of analysis retention. */
+struct BenderNumericHint {
+    BenderFuncDef *child;
+    Bender hint;
+};
 
 struct BenderRetainedDef {
     BenderScope *scope; /* Live scope only; cleared at finalization or pop. */
@@ -212,6 +219,7 @@ struct BenderCompiler {
 
     /* Compiler-only, GC-marked identities; never serialized on FuncDefs. */
     BenderRetainedDef *retained_defs;
+    BenderNumericHint *numeric_hints;
     int retain_hinted_exports_for_analysis;
 
     /* Cached version of (dyn *redef*) and (dyn *optimize*) */

@@ -4,6 +4,8 @@
 # flat-struct helpers (nshape names, dead keyword-key loads) that let a
 # closed-shape local table live as a C struct.
 
+(import ./bytecode-compat :as bc-compat)
+
 (import ./callgraph-state :prefix "")
 (import ./callgraph-ctypes :prefix "")
 (import ./infer)
@@ -86,7 +88,7 @@
   (var res nil)
   (while (< q n)
     (def ins (code q))
-    (def op (ins 0))
+    (def op (bc-compat/canonical-op (ins 0)))
     (def rd (operand-slots-of op ins))
     (def psl (push-slots-of op ins))
     (cond

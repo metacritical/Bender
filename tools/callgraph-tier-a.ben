@@ -3,6 +3,8 @@
 # lowering and emit-fn-c, which translates one proven definition's bytecode
 # into an unboxed C function (or returns the refusal reason).
 
+(import ./bytecode-compat :as bc-compat)
+
 (import ./callgraph-state :prefix "")
 (import ./callgraph-ctypes :prefix "")
 (import ./callgraph-walk :prefix "")
@@ -125,7 +127,7 @@
     (put wsets i st0))
   (var wpc 0)
   (each ins code
-    (def wop (ins 0))
+    (def wop (bc-compat/canonical-op (ins 0)))
     (cond
       # Stream F: a NONNEGATIVE integer immediate is exact in uint64_t,
       # so it must not force a u64-reusing slot to refuse. The flow type
@@ -407,7 +409,7 @@
         (def endx (get block-end start))
         (while (and (< pc endx) (nil? bad))
           (def ins (code pc))
-          (def op (ins 0))
+          (def op (bc-compat/canonical-op (ins 0)))
           # call-shaped access is resolved ONCE per site, before the
           # state update below runs: the dest slot often reuses the
           # index temp ((ldi 2 0) (push 2) (call 2 0)), so testing

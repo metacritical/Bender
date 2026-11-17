@@ -184,6 +184,12 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
                 pin = 1;
                 break;
             /* A = B op C */
+            /* AI-authored guarded aliases can invoke user methods even when
+             * their destination is dead. Preserve effects and error order. */
+            case JOP_ADD_NUM:
+            case JOP_SUBTRACT_NUM:
+            case JOP_MULTIPLY_NUM:
+            case JOP_DIVIDE_NUM:
             case JOP_PROPAGATE:
             case JOP_RESUME:
             case JOP_CANCEL:

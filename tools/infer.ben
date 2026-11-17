@@ -15,6 +15,8 @@
 # normalization folds widths to int64/float64 for arithmetic joining —
 # exact widths are FFI-boundary contracts (params/returns), computation
 # runs at the kernel's declared return width.
+(import ./bytecode-compat :as bc-compat)
+
 (def numeric-types
   @{:long true :double true :number true
     :i32 true :i16 true :i8 true
@@ -227,9 +229,11 @@
 (def shape-dst-ops
   @{'ldi 1 'ldc 1 'ldn 1 'ldt 1 'ldf 1 'len 1 'get 1 'in 1 'inim 1 'put 1 'puti 1
     'call 1 'movn 1 'movf 2 'ldu 1
+    'add 1 'sub 1 'mul 1 'div 1
     'mkarr 1 'mktup 1 'mkbtp 1 'mkbuf 1 'mkstr 1 'mkstu 1 'mktab 1})
 
 (defn shape-reads [op ins]
+  (def op (bc-compat/canonical-op op))
   # operand slots READ by op (dst excluded; push*/ret/cond-jumps read
   # the slots they name; mktab reads its pending -- covered by the
   # push-time escape rule). Returns an array (possibly empty).
@@ -484,7 +488,7 @@
               (array/push pending (get st (ins0 3) :unknown))
               (array/push pending-kw (get kconst (ins0 3)))))))
       (def ins (if (get call-superops sop) (superop-as-call ins0) ins0))
-      (def op (ins 0))
+      (def op (bc-compat/canonical-op (ins 0)))
       # Phase 5 pre-pass: runs BEFORE the lattice cond so mktab/call
       # still see the pending list of the PREVIOUS instructions, and so
       # escapes can be detected no matter which lattice arm matches.

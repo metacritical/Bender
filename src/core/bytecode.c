@@ -115,7 +115,11 @@ const enum BenderInstructionType bender_instructions[JOP_INSTRUCTION_COUNT] = {
     JINT_SS, /* JOP_MAKE_SCRATCH_TUPLE, */
     JINT_SSC, /* JOP_CALL_K, */
     JINT_SSU, /* JOP_CALL_I, */
-    JINT_SSS /* JOP_CALL_1, */
+    JINT_SSS, /* JOP_CALL_1, */
+    JINT_SSS, /* JOP_ADD_NUM, */
+    JINT_SSS, /* JOP_SUBTRACT_NUM, */
+    JINT_SSS, /* JOP_MULTIPLY_NUM, */
+    JINT_SSS /* JOP_DIVIDE_NUM, */
 };
 
 /* Keep track of how large corelib is. Useful

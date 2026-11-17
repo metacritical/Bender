@@ -66,6 +66,12 @@ struct BenderAssembler {
  * prefix tree. */
 static const BenderInstructionDef bender_ops[] = {
     {"add", JOP_ADD},
+    /* AI-authored guarded numeric aliases: same operand shape, runtime
+     * checks and overload semantics as add/sub/mul/div, not a type proof.
+     * This table is searched with bender_strbinsearch, so entries MUST
+     * stay in ascending strcmp order: addd sorts between add and addim.
+     * No unchecked-unboxing contract is encoded by these mnemonics. */
+    {"addd", JOP_ADD_NUM},
     {"addim", JOP_ADD_IMMEDIATE},
     {"band", JOP_BAND},
     {"bandim", JOP_BAND_IMMEDIATE},
@@ -82,6 +88,7 @@ static const BenderInstructionDef bender_ops[] = {
     {"cmp", JOP_COMPARE},
     {"cncl", JOP_CANCEL},
     {"div", JOP_DIVIDE},
+    {"divd", JOP_DIVIDE_NUM},
     {"divf", JOP_DIVIDE_FLOOR},
     {"divim", JOP_DIVIDE_IMMEDIATE},
     {"eq", JOP_EQUALS},
@@ -122,6 +129,7 @@ static const BenderInstructionDef bender_ops[] = {
     {"movf", JOP_MOVE_FAR},
     {"movn", JOP_MOVE_NEAR},
     {"mul", JOP_MULTIPLY},
+    {"muld", JOP_MULTIPLY_NUM},
     {"mulim", JOP_MULTIPLY_IMMEDIATE},
     {"neq", JOP_NOT_EQUALS},
     {"neqim", JOP_NOT_EQUALS_IMMEDIATE},
@@ -147,6 +155,7 @@ static const BenderInstructionDef bender_ops[] = {
     {"sru", JOP_SHIFT_RIGHT_UNSIGNED},
     {"sruim", JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE},
     {"sub", JOP_SUBTRACT},
+    {"subd", JOP_SUBTRACT_NUM},
     {"subim", JOP_SUBTRACT_IMMEDIATE},
     {"tcall", JOP_TAILCALL},
     {"tchck", JOP_TYPECHECK}

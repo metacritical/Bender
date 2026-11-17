@@ -1,0 +1,121 @@
+# AI-authored bounded guarded-arithmetic native compatibility regression.
+# No build or timings: exercises the existing emitters with assembled aliases.
+(import ../tools/bytecode-compat :as compat)
+(import ../tools/infer :as infer)
+(import ../tools/loop-executor :as executor)
+(import ../tools/loop-executor-call :as ladder)
+(import ../tools/callgraph-tier-a :as tier)
+(import ../tools/callgraph-tier-a-flow :as flow)
+(import ../tools/callgraph-walk :as walk)
+(import ../tools/callgraph-dce :as dce)
+(import ../tools/callgraph-state :as state)
+
+(var checks 0)
+(defn check [ok message]
+  (++ checks)
+  (unless ok (error message)))
+(defn private-fn [env name] (get (get env name) :value))
+(def inl (dofile "tools/native-inline.ben"))
+(def inl-analyze (private-fn inl 'analyze))
+(def inl-emit (private-fn inl 'emit-body))
+(def s4 (dofile "tools/native-spec.ben"))
+(def s4-emit (private-fn s4 'emit-body))
+(def s4-key (private-fn s4 'descriptor-key))
+(def inl-key (private-fn inl 'descriptor-key))
+
+(defn definition [op]
+  (disasm (asm {:arity 2 :slotcount 3 :bytecode [[op 2 0 1] '(ret 2)]})))
+(defn inference [d &opt params]
+  (infer/analyze @[@{:d d :name "alias" :hint (when params {:params params})}] @{}))
+(defn s4-body [d]
+  (s4-emit @{:bc (d :bytecode) :consts [] :nslots (d :slotcount)} 701 d nil))
+(defn without-words [c d]
+  (string/replace (string/join (map string (d :bytecode-words)) ",") "EXACT_WORDS" c))
+
+(each [generic alias] '[[add addd] [sub subd] [mul muld] [div divd]]
+  (def d (definition generic))
+  (def a (definition alias))
+  (def before (string/format "%j" a))
+  (check (= generic (compat/canonical-op alias)) "alias canonicalization")
+  (check (not (deep= (d :bytecode-words) (a :bytecode-words))) "actual alias words differ")
+  (check (not (deep= (s4-key d) (s4-key a))) "S4 descriptor identity retains exact words")
+  (check (not (deep= (inl-key d) (inl-key a))) "inline descriptor identity retains exact words")
+  (each params [nil [:double :double] [:string :double]]
+    (def ir (inference d params))
+    (def ia (inference a params))
+    (check (deep= (ir :rts) (ia :rts)) "alias has only generic inference evidence")
+    (check (deep= (ir :pts) (ia :pts)) "alias does not refine parameter types"))
+  (when (not= generic 'div)
+    (check (= :unknown (get ((inference a) :rts) 0)) "unproved arithmetic stays unknown"))
+  (check (deep= (infer/shape-reads generic ((d :bytecode) 0))
+                (infer/shape-reads alias ((a :bytecode) 0))) "alias reads both operands")
+  (check (= 1 (get infer/shape-dst-ops (compat/canonical-op alias))) "alias kills stale constant-key evidence")
+  (check (executor/straight-line-eligible? a) "loop executor admits guarded alias")
+  (def ec (executor/emit 701 d))
+  (def ac (executor/emit 701 a))
+  (check (= (without-words ec d) (without-words ac a)) "loop alias emission identical except original descriptor words")
+  (when (or (not= generic 'div) ladder/s4b-on)
+    (check (string/find "NX_NUM(0,0);" ac) "loop preserves first operand guard"))
+  (if (or (not= generic 'div) ladder/s4b-on)
+    (check (string/find "NX_NUM(1,0);" ac) "loop preserves second operand guard")
+    (check (string/find "NX_BOUNDARY(0);" ac) "division stays a VM boundary with S4 disabled"))
+  (when (and (= generic 'div) ladder/s4b-on)
+    (check (string/find "if (!(bender_native_s4 & 4)) { NX_BOUNDARY(0); }" ac) "divd keeps runtime bit-4 gate")
+    (check (string/find " / bender_unwrap_number(s[1])" ac) "divd denominator is a register, not an immediate"))
+  (def ip (inl-analyze d [nil nil]))
+  (def ap (inl-analyze a [nil nil]))
+  (check (and ip ap) "inline analyzer admits alias")
+  (def ic (inl-emit "alias_inline" d ip))
+  (def ai (inl-emit "alias_inline" a ap))
+  (check (= ic ai) "inline alias uses identical checked emission")
+  (check (string/find "bender_checktype(r[0], BENDER_NUMBER)" ai) "inline keeps operand checks")
+  (def sc (s4-body d))
+  (def sa (s4-body a))
+  (check (= (sc :c) (sa :c)) "S4 alias uses identical num-of checks and raw doubles")
+  (check (string/find "!bender_checktype(s[0], BENDER_NUMBER)" (sa :c)) "S4 guards unproved first operand")
+  (check (string/find "!bender_checktype(s[1], BENDER_NUMBER)" (sa :c)) "S4 guards unproved second operand")
+  (check (deep= (flow/writes-of (a :bytecode) 2 0 1) @[[0 ((a :bytecode) 0)]]) "writer scans recognize alias")
+  (each pt [[:double :double] [:string :double] [:unknown :unknown]]
+    (def tc (tier/emit-fn-c 0 d :double pt @{} @{} [:double]))
+    (def ta (tier/emit-fn-c 0 a :double pt @{} @{} [:double]))
+    (check (deep= tc ta) "Tier-A alias has same emission or refusal as generic"))
+  (def positive (tier/emit-fn-c 0 a :double [:double :double] @{} @{} [:double]))
+  (check (dictionary? (positive 0)) "numeric contracts actually emit a Tier-A kernel")
+  (def negative (tier/emit-fn-c 0 a :double [:string :double] @{} @{} [:double]))
+  (check (nil? (negative 0)) "nonnumeric contracts refuse Tier-A emission")
+  # DCE must recognize the opcode AND kill stale function identity at dst.
+  (set state/defs @[@{:d {:constants [math/sin] :bytecode
+    [['ldc 2 0] [alias 2 0 1] ['push 2] ['call 2 1] ['ret 2]]}}])
+  (check (nil? (dce/dce-scan-def 0)) "DCE alias kills stale function-valued destination")
+  # Longer bodies exercise the useful-region mask rather than small-def exemption.
+  (defn long-def [op]
+    (disasm (asm {:arity 2 :slotcount 3 :bytecode
+      (tuple ;(seq [_ :range [0 18]] [op 2 0 1]) '(ret 2))})))
+  (def ld (long-def generic))
+  (def la (long-def alias))
+  (check (= (executor/region-entry? ld) (executor/region-entry? la)) "region-entry decision matches generic")
+  (check (= (without-words (executor/emit 701 ld) ld)
+            (without-words (executor/emit 701 la) la)) "long-body region masks match generic")
+  # A keyword temp reused by arithmetic may not remain a closed-shape key.
+  (def stale-key {:arity 0 :constants [:x 1] :bytecode
+    [['ldc 0 0] ['ldc 1 1] ['push2 0 1] ['mktab 2]
+     ['ldi 3 1] ['ldi 4 2] [alias 0 3 4] ['put 2 0 3] ['ret 2]]})
+  (def kr (inference stale-key))
+  (check (nil? (get (get (kr :taccs) 0) 7)) "arithmetic clears stale keyword-key evidence")
+  (check (= before (string/format "%j" a)) "all consumers leave original disassembly and words unchanged")
+  # Backward argument scans must not stop at arithmetic temps.
+  (def args-d {:bytecode [['push 0] [alias 2 0 1] ['push 2] ['call 2 1]]})
+  (check (= 2 (walk/call-arity args-d 3 1)) "arity scan recognizes alias temp writer")
+  (check (deep= @[0 2] (flow/call-arg-slots args-d 3)) "argument scan recognizes alias temp writer"))
+# Equivalent reduction aliases retain the bounded unboxed template (not a new proof).
+(defn sum-def [op]
+  (disasm (asm {:arity 1 :slotcount 4 :bytecode
+    [['ldi 1 0] ['ldi 2 0] ['lt 3 2 0] ['jmpno 3 4]
+     [op 1 1 2] ['addim 2 2 1] ['jmp -4] ['ret 1]]})))
+(def sd (sum-def 'add))
+(def sa (sum-def 'addd))
+(check (string/find "double nxn_ = bender_unwrap_number(s[0]), nxsum_" (executor/emit 701 sa))
+       "sum alias actually selects guarded raw-double residency")
+(check (= (without-words (executor/emit 701 sd) sd)
+          (without-words (executor/emit 701 sa) sa)) "sum alias keeps same bounded unboxed template")
+(print "guarded native arithmetic aliases: " checks " checks passed")

@@ -533,6 +533,12 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                 }
 
                 /* A = B op C with side effects */
+                /* Guarded numeric aliases retain observable overload calls.
+                 * No integer folding (signed zero) or CSE without proof. */
+                case JOP_ADD_NUM:
+                case JOP_SUBTRACT_NUM:
+                case JOP_MULTIPLY_NUM:
+                case JOP_DIVIDE_NUM:
                 case JOP_GET:
                 case JOP_IN:
                 case JOP_NEXT:

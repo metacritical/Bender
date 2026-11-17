@@ -1,0 +1,5 @@
+# AI-authored bounded hint-to-native fixture. No timing or loop claims.
+(defn typed-num-kernel {:hint {:params [:double :double :double] :returns :double}}
+  [x y z]
+  (/ (- (+ (* x y) z) y) z))
+(print (typed-num-kernel 2.5 4.0 3.0))

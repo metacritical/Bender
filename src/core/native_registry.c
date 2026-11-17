@@ -98,9 +98,9 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
                 break;
             case JOP_LOAD_INTEGER: case JOP_LOAD_CONSTANT:
             case JOP_MOVE_NEAR: case JOP_MOVE_FAR:
-            case JOP_ADD: case JOP_ADD_IMMEDIATE:
-            case JOP_SUBTRACT: case JOP_SUBTRACT_IMMEDIATE:
-            case JOP_MULTIPLY: case JOP_MULTIPLY_IMMEDIATE:
+            case JOP_ADD: case JOP_ADD_NUM: case JOP_ADD_IMMEDIATE:
+            case JOP_SUBTRACT: case JOP_SUBTRACT_NUM: case JOP_SUBTRACT_IMMEDIATE:
+            case JOP_MULTIPLY: case JOP_MULTIPLY_NUM: case JOP_MULTIPLY_IMMEDIATE:
             case JOP_LESS_THAN: case JOP_LESS_THAN_IMMEDIATE:
             case JOP_GREATER_THAN: case JOP_GREATER_THAN_IMMEDIATE:
             case JOP_LESS_THAN_EQUAL: case JOP_GREATER_THAN_EQUAL:
@@ -124,7 +124,8 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
             case JOP_BAND: case JOP_BOR: case JOP_BXOR: case JOP_BNOT:
             /* Signed shifts remain emitter-only: VM C semantics are undefined
              * outside the defined signed-shift domain; do not attach them. */
-            case JOP_DIVIDE: case JOP_DIVIDE_IMMEDIATE: case JOP_DIVIDE_FLOOR:
+            case JOP_DIVIDE: case JOP_DIVIDE_NUM:
+            case JOP_DIVIDE_IMMEDIATE: case JOP_DIVIDE_FLOOR:
             case JOP_MODULO: case JOP_REMAINDER: break;
             default: return 0; /* Includes every breakpoint bit. */
         }

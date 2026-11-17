@@ -5,6 +5,8 @@
 # emitters) and, under --dce with --emit-native-lib, writes dce-excluded.txt
 # for mkimage.ben. The verdict line always prints.
 
+(import ./bytecode-compat :as bc-compat)
+
 (import ./callgraph-state :prefix "")
 (import ./callgraph-graph :prefix "")
 
@@ -106,7 +108,7 @@
   (var pc 0)
   (while (and (< pc (length code)) (nil? bad))
     (def ins (code pc))
-    (def op (ins 0))
+    (def op (bc-compat/canonical-op (ins 0)))
     (cond
       # Pattern 4: unrecognized op anywhere -> whole program unsafe.
       (nil? (get dce-recognized-ops op))

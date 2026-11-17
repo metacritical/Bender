@@ -1,0 +1,466 @@
+[
+  {
+    "index": 0,
+    "order": [
+      "control",
+      "resident"
+    ],
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 402600000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8428624661,
+      "process_cycles": 1329531758
+    },
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 219125000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3028178918,
+      "process_cycles": 732913754
+    }
+  },
+  {
+    "index": 1,
+    "order": [
+      "resident",
+      "control"
+    ],
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 216213000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3026888362,
+      "process_cycles": 718670460
+    },
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 399958000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8429501907,
+      "process_cycles": 1339137907
+    }
+  },
+  {
+    "index": 2,
+    "order": [
+      "control",
+      "resident"
+    ],
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 401895000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8428783962,
+      "process_cycles": 1331744481
+    },
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 215914000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3026007061,
+      "process_cycles": 723759429
+    }
+  },
+  {
+    "index": 3,
+    "order": [
+      "resident",
+      "control"
+    ],
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 216308000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3026300287,
+      "process_cycles": 724068067
+    },
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 406103000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8432881721,
+      "process_cycles": 1356761909
+    }
+  },
+  {
+    "index": 4,
+    "order": [
+      "control",
+      "resident"
+    ],
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 406593000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8437098327,
+      "process_cycles": 1355960535
+    },
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 220096000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3032988343,
+      "process_cycles": 740633439
+    }
+  },
+  {
+    "index": 5,
+    "order": [
+      "resident",
+      "control"
+    ],
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 213638000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3026331049,
+      "process_cycles": 715547278
+    },
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 398872000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8429978150,
+      "process_cycles": 1325289728
+    }
+  },
+  {
+    "index": 6,
+    "order": [
+      "control",
+      "resident"
+    ],
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 400586000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8426173309,
+      "process_cycles": 1321325436
+    },
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 214545000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3024309568,
+      "process_cycles": 716385664
+    }
+  },
+  {
+    "index": 7,
+    "order": [
+      "resident",
+      "control"
+    ],
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 213831000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3025220942,
+      "process_cycles": 718852884
+    },
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 397097000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8424656589,
+      "process_cycles": 1329312937
+    }
+  },
+  {
+    "index": 8,
+    "order": [
+      "control",
+      "resident"
+    ],
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 395849000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8424451839,
+      "process_cycles": 1323560536
+    },
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 212651000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3023581150,
+      "process_cycles": 718489501
+    }
+  },
+  {
+    "index": 9,
+    "order": [
+      "resident",
+      "control"
+    ],
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 212699000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3022837050,
+      "process_cycles": 719503841
+    },
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 401916000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8427813627,
+      "process_cycles": 1335927022
+    }
+  },
+  {
+    "index": 10,
+    "order": [
+      "control",
+      "resident"
+    ],
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 404381000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8431282109,
+      "process_cycles": 1346955236
+    },
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 214282000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3024268775,
+      "process_cycles": 720144835
+    }
+  },
+  {
+    "index": 11,
+    "order": [
+      "resident",
+      "control"
+    ],
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 215656000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3024448934,
+      "process_cycles": 720942053
+    },
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 410628000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8433185465,
+      "process_cycles": 1363141644
+    }
+  },
+  {
+    "index": 12,
+    "order": [
+      "control",
+      "resident"
+    ],
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 404375000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8429837803,
+      "process_cycles": 1340046649
+    },
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 219623000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3028531806,
+      "process_cycles": 731886952
+    }
+  },
+  {
+    "index": 13,
+    "order": [
+      "resident",
+      "control"
+    ],
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 217994000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3027521257,
+      "process_cycles": 731526894
+    },
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 406571000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8432800645,
+      "process_cycles": 1348927617
+    }
+  },
+  {
+    "index": 14,
+    "order": [
+      "control",
+      "resident"
+    ],
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 399911000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8426695827,
+      "process_cycles": 1331376989
+    },
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 214493000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3024306447,
+      "process_cycles": 717645728
+    }
+  },
+  {
+    "index": 15,
+    "order": [
+      "resident",
+      "control"
+    ],
+    "resident": {
+      "mode": "resident",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 215017000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 3023636338,
+      "process_cycles": 716385736
+    },
+    "control": {
+      "mode": "control",
+      "n": 1000000,
+      "repetitions": 100,
+      "elapsed_ns": 398301000,
+      "checksum_bits": "42a6bcc2a117c000",
+      "entries": 0,
+      "edges": 0,
+      "process_instructions": 8424668401,
+      "process_cycles": 1322418642
+    }
+  }
+]

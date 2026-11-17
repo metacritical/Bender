@@ -483,6 +483,12 @@ BENDERGC_PRIVATE void bender_mark_compiler(BenderCompiler *c) {
     if (c->env) bender_mark_table(c->env);
     if (c->lints) bender_mark_array(c->lints);
     if (c->result.funcdef) bender_mark_funcdef(c->result.funcdef);
+    /* AI-authored: candidates may have been pruned by optimization, but
+     * their identity must remain live until final-tree membership is checked. */
+    for (int32_t i = 0; i < bender_v_count(c->numeric_hints); i++) {
+        bender_mark(c->numeric_hints[i].hint);
+        bender_mark_funcdef(c->numeric_hints[i].child);
+    }
     for (int32_t i = 0; i < bender_v_count(c->retained_defs); i++) {
         bender_mark(c->retained_defs[i].hint);
         if (c->retained_defs[i].parent) bender_mark_funcdef(c->retained_defs[i].parent);

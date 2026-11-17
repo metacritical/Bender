@@ -54,11 +54,22 @@
 (def d1 (stats-delta b1 (proc/code-cache-stats)))
 (if cache-on
   (do
-    (assert (> (d1 :refs) 900) "same-def spawns travel as REFs")
+    # AI-authored correction: a cold burst has no first-ACK scheduling bound.
+    # One def per spawn and no ctl backpressure: every emission is DEFINE/REF;
+    # after all replies, every DEFINE beyond the two installs was a redefine.
     (assert (= 2 (d1 :registered)) "one install per lane for one distinct def")
-    (assert (< (d1 :defines) 100) "DEFINE only until the lane acknowledges")
-    (assert (> (d1 :bytes-saved) 0) "REFs save body bytes"))
+    (assert (= 1000 (+ (d1 :defines) (d1 :refs))) "each cold spawn emits one cache record")
+    (assert (= (d1 :redefines) (- (d1 :defines) 2)) "cold DEFINEs install once per lane"))
   (assert (= 0 (d1 :refs)) "no REFs with the cache off"))
+# Every cold reply arrived after its lane published the ACK. Test REF reuse
+# separately, without warming or imposing a timing bound on the cold burst.
+(def b1-warm (proc/code-cache-stats))
+(assert (= 332833500 (same-def-burst 1000)) "acknowledged same-def burst result")
+(def d1-warm (stats-delta b1-warm (proc/code-cache-stats)))
+(when cache-on
+  (assert (= 1000 (d1-warm :refs)) "acknowledged same-def spawns all travel as REFs")
+  (assert (= 0 (d1-warm :defines) (d1-warm :registered)) "acknowledged defs are not resent or reinstalled")
+  (assert (> (d1-warm :bytes-saved) 0) "REFs save body bytes"))
 
 # --- 2. nested closures inside the actor + a closure captured as a value ----
 (defn nested-burst
@@ -143,7 +154,15 @@
 (def d5 (stats-delta s5 (proc/code-cache-stats)))
 (when cache-on
   (assert (= 2 (d5 :registered)) "the def ships to the new lanes again")
-  (assert (> (d5 :refs) 900) "and is REFed in the new generation"))
+  # As in the initial cold burst, ACK timing may change the DEFINE/REF split.
+  (assert (= 1000 (+ (d5 :defines) (d5 :refs))) "each cold restart spawn emits one cache record")
+  (assert (= (d5 :redefines) (- (d5 :defines) 2)) "restart DEFINEs install once per new lane"))
+(def b5-warm (proc/code-cache-stats))
+(assert (= 332833500 (same-def-burst 1000)) "acknowledged same def after restart")
+(def d5-warm (stats-delta b5-warm (proc/code-cache-stats)))
+(when cache-on
+  (assert (= 1000 (d5-warm :refs)) "acknowledged def is REFed in the new generation")
+  (assert (= 0 (d5-warm :defines) (d5-warm :registered)) "new generation reuses its acknowledged installs"))
 
 # --- 6. kill switch: BENDER_CODE_CACHE=0 in a child process -----------------
 (def child-code

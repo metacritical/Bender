@@ -4,6 +4,8 @@
 # ambiguous/unknown/dynamic edge; record the static call map; audit call-site
 # arity and collect called-as/hinted-target evidence.
 
+(import ./bytecode-compat :as bc-compat)
+
 (import ./callgraph-state :prefix "")
 
 # Inference-defeating globals (Phase 4 refusals): dynamic code loading and
@@ -175,7 +177,7 @@
       (while (and (>= j 0) (< scanned 40) (not done))
         (++ scanned)
         (def ins (code j))
-        (def op (ins 0))
+        (def op (bc-compat/canonical-op (ins 0)))
         (if (get flow-stop-ops op)
           (do (array/push edges ["unknown" caller-id slot])
             (set done true))
@@ -255,7 +257,7 @@
   (while (and (>= j 0) (< scanned 60) (= ok true))
     (++ scanned)
     (def ins (code j))
-    (def op (ins 0))
+    (def op (bc-compat/canonical-op (ins 0)))
     (cond
       (= op 'push) (+= n 1)
       (= op 'push2) (+= n 2)
@@ -312,7 +314,7 @@
   (put call-map id cmap)
   (var pc 0)
   (each ins code
-    (def op (ins 0))
+    (def op (bc-compat/canonical-op (ins 0)))
     (cond
       (= op 'call)
       (do (def tid (record-call id d pc (ins 2) core-names))

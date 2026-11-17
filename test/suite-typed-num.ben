@@ -1,0 +1,116 @@
+# AI-authored: guarded hint selection; virtual slots are not native proofs.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def aliases {'addd 'add 'subd 'sub 'muld 'mul 'divd 'div})
+(defn ops [f] (map first ((disasm f) :bytecode)))
+(defn typed? [f] (some |(get aliases $) (ops f)))
+(defn load-source [src mode level]
+  (def env (make-env))
+  (put env :optimize level)
+  (case mode :off (put env :no-typed-num-codegen true)
+             :legacy (put env :legacy-codegen true))
+  (var value nil)
+  (each form (parse-all src)
+    (def thunk (compile form env "typed-num-case.ben"))
+    (unless (function? thunk) (error (string "compile failed: " thunk)))
+    (set value (thunk)))
+  value)
+(defn error-value [f args]
+  (try (f ;args) ([e] e)))
+
+(each level [0 1 2]
+  (each [operator opcode] [["+" 'addd] ["-" 'subd] ["*" 'muld] ["/" 'divd]]
+    (def src (string "(defn calc {:hint {:params [:double :number]}} [x y] (" operator " x y)) calc"))
+    (def on (load-source src :on level))
+    (def off (load-source src :off level))
+    (assert (index-of opcode (ops on)) (string "hint selects " opcode " opt" level))
+    (assert (not (typed? off)) "kill switch keeps generic bytecode")
+    (assert (not (typed? (load-source src :legacy level))) "legacy keeps generic bytecode")
+    (each args [[10 4] [1.5 -2.5] [0 -129] [-0.0 2] [1 0] [-1 0]]
+      (assert (= (string (on ;args)) (string (off ;args)))
+              "numeric output agrees with generic")
+      (assert (= (string (marshal (on ;args))) (string (marshal (off ;args))))
+              "numeric result bits agree with generic"))
+    (assert (= (error-value on [:bad 1]) (error-value off [:bad 1])) "wrong hint preserves error")
+    (assert (=  (on 10 4) ((unmarshal (marshal on)) 10 4)) "marshal round trip")
+    (assert (= (on 10 4) ((asm (disasm on)) 10 4)) "asm round trip")
+    (def effects @[])
+    (def hook (table (keyword operator) (fn [a b] (array/push effects b) :object-result)))
+    (assert (= :object-result (on hook 3)) "wrong hint invokes overload")
+    (assert (= 1 (length effects)) "overload executes once"))
+  (def chain-src "(defn calc {:hint {:params [:double :double :double]}} [x y z] (+ (* x y) z)) calc")
+  (def chain (load-source chain-src :on level))
+  (assert (and (index-of 'muld (ops chain)) (index-of 'addd (ops chain))) "intermediate expectations select guarded aliases")
+  (assert (= 10 (chain 2 3 4)) "arithmetic result chain")
+  # Wrong declaration returns an object from the first operation; next op
+  # must check again and invoke its own method instead of unboxing blindly.
+  (def second @{:+ (fn [a b] 123)})
+  (def first-object @{:* (fn [a b] second)})
+  (assert (= 123 (chain first-object 2 3)) "all aliases retain guards after arbitrary overload result")
+  (def on-d (disasm chain))
+  (def off-d (disasm (load-source chain-src :off level)))
+  (assert (= (on-d :flags) (off-d :flags)) "semantic alias preserves generation stamp")
+  (assert (deep= (on-d :sourcemap) (off-d :sourcemap)) "source map unchanged")
+  (assert (deep= (map |(band $ -128) (on-d :bytecode-words))
+                 (map |(band $ -128) (off-d :bytecode-words)))
+          "only opcode bits change after optimization"))
+
+# Whole-definition refusal: no calls, branches, captures, optional arguments,
+# nested children, missing or unsupported declarations in this first slice.
+(each source [
+ "(defn f [x y] (+ x y)) f"
+ "(defn f {:hint {:returns :double}} [x y] (+ x y)) f"
+ "(defn f {:hint {:params [:long :double]}} [x y] (+ x y)) f"
+ "(defn f {:hint {:params [:double]}} [x y] (+ x y)) f"
+ "(defn f {:hint {:params [:double :double :double]}} [x y] (+ x y)) f"
+ "(defn f {:hint {:params :bad}} [x y] (+ x y)) f"
+ "(defn f {:hint {:params [:double :double]}} [x y] (if x (+ x y) (- x y))) f"
+ "(defn f {:hint {:params [:double :double]}} [x y] (+ (math/sqrt x) y)) f"
+ "(defn f {:hint {:params [:double :double]}} [x &opt y] (+ x y)) f"
+ "(defn outer [n] (fn [x y] (+ x n y))) (outer 2)"
+ ]
+  (assert (not (typed? (load-source source :on 1))) "unsupported body/metadata stays generic"))
+
+# Previously compiled typed callees must normalize BEFORE caller optimization,
+# so off/legacy and per-PC codegen generations retain their baseline layout.
+(def callee-src "(defn f {:hint {:params [:double :double]}} [x y] (+ x y)) f")
+(def typed-callee (load-source callee-src :on 2))
+(def generic-callee (load-source callee-src :off 2))
+(each mode [:on :off :legacy]
+  (var ds @[])
+  (each callee [typed-callee generic-callee]
+    (def env (make-env))
+    (put env :optimize 2)
+    (case mode :off (put env :no-typed-num-codegen true)
+               :legacy (put env :legacy-codegen true))
+    (put env 'f @{:value callee})
+    (def thunk (compile '(fn [] (f 1 129)) env))
+    (def fn* (thunk))
+    (assert (= 130 (fn*)) "inlined caller result")
+    (array/push ds (disasm fn*)))
+  (assert (deep= ((ds 0) :bytecode-words) ((ds 1) :bytecode-words))
+          "external typed callee yields identical caller optimizer input/layout"))
+
+# Public optimized assembly may hit arbitrary methods. Never CSE aliases.
+(def repeated (asm {:arity 2 :slotcount 4 :bytecode '[(addd 2 0 1) (addd 3 0 1) (ret 3)]} :o))
+(var ncalls 0)
+(def counter @{:+ (fn [a b] (++ ncalls))})
+(assert (= 2 (repeated counter 1)) "optimized asm preserves second hook result")
+(assert (= 2 ncalls) "optimized asm preserves both method calls")
+(def negative-zero (asm {:arity 0 :slotcount 3 :bytecode '[(ldi 0 0) (ldi 1 -129) (muld 2 0 1) (ret 2)]} :o))
+(assert (< (/ 1 (negative-zero)) 0) "typed constant multiply retains negative zero")
+
+# Candidate sidecars must not retain otherwise-unused closures; GC roots must
+# remain valid across many compilations and discarded candidates.
+(each level [0 1 2]
+  (def env (make-env))
+  (put env :optimize level)
+  (def old-interval (gcinterval))
+  (gcsetinterval 512)
+  (def thunk (compile '(do (defn dead {:hint {:params [:double :double]}} [x y] (+ x y)) nil) env))
+  (gcsetinterval old-interval)
+  (assert (function? thunk) "GC-stressed compile")
+  (assert (= 0 (length ((disasm thunk) :defs))) "numeric candidate does not retain dead child")
+  (gccollect)
+  (assert (nil? (thunk)) "GC-stressed pruned tree executes"))
+(end-suite)

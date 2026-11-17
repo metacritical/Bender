@@ -464,7 +464,8 @@ BENDERC_PRIVATE BenderSlot benderc_def(BenderFopts opts, int32_t argn, const Ben
             }
         }
     }
-    if (retain) {
+    int numeric_candidate = hinted && benderc_numeric_requested(c);
+    if (retain || numeric_candidate) {
         int matched = 0;
         BenderFuncDef *child = NULL;
         Bender rhs = argv[argn - 1];
@@ -494,10 +495,15 @@ BENDERC_PRIVATE BenderSlot benderc_def(BenderFopts opts, int32_t argn, const Ben
             if (!hinted)
                 bender_eprintf("analysis retention refused for profiled def %v: source line does not match child identity\n", argv[0]);
         }
-        if (matched == 1 && child && (hinted || profiled)) {
+        if (matched == 1 && child && numeric_candidate) {
+            benderc_pin(c, hint);
+            BenderNumericHint candidate = {child, hint};
+            bender_v_push(c->numeric_hints, candidate);
+        }
+        if (retain && matched == 1 && child && (hinted || profiled)) {
             BenderRetainedDef entry = {fn_scope, NULL, child, hinted ? hint : bender_wrap_nil(), profiled};
             bender_v_push(c->retained_defs, entry);
-        } else if (matched != 1 || !child) {
+        } else if (retain && (matched != 1 || !child)) {
             bender_eprintf("analysis retention refused for %s def %v: cannot prove direct closure identity\n",
                           hinted ? "hinted" : "profiled", argv[0]);
         }

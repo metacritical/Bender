@@ -1,0 +1,10 @@
+# AI-authored distinct scalar residency fixture; no annotations or source rewrite.
+(defn weighted-reduction [n scale]
+  (var total 0)
+  (var i 0)
+  (while (< i n)
+    (+= total (* i scale))
+    (++ i))
+  total)
+(assert (= 11.25 (weighted-reduction 10 0.25)))
+(print (weighted-reduction 1000 0.25))

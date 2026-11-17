@@ -5,7 +5,10 @@
 # ordinary dispatch performs them exactly once. Opaque (non-primitive) runtime
 # constants are loaded from the live pool; descriptors never embed GC pointers.
 
+(import ./bytecode-compat :as bc-compat)
+
 (import ./loop-executor-call :as call-ladder)
+(import ./native-numeric-loop :as numeric-loop)
 
 # AI-authored. Static-inline mirrors of the exported NaN-box helpers, emitted
 # into native.c right after `#include <bender.h>`. In a 64-bit NaN-box build
@@ -133,6 +136,7 @@ static inline int nx_checkint(Bender x) {
       (and (number? x) (= x x) (< (math/abs x) math/inf))))
 
 (defn- allowed-op? [op]
+  (def op (bc-compat/canonical-op op))
   (or (get simple op) (get arithmetic op) (get comparisons op)
       (get branches op) (get boundaries op) (get native-control op)
       (get bitwise op) (get shifts op) (= op 'bnot)
@@ -167,7 +171,7 @@ static inline int nx_checkint(Bender x) {
   (def runs (array/new-filled n 0))
   (var i (- n 1))
   (while (>= i 0)
-    (def op ((bytecode i) 0))
+    (def op (bc-compat/canonical-op ((bytecode i) 0)))
     (set (runs i) (cond
                     (get call-superops op) 0
                     (or (and (get boundaries op) (not= op 'put)) (= op 'call)) 0
@@ -203,7 +207,7 @@ static inline int nx_checkint(Bender x) {
     false))
 
 (defn- container-read-call? [bytecode i receivers]
-  (def op ((bytecode i) 0))
+  (def op (bc-compat/canonical-op ((bytecode i) 0)))
   (if (if (= 'call op) false (not (get call-superops op))) false
     (if (if (indexed? receivers) (= (length receivers) (length bytecode)) false)
       (indexed? (receivers i))
@@ -226,7 +230,7 @@ static inline int nx_checkint(Bender x) {
   (def runs (array/new-filled n 0))
   (var i (- n 1))
   (while (>= i 0)
-    (def op ((bytecode i) 0))
+    (def op (bc-compat/canonical-op ((bytecode i) 0)))
     (set (runs i) (cond
                     (container-read-call? bytecode i receivers)
                     (if (= i (- n 1)) 1 (+ 1 (runs (+ i 1))))
@@ -289,7 +293,8 @@ static inline int nx_checkint(Bender x) {
        (every? (map (fn [i expected]
                       (def ins ((d :bytecode) i))
                       (and (= (length ins) (length expected))
-                           (every? (map = ins expected))))
+                           (if (= (bc-compat/canonical-op (ins 0)) (expected 0))
+                             (every? (map = (tuple/slice ins 1) (tuple/slice expected 1))) false)))
                     (range 8)
                     '[(ldi 1 0) (ldi 2 0) (lt 3 2 0) (jmpno 3 4)
                       (add 1 1 2) (addim 2 2 1) (jmp -4) (ret 1)]))))
@@ -396,9 +401,11 @@ static inline int nx_checkint(Bender x) {
                (region-mask (d :bytecode) (native-run-lengths-s1a (d :bytecode) receivers))
                (region-mask (d :bytecode))))
   (def numeric-sum? (numeric-sum-pattern? d))
+  (def numeric-loop? (numeric-loop/pattern? d))
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
   (def s3-used (if has-eq true (not (empty? field-pcs))))
+  (when numeric-loop? (out "#include <float.h>"))
   (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
@@ -531,11 +538,12 @@ static inline int nx_checkint(Bender x) {
   )
   (each k (range (length (d :bytecode)))
     (def ins ((d :bytecode) k))
-    (def op (ins 0))
+    (def op (bc-compat/canonical-op (ins 0)))
     (def a (get ins 1))
     (def c (get ins 2))
     (def z (get ins 3))
     (unless (and numeric-sum? (= k 2)) (out "L" (string k) ":;"))
+    (when (if numeric-loop? (= k 2) false) (out (numeric-loop/emit-head)))
     (cond
       (and numeric-sum? (= k 1)) (do (out "NX_TICK();")
                                  (out "s[2] = bender_wrap_integer(0); goto L2;"))

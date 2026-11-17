@@ -35,6 +35,8 @@
 # Loaded with `dofile` by callgraph-executors only when BENDER_NATIVE_S4 is
 # not "0"; with the switch off nothing here runs and native.c is unchanged.
 
+(import ./bytecode-compat :as bc-compat)
+
 (import ./loop-executor :as lx)
 
 (def- s4-min-calls
@@ -136,7 +138,7 @@
   (def out (cx :out))
   (def bc (cx :bc))
   (def ins (bc k))
-  (def op (ins 0))
+  (def op (bc-compat/canonical-op (ins 0)))
   (def nslots (cx :nslots))
   (defn line [& xs] (out ;xs))
   (defn deopt [] (string "NXS_DEOPT(" k ");"))
@@ -547,7 +549,7 @@
   (var k (- n 1))
   (while (>= k 0)
     (def ins (bc k))
-    (def op (ins 0))
+    (def op (bc-compat/canonical-op (ins 0)))
     (def kind (get (cx :kinds) k))
     (def here (if kind (call-polls kind) 0))
     (def term (or (and kind (or (= :fcall (kind 0)) (= :exit (kind 0))))
@@ -572,7 +574,7 @@
   (var k (- n 1))
   (while (>= k 0)
     (def ins (bc k))
-    (def op (ins 0))
+    (def op (bc-compat/canonical-op (ins 0)))
     (def reached (get (cx :states) k))
     (put rl k
          (cond
@@ -615,6 +617,7 @@
 # Operand positions of an instruction that name a slot the op reads as a
 # value (not as a pass-through push or move).
 (defn- slot-operands [op]
+  (def op (bc-compat/canonical-op op))
   (cond
     (or (get arith op) (get cmp op) (= op 'eq) (= op 'neq) (= op 'get) (= op 'in)) [2 3]
     (or (get arith-im op) (get cmp-im op) (= op 'eqim) (= op 'neqim) (= op 'len)

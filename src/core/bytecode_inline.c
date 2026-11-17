@@ -56,6 +56,18 @@ uint32_t *bender_bytecode_inline_chunk(BenderFuncDef *idef,
     for (int32_t pc = 0; pc < idef->bytecode_length; pc++) {
         enum BenderInstructionType itype = bender_instructions[icode[pc] & 0x7F];
         uint32_t newi = icode[pc];
+        /* AI-authored: final guarded aliases must not leak into a later
+         * caller's optimizer. Restore its baseline input even with legacy or
+         * typed selection disabled; caller metadata may reselect only AFTER
+         * all optimization. This preserves generation/PC-profile identity. */
+        uint32_t op = newi & 0x7F;
+        switch (op) {
+            case JOP_ADD_NUM: op = JOP_ADD; break;
+            case JOP_SUBTRACT_NUM: op = JOP_SUBTRACT; break;
+            case JOP_MULTIPLY_NUM: op = JOP_MULTIPLY; break;
+            case JOP_DIVIDE_NUM: op = JOP_DIVIDE; break;
+        }
+        newi = (newi & ~0x7FU) | op;
         /* rewrite slots. For now, assume adding slot delta will not overflow any slot indices */
         switch (itype) {
             case JINT_SES:

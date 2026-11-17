@@ -78,6 +78,7 @@ static void benderc_init(BenderCompiler *c, BenderTable *env, const uint8_t *whe
     c->retain_hinted_exports_for_analysis =
         bender_checktype(retain, BENDER_BOOLEAN) && bender_truthy(retain);
     c->retained_defs = NULL;
+    c->numeric_hints = NULL;
     /* Rooted pin array for compiler-held values (see benderc_pin). The
      * gcroot itself never triggers a collection, so creating and pinning
      * the empty array is atomic. */
@@ -100,6 +101,7 @@ static void benderc_deinit(BenderCompiler *c) {
     bender_v_free(c->buffer);
     bender_v_free(c->mapbuffer);
     bender_v_free(c->retained_defs);
+    bender_v_free(c->numeric_hints);
     bender_gcunroot(bender_wrap_array(c->pins));
     bender_vm.compiler_stack = c->compiler_next;
     c->env = NULL;
@@ -171,6 +173,7 @@ BenderCompileResult bender_compile_lint(Bender source,
         bender_def_addflags(def);
         benderc_optimize_funcdef(&c, def);
         c.result.funcdef = def;
+        benderc_numeric_finalize(&c, def);
         if (c.retain_hinted_exports_for_analysis) {
             BenderTable *paths = bender_table(4);
             benderc_pin(&c, bender_wrap_table(paths));

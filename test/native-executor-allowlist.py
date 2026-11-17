@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EMITTER = ROOT / "tools/loop-executor.ben"
 VERIFIER = ROOT / "src/core/native_registry.c"
 ASSEMBLER = ROOT / "src/core/asm.c"
+COMPAT = ROOT / "tools/bytecode-compat.ben"
 EXCLUDED = {"sru", "sruim"}  # uint32 domain; no corresponding native guard yet.
 EMITTER_ONLY = {"sl", "slim", "sr", "srim"}  # VM signed-shift parity unprovable outside defined domain.
 
@@ -28,6 +29,10 @@ def one(pattern, text, source):
 
 def emitter_opcodes(source):
     policy = one(r"\(defn- allowed-op\? \[op\]\s*(.*?)\s*\(defn- base-eligible\?", source, EMITTER)
+    normalization = "(def op (bc-compat/canonical-op op))"
+    if policy.count(normalization) != 1:
+        raise ValueError(f"{EMITTER}: expected local canonical-op normalization")
+    policy = policy.replace(normalization, "")
     maps = re.findall(r"\(get\s+([\w-]+)\s+op\)", policy)
     singles = re.findall(r"\(=\s+op\s+'([\w-]+)\)", policy)
     remainder = re.sub(r"\(get\s+[\w-]+\s+op\)|\(=\s+op\s+'[\w-]+\)", "", policy)
@@ -41,6 +46,17 @@ def emitter_opcodes(source):
         if not pairs or len(pairs) != len(re.findall(r"'([\w-]+)", body)):
             raise ValueError(f"{EMITTER}: cannot parse all keys in {name}; review opcode contract")
         admitted.update(pairs)
+    # Parse the exact bounded canonicalizer, rather than treating arbitrary
+    # normalization as permission to extend the native opcode contract.
+    compat = re.sub(r"#[^\n]*", "", COMPAT.read_text())
+    body = one(r"\(defn canonical-op \[op\]\s*(.*)", compat, COMPAT)
+    names = re.findall(r"'([a-z]+)", body)
+    if names != ["addd", "add", "subd", "sub", "muld", "mul", "divd", "div"]:
+        raise ValueError(f"{COMPAT}: review changed guarded arithmetic aliases")
+    for alias, generic in zip(names[::2], names[1::2]):
+        if generic not in admitted:
+            raise ValueError(f"{EMITTER}: canonical target {generic} not admitted")
+        admitted.add(alias)
     return admitted
 
 

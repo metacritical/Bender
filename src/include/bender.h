@@ -1955,6 +1955,13 @@ enum BenderOpCode {
     JOP_CALL_K,
     JOP_CALL_I,
     JOP_CALL_1,
+    /* AI-authored guarded numeric aliases. Operand checks and overload
+     * fallback are identical to generic arithmetic; the opcode is NOT a
+     * runtime type proof. Appended to preserve existing opcode numbers. */
+    JOP_ADD_NUM,
+    JOP_SUBTRACT_NUM,
+    JOP_MULTIPLY_NUM,
+    JOP_DIVIDE_NUM,
     JOP_INSTRUCTION_COUNT
 };
 

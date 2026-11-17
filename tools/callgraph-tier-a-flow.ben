@@ -5,6 +5,8 @@
 # bitwise, integer-division and index operations, call-argument shapes, and the
 # loop bound proof that elides an upper-bound check.
 
+(import ./bytecode-compat :as bc-compat)
+
 (import ./callgraph-state :prefix "")
 (import ./callgraph-ctypes :prefix "")
 (import ./callgraph-walk :prefix "")
@@ -27,7 +29,7 @@
   (def n (length code))
   (when (or (< pc 0) (>= pc n)) (break nil))
   (def ins (code pc))
-  (def op (ins 0))
+  (def op (bc-compat/canonical-op (ins 0)))
   (var callee nil)
   (cond (= op 'call) (set callee (ins 2))
         (= op 'tcall) (set callee (ins 1))
@@ -36,7 +38,7 @@
   (unless (or (= callee-ty :array) (= callee-ty :tuple)) (break nil))
   (var j (- pc 1))
   # at most one callee-slot load between the push and the call
-  (when (and (>= j 0) (get load-ops ((code j) 0))) (-- j))
+  (when (and (>= j 0) (get load-ops (bc-compat/canonical-op ((code j) 0)))) (-- j))
   (when (< j 0) (break nil))
   (def jn (code j))
   (unless (= (jn 0) 'push) (break nil))
@@ -70,7 +72,7 @@
   (def leader? @{0 true})
   (var pc 0)
   (each ins code
-    (def op (ins 0))
+    (def op (bc-compat/canonical-op (ins 0)))
     (cond
       (= op 'jmp)
       (do (def t (+ pc (ins 1)))
@@ -127,7 +129,7 @@
         (var pc start)
         (while (< pc endx)
           (def ins (code pc))
-          (def op (ins 0))
+          (def op (bc-compat/canonical-op (ins 0)))
           (cond
             (= op 'ldi) (put st (ins 1) :long)
             (= op 'ldc) (put st (ins 1) (infer/const-num-type d (ins 2)))
@@ -304,7 +306,7 @@
   (while (and (>= j 0) (< scanned 60) (= ok true))
     (++ scanned)
     (def ins (code j))
-    (def op (ins 0))
+    (def op (bc-compat/canonical-op (ins 0)))
     (cond
       (= op 'push) (array/insert slots 0 (ins 1))
       (= op 'push2) (do (array/insert slots 0 (ins 2))
@@ -386,7 +388,7 @@
   (var q (max lo 0))
   (while (<= q hi)
     (def qn (code q))
-    (def qp (get emit-writers (qn 0)))
+    (def qp (get emit-writers (bc-compat/canonical-op (qn 0))))
     (when (and qp (= (qn qp) slot)) (array/push out [q qn]))
     (++ q))
   out)
@@ -509,7 +511,7 @@
     (var q 0)
     (while (<= q pc)
       (def qn (code q))
-      (def qp (get emit-writers (qn 0)))
+      (def qp (get emit-writers (bc-compat/canonical-op (qn 0))))
       (when (and qp (= (qn qp) slot)) (array/push out [q qn]))
       (++ q))
     out)

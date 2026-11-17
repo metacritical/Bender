@@ -1,0 +1,10 @@
+# AI-authored native/inference compatibility for guarded arithmetic hints.
+# These opcodes retain generic checks, overload fallback and operand layout;
+# their spelling is NOT numeric evidence. Normalize only a processing site's
+# opcode, never stored disassembly or :bytecode-words (exact descriptor keys).
+# Nested if avoids gensym-consuming case expansion in analyzed program names.
+(defn canonical-op [op]
+  (if (= op 'addd) 'add
+    (if (= op 'subd) 'sub
+      (if (= op 'muld) 'mul
+        (if (= op 'divd) 'div op)))))

@@ -242,6 +242,8 @@ static void fallback(BenderFunction *fn, int native, int bad) {
     else { assert(sig == BENDER_SIGNAL_OK && overloaded == 1 && bender_unwrap_number(out) == (BENDER_QUANTUM_BUDGET == 1 ? 106 : 105)); }
     bender_gcunroot(bender_wrap_fiber(f));
 }
+#include "native-arith-alias.h"
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     bender_init();
@@ -294,6 +296,7 @@ int main(int argc, char **argv) {
     puts("default-off registration refused; compiler oracles passed");
     bender_deinit(); return 0;
 #endif
+    arithmetic_alias_fixture();
     attach(sum, &nx_10_code); attach(nested, &nx_11_code);
     retirement_fixture(sum);
 #ifdef BENDER_NATIVE_RETIRE_CENSUS

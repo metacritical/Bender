@@ -45,6 +45,10 @@
 #define BENDERC_PRIVATE
 #endif
 
+/* AI-authored final, opcode-only guarded numeric selection. */
+BENDERC_PRIVATE int benderc_numeric_requested(const BenderCompiler *c);
+BENDERC_PRIVATE void benderc_numeric_finalize(BenderCompiler *c, BenderFuncDef *root);
+
 /* Special forms, referenced by the table in specials_table.c. */
 BENDERC_PRIVATE BenderSlot benderc_quote(BenderFopts opts, int32_t argn, const Bender *argv);
 BENDERC_PRIVATE BenderSlot benderc_splice(BenderFopts opts, int32_t argn, const Bender *argv);
