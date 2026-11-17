@@ -1,0 +1,63 @@
+# AI-authored ordinary-source witnesses for the user-directed scalar CFG tier.
+# Keep these as actual functions: emission must use their original disassembly,
+# never an assembler reconstruction or normalized instruction list.
+(defn branch-weighted [n scale]
+  (var total 0)
+  (var i 0)
+  (while (< i n)
+    (if (< i 3)
+      (+= total (* i scale))
+      (-= total (* i scale)))
+    (++ i))
+  total)
+
+(defn branch-extra [n scale]
+  (var extra 0)
+  (var i 0)
+  (var total 0)
+  (while (< i n)
+    (if (< i 3)
+      (do (+= total (* i scale)) (+= extra i))
+      (do (-= total (* i scale)) (-= extra i)))
+    (++ i))
+  (+ total extra))
+
+(defn branch-copy [n scale cutoff]
+  (var copied scale)
+  (var total 0)
+  (var i 0)
+  (while (< i n)
+    (var product (* i copied))
+    (var forwarded product)
+    (if (< i cutoff)
+      (+= total forwarded)
+      (-= total forwarded))
+    (set copied scale)
+    (++ i))
+  total)
+
+# The incoming root need not be numeric. It is never consumed in the region;
+# only one arm overwrites carry. C tests seed the original carry slot with a
+# heap sentinel at the header and compare zero-trip and nonwriting-arm state.
+(defn branch-root [n scale root]
+  (var carry root)
+  (var i 0)
+  (var total 0)
+  (while (< i n)
+    (if (< i 3)
+      (do (set carry (* i scale)) (+= total i))
+      (-= total i))
+    (++ i))
+  (if (< n 0) carry total))
+
+# Ordinary calls make all four targets reachable to the normal callgraph
+# producer. These finite exact answers are independent of emitted C metadata.
+(defn scalar-source-caller []
+  (assert (= -2.25 (branch-weighted 6 0.25)))
+  (assert (= -11.25 (branch-extra 6 0.25)))
+  (assert (= -3.25 (branch-copy 6 0.25 2)))
+  (assert (= -9 (branch-root 6 0.25 @{:keep :root})))
+  (assert (= 0 (branch-root 0 -0 @{:keep :zero-trip})))
+  true)
+(assert (scalar-source-caller))
+(print "native-scalar-loop source answers passed")

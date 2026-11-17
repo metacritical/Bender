@@ -1,0 +1,315 @@
+# AI-authored, user-directed lowering of ORIGINAL bytecode PCs, not a new IR.
+# Parent lazy-loads this module only for BENDER_NATIVE_SCALAR_LOOP=1.
+# API: plan(d) -> {:ok true :contract c} or {:ok false :reason diagnostic};
+# emit-head(d, plan) -> C inserted after L<header>, before its generic operation.
+# The existing executor owns descriptors, strict FP pragmas and <float.h>.
+(import ./bytecode-types :as types)
+(import ./bytecode-type-verify :as verifier)
+
+(def- arithmetic {'add "+" 'addim "+" 'addd "+"
+                  'sub "-" 'subim "-" 'subd "-"
+                  'mul "*" 'mulim "*" 'muld "*"})
+(def- comparisons {'lt "<" 'ltim "<" 'gt ">" 'gtim ">" 'lte "<=" 'gte ">="})
+(def- immediates {'addim true 'subim true 'mulim true 'ltim true 'gtim true})
+
+(defn- require! [ok reason] (types/require! ok reason))
+(defn- finite? [x] (if (= x x) (< (math/abs x) math/inf) false))
+(defn- scalar? [t] (if (= t :number) true (if (= t :bool) true (= t :nil))))
+
+# This is MUST-definition, not liveness: incoming heap-valued scratch slots
+# that are not actually read need no guard and must survive untouched exits.
+# The only cut edge is the unique latch -> header edge; aliases read first.
+(defn- discover [d]
+  (types/identity d)
+  (def n (length (d :bytecode-words)))
+  (def slots (d :slotcount))
+  (def rows @[])
+  (var header nil)
+  (var latch nil)
+  (var backedges 0)
+  (var pc 0)
+  (while (< pc n)
+    (def row (types/decode d pc))
+    (require! (row :supported) :unsupported-proof)
+    (array/push rows row)
+    (def edges (row :successors))
+    (var i 0)
+    (while (< i (length edges))
+      (when (<= ((edges i) :pc) pc)
+        (++ backedges) (set header ((edges i) :pc)) (set latch pc))
+      (++ i))
+    (++ pc))
+  (require! (= backedges 1) :single-backedge)
+  (require! (< header latch) :self-loop)
+  (def before (array/new-filled n nil))
+  (put before header (array/new-filled slots false))
+  (def needed (array/new-filled slots false))
+  (set pc header)
+  (while (<= pc latch)
+    (def input (before pc))
+    (when input
+      (def row (rows pc))
+      # Return is an unchanged generic boundary, not a selected raw read.
+      (def uses (if (= (row :kind) :return) [] (row :uses)))
+      (var i 0)
+      (while (< i (length uses))
+        (when (not (input (uses i))) (put needed (uses i) true)) (++ i))
+      (def after (array ;input))
+      (def defs (row :defs))
+      (set i 0)
+      (while (< i (length defs)) (put after (defs i) true) (++ i))
+      (def edges (row :successors))
+      (set i 0)
+      (while (< i (length edges))
+        (def target ((edges i) :pc))
+        (when (> target pc)
+          (when (<= target latch)
+            (def prior (before target))
+            (if (nil? prior) (put before target (array ;after))
+              (do
+                (var s 0)
+                (while (< s slots)
+                  (when (not (after s)) (put prior s false)) (++ s))))))
+        (++ i)))
+    (++ pc))
+  (def guards @[])
+  (var s 0)
+  (while (< s slots)
+    (when (needed s) (array/push guards [s :number])) (++ s))
+  {:header header :latch latch :guards (tuple ;guards)})
+
+# The verifier establishes numeric semantic purity, not raw-local validity.
+# Concrete per-PC source types plus MUST-definition/entry guards establish
+# that every selected use has a representation initialized on every path.
+(defn- lowerable! [d c]
+  (def constants (if (d :constants) (d :constants) []))
+  (var i 0)
+  (while (< i (length constants))
+    (def x (constants i))
+    (when (number? x) (require! (finite? x) :nonfinite-constant))
+    (++ i))
+  (var pc (c :header))
+  (while (<= pc (c :latch))
+    (def row ((c :pcs) pc))
+    (def before (row :before))
+    (when (not= before :unreachable)
+      (def kind (row :kind))
+      # Generic noop has no census retirement; keep this initial subset honest
+      # rather than inventing different retirement semantics for a native noop.
+      (require! (not= kind :noop) :unsupported-noop-lowering)
+      (require!
+        (if (= kind :arith) (get arithmetic (row :op))
+          (if (= kind :compare) (get comparisons (row :op))
+            (if (= kind :noop) true
+              (if (= kind :return) true
+                (if (= kind :move) true
+                  (if (= kind :move-far) true
+                    (if (= kind :number) true
+                      (if (= kind :bool) true
+                        (if (= kind :nil) true
+                          (if (= kind :constant) true
+                            (if (= kind :jump) true (= kind :branch))))))))))))
+        :unsupported-lowering)
+      (def uses (row :uses))
+      (set i 0)
+      (while (< i (length uses))
+        # Return is a boundary before effects and never consumes raw locals.
+        (when (not= kind :return)
+          (require! (scalar? (before (uses i))) :dynamic-raw-use))
+        (++ i)))
+    (++ pc))
+  c)
+
+(defn- checked-plan [d]
+  (def region (discover d))
+  (def analyzed (verifier/analyze d (region :guards)
+                                {:header (region :header) :latch (region :latch)}))
+  (require! (analyzed :ok) (analyzed :reason))
+  (def checked (verifier/verify d (analyzed :contract)))
+  (require! (checked :ok) (checked :reason))
+  (lowerable! d (checked :contract)))
+
+(defn plan [d]
+  (def worker (fiber/new (fn [] (checked-plan d)) :ie))
+  (def value (resume worker))
+  (if (= :dead (fiber/status worker)) {:ok true :contract value}
+    {:ok false :reason value}))
+
+(defn- local [family slot] (string "nxsl_" family "_[" slot "]"))
+(defn- raw-label [h pc] (string "nxsl_h" h "_p" pc "_"))
+(defn- generic-label [h pc]
+  (if (= h pc) (string "nxsl_h" h "_generic_") (string "L" pc)))
+
+# Dirty flags are dynamic and NEVER reset at a backedge. A branch-skipped
+# write on a later iteration must still flush a previous iteration's write.
+# Tag 1 = number, 2 = bool, 3 = nil. No raw local ever contains a GC pointer.
+(defn- emit-flush [out c]
+  (def modified (c :modified))
+  (var i 0)
+  (while (< i (length modified))
+    (def s (modified i))
+    (out "if (" (local "dirty" s) ") {")
+    (out "  if (" (local "tag" s) " == 1) s[" (string s)
+         "] = bender_wrap_number(" (local "n" s) ");")
+    (out "  else if (" (local "tag" s) " == 2) s[" (string s)
+         "] = bender_wrap_boolean(" (local "b" s) ");")
+    (out "  else s[" (string s) "] = bender_wrap_nil();")
+    (out "}")
+    (++ i)))
+
+(defn- emit-generic [out c pc]
+  (emit-flush out c)
+  (out "goto " (generic-label (c :header) pc) ";"))
+
+(defn- emit-edge [out c target]
+  (if (if (>= target (c :header)) (<= target (c :latch)) false)
+    (out "goto " (raw-label (c :header) target) ";")
+    (emit-generic out c target)))
+
+(defn- emit-retire [out pc]
+  (out "NX_RETIRE(" (string pc) ");")
+  (out "#ifdef BENDER_NATIVE_SCALAR_LOOP_RETIRE_HOOK")
+  (out "BENDER_NATIVE_SCALAR_LOOP_RETIRE_HOOK(" (string pc) ");")
+  (out "#endif"))
+
+(defn- emit-written [out slot t]
+  (out (local "tag" slot) " = " (if (= t :number) "1" (if (= t :bool) "2" "3")) ";")
+  (out (local "dirty" slot) " = 1;"))
+
+(defn- truth-expression [row]
+  (def s ((row :uses) 0))
+  (def t ((row :before) s))
+  (def op (row :op))
+  (def truth (if (= t :number) "1" (if (= t :nil) "0" (local "b" s))))
+  (cond (= op 'jmpif) truth
+        (= op 'jmpno) (string "!(" truth ")")
+        (= op 'jmpni) (if (= t :nil) "1" "0")
+        (= op 'jmpnn) (if (= t :nil) "0" "1")
+        (error :unsupported-branch)))
+
+(defn- emit-jump [out c row]
+  (def pc (row :pc))
+  (def branch (= (row :kind) :branch))
+  (def args (row :args))
+  (def delta (if branch (args 1) (args 0)))
+  (out "NX_TICK();")
+  (when branch (out "if (" (truth-expression row) ") {"))
+  (when (<= delta 0)
+    (out "NX_EDGE();")
+    (out "if (bender_native_poll(1)) {")
+    (emit-flush out c)
+    (out "NX_EXIT(" (string pc) ", BENDER_NATIVE_INTERRUPT);")
+    (out "}"))
+  # A polled interrupt leaves this original jump unretired and uncommitted.
+  (emit-retire out pc)
+  (emit-edge out c (+ pc delta))
+  (when branch
+    (out "}")
+    (emit-retire out pc)
+    (emit-edge out c (+ pc 1))))
+
+(defn- emit-value [out d c row]
+  (def pc (row :pc))
+  (def kind (row :kind))
+  (def op (row :op))
+  (def args (row :args))
+  (def dest ((row :defs) 0))
+  (def uses (row :uses))
+  (var t :number)
+  (cond
+    (if (= kind :arith) true (= kind :compare))
+    (do
+      (def rhs (if (get immediates op) (string "(double)(" (args 2) ")")
+                   (local "n" (uses 1))))
+      (def expr (string (local "n" (uses 0)) " "
+                        (if (= kind :arith) (get arithmetic op) (get comparisons op)) " " rhs))
+      (if (= kind :arith)
+        (do
+          # Separate rounded double; no destination or census change on refusal.
+          (out "double nxsl_result_ = " expr ";")
+          (out "if (!isfinite(nxsl_result_)) {")
+          (out "NX_FALLBACK();")
+          (emit-generic out c pc)
+          (out "}")
+          (out (local "n" dest) " = nxsl_result_;"))
+        (do (set t :bool) (out (local "b" dest) " = " expr ";"))))
+    (if (= kind :move) true (= kind :move-far))
+    (do
+      (def source (uses 0))
+      (set t ((row :before) source))
+      # RHS is consumed before LHS; self/overlapping operand aliases are safe.
+      (when (not= t :nil)
+        (def family (if (= t :number) "n" "b"))
+        (out (local family dest) " = " (local family source) ";")))
+    (= kind :number) (out (local "n" dest) " = (double)(" (string (args 1)) ");")
+    (= kind :nil) (set t :nil)
+    (= kind :bool)
+    (do (set t :bool) (out (local "b" dest) " = " (if (= op 'ldt) "1" "0") ";"))
+    (= kind :constant)
+    (do
+      (set t (row :constant-type))
+      # Use the live descriptor-validated pool, preserving exact signed-zero bits.
+      (when (= t :number)
+        (out (local "n" dest) " = bender_unwrap_number(d->constants[" (string (args 1)) "]);") )
+      (when (= t :bool)
+        (out (local "b" dest) " = bender_truthy(d->constants[" (string (args 1)) "]);") )))
+  (emit-written out dest t)
+  (out "NX_TICK();")
+  (emit-retire out pc)
+  (emit-edge out c (+ pc 1)))
+
+(defn emit-head [d p]
+  (require! (p :ok) :unplanned-scalar-loop)
+  (def checked (verifier/verify d (p :contract)))
+  (require! (checked :ok) (checked :reason))
+  (def c (lowerable! d (checked :contract)))
+  (def h (c :header))
+  (def slots (d :slotcount))
+  (def b @"")
+  (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
+  (out "#if FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_SCALAR_LOOP) || BENDER_NATIVE_SCALAR_LOOP)")
+  (out "{")
+  (out "#ifdef NX_SCALAR_LOOP_ENTER")
+  (out "if (!NX_SCALAR_LOOP_ENTER()) goto " (generic-label h h) ";")
+  (out "#endif")
+  (out "double nxsl_n_[" (string slots) "] = {0};")
+  (out "int nxsl_b_[" (string slots) "] = {0};")
+  (out "int nxsl_tag_[" (string slots) "] = {0};")
+  (out "int nxsl_dirty_[" (string slots) "] = {0};")
+  (out "(void)nxsl_n_; (void)nxsl_b_; (void)nxsl_tag_; (void)nxsl_dirty_;")
+  # Type guards all precede unwraps, entry hooks and all observable writes.
+  (def guards (c :guards))
+  (var i 0)
+  (while (< i (length guards))
+    (def s ((guards i) 0))
+    (out "if (!bender_checktype(s[" (string s) "], BENDER_NUMBER)) {")
+    (out "NX_FALLBACK(); goto " (generic-label h h) "; }")
+    (++ i))
+  (set i 0)
+  (while (< i (length guards))
+    (def s ((guards i) 0))
+    (out (local "n" s) " = bender_unwrap_number(s[" (string s) "]);")
+    (out "if (!isfinite(" (local "n" s) ")) { NX_FALLBACK(); goto " (generic-label h h) "; }")
+    (out (local "tag" s) " = 1;")
+    (++ i))
+  (out "#ifdef BENDER_NATIVE_SCALAR_LOOP_HOOK")
+  (out "BENDER_NATIVE_SCALAR_LOOP_HOOK(" (string h) ");")
+  (out "#endif")
+  (out "goto " (raw-label h h) ";")
+  (var pc h)
+  (while (<= pc (c :latch))
+    (def row ((c :pcs) pc))
+    (when (not= (row :before) :unreachable)
+      (out (raw-label h pc) ": { /* original PC " (string pc) " */")
+      (def kind (row :kind))
+      (cond
+        (= kind :return) (emit-generic out c pc)
+        (= kind :noop) (emit-edge out c (+ pc 1))
+        (if (= kind :jump) true (= kind :branch)) (emit-jump out c row)
+        (emit-value out d c row))
+      (out "}"))
+    (++ pc))
+  (out "}")
+  (out (generic-label h h) ":;")
+  (out "#endif")
+  (string b))

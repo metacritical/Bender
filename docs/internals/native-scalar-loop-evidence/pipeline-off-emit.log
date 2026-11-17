@@ -1,0 +1,56 @@
+def 0 thunk arity 0 slots 7 instrs 14
+def 1 branch-weighted arity 2 slots 7 instrs 14
+def 2 branch-extra arity 2 slots 8 instrs 18
+def 3 branch-copy arity 3 slots 10 instrs 16
+def 4 branch-root arity 3 slots 8 instrs 17
+def 5 scalar-source-caller arity 0 slots 3 instrs 65
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+calls 0 5
+extern 0 print
+calls 5 1
+calls 5 2
+calls 5 3
+calls 5 4
+arity-unknown 5
+calls 5 4
+arity-unknown 5
+stats 6 7 6 1 0
+reach 0 1 2 3 4 5
+callers 1 1 5
+callers 2 1 5
+callers 3 1 5
+callers 4 1 5
+callers 5 1 0
+fix 6 0 0
+called-as 1 2
+called-as 2 2
+called-as 3 3
+called-as 5 0
+arity 0 2
+hints 0 0
+hint-call
+table-open 5 scalar-source-caller slot 0 at pc 52
+ret 1 double
+ret 2 double
+ret 3 double
+ret 4 number
+ptypes 1 long double
+ptypes 2 long double
+ptypes 3 long double long
+rets 0 3 1 rounds 8
+dce safe reachable 0 1 2 3 4 5 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 branch-weighted loop requires resumable VM quantum polls
+native-skip 2 branch-extra loop requires resumable VM quantum polls
+native-skip 3 branch-copy loop requires resumable VM quantum polls
+native-skip 4 branch-root loop requires resumable VM quantum polls
+native-skip 5 scalar-source-caller zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-executor 1 branch-weighted
+native-executor 2 branch-extra
+native-executor 3 branch-copy
+native-executor 4 branch-root
+native-lib 0 kernels /tmp/bender-scalar-loop-soE2JdFu/artifacts/native-scalar-loop-g1mR1x5C/pipeline-off

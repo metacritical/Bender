@@ -1,0 +1,98 @@
+scalar-loop correctness evidence: /tmp/bender-scalar-loop-soE2JdFu/artifacts/native-scalar-loop-g1mR1x5C
+tools/bytecode-types.ben:58:1: compile warning (strict): top-level binding identity is shadowing another top-level binding
+tools/bytecode-types.ben:174:1: compile warning (strict): binding d is unused
+tools/bytecode-types.ben:208:1: compile warning (strict): top-level binding describe is shadowing another top-level binding
+tools/bytecode-type-verify.ben:59:3: compile warning (strict): binding identity is shadowing a top-level binding
+tools/native-scalar-loop.ben:211:1: compile warning (strict): binding d is unused
+test/fixtures/native-scalar-loop.ben:30:5: compile warning (strict): binding product is shadowing a top-level binding
+Starting suite test/suite-native-scalar-loop.ben...
+Finished suite test/suite-native-scalar-loop.ben in 0.021 seconds - 38 of 38 tests passed (0 skipped).
+native-scalar-loop source answers passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+scalar source/VM/generic/raw original-state correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+scalar source/VM/generic/raw original-state correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+scalar source/VM/generic/raw original-state correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+scalar source/VM/generic/raw original-state correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=67 original-PC-retirement-covered
+scalar source branch-extra raw=71 original-PC-retirement-covered
+scalar source branch-copy raw=69 original-PC-retirement-covered
+scalar source branch-root raw=68 original-PC-retirement-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+scalar source/VM/generic/raw original-state correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=0 original-PC-retirement-covered
+scalar source branch-extra raw=0 original-PC-retirement-covered
+scalar source branch-copy raw=0 original-PC-retirement-covered
+scalar source branch-root raw=0 original-PC-retirement-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=0
+scalar NORMAL pipeline exact-target branch-extra raw=0
+scalar NORMAL pipeline exact-target branch-copy raw=0
+scalar NORMAL pipeline exact-target branch-root raw=0
+scalar source/VM/generic/raw original-state correctness passed
+==66845==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b844000; bottom 0x00010ca6c000; size: 0x00005edd8000 (1591574528)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+scalar source/VM/generic/raw original-state correctness passed
+scalar-loop correctness matrix passed: /tmp/bender-scalar-loop-soE2JdFu/artifacts/native-scalar-loop-g1mR1x5C

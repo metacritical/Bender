@@ -10,6 +10,20 @@
 (import ./loop-executor-call :as call-ladder)
 (import ./native-numeric-loop :as numeric-loop)
 
+# Load verified scalar lowering only on explicit opt-in; disabled codegen keeps
+# the original module/gensym path. The defining source, not the caller, resolves it.
+(def- scalar-loop-source (dyn :current-file))
+(def- scalar-loop-env @{:value nil})
+(defn- scalar-loop-module []
+  (if (not= "1" (os/getenv "BENDER_NATIVE_SCALAR_LOOP")) nil
+    (do
+      (if (nil? (scalar-loop-env :value))
+        (do
+          (def path (with-dyns [:current-file scalar-loop-source]
+                      (module/expand-path "native-scalar-loop.ben" ":cur:/:all:")))
+          (put scalar-loop-env :value (require (string path)))))
+      (scalar-loop-env :value))))
+
 # AI-authored. Static-inline mirrors of the exported NaN-box helpers, emitted
 # into native.c right after `#include <bender.h>`. In a 64-bit NaN-box build
 # bender.h routes every bender_wrap_* / bender_unwrap_* through *exported*
@@ -402,10 +416,14 @@ static inline int nx_checkint(Bender x) {
                (region-mask (d :bytecode))))
   (def numeric-sum? (numeric-sum-pattern? d))
   (def numeric-loop? (numeric-loop/pattern? d))
+  (def scalar-module (if numeric-sum? nil (if numeric-loop? nil (scalar-loop-module))))
+  (def scalar-plan (if scalar-module (((scalar-module 'plan) :value) d) nil))
+  (def scalar-region (if scalar-plan (if (scalar-plan :ok) scalar-plan nil) nil))
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
   (def s3-used (if has-eq true (not (empty? field-pcs))))
   (when numeric-loop? (out "#include <float.h>"))
+  (when scalar-region (out "#include <float.h>\n#include <math.h>"))
   (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
@@ -544,6 +562,8 @@ static inline int nx_checkint(Bender x) {
     (def z (get ins 3))
     (unless (and numeric-sum? (= k 2)) (out "L" (string k) ":;"))
     (when (if numeric-loop? (= k 2) false) (out (numeric-loop/emit-head)))
+    (when (if scalar-region (= k ((scalar-region :contract) :header)) false)
+      (out (((scalar-module 'emit-head) :value) d scalar-region)))
     (cond
       (and numeric-sum? (= k 1)) (do (out "NX_TICK();")
                                  (out "s[2] = bender_wrap_integer(0); goto L2;"))

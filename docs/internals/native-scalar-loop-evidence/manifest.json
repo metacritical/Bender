@@ -1,0 +1,53 @@
+{
+  "authorship": "AI-authored,user-directed",
+  "baseline": "7ac22e00",
+  "scope": "verifiedscalarCFG correctness and actualordinarysourceactivation; no performance experiment",
+  "source_sha256": {
+    "Makefile": "1856d5382afde466206ee596b2a6410d9867cb8df0d02b9d7df7c64a3db1e933",
+    "tools/native-scalar-loop.ben": "78b82afc974577ce636d24a1b6b692d949fb4dd273043e473c81e6de338790a4",
+    "tools/loop-executor.ben": "8ab486e56eeb21e3149178b0c1c36e5a0d7e920bc2e16310cc469e20d575fb9e",
+    "test/fixtures/native-scalar-loop.ben": "fe32f97b280026909821afe10a086d7b2c3f60661ebe62ea40cd479951195e5a",
+    "test/suite-native-scalar-loop.ben": "dfac0dcb3e026aed2fda82bcd23214397d0667fbb38ecc294228d6074bbddb84",
+    "test/native-scalar-loop-emit.ben": "e7315f0e0a8f70856b5e5e3f95422856ffc14983bb441ab612eb583ff5fbfe2a",
+    "test/native-scalar-loop.c": "30adf383e2a1025fc869b39b3088302ba405aff5cb6154205b2b1955d18954d7",
+    "test/suite-native-scalar-loop.sh": "b280977d07f6afa17fde0962b1c2fe5ac0277902831327167946f6e7a4cbf12d"
+  },
+  "gates": {
+    "finalmatrix": "sevenmodesexit0normal4targetHOOKs/Ckillzero",
+    "nativefull": "exit0;154helpers31848/31848;0skips",
+    "goldenoff": "492byteidentical",
+    "AOT": "O3imagebuiltoutputparity4executors0TierA"
+  },
+  "private_evidence": "/tmp/bender-scalar-loop-soE2JdFu",
+  "artifacts": {
+    "aot-build.log": "369056d15f04d3bab5b824519a35f05044c5ad91d9909e9f6bec1d0cf85a5f1b",
+    "aot-output.txt": "2ab8fb808ebf1219ea768c1ff47d152ab74132f1131b422d647cf347b916060f",
+    "nonnanbox.log": "99e5329f5b2f220a0edc4d1208be84ded40ee6b1414fe8c8485aff14947f8db6",
+    "bender-scalar-loop-full.log": "99513531ca286be4652fb3739de3b84f8b80779dc52605fb8675e0369d85b7af",
+    "c-kill.log": "46164983e65c732caf38f97f41c2e55cef3018cbf2e129058dfd2b67c4071e4b",
+    "nointerrupt-build.log": "0212a57594e54b691e875dd3a7fdb5b97655d1c0266f514062cf0aeb313eec0c",
+    "budget2-build.log": "0212a57594e54b691e875dd3a7fdb5b97655d1c0266f514062cf0aeb313eec0c",
+    "c-kill-build.log": "0212a57594e54b691e875dd3a7fdb5b97655d1c0266f514062cf0aeb313eec0c",
+    "pipeline-native.c": "c2fbf6d81e11dda10146918aade5cec29e21ee887f55d7872e65ff39d28b0ebd",
+    "pipeline-off-emit.log": "d371fe285b7f302c8477e834507634b181fcb6db31d32f4049720718406f8d0a",
+    "sanitized.log": "55b3dc97c397a8d90f3629328069d544332d4ad9726edca98143583486d22430",
+    "budget2.log": "99e5329f5b2f220a0edc4d1208be84ded40ee6b1414fe8c8485aff14947f8db6",
+    "budget1.log": "99e5329f5b2f220a0edc4d1208be84ded40ee6b1414fe8c8485aff14947f8db6",
+    "matrix-final.log": "6a1692507d081116d094e45e37d2b0533800f3017a1024b1a1575791ff7320cf",
+    "resident-emit.log": "af0e86a725c1477358c850cc0d60f174a2f7596eea5f87c7a1ea85c03bfe5ea8",
+    "pipeline-emit.log": "6b87074be97648f1e71937e1a2c71ae72b3e78c482663b37d2c19e1c9fb487d0",
+    "budget1-build.log": "0212a57594e54b691e875dd3a7fdb5b97655d1c0266f514062cf0aeb313eec0c",
+    "portable-build.log": "0212a57594e54b691e875dd3a7fdb5b97655d1c0266f514062cf0aeb313eec0c",
+    "generic-emit.log": "34dd86234b96354bea0dcc42ce94c5ee7d8453c9f228d09769000c2a910d3998",
+    "pipeline-native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source-suite.log": "6dd38e4e2ec0d9be080512207de1fc5cdfe753f8feb04e89dba7dc3706a95396",
+    "vm-output.txt": "2ab8fb808ebf1219ea768c1ff47d152ab74132f1131b422d647cf347b916060f",
+    "sanitized-build.log": "0212a57594e54b691e875dd3a7fdb5b97655d1c0266f514062cf0aeb313eec0c",
+    "nointerrupt.log": "0048eda326ee281b0392a21f169d30d6a84a450c043267e9497a5c24a4913f16",
+    "nonnanbox-build.log": "0212a57594e54b691e875dd3a7fdb5b97655d1c0266f514062cf0aeb313eec0c",
+    "matrix-corrected.log": "127af79843be42eaf0c998cf3ccd78ecec02f6fa98ef1278b96c4dbfef1f2d9a",
+    "portable.log": "99e5329f5b2f220a0edc4d1208be84ded40ee6b1414fe8c8485aff14947f8db6",
+    "pipeline-native-executors.txt": "662a9d7395b794c92bcbd1e8f9ee3f0e79624b7ebbd446b743f77464132ca153",
+    "bender-scalar-loop-golden.log": "5378d09e9bcc38d4dfa97b15da322a8b55581fbaa253a179ddfcdcc54aecf4d4"
+  }
+}

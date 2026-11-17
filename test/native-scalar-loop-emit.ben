@@ -1,0 +1,57 @@
+# AI-authored descriptor generation from ACTUAL source FuncDefs, not asm copies.
+# Run in independent processes with BENDER_NATIVE_SCALAR_LOOP=1 and =0.
+(import ../tools/loop-executor :as executor)
+(import ../tools/native-scalar-loop :as scalar)
+(import ./fixtures/native-scalar-loop :as source)
+(def args (dyn :args))
+(def output (args 1))
+(def base (scan-number (args 2)))
+(def enabled (= "1" (os/getenv "BENDER_NATIVE_SCALAR_LOOP")))
+(def out @"")
+(def names ["branch-weighted" "branch-extra" "branch-copy" "branch-root"])
+(def functions [source/branch-weighted source/branch-extra source/branch-copy source/branch-root])
+# These independent role maps describe the observed unmodified compiler output.
+# A compiler layout change must update the test explicitly, not silently skip it.
+(def slots [7 8 10 8])
+(def counters [3 3 5 4])
+(def accumulators [2 4 4 5])
+(def headers [2 3 3 3])
+(def latches [12 15 14 12])
+(for k 0 4
+  (def d (disasm (functions k)))
+  (def original (string/format "%j" d))
+  (assert (= (slots k) (d :slotcount)) "source role map must match original layout")
+  (assert (executor/eligible? d))
+  (def p (scalar/plan d))
+  (assert (p :ok) (string "source planning failed: " (names k) " " (p :reason)))
+  (assert (= (headers k) ((p :contract) :header)))
+  (assert (= (latches k) ((p :contract) :latch)))
+  (def code (executor/emit (+ base k) d))
+  (assert (= enabled (not (nil? (string/find "BENDER_NATIVE_SCALAR_LOOP_HOOK" code))))
+          "switch must select raw tier, not just generic descriptor entry")
+  (assert (= original (string/format "%j" d)) "emission must not modify source words")
+  (print (names k) " original slots=" (d :slotcount) " guards=" ((p :contract) :guards)
+         " header=" (headers k) " latch=" (latches k) " original=" (d :bytecode))
+  (buffer/push-string out code "\n"))
+# Supplemental only: source above already retains real movn operations, but
+# MOVFAR and aliased MOVNEAR/FAR need a raw bytecode unit witness too.
+(def copies (disasm (asm {:arity 2 :slotcount 9
+  :bytecode '[(lt 8 3 0) (jmpno 8 9) (movf 1 6) (movn 7 6)
+              (movf 7 7) (movn 7 7) (mul 5 3 7) (add 2 2 5)
+              (addim 3 3 1) (jmp -9) (ret 2)]})))
+(assert ((scalar/plan copies) :ok))
+(buffer/push-string out (executor/emit (+ base 4) copies))
+(def tagged (disasm (asm {:arity 2 :slotcount 9
+  :bytecode '[(lt 8 3 0) (jmpno 8 13) (ldt 6) (jmpni 6 1)
+              (ldn 6) (jmpnn 6 1) (movn 7 6) (movf 7 7)
+              (ldt 6) (movn 7 6) (add 2 2 1) (addim 3 3 1)
+              (lt 8 3 0) (jmpif 8 -13) (ret 2)]})))
+(assert ((scalar/plan tagged) :ok))
+(buffer/push-string out (executor/emit (+ base 5) tagged))
+(each [offset op] [[6 'add] [7 'sub] [8 'mul]]
+  (def d (disasm (asm {:arity 2 :slotcount 5
+    :bytecode [['lt 4 3 0] ['jmpno 4 4] [op 2 2 1]
+               ['addim 3 3 1] ['jmp -4] ['ret 2]]})))
+  (assert ((scalar/plan d) :ok))
+  (buffer/push-string out (executor/emit (+ base offset) d)))
+(spit output out)
