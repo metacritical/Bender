@@ -1,0 +1,2 @@
+native-scalar-loop source answers passed
+{"study":"offline-native-backend","roi":"region+common-boundary+full-frame-hash","case":"branch-root","backend":"llvm","n":100000,"scale_bits":"3fd0000000000000","repetitions":20,"elapsed_ns":7412000,"preflight_only":false,"checksum_bits":"f32493832b6a9b65","frontier_hash":"b2c97de55af94ea1","result_bits":"c1f2a052eaa00000","source_words_hash":"cafd6847d4468b6e","slotcount":8,"header":3,"resume":13,"state_bytes":1816,"instrumented":false,"fpcr":"0000000000000000","preflight_calls":1,"source_vm_oracle":true}

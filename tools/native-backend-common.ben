@@ -1,0 +1,74 @@
+# AI-authored, user-directed offline backend contract. Original bytecode is the
+# sole Bender IR: this module validates plans and exposes metadata, not new ops.
+(import ./native-scalar-loop :as scalar)
+(import ./bytecode-type-verify :as verifier)
+(import ./bytecode-types :as types)
+
+(def state-size 1816)
+(def state-alignment 8)
+(def offsets {:n 0 :b 512 :tag 768 :dirty 1024 :resume 1280 :status 1284
+              :ticks 1288 :edges 1296 :retired 1304})
+(def status-exit 0)
+(def status-nonfinite 1)
+(def status-interrupt 2)
+
+(def- operations {'add "+" 'addim "+" 'addd "+"
+                  'sub "-" 'subim "-" 'subd "-"
+                  'mul "*" 'mulim "*" 'muld "*"
+                  'lt "<" 'ltim "<" 'gt ">" 'gtim ">" 'lte "<=" 'gte ">="})
+(def- immediates {'addim true 'subim true 'mulim true 'ltim true 'gtim true})
+
+(defn op-symbol [row] (get operations (row :op)))
+(defn immediate? [row] (if (get immediates (row :op)) true false))
+(defn tag [t]
+  (cond (= t :number) 1 (= t :bool) 2 (= t :nil) 3
+        (error :non-scalar-tag)))
+
+(defn- letter? [c]
+  (or (= c 95) (and (>= c 65) (<= c 90)) (and (>= c 97) (<= c 122))))
+
+# Deliberately reject rather than escape: the identical symbol is used by C,
+# LLVM and Mach-O assembly. Caller must choose a non-reserved C identifier.
+(defn name! [name]
+  (types/require! (or (string? name) (symbol? name)) :backend-symbol)
+  (def result (string name))
+  (types/require! (> (length result) 0) :backend-symbol)
+  (types/require! (letter? (result 0)) :backend-symbol)
+  (var i 1)
+  (while (< i (length result))
+    (def c (result i))
+    (types/require! (or (letter? c) (and (>= c 48) (<= c 57))) :backend-symbol)
+    (++ i))
+  result)
+
+# Verify caller's certificate, then recompute the existing scalar-loop plan to
+# retain its MUST-definition/raw-validity and exact initial-subset checks. No
+# caller-supplied row/type/modified facts can cross this boundary unchecked.
+(defn checked [d p]
+  (types/require! (dictionary? p) :backend-plan)
+  (types/require! (p :ok) :unplanned-backend)
+  (def verified (verifier/verify d (p :contract)))
+  (types/require! (verified :ok) (verified :reason))
+  (def fresh (scalar/plan d))
+  (types/require! (fresh :ok) (fresh :reason))
+  (types/require! (deep= (verified :contract) (fresh :contract)) :backend-plan-mismatch)
+  (def c (fresh :contract))
+  (var pc (c :header))
+  (while (<= pc (c :latch))
+    # Decode original words directly; the verified contract supplies only facts.
+    (def row (types/decode d pc))
+    (when (not= (((c :pcs) pc) :before) :unreachable)
+      # Initial offline experiment is deliberately narrower than inline C.
+      # No descriptor/pool pointers enter a region. Extend all three together.
+      (types/require! (not= (row :kind) :constant) :selectedconstant-prototype))
+    (++ pc))
+  c)
+
+# Immutable obligations consumed by trusted, shared entry/flush glue. Identity
+# includes exact raw words, flags and constant bits, not just scalar types.
+(defn metadata [d p]
+  (def c (checked d p))
+  {:identity (c :identity) :header (c :header) :latch (c :latch)
+   :slotcount (d :slotcount) :bytecode-count (length (d :bytecode-words))
+   :guards (c :guards) :modified (c :modified)
+   :state-size state-size :state-alignment state-alignment :offsets offsets})

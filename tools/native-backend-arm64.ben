@@ -1,0 +1,204 @@
+# AI-authored, user-directed macOS ARM64 backend over ORIGINAL bytecode PCs.
+# Simple canonical-state memory baseline: no register allocator or second IR.
+(import ./native-backend-common :as common)
+(import ./bytecode-types :as types)
+
+(defn- label [name pc suffix] (string "Lnb_" name "_p" pc "_" suffix))
+(defn- return-label [name] (string "Lnb_" name "_return"))
+(defn- memory [family slot width]
+  (string "[x19, #" (+ (get common/offsets family) (* slot width)) "]"))
+
+# Bytecode integer fields are signed8/signed16. Explicit pieces avoid depending
+# on an assembler's single-instruction MOV immediate pseudo-op expansion.
+(defn- emit-integer [out reg value]
+  (def bits (if (< value 0) (+ value 4294967296) value))
+  (out "  movz " reg ", #" (string (mod bits 65536)))
+  (def high (math/floor (/ bits 65536)))
+  (when (not= high 0) (out "  movk " reg ", #" (string high) ", lsl #16")))
+
+(defn- emit-increment [out family slot instrumented]
+  (when instrumented
+    (def address (memory family slot 8))
+    (out "  ldr x9, " address)
+    (out "  add x9, x9, #1")
+    (out "  str x9, " address)))
+
+(defn- emit-return [out name pc status]
+  (emit-integer out "w9" pc)
+  (out "  str w9, " (memory :resume 0 4))
+  (emit-integer out "w9" status)
+  (out "  str w9, " (memory :status 0 4))
+  (out "  b " (return-label name)))
+
+(defn- emit-edge [out c name target]
+  (if (and (>= target (c :header)) (<= target (c :latch)))
+    (out "  b " (label name target "op"))
+    (emit-return out name target common/status-exit)))
+
+(defn- emit-written [out dest t]
+  (emit-integer out "w9" (common/tag t))
+  (out "  str w9, " (memory :tag dest 4))
+  (emit-integer out "w9" 1)
+  (out "  str w9, " (memory :dirty dest 4)))
+
+# Skip the taken arm using verified static type facts, never stale state tags.
+# Number zero is truthy; bool's payload is tested; nil is the only other type.
+(defn- emit-branch-skip [out row facts skipped]
+  (def source ((row :uses) 0))
+  (def t ((facts :before) source))
+  (def op (row :op))
+  (cond
+    (= op 'jmpni) (when (not= t :nil) (out "  b " skipped))
+    (= op 'jmpnn) (when (= t :nil) (out "  b " skipped))
+    (or (= op 'jmpif) (= op 'jmpno))
+    (if (= t :bool)
+      (do
+        (out "  ldr w9, " (memory :b source 4))
+        (out (if (= op 'jmpif) "  cbz w9, " "  cbnz w9, ") skipped))
+      (do
+        (def truth (= t :number))
+        (when (if (= op 'jmpif) (not truth) truth) (out "  b " skipped))))
+    (error :unsupported-branch)))
+
+(defn- emit-jump [out c name row facts instrumented]
+  (def pc (row :pc))
+  (def branch (= (row :kind) :branch))
+  (def delta ((row :args) (if branch 1 0)))
+  (def skipped (label name pc "untaken"))
+  # An original jump attempt ticks even if its taken-edge poll interrupts.
+  (emit-increment out :ticks 0 instrumented)
+  (when branch (emit-branch-skip out row facts skipped))
+  (when (<= delta 0)
+    (emit-increment out :edges 0 instrumented)
+    # Only x19 survives this call by design. Every scalar/counter is already
+    # canonical in State; no caller-clobbered register holds live loop state.
+    (out "  mov w0, #1")
+    (out "  bl _bender_native_poll")
+    (out "  cbz w0, " (label name pc "polled"))
+    (emit-return out name pc common/status-interrupt)
+    (out (label name pc "polled") ":"))
+  # The original jump retires only after a successful poll, if one was needed.
+  (emit-increment out :retired pc instrumented)
+  (emit-edge out c name (+ pc delta))
+  (when branch
+    (out skipped ":")
+    (emit-increment out :retired pc instrumented)
+    (emit-edge out c name (+ pc 1))))
+
+(defn- emit-finite-check [out name pc]
+  # Nonfinite output is rejected BEFORE destination/tag/dirty/tick/retirement.
+  # Sign-cleared binary64 bits >= positive infinity includes every NaN payload.
+  # No FPCR/FPSR modifications and no trapping arithmetic modes are introduced.
+  (out "  fmov x9, d0")
+  (out "  and x9, x9, #0x7fffffffffffffff")
+  (out "  movz x10, #0x7ff0, lsl #48")
+  (out "  cmp x9, x10")
+  (out "  b.lo " (label name pc "finite"))
+  (emit-return out name pc common/status-nonfinite)
+  (out (label name pc "finite") ":"))
+
+(defn- emit-numeric [out name row dest]
+  (def uses (row :uses))
+  (def symbol (common/op-symbol row))
+  # Both source payloads are read before ANY aliased destination is committed.
+  (out "  ldr d0, " (memory :n (uses 0) 8))
+  (if (common/immediate? row)
+    (do
+      (emit-integer out "w9" ((row :args) 2))
+      (out "  scvtf d1, w9"))
+    (out "  ldr d1, " (memory :n (uses 1) 8)))
+  (if (= (row :kind) :arith)
+    (do
+      # Distinct binary64 operations only: no fused multiply-add/contraction.
+      (def instruction (case symbol "+" "fadd" "-" "fsub" "*" "fmul"
+                             (error :unsupported-backend-arithmetic)))
+      (out "  " instruction " d0, d0, d1")
+      (emit-finite-check out name (row :pc))
+      (out "  str d0, " (memory :n dest 8))
+      :number)
+    (do
+      # MI/GT/LS/GE are ordered FCMP conditions (also false for unordered).
+      # Entry/result finite invariants already preclude unordered operands.
+      (def condition (case symbol "<" "mi" ">" "gt" "<=" "ls" ">=" "ge"
+                           (error :unsupported-backend-comparison)))
+      (out "  fcmp d0, d1")
+      (out "  cset w9, " condition)
+      (out "  str w9, " (memory :b dest 4))
+      :bool)))
+
+(defn- emit-value [out c name row facts instrumented]
+  (def pc (row :pc))
+  (def kind (row :kind))
+  (def dest ((row :defs) 0))
+  (var t :number)
+  (cond
+    (or (= kind :arith) (= kind :compare))
+    (set t (emit-numeric out name row dest))
+    (or (= kind :move) (= kind :move-far))
+    (do
+      (def source ((row :uses) 0))
+      (set t ((facts :before) source))
+      # Copy only the active payload and read it before writing aliases.
+      (cond
+        (= t :number)
+        (do (out "  ldr d0, " (memory :n source 8))
+            (out "  str d0, " (memory :n dest 8)))
+        (= t :bool)
+        (do (out "  ldr w9, " (memory :b source 4))
+            (out "  str w9, " (memory :b dest 4)))))
+    (= kind :number)
+    (do
+      (emit-integer out "w9" ((row :args) 1))
+      (out "  scvtf d0, w9")
+      (out "  str d0, " (memory :n dest 8)))
+    (= kind :bool)
+    (do
+      (set t :bool)
+      (emit-integer out "w9" (if (= (row :op) 'ldt) 1 0))
+      (out "  str w9, " (memory :b dest 4)))
+    (= kind :nil) (set t :nil)
+    (error :unsupported-backend-value))
+  (emit-written out dest t)
+  (emit-increment out :ticks 0 instrumented)
+  (emit-increment out :retired pc instrumented)
+  (emit-edge out c name (+ pc 1)))
+
+# Same option as the C/LLVM emitters: false removes ALL counter operations.
+# Shared trusted C glue owns entry guards, state initialization and dirty flush.
+# ABI: void _name(State *x0); preserve x19/FP/LR with an Apple frame record.
+# x18 is reserved/unused; d0/d1 and x9/x10 are caller-clobbered scratch only.
+(defn emit [d p name &opt instrumented]
+  (def c (common/checked d p))
+  (def function-name (common/name! name))
+  (def observe (if (nil? instrumented) true instrumented))
+  (types/require! (boolean? observe) :backend-instrumented)
+  (def b @"")
+  (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
+  (out "// AI-authored generated offline ARM64 backend; original bytecode PCs.")
+  (out ".text")
+  (out ".p2align 2")
+  (out ".globl _" function-name)
+  (out "_" function-name ":")
+  (out "  stp x29, x30, [sp, #-32]!")
+  (out "  mov x29, sp")
+  (out "  str x19, [sp, #16]")
+  (out "  mov x19, x0")
+  (out "  b " (label function-name (c :header) "op"))
+  (var pc (c :header))
+  (while (<= pc (c :latch))
+    # Decode each original raw word; the checked certificate supplies only facts.
+    (def row (types/decode d pc))
+    (def facts ((c :pcs) pc))
+    (when (not= (facts :before) :unreachable)
+      (out (label function-name pc "op") ": // original PC " (string pc))
+      (case (row :kind)
+        :return (emit-return out function-name pc common/status-exit)
+        :jump (emit-jump out c function-name row facts observe)
+        :branch (emit-jump out c function-name row facts observe)
+        (emit-value out c function-name row facts observe)))
+    (++ pc))
+  (out (return-label function-name) ":")
+  (out "  ldr x19, [sp, #16]")
+  (out "  ldp x29, x30, [sp], #32")
+  (out "  ret")
+  (string b))

@@ -1,0 +1,94 @@
+1000c1088: 6db93bef stp	d15, d14, [sp, #-0x70]!
+1000c108c: 6d0133ed stp	d13, d12, [sp, #0x10]
+1000c1090: 6d022beb stp	d11, d10, [sp, #0x20]
+1000c1094: 6d0323e9 stp	d9, d8, [sp, #0x30]
+1000c1098: a90457f6 stp	x22, x21, [sp, #0x40]
+1000c109c: a9054ff4 stp	x20, x19, [sp, #0x50]
+1000c10a0: a9067bfd stp	x29, x30, [sp, #0x60]
+1000c10a4: 910183fd add	x29, sp, #0x60
+1000c10a8: aa0003f3 mov	x19, x0
+1000c10ac: 52800054 mov	w20, #0x2               ; =2
+1000c10b0: 52800035 mov	w21, #0x1               ; =1
+1000c10b4: f00000c8 adrp	x8, 0x1000dc000 <_write+0x1000dc000>
+1000c10b8: fd452d08 ldr	d8, [x8, #0xa58]
+1000c10bc: 1e611009 fmov	d9, #3.00000000
+1000c10c0: f00000c8 adrp	x8, 0x1000dc000 <_write+0x1000dc000>
+1000c10c4: fd45450a ldr	d10, [x8, #0xa88]
+1000c10c8: 92f00216 mov	x22, #0x7fefffffffffffff ; =9218868437227405311
+1000c10cc: f00000c8 adrp	x8, 0x1000dc000 <_write+0x1000dc000>
+1000c10d0: fd45610b ldr	d11, [x8, #0xac0]
+1000c10d4: 1e6e100c fmov	d12, #1.00000000
+1000c10d8: f00000c8 adrp	x8, 0x1000dc000 <_write+0x1000dc000>
+1000c10dc: fd45410d ldr	d13, [x8, #0xa80]
+1000c10e0: f00000c8 adrp	x8, 0x1000dc000 <_write+0x1000dc000>
+1000c10e4: fd45390e ldr	d14, [x8, #0xa70]
+1000c10e8: f00000c8 adrp	x8, 0x1000dc000 <_write+0x1000dc000>
+1000c10ec: fd45350f ldr	d15, [x8, #0xa68]
+1000c10f0: fd401260 ldr	d0, [x19, #0x20]
+1000c10f4: fd400261 ldr	d1, [x19]
+1000c10f8: 1e612000 fcmp	d0, d1
+1000c10fc: 1a9f57e8 cset	w8, mi
+1000c1100: b9021a68 str	w8, [x19, #0x218]
+1000c1104: b9031a74 str	w20, [x19, #0x318]
+1000c1108: b9041a75 str	w21, [x19, #0x418]
+1000c110c: 54000685 b.pl	0x1000c11dc <_backend_c_3+0x154>
+1000c1110: 1e692000 fcmp	d0, d9
+1000c1114: 1a9f57e8 cset	w8, mi
+1000c1118: b9021e68 str	w8, [x19, #0x21c]
+1000c111c: b9031e74 str	w20, [x19, #0x31c]
+1000c1120: b9041e75 str	w21, [x19, #0x41c]
+1000c1124: 54000225 b.pl	0x1000c1168 <_backend_c_3+0xe0>
+1000c1128: fd400661 ldr	d1, [x19, #0x8]
+1000c112c: 1e610801 fmul	d1, d0, d1
+1000c1130: 9e660028 fmov	x8, d1
+1000c1134: 9240f908 and	x8, x8, #0x7fffffffffffffff
+1000c1138: eb16011f cmp	x8, x22
+1000c113c: 5400046c b.gt	0x1000c11c8 <_backend_c_3+0x140>
+1000c1140: fd000e61 str	d1, [x19, #0x18]
+1000c1144: b9030e75 str	w21, [x19, #0x30c]
+1000c1148: b9040e75 str	w21, [x19, #0x40c]
+1000c114c: fd401661 ldr	d1, [x19, #0x28]
+1000c1150: 1e612801 fadd	d1, d0, d1
+1000c1154: 9e660028 fmov	x8, d1
+1000c1158: 9240f908 and	x8, x8, #0x7fffffffffffffff
+1000c115c: eb16011f cmp	x8, x22
+1000c1160: 5400010d b.le	0x1000c1180 <_backend_c_3+0xf8>
+1000c1164: 1400001d b	0x1000c11d8 <_backend_c_3+0x150>
+1000c1168: fd401661 ldr	d1, [x19, #0x28]
+1000c116c: 1e603821 fsub	d1, d1, d0
+1000c1170: 9e660028 fmov	x8, d1
+1000c1174: 9240f908 and	x8, x8, #0x7fffffffffffffff
+1000c1178: eb16011f cmp	x8, x22
+1000c117c: 540002ac b.gt	0x1000c11d0 <_backend_c_3+0x148>
+1000c1180: fd001661 str	d1, [x19, #0x28]
+1000c1184: b9031675 str	w21, [x19, #0x314]
+1000c1188: b9041675 str	w21, [x19, #0x414]
+1000c118c: 1e6c2800 fadd	d0, d0, d12
+1000c1190: 9e660008 fmov	x8, d0
+1000c1194: 9240f908 and	x8, x8, #0x7fffffffffffffff
+1000c1198: eb16011f cmp	x8, x22
+1000c119c: 5400012c b.gt	0x1000c11c0 <_backend_c_3+0x138>
+1000c11a0: fd001260 str	d0, [x19, #0x20]
+1000c11a4: b9031275 str	w21, [x19, #0x310]
+1000c11a8: b9041275 str	w21, [x19, #0x410]
+1000c11ac: 52800020 mov	w0, #0x1                ; =1
+1000c11b0: 94001b45 bl	0x1000c7ec4 <_bender_native_poll>
+1000c11b4: 34fff9e0 cbz	w0, 0x1000c10f0 <_backend_c_3+0x68>
+1000c11b8: 4eae1dc8 mov.16b	v8, v14
+1000c11bc: 14000008 b	0x1000c11dc <_backend_c_3+0x154>
+1000c11c0: 4ead1da8 mov.16b	v8, v13
+1000c11c4: 14000006 b	0x1000c11dc <_backend_c_3+0x154>
+1000c11c8: 4eaa1d48 mov.16b	v8, v10
+1000c11cc: 14000004 b	0x1000c11dc <_backend_c_3+0x154>
+1000c11d0: 4eaf1de8 mov.16b	v8, v15
+1000c11d4: 14000002 b	0x1000c11dc <_backend_c_3+0x154>
+1000c11d8: 4eab1d68 mov.16b	v8, v11
+1000c11dc: fd028268 str	d8, [x19, #0x500]
+1000c11e0: a9467bfd ldp	x29, x30, [sp, #0x60]
+1000c11e4: a9454ff4 ldp	x20, x19, [sp, #0x50]
+1000c11e8: a94457f6 ldp	x22, x21, [sp, #0x40]
+1000c11ec: 6d4323e9 ldp	d9, d8, [sp, #0x30]
+1000c11f0: 6d422beb ldp	d11, d10, [sp, #0x20]
+1000c11f4: 6d4133ed ldp	d13, d12, [sp, #0x10]
+1000c11f8: 6cc73bef ldp	d15, d14, [sp], #0x70
+1000c11fc: d65f03c0 ret

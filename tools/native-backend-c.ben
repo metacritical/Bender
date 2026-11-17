@@ -1,0 +1,139 @@
+# AI-authored, user-directed whole-loop C backend over ORIGINAL bytecode PCs.
+# No boxed values, descriptor access, frame operations, or instruction callbacks.
+(import ./native-backend-common :as common)
+(import ./bytecode-types :as types)
+
+(defn- local [family slot] (string "s->" family "[" slot "]"))
+(defn- pc-label [pc] (string "nb_p" pc))
+
+(defn- emit-return [out pc status]
+  (out "s->resume = " (string pc) ";")
+  (out "s->status = " (string status) ";")
+  (out "return;"))
+
+(defn- emit-edge [out c target]
+  (if (and (>= target (c :header)) (<= target (c :latch)))
+    (out "goto " (pc-label target) ";")
+    (emit-return out target common/status-exit)))
+
+(defn- emit-retire [out pc instrumented]
+  (when instrumented (out "s->retired[" (string pc) "]++;")))
+
+(defn- emit-written [out dest t]
+  (out (local "tag" dest) " = " (string (common/tag t)) ";")
+  (out (local "dirty" dest) " = 1;"))
+
+(defn- truth-expression [row facts]
+  (def source ((row :uses) 0))
+  (def t ((facts :before) source))
+  (def truth (cond (= t :number) "1" (= t :nil) "0" (local "b" source)))
+  (case (row :op)
+    'jmpif truth
+    'jmpno (string "!(" truth ")")
+    'jmpni (if (= t :nil) "1" "0")
+    'jmpnn (if (= t :nil) "0" "1")
+    (error :unsupported-branch)))
+
+(defn- emit-jump [out c row facts instrumented]
+  (def pc (row :pc))
+  (def branch (= (row :kind) :branch))
+  (def delta ((row :args) (if branch 1 0)))
+  # Tick is the original jump ATTEMPT, even if its taken poll interrupts.
+  (when instrumented (out "s->ticks++;"))
+  (when branch (out "if (" (truth-expression row facts) ") {"))
+  (when (<= delta 0)
+    (when instrumented (out "s->edges++;"))
+    (out "if (bender_native_poll(1)) {")
+    (emit-return out pc common/status-interrupt)
+    (out "}"))
+  # Original jump only retires after the poll succeeds; never detach the poll.
+  (emit-retire out pc instrumented)
+  (emit-edge out c (+ pc delta))
+  (when branch
+    (out "}")
+    (emit-retire out pc instrumented)
+    (emit-edge out c (+ pc 1))))
+
+(defn- emit-value [out c row facts instrumented]
+  (def pc (row :pc))
+  (def kind (row :kind))
+  (def args (row :args))
+  (def uses (row :uses))
+  (def dest ((row :defs) 0))
+  (var t :number)
+  (cond
+    (or (= kind :arith) (= kind :compare))
+    (do
+      (def rhs (if (common/immediate? row) (string "(double)(" (args 2) ")")
+                   (local "n" (uses 1))))
+      (def expr (string (local "n" (uses 0)) " " (common/op-symbol row) " " rhs))
+      (if (= kind :arith)
+        (do
+          # Separate rounded binary64 temp, checked BEFORE writes/tick/retire.
+          # Aliased destination/source operands are therefore also safe.
+          (out "double result = " expr ";")
+          (out "if (!isfinite(result)) {")
+          (emit-return out pc common/status-nonfinite)
+          (out "}")
+          (out (local "n" dest) " = result;"))
+        (do (set t :bool) (out (local "b" dest) " = " expr ";"))))
+    (or (= kind :move) (= kind :move-far))
+    (do
+      (def source (uses 0))
+      (set t ((facts :before) source))
+      (when (not= t :nil)
+        (def family (if (= t :number) "n" "b"))
+        (out (local family dest) " = " (local family source) ";")))
+    (= kind :number) (out (local "n" dest) " = (double)(" (string (args 1)) ");")
+    (= kind :bool)
+    (do (set t :bool) (out (local "b" dest) " = " (if (= (row :op) 'ldt) "1" "0") ";"))
+    (= kind :nil) (set t :nil)
+    (error :unsupported-backend-value))
+  (emit-written out dest t)
+  (when instrumented (out "s->ticks++;"))
+  (emit-retire out pc instrumented)
+  (emit-edge out c (+ pc 1)))
+
+# Instrumentation bool is the SAME source-generation option for C/LLVM/ARM64.
+# Disabled output has no counter writes/hooks/callbacks, not a hidden C macro.
+# Common trusted glue performs guards, full state initialization, and flush.
+(defn emit [d p name &opt instrumented]
+  (def c (common/checked d p))
+  (def function-name (common/name! name))
+  (def observe (if (nil? instrumented) true instrumented))
+  (types/require! (boolean? observe) :backend-instrumented)
+  (def b @"")
+  (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
+  (out "/* AI-authored generated offline C backend; original bytecode PCs. */")
+  (out "#include \"native-backend-state.h\"")
+  (out "#include <float.h>")
+  (out "#include <math.h>")
+  (out "#if FLT_EVAL_METHOD != 0")
+  (out "#error offline native backend requires binary64 evaluation")
+  (out "#endif")
+  (out "#ifdef __FAST_MATH__")
+  (out "#error offline native backend forbids fast math")
+  (out "#endif")
+  (out "#pragma STDC FP_CONTRACT OFF")
+  (out "#if defined(__clang__)")
+  (out "#pragma clang fp reassociate(off)")
+  (out "#endif")
+  (out "void " function-name "(BenderNativeBackendState *s) {")
+  (out "goto " (pc-label (c :header)) ";")
+  (var pc (c :header))
+  (while (<= pc (c :latch))
+    # Iterate/decode d directly: the verified certificate is semantic metadata,
+    # never a new instruction list or independent lowering IR.
+    (def row (types/decode d pc))
+    (def facts ((c :pcs) pc))
+    (when (not= (facts :before) :unreachable)
+      (out (pc-label pc) ": { /* original PC " (string pc) " */")
+      (case (row :kind)
+        :return (emit-return out pc common/status-exit)
+        :jump (emit-jump out c row facts observe)
+        :branch (emit-jump out c row facts observe)
+        (emit-value out c row facts observe))
+      (out "}"))
+    (++ pc))
+  (out "}")
+  (string b))

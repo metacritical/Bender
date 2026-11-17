@@ -1,0 +1,266 @@
+[
+  {
+    "case": "branch-weighted",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "llvm": {
+          "c_median": 7751000.0,
+          "backend_median": 7777500.0,
+          "backend_c_geomean": 1.0209240051572808,
+          "paired_bootstrap95": [
+            0.9933544454665566,
+            1.067702572341777
+          ]
+        },
+        "arm": {
+          "c_median": 7751000.0,
+          "backend_median": 11599000.0,
+          "backend_c_geomean": 1.4964000791346501,
+          "paired_bootstrap95": [
+            1.4722082271864476,
+            1.521450323186983
+          ]
+        }
+      },
+      "process_instructions": {
+        "llvm": {
+          "c_median": 200478805.5,
+          "backend_median": 200499431.0,
+          "backend_c_geomean": 0.9997592450795304,
+          "paired_bootstrap95": [
+            0.9977640491712243,
+            1.0012538558072201
+          ]
+        },
+        "arm": {
+          "c_median": 200478805.5,
+          "backend_median": 265702276.0,
+          "backend_c_geomean": 1.3247010909498962,
+          "paired_bootstrap95": [
+            1.322858891635473,
+            1.3259702843017382
+          ]
+        }
+      },
+      "process_cycles": {
+        "llvm": {
+          "c_median": 49293794.5,
+          "backend_median": 49629818.5,
+          "backend_c_geomean": 1.002016005954061,
+          "paired_bootstrap95": [
+            0.9793214273307295,
+            1.0273988980494373
+          ]
+        },
+        "arm": {
+          "c_median": 49293794.5,
+          "backend_median": 62697666.5,
+          "backend_c_geomean": 1.2801962806739995,
+          "paired_bootstrap95": [
+            1.2702537854030018,
+            1.291920449246131
+          ]
+        }
+      }
+    }
+  },
+  {
+    "case": "branch-extra",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "llvm": {
+          "c_median": 8620000.0,
+          "backend_median": 8505500.0,
+          "backend_c_geomean": 0.9923476367036703,
+          "paired_bootstrap95": [
+            0.9594739491548079,
+            1.0354800707516703
+          ]
+        },
+        "arm": {
+          "c_median": 8620000.0,
+          "backend_median": 12978500.0,
+          "backend_c_geomean": 1.5062482667632024,
+          "paired_bootstrap95": [
+            1.44924610041647,
+            1.5725200408185127
+          ]
+        }
+      },
+      "process_instructions": {
+        "llvm": {
+          "c_median": 222790001.5,
+          "backend_median": 222446529.0,
+          "backend_c_geomean": 0.9989058166107538,
+          "paired_bootstrap95": [
+            0.9967435651672195,
+            1.0015178895808232
+          ]
+        },
+        "arm": {
+          "c_median": 222790001.5,
+          "backend_median": 298639086.5,
+          "backend_c_geomean": 1.3407454567553656,
+          "paired_bootstrap95": [
+            1.3375637773395888,
+            1.344720225257818
+          ]
+        }
+      },
+      "process_cycles": {
+        "llvm": {
+          "c_median": 53040349.5,
+          "backend_median": 52689089.0,
+          "backend_c_geomean": 1.001120896445052,
+          "paired_bootstrap95": [
+            0.9780282515948201,
+            1.0260867501109505
+          ]
+        },
+        "arm": {
+          "c_median": 53040349.5,
+          "backend_median": 68845772.5,
+          "backend_c_geomean": 1.3016734725946333,
+          "paired_bootstrap95": [
+            1.2827399065628282,
+            1.3243881216459608
+          ]
+        }
+      }
+    }
+  },
+  {
+    "case": "branch-copy",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "llvm": {
+          "c_median": 12004000.0,
+          "backend_median": 12269000.0,
+          "backend_c_geomean": 1.002460340676598,
+          "paired_bootstrap95": [
+            0.9833105180083102,
+            1.0231228250282876
+          ]
+        },
+        "arm": {
+          "c_median": 12004000.0,
+          "backend_median": 12642000.0,
+          "backend_c_geomean": 1.0528482157837873,
+          "paired_bootstrap95": [
+            1.0171990178434274,
+            1.0782085439750952
+          ]
+        }
+      },
+      "process_instructions": {
+        "llvm": {
+          "c_median": 211270880.5,
+          "backend_median": 211210130.0,
+          "backend_c_geomean": 0.9998557020378879,
+          "paired_bootstrap95": [
+            0.9976176351287606,
+            1.001667941635925
+          ]
+        },
+        "arm": {
+          "c_median": 211270880.5,
+          "backend_median": 295184302.5,
+          "backend_c_geomean": 1.395638946345167,
+          "paired_bootstrap95": [
+            1.392700784656829,
+            1.398316072776519
+          ]
+        }
+      },
+      "process_cycles": {
+        "llvm": {
+          "c_median": 64153228.5,
+          "backend_median": 63984064.5,
+          "backend_c_geomean": 1.0032215724371276,
+          "paired_bootstrap95": [
+            0.9917302839457992,
+            1.018732494239681
+          ]
+        },
+        "arm": {
+          "c_median": 64153228.5,
+          "backend_median": 66946992.5,
+          "backend_c_geomean": 1.0399015619871055,
+          "paired_bootstrap95": [
+            1.0198484712867613,
+            1.0556138354455198
+          ]
+        }
+      }
+    }
+  },
+  {
+    "case": "branch-root",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "llvm": {
+          "c_median": 7242000.0,
+          "backend_median": 7190500.0,
+          "backend_c_geomean": 1.0016621100567416,
+          "paired_bootstrap95": [
+            0.9794216426608786,
+            1.0277539818741162
+          ]
+        },
+        "arm": {
+          "c_median": 7242000.0,
+          "backend_median": 10236500.0,
+          "backend_c_geomean": 1.418536324509027,
+          "paired_bootstrap95": [
+            1.3969438091542044,
+            1.4430697325819992
+          ]
+        }
+      },
+      "process_instructions": {
+        "llvm": {
+          "c_median": 178245485.5,
+          "backend_median": 178482148.5,
+          "backend_c_geomean": 1.0028992601562894,
+          "paired_bootstrap95": [
+            1.0007224555171852,
+            1.0057558632198766
+          ]
+        },
+        "arm": {
+          "c_median": 178245485.5,
+          "backend_median": 233011627.5,
+          "backend_c_geomean": 1.3083376211636495,
+          "paired_bootstrap95": [
+            1.3059940877923553,
+            1.3113333828096787
+          ]
+        }
+      },
+      "process_cycles": {
+        "llvm": {
+          "c_median": 45785543.5,
+          "backend_median": 47355476.5,
+          "backend_c_geomean": 1.017078279545553,
+          "paired_bootstrap95": [
+            0.9886754353904778,
+            1.0396795338135452
+          ]
+        },
+        "arm": {
+          "c_median": 45785543.5,
+          "backend_median": 57468019.5,
+          "backend_c_geomean": 1.2472965462333585,
+          "paired_bootstrap95": [
+            1.2243729978618663,
+            1.2688552562590842
+          ]
+        }
+      }
+    }
+  }
+]

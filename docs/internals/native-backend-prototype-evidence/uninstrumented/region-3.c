@@ -1,0 +1,102 @@
+/* AI-authored generated offline C backend; original bytecode PCs. */
+#include "native-backend-state.h"
+#include <float.h>
+#include <math.h>
+#if FLT_EVAL_METHOD != 0
+#error offline native backend requires binary64 evaluation
+#endif
+#ifdef __FAST_MATH__
+#error offline native backend forbids fast math
+#endif
+#pragma STDC FP_CONTRACT OFF
+#if defined(__clang__)
+#pragma clang fp reassociate(off)
+#endif
+void backend_c_3(BenderNativeBackendState *s) {
+goto nb_p3;
+nb_p3: { /* original PC 3 */
+s->b[6] = s->n[4] < s->n[0];
+s->tag[6] = 2;
+s->dirty[6] = 1;
+goto nb_p4;
+}
+nb_p4: { /* original PC 4 */
+if (!(s->b[6])) {
+s->resume = 13;
+s->status = 0;
+return;
+}
+goto nb_p5;
+}
+nb_p5: { /* original PC 5 */
+s->b[7] = s->n[4] < (double)(3);
+s->tag[7] = 2;
+s->dirty[7] = 1;
+goto nb_p6;
+}
+nb_p6: { /* original PC 6 */
+if (!(s->b[7])) {
+goto nb_p10;
+}
+goto nb_p7;
+}
+nb_p7: { /* original PC 7 */
+double result = s->n[4] * s->n[1];
+if (!isfinite(result)) {
+s->resume = 7;
+s->status = 1;
+return;
+}
+s->n[3] = result;
+s->tag[3] = 1;
+s->dirty[3] = 1;
+goto nb_p8;
+}
+nb_p8: { /* original PC 8 */
+double result = s->n[5] + s->n[4];
+if (!isfinite(result)) {
+s->resume = 8;
+s->status = 1;
+return;
+}
+s->n[5] = result;
+s->tag[5] = 1;
+s->dirty[5] = 1;
+goto nb_p9;
+}
+nb_p9: { /* original PC 9 */
+goto nb_p11;
+}
+nb_p10: { /* original PC 10 */
+double result = s->n[5] - s->n[4];
+if (!isfinite(result)) {
+s->resume = 10;
+s->status = 1;
+return;
+}
+s->n[5] = result;
+s->tag[5] = 1;
+s->dirty[5] = 1;
+goto nb_p11;
+}
+nb_p11: { /* original PC 11 */
+double result = s->n[4] + (double)(1);
+if (!isfinite(result)) {
+s->resume = 11;
+s->status = 1;
+return;
+}
+s->n[4] = result;
+s->tag[4] = 1;
+s->dirty[4] = 1;
+goto nb_p12;
+}
+nb_p12: { /* original PC 12 */
+if (bender_native_poll(1)) {
+s->resume = 12;
+s->status = 2;
+return;
+}
+goto nb_p3;
+}
+}

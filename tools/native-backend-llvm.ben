@@ -1,0 +1,225 @@
+# AI-authored, user-directed offline LLVM backend. Original bytecode/verified
+# facts are the only Bender IR; SSA temporaries below are LLVM output only.
+# Shared glue owns guards, fully initialized scalar state, boxing and dispatch.
+(import ./native-backend-common :as common)
+(import ./bytecode-types :as types)
+
+(def- target-triple "arm64-apple-macosx26.0.0")
+(def- data-layout "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32")
+(def- instructions {"+" "fadd" "-" "fsub" "*" "fmul"})
+(def- predicates {"<" "olt" ">" "ogt" "<=" "ole" ">=" "oge"})
+
+(defn- line [e & xs]
+  (buffer/push-string (e :buffer) (string ;xs) "\n"))
+
+(defn- temporary [e]
+  (def n (e :serial))
+  (put e :serial (+ n 1))
+  (string "%v" n))
+
+(defn- label-ref [name] (string "%" name))
+(defn- pc-label [pc] (string "pc" pc))
+
+# Byte GEPs impose no additional aliasing or object-extent promises. All offsets
+# come from the shared ABI; double/i64 fields are eight-byte aligned, u32 four.
+(defn- pointer [e family slot]
+  (def stride (if (= family :n) 8 (if (= family :retired) 8 4)))
+  (def offset (+ (get common/offsets family) (* stride slot)))
+  (def v (temporary e))
+  (line e "  " v " = getelementptr i8, ptr %st, i64 " offset)
+  v)
+
+(defn- representation [family]
+  (cond (= family :n) "double"
+        (or (= family :ticks) (= family :edges) (= family :retired)) "i64"
+        "i32"))
+
+(defn- alignment [family]
+  (if (= (representation family) "i32") 4 8))
+
+(defn- load [e family slot]
+  (def p (pointer e family slot))
+  (def v (temporary e))
+  (line e "  " v " = load " (representation family) ", ptr " p
+        ", align " (alignment family))
+  v)
+
+(defn- store [e family slot value]
+  (def p (pointer e family slot))
+  (line e "  store " (representation family) " " value ", ptr " p
+        ", align " (alignment family)))
+
+(defn- increment [e family slot]
+  (when (e :instrumented)
+    (def old (load e family slot))
+    (def next (temporary e))
+    # No nsw/nuw: these are i64 observations, not arithmetic proof assumptions.
+    (line e "  " next " = add i64 " old ", 1")
+    (store e family slot next)))
+
+(defn- exit [e status pc]
+  (store e :resume 0 pc)
+  (store e :status 0 status)
+  (line e "  ret void"))
+
+(defn- edge [e c pc]
+  (if (and (>= pc (c :header)) (<= pc (c :latch)))
+    (line e "  br label " (label-ref (pc-label pc)))
+    (exit e common/status-exit pc)))
+
+(defn- retire-edge [e c pc target]
+  (increment e :retired pc)
+  (edge e c target))
+
+(defn- written [e dest t]
+  (store e :tag dest (common/tag t))
+  # Actual writes latch dirty forever; branches and backedges never reset it.
+  (store e :dirty dest 1))
+
+(defn- numeric-rhs [e row]
+  (if (common/immediate? row) (string ((row :args) 2) ".0")
+    (load e :n ((row :uses) 1))))
+
+(defn- finite-result [e pc result]
+  (def bits (temporary e))
+  (def exponent (temporary e))
+  (def finite (temporary e))
+  # Check exponent bits, preserving signed zeros/subnormals, rejecting all NaNs
+  # and infinities without FP comparison or a helper call.
+  (line e "  " bits " = bitcast double " result " to i64")
+  (line e "  " exponent " = and i64 " bits ", 9218868437227405312")
+  (line e "  " finite " = icmp ne i64 " exponent ", 9218868437227405312")
+  (line e "  br i1 " finite ", label %finite" pc ", label %nonfinite" pc)
+  (line e "nonfinite" pc ":")
+  (exit e common/status-nonfinite pc)
+  (line e "finite" pc ":"))
+
+(defn- value [e c row before]
+  (def kind (row :kind))
+  (def pc (row :pc))
+  (def dest ((row :defs) 0))
+  (var t :number)
+  (cond
+    (or (= kind :arith) (= kind :compare))
+    (do
+      # Snapshot both operands before any destination write, including aliases.
+      (def lhs (load e :n ((row :uses) 0)))
+      (def rhs (numeric-rhs e row))
+      (def result (temporary e))
+      (def op (common/op-symbol row))
+      (if (= kind :arith)
+        (do
+          # Strict, separately rounded binary64; deliberately no fastmath flags.
+          (line e "  " result " = " (get instructions op) " double " lhs ", " rhs)
+          (finite-result e pc result)
+          (store e :n dest result))
+        (do
+          (set t :bool)
+          (line e "  " result " = fcmp " (get predicates op) " double " lhs ", " rhs)
+          (def wide (temporary e))
+          (line e "  " wide " = zext i1 " result " to i32")
+          (store e :b dest wide))))
+    (or (= kind :move) (= kind :move-far))
+    (do
+      (def source ((row :uses) 0))
+      (set t (before source))
+      # Only the active payload is a semantic write. Inactive initialized state
+      # stays unchanged, exactly matching the shared C reference, even for nil.
+      (when (not= t :nil)
+        (def family (if (= t :number) :n :b))
+        (def snapshot (load e family source))
+        (store e family dest snapshot)))
+    (= kind :number) (store e :n dest (string ((row :args) 1) ".0"))
+    (= kind :nil) (set t :nil)
+    (= kind :bool)
+    (do (set t :bool) (store e :b dest (if (= (row :op) 'ldt) 1 0)))
+    (error :unsupported-llvm-value))
+  (written e dest t)
+  (increment e :ticks 0)
+  (retire-edge e c pc (+ pc 1)))
+
+(defn- truth [e row before]
+  (def op (row :op))
+  (def source ((row :uses) 0))
+  (def t (before source))
+  (cond
+    (= op 'jmpni) (if (= t :nil) "true" "false")
+    (= op 'jmpnn) (if (= t :nil) "false" "true")
+    (do
+      (types/require! (or (= op 'jmpif) (= op 'jmpno)) :unsupported-llvm-branch)
+      (if (= t :bool)
+        (do
+          (def payload (load e :b source))
+          (def result (temporary e))
+          (line e "  " result " = icmp " (if (= op 'jmpif) "ne" "eq")
+                " i32 " payload ", 0")
+          result)
+        # Both numeric signed zeros are true. Nil alone is false here.
+        (if (= op 'jmpif)
+          (if (= t :nil) "false" "true")
+          (if (= t :nil) "true" "false"))))))
+
+(defn- taken [e c row delta]
+  (def pc (row :pc))
+  (when (<= delta 0)
+    (increment e :edges 0)
+    (def polled (temporary e))
+    (def interrupted (temporary e))
+    # No purity attributes: poll remains on each taken original backedge, after
+    # tick/edge observations, before retirement or committing the original PC.
+    (line e "  " polled " = call i32 @bender_native_poll(i32 1)")
+    (line e "  " interrupted " = icmp ne i32 " polled ", 0")
+    (line e "  br i1 " interrupted ", label %interrupt" pc ", label %continue" pc)
+    (line e "interrupt" pc ":")
+    (exit e common/status-interrupt pc)
+    (line e "continue" pc ":"))
+  (retire-edge e c pc (+ pc delta)))
+
+(defn- jump [e c row before]
+  (def pc (row :pc))
+  (def branch (= (row :kind) :branch))
+  (def delta ((row :args) (if branch 1 0)))
+  (increment e :ticks 0)
+  (when branch
+    (def condition (truth e row before))
+    (line e "  br i1 " condition ", label %taken" pc ", label %fallthrough" pc)
+    (line e "fallthrough" pc ":")
+    (retire-edge e c pc (+ pc 1))
+    (line e "taken" pc ":"))
+  (taken e c row delta))
+
+# Omitted instrumentation defaults to true; explicit false removes ALL ticks,
+# edges and retired updates, never polls or semantic state updates. Counters are
+# interpreted only by the experiment's bounded pre-overflow observations.
+(defn emit [d p name &opt instrumented]
+  (def c (common/checked d p))
+  (def symbol (common/name! name))
+  (types/require! (or (nil? instrumented) (boolean? instrumented)) :backend-instrumented)
+  (def e @{:buffer @"" :serial 0
+           :instrumented (if (nil? instrumented) true instrumented)})
+  (line e "; AI-authored direct original-bytecode scalar region")
+  (line e "target datalayout = \"" data-layout "\"")
+  (line e "target triple = \"" target-triple "\"")
+  (line e "declare i32 @bender_native_poll(i32)")
+  (line e "define void @" symbol "(ptr %st) #0 {")
+  (line e "entry:")
+  (edge e c (c :header))
+  (var pc (c :header))
+  (while (<= pc (c :latch))
+    (line e (pc-label pc) ": ; original PC " pc)
+    (def before (((c :pcs) pc) :before))
+    (if (= before :unreachable)
+      (exit e common/status-exit pc)
+      (do
+        # Decode original words again, consuming only verified type facts.
+        (def row (types/decode d pc))
+        (def kind (row :kind))
+        (cond
+          (= kind :return) (exit e common/status-exit pc)
+          (or (= kind :jump) (= kind :branch)) (jump e c row before)
+          (value e c row before))))
+    (++ pc))
+  (line e "}")
+  # Preserve the platform frame chain across the native region and poll calls.
+  (line e "attributes #0 = { \"frame-pointer\"=\"all\" }")
+  (string (e :buffer)))

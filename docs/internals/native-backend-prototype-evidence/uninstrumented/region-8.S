@@ -1,0 +1,89 @@
+// AI-authored generated offline ARM64 backend; original bytecode PCs.
+.text
+.p2align 2
+.globl _backend_arm_8
+_backend_arm_8:
+  stp x29, x30, [sp, #-32]!
+  mov x29, sp
+  str x19, [sp, #16]
+  mov x19, x0
+  b Lnb_backend_arm_8_p0_op
+Lnb_backend_arm_8_p0_op: // original PC 0
+  ldr d0, [x19, #24]
+  ldr d1, [x19, #0]
+  fcmp d0, d1
+  cset w9, mi
+  str w9, [x19, #528]
+  movz w9, #2
+  str w9, [x19, #784]
+  movz w9, #1
+  str w9, [x19, #1040]
+  b Lnb_backend_arm_8_p1_op
+Lnb_backend_arm_8_p1_op: // original PC 1
+  ldr w9, [x19, #528]
+  cbnz w9, Lnb_backend_arm_8_p1_untaken
+  movz w9, #5
+  str w9, [x19, #1280]
+  movz w9, #0
+  str w9, [x19, #1284]
+  b Lnb_backend_arm_8_return
+Lnb_backend_arm_8_p1_untaken:
+  b Lnb_backend_arm_8_p2_op
+Lnb_backend_arm_8_p2_op: // original PC 2
+  ldr d0, [x19, #16]
+  ldr d1, [x19, #8]
+  fmul d0, d0, d1
+  fmov x9, d0
+  and x9, x9, #0x7fffffffffffffff
+  movz x10, #0x7ff0, lsl #48
+  cmp x9, x10
+  b.lo Lnb_backend_arm_8_p2_finite
+  movz w9, #2
+  str w9, [x19, #1280]
+  movz w9, #1
+  str w9, [x19, #1284]
+  b Lnb_backend_arm_8_return
+Lnb_backend_arm_8_p2_finite:
+  str d0, [x19, #16]
+  movz w9, #1
+  str w9, [x19, #776]
+  movz w9, #1
+  str w9, [x19, #1032]
+  b Lnb_backend_arm_8_p3_op
+Lnb_backend_arm_8_p3_op: // original PC 3
+  ldr d0, [x19, #24]
+  movz w9, #1
+  scvtf d1, w9
+  fadd d0, d0, d1
+  fmov x9, d0
+  and x9, x9, #0x7fffffffffffffff
+  movz x10, #0x7ff0, lsl #48
+  cmp x9, x10
+  b.lo Lnb_backend_arm_8_p3_finite
+  movz w9, #3
+  str w9, [x19, #1280]
+  movz w9, #1
+  str w9, [x19, #1284]
+  b Lnb_backend_arm_8_return
+Lnb_backend_arm_8_p3_finite:
+  str d0, [x19, #24]
+  movz w9, #1
+  str w9, [x19, #780]
+  movz w9, #1
+  str w9, [x19, #1036]
+  b Lnb_backend_arm_8_p4_op
+Lnb_backend_arm_8_p4_op: // original PC 4
+  mov w0, #1
+  bl _bender_native_poll
+  cbz w0, Lnb_backend_arm_8_p4_polled
+  movz w9, #4
+  str w9, [x19, #1280]
+  movz w9, #2
+  str w9, [x19, #1284]
+  b Lnb_backend_arm_8_return
+Lnb_backend_arm_8_p4_polled:
+  b Lnb_backend_arm_8_p0_op
+Lnb_backend_arm_8_return:
+  ldr x19, [sp, #16]
+  ldp x29, x30, [sp], #32
+  ret

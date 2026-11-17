@@ -1,0 +1,114 @@
+# AI-authored correctness artifacts; original bytecode remains the only IR.
+(import ../tools/native-scalar-loop :as scalar)
+(import ../tools/native-backend-common :as common)
+(import ../tools/native-backend-c :as c)
+(import ../tools/native-backend-llvm :as llvm)
+(import ../tools/native-backend-arm64 :as arm)
+(import ../tools/loop-executor :as executor)
+(import ../tools/bytecode-types :as types)
+(import ./fixtures/native-scalar-loop :as source)
+(def args (dyn :args))
+(def root (args 1))
+(def observe (not= "0" (get args 2 "1")))
+(def names @["branch-weighted" "branch-extra" "branch-copy" "branch-root"])
+(def defs (map disasm [source/branch-weighted source/branch-extra source/branch-copy source/branch-root]))
+# Supplemental assembled units are never counted as source activation evidence.
+(array/push names "unit-copy" "unit-tags" "unit-add" "unit-sub" "unit-mul")
+(array/push defs
+  (disasm (asm {:arity 2 :slotcount 9
+    :bytecode '[(lt 8 3 0) (jmpno 8 9) (movf 1 6) (movn 7 6)
+      (movf 7 7) (movn 7 7) (mul 5 3 7) (add 2 2 5)
+      (addim 3 3 1) (jmp -9) (ret 2)]}))
+  (disasm (asm {:arity 2 :slotcount 9
+    :bytecode '[(lt 8 3 0) (jmpno 8 13) (ldt 6) (jmpni 6 1)
+      (ldn 6) (jmpnn 6 1) (movn 7 6) (movf 7 7) (ldt 6) (movn 7 6)
+      (add 2 2 1) (addim 3 3 1) (lt 8 3 0) (jmpif 8 -13) (ret 2)]})))
+(each op ['add 'sub 'mul]
+  (array/push defs (disasm (asm {:arity 2 :slotcount 5
+    :bytecode [['lt 4 3 0] ['jmpno 4 4] [op 2 2 1]
+      ['addim 3 3 1] ['jmp -4] ['ret 2]]}))))
+(def glue @"")
+(defn out [& xs] (each x xs (buffer/push-string glue (string x))) (buffer/push-string glue "\n"))
+(defn rejects? [f]
+  (def worker (fiber/new f :ie)) (resume worker) (not= :dead (fiber/status worker)))
+(out "/* AI-authored generated trusted glue; exact freshly verified metadata. */")
+(out "#include \"native-backend-state.h\"")
+(out "#include <float.h>\n#define BACKEND_OBSERVE " (if observe 1 0))
+(out "static int prepare(int k, const Bender *s, BenderNativeBackendState *st) {")
+(out "memset(st,0,sizeof *st); switch(k) {")
+(for k 0 (length defs)
+  (def d (defs k)) (def p (scalar/plan d)) (assert (p :ok))
+  (def meta (common/metadata d p))
+  (out "case " k ":")
+  (each [s t] (meta :guards)
+    (assert (= t :number))
+    (out "if (!bender_checktype(s[" s "],BENDER_NUMBER) || !isfinite(bender_unwrap_number(s[" s "]))) return 0;"))
+  (each [s t] (meta :guards)
+    (out "st->n[" s "] = bender_unwrap_number(s[" s "]); st->tag[" s "] = 1;"))
+  (out "return 1;"))
+(out "default: assert(0); return 0; }}")
+(out "static void flush(int k, Bender *s, const BenderNativeBackendState *st) { switch(k) {")
+(for k 0 (length defs)
+  (def meta (common/metadata (defs k) (scalar/plan (defs k))))
+  (out "case " k ":")
+  (each s (meta :modified)
+    (out "if(st->dirty[" s "]) { switch(st->tag[" s "]) {"
+      "case 1: s[" s "]=bender_wrap_number(st->n[" s "]); break; "
+      "case 2: assert(st->b[" s "]<=1); s[" s "]=bender_wrap_boolean(st->b[" s "]); break; "
+      "case 3: s[" s "]=bender_wrap_nil(); break; default: assert(0); }}"))
+  (out "break;"))
+(out "default: assert(0); }}")
+(for k 0 (length defs)
+  (def d (defs k)) (def p (scalar/plan d)) (def contract (p :contract))
+  (def original (string/format "%j" d))
+  (def meta (common/metadata d p))
+  (when (< k 4)
+    (assert (= ([7 8 10 8] k) (d :slotcount)))
+    (assert (= ([2 3 3 3] k) (meta :header)))
+    (assert (= ([12 15 14 12] k) (meta :latch))))
+  # Verify all emitters reject a forged certificate rather than trusting facts.
+  (def forged (merge @{} contract)) (put forged :guards [])
+  (each emit [c/emit llvm/emit arm/emit]
+    (assert (rejects? (fn [] (emit d {:ok true :contract forged} "forged" observe)))))
+  (spit (string root "/region-" k ".c") (c/emit d p (string "backend_c_" k) observe))
+  (spit (string root "/region-" k ".ll") (llvm/emit d p (string "backend_llvm_" k) observe))
+  (spit (string root "/region-" k ".S") (arm/emit d p (string "backend_arm_" k) observe))
+  (spit (string root "/region-" k "-metadata.jdn")
+        (string/format "%j" {:name (names k) :instrumented observe :metadata meta :disasm d}))
+  (each backend ["c" "llvm" "arm"]
+    (out "extern void backend_" backend "_" k "(BenderNativeBackendState *);"))
+  # Existing inline-C generator is an independent region-frontier oracle.
+  (out "static void reference_" k "(Bender *s, BenderNativeBackendState *obs) {")
+  (out (if observe "#define NX_TICK() (obs->ticks++)\n#define NX_EDGE() (obs->edges++)"
+                   "#define NX_TICK() ((void)0)\n#define NX_EDGE() ((void)0)"))
+  (out (if observe "#define NX_RETIRE(pc) (obs->retired[pc]++)" "#define NX_RETIRE(pc) ((void)0)"))
+  (out "#define NX_FALLBACK() ((void)0)")
+  (out "#define NX_EXIT(pc,why) do { obs->resume=(pc); obs->status=BENDER_NATIVE_BACKEND_INTERRUPT; return; } while(0)")
+  (out (scalar/emit-head d p))
+  (out "goto L" (meta :header) ";")
+  (for pc 0 (length (d :bytecode-words))
+    (out "L" pc ": obs->resume=" pc "; obs->status="
+      (if (and (>= pc (meta :header)) (<= pc (meta :latch))
+               (not= :return ((types/decode d pc) :kind))) 1 0) "; return;"))
+  (out "#undef NX_TICK\n#undef NX_EDGE\n#undef NX_RETIRE\n#undef NX_FALLBACK\n#undef NX_EXIT\n}")
+  # Whole-frame generic descriptors provide outside-region continuation only.
+  (os/setenv "BENDER_NATIVE_SCALAR_LOOP" "0")
+  (out (executor/emit (+ 600 k) d))
+  (assert (= original (string/format "%j" d)) "emission mutated original bytecode")
+  (assert (deep= meta (common/metadata d p)))
+  (print (names k) " original=" (d :bytecode) " metadata=" meta))
+# Current common subset explicitly refuses selected pool constants in ALL outputs.
+(def selected (disasm (asm {:arity 1 :slotcount 4 :constants [0.25]
+  :bytecode '[(lt 3 1 0) (jmpno 3 4) (ldc 2 0) (addim 1 1 1) (jmp -4) (ret 2)]})))
+(def selected-plan (scalar/plan selected)) (assert (selected-plan :ok))
+(each emit [c/emit llvm/emit arm/emit]
+  (assert (rejects? (fn [] (emit selected selected-plan "selected_constant" observe)))))
+(out "static const int heads[]={2,3,3,3,0,0,0,0,0};")
+(out "static const int latches[]={12,15,14,12,9,13,4,4,4};")
+(out "static const BenderNativeCode *generic[]={")
+(for k 0 (length defs) (out "&nx_" (+ 600 k) "_code,")) (out "};")
+(out "static void (*const references[])(Bender *,BenderNativeBackendState *)={")
+(for k 0 (length defs) (out "reference_" k ",")) (out "};")
+(out "static BenderNativeBackendRegion const regions[][3]={")
+(for k 0 (length defs) (out "{backend_c_" k ",backend_llvm_" k ",backend_arm_" k "},")) (out "};")
+(spit (string root "/glue.c") glue)

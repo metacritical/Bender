@@ -1,0 +1,56 @@
+native backend correctness evidence: /tmp/bender-backend-prototype-qyqwabau/artifacts/native-backend-prototype-aLFkHQ6Z
+native-scalar-loop source answers passed
+branch-weighted exact region frontier/retirement/VM state passed
+branch-extra exact region frontier/retirement/VM state passed
+branch-copy exact region frontier/retirement/VM state passed
+branch-root exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+native backend correctness passed: 1339 cases
+native-scalar-loop source answers passed
+branch-weighted exact region frontier/retirement/VM state passed
+branch-extra exact region frontier/retirement/VM state passed
+branch-copy exact region frontier/retirement/VM state passed
+branch-root exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+native backend correctness passed: 1339 cases
+native-scalar-loop source answers passed
+branch-weighted exact region frontier/retirement/VM state passed
+branch-extra exact region frontier/retirement/VM state passed
+branch-copy exact region frontier/retirement/VM state passed
+branch-root exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+native backend correctness passed: 1339 cases
+native-scalar-loop source answers passed
+branch-weighted exact region frontier/retirement/VM state passed
+branch-extra exact region frontier/retirement/VM state passed
+branch-copy exact region frontier/retirement/VM state passed
+branch-root exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+native backend correctness passed: 1339 cases
+native-scalar-loop source answers passed
+branch-weighted exact region frontier/retirement/VM state passed
+branch-extra exact region frontier/retirement/VM state passed
+branch-copy exact region frontier/retirement/VM state passed
+branch-root exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+supplemental unit exact region frontier/retirement/VM state passed
+native backend correctness passed: 1339 cases

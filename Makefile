@@ -701,6 +701,16 @@ test-native-scalar-loop: $(NATIVE_TEST_RUNTIME)
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-scalar-loop.sh
 
+# AI-authored offline C/LLVM/ARM64 prototype gate; Darwin arm64 only.
+# Explicit target, not a portable default-suite dependency or production backend.
+.PHONY: test-native-backend-prototype
+test-native-backend-prototype: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-backend-prototype requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-backend-prototype does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 sh test/suite-native-backend-prototype.sh
+
 # AI-authored native-vs-VM differential fixtures for executor fast paths
 # (identity-hashed table keys, puti). Needs the same explicit opt-in:
 #   make NATIVE_EXECUTORS=1 test-native-diff

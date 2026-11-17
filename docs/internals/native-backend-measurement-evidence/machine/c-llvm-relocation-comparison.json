@@ -1,0 +1,167 @@
+[
+  {
+    "case": 0,
+    "different_encoded_words": [
+      {
+        "instruction_index": 12,
+        "c": "1000c0b54: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1770: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 15,
+        "c": "1000c0b60: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c177c: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 19,
+        "c": "1000c0b70: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c178c: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 22,
+        "c": "1000c0b7c: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1798: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 24,
+        "c": "1000c0b84: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c17a0: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 26,
+        "c": "1000c0b8c: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c17a8: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 28,
+        "c": "1000c0b94: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c17b0: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 54,
+        "c": "1000c0bfc: 1e612841 fadd\td1, d2, d1",
+        "llvm": "1000c1818: 1e622821 fadd\td1, d1, d2"
+      },
+      {
+        "instruction_index": 83,
+        "c": "1000c0c70: 94001c95 bl\t0x1000c7ec4 <_bender_native_poll>",
+        "llvm": "1000c188c: 9400198e bl\t0x1000c7ec4 <_bender_native_poll>"
+      }
+    ]
+  },
+  {
+    "case": 1,
+    "different_encoded_words": [
+      {
+        "instruction_index": 10,
+        "c": "1000c0cf4: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1910: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 15,
+        "c": "1000c0d08: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1924: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 19,
+        "c": "1000c0d18: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1934: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 22,
+        "c": "1000c0d24: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1940: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 26,
+        "c": "1000c0d34: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1950: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 28,
+        "c": "1000c0d3c: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1958: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 30,
+        "c": "1000c0d44: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1960: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 32,
+        "c": "1000c0d4c: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1968: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 34,
+        "c": "1000c0d54: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1970: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 60,
+        "c": "1000c0dbc: 1e612841 fadd\td1, d2, d1",
+        "llvm": "1000c19d8: 1e622821 fadd\td1, d1, d2"
+      },
+      {
+        "instruction_index": 107,
+        "c": "1000c0e78: 94001c13 bl\t0x1000c7ec4 <_bender_native_poll>",
+        "llvm": "1000c1a94: 9400190c bl\t0x1000c7ec4 <_bender_native_poll>"
+      }
+    ]
+  },
+  {
+    "case": 2,
+    "different_encoded_words": [
+      {
+        "instruction_index": 12,
+        "c": "1000c0f14: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1b30: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 14,
+        "c": "1000c0f1c: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1b38: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 17,
+        "c": "1000c0f28: f0000448 adrp\tx8, 0x10014b000 <_bender_ffi_type_info+0x38>",
+        "llvm": "1000c1b44: d0000448 adrp\tx8, 0x10014b000 <_bender_ffi_type_info+0x38>"
+      },
+      {
+        "instruction_index": 21,
+        "c": "1000c0f38: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1b54: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 26,
+        "c": "1000c0f4c: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1b68: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 28,
+        "c": "1000c0f54: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1b70: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 30,
+        "c": "1000c0f5c: 900000e8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>",
+        "llvm": "1000c1b78: f00000c8 adrp\tx8, 0x1000dc000 <_write+0x1000dc000>"
+      },
+      {
+        "instruction_index": 83,
+        "c": "1000c1030: 94001ba5 bl\t0x1000c7ec4 <_bender_native_poll>",
+        "llvm": "1000c1c4c: 9400189e bl\t0x1000c7ec4 <_bender_native_poll>"
+      }
+    ]
+  },
+  {
+    "case": 3,
+    "different_encoded_words": [
+      {
+        "instruction_index": 74,
+        "c": "1000c11b0: 94001b45 bl\t0x1000c7ec4 <_bender_native_poll>",
+        "llvm": "1000c1dcc: 9400183e bl\t0x1000c7ec4 <_bender_native_poll>"
+      }
+    ]
+  }
+]
