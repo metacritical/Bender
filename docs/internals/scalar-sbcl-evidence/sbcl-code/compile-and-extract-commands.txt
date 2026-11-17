@@ -1,0 +1,15 @@
+AI-authored command record; no benchmark kernel or MAIN is called by these commands.
+Working directory: /Users/pankajdoharey/Development/Projects/janet
+Baseline: 12192618
+SBCL: /opt/homebrew/bin/sbcl, version SBCL 2.6.10
+Frozen source: test/scalar-sbcl-functions.lisp
+Frozen source SHA256: 12023d1e529515f7cb1baf45316c5b7189421763109c28f8854a92b2791b8a4b
+Compilation command (only after parent authorization):
+/opt/homebrew/bin/sbcl --noinform --no-sysinit --no-userinit --non-interactive --eval '(multiple-value-bind (output warnings failure) (compile-file "test/scalar-sbcl-functions.lisp" :output-file "/tmp/bender-scalar-sbcl-compile-R8gTmW/scalar.fasl") (format t "COMPILE-RESULT output=~s warnings=~s failure=~s~%" output warnings failure) (when failure (sb-ext:exit :code 1)))' > /tmp/bender-scalar-sbcl-compile-R8gTmW/compile.log 2>&1
+Extraction command (loads original FASL and only extracts/disassembles; no recompile):
+/opt/homebrew/bin/sbcl --noinform --no-sysinit --no-userinit --non-interactive --load /tmp/bender-scalar-sbcl-compile-R8gTmW/scalar.fasl --load /tmp/bender-scalar-sbcl-compile-R8gTmW/export-code.lisp > /tmp/bender-scalar-sbcl-compile-R8gTmW/export-code.log 2>&1
+Metadata-only FP inspection performed before compilation (no kernels, no clocks):
+/opt/homebrew/bin/sbcl --noinform --no-sysinit --no-userinit --non-interactive --eval '(format t "DEFAULT-FP ~s~%CLOCK-UNITS ~d~%" (sb-int:get-floating-point-modes) internal-time-units-per-second)' --eval '(sb-int:with-float-traps-masked (:invalid :overflow :divide-by-zero) (format t "MASKED-FP ~s~%" (sb-int:get-floating-point-modes)))'
+Observed default traps: (:OVERFLOW :INVALID :DIVIDE-BY-ZERO), rounding :NEAREST, fast NIL.
+Observed masked traps: NIL, rounding :NEAREST, fast NIL. Current/accrued :INEXACT flags were present and not globally reset.
+Clock constant: 1000000 internal-time-units-per-second. No time function called by the metadata inspection.

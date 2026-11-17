@@ -1,0 +1,108 @@
+{
+  "ai_authored": true,
+  "baseline": "12192618",
+  "sbcl": "SBCL 2.6.10",
+  "sbcl_path": "/opt/homebrew/bin/sbcl",
+  "source_sha256": "12023d1e529515f7cb1baf45316c5b7189421763109c28f8854a92b2791b8a4b",
+  "fasl_sha256": "98d56c365feafed675e2a1b17a5b070277fe3bd238ecd4e2b5b6bf19d6fdcbf1",
+  "kernel_calls_performed_by_build_extract": 0,
+  "main_calls_performed_by_build_extract": 0,
+  "benchmark_timings_performed": 0,
+  "clock_units_per_second_metadata": 1000000,
+  "compile_warnings": false,
+  "compile_failure": false,
+  "compiler_notes": 18,
+  "functions": [
+    {
+      "name": "branch-weighted",
+      "code_area_bytes": 288,
+      "text_bytes": 272,
+      "entry_count": 1,
+      "xep_start_offset": 32,
+      "xep_prefix_bytes": 84,
+      "body_offset": 116,
+      "body_bytes": 156,
+      "xep_and_body_bytes": 240,
+      "disassembled_instruction_count": 60,
+      "fp_instruction_counts": {
+        "FADD": 2,
+        "FCMPE": 2,
+        "FMOV": 4,
+        "FMUL": 2,
+        "FSUB": 1
+      },
+      "fused_fp_instructions": [],
+      "raw_bytes_match_original_fasl_disassembly": true
+    },
+    {
+      "name": "branch-extra",
+      "code_area_bytes": 304,
+      "text_bytes": 288,
+      "entry_count": 1,
+      "xep_start_offset": 32,
+      "xep_prefix_bytes": 84,
+      "body_offset": 116,
+      "body_bytes": 172,
+      "xep_and_body_bytes": 256,
+      "disassembled_instruction_count": 64,
+      "fp_instruction_counts": {
+        "FADD": 4,
+        "FCMPE": 2,
+        "FMOV": 5,
+        "FMUL": 2,
+        "FSUB": 2
+      },
+      "fused_fp_instructions": [],
+      "raw_bytes_match_original_fasl_disassembly": true
+    },
+    {
+      "name": "branch-copy",
+      "code_area_bytes": 320,
+      "text_bytes": 304,
+      "entry_count": 1,
+      "xep_start_offset": 32,
+      "xep_prefix_bytes": 116,
+      "body_offset": 148,
+      "body_bytes": 156,
+      "xep_and_body_bytes": 272,
+      "disassembled_instruction_count": 68,
+      "fp_instruction_counts": {
+        "FADD": 2,
+        "FCMPE": 2,
+        "FMOV": 5,
+        "FMUL": 1,
+        "FSUB": 1
+      },
+      "fused_fp_instructions": [],
+      "raw_bytes_match_original_fasl_disassembly": true
+    },
+    {
+      "name": "branch-root",
+      "code_area_bytes": 368,
+      "text_bytes": 356,
+      "entry_count": 1,
+      "xep_start_offset": 32,
+      "xep_prefix_bytes": 84,
+      "body_offset": 116,
+      "body_bytes": 240,
+      "xep_and_body_bytes": 324,
+      "disassembled_instruction_count": 81,
+      "fp_instruction_counts": {
+        "FADD": 2,
+        "FCMPE": 3,
+        "FMOV": 4,
+        "FMUL": 1,
+        "FSUB": 1
+      },
+      "fused_fp_instructions": [],
+      "raw_bytes_match_original_fasl_disassembly": true
+    }
+  ],
+  "scope_notes": [
+    "Static instruction counts include cold guards/allocator stubs, not dynamic iteration counts.",
+    "XEP-prefix and body omit the 16-byte simple-fun entry header; full code/text snapshots retain it along with constants and other component material.",
+    "Original FASL loaded once for extraction; no recompilation, assembler reconstruction, or kernel invocation.",
+    "Root FMUL/boxed carry update and n<0 dynamic return branch retained in actual code.",
+    "Per-result 64-bit stability checks may allocate SBCL bignums; full-call ABI differs from Bender."
+  ]
+}

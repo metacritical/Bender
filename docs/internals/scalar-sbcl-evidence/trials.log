@@ -1,0 +1,166 @@
+branch-weighted 0 bender=5483000 sbcl=2201000
+branch-weighted 1 sbcl=2807000 bender=5484000
+branch-weighted 2 bender=5534000 sbcl=2217000
+branch-weighted 3 sbcl=2222000 bender=5310000
+branch-weighted 4 bender=5309000 sbcl=2330000
+branch-weighted 5 sbcl=2214000 bender=5296000
+branch-weighted 6 bender=5293000 sbcl=2392000
+branch-weighted 7 sbcl=2198000 bender=5306000
+branch-extra 0 bender=5568000 sbcl=1895000
+branch-extra 1 sbcl=1986000 bender=5329000
+branch-extra 2 bender=5558000 sbcl=1799000
+branch-extra 3 sbcl=1949000 bender=5495000
+branch-extra 4 bender=6232000 sbcl=1808000
+branch-extra 5 sbcl=1849000 bender=5983000
+branch-extra 6 bender=5546000 sbcl=3542000
+branch-extra 7 sbcl=1873000 bender=5421000
+branch-copy 0 bender=5544000 sbcl=2343000
+branch-copy 1 sbcl=2377000 bender=5392000
+branch-copy 2 bender=5591000 sbcl=2371000
+branch-copy 3 sbcl=2378000 bender=5551000
+branch-copy 4 bender=5435000 sbcl=2248000
+branch-copy 5 sbcl=2385000 bender=5554000
+branch-copy 6 bender=5456000 sbcl=2299000
+branch-copy 7 sbcl=2392000 bender=5414000
+branch-root 0 bender=4888000 sbcl=1896000
+branch-root 1 sbcl=1859000 bender=4802000
+branch-root 2 bender=4732000 sbcl=1762000
+branch-root 3 sbcl=1840000 bender=4947000
+branch-root 4 bender=4710000 sbcl=1848000
+branch-root 5 sbcl=1762000 bender=4925000
+branch-root 6 bender=4879000 sbcl=1858000
+branch-root 7 sbcl=1789000 bender=4711000
+[
+  {
+    "case": "branch-weighted",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "bender_median": 5309500.0,
+        "sbcl_median": 2219500.0,
+        "sbcl_bender_geomean": 0.4306524520267156,
+        "paired_bootstrap95": [
+          0.41140978350866264,
+          0.45612009500333084
+        ]
+      },
+      "process_instructions": {
+        "bender_median": 146238895.5,
+        "sbcl_median": 111608820.5,
+        "sbcl_bender_geomean": 0.7658176361520318,
+        "paired_bootstrap95": [
+          0.7603464270110454,
+          0.7723771654668902
+        ]
+      },
+      "process_cycles": {
+        "bender_median": 34272923.5,
+        "sbcl_median": 63497217.5,
+        "sbcl_bender_geomean": 1.863038475757438,
+        "paired_bootstrap95": [
+          1.7988555996794524,
+          1.9459017315053426
+        ]
+      }
+    }
+  },
+  {
+    "case": "branch-extra",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "bender_median": 5552000.0,
+        "sbcl_median": 1884000.0,
+        "sbcl_bender_geomean": 0.36094375183152755,
+        "paired_bootstrap95": [
+          0.3185128762205389,
+          0.43168166848716194
+        ]
+      },
+      "process_instructions": {
+        "bender_median": 158826395.0,
+        "sbcl_median": 115570276.5,
+        "sbcl_bender_geomean": 0.7298353404943889,
+        "paired_bootstrap95": [
+          0.7224305482838339,
+          0.7379556076654916
+        ]
+      },
+      "process_cycles": {
+        "bender_median": 35845030.5,
+        "sbcl_median": 72669003.0,
+        "sbcl_bender_geomean": 2.084952409476337,
+        "paired_bootstrap95": [
+          1.942235893049948,
+          2.268170556607681
+        ]
+      }
+    }
+  },
+  {
+    "case": "branch-copy",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "bender_median": 5500000.0,
+        "sbcl_median": 2374000.0,
+        "sbcl_bender_geomean": 0.42767339206294414,
+        "paired_bootstrap95": [
+          0.42159262020578486,
+          0.4339239764816263
+        ]
+      },
+      "process_instructions": {
+        "bender_median": 144323121.0,
+        "sbcl_median": 112089558.0,
+        "sbcl_bender_geomean": 0.7780967974025979,
+        "paired_bootstrap95": [
+          0.7726510329811379,
+          0.7839508498935168
+        ]
+      },
+      "process_cycles": {
+        "bender_median": 35033273.5,
+        "sbcl_median": 68660797.5,
+        "sbcl_bender_geomean": 1.921682202376733,
+        "paired_bootstrap95": [
+          1.8322931401782117,
+          2.0012172282598937
+        ]
+      }
+    }
+  },
+  {
+    "case": "branch-root",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "bender_median": 4840500.0,
+        "sbcl_median": 1844000.0,
+        "sbcl_bender_geomean": 0.3786053864647554,
+        "paired_bootstrap95": [
+          0.3711045166567321,
+          0.3855451181901858
+        ]
+      },
+      "process_instructions": {
+        "bender_median": 129359879.0,
+        "sbcl_median": 109051800.5,
+        "sbcl_bender_geomean": 0.8489919981683842,
+        "paired_bootstrap95": [
+          0.8415771497387591,
+          0.858567194741849
+        ]
+      },
+      "process_cycles": {
+        "bender_median": 32619160.0,
+        "sbcl_median": 61857754.5,
+        "sbcl_bender_geomean": 1.9048565697124968,
+        "paired_bootstrap95": [
+          1.8499579015984007,
+          1.966734276513925
+        ]
+      }
+    }
+  }
+]

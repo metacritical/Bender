@@ -1,0 +1,1 @@
+["/opt/homebrew/bin/sbcl", "--noinform", "--no-sysinit", "--no-userinit", "--non-interactive", "--load", "/tmp/bender-scalar-sbcl-compile-R8gTmW/scalar.fasl", "--eval", "(scalar-sbcl:main)"]

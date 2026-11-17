@@ -1,0 +1,20 @@
+{
+  "authorship": "AI-authored,user-directed",
+  "baseline": "12192618",
+  "scope": "matchedfullfunction NEWverifiedscalarC/SBCL;no runtimechanges",
+  "study_manifest_sha256": "cf3ca8b16175e6e98ddc58ee34a28267f0b7cdb0dfde119eff3c5d7124da7047",
+  "source_sha256": {
+    "test/scalar-sbcl-bender.c": "6e99c12bb0e25ca775bbd1cdb8fef92e6479f80460bdc9f7041593ac74df45e0",
+    "test/scalar-sbcl-build.sh": "eaf8bb775115ba56e21a90c22091eabe8acd0aba50fbb9a5a788c17f0fd64e10",
+    "test/scalar-sbcl-functions.lisp": "12023d1e529515f7cb1baf45316c5b7189421763109c28f8854a92b2791b8a4b",
+    "test/scalar-sbcl-run.py": "3475714223f8583e59edefdc9d13b81a9f98a4f9f7cc7eaa27a0a0145357c6c0",
+    "test/fixtures/native-scalar-loop.ben": "fe32f97b280026909821afe10a086d7b2c3f60661ebe62ea40cd479951195e5a"
+  },
+  "gates": {
+    "preflight": "16noclocknative/activation/interpreter/SBCL allpassanalyticbits",
+    "small": "60noclock3waychecks pass;directrootidentity/zero/fractionedgechecks pass",
+    "trials": "72scheduledstatuses0;64retained+8warm;no retries",
+    "audit": "independent52hash/72raw/12summaryexact mechanicalpass +strongsource/machinereviewpass"
+  },
+  "conclusion": "SBCL2.32\u20132.77xfasterfullcalls;noSBCLparity;Cbackendchoice separate"
+}

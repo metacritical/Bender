@@ -1,0 +1,16 @@
+AI-authored normal-pipeline actual-source full-call scalar/SBCL harness; BUILD ONLY
+source=/Users/pankajdoharey/Development/Projects/janet/test/fixtures/native-scalar-loop.ben
+generator=/Users/pankajdoharey/Development/Projects/janet/./build/bender
+compiler=clang
+flags=-O3 -g -ffp-contract=off -fno-fast-math -fno-lto -mcpu=apple-m1 -target arm64-apple-macosx26.0.0
+baseline_expected=12192618; parent verifies fresh baseline runtime/generator before invoking
+native descriptors=4; Tier-A=0; publication=normal native_init; attachment=lazy first continue
+scalar=1; weighted_numeric=0; s1a=1; s1b=3; s3lite=3; field_hint=1; eq_identity=1; s4=7
+no PGO/autopgo; no poll removal; protocol config quantum/inherit/remaining=0; no runtime edits or optimization
+timed: telemetry=0 activation=0 hook macro absent; activation: telemetry=1 raw exact-def hooks=1
+N positive integer<=1000000; SCALE exactly0.25; copy cutoff2; root opaque rooted table
+parent freezes N100000 SCALE0.25 REPS20 separately before all timed trials
+command=/tmp/bender-scalar-sbcl-study-hlljXXzt/bender-configured/scalar-sbcl-bender CASE native|interpreter N SCALE REPS /Users/pankajdoharey/Development/Projects/janet/test/fixtures/native-scalar-loop.ben
+activation=/tmp/bender-scalar-sbcl-study-hlljXXzt/bender-configured/scalar-sbcl-bender-activation CASE native|interpreter N SCALE REPS /Users/pankajdoharey/Development/Projects/janet/test/fixtures/native-scalar-loop.ben
+PREFLIGHT_ONLY=1 makes exactly one full call, expected checksum outside timer, no clock reads
+raw fixture banner is retained before child JSON on stdout; native_init diagnostics on stderr

@@ -1,0 +1,4 @@
+{"name":"branch-weighted","code_area_bytes":288,"text_bytes":272,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":84,"body_offset":116,"body_bytes":156,"xep_and_body_bytes":240}
+{"name":"branch-extra","code_area_bytes":304,"text_bytes":288,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":84,"body_offset":116,"body_bytes":172,"xep_and_body_bytes":256}
+{"name":"branch-copy","code_area_bytes":320,"text_bytes":304,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":116,"body_offset":148,"body_bytes":156,"xep_and_body_bytes":272}
+{"name":"branch-root","code_area_bytes":368,"text_bytes":356,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":84,"body_offset":116,"body_bytes":240,"xep_and_body_bytes":324}

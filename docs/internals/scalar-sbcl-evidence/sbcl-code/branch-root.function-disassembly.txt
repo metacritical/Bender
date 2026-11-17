@@ -1,0 +1,62 @@
+; disassembly for SCALAR-SBCL:BRANCH-ROOT
+; Size: 240 bytes. Origin: #x80053C0574                       ; SCALAR-SBCL:BRANCH-ROOT
+; 574:       E003679E         FMOV D0, ZR
+; 578:       E103679E         FMOV D1, ZR
+; 57C:       17000014         B L4
+; 580: L0:   0210611E         FMOV D2, #3.0d0
+; 584:       1020621E         FCMPE D0, D2
+; 588:       85050054         BPL L7
+; 58C:       0208641E         FMUL D2, D0, D4
+; 590:       BA2A00B9         STR WNULL, [THREAD, #40]        ; pseudo-atomic-bits
+; 594:       A97A47A9         LDP TMP, LR, [THREAD, #112]     ; mixed-tlab.{free-pointer, end-addr}
+; 598:       2C410091         ADD R2, TMP, #16
+; 59C:       9F011EEB         CMP R2, LR
+; 5A0:       28050054         BHI L8
+; 5A4:       AC3A00F9         STR R2, [THREAD, #112]          ; mixed-tlab
+; 5A8: L1:   2C3D0091         ADD R2, TMP, #15
+; 5AC:       BE2380D2         MOVZ LR, #285
+; 5B0:       3E0100F9         STR LR, [TMP]
+; 5B4:       82911FFC         STR D2, [R2, #-7]
+; 5B8:       BF3A03D5         DMB ISHST
+; 5BC:       BF2A00B9         STR WZR, [THREAD, #40]          ; pseudo-atomic-bits
+; 5C0:       BE2E40B9         LDR WLR, [THREAD, #44]          ; pseudo-atomic-bits
+; 5C4:       5E0000B4         CBZ LR, L2
+; 5C8:       200120D4         BRK #9                          ; Pending interrupt trap
+; 5CC: L2:   2128601E         FADD D1, D1, D0
+; 5D0: L3:   02106E1E         FMOV D2, #1.0d0
+; 5D4:       0028621E         FADD D0, D0, D2
+; 5D8: L4:   1020631E         FCMPE D0, D3
+; 5DC:       24FDFF54         BMI L0
+; 5E0:       7820601E         FCMPE D3, 0.0d0
+; 5E4:       04020054         BMI L6
+; 5E8:       BA2A00B9         STR WNULL, [THREAD, #40]        ; pseudo-atomic-bits
+; 5EC:       A97A47A9         LDP TMP, LR, [THREAD, #112]     ; mixed-tlab.{free-pointer, end-addr}
+; 5F0:       2C410091         ADD R2, TMP, #16
+; 5F4:       9F011EEB         CMP R2, LR
+; 5F8:       E8020054         BHI L9
+; 5FC:       AC3A00F9         STR R2, [THREAD, #112]          ; mixed-tlab
+; 600: L5:   2C3D0091         ADD R2, TMP, #15
+; 604:       BE2380D2         MOVZ LR, #285
+; 608:       3E0100F9         STR LR, [TMP]
+; 60C:       81911FFC         STR D1, [R2, #-7]
+; 610:       BF3A03D5         DMB ISHST
+; 614:       BF2A00B9         STR WZR, [THREAD, #40]          ; pseudo-atomic-bits
+; 618:       BE2E40B9         LDR WLR, [THREAD, #44]          ; pseudo-atomic-bits
+; 61C:       5E0000B4         CBZ LR, L6
+; 620:       200120D4         BRK #9                          ; Pending interrupt trap
+; 624: L6:   EA030CAA         MOV R0, R2
+; 628:       FB031DAA         MOV CSP, CFP
+; 62C:       5F0300F1         CMP NULL, #0
+; 630:       BD7B40A9         LDP CFP, LR, [CFP]
+; 634:       C0035FD6         RET
+; 638: L7:   2138601E         FSUB D1, D1, D0
+; 63C:       E5FFFF17         B L3
+; 640:       E00120D4         BRK #15                         ; Invalid argument count trap
+; 644: L8:   090280D2         MOVZ TMP, #16
+; 648:       0CF6FF58         LDR R2, #x80053C0508            ; SB-VM::ALLOC-TRAMP
+; 64C:       80013FD6         BLR R2
+; 650:       D6FFFF17         B L1
+; 654: L9:   090280D2         MOVZ TMP, #16
+; 658:       8CF5FF58         LDR R2, #x80053C0508            ; SB-VM::ALLOC-TRAMP
+; 65C:       80013FD6         BLR R2
+; 660:       E8FFFF17         B L5

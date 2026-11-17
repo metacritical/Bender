@@ -1,0 +1,27 @@
+# Frozen full-call verified scalar C versus SBCL protocol
+
+**AI-authored; user-directed. Freeze before performance.** Distinct from old six-case ordinary-executor study and region-boundary backend study; no frozen S5/weighted reruns or runtime optimization.
+
+## Same code and inputs
+Use four original functions in test/fixtures/native-scalar-loop.ben, full-source functions inclpreheaders/postludes. Faithful SBCL equivalents use double-valued induction/n/scale/cutoff, exact operation ordering/threshold3, copy assignment order, twoaccumulators and opaque root/carry conditionalreturn semantics. Speed3/safety3, NOTINLINE topfunctions; no fastmath/FMA. SBCL may remove provably dead locals, discloseactualmachine ratherthanforcingextraobservableeffects.
+
+Order: branch-weighted,branch-extra,branch-copy,branch-root. N100000,scale.25,repetitions20 (2Miterations/child), copycutoff2, opaque rooted input for rootcase. Analytic source results -1249987498.5,-6249937492.5,-1249987499.5,-4999949994 respectively; exact checksum is20sequentialdoubleadditions, not algebraic multiplication unless validated. Inputs/repetitions never adapt after firstresult.
+
+## Measurement boundary
+Bender actualsource+normalcallgraph/native_init registry and lazyattachment; scalaroptin1,oldweighted0, noPGO. Timed eachrep resets/reuses rooted fiber, passes boxedargs, continues fullfunction inclpreheader/postlude, checks/consumes numericresult and accumulateschecksum. Sourceparse/load/nativepublication/fiberallocation and one fullcallpreflight excluded from innerclock. SBCL precompiledFASLloaded outside timer, runtime-selected NOTINLINE fullfunctioncall eachrep, equivalent type/finite/resultbitstabilitycheck andchecksum. Both have one declared preflightfullcall perchild outside timer. No allocation of20fibers timed.
+
+These are **matched fullfunction workloads, NOT identical runtime ABIs**. Bender boxedargs/frame/fiberresume/polls/checks vs SBCL compiler nativecallingconvention/boxing/interrupt machinery remain different costs. Preserve anddisclose, do not weaken polls to match instructions. WholeprocessPMU includesstartup/parse/load/preflight/printing/teardown, not pureloopcounts. SBCL clockresolution retained; Bender CLOCK_MONOTONIC.
+
+## Pretrial gates
+Independent source/machine/harness review; sourceexactresultbits inclsmall/edgefiniteinputs beforetrial. Explicit preflight-only mode executes onefullcall then reports expectedrepeatedchecksum without ANYclockcalls/repeatedtimedloop. Use4cases×2languages=8preflight-onlychildren tosealoracles againstanalyticexpected. Separate Bender activationbinary exacttarget scalarHOOK>0 after normalpublication/lazyattach; timedbinaryhookoff/telemetry0. Nativeoff fullsource control onepercase, noactivation, descriptive only notpairedperformanceclaim. All4liveoriginalfuncdefs/fullwords/flags mustmatch emitteddescriptors. Compilation/artifactextraction outside measurements; no kernelsposttuned afterdisassembly.
+
+## Fixed trial schedule
+Oneexcludedwarmup perlanguage/case,8alternating pairedtrials percase: even Bender/SBCL,odd SBCL/Bender,4casessequential.64retainedchildren+8warmups, eachprocessgrouptimeout120seconds. No retries/replacement/outlierdrop/adaptivesizing; failedcase retainedandnowinner. Allchecksum/resultbits/arguments/reps/FPmode validatedeverychild againstsealedmanifest; stdoutbannerskeptandJSONparsedexplicitly.
+
+Innerelapsed_ns perlanguage, /usr/bin/time-l retiredinstructions/cycles/processresources separately. Medians of8observations; paired SBCL/Bender geometricratio exp(mean(log(pairratio))); bootstrap10000resamples of8pairs,seed20261121,95%indices249/9749. Interpretercontrol andactivationelapsed are notretainedtrialdata. No builds orotherbenchmarksconcurrentwithtrials.
+
+## Machine and evidence
+Exact O3linked Bender executors (allpaths) and SBCL XEP+body machinebytes/disassembly saved; distinguishbody,XEP,constantareas/trailers/sharedruntime. No totalstaticinstructions presentedasdynamicperiteration. Auditbackedges/guards/frame/spills/polls, noFMA, declare compilerstrengthreductions. SameBenderCPU/flags as scalarstage pinned Appleclang21 -mcpuapple-m1,targetarm64macos26,strictFP,noLTO; SBCL2.6.10 defaults/safety3 andfinite maskedtrap policy explicit. Bender quantum/inherit/remaining are explicitly configured0 (defaults not assumed), while backedge polls still execute. SBCL actual steady numeric backedges have no explicit per-iteration poll; allocation pseudo-atomic exits check pending interrupts. Preserve/disclose this cadence difference. Fixture-load assertions/banner versus definitions-only Lisp load and C uint64 resultbits versus possible Lisp bignum resultbits are unequal startup/wrapper costs, not pureloop differences. SBCL clock1000000units/second (1microsecond quantum) is retained; bootstrap intervals exclude quantization error. Freezefiles/binaries/FASL/commands/env/version/protocol/oracles beforewarmups. Independentauditall72rawtrialchildren/stats/machine beforeclaims. Currentprior C/LLVM/ARMbackendtimings have differentROI, cannotdivideacrosstables.
+
+## Conclusion scope
+Report actual remaininggap to SBCL for newlowering, equalresults andnativeactivation. No universallanguagewinner/SBCLparityclaim from4kernels. RetainCdecisionfromsameABIbackendstudy separately. Commit scopedstudy/evidenceaftergreen, preserveunrelateddirtywork, no push.

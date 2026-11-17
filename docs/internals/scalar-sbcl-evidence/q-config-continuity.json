@@ -1,0 +1,30 @@
+{
+  "generated_native_c_identical": true,
+  "executors": [
+    {
+      "symbol": "_nx_1",
+      "before_bytes": 1584,
+      "after_bytes": 1584,
+      "same_range_size": true
+    },
+    {
+      "symbol": "_nx_2",
+      "before_bytes": 2052,
+      "after_bytes": 2052,
+      "same_range_size": true
+    },
+    {
+      "symbol": "_nx_3",
+      "before_bytes": 1612,
+      "after_bytes": 1612,
+      "same_range_size": true
+    },
+    {
+      "symbol": "_nx_4",
+      "before_bytes": 1760,
+      "after_bytes": 1760,
+      "same_range_size": true
+    }
+  ],
+  "note": "harness-only quantum initialization changed binary addresses/relocations, not source/generated operations"
+}

@@ -1,0 +1,310 @@
+; compiling file "/Users/pankajdoharey/Development/Projects/janet/test/scalar-sbcl-functions.lisp" (written 18 NOV 2026 01:09:56 AM):
+
+; file: /Users/pankajdoharey/Development/Projects/janet/test/scalar-sbcl-functions.lisp
+; in: DEFUN BRANCH-WEIGHTED
+;     (DEFUN SCALAR-SBCL:BRANCH-WEIGHTED (SCALAR-SBCL::N SCALAR-SBCL::SCALE)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT SCALAR-SBCL::N SCALAR-SBCL::SCALE))
+;       (LET ((SCALAR-SBCL::TOTAL 0.0d0) (SCALAR-SBCL::I 0.0d0))
+;         (DECLARE (TYPE DOUBLE-FLOAT SCALAR-SBCL::TOTAL SCALAR-SBCL::I))
+;         (LOOP SCALAR-SBCL::WHILE (< SCALAR-SBCL::I SCALAR-SBCL::N)
+;               DO (IF (< SCALAR-SBCL::I 3.0d0)
+;                      (SETF #)
+;                      (SETF #)) (SETF SCALAR-SBCL::I #))
+;         SCALAR-SBCL::TOTAL))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA SCALAR-SBCL:BRANCH-WEIGHTED
+;         (SCALAR-SBCL::N SCALAR-SBCL::SCALE)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT SCALAR-SBCL::N SCALAR-SBCL::SCALE))
+;       (BLOCK SCALAR-SBCL:BRANCH-WEIGHTED
+;         (LET ((SCALAR-SBCL::TOTAL 0.0d0) (SCALAR-SBCL::I 0.0d0))
+;           (DECLARE (TYPE DOUBLE-FLOAT SCALAR-SBCL::TOTAL SCALAR-SBCL::I))
+;           (LOOP SCALAR-SBCL::WHILE (< SCALAR-SBCL::I SCALAR-SBCL::N)
+;                 DO (IF #
+;                        #
+;                        #) (SETF #))
+;           SCALAR-SBCL::TOTAL)))
+; 
+; note: doing float to pointer coercion (cost 13) from TOTAL to "<return value>"
+
+; in: DEFUN BRANCH-EXTRA
+;     (DEFUN SCALAR-SBCL:BRANCH-EXTRA (SCALAR-SBCL::N SCALAR-SBCL::SCALE)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT SCALAR-SBCL::N SCALAR-SBCL::SCALE))
+;       (LET ((SCALAR-SBCL::EXTRA 0.0d0)
+;             (SCALAR-SBCL::I 0.0d0)
+;             (SCALAR-SBCL::TOTAL 0.0d0))
+;         (DECLARE
+;          (TYPE DOUBLE-FLOAT SCALAR-SBCL::EXTRA SCALAR-SBCL::I
+;           SCALAR-SBCL::TOTAL))
+;         (LOOP SCALAR-SBCL::WHILE (< SCALAR-SBCL::I SCALAR-SBCL::N)
+;               DO (IF (< SCALAR-SBCL::I 3.0d0)
+;                      (PROGN # #)
+;                      (PROGN # #)) (SETF SCALAR-SBCL::I #))
+;         (+ SCALAR-SBCL::TOTAL SCALAR-SBCL::EXTRA)))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA SCALAR-SBCL:BRANCH-EXTRA
+;         (SCALAR-SBCL::N SCALAR-SBCL::SCALE)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT SCALAR-SBCL::N SCALAR-SBCL::SCALE))
+;       (BLOCK SCALAR-SBCL:BRANCH-EXTRA
+;         (LET ((SCALAR-SBCL::EXTRA 0.0d0)
+;               (SCALAR-SBCL::I 0.0d0)
+;               (SCALAR-SBCL::TOTAL 0.0d0))
+;           (DECLARE
+;            (TYPE DOUBLE-FLOAT SCALAR-SBCL::EXTRA SCALAR-SBCL::I
+;             SCALAR-SBCL::TOTAL))
+;           (LOOP SCALAR-SBCL::WHILE (< SCALAR-SBCL::I SCALAR-SBCL::N)
+;                 DO (IF #
+;                        #
+;                        #) (SETF #))
+;           (+ SCALAR-SBCL::TOTAL SCALAR-SBCL::EXTRA))))
+; 
+; note: doing float to pointer coercion (cost 13) to "<return value>"
+
+; in: DEFUN BRANCH-COPY
+;     (DEFUN SCALAR-SBCL:BRANCH-COPY
+;            (SCALAR-SBCL::N SCALAR-SBCL::SCALE SCALAR-SBCL::CUTOFF)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT SCALAR-SBCL::N SCALAR-SBCL::SCALE
+;                 SCALAR-SBCL::CUTOFF))
+;       (LET ((SCALAR-SBCL::COPIED SCALAR-SBCL::SCALE)
+;             (SCALAR-SBCL::TOTAL 0.0d0)
+;             (SCALAR-SBCL::I 0.0d0))
+;         (DECLARE
+;          (TYPE DOUBLE-FLOAT SCALAR-SBCL::COPIED SCALAR-SBCL::TOTAL
+;           SCALAR-SBCL::I))
+;         (LOOP SCALAR-SBCL::WHILE (< SCALAR-SBCL::I SCALAR-SBCL::N)
+;               DO (LET* (# #)
+;                    (DECLARE #)
+;                    (IF #
+;                        #
+;                        #)) (SETF SCALAR-SBCL::COPIED SCALAR-SBCL::SCALE) (SETF SCALAR-SBCL::I
+;                                                                                  #))
+;         SCALAR-SBCL::TOTAL))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA SCALAR-SBCL:BRANCH-COPY
+;         (SCALAR-SBCL::N SCALAR-SBCL::SCALE SCALAR-SBCL::CUTOFF)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT SCALAR-SBCL::N SCALAR-SBCL::SCALE
+;                 SCALAR-SBCL::CUTOFF))
+;       (BLOCK SCALAR-SBCL:BRANCH-COPY
+;         (LET ((SCALAR-SBCL::COPIED SCALAR-SBCL::SCALE)
+;               (SCALAR-SBCL::TOTAL 0.0d0)
+;               (SCALAR-SBCL::I 0.0d0))
+;           (DECLARE
+;            (TYPE DOUBLE-FLOAT SCALAR-SBCL::COPIED SCALAR-SBCL::TOTAL
+;             SCALAR-SBCL::I))
+;           (LOOP SCALAR-SBCL::WHILE (< SCALAR-SBCL::I SCALAR-SBCL::N)
+;                 DO (LET* #
+;                      #
+;                      #) (SETF #) (SETF #))
+;           SCALAR-SBCL::TOTAL)))
+; 
+; note: doing float to pointer coercion (cost 13) from TOTAL to "<return value>"
+
+; in: DEFUN BRANCH-ROOT
+;     (SETF SCALAR-SBCL::CARRY (* SCALAR-SBCL::I SCALAR-SBCL::SCALE))
+; ==>
+;   (SETQ SCALAR-SBCL::CARRY (* SCALAR-SBCL::I SCALAR-SBCL::SCALE))
+; 
+; note: doing float to pointer coercion (cost 13) to CARRY
+
+;     (IF (< SCALAR-SBCL::N 0.0d0)
+;         SCALAR-SBCL::CARRY
+;         SCALAR-SBCL::TOTAL)
+; ==>
+;   SCALAR-SBCL::TOTAL
+; 
+; note: doing float to pointer coercion (cost 13) from TOTAL to "<return value>"
+
+; in: DEFUN CALL-SELECTED
+;     (FUNCALL SCALAR-SBCL::FN SCALAR-SBCL::N SCALAR-SBCL::SCALE THIRD)
+; 
+; note: unable to
+;   optimize away possible call to FDEFINITION at runtime
+; because:
+;   FN is not known to be a function
+
+;     (FUNCALL SCALAR-SBCL::FN SCALAR-SBCL::N SCALAR-SBCL::SCALE)
+; 
+; note: unable to
+;   optimize away possible call to FDEFINITION at runtime
+; because:
+;   FN is not known to be a function
+
+; in: DEFUN CHECKED-RESULT-BITS
+;     (DEFUN SCALAR-SBCL::CHECKED-RESULT-BITS (SCALAR-SBCL::RESULT)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3)))
+;       (UNLESS
+;           (AND (TYPEP SCALAR-SBCL::RESULT 'DOUBLE-FLOAT)
+;                (NOT (FLOAT-NAN-P SCALAR-SBCL::RESULT))
+;                (NOT (FLOAT-INFINITY-P SCALAR-SBCL::RESULT)))
+;         (ERROR "Kernel returned a nonfinite or non-double result: ~s"
+;                SCALAR-SBCL::RESULT))
+;       (LDB (BYTE 64 0) (SB-KERNEL:DOUBLE-FLOAT-BITS SCALAR-SBCL::RESULT)))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA SCALAR-SBCL::CHECKED-RESULT-BITS
+;         (SCALAR-SBCL::RESULT)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3)))
+;       (BLOCK SCALAR-SBCL::CHECKED-RESULT-BITS
+;         (UNLESS (AND (TYPEP SCALAR-SBCL::RESULT 'DOUBLE-FLOAT) (NOT #) (NOT #))
+;           (ERROR "Kernel returned a nonfinite or non-double result: ~s"
+;                  SCALAR-SBCL::RESULT))
+;         (LDB (BYTE 64 0) (SB-KERNEL:DOUBLE-FLOAT-BITS SCALAR-SBCL::RESULT))))
+; 
+; note: doing unsigned word to integer coercion (cost 20) to "<return value>"
+
+; in: DEFUN REPEATED-CHECKSUM
+;     (DOTIMES (SCALAR-SBCL::R SCALAR-SBCL::REPETITIONS SCALAR-SBCL::CHECKSUM)
+;       (DECLARE (IGNORABLE SCALAR-SBCL::R))
+;       (SETF SCALAR-SBCL::CHECKSUM (+ SCALAR-SBCL::CHECKSUM SCALAR-SBCL::RESULT)))
+; --> DO BLOCK LET TAGBODY UNLESS IF 
+; ==>
+;   (>= SCALAR-SBCL::R #:G0)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The second argument is a INTEGER, not a FIXNUM.
+;       unable to do inline (unsigned-byte 64) comparison (cost 6) because:
+;       The first argument is a UNSIGNED-BYTE, not a (UNSIGNED-BYTE 64).
+;       The second argument is a INTEGER, not a (UNSIGNED-BYTE 64).
+;       etc.
+
+; --> DO BLOCK LET TAGBODY PSETQ PROGN SETQ THE 
+; ==>
+;   (1+ SCALAR-SBCL::R)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       etc.
+
+;     (DEFUN SCALAR-SBCL::REPEATED-CHECKSUM
+;            (SCALAR-SBCL::RESULT SCALAR-SBCL::REPETITIONS)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT SCALAR-SBCL::RESULT))
+;       (LET ((SCALAR-SBCL::CHECKSUM 0.0d0))
+;         (DECLARE (TYPE DOUBLE-FLOAT SCALAR-SBCL::CHECKSUM))
+;         (DOTIMES (SCALAR-SBCL::R SCALAR-SBCL::REPETITIONS SCALAR-SBCL::CHECKSUM)
+;           (DECLARE (IGNORABLE SCALAR-SBCL::R))
+;           (SETF SCALAR-SBCL::CHECKSUM #))))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA SCALAR-SBCL::REPEATED-CHECKSUM
+;         (SCALAR-SBCL::RESULT SCALAR-SBCL::REPETITIONS)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT SCALAR-SBCL::RESULT))
+;       (BLOCK SCALAR-SBCL::REPEATED-CHECKSUM
+;         (LET ((SCALAR-SBCL::CHECKSUM 0.0d0))
+;           (DECLARE (TYPE DOUBLE-FLOAT SCALAR-SBCL::CHECKSUM))
+;           (DOTIMES
+;               (SCALAR-SBCL::R SCALAR-SBCL::REPETITIONS SCALAR-SBCL::CHECKSUM)
+;             (DECLARE #)
+;             (SETF #)))))
+; 
+; note: doing float to pointer coercion (cost 13) from CHECKSUM to "<return value>"
+
+; in: DEFUN MAIN
+;     (STRING= SCALAR-SBCL::CASE-NAME "branch-copy")
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a SIMPLE-STRING, not a (SIMPLE-ARRAY CHARACTER (*)).
+
+;     (PLUSP SCALAR-SBCL::REPETITIONS)
+; 
+; note: forced to do >-INTEGER-FIXNUM (cost 10)
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The first argument is a INTEGER, not a FIXNUM.
+
+;     (DOTIMES (SCALAR-SBCL::R SCALAR-SBCL::REPETITIONS)
+;       (DECLARE (IGNORABLE SCALAR-SBCL::R))
+;       (LET* ((SCALAR-SBCL::RESULT
+;               (SCALAR-SBCL::CALL-SELECTED SCALAR-SBCL::FN
+;                SCALAR-SBCL::THREE-ARGUMENTS-P SCALAR-SBCL::N SCALAR-SBCL::SCALE
+;                THIRD))
+;              (SCALAR-SBCL::BITS
+;               (SCALAR-SBCL::CHECKED-RESULT-BITS SCALAR-SBCL::RESULT)))
+;         (UNLESS (= SCALAR-SBCL::BITS SCALAR-SBCL::PREFLIGHT-BITS)
+;           (ERROR "Repeated full-call result bits changed"))
+;         (SETF SCALAR-SBCL::CHECKSUM (+ SCALAR-SBCL::CHECKSUM #))))
+; --> DO BLOCK LET TAGBODY UNLESS IF 
+; ==>
+;   (>= SCALAR-SBCL::R #:G9)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The second argument is a (INTEGER 1), not a FIXNUM.
+;       unable to do inline (unsigned-byte 64) comparison (cost 6) because:
+;       The first argument is a UNSIGNED-BYTE, not a (UNSIGNED-BYTE 64).
+;       The second argument is a (INTEGER 1), not a (UNSIGNED-BYTE 64).
+;       etc.
+
+; --> DO BLOCK LET TAGBODY PSETQ PROGN SETQ THE 
+; ==>
+;   (1+ SCALAR-SBCL::R)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       etc.
+
+;     (* SCALAR-SBCL::TICKS 1000000000)
+; 
+; note: forced to do */SIGNED=>S128 (cost 10)
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The result is a (VALUES
+;                        (OR (INTEGER -2305843009213693951000 -1000)
+;                            (INTEGER 0 0) (INTEGER 1000 2305843009213693951000))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a (INTEGER -2305843009213693951 2305843009213693951), not a (UNSIGNED-BYTE
+;                                                                                          64).
+;       The result is a (VALUES
+;                        (OR (INTEGER -2305843009213693951000 -1000)
+;                            (INTEGER 0 0) (INTEGER 1000 2305843009213693951000))
+;                        &OPTIONAL), not a (VALUES (UNSIGNED-BYTE 64) &OPTIONAL).
+;       etc.
+; 
+; note: doing signed 128 to integer coercion (cost 30), for:
+;       the first result of */SIGNED=>S128
+
+;     (SCALAR-SBCL::CHECKED-RESULT-BITS SCALAR-SBCL::CHECKSUM)
+; ==>
+;   SCALAR-SBCL::CHECKSUM
+; 
+; note: doing float to pointer coercion (cost 13) from CHECKSUM
+; 
+; compilation unit finished
+;   printed 18 notes
+
+
+; wrote /tmp/bender-scalar-sbcl-compile-R8gTmW/scalar.fasl
+; compilation finished in 0:00:00.018
+COMPILE-RESULT output=#P"/private/tmp/bender-scalar-sbcl-compile-R8gTmW/scalar.fasl" warnings=NIL failure=NIL

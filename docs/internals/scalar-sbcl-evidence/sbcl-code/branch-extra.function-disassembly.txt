@@ -1,0 +1,45 @@
+; disassembly for SCALAR-SBCL:BRANCH-EXTRA
+; Size: 172 bytes. Origin: #x80053C02C4                       ; SCALAR-SBCL:BRANCH-EXTRA
+; 2C4:       E103679E         FMOV D1, ZR
+; 2C8:       E003679E         FMOV D0, ZR
+; 2CC:       E203679E         FMOV D2, ZR
+; 2D0:       09000014         B L2
+; 2D4: L0:   0410611E         FMOV D4, #3.0d0
+; 2D8:       1020641E         FCMPE D0, D4
+; 2DC:       85030054         BPL L5
+; 2E0:       0408631E         FMUL D4, D0, D3
+; 2E4:       4228641E         FADD D2, D2, D4
+; 2E8:       2128601E         FADD D1, D1, D0
+; 2EC: L1:   04106E1E         FMOV D4, #1.0d0
+; 2F0:       0028641E         FADD D0, D0, D4
+; 2F4: L2:   1020651E         FCMPE D0, D5
+; 2F8:       E4FEFF54         BMI L0
+; 2FC:       4028611E         FADD D0, D2, D1
+; 300:       BA2A00B9         STR WNULL, [THREAD, #40]        ; pseudo-atomic-bits
+; 304:       A97A47A9         LDP TMP, LR, [THREAD, #112]     ; mixed-tlab.{free-pointer, end-addr}
+; 308:       2A410091         ADD R0, TMP, #16
+; 30C:       5F011EEB         CMP R0, LR
+; 310:       88020054         BHI L6
+; 314:       AA3A00F9         STR R0, [THREAD, #112]          ; mixed-tlab
+; 318: L3:   2A3D0091         ADD R0, TMP, #15
+; 31C:       BE2380D2         MOVZ LR, #285
+; 320:       3E0100F9         STR LR, [TMP]
+; 324:       40911FFC         STR D0, [R0, #-7]
+; 328:       BF3A03D5         DMB ISHST
+; 32C:       BF2A00B9         STR WZR, [THREAD, #40]          ; pseudo-atomic-bits
+; 330:       BE2E40B9         LDR WLR, [THREAD, #44]          ; pseudo-atomic-bits
+; 334:       5E0000B4         CBZ LR, L4
+; 338:       200120D4         BRK #9                          ; Pending interrupt trap
+; 33C: L4:   FB031DAA         MOV CSP, CFP
+; 340:       5F0300F1         CMP NULL, #0
+; 344:       BD7B40A9         LDP CFP, LR, [CFP]
+; 348:       C0035FD6         RET
+; 34C: L5:   0408631E         FMUL D4, D0, D3
+; 350:       4238641E         FSUB D2, D2, D4
+; 354:       2138601E         FSUB D1, D1, D0
+; 358:       E5FFFF17         B L1
+; 35C:       E00120D4         BRK #15                         ; Invalid argument count trap
+; 360: L6:   090280D2         MOVZ TMP, #16
+; 364:       AAF7FF58         LDR R0, #x80053C0258            ; SB-VM::ALLOC-TRAMP
+; 368:       40013FD6         BLR R0
+; 36C:       EBFFFF17         B L3
