@@ -1,0 +1,266 @@
+# AI-authored bounded conditional certificate checker for existing bytecode.
+# Trust boundary: freshly recompute from raw words, never trust candidate facts.
+# Guards are obligations for a separately audited caller, NOT executed here.
+(import ./bytecode-types :as types)
+
+(defn- require! [ok reason] (types/require! ok reason))
+
+(defn- union-slots [a b slots]
+  (def result @[])
+  (var i 0)
+  (while (< i slots)
+    (if (some (fn [s] (= s i)) a) (array/push result i)
+      (when (some (fn [s] (= s i)) b) (array/push result i)))
+    (++ i))
+  (tuple ;result))
+
+(defn- join-state [a b slots]
+  (if (= a :unreachable) b
+    (if (= b :unreachable) a
+      (do
+        (def result @[])
+        (var i 0)
+        (while (< i slots) (array/push result (types/join (a i) (b i))) (++ i))
+        (tuple ;result)))))
+
+(defn- limit [opts key]
+  (def value (get opts key 64))
+  (require! (types/natural? value 64) :invalid-budget)
+  (require! (> value 0) :invalid-budget)
+  value)
+
+(defn- options! [opts allow-region]
+  (require! (dictionary? opts) :options)
+  (require! (<= (length opts) (if allow-region 4 2)) :options-budget)
+  (def ks (keys opts))
+  (var i 0)
+  (while (< i (length ks))
+    (def key (ks i))
+    (require!
+      (if (= key :max-pcs) true
+        (if (= key :max-slots) true
+          (if allow-region (if (= key :header) true (= key :latch)) false)))
+      :unknown-option)
+    (++ i)))
+
+(defn- checked-contract [d guards opts]
+  (options! opts true)
+  (require! (dictionary? d) :definition-shape)
+  (def max-pcs (limit opts :max-pcs))
+  (def max-slots (limit opts :max-slots))
+  (def words (d :bytecode-words))
+  (require! (indexed? words) :missing-words)
+  (def n (length words))
+  (require! (> n 0) :empty-bytecode)
+  (require! (<= n max-pcs) :pc-budget)
+  (require! (types/natural? (d :slotcount) max-slots) :slot-budget)
+  (def slots (d :slotcount))
+  (require! (> slots 0) :slot-budget)
+  (def identity (types/identity d))
+  (def decoded @{})
+  (def preds (array/new-filled n nil))
+  (var pc 0)
+  (while (< pc n) (put preds pc @[]) (++ pc))
+  (var header nil)
+  (var latch nil)
+  (var backedges 0)
+  (set pc 0)
+  (while (< pc n)
+    (def row (types/decode d pc))
+    (require! (row :supported) :unsupported-proof)
+    (put decoded pc row)
+    (def successors (row :successors))
+    (var i 0)
+    (while (< i (length successors))
+      (def target ((successors i) :pc))
+      (array/push (preds target) pc)
+      (when (<= target pc)
+        (++ backedges) (set header target) (set latch pc))
+      (++ i))
+    (++ pc))
+  (require! (= backedges 1) :single-backedge)
+  (require! (< header latch) :self-loop)
+  (when (get opts :header) (require! (= header (opts :header)) :header-mismatch))
+  (when (get opts :latch) (require! (= latch (opts :latch)) :latch-mismatch))
+  # Every edge is checked, including unreachable code and outside predecessors.
+  # The sole non-forward edge is latch -> header. No side-entry interior.
+  (set pc 0)
+  (while (< pc n)
+    (def successors ((decoded pc) :successors))
+    (var i 0)
+    (while (< i (length successors))
+      (def target ((successors i) :pc))
+      (when (> target header)
+        (when (<= target latch)
+          (if (< pc header) (error :side-entry)
+            (when (> pc latch) (error :side-entry)))))
+      (++ i))
+    (++ pc))
+  # Header must be reachable from generic entry, but generic slot state is NOT
+  # imported into the guarded region. No assumptions about nonargument locals.
+  (def reachable (array/new-filled n false))
+  (put reachable 0 true)
+  (set pc 0)
+  (while (< pc n)
+    (when (reachable pc)
+      (def successors ((decoded pc) :successors))
+      (var i 0)
+      (while (< i (length successors))
+        (def target ((successors i) :pc))
+        (when (> target pc) (put reachable target true)) (++ i)))
+    (++ pc))
+  (require! (reachable header) :unreachable-header)
+  (require! (indexed? guards) :guards)
+  (require! (<= (length guards) slots) :guards)
+  (def invariant (array ;(types/dynamic-state slots)))
+  (def guard-copy @[])
+  (var previous -1)
+  (var i 0)
+  (while (< i (length guards))
+    (def guard (guards i))
+    (require! (indexed? guard) :guard-shape)
+    (require! (= (length guard) 2) :guard-shape)
+    (def slot (guard 0))
+    (require! (types/natural? slot (- slots 1)) :guard-slot)
+    (require! (> slot previous) :guard-order)
+    (require! (= (guard 1) :number) :guard-type)
+    (array/push guard-copy [slot :number])
+    (put invariant slot :number)
+    (set previous slot)
+    (++ i))
+  (def inv (tuple ;invariant))
+  (def before (array/new-filled n :unreachable))
+  (def dirty (array/new-filled n []))
+  (put before header inv)
+  (def pcs @{})
+  (def region @[])
+  (def exits @[])
+  (def polls @[])
+  (var modified [])
+  (var backedge-state :unreachable)
+  (set pc 0)
+  (while (< pc n)
+    (def row (decoded pc))
+    (def out (table ;(kvs row)))
+    (put out :predecessors (tuple ;(preds pc)))
+    (var selected false)
+    (when (>= pc header) (when (<= pc latch) (set selected true)))
+    (put out :selected selected)
+    (if (not selected)
+      (do
+        (put out :before (types/dynamic-state slots))
+        (put out :after (types/dynamic-state slots))
+        (put out :effects (row :generic-effects))
+        (put out :dirty-before []) (put out :dirty-after []))
+      (do
+        (array/push region pc)
+        (def input (before pc))
+        (def transferred (types/transfer d row input))
+        (def after (transferred :after))
+        (def effects (transferred :effects))
+        (def dirty-before (dirty pc))
+        (def dirty-after
+          (if (= input :unreachable) dirty-before
+            (union-slots dirty-before (row :defs) slots)))
+        (put out :before input) (put out :after after)
+        (put out :effects effects)
+        (put out :dirty-before dirty-before) (put out :dirty-after dirty-after)
+        (when (not= input :unreachable)
+          (require! (deep= effects types/pure-effects) :unsupported-effect)
+          (set modified (union-slots modified (row :defs) slots))
+          (def successors (row :successors))
+          (when (= 0 (length successors))
+            (array/push exits {:from pc :to :return :poll false
+                              :types after :dirty dirty-after :full-state true}))
+          (set i 0)
+          (while (< i (length successors))
+            (def edge (successors i))
+            (def target (edge :pc))
+            (when (edge :poll)
+              (array/push polls {:from pc :to target :resume pc
+                                 :types after :dirty dirty-after :full-state true}))
+            (if (<= target pc)
+              (do
+                (require! (= pc latch) :cycle)
+                (require! (= target header) :cycle)
+                (set backedge-state after))
+              (if (<= target latch)
+                (do
+                  (put before target (join-state (before target) after slots))
+                  (put dirty target (union-slots (dirty target) dirty-after slots)))
+                (array/push exits {:from pc :to target :poll (edge :poll)
+                                  :types after :dirty dirty-after :full-state true})))
+            (++ i)))))
+    (put pcs pc (table/to-struct out))
+    (++ pc))
+  (require! (not= backedge-state :unreachable) :unreachable-latch)
+  (set i 0)
+  (while (< i slots)
+    # A concrete backedge fact entails dynamic top; only guards constrain it.
+    (when (not= (inv i) :dynamic-boxed)
+      (require! (= (backedge-state i) (inv i)) :noninductive-invariant))
+    (++ i))
+  {:schema :typed-bytecode-v1 :identity identity :header header :latch latch
+   :guards (tuple ;guard-copy) :invariant inv :region (tuple ;region)
+   :modified modified :materialize :all-modified
+   :dirty-model :first-pass-plus-carried :loop-carried-dirty modified
+   :pcs (table/to-struct pcs) :exits (tuple ;exits) :polls (tuple ;polls)})
+
+(defn- attempt [f]
+  (def worker (fiber/new f :ie))
+  (def value (resume worker))
+  (if (= :dead (fiber/status worker)) {:ok true :contract value}
+    {:ok false :reason value}))
+
+(defn analyze [d guards &opt opts]
+  (attempt (fn [] (checked-contract d guards (if opts opts {})))))
+
+# Compare only the bounded canonical shape: a forged cyclic/deep candidate must
+# not turn validation into unbounded traversal. Exact types/keys are required.
+(defn- same-contract? [candidate expected fuel depth]
+  (put fuel 0 (- (fuel 0) 1))
+  (require! (> (fuel 0) 0) :comparison-budget)
+  (require! (< depth 16) :comparison-depth)
+  (if (not= (type candidate) (type expected)) false
+    (if (tuple? expected)
+      (if (not= (length candidate) (length expected)) false
+        (do
+          (var ok true)
+          (var i 0)
+          (while (< i (length expected))
+            (when (not (same-contract? (candidate i) (expected i) fuel (+ depth 1)))
+              (set ok false))
+            (++ i))
+          ok))
+      (if (struct? expected)
+        (if (not= (length candidate) (length expected)) false
+          (do
+            (require! (nil? (getproto candidate)) :contract-prototype)
+            (def ks (keys expected))
+            (def candidate-keys (keys candidate))
+            (var ok true)
+            (var i 0)
+            (while (< i (length ks))
+              (def key (ks i))
+              (when (not (some (fn [k] (= k key)) candidate-keys)) (set ok false))
+              (when (not (same-contract? (struct/rawget candidate key)
+                                         (struct/rawget expected key) fuel (+ depth 1)))
+                (set ok false))
+              (++ i))
+            ok))
+        (= candidate expected)))))
+
+(defn verify [d candidate &opt limits]
+  (attempt
+    (fn []
+      (require! (dictionary? candidate) :contract-shape)
+      (def opts (if limits limits {}))
+      (options! opts false)
+      (def build-opts (table ;(kvs opts)))
+      (put build-opts :header (candidate :header))
+      (put build-opts :latch (candidate :latch))
+      (def canonical (checked-contract d (candidate :guards) build-opts))
+      # Includes all keys, raw identity, every PC/predecessor/effect/type/exit.
+      # Unknown fields (including :verified true) are NOT accepted.
+      (require! (same-contract? candidate canonical @[65536] 0) :contract-mismatch)
+      canonical)))

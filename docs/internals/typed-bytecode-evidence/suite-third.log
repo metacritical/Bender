@@ -1,0 +1,9 @@
+tools/bytecode-types.ben:58:1: compile warning (strict): top-level binding identity is shadowing another top-level binding
+tools/bytecode-types.ben:174:1: compile warning (strict): binding d is unused
+tools/bytecode-types.ben:208:1: compile warning (strict): top-level binding describe is shadowing another top-level binding
+tools/bytecode-type-verify.ben:59:3: compile warning (strict): binding identity is shadowing a top-level binding
+test/fixtures/native-numeric-source.ben:28:1: compile warning (strict): binding more is unused
+Starting suite test/suite-bytecode-types.ben...
+test/suite-bytecode-types.ben:13:5: compile warning (strict): binding next is shadowing a top-level binding
+test/suite-bytecode-types.ben:16:9: compile warning (strict): binding kvs is shadowing a top-level binding
+Finished suite test/suite-bytecode-types.ben in 0.073 seconds - 387 of 387 tests passed (0 skipped).

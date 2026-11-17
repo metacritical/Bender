@@ -1,0 +1,247 @@
+# AI-authored independent checks on the existing bytecode type contract.
+# No global optimization switches, native builds, execution or timings here.
+# This proves conditional tag/effect obligations, not finite numeric ranges.
+(import ./helper :prefix "" :exit true)
+(import ../tools/bytecode-type-verify :as tv)
+(import ../tools/bytecode-types :as bt)
+(import ./fixtures/native-numeric-source :as source)
+(start-suite)
+
+# Rebuild immutable values along one path; do not mutate producer output.
+(defn replace-at [value path replacement]
+  (if (empty? path) replacement
+    (let [key (first path)
+          next (replace-at (get value key) (slice path 1) replacement)]
+      (if (dictionary? value)
+        (let [kvs @[]]
+          (each [k v] (pairs value)
+            (array/push kvs k (if (= k key) next v)))
+          (unless (has-key? value key) (array/push kvs key next))
+          (struct ;kvs))
+        (let [items @[]]
+          (for i 0 (length value)
+            (array/push items (if (= i key) next (get value i))))
+          (tuple ;items))))))
+(defn checked [d guards &opt opts]
+  (def result (tv/analyze d guards opts))
+  (assert (result :ok) (string "analysis accepts: " (result :reason)))
+  (unless (result :ok) (error "cannot continue without accepted base contract"))
+  (def contract (result :contract))
+  (assert ((tv/verify d contract) :ok) "fresh candidate independently checks")
+  contract)
+(defn refused [d candidate message &opt limits]
+  (def a (tv/verify d candidate limits))
+  (def b (tv/verify d candidate limits))
+  (assert (not (a :ok)) message)
+  (assert (keyword? (a :reason)) "refusal has an explicit reason")
+  (assert (deep= a b) "refusal is deterministic"))
+(defn bad-field [d c path value]
+  (refused d (replace-at c path value) (string "forged contract " path)))
+(defn refused-analysis [d guards opts message]
+  (def a (tv/analyze d guards opts))
+  (assert (not (a :ok)) message)
+  (assert (deep= a (tv/analyze d guards opts)) "analysis refusal is deterministic"))
+(defn assembled [slots bc &opt constants]
+  (disasm (asm {:arity 2 :slotcount slots :constants (or constants []) :bytecode bc})))
+(defn pc [c n] (get (c :pcs) n))
+(def guards [[0 :number] [1 :number] [2 :number] [3 :number]])
+(def weighted (disasm source/source-weighted))
+(def original (string/format "%j" weighted))
+(def c (checked weighted guards {:header 2 :latch 7}))
+(assert (= :typed-bytecode-v1 (c :schema)))
+(assert (= 2 (c :header)))
+(assert (= 7 (c :latch)))
+(assert (deep= [2 3 4 5 6 7] (c :region)) "annotations retain original PCs")
+(assert (deep= guards (c :guards)) "entry guard obligations are explicit")
+(assert (deep= [:number :number :number :number :dynamic-boxed :dynamic-boxed]
+               (c :invariant)) "incoming comparison and product are not inferred numeric")
+(assert (deep= [2 3 4 5] (c :modified)) "all modified slots, not just live return")
+(assert (= :all-modified (c :materialize)) "full-state exits, not liveness-only flush")
+(assert (= :first-pass-plus-carried (c :dirty-model)))
+(assert (deep= [2 3 4 5] (c :loop-carried-dirty)) "later iterations retain every modified slot")
+(assert (deep= [{:from 3 :to 8 :poll false
+                :types [:number :number :number :number :bool :dynamic-boxed]
+                :dirty [4] :full-state true}]
+               (c :exits)) "zero-trip exit includes original boxed product and complete state")
+(assert (deep= [3 0] ((pc c 2) :uses)))
+(assert (deep= [4] ((pc c 2) :defs)))
+(assert (= :bool (((pc c 2) :after) 4)) "comparison writes bool at original PC2")
+(assert (= :dynamic-boxed (((pc c 2) :before) 5)) "header product may be an arbitrary boxed root")
+(assert (= :dynamic-boxed (((pc c 4) :before) 5)) "no speculative product before PC4")
+(assert (= :number (((pc c 4) :after) 5)) "product numeric only after its definition")
+(assert (deep= [4] ((pc c 3) :dirty-before)) "zero-trip branch dirties only comparison")
+(assert (not (index-of 5 ((pc c 3) :dirty-after))) "zero-trip preserves incoming product root")
+(assert (deep= [2 3 4 5] ((pc c 7) :dirty-after)) "backedge must materialize product and all dirty scalars")
+(assert (deep= [{:pc 2 :poll true}] ((pc c 7) :successors)) "poll belongs to original backward edge")
+(assert (deep= [{:pc 4 :poll false} {:pc 8 :poll false}]
+               ((pc c 3) :successors)) "conditional edge targets retain original PCs")
+(assert (deep= (c :identity) ((checked weighted guards) :identity)) "default options preserve exact identity")
+(assert ((tv/verify weighted c {:max-pcs 64 :max-slots 64}) :ok) "explicit ordinary limits work")
+
+# A different natural loop, arbitrary slots, a forward diamond, and MOVFAR.
+# movf uses [source destination], unlike movn's [destination source].
+(defn diamond [right]
+  (assembled 9 [['lt 8 3 0] ['jmpno 8 10] ['jmpif 1 3]
+                ['movf 0 6] ['jmp 2] right ['movn 7 6]
+                ['movf 7 7] ['addim 3 3 1] ['noop] ['jmp -10] ['ret 7]]))
+(def dg [[0 :number] [3 :number]])
+(def mix (diamond '(ldt 6)))
+(def mc (checked mix dg {:header 0 :latch 10}))
+(assert (deep= [0] ((pc mc 3) :uses)) "MOVFAR reads first operand")
+(assert (deep= [6] ((pc mc 3) :defs)) "MOVFAR writes second operand")
+(assert (= :number (((pc mc 3) :after) 6)) "copy establishes arbitrary-slot fact")
+(assert (= :bool (((pc mc 5) :after) 6)) "other diamond path writes bool")
+(assert (= :dynamic-boxed (((pc mc 6) :before) 6)) "number/bool join is boxed dynamic")
+(assert (= :dynamic-boxed (((pc mc 6) :after) 7)) "copy does not improve dynamic join")
+(assert (= :dynamic-boxed ((mc :invariant) 6)) "first-iteration temporary stays dynamic at header")
+(def same (diamond '(ldi 6 9)))
+(def sc (checked same dg {:header 0 :latch 10}))
+(assert (= :number (((pc sc 6) :before) 6)) "both forward predecessors establish number")
+(assert (= :number (((pc sc 6) :after) 7)) "nonweighted arbitrary copy retains type")
+(assert (= :number (((pc sc 7) :after) 7)) "aliased MOVFAR reads before killing destination")
+(assert (deep= [7] ((pc sc 7) :uses)))
+(assert (deep= [7] ((pc sc 7) :defs)))
+# Backedge facts do not erase the externally dynamic zero-trip entry state.
+(assert (= :dynamic-boxed (((pc sc 0) :before) 7)))
+(refused-analysis mix [[0 :number] [3 :number] [6 :number]] {:header 0 :latch 10}
+                  "number guard is not an inductive invariant when backedge may carry bool")
+
+# An unreachable forward arm is not a dynamic predecessor.
+(def dead (assembled 6 '[(jmp 3) (ldt 4) (jmp 2) (ldi 4 2)
+                         (movn 5 4) (addim 3 3 1) (jmp -6) (ret 5)]))
+(def dc (checked dead [[3 :number]] {:header 0 :latch 6}))
+(assert (= :unreachable ((pc dc 1) :before)) "unseen/unreachable is separate from boxed dynamic")
+(assert (= :number (((pc dc 4) :before) 4)) "unreachable arm is ignored, not merged as dynamic")
+
+# Missing a predecessor, side entry, and extra cycles cannot be blessed.
+(def side (assembled 6 '[(jmpif 1 3) (lt 4 3 0) (jmpno 4 4)
+                         (addim 3 3 1) (noop) (jmp -4) (ret 3)]))
+(refused-analysis side [[0 :number] [3 :number]] {:header 1 :latch 5} "outside side entry into loop refuses")
+(def cycle (assembled 6 '[(lt 4 3 0) (jmpno 4 5) (jmpif 1 -2)
+                          (addim 3 3 1) (noop) (jmp -5) (ret 3)]))
+(refused-analysis cycle [[0 :number] [3 :number]] {:header 0 :latch 5} "second cycle refuses")
+
+# Every externally supplied certificate field is untrusted, not just types.
+(each [path value]
+  [[[:schema] :forged] [[:header] 3] [[:latch] 6] [[:region] [2 3 4 5 6]]
+   [[:guards] [[0 :number] [1 :number] [3 :number]]]
+   [[:invariant 5] :number] [[:invariant 0] :dynamic-boxed]
+   [[:modified] [2 3 4]] [[:materialize] :live-only] [[:exits] []]
+   [[:dirty-model] :first-pass-only] [[:loop-carried-dirty] [2 3 4]]
+   [[:exits 0 :types 5] :number] [[:exits 0 :dirty] []]
+   [[:exits 0 :full-state] false] [[:exits 0 :poll] true]
+   [[:pcs 2 :pc] 3] [[:pcs 2 :word] 0] [[:pcs 2 :op] 'mul]
+   [[:pcs 2 :uses] [3]] [[:pcs 2 :defs] [5]]
+   [[:pcs 2 :before 5] :number] [[:pcs 2 :after 4] :number]
+   [[:pcs 4 :after 5] :dynamic-boxed] [[:pcs 4 :effects] :forged]
+   [[:pcs 4 :generic-effects] :forged] [[:pcs 4 :selected] false]
+   [[:pcs 4 :dirty-before] [4 5]] [[:pcs 4 :dirty-after] [4]]
+   [[:pcs 7 :successors] [{:pc 2 :poll false}]]
+   [[:pcs 3 :successors] [{:pc 4 :poll false}]]
+   [[:pcs 7 :successors] [{:pc 3 :poll true}]]
+   [[:pcs 2 :predecessors] [7]] [[:verified] true]]
+  (bad-field weighted c path value))
+(each [key _] (pairs (c :identity))
+  (bad-field weighted c [:identity key] :forged))
+# Refuse omission of either diamond predecessor and forged merge refinement.
+(bad-field mix mc [:pcs 4 :successors] [])
+(bad-field mix mc [:pcs 5 :successors] [])
+(bad-field mix mc [:pcs 6 :before 6] :number)
+(bad-field mix mc [:pcs 6 :predecessors] [4])
+# Aliased copies must not permit a fabricated destination or type.
+(bad-field same sc [:pcs 7 :uses] [])
+(bad-field same sc [:pcs 7 :defs] [])
+(bad-field same sc [:pcs 7 :after 7] :bool)
+
+# Exact source matching includes raw full words, not decoded mnemonic alone.
+(each bit [0x80 0x1000000 -2147483648]
+  (def words (tuple ;(weighted :bytecode-words)))
+  (def altered (replace-at weighted [:bytecode-words 4] (bxor (words 4) bit)))
+  (refused altered c (string "full raw word bit " bit)))
+(each [key value] [[:flags (bxor (weighted :flags) 1)] [:arity 1] [:min-arity 1]
+                   [:max-arity 3] [:slotcount 7] [:vararg true] [:structarg true]
+                   [:namedargs true] [:constants [1]] [:defs [weighted]] [:environments [0]]]
+  (refused (merge weighted {key value}) c (string "exact source field " key)))
+(def changed (replace-at weighted [:bytecode 4] '(add 5 3 1)))
+(refused changed c "decoded instructions cannot disagree with original raw word")
+(each flag [0x10000 0x20000 0x200000 0x1000000 0x2000000 -2147483648]
+  (refused-analysis (merge weighted {:flags (bor (weighted :flags) flag)}) guards
+                    {:header 2 :latch 7} "unsupported source flags refuse"))
+
+# Guard inference/hints are not proof of invocation facts.
+(each g [[[0 :number] [1 :number] [3 :number]]
+         [[0 :number] [1 :number] [2 :number]] []]
+  (refused-analysis weighted g {:header 2 :latch 7} "missing operand guard cannot establish pure numeric loop"))
+(each g [[[0 :number] [0 :number]] [[1 :number] [0 :number]]
+         [[-1 :number]] [[6 :number]] [[0 :double]]]
+  (refused-analysis weighted g {:header 2 :latch 7} "malformed guard obligation refuses"))
+(def hinted (merge weighted {:hint {:params [:double :double]} :params [:double :double]}))
+(refused-analysis hinted [] {:header 2 :latch 7} "advisory numeric hints are ignored")
+
+# Unsupported effects and NUM names cannot create a numeric return proof.
+(each op '[add sub mul addd subd muld div divd]
+  (def cold (assembled 6 [['lt 4 3 0] ['jmpno 4 4] [op 5 1 1]
+                          ['addim 3 3 1] ['jmp -4] ['ret 5]]))
+  (refused-analysis cold [[0 :number] [3 :number]] {:header 0 :latch 4}
+                    (string op " has arbitrary overload return without operand guard")))
+(def call-loop (assembled 6 '[(lt 4 3 0) (jmpno 4 4) (call 5 1)
+                              (addim 3 3 1) (jmp -4) (ret 5)]))
+(refused-analysis call-loop guards {:header 0 :latch 4} "explicit call effects refuse")
+
+# Low-level semantics remain pessimistic even when no optimization is possible.
+# Expected results/effects here are explicit, not copied from verifier output.
+(def cold-effects {:may-call true :may-gc true :may-throw true
+                   :may-allocate true :may-move-frame true
+                   :may-write-heap true :may-write-captured true})
+(def pure-effects {:may-call false :may-gc false :may-throw false
+                   :may-allocate false :may-move-frame false
+                   :may-write-heap false :may-write-captured false})
+(each op '[add sub mul addd subd muld div divd]
+  (def d (assembled 3 [[op 2 0 1] ['ret 2]]))
+  (def description (bt/describe d))
+  (assert (description :ok))
+  (def row (get (description :pcs) 0))
+  (def result (bt/transfer d row [:dynamic-boxed :dynamic-boxed :number]))
+  (assert (= :dynamic-boxed ((result :after) 2)) "NUM spelling and old destination fact prove nothing")
+  (assert (deep= cold-effects (row :generic-effects)) "cold operator can invoke arbitrary overload")
+  (assert (deep= cold-effects (result :effects)) "cold result may call, collect and throw"))
+(each [op opcode] '[ [gte 71] [lte 72] ]
+  (def d (assembled 3 [[op 2 0 1] ['ret 2]]))
+  (def description (bt/describe d))
+  (assert (description :ok))
+  (assert (description :supported) "actual inclusive comparison opcode is supported")
+  (def row (get (description :pcs) 0))
+  (assert (= op (row :op)) "gte and lte retain distinct original opcodes")
+  (assert (= opcode (mod (row :word) 128)) "inclusive comparison raw ID is exact")
+  (def cold (bt/transfer d row [:dynamic-boxed :dynamic-boxed :number]))
+  (assert (= :bool ((cold :after) 2)) "cold comparison still returns bool")
+  (assert (deep= cold-effects (cold :effects)) "bool result is not proof of purity")
+  (def hot (bt/transfer d row [:number :number :dynamic-boxed]))
+  (assert (= :bool ((hot :after) 2)))
+  (assert (deep= pure-effects (hot :effects)) "numeric guards discharge comparison cold effects"))
+(assert (= :dynamic-boxed (bt/join :number :dynamic-boxed)))
+(assert (= :dynamic-boxed (bt/join :dynamic-boxed :number)))
+(assert (= :number (bt/join :unreachable :number)))
+(assert (= :number (bt/join :number :unreachable)))
+
+# IEEE constant identity is stronger than numeric equality (including zero sign).
+(def zero-body '[(lt 4 3 0) (jmpno 4 4) (ldc 5 0)
+                 (addim 3 3 1) (jmp -4) (ret 5)])
+(def plus-zero (assembled 6 zero-body [0.0]))
+# Mutable runtime bindings avoid compiler constant substitution normalizing -0.
+(var negative-zero (math/next (math/next 0 -1) 1))
+(var minus-zero (merge plus-zero {:constants [negative-zero]}))
+(assert (< (/ 1 negative-zero) 0) "fixture really contains negative IEEE zero")
+(def zc (checked plus-zero [[0 :number] [3 :number]] {:header 0 :latch 4}))
+(def nc (checked minus-zero [[0 :number] [3 :number]] {:header 0 :latch 4}))
+(assert (= 0.0 negative-zero) "ordinary equality cannot establish exact constant identity")
+(assert (not (deep= (zc :identity) (nc :identity))) "signed zero exact bits remain distinct")
+(refused minus-zero zc "stale contract cannot match a different zero sign")
+
+# Resource limits are part of refusal behavior, not a partial certificate.
+(each limits [{:max-pcs 8} {:max-slots 5} {:max-pcs 0} {:max-slots 0}]
+  (refused weighted c "bounded verifier refuses exhausted resource cap" limits)
+  (refused-analysis weighted guards (merge limits {:header 2 :latch 7})
+                    "bounded producer refuses exhausted resource cap"))
+(assert (= original (string/format "%j" weighted)) "tests and analysis leave source bytecode untouched")
+(end-suite)

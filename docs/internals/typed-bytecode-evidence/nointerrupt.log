@@ -1,0 +1,3 @@
+native_init: available 1 frame executors
+source normal-pipeline activation: flags=60dc0000 words=9 targeted-resident-hooks=1
+source descriptors: full flags/words, poll7 full slots, GC, zero-trip roots and lazy pipeline passed

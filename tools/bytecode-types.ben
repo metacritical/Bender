@@ -1,0 +1,228 @@
+# AI-authored, user-directed semantics on ORIGINAL raw bytecode PCs/words.
+# No infer facts, profile hints, representation facts, or second instruction IR.
+# Public low-level operations throw on invalid input; describe returns diagnostics.
+
+(def cold-effects
+  {:may-call true :may-gc true :may-throw true :may-allocate true
+   :may-move-frame true :may-write-heap true :may-write-captured true})
+(def pure-effects
+  {:may-call false :may-gc false :may-throw false :may-allocate false
+   :may-move-frame false :may-write-heap false :may-write-captured false})
+
+(defn natural? [x maximum]
+  (if (number? x) (if (<= 0 x) (if (<= x maximum) (= x (math/floor x)) false) false) false))
+
+(defn require! [ok reason]
+  (if ok nil (error reason)))
+
+(defn join [a b]
+  (if (= a :unreachable) b
+    (if (= b :unreachable) a (if (= a b) a :dynamic-boxed))))
+
+(defn dynamic-state [slots]
+  (tuple ;(array/new-filled slots :dynamic-boxed)))
+
+# ID -> [exact disassembly spelling, raw operand format, semantic rule].
+# Guarded NUM aliases have EXACTLY the generic arithmetic semantic rule.
+(def- rules
+  {0 ['noop :zero :noop] 3 ['ret :wide :return] 4 ['retn :zero :return]
+   5 ['addim :ssi :arith] 6 ['add :sss :arith]
+   7 ['subim :ssi :arith] 8 ['sub :sss :arith]
+   9 ['mulim :ssi :arith] 10 ['mul :sss :arith]
+   11 ['divim :ssi :division] 12 ['div :sss :division]
+   26 ['movf :ss :move-far] 27 ['movn :ss :move]
+   28 ['jmp :jump :jump] 29 ['jmpif :branch :branch]
+   30 ['jmpno :branch :branch] 31 ['jmpni :branch :branch]
+   32 ['jmpnn :branch :branch]
+   33 ['gt :sss :compare] 34 ['gtim :ssi :compare]
+   35 ['lt :sss :compare] 36 ['ltim :ssi :compare]
+   40 ['ldn :wide :nil] 41 ['ldt :wide :bool] 42 ['ldf :wide :bool]
+   43 ['ldi :si :number] 44 ['ldc :sc :constant]
+   71 ['gte :sss :compare] 72 ['lte :sss :compare]
+   85 ['addd :sss :arith] 86 ['subd :sss :arith]
+   87 ['muld :sss :arith] 88 ['divd :sss :division]})
+
+(defn- signed [x bits]
+  (def half (math/pow 2 (- bits 1)))
+  (if (>= x half) (- x (* 2 half)) x))
+
+(defn- scalar-type [x]
+  (cond (number? x) :number (boolean? x) :bool (nil? x) :nil
+        (error :unsupported-constant)))
+
+(defn- constant-id [x]
+  (def t (scalar-type x))
+  # A byte STRING snapshot preserves signed zero and all exposed IEEE bits.
+  (if (= t :number) [t (string (buffer/push-float64 @"" :le x))] [t x]))
+
+(defn identity [d]
+  (require! (dictionary? d) :definition-shape)
+  (def words (d :bytecode-words))
+  (def bc (d :bytecode))
+  (require! (indexed? words) :missing-words)
+  (require! (indexed? bc) :missing-bytecode)
+  (require! (<= (length words) 64) :pc-budget)
+  (require! (= (length words) (length bc)) :word-count)
+  (var word-pc 0)
+  (while (< word-pc (length words))
+    (require! (natural? (words word-pc) 4294967295) :raw-word)
+    (++ word-pc))
+  (require! (natural? (d :slotcount) 64) :slot-budget)
+  (require! (natural? (d :arity) (d :slotcount)) :arity)
+  (require! (= (d :arity) (d :min-arity)) :arity)
+  (require! (= (d :arity) (d :max-arity)) :arity)
+  (require! (not (d :vararg)) :vararg)
+  (require! (not (d :structarg)) :structarg)
+  (require! (not (d :namedargs)) :namedargs)
+  (def flags (d :flags))
+  (require! (number? flags) :flags)
+  (require! (= flags (math/floor flags)) :flags)
+  (require! (<= 0 flags) :flags)
+  (require! (<= flags 2147483647) :flags)
+  # Tags, debug/source metadata, zero-length env storage, codegen generation.
+  # NEEDSENV, HASDEFS, HASCLOBITSET, FFI and all unknown bits are forbidden.
+  (require! (= 0 (band flags (bnot 0x60dcffff))) :flags)
+  (def defs (if (d :defs) (d :defs) []))
+  (def envs (if (d :environments) (d :environments) []))
+  (require! (indexed? defs) :defs)
+  (require! (indexed? envs) :environments)
+  (require! (= 0 (length defs)) :defs)
+  (require! (= 0 (length envs)) :environments)
+  (def constants (if (d :constants) (d :constants) []))
+  (require! (indexed? constants) :constants)
+  (require! (<= (length constants) 64) :constant-budget)
+  (def ids @[])
+  (var i 0)
+  (while (< i (length constants))
+    (array/push ids (constant-id (constants i))) (++ i))
+  {:flags flags :words (tuple ;words) :arity (d :arity)
+   :min-arity (d :min-arity) :max-arity (d :max-arity)
+   :slotcount (d :slotcount) :vararg (d :vararg)
+   :structarg (d :structarg) :namedargs (d :namedargs)
+   :constants (tuple ;ids) :defs [] :environments []})
+
+(defn decode [d pc]
+  (def words (d :bytecode-words))
+  (require! (natural? pc (- (length words) 1)) :pc)
+  (def word (words pc))
+  (require! (natural? word 4294967295) :raw-word)
+  (require! (= 0 (mod (math/floor (/ word 128)) 2)) :breakpoint)
+  (def rule (get rules (mod word 128)))
+  (require! rule :unsupported-opcode)
+  (def op (rule 0))
+  (def fmt (rule 1))
+  (def kind (rule 2))
+  (def wide (math/floor (/ word 256)))
+  (def a (mod wide 256))
+  (def e (math/floor (/ word 65536)))
+  (def b (mod e 256))
+  (def c (math/floor (/ word 16777216)))
+  (def args
+    (cond (= fmt :zero) [] (= fmt :wide) [wide]
+          (= fmt :jump) [(signed wide 24)]
+          (= fmt :branch) [a (signed e 16)]
+          (= fmt :si) [a (signed e 16)]
+          (= fmt :ss) [a e] (= fmt :sc) [a e]
+          (= fmt :ssi) [a b (signed c 8)] [a b c]))
+  (def ins ((d :bytecode) pc))
+  (require! (indexed? ins) :symbolic-instruction)
+  (require! (= (length ins) (+ 1 (length args))) :raw-symbolic-mismatch)
+  (require! (deep= (tuple op ;args) (tuple ;ins)) :raw-symbolic-mismatch)
+  (def uses
+    (cond (= kind :return) (if (= fmt :wide) [wide] [])
+          (= kind :move-far) [a] (= kind :move) [e]
+          (= kind :branch) [a]
+          (= kind :arith) (if (= fmt :ssi) [b] [b c])
+          (= kind :division) (if (= fmt :ssi) [b] [b c])
+          (= kind :compare) (if (= fmt :ssi) [b] [b c]) []))
+  (def defs
+    (cond (= kind :move-far) [e]
+          (= kind :nil) [wide] (= kind :bool) [wide]
+          (= kind :number) [a] (= kind :constant) [a]
+          (= kind :move) [a] (= kind :arith) [a]
+          (= kind :division) [a] (= kind :compare) [a] []))
+  (var i 0)
+  (def slots (d :slotcount))
+  (def operands (tuple ;uses ;defs))
+  (while (< i (length operands))
+    (require! (natural? (operands i) (- slots 1)) :slot-bound) (++ i))
+  (var ct nil)
+  (when (= kind :constant)
+    (def cs (if (d :constants) (d :constants) []))
+    (require! (natural? e (- (length cs) 1)) :constant-bound)
+    (set ct (scalar-type (cs e))))
+  (def edges @[])
+  (when (not= kind :return)
+    (if (= kind :jump)
+      (array/push edges {:pc (+ pc (args 0)) :poll (<= (args 0) 0)})
+      (do
+        (array/push edges {:pc (+ pc 1) :poll false})
+        (when (= kind :branch)
+          (array/push edges {:pc (+ pc (args 1)) :poll (<= (args 1) 0)})))))
+  (set i 0)
+  (while (< i (length edges))
+    (require! (natural? ((edges i) :pc) (- (length words) 1)) :successor-bound)
+    (++ i))
+  (def generic-effects
+    (cond (= kind :arith) cold-effects (= kind :division) cold-effects
+          (= kind :compare) cold-effects pure-effects))
+  {:pc pc :word word :op op :kind kind :args args :uses uses :defs defs
+   :successors (tuple ;edges) :generic-effects generic-effects
+   :constant-type ct :supported (not= kind :division)
+   :reason (if (= kind :division) :unsupported-division-proof nil)})
+
+(defn transfer [d annotation before]
+  (if (= before :unreachable) {:after :unreachable :effects pure-effects}
+    (do
+      (def kind (annotation :kind))
+      (def after (array ;before))
+      (def uses (annotation :uses))
+      (var numeric true)
+      (var i 0)
+      (while (< i (length uses))
+        (when (not= :number (before (uses i))) (set numeric false)) (++ i))
+      (var result :dynamic-boxed)
+      (var effects (annotation :generic-effects))
+      (cond
+        (= kind :move) (set result (before (uses 0)))
+        (= kind :move-far) (set result (before (uses 0)))
+        (= kind :number) (set result :number)
+        (= kind :nil) (set result :nil)
+        (= kind :bool) (set result :bool)
+        (= kind :constant) (set result (annotation :constant-type))
+        (= kind :arith) (when numeric (set result :number) (set effects pure-effects))
+        (= kind :compare) (do (set result :bool) (when numeric (set effects pure-effects))))
+      # All uses were read BEFORE killing/writing an aliased destination.
+      (def defs (annotation :defs))
+      (set i 0)
+      (while (< i (length defs)) (put after (defs i) result) (++ i))
+      {:after (tuple ;after) :effects effects})))
+
+(defn- attempt [f]
+  (def worker (fiber/new f :ie))
+  (def value (resume worker))
+  (if (= :dead (fiber/status worker)) {:ok true :value value}
+    {:ok false :reason value}))
+
+# Every original PC is described, including explicit pessimistic unsupported rows.
+(defn describe [d]
+  (def checked (attempt (fn [] (identity d))))
+  (if (not (checked :ok)) checked
+    (do
+      (def words (d :bytecode-words))
+      (if (> (length words) 64) {:ok false :reason :pc-budget}
+        (do
+          (def pcs @{})
+          (var pc 0)
+          (var supported true)
+          (while (< pc (length words))
+            (def row (attempt (fn [] (decode d pc))))
+            (if (row :ok) (put pcs pc (row :value))
+              (do (set supported false)
+                  (put pcs pc {:pc pc :word (words pc) :supported false
+                               :reason (row :reason) :generic-effects cold-effects})))
+            (when (row :ok)
+              (when (not ((row :value) :supported)) (set supported false)))
+            (++ pc))
+          {:ok true :supported supported :identity (checked :value)
+           :pcs (table/to-struct pcs)})))))

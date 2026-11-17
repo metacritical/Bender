@@ -1,0 +1,19 @@
+# Verified typing on the existing bytecode
+
+**AI-authored; user-directed execution. No separate Bender IR.** Phase1 source resident eligibility is corrected and verified: source normalpipeline targetedHOOK,6modes+NONNANBOX,31,423helper assertions,492emit-off golden cases. Prior frozen studies/S5 unchanged.
+
+## Phase2a concrete bounded implementation
+1. New tools/bytecode-types.ben defines conservative semantic descriptions indexed original PCs/raw32bit words: decoded operand uses/defs, successors/edge polls and result/effect cases. Begin scalar literals/moves/arithmetic/comparisons/branches/returns; unknown instructions explicitly unsupported/pessimistic. NUM names do not establish number proof. Types are unreachable, dynamic-boxed, number, bool, nil; representation/availability is separate.
+2. New tools/bytecode-type-verify.ben checks an untrusted candidate for one single-entry/single-latch scalar loop. Candidate carries exact source identity/full words/flags/slots/arity/constant shape, PC set, header/latch, guarded slots and proposed header invariant. Checker reconstructs raw-word CFG and transfers, rejects side entries/extra cycles/calls/captures/unsupported effects, cuts only the declared latch edge, and checks all forward predecessors and backedge entailment. No iterative optimization or reuse of infer's optimistic evidence lattice. Budget exhaustion refuses.
+3. Build-time entry guards establish number facts for this invocation; dynamic is absorbing at joins, unseen/unreachable distinct. Read operands before writes, kill destination facts; first-iteration temps remain dynamic until written. Track exact modified slots and per-PC before/after types; return full-state exit requirements, not liveness-only flush permission. No unchecked persisted 'verified=true'; checker+audited consumer+runtime exact descriptor matching is trust boundary.
+4. Integrate proof as an additional gate for the existing exact weighted emitter. Its finite numeric-domain guard and code remain unchanged. The shared typed contract establishes tag/effect properties, NOT finite range preservation or a general loop optimizer. No new execution coverage claim from this proof-foundation milestone. All frozen original PCs/words/maps and off behavior remain unchanged.
+5. Independent adversarial tests: forged identity/guard/invariant/edges, missing predecessors/backedge, unsupported op/effect, raw-validity versus semantic type confusion, aliases/moves/dynamic joins and zero-trip temp preservation. Include nonweighted accepted/rejected bytecode examples so checker is not merely exactshape recognizer. Reuse Phase1 source/runtime differential gates after consumer wiring.
+
+## Scope/format
+Metadata is annotations on EXISTING bytecode, not an instruction list, SSA graph, codegen AST or second serialized format. C/LLVM/direct assembly later read original opcode/operands with the same verified queries. No opcode widening or ABI change. Initial compiler-internal only; external/persisted certificates require separate trust design. New modules below500lines each preferred; split semantic rules if necessary.
+
+## Next reviewed slice (not part of Phase2a)
+After foundation gates, verifier-driven one-natural-loop forward-diamond scalar regions with arbitrary slots/copies/extra accumulator, exact all-dirty materialization, per-edge polling and strictFP. No lifting S4 loop-free gate, no generic S5fixpoint/pendingpoll revival, no broad unboxing claim. Requires separate implementation review and new fixed measurement authorization/protocol.
+
+## Current actions
+Delegate type contracts/verifier implementation and independent adversarial tests in parallel under exclusive file ownership. Parent reviews API/integration, coordinates build/correctness, records evidence. No performance runs during proof work; no push.

@@ -26,6 +26,30 @@
     (++ i))
   matches)
 
+# Lazy loading preserves emit-off module/gensym behavior. This is analysis of
+# existing bytecode PCs, not another instruction IR or a trusted stored proof.
+(def- verifier-source (dyn :current-file))
+(def- verifier-env @{:value nil})
+(defn- checked-types? [d]
+  (if (nil? (verifier-env :value))
+    (do
+      (def path (with-dyns [:current-file verifier-source]
+                  (module/expand-path "bytecode-type-verify.ben" ":cur:/:all:")))
+      (put verifier-env :value (require (string path)))))
+  (def env (verifier-env :value))
+  (def analyze ((env 'analyze) :value))
+  (def verify ((env 'verify) :value))
+  (def guards [[0 :number] [1 :number] [2 :number] [3 :number]])
+  (def result (analyze d guards {:header 2 :latch 7}))
+  (if (not (result :ok)) false
+    (let [contract (result :contract)]
+      # These exact obligations are executed by emit-head's existing guards.
+      # Number is NOT finite/range proof, nor native-local initialization.
+      (if (not= 2 (contract :header)) false
+        (if (not= 7 (contract :latch)) false
+          (if (not (deep= guards (contract :guards))) false
+            ((verify d contract) :ok)))))))
+
 (defn pattern? [d]
   (if (not enabled) false
     (cond
@@ -45,7 +69,8 @@
       # Refuse NEEDSENV, closure bitsets, FFI and all other unknown bits.
       (not= 0 (band (if (d :flags) (d :flags) 0) (bnot 0x60dcffff))) false
       (not= 9 (length (d :bytecode))) false
-      (exact-bytecode? (d :bytecode)))))
+      (not (exact-bytecode? (d :bytecode))) false
+      (checked-types? d))))
 
 # Insert immediately after L2, before its unchanged generic comparison.
 # Every entry guard precedes writes; refusal falls through to generic PC2 in

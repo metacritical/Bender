@@ -1,0 +1,12 @@
+tools/bytecode-types.ben:58:1: compile warning (strict): top-level binding identity is shadowing another top-level binding
+tools/bytecode-types.ben:173:1: compile warning (strict): binding d is unused
+tools/bytecode-types.ben:207:1: compile warning (strict): top-level binding describe is shadowing another top-level binding
+tools/bytecode-type-verify.ben:59:3: compile warning (strict): binding identity is shadowing a top-level binding
+test/fixtures/native-numeric-source.ben:28:1: compile warning (strict): binding more is unused
+Starting suite test/suite-bytecode-types.ben...
+test/suite-bytecode-types.ben:13:5: compile warning (strict): binding next is shadowing a top-level binding
+test/suite-bytecode-types.ben:16:9: compile warning (strict): binding kvs is shadowing a top-level binding
+[31m✘[0m test/suite-bytecode-types.ben:235: "signed zero exact bits remain distinct": false
+[31m✘[0m test/suite-bytecode-types.ben:236: "stale contract cannot match a different zero sign": false
+[31m✘[0m test/suite-bytecode-types.ben:236: "refusal has an explicit reason": false
+Finished suite test/suite-bytecode-types.ben in 0.076 seconds - 383 of 386 tests passed (0 skipped).
