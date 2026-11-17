@@ -1,0 +1,5 @@
+native-scalar-loop source answers passed
+branch-weighted original slots=7 guards=<tuple 0x007000225190> header=2 latch=12 original=<array 0x0070001AD070>
+branch-extra original slots=8 guards=<tuple 0x007000251050> header=3 latch=15 original=<array 0x007000204450>
+branch-copy original slots=10 guards=<tuple 0x0070003796B0> header=3 latch=14 original=<array 0x007000300CB0>
+branch-root original slots=8 guards=<tuple 0x0070001DB510> header=3 latch=12 original=<array 0x007000392290>

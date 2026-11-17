@@ -1,0 +1,15 @@
+# Frozen successful-write tag specialization experiment
+
+**AI-authored; user-directed. NEW Phase2 experiment.** Beforeafter differ ONLY BENDER_NATIVE_SCALAR_WRITE_TAGS0/1, scalar1, range0both, weighted0; noPhase1rangeclone orprivatecallchange mixed. Baselineffa8efde; no oldfrozenstudyrerun/tuning.
+
+## Inputs and measured boundary
+Fourunchangedsourcefunctions branch-weighted/extra/copy/root orderfixed. NEWN125000,.25,repetitions28 (3.5M TIMEDiterations/child +oneuntimed125kpreflight). Copycutoff2,rootopaque rootedtable. Fullfunctioncallsreset/args/continue/preheaderbodypostlude/resulttypebits/checksum; allocation/load/normalpublicationexcludedinner butwholeprocessPMUincludesstartup+preflight. Beforeafter samecommonharness/runtimeobjectpertelemetryclass,O3strictFP/noLTO Appleclang21M1macos26. Actualnative_init+lazyidentity source, timedhookoff/telem0 separateactivationchecks scalarboth/write-tagsafter only. No directgenericdescriptormanualregister.
+
+## Correctness and machine gates
+312proofsuite,9native modesincludingrangecombo+compile/envkills+NILsingleton/heaproots/mixedtags/carriedwrite/parkedmutation/GC/allPC/Q1Q2 mustpass. Broadnativefullsuite+offgolden actualexit0beforecommit. Offbyteidentity4source. Independentlycheckedtypefacts mean IFdirty successfulwritetype, notcurrententrytype; outeractualdirty preservedallpaths. Actualtimedlinkedmachine mustshowinnerredundanttagdecisiongone ANDouterdirty preserved, allguards/polls/rangesbeforeandafter identical. Identifycodebytes withMachOrawmappings; staticinstructionsnotdynamicloopwork. Hypothesisexit-onlycodesizewin, no promisedthroughputgain.
+
+## Freeze and trial schedule
+Explicitno-clockPREFLIGHT_ONLY1 beforeandafter native/activation/interpreter controlssealexactanalyticresult+28sequentialchecksum bits, call1timed0, FPCRdefault0. Runtime/compiler/generator/source/C/binary/headers/options/protocol/runner/oraclesallhashedbeforetiming. No kernelcalltimingsduringbuild. Oneexcludedwarmup/variant/case then8pairedobservations: evenbeforeafter,oddafterbefore.4casessequential,64kept+8warm72children,120secprocessgrouptimeout,rawstdoutstderrstatuscommandsretained. Noretries/outlierdrop/retuning;failedcase nowinner. Nobuildsconcurrent. Validatemode/tagrequest/range0/allsourceidentity/hookoff/type+finite/result/checksumbits/FP/callcounts29actual28timed everychild.
+
+## Statistics and interpretation
+CLOCK_MONOTONIC innerelapsed_ns primary. /usr/bin/time-l PMUstartupinclusive NOThotloopcount, reportseparately. Beforeaftermedian8, pairedAFTER/BEFOREloggeomean,10000bootstrap8pairedresamples seed20261123 indices249/9749. OneglobalRNGfixedcaseorder/metricelapsed-instructions-cycles order skippingunavailablemetrics exactlyassealedcode; availabilityretained. No universalaggregate; reportperfunctioncodegrowth/reduction/wallratioCIs andnullfindings. ClonePhase1resultsnotreused/dividedacrosstable. Ifelapsedunchangedbutcodebytesimprove reportonlythat, notspeedup. Independentread-onlysource/machine/hash/all72raw/all12statsauditbeforeclaims. KeepdefaultOFFunlessexplicitreviewedevidencejustifiesrollout; noJIT/newIR/framepollweakening/push.

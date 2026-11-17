@@ -1,0 +1,80 @@
+scalar-write-tags correctness evidence: /tmp/bender-write-tags-99NvnkwQ/artifacts/native-scalar-write-tags-mCM8hHv4
+tools/bytecode-types.ben:58:1: compile warning (strict): top-level binding identity is shadowing another top-level binding
+tools/bytecode-types.ben:174:1: compile warning (strict): binding d is unused
+tools/bytecode-types.ben:208:1: compile warning (strict): top-level binding describe is shadowing another top-level binding
+tools/bytecode-type-verify.ben:59:3: compile warning (strict): binding identity is shadowing a top-level binding
+tools/bytecode-write-tags.ben:20:3: compile warning (strict): binding identity is shadowing a top-level binding
+tools/native-scalar-loop.ben:277:1: compile warning (strict): binding d is unused
+tools/native-scalar-loop.ben:350:3: compile warning (strict): binding range is shadowing a top-level binding
+test/fixtures/native-scalar-loop.ben:30:5: compile warning (strict): binding product is shadowing a top-level binding
+Starting suite test/suite-bytecode-write-tags.ben...
+test/suite-bytecode-write-tags.ben:10:5: compile warning (strict): binding next is shadowing a top-level binding
+test/suite-bytecode-write-tags.ben:12:9: compile warning (strict): binding kvs is shadowing a top-level binding
+test/suite-bytecode-write-tags.ben:20:3: compile warning (strict): binding kvs is shadowing a top-level binding
+Finished suite test/suite-bytecode-write-tags.ben in 0.171 seconds - 312 of 312 tests passed (0 skipped).
+native-scalar-loop source answers passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+write-tags NORMAL exact source branch-weighted selected=1 range-combo=0
+write-tags NORMAL exact source branch-extra selected=1 range-combo=0
+write-tags NORMAL exact source branch-copy selected=1 range-combo=0
+write-tags NORMAL exact source branch-root selected=2 range-combo=0
+write-tags/current-scalar/generic/VM exact-state correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+write-tags NORMAL exact source branch-weighted selected=1 range-combo=0
+write-tags NORMAL exact source branch-extra selected=1 range-combo=0
+write-tags NORMAL exact source branch-copy selected=1 range-combo=0
+write-tags NORMAL exact source branch-root selected=2 range-combo=0
+write-tags/current-scalar/generic/VM exact-state correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+write-tags NORMAL exact source branch-weighted selected=1 range-combo=0
+write-tags NORMAL exact source branch-extra selected=1 range-combo=0
+write-tags NORMAL exact source branch-copy selected=1 range-combo=0
+write-tags NORMAL exact source branch-root selected=2 range-combo=0
+write-tags/current-scalar/generic/VM exact-state correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+write-tags NORMAL exact source branch-weighted selected=1 range-combo=0
+write-tags NORMAL exact source branch-extra selected=1 range-combo=0
+write-tags NORMAL exact source branch-copy selected=1 range-combo=0
+write-tags NORMAL exact source branch-root selected=2 range-combo=0
+write-tags/current-scalar/generic/VM exact-state correctness passed
+test/suite-native-scalar-write-tags.sh: line 44: 19829 Abort trap: 6           "$root/$name" test/fixtures/native-scalar-loop.ben > "$root/$name.log" 2>&1

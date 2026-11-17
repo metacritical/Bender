@@ -1,0 +1,18 @@
+{
+  "authorship": "AI-authored,user-directed",
+  "baseline": "ffa8efde",
+  "source_sha256": {
+    "tools/bytecode-write-tags.ben": "64929d58a7083edee39d9438bc72a66fb9c4cc48d4edcc493212e193073d052c",
+    "tools/native-scalar-loop.ben": "da9217aec4a6db0adf13bda4b901b6b6f38bbca81b165646d5dec34cc3756787",
+    "test/suite-bytecode-write-tags.ben": "d1dbc43be6b23fe56dedf6915c777352c331c9aa82875db43475e112eb38de05",
+    "test/native-scalar-write-tags-emit.ben": "38f46bbbc05f1af0f4b5807bc32fd14bace1832fc11ac380feb58dce043e0bce",
+    "test/native-scalar-write-tags.c": "15926b55650c948978c09f2bb2c2a151fba80644938ee6f14554fa3a0d9e380b",
+    "test/suite-native-scalar-write-tags.sh": "a81aa0246c73ac71d740f2c08346325dad6bf8394df3ba0d33bd76e4346a85b3",
+    "test/scalar-write-tags-bench.c": "21a11e0a9e4afdb49bedfabbe241b4839a98ebeb27e3e7a1616c4231faf5672f",
+    "test/scalar-write-tags-bench-build.sh": "a464e477878156d10473936101edf089da43671259f08a7dcd7917d2c96a3dda",
+    "test/scalar-write-tags-bench-run.py": "5a2b6f6384cd8c41481c2839afff7c139299eb71311499a081a45b3adc767b87",
+    "Makefile": "87e553806cdbf4e7529a4d134f4c5bcbc65186112bd3f7795e1f3bb1169b64e2"
+  },
+  "gates": "312proof,9native matrix,156helpers32761assertions,492golden,72trialsallpass",
+  "decision": "rootexecutor-120B;other3identical;noelapsedwin,defaultOFF;Phase3pending"
+}

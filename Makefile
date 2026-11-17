@@ -72,7 +72,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
-	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben \
+	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben \
 	tools/loop-executor.ben tools/loop-executor-call.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben \
 	tools/profile-divergence.ben tools/work-profile-template.c \
 	$(CALLGRAPH_MODULES)
@@ -709,6 +709,15 @@ test-native-scalar-range: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-scalar-range.sh
+
+# AI-authored conditional successful-write materialization differential.
+.PHONY: test-native-scalar-write-tags
+test-native-scalar-write-tags: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-scalar-write-tags requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-scalar-write-tags does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-scalar-write-tags.sh
 
 # AI-authored offline C/LLVM/ARM64 prototype gate; Darwin arm64 only.
 # Explicit target, not a portable default-suite dependency or production backend.

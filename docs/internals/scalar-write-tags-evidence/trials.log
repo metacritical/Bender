@@ -1,0 +1,166 @@
+branch-weighted 0 before=9925000 after=9407000
+branch-weighted 1 after=9144000 before=9311000
+branch-weighted 2 before=9853000 after=9427000
+branch-weighted 3 after=9456000 before=9282000
+branch-weighted 4 before=9698000 after=9822000
+branch-weighted 5 after=9882000 before=9272000
+branch-weighted 6 before=9733000 after=9896000
+branch-weighted 7 after=9448000 before=9785000
+branch-extra 0 before=9810000 after=10124000
+branch-extra 1 after=9732000 before=9718000
+branch-extra 2 before=9847000 after=10273000
+branch-extra 3 after=9893000 before=9655000
+branch-extra 4 before=9660000 after=9817000
+branch-extra 5 after=9638000 before=11630000
+branch-extra 6 before=9592000 after=9748000
+branch-extra 7 after=9695000 before=9734000
+branch-copy 0 before=9701000 after=9867000
+branch-copy 1 after=9675000 before=9368000
+branch-copy 2 before=9688000 after=9745000
+branch-copy 3 after=9708000 before=9460000
+branch-copy 4 before=9468000 after=9592000
+branch-copy 5 after=9673000 before=9676000
+branch-copy 6 before=9816000 after=9587000
+branch-copy 7 after=9669000 before=9768000
+branch-root 0 before=9091000 after=8776000
+branch-root 1 after=8625000 before=8621000
+branch-root 2 before=8610000 after=8640000
+branch-root 3 after=8663000 before=8706000
+branch-root 4 before=8696000 after=8685000
+branch-root 5 after=8820000 before=8704000
+branch-root 6 before=8659000 after=8661000
+branch-root 7 after=8949000 before=8662000
+[
+  {
+    "case": "branch-weighted",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "before_median": 9715500.0,
+        "after_median": 9452000.0,
+        "after_before_geomean": 0.9950939359813392,
+        "paired_bootstrap95": [
+          0.9707861931027207,
+          1.0221736301251585
+        ]
+      },
+      "process_instructions": {
+        "before_median": 222733889.0,
+        "after_median": 222754753.5,
+        "after_before_geomean": 0.9993784686444703,
+        "paired_bootstrap95": [
+          0.9973086016419733,
+          1.0011944622443318
+        ]
+      },
+      "process_cycles": {
+        "before_median": 47903005.0,
+        "after_median": 48108908.0,
+        "after_before_geomean": 1.0037927132077094,
+        "paired_bootstrap95": [
+          0.9966030780667273,
+          1.010958771370568
+        ]
+      }
+    }
+  },
+  {
+    "case": "branch-extra",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "before_median": 9726000.0,
+        "after_median": 9782500.0,
+        "after_before_geomean": 0.9925299912391514,
+        "paired_bootstrap95": [
+          0.9400922618944579,
+          1.0260730956082669
+        ]
+      },
+      "process_instructions": {
+        "before_median": 244803314.0,
+        "after_median": 244457198.0,
+        "after_before_geomean": 0.9994349755563915,
+        "paired_bootstrap95": [
+          0.9972526633835631,
+          1.0018546518351557
+        ]
+      },
+      "process_cycles": {
+        "before_median": 49181426.0,
+        "after_median": 49416671.5,
+        "after_before_geomean": 0.9979450747580949,
+        "paired_bootstrap95": [
+          0.9613319404515798,
+          1.034330062369838
+        ]
+      }
+    }
+  },
+  {
+    "case": "branch-copy",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "before_median": 9682000.0,
+        "after_median": 9674000.0,
+        "after_before_geomean": 1.0075112969368383,
+        "paired_bootstrap95": [
+          0.9954009403804016,
+          1.0193097781742693
+        ]
+      },
+      "process_instructions": {
+        "before_median": 218941184.5,
+        "after_median": 218939648.5,
+        "after_before_geomean": 1.0000154754114357,
+        "paired_bootstrap95": [
+          0.99907048629924,
+          1.001014008366339
+        ]
+      },
+      "process_cycles": {
+        "before_median": 47542890.0,
+        "after_median": 47115137.0,
+        "after_before_geomean": 0.9932603332604127,
+        "paired_bootstrap95": [
+          0.9904469203756407,
+          0.9967321728753241
+        ]
+      }
+    }
+  },
+  {
+    "case": "branch-root",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "before_median": 8679000.0,
+        "after_median": 8674000.0,
+        "after_before_geomean": 1.0010664579808133,
+        "paired_bootstrap95": [
+          0.9888288747132767,
+          1.0131905027867358
+        ]
+      },
+      "process_instructions": {
+        "before_median": 193761296.5,
+        "after_median": 193664994.5,
+        "after_before_geomean": 0.9995862149579379,
+        "paired_bootstrap95": [
+          0.9980477876714245,
+          1.0009683321797929
+        ]
+      },
+      "process_cycles": {
+        "before_median": 43450675.5,
+        "after_median": 43805948.0,
+        "after_before_geomean": 1.0028982907555963,
+        "paired_bootstrap95": [
+          0.9885035374270215,
+          1.0160607012940694
+        ]
+      }
+    }
+  }
+]

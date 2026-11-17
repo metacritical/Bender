@@ -1,0 +1,173 @@
+# AI-authored independent successful-WRITE-tag checks, not header type claims.
+(import ./helper :prefix "" :exit true)
+(import ../tools/bytecode-write-tags :as tags)
+(import ../tools/bytecode-type-verify :as tv)
+(import ../tools/native-scalar-loop :as scalar)
+(import ./fixtures/native-scalar-loop :as source)
+(start-suite)
+(defn replace-at [value path replacement]
+  (if (empty? path) replacement
+    (let [key (first path) next (replace-at (get value key) (slice path 1) replacement)]
+      (if (dictionary? value)
+        (let [kvs @[]]
+          (each [k v] (pairs value) (array/push kvs k (if (= k key) next v)))
+          (unless (has-key? value key) (array/push kvs key next))
+          (struct ;kvs))
+        (let [items @[]]
+          (for i 0 (length value) (array/push items (if (= i key) next (get value i))))
+          (tuple ;items))))))
+(defn without-key [value key]
+  (def kvs @[])
+  (each [k v] (pairs value) (unless (= k key) (array/push kvs k v)))
+  (struct ;kvs))
+(defn assembled [slots bc]
+  (disasm (asm {:arity 2 :slotcount slots :bytecode bc})))
+(defn premise [d guards]
+  (def p (tv/analyze d guards))
+  (assert (p :ok) (string "scalar premise accepts: " (p :reason)))
+  (unless (p :ok) (error "invalid independent scalar fixture"))
+  (p :contract))
+(defn checked [d c expected]
+  (def before (string/format "%j" d))
+  (def p (tags/analyze d c))
+  (assert (p :ok) (string "write-tag analysis accepts: " (p :reason)))
+  (unless (p :ok) (error "valid write-tag fixture refused"))
+  (def t (p :contract))
+  (assert (= :scalar-write-tags-v1 (t :schema)))
+  (assert (deep= expected (t :write-tags)) "independently expected write unions")
+  (assert (deep= c (t :scalar-contract)) "whole scalar premise is bound")
+  (assert (deep= (c :identity) (t :identity)))
+  (assert ((tags/verify d c t) :ok) "fresh checker accepts")
+  (assert (deep= p (tags/analyze d c)) "analysis is deterministic")
+  (assert (= before (string/format "%j" d)) "analysis leaves original source untouched")
+  t)
+(defn refused [d c t message]
+  (def a (tags/verify d c t))
+  (assert (not (a :ok)) message)
+  (assert (keyword? (a :reason)) "refusal reason is explicit")
+  (assert (deep= a (tags/verify d c t)) "refusal is deterministic"))
+(defn bad-field [d c t path value]
+  (refused d c (replace-at t path value) (string "forged field " path)))
+
+# Explicit maps reflect original source slots, not the producer's annotations.
+(def functions [source/branch-weighted source/branch-extra source/branch-copy source/branch-root])
+(def expected-source
+  [[[2 :number] [3 :number] [4 :bool] [5 :bool] [6 :number]]
+   [[2 :number] [3 :number] [4 :number] [5 :bool] [6 :bool] [7 :number]]
+   [[3 :number] [4 :number] [5 :number] [6 :bool] [7 :number] [8 :number] [9 :bool]]
+   [[3 :number] [4 :number] [5 :number] [6 :bool] [7 :bool]]])
+(for k 0 4
+  (def d (disasm (functions k)))
+  (def p (scalar/plan d))
+  (assert (p :ok))
+  (unless (p :ok) (error "source scalar premise refused"))
+  (def t (checked d (p :contract) (expected-source k)))
+  (when (= k 3)
+    (assert (= :dynamic-boxed (((p :contract) :invariant) 3))
+            "conditionally written carry starts as arbitrary heap root")
+    (assert (deep= [3 :number] ((t :write-tags) 0))
+            "dirty carry implies numeric write, NOT numeric entry")))
+
+(def guards [[0 :number] [3 :number]])
+# Conditional writes leave incoming scratch entirely unguarded and boxed.
+(def conditional (assembled 9 '[(lt 8 3 0) (jmpno 8 9) (jmpif 1 4)
+                                (ldi 6 9) (movf 6 7) (jmp 2) (noop)
+                                (movn 7 7) (addim 3 3 1) (jmp -9) (ret 7)]))
+# The join copy at PC7 is dynamic: this must OMIT slot7 despite one numeric arm.
+(def cc (premise conditional guards))
+(def ct (checked conditional cc [[3 :number] [6 :number] [8 :bool]]))
+(assert (deep= [[0 8 :bool] [3 6 :number] [4 7 :number]
+               [7 7 :dynamic-boxed] [8 3 :number]] (ct :writes))
+        "all reachable successful defs in original PC order, including unknown")
+(assert (= :dynamic-boxed ((cc :invariant) 6)))
+(assert (= :dynamic-boxed ((cc :invariant) 7)))
+
+(defn arms [right]
+  (assembled 9 [['lt 8 3 0] ['jmpno 8 8] ['jmpif 1 3] ['ldi 6 9]
+                ['jmp 2] right ['movf 6 7] ['addim 3 3 1] ['jmp -8] ['ret 7]]))
+(def mixed (arms '(ldt 6)))
+(def mc (premise mixed guards))
+(def mt (checked mixed mc [[3 :number] [8 :bool]]))
+(assert (deep= [[0 8 :bool] [3 6 :number] [5 6 :bool]
+               [6 7 :dynamic-boxed] [7 3 :number]] (mt :writes)))
+(def numbers (arms '(ldi 6 11)))
+(def nc (premise numbers guards))
+(def nt (checked numbers nc [[3 :number] [6 :number] [7 :number] [8 :bool]]))
+(def nilmix (arms '(ldn 6)))
+(def nmc (premise nilmix guards))
+(checked nilmix nmc [[3 :number] [8 :bool]])
+
+# Distinct singleton bool/nil and aliased copies establish exact write types.
+(def literals (assembled 9 '[(lt 8 3 0) (jmpno 8 7) (ldt 6) (movf 6 6)
+                             (ldn 7) (movn 7 7) (addim 3 3 1) (jmp -7) (ret 7)]))
+(def lc (premise literals guards))
+(def lt (checked literals lc [[3 :number] [6 :bool] [7 :nil] [8 :bool]]))
+(assert (deep= [[0 8 :bool] [2 6 :bool] [3 6 :bool] [4 7 :nil]
+               [5 7 :nil] [6 3 :number]] (lt :writes)))
+# Raw unreachable defs cannot pollute successful-write unions.
+(def dead (assembled 9 '[(lt 8 3 0) (jmpno 8 7) (jmp 2) (ldt 6)
+                         (ldi 6 9) (movn 7 6) (addim 3 3 1) (jmp -7) (ret 7)]))
+(def dc (premise dead guards))
+(def dt (checked dead dc [[3 :number] [6 :number] [7 :number] [8 :bool]]))
+(assert (= :unreachable (((dc :pcs) 3) :before)))
+(assert (deep= [[0 8 :bool] [4 6 :number] [5 7 :number] [6 3 :number]] (dt :writes)))
+
+# Exhaustively omit root keys and alter independent proof/identity/scalar fields.
+(each [path value]
+  [[[:schema] :forged] [[:write-tags] []] [[:writes] []]
+   [[:write-tags 0 0] 0] [[:write-tags 0 1] :bool]
+   [[:write-tags] [[8 :bool] [3 :number] [6 :number]]]
+   [[:write-tags] [[3 :number] [3 :number] [6 :number] [8 :bool]]]
+   [[:write-tags] [[3 :number] [6 :number] [7 :number] [8 :bool]]]
+   [[:writes 0 0] 1] [[:writes 0 1] 7] [[:writes 0 2] :number]
+   [[:writes 1 0] 4] [[:writes 3 2] :number]
+   [[:writes] [[0 8 :bool] [3 6 :number] [4 7 :number] [8 3 :number]]]
+   [[:verified] true] [[:identity :verified] true]
+   [[:scalar-contract :guards] []] [[:scalar-contract :header] 1]
+   [[:scalar-contract :pcs 7 :before 7] :number]
+   [[:scalar-contract :pcs 7 :after 7] :number]
+   [[:scalar-contract :pcs 2 :successors] []]
+   [[:scalar-contract :pcs 7 :predecessors] [5]]
+   [[:scalar-contract :pcs 9 :successors] [{:pc 1 :poll true}]]
+   [[:scalar-contract :verified] true]]
+  (bad-field conditional cc ct path value))
+(each [key _] (pairs ct)
+  (refused conditional cc (without-key ct key) (string "missing root field " key)))
+(each [key _] (pairs (ct :identity))
+  (bad-field conditional cc ct [:identity key] :forged))
+(each [path value] [[[:guards] []] [[:pcs 4 :after 7] :bool]
+                    [[:pcs 7 :effects] {:may-call true}] [[:verified] true]]
+  (def fake (replace-at cc path value))
+  (refused conditional fake ct "separate scalar contract cannot be forged")
+  (assert (not ((tags/analyze conditional fake) :ok))))
+# Mixed-write slots cannot be promoted even by a candidate with otherwise valid C.
+(bad-field mixed mc mt [:write-tags] [[3 :number] [6 :number] [8 :bool]])
+(bad-field mixed mc mt [:writes 2 2] :number)
+(bad-field dead dc dt [:writes] [[0 8 :bool] [3 6 :bool] [4 6 :number]
+                                [5 7 :number] [6 3 :number]])
+(refused conditional cc (table ;(kvs ct)) "mutable root candidate refuses")
+(def cyclic @{})
+(put cyclic :self cyclic)
+(bad-field conditional cc ct [:writes] cyclic)
+(bad-field conditional cc ct [:write-tags] (array/new-filled 10000 [3 :number]))
+(bad-field conditional cc ct [:writes] (tuple ;(array/new-filled 10000 [0 8 :bool])))
+
+(each bit [0x80 0x1000000 -2147483648]
+  (def changed (replace-at conditional [:bytecode-words 3]
+                          (bxor ((conditional :bytecode-words) 3) bit)))
+  (refused changed cc ct "raw/debug mutation invalidates identity")
+  (assert (not ((tags/analyze changed cc) :ok))))
+(refused (replace-at conditional [:bytecode 3] '(ldt 6)) cc ct
+         "decoded mutation cannot disagree with original word")
+(each [key value] [[:flags (bxor (conditional :flags) 1)] [:arity 1]
+                   [:min-arity 1] [:max-arity 3] [:slotcount 65] [:vararg true]
+                   [:structarg true] [:namedargs true] [:constants [1]]
+                   [:defs [conditional]] [:environments [0]]]
+  (refused (merge conditional {key value}) cc ct (string "stale metadata " key)))
+(refused numbers nc ct "candidate from another source is stale")
+(refused conditional nc ct "separate scalar contract from another source is stale")
+(def oversized (merge conditional {:bytecode-words (tuple ;(array/new-filled 65 0))}))
+(assert (not ((tags/analyze oversized cc) :ok)) "raw PC cap is enforced")
+(assert (not ((tags/analyze (merge conditional {:slotcount 65}) cc) :ok))
+        "raw slot cap is enforced")
+(end-suite)

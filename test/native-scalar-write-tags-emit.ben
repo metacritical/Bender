@@ -1,0 +1,70 @@
+# AI-authored source proof/emission checks; supplemental assembly is unit-only.
+(import ../tools/bytecode-write-tags :as tags)
+(import ../tools/bytecode-type-verify :as tv)
+(import ../tools/native-scalar-loop :as scalar)
+(import ../tools/loop-executor :as executor)
+(import ./fixtures/native-scalar-loop :as source)
+(def args (dyn :args))
+(def enabled (= "1" (os/getenv "BENDER_NATIVE_SCALAR_WRITE_TAGS")))
+(def scalar-enabled (= "1" (os/getenv "BENDER_NATIVE_SCALAR_LOOP")))
+(each f [source/branch-weighted source/branch-extra source/branch-copy source/branch-root]
+  (def d (disasm f))
+  (def p (scalar/plan d))
+  (assert (p :ok))
+  (def t (tags/analyze d (p :contract)))
+  (assert (t :ok))
+  (assert ((tags/verify d (p :contract) (t :contract)) :ok)))
+# Reuse existing actual-source + nine supplemental descriptor emitter unchanged.
+(import ./native-scalar-loop-emit :as existing)
+(def code (slurp (args 1)))
+(assert (= (and enabled scalar-enabled)
+           (not (nil? (string/find "BENDER_NATIVE_SCALAR_WRITE_TAGS_HOOK" code))))
+        "write-tag opt-in selects a verified native tier")
+(when scalar-enabled
+  # Slot6 has numeric and bool writes; slot7's join is dynamically boxed. Both
+  # must retain generic materialization dispatch despite OTHER singleton slots.
+  (def d (disasm (asm {:arity 2 :slotcount 9
+    :bytecode '[(lt 8 3 0) (jmpno 8 8) (jmpif 1 3) (ldi 6 9) (jmp 2)
+                (ldt 6) (movf 6 7) (addim 3 3 1) (jmp -8) (ret 7)]})))
+  (def p (scalar/plan d))
+  # The planner may decline a dynamic raw copy; the M1 proof remains valid and
+  # emitter-head consumes the already valid scalar contract directly here.
+  (def c ((tv/analyze d [[0 :number] [3 :number]]) :contract))
+  (assert (not (nil? c)))
+  (def t (tags/analyze d c))
+  (assert (t :ok))
+  (assert (deep= [[3 :number] [8 :bool]] ((t :contract) :write-tags)))
+  # A lowerable mixed bool/nil witness proves real emitted fallback dispatch.
+  (def mixed (disasm (asm {:arity 2 :slotcount 9
+    :bytecode '[(lt 8 3 0) (jmpno 8 5) (ldt 6) (ldn 6)
+                (addim 3 3 1) (jmp -5) (ret 3)]})))
+  (assert ((scalar/plan mixed) :ok))
+  (def previous (os/getenv "BENDER_NATIVE_SCALAR_WRITE_TAGS"))
+  (os/setenv "BENDER_NATIVE_SCALAR_WRITE_TAGS" "1")
+  (def selected (executor/emit 399 mixed))
+  (os/setenv "BENDER_NATIVE_SCALAR_WRITE_TAGS" "0")
+  (def baseline (executor/emit 399 mixed))
+  (def baseline-again (executor/emit 399 mixed))
+  (os/setenv "BENDER_NATIVE_SCALAR_WRITE_TAGS" previous)
+  (assert (= baseline baseline-again) "opt-out emission is byte-identical deterministic")
+  (assert (nil? (string/find "BENDER_NATIVE_SCALAR_WRITE_TAGS_HOOK" baseline)))
+  (assert (string/find "if (nxsl_tag_[6] == 1)" selected)
+          "mixed-write slot retains generic flush dispatch")
+  (assert (string/find "if (nxsl_dirty_[6])" selected)
+          "mixed-write dispatch remains conditional on dirty"))
+
+# Supplemental singleton-NIL runtime descriptor; never source activation proof.
+(def nil-unit (disasm (asm {:arity 2 :slotcount 9
+  :bytecode '[(lt 8 3 0) (jmpno 8 5) (ldn 6) (movn 7 6)
+              (addim 3 3 1) (jmp -5) (ret 7)]})))
+(def nil-plan (scalar/plan nil-unit))
+(assert (nil-plan :ok))
+(def nil-proof (tags/analyze nil-unit (nil-plan :contract)))
+(assert (nil-proof :ok))
+(assert (deep= [[3 :number] [6 :nil] [7 :nil] [8 :bool]]
+               ((nil-proof :contract) :write-tags)))
+(def nil-code (executor/emit (+ 9 (scan-number (args 2))) nil-unit))
+(when (and enabled scalar-enabled)
+  (assert (string/find "s[6] = bender_wrap_nil();" nil-code))
+  (assert (string/find "if (nxsl_dirty_[6])" nil-code)))
+(spit (args 1) (string code "\n" nil-code))

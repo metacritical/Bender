@@ -1,0 +1,118 @@
+# AI-authored, user-directed successful-write tag proof on ORIGINAL bytecode.
+# Facts describe a slot only IF WRITTEN, never its entry value or dirty state.
+# Fresh scalar verification, raw decoding and transfer bind every witness.
+(import ./bytecode-types :as types)
+(import ./bytecode-type-verify :as scalar)
+
+(defn- require! [ok reason] (types/require! ok reason))
+
+(defn- concrete? [tag]
+  (if (= tag :number) true (if (= tag :bool) true (= tag :nil))))
+
+(defn- member? [items value]
+  (some (fn [item] (= item value)) items))
+
+(defn- checked-contract [d scalar-contract]
+  # No supplied scalar fields are consumed before this independent gate.
+  (def verified (scalar/verify d scalar-contract))
+  (require! (verified :ok) (verified :reason))
+  (def c (verified :contract))
+  (def identity (types/identity d))
+  (def slots (d :slotcount))
+  (def tags (array/new-filled slots nil))
+  (def writes @[])
+  (var pc 0)
+  (while (< pc (length (d :bytecode-words)))
+    # Decode every original row, not an asserted caller def/result list.
+    (def raw (types/decode d pc))
+    (require! (raw :supported) :unsupported-write-tag-proof)
+    (def row ((c :pcs) pc))
+    (when (row :selected)
+      (def before (row :before))
+      (when (not= before :unreachable)
+        (def transferred (types/transfer d raw before))
+        (def after (transferred :after))
+        (require! (deep= after (row :after)) :write-tag-transfer-mismatch)
+        (require! (deep= (transferred :effects) (row :effects))
+                  :write-tag-effect-mismatch)
+        (def defs (raw :defs))
+        (var i 0)
+        (while (< i (length defs))
+          (def slot (defs i))
+          # Transfer reads RHS before killing aliased destinations. Its result
+          # is the type after a SUCCESSFUL write, not a claim that it occurred.
+          (def tag (after slot))
+          (array/push writes [pc slot tag])
+          (def prior (tags slot))
+          (if (nil? prior) (put tags slot tag)
+            (when (not= prior tag) (put tags slot :mixed)))
+          (++ i))))
+    (++ pc))
+  (def write-tags @[])
+  (var slot 0)
+  (while (< slot slots)
+    (def tag (tags slot))
+    (when (concrete? tag)
+      (require! (member? (c :modified) slot) :write-tag-modified-mismatch)
+      (array/push write-tags [slot tag]))
+    (++ slot))
+  # No entry types participate in this union. A mixed/dynamic or never-written
+  # slot has no fact and retains generic tag dispatch. All selected reachable
+  # writes participate, including conditional writes on different paths. The
+  # scalar header invariant makes these types valid on every loop iteration.
+  # A finite-result refusal commits no write, so cannot invalidate this fact.
+  {:schema :scalar-write-tags-v1 :identity identity :scalar-contract c
+   :write-tags (tuple ;write-tags) :writes (tuple ;writes)})
+
+(defn- attempt [f]
+  (def worker (fiber/new f :ie))
+  (def value (resume worker))
+  (if (= :dead (fiber/status worker)) {:ok true :contract value}
+    {:ok false :reason value}))
+
+# Compare exact immutable canonical shape with bounded work. Unknown keys,
+# mutable containers, prototypes and asserted verification flags are refused.
+(defn- same-contract? [candidate expected fuel depth]
+  (put fuel 0 (- (fuel 0) 1))
+  (require! (> (fuel 0) 0) :write-tag-comparison-budget)
+  (require! (< depth 24) :write-tag-comparison-depth)
+  (if (not= (type candidate) (type expected)) false
+    (if (tuple? expected)
+      (if (not= (length candidate) (length expected)) false
+        (do
+          (var ok true)
+          (var i 0)
+          (while (< i (length expected))
+            (when (not (same-contract? (candidate i) (expected i) fuel (+ depth 1)))
+              (set ok false))
+            (++ i))
+          ok))
+      (if (struct? expected)
+        (if (not= (length candidate) (length expected)) false
+          (do
+            (require! (nil? (getproto candidate)) :write-tag-contract-prototype)
+            (def ks (keys expected))
+            (def candidate-keys (keys candidate))
+            (var ok true)
+            (var i 0)
+            (while (< i (length ks))
+              (def key (ks i))
+              (when (not (member? candidate-keys key)) (set ok false))
+              (when (not (same-contract? (struct/rawget candidate key)
+                                         (struct/rawget expected key) fuel (+ depth 1)))
+                (set ok false))
+              (++ i))
+            ok))
+        (= candidate expected)))))
+
+(defn analyze [d scalar-contract]
+  (attempt (fn [] (checked-contract d scalar-contract))))
+
+(defn verify [d scalar-contract candidate]
+  (attempt
+    (fn []
+      (require! (struct? candidate) :write-tag-contract-shape)
+      (def canonical (checked-contract d scalar-contract))
+      (require! (same-contract? candidate canonical @[131072] 0)
+                :write-tag-contract-mismatch)
+      canonical)))
