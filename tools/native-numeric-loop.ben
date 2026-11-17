@@ -40,8 +40,10 @@
       (not (empty? (if (d :defs) (d :defs) []))) false
       (not (empty? (if (d :environments) (d :environments) []))) false
       # Only tags, source/name/symbol metadata and the codegen generation are
-      # harmless. Refuse NEEDSENV, captures, closure bitsets, FFI and unknown bits.
-      (not= 0 (band (if (d :flags) (d :flags) 0) (bnot 0x609cffff))) false
+      # harmless. HASENVS is storage metadata: the gate above requires zero
+      # outer-environment entries even if a zero-length allocation is present.
+      # Refuse NEEDSENV, closure bitsets, FFI and all other unknown bits.
+      (not= 0 (band (if (d :flags) (d :flags) 0) (bnot 0x60dcffff))) false
       (not= 9 (length (d :bytecode))) false
       (exact-bytecode? (d :bytecode)))))
 

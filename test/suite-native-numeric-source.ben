@@ -1,0 +1,46 @@
+# AI-authored ordinary-source recognition and failclosed metadata tests.
+# Run with BENDER_NATIVE_NUMERIC_LOOP=1; no source/global flags are rewritten.
+(import ../tools/native-numeric-loop :as numeric)
+(import ../tools/loop-executor :as executor)
+(import ./fixtures/native-numeric-source :as source)
+(def d (disasm source/source-weighted))
+(def expected '[(ldi 2 0) (ldi 3 0) (lt 4 3 0) (jmpno 4 5)
+                (mul 5 3 1) (add 2 2 5) (addim 3 3 1) (jmp -5) (ret 2)])
+(assert (executor/eligible? d))
+(assert (= numeric/enabled (numeric/pattern? d))
+        "actual source is eligible iff the resident switch is enabled")
+(assert (empty? (or (d :environments) [])))
+(assert (= 9 (length (d :bytecode))))
+(each pc (range 9)
+  (assert (= (expected pc) (tuple ;((d :bytecode) pc))) "exact source instruction and operands"))
+(assert (= 9 (length (d :bytecode-words))))
+# malloc(0) may yield NULL: both presence-bit representations are harmless
+# only when the actual environment list is empty. Preserve the real d below.
+(each flags [(bor (d :flags) 0x400000) (band (d :flags) (bnot 0x400000))]
+  (assert (= numeric/enabled (numeric/pattern? (merge @{} d {:flags flags})))))
+(defn reject [changes message]
+  (assert (not (numeric/pattern? (merge @{} d changes))) message))
+(each bit [0x10000 0x20000 0x200000 0x1000000 0x2000000
+           0x4000000 0x8000000 0x10000000 -2147483648]
+  (reject {:flags (bor (d :flags) bit)} (string "forbidden flag " bit)))
+(each [key value] [[:arity 1] [:min-arity 1] [:max-arity 3] [:slotcount 7]
+                   [:vararg true] [:structarg true] [:namedargs true]
+                   [:constants [1]] [:defs [d]] [:environments [0]]]
+  (reject {key value} (string "nonmatching metadata " key)))
+(def changed (map |(tuple ;$) (d :bytecode)))
+(put changed 4 '(add 5 3 1))
+(reject {:bytecode changed} "changed arithmetic shape")
+(reject {:bytecode (slice (d :bytecode) 0 8)} "truncated body")
+(def captured (disasm (source/source-capture-maker 3)))
+(assert (> (length (captured :environments)) 0) "real captured source has environments")
+(assert (not (numeric/pattern? captured)))
+(def needs (disasm source/source-needsenv))
+(assert (not= 0 (band (needs :flags) 0x20000)) "real nested closure needs its frame")
+(assert (> (length (needs :defs)) 0))
+(each fn [source/source-needsenv source/source-optional source/source-vararg source/source-shape]
+  (assert (not (numeric/pattern? (disasm fn))) "real source negative must stay generic"))
+# Debug/breakpoint bits are raw words, not decoded instruction metadata.
+# Their authoritative refusal and exact-word identity are exercised in C.
+(print "source recognition: flags=" (d :flags) " environments=" (d :environments)
+       " words=" (d :bytecode-words))
+(print "source numeric eligibility and negative metadata passed")

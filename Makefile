@@ -654,7 +654,7 @@ NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 # the process-exit teardown and the AOT exit-time work/telemetry reports are
 # checked against a NATIVE_EXECUTORS=1 runtime (the suite then requires
 # native executor entries).
-test-executors: $(NATIVE_TEST_RUNTIME) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-private-registration test-native-registry-overflow test-fast-exit
+test-executors: $(NATIVE_TEST_RUNTIME) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-private-registration test-native-registry-overflow test-fast-exit
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
@@ -682,6 +682,15 @@ test-native-weighted-loop: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-weighted-loop.sh
+
+# AI-authored ordinary-source resident eligibility and pipeline activation.
+.PHONY: test-native-numeric-source
+test-native-numeric-source: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-numeric-source requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-numeric-source does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-numeric-source.sh
 
 # AI-authored native-vs-VM differential fixtures for executor fast paths
 # (identity-hashed table keys, puti). Needs the same explicit opt-in:

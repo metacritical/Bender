@@ -1,0 +1,44 @@
+{
+  "authorship": "AI-authored; user-directed",
+  "baseline": "7645d666",
+  "evidence_root": "/tmp/bender-native-source-D17m75HH/artifacts/native-numeric-source-IDbiVoGn",
+  "scope": "source metadata and normalpipeline target residency correctness; no performance trials",
+  "source_sha256": {
+    "tools/native-numeric-loop.ben": "9a37cb3824d3b68cb57d6b0eca805dce83f22dcfc242c8f5a685d9ae53541f7f",
+    "test/suite-native-numeric-source.ben": "f1f24530fb609c2cabfe3c93ec2292c378a435ab2b0332c67cb5920883aca3fe",
+    "test/native-numeric-source-emit.ben": "a59381bcd5bdf17286d5937bbb4941905e02ffc099c5d49ce6c1c5b57fcd3495",
+    "test/native-numeric-source.c": "a4f6a3e01a2ecc62cc46512bf1ed97eb5c1bb431ba12c3456a99f25d4613faea",
+    "test/suite-native-numeric-source.sh": "42b30a9aad6c4a53cc8181eff910cd0130c7cd7d2081ab6b13879656bd0a731c",
+    "test/fixtures/native-numeric-source.ben": "78191457d520d13a65b54432b7e88f758e6ab5022227870c17ac431967e0ac1b",
+    "Makefile": "d08c5763511b5356434e16b3f7b06260f9925e88eef74da72771174d62933983"
+  },
+  "artifact_sha256": {
+    "nonnanbox.log": "196fc4bf0b03701087c38e03cb8d1be589b402cb12168e87ca9fe9ffa1bec15f",
+    "pipeline-native.c": "4c314604c32a97fe9865cb476df155b382a4f86bc7ca42533b8c44e6d8d77794",
+    "sanitized.log": "196fc4bf0b03701087c38e03cb8d1be589b402cb12168e87ca9fe9ffa1bec15f",
+    "budget2.log": "196fc4bf0b03701087c38e03cb8d1be589b402cb12168e87ca9fe9ffa1bec15f",
+    "unset.c.identity.jdn": "4acb2a697641a8abf12283954e30bcaac12e5f6308b87a7d92b634ce99fac796",
+    "generic.c.identity.jdn": "4acb2a697641a8abf12283954e30bcaac12e5f6308b87a7d92b634ce99fac796",
+    "budget1.log": "196fc4bf0b03701087c38e03cb8d1be589b402cb12168e87ca9fe9ffa1bec15f",
+    "eligibility.log": "2acb12343956615bc00ac9d475b6a48d2bbc564bdf42f34e30a2bbd475212010",
+    "compileoff.log": "fdb673bcb238d46d3d2bcaf7d17299bd3648cea362eb9577ae935dda25ce1201",
+    "pipeline-emit.log": "7902ef3a4e8c5056054f4be973f5714378d2e2830f9bcbfc6fa7315d3bc3f261",
+    "bender-native-source-full.log": "d5db07db872d0756f3e0b5b60281f77adee3cbfec2a9c3fa07536d170371484a",
+    "interpreted.out": "1ed3465f206609d1c168cc997eb4d4903a4bee4a58f9dfe77657304e1310842a",
+    "image.out": "1ed3465f206609d1c168cc997eb4d4903a4bee4a58f9dfe77657304e1310842a",
+    "pipeline-native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "resident.c.identity.jdn": "4acb2a697641a8abf12283954e30bcaac12e5f6308b87a7d92b634ce99fac796",
+    "image.err": "983101df59def7b5b24d6d3631fef336f0c2d802a1c90a67c581fb2c6602a5d0",
+    "bender-native-source-golden-off.log": "a7fbcad01668e2919c30db96c9c1ac7a611c224f2de05c06204a9e3f2e55ce78",
+    "nointerrupt.log": "196fc4bf0b03701087c38e03cb8d1be589b402cb12168e87ca9fe9ffa1bec15f",
+    "image-build.log": "bd7d76b86b09fc6829119ab0b58c2dbb274a5d5378b1bcc54d0db9e1e5b8349c",
+    "portable.log": "196fc4bf0b03701087c38e03cb8d1be589b402cb12168e87ca9fe9ffa1bec15f",
+    "pipeline-native-executors.txt": "35cd917b91d7a691a65a5f08223986db517bbdf26e6542dd52dc8fa1c0e0baf7"
+  },
+  "gate_status": {
+    "source_matrix": "exit0;6modes,targetHOOK1 exceptcompileoff0",
+    "nonnanbox_portable": "exit0,targetHOOK1",
+    "native_full_suite": "exit0;31423/31423helperassertions;0skips",
+    "golden_off": "exit0;492byteidentical"
+  }
+}

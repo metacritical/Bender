@@ -1,0 +1,38 @@
+# AI-authored defs-only source eligibility fixture. No annotations or assembly.
+(defn source-weighted [n scale]
+  (var total 0)
+  (var i 0)
+  (while (< i n) (+= total (* i scale)) (++ i))
+  total)
+
+(defn source-capture-maker [offset]
+  (fn [n scale]
+    (var total offset)
+    (var i 0)
+    (while (< i n) (+= total (* i scale)) (++ i))
+    total))
+
+(defn source-needsenv [n scale]
+  (var total 0)
+  (def observer (fn [] total))
+  (var i 0)
+  (while (< i n) (+= total (* i scale)) (++ i))
+  [total observer])
+
+(defn source-optional [n &opt scale]
+  (var total 0)
+  (var i 0)
+  (while (< i n) (+= total (* i scale)) (++ i))
+  total)
+
+(defn source-vararg [n scale & more]
+  (var total 0)
+  (var i 0)
+  (while (< i n) (+= total (* i scale)) (++ i))
+  total)
+
+(defn source-shape [n scale]
+  (var total 0)
+  (var i 0)
+  (while (< i n) (+= total (+ i scale)) (++ i))
+  total)
