@@ -1,0 +1,147 @@
+scalar-range correctness evidence: /tmp/bender-scalar-range-KUJVIIcg/artifacts/native-scalar-range-DbwzTOwF
+tools/bytecode-types.ben:58:1: compile warning (strict): top-level binding identity is shadowing another top-level binding
+tools/bytecode-types.ben:174:1: compile warning (strict): binding d is unused
+tools/bytecode-types.ben:208:1: compile warning (strict): top-level binding describe is shadowing another top-level binding
+tools/bytecode-type-verify.ben:59:3: compile warning (strict): binding identity is shadowing a top-level binding
+tools/bytecode-range-verify.ben:85:3: compile warning (strict): binding identity is shadowing a top-level binding
+tools/native-scalar-loop.ben:234:1: compile warning (strict): binding d is unused
+tools/native-scalar-loop.ben:307:3: compile warning (strict): binding range is shadowing a top-level binding
+test/fixtures/native-scalar-loop.ben:30:5: compile warning (strict): binding product is shadowing a top-level binding
+Starting suite test/suite-bytecode-range.ben...
+test/suite-bytecode-range.ben:14:5: compile warning (strict): binding next is shadowing a top-level binding
+test/suite-bytecode-range.ben:17:9: compile warning (strict): binding kvs is shadowing a top-level binding
+test/suite-bytecode-range.ben:167:1: compile warning (strict): binding compare is shadowing a top-level binding
+Finished suite test/suite-bytecode-range.ben in 0.216 seconds - 601 of 601 tests passed (0 skipped).
+native-scalar-loop source answers passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+range source branch-weighted proof-entry=334 checked-fallback-and-all-PC-state-covered
+range source branch-extra proof-entry=385 checked-fallback-and-all-PC-state-covered
+range source branch-copy proof-entry=369 checked-fallback-and-all-PC-state-covered
+range source branch-root proof-entry=338 checked-fallback-and-all-PC-state-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+range/current-scalar/generic/VM exact-source correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+range source branch-weighted proof-entry=334 checked-fallback-and-all-PC-state-covered
+range source branch-extra proof-entry=385 checked-fallback-and-all-PC-state-covered
+range source branch-copy proof-entry=369 checked-fallback-and-all-PC-state-covered
+range source branch-root proof-entry=338 checked-fallback-and-all-PC-state-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+range/current-scalar/generic/VM exact-source correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+range source branch-weighted proof-entry=334 checked-fallback-and-all-PC-state-covered
+range source branch-extra proof-entry=385 checked-fallback-and-all-PC-state-covered
+range source branch-copy proof-entry=369 checked-fallback-and-all-PC-state-covered
+range source branch-root proof-entry=338 checked-fallback-and-all-PC-state-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+range/current-scalar/generic/VM exact-source correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+range source branch-weighted proof-entry=334 checked-fallback-and-all-PC-state-covered
+range source branch-extra proof-entry=385 checked-fallback-and-all-PC-state-covered
+range source branch-copy proof-entry=369 checked-fallback-and-all-PC-state-covered
+range source branch-root proof-entry=338 checked-fallback-and-all-PC-state-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+range/current-scalar/generic/VM exact-source correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=67 original-PC-retirement-covered
+scalar source branch-extra raw=71 original-PC-retirement-covered
+scalar source branch-copy raw=69 original-PC-retirement-covered
+scalar source branch-root raw=68 original-PC-retirement-covered
+range source branch-weighted proof-entry=137 checked-fallback-and-all-PC-state-covered
+range source branch-extra proof-entry=153 checked-fallback-and-all-PC-state-covered
+range source branch-copy proof-entry=147 checked-fallback-and-all-PC-state-covered
+range source branch-root proof-entry=138 checked-fallback-and-all-PC-state-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+range/current-scalar/generic/VM exact-source correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+range source branch-weighted proof-entry=0 checked-fallback-and-all-PC-state-covered
+range source branch-extra proof-entry=0 checked-fallback-and-all-PC-state-covered
+range source branch-copy proof-entry=0 checked-fallback-and-all-PC-state-covered
+range source branch-root proof-entry=0 checked-fallback-and-all-PC-state-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+range/current-scalar/generic/VM exact-source correctness passed
+==6505==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016fce0000; bottom 0x000108668000; size: 0x000067678000 (1734836224)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+range source branch-weighted proof-entry=334 checked-fallback-and-all-PC-state-covered
+range source branch-extra proof-entry=385 checked-fallback-and-all-PC-state-covered
+range source branch-copy proof-entry=369 checked-fallback-and-all-PC-state-covered
+range source branch-root proof-entry=338 checked-fallback-and-all-PC-state-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+range/current-scalar/generic/VM exact-source correctness passed
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+range source branch-weighted proof-entry=0 checked-fallback-and-all-PC-state-covered
+range source branch-extra proof-entry=0 checked-fallback-and-all-PC-state-covered
+range source branch-copy proof-entry=0 checked-fallback-and-all-PC-state-covered
+range source branch-root proof-entry=0 checked-fallback-and-all-PC-state-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+range/current-scalar/generic/VM exact-source correctness passed
+scalar-range correctness matrix passed: /tmp/bender-scalar-range-KUJVIIcg/artifacts/native-scalar-range-DbwzTOwF

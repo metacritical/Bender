@@ -1,0 +1,19 @@
+==6505==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016fce0000; bottom 0x000108668000; size: 0x000067678000 (1734836224)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+native_init: available 4 frame executors
+native-scalar-loop source answers passed
+scalar source branch-weighted raw=188 original-PC-retirement-covered
+scalar source branch-extra raw=210 original-PC-retirement-covered
+scalar source branch-copy raw=202 original-PC-retirement-covered
+scalar source branch-root raw=190 original-PC-retirement-covered
+range source branch-weighted proof-entry=334 checked-fallback-and-all-PC-state-covered
+range source branch-extra proof-entry=385 checked-fallback-and-all-PC-state-covered
+range source branch-copy proof-entry=369 checked-fallback-and-all-PC-state-covered
+range source branch-root proof-entry=338 checked-fallback-and-all-PC-state-covered
+native-scalar-loop source answers passed
+scalar NORMAL pipeline exact-target branch-weighted raw=1
+scalar NORMAL pipeline exact-target branch-extra raw=1
+scalar NORMAL pipeline exact-target branch-copy raw=1
+scalar NORMAL pipeline exact-target branch-root raw=2
+range/current-scalar/generic/VM exact-source correctness passed

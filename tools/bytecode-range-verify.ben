@@ -1,0 +1,183 @@
+# AI-authored, user-directed one-site range proof on ORIGINAL bytecode PCs.
+# Trust boundary: freshly verify scalar facts and decode raw words; candidate
+# fields never supply guards, edges, ranges, or a trusted finite assertion.
+# Entry range guards below are obligations for the audited C emitter, not run
+# here. Existing scalar number/finite entry guards must also remain in force.
+(import ./bytecode-types :as types)
+(import ./bytecode-type-verify :as scalar)
+
+(def- bound-max 2147483646)
+(def- counter-max 2147483647)
+
+(defn- require! [ok reason] (types/require! ok reason))
+
+(defn- member? [items value]
+  (some (fn [item] (= item value)) items))
+
+# Scalar verification already limits original words and slots to 64 and checks
+# every edge, including unreachable edges and outside predecessors. Decode again
+# rather than accepting the caller's per-PC annotations as independent evidence.
+(defn- raw-rows [d]
+  (def rows @[])
+  (var pc 0)
+  (while (< pc (length (d :bytecode-words)))
+    (def row (types/decode d pc))
+    (require! (row :supported) :unsupported-range-proof)
+    (array/push rows row)
+    (++ pc))
+  rows)
+
+# The unique backedge is cut, leaving a forward DAG. Only reachability from the
+# guarded header is relevant. Removing one particular TRUE edge establishes
+# edge dominance without imposing a fixed body template: forward diamonds work.
+(defn- reachable [rows header latch cut-from cut-to]
+  (def seen (array/new-filled (length rows) false))
+  (put seen header true)
+  (var pc header)
+  (while (<= pc latch)
+    (when (seen pc)
+      (def edges ((rows pc) :successors))
+      (var i 0)
+      (while (< i (length edges))
+        (def target ((edges i) :pc))
+        (when (> target pc)
+          (when (<= target latch)
+            (when (not (if (= pc cut-from) (= target cut-to) false))
+              (put seen target true))))
+        (++ i)))
+    (++ pc))
+  (def result @[])
+  (set pc header)
+  (while (<= pc latch)
+    (when (seen pc) (array/push result pc))
+    (++ pc))
+  (tuple ;result))
+
+(defn- numeric-entry! [c slot]
+  (require! (some (fn [guard] (deep= guard [slot :number])) (c :guards))
+            :missing-numeric-entry-guard))
+
+(defn- induction-site [rows header latch counter bound]
+  (var site nil)
+  (var writes 0)
+  (var pc header)
+  (while (<= pc latch)
+    (def row (rows pc))
+    (def defs (row :defs))
+    # Even unreachable writes refuse this initial policy. Do not quietly depend
+    # on source names, workload PCs, guessed branch outcomes, or stale types.
+    (require! (not (member? defs bound)) :range-bound-written)
+    (when (member? defs counter)
+      (++ writes)
+      (require! (= (row :op) 'addim) :range-counter-write)
+      (require! (deep= (row :args) [counter counter 1]) :range-counter-write)
+      (set site pc))
+    (++ pc))
+  (require! (= writes 1) :range-counter-writes)
+  site)
+
+(defn- checked-contract [d scalar-contract]
+  # This gate runs before reading any supplied scalar fields. Its returned
+  # immutable canonical contract binds raw identity, all guards and every edge.
+  (def verified (scalar/verify d scalar-contract))
+  (require! (verified :ok) (verified :reason))
+  (def c (verified :contract))
+  (def identity (types/identity d))
+  (def rows (raw-rows d))
+  (def header (c :header))
+  (def latch (c :latch))
+  (require! (<= (+ header 2) latch) :range-header-shape)
+  (def comparison (rows header))
+  (require! (= (comparison :op) 'lt) :range-header-comparison)
+  (def args (comparison :args))
+  (def condition (args 0))
+  (def counter (args 1))
+  (def bound (args 2))
+  (require! (not= counter bound) :range-operand-alias)
+  (require! (not= condition counter) :range-condition-alias)
+  (require! (not= condition bound) :range-condition-alias)
+  (numeric-entry! c counter)
+  (numeric-entry! c bound)
+  (def branch-pc (+ header 1))
+  (def true-target (+ header 2))
+  (def branch (rows branch-pc))
+  (require! (= (branch :op) 'jmpno) :range-header-branch)
+  (require! (= ((branch :args) 0) condition) :range-branch-condition)
+  (def false-target (+ branch-pc ((branch :args) 1)))
+  (require! (> false-target latch) :range-false-edge)
+  (def site (induction-site rows header latch counter bound))
+  (def all-reachable (reachable rows header latch nil nil))
+  (def without-true (reachable rows header latch branch-pc true-target))
+  (require! (member? all-reachable site) :range-unreachable-site)
+  (require! (not (member? without-true site)) :range-true-edge-dominance)
+  (def counter-guard [counter 0 counter-max])
+  (def bound-guard [bound 0 bound-max])
+  (def guards (if (< counter bound) [counter-guard bound-guard]
+                  [bound-guard counter-guard]))
+  # Header invariant: 0 <= i <= B+1 and 0 <= n <= B, B=2147483646.
+  # The TRUE edge dominates the sole write of i; neither operand changes before
+  # that write. Thus its real sum is 1 <= i+1 < B+1. Both interval endpoints are
+  # exactly representable binary64 values. Every IEEE rounding mode rounds the
+  # sum into [1,B+1], so no integrality or process rounding-mode assumption is
+  # needed. Paths skipping the write preserve the incoming invariant. This is
+  # a finite-result proof only: no arithmetic/order/termination claim is made.
+  {:schema :scalar-range-v1 :identity identity :scalar-contract c
+   :header header :latch latch :site site :counter counter :bound bound
+   :condition condition :entry-guards guards :invariant guards
+   :proof {:rule :lt-unit-increment :comparison header :branch branch-pc
+           :true-edge [branch-pc true-target] :false-edge [branch-pc false-target]
+           :increment [site counter counter 1] :rounding :all-ieee-binary64-modes
+           :reachable all-reachable :without-true-edge without-true}})
+
+(defn- attempt [f]
+  (def worker (fiber/new f :ie))
+  (def value (resume worker))
+  (if (= :dead (fiber/status worker)) {:ok true :contract value}
+    {:ok false :reason value}))
+
+# Exact immutable canonical shape with bounded traversal: no mutable tables,
+# unknown keys, prototypes, cyclic structures, or asserted :verified flags.
+(defn- same-contract? [candidate expected fuel depth]
+  (put fuel 0 (- (fuel 0) 1))
+  (require! (> (fuel 0) 0) :range-comparison-budget)
+  (require! (< depth 24) :range-comparison-depth)
+  (if (not= (type candidate) (type expected)) false
+    (if (tuple? expected)
+      (if (not= (length candidate) (length expected)) false
+        (do
+          (var ok true)
+          (var i 0)
+          (while (< i (length expected))
+            (when (not (same-contract? (candidate i) (expected i) fuel (+ depth 1)))
+              (set ok false))
+            (++ i))
+          ok))
+      (if (struct? expected)
+        (if (not= (length candidate) (length expected)) false
+          (do
+            (require! (nil? (getproto candidate)) :range-contract-prototype)
+            (def ks (keys expected))
+            (def candidate-keys (keys candidate))
+            (var ok true)
+            (var i 0)
+            (while (< i (length ks))
+              (def key (ks i))
+              (when (not (member? candidate-keys key)) (set ok false))
+              (when (not (same-contract? (struct/rawget candidate key)
+                                         (struct/rawget expected key) fuel (+ depth 1)))
+                (set ok false))
+              (++ i))
+            ok))
+        (= candidate expected)))))
+
+(defn analyze [d scalar-contract]
+  (attempt (fn [] (checked-contract d scalar-contract))))
+
+(defn verify [d scalar-contract candidate]
+  (attempt
+    (fn []
+      (require! (struct? candidate) :range-contract-shape)
+      (def canonical (checked-contract d scalar-contract))
+      (require! (same-contract? candidate canonical @[131072] 0)
+                :range-contract-mismatch)
+      canonical)))

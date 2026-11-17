@@ -13,6 +13,29 @@
 (def- immediates {'addim true 'subim true 'mulim true 'ltim true 'gtim true})
 
 (defn- require! [ok reason] (types/require! ok reason))
+# Resolve only on explicit range opt-in, from this module rather than its caller.
+(def- range-source (dyn :current-file))
+(def- range-env @{:value nil})
+(defn- checked-range [d c]
+  (if (not= "1" (os/getenv "BENDER_NATIVE_SCALAR_LOOP")) nil
+    (if (not= "1" (os/getenv "BENDER_NATIVE_SCALAR_RANGE")) nil
+      (do
+        (def worker
+          (fiber/new
+            (fn []
+              (when (nil? (range-env :value))
+                (def path (with-dyns [:current-file range-source]
+                            (module/expand-path "bytecode-range-verify.ben" ":cur:/:all:")))
+                (put range-env :value (require (string path))))
+              (def env (range-env :value))
+              (def analyzed (((env 'analyze) :value) d c))
+              (require! (analyzed :ok) (analyzed :reason))
+              (def checked (((env 'verify) :value) d c (analyzed :contract)))
+              (require! (checked :ok) (checked :reason))
+              (checked :contract)) :ie))
+        (def result (resume worker))
+        (if (= :dead (fiber/status worker)) result nil)))))
+
 (defn- finite? [x] (if (= x x) (< (math/abs x) math/inf) false))
 (defn- scalar? [t] (if (= t :number) true (if (= t :bool) true (= t :nil))))
 
@@ -136,7 +159,7 @@
     {:ok false :reason value}))
 
 (defn- local [family slot] (string "nxsl_" family "_[" slot "]"))
-(defn- raw-label [h pc] (string "nxsl_h" h "_p" pc "_"))
+(defn- raw-label [h pc ctx] (string "nxsl_h" h "_" (ctx :prefix) "p" pc "_"))
 (defn- generic-label [h pc]
   (if (= h pc) (string "nxsl_h" h "_generic_") (string "L" pc)))
 
@@ -161,9 +184,9 @@
   (emit-flush out c)
   (out "goto " (generic-label (c :header) pc) ";"))
 
-(defn- emit-edge [out c target]
+(defn- emit-edge [out c target ctx]
   (if (if (>= target (c :header)) (<= target (c :latch)) false)
-    (out "goto " (raw-label (c :header) target) ";")
+    (out "goto " (raw-label (c :header) target ctx) ";")
     (emit-generic out c target)))
 
 (defn- emit-retire [out pc]
@@ -187,7 +210,7 @@
         (= op 'jmpnn) (if (= t :nil) "0" "1")
         (error :unsupported-branch)))
 
-(defn- emit-jump [out c row]
+(defn- emit-jump [out c row ctx]
   (def pc (row :pc))
   (def branch (= (row :kind) :branch))
   (def args (row :args))
@@ -202,13 +225,13 @@
     (out "}"))
   # A polled interrupt leaves this original jump unretired and uncommitted.
   (emit-retire out pc)
-  (emit-edge out c (+ pc delta))
+  (emit-edge out c (+ pc delta) ctx)
   (when branch
     (out "}")
     (emit-retire out pc)
-    (emit-edge out c (+ pc 1))))
+    (emit-edge out c (+ pc 1) ctx)))
 
-(defn- emit-value [out d c row]
+(defn- emit-value [out d c row ctx]
   (def pc (row :pc))
   (def kind (row :kind))
   (def op (row :op))
@@ -227,10 +250,12 @@
         (do
           # Separate rounded double; no destination or census change on refusal.
           (out "double nxsl_result_ = " expr ";")
-          (out "if (!isfinite(nxsl_result_)) {")
-          (out "NX_FALLBACK();")
-          (emit-generic out c pc)
-          (out "}")
+          # Only the independently checked FAST site's finite check is absent.
+          (when (not= pc (ctx :skip-site))
+            (out "if (!isfinite(nxsl_result_)) {")
+            (out "NX_FALLBACK();")
+            (emit-generic out c pc)
+            (out "}"))
           (out (local "n" dest) " = nxsl_result_;"))
         (do (set t :bool) (out (local "b" dest) " = " expr ";"))))
     (if (= kind :move) true (= kind :move-far))
@@ -256,7 +281,22 @@
   (emit-written out dest t)
   (out "NX_TICK();")
   (emit-retire out pc)
-  (emit-edge out c (+ pc 1)))
+  (emit-edge out c (+ pc 1) ctx))
+
+(defn- emit-loop [out d c ctx]
+  (var pc (c :header))
+  (while (<= pc (c :latch))
+    (def row ((c :pcs) pc))
+    (when (not= (row :before) :unreachable)
+      (out (raw-label (c :header) pc ctx) ": { /* original PC " (string pc) " */")
+      (def kind (row :kind))
+      (cond
+        (= kind :return) (emit-generic out c pc)
+        (= kind :noop) (emit-edge out c (+ pc 1) ctx)
+        (if (= kind :jump) true (= kind :branch)) (emit-jump out c row ctx)
+        (emit-value out d c row ctx))
+      (out "}"))
+    (++ pc)))
 
 (defn emit-head [d p]
   (require! (p :ok) :unplanned-scalar-loop)
@@ -264,6 +304,9 @@
   (require! (checked :ok) (checked :reason))
   (def c (lowerable! d (checked :contract)))
   (def h (c :header))
+  (def range (checked-range d c))
+  (def checked-ctx {:prefix "" :skip-site nil})
+  (def fast-ctx {:prefix "fast_" :skip-site (if range (range :site) nil)})
   (def slots (d :slotcount))
   (def b @"")
   (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
@@ -295,20 +338,32 @@
   (out "#ifdef BENDER_NATIVE_SCALAR_LOOP_HOOK")
   (out "BENDER_NATIVE_SCALAR_LOOP_HOOK(" (string h) ");")
   (out "#endif")
-  (out "goto " (raw-label h h) ";")
-  (var pc h)
-  (while (<= pc (c :latch))
-    (def row ((c :pcs) pc))
-    (when (not= (row :before) :unreachable)
-      (out (raw-label h pc) ": { /* original PC " (string pc) " */")
-      (def kind (row :kind))
-      (cond
-        (= kind :return) (emit-generic out c pc)
-        (= kind :noop) (emit-edge out c (+ pc 1))
-        (if (= kind :jump) true (= kind :branch)) (emit-jump out c row)
-        (emit-value out d c row))
-      (out "}"))
-    (++ pc))
+  (when range
+    # Compile opt-out removes the guard selection AND all unchecked code.
+    (out "#if !defined(BENDER_NATIVE_SCALAR_RANGE) || BENDER_NATIVE_SCALAR_RANGE")
+    (out "/* verified scalar range site " (string (range :site)) " */")
+    (out "if (")
+    (def range-guards (range :entry-guards))
+    (set i 0)
+    (while (< i (length range-guards))
+      (def guard (range-guards i))
+      (out (if (= i 0) "" "&& ") "(" (local "n" (guard 0)) " >= "
+           (string (guard 1)) ".0 && " (local "n" (guard 0)) " <= "
+           (string (guard 2)) ".0)")
+      (++ i))
+    (out ") {")
+    (out "#ifdef BENDER_NATIVE_SCALAR_RANGE_HOOK")
+    (out "BENDER_NATIVE_SCALAR_RANGE_HOOK(" (string (range :site)) ");")
+    (out "#endif")
+    (out "goto " (raw-label h h fast-ctx) ";")
+    (out "}")
+    (out "#endif"))
+  (out "goto " (raw-label h h checked-ctx) ";")
+  (when range
+    (out "#if !defined(BENDER_NATIVE_SCALAR_RANGE) || BENDER_NATIVE_SCALAR_RANGE")
+    (emit-loop out d c fast-ctx)
+    (out "#endif"))
+  (emit-loop out d c checked-ctx)
   (out "}")
   (out (generic-label h h) ":;")
   (out "#endif")

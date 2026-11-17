@@ -1,0 +1,14 @@
+tools/bytecode-types.ben:58:1: compile warning (strict): top-level binding identity is shadowing another top-level binding
+tools/bytecode-types.ben:174:1: compile warning (strict): binding d is unused
+tools/bytecode-types.ben:208:1: compile warning (strict): top-level binding describe is shadowing another top-level binding
+tools/bytecode-type-verify.ben:59:3: compile warning (strict): binding identity is shadowing a top-level binding
+tools/bytecode-range-verify.ben:85:3: compile warning (strict): binding identity is shadowing a top-level binding
+tools/native-scalar-loop.ben:234:1: compile warning (strict): binding d is unused
+tools/native-scalar-loop.ben:307:3: compile warning (strict): binding range is shadowing a top-level binding
+test/fixtures/native-scalar-loop.ben:30:5: compile warning (strict): binding product is shadowing a top-level binding
+Starting suite test/suite-bytecode-range.ben...
+test/suite-bytecode-range.ben:14:5: compile warning (strict): binding next is shadowing a top-level binding
+test/suite-bytecode-range.ben:17:9: compile warning (strict): binding kvs is shadowing a top-level binding
+test/suite-bytecode-range.ben:167:1: compile warning (strict): binding compare is shadowing a top-level binding
+Finished suite test/suite-bytecode-range.ben in 0.216 seconds - 601 of 601 tests passed (0 skipped).
+native-scalar-loop source answers passed

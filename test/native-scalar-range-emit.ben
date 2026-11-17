@@ -1,0 +1,44 @@
+# AI-authored descriptors of ACTUAL source, plus explicitly unit-only witnesses.
+# This driver reuses the existing emitter unchanged so its supplementary raw
+# op/alias cases remain byte-for-byte the same tests, not range source evidence.
+(import ../tools/bytecode-range-verify :as range)
+(import ../tools/native-scalar-loop :as scalar)
+(import ../tools/loop-executor :as executor)
+(import ./fixtures/native-scalar-loop :as source)
+(def args (dyn :args))
+(def enabled (= "1" (os/getenv "BENDER_NATIVE_SCALAR_RANGE")))
+(def scalar-enabled (= "1" (os/getenv "BENDER_NATIVE_SCALAR_LOOP")))
+(each f [source/branch-weighted source/branch-extra source/branch-copy source/branch-root]
+  (def d (disasm f))
+  (def p (scalar/plan d))
+  (assert (p :ok) "actual source has current scalar plan")
+  (def r (range/analyze d (p :contract)))
+  (assert (r :ok) "actual source has independent finite-increment certificate")
+  (assert ((range/verify d (p :contract) (r :contract)) :ok)))
+# Import intentionally consumes this process's same output/base arguments.
+(import ./native-scalar-loop-emit :as existing)
+(def code (slurp (args 1)))
+(assert (= (and enabled scalar-enabled)
+           (not (nil? (string/find "BENDER_NATIVE_SCALAR_RANGE_HOOK" code))))
+        "range switch selects emitted proof variant, not generic descriptor")
+
+# Unit-only refusal-to-checked-emission seam, NOT ordinary-source activation.
+# A valid scalar loop with +2 cannot use the sole finite +1 certificate. Asking
+# for range optimization must still emit EXACTLY the existing checked scalar C.
+(when scalar-enabled
+  (def d (disasm (asm {:arity 2 :slotcount 5
+    :bytecode '[(lt 4 3 0) (jmpno 4 3) (addim 3 3 2) (jmp -3) (ret 3)]})))
+  (def p (scalar/plan d))
+  (assert (p :ok) "+2 unit remains valid checked scalar")
+  (assert (not ((range/analyze d (p :contract)) :ok)) "+2 is not a range proof")
+  (def previous (os/getenv "BENDER_NATIVE_SCALAR_RANGE"))
+  (os/setenv "BENDER_NATIVE_SCALAR_RANGE" "1")
+  (def requested (executor/emit 399 d))
+  (os/setenv "BENDER_NATIVE_SCALAR_RANGE" "0")
+  (def disabled (executor/emit 399 d))
+  (os/setenv "BENDER_NATIVE_SCALAR_RANGE" previous)
+  (assert (= requested disabled) "range proof refusal emits byte-identical checked C")
+  (assert (string/find "BENDER_NATIVE_SCALAR_LOOP_HOOK" requested)
+          "range refusal preserves current scalar tier")
+  (assert (nil? (string/find "BENDER_NATIVE_SCALAR_RANGE_HOOK" requested))
+          "range refusal does not emit a successful-proof hook"))

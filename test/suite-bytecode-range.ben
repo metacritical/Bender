@@ -1,0 +1,285 @@
+# AI-authored independent tests for the user-directed finite increment proof.
+# Public producers/checkers only. This suite does not execute generated C and
+# cannot establish runtime guard emission or the behavior of an FP environment.
+(import ./helper :prefix "" :exit true)
+(import ../tools/bytecode-range-verify :as range)
+(import ../tools/bytecode-type-verify :as tv)
+(import ../tools/native-scalar-loop :as scalar)
+(import ./fixtures/native-scalar-loop :as source)
+(start-suite)
+
+(def B 2147483646)
+(defn replace-at [value path replacement]
+  (if (empty? path) replacement
+    (let [key (first path)
+          next (replace-at (get value key) (slice path 1) replacement)]
+      (if (dictionary? value)
+        (let [kvs @[]]
+          (each [k v] (pairs value)
+            (array/push kvs k (if (= k key) next v)))
+          (unless (has-key? value key) (array/push kvs key next))
+          (struct ;kvs))
+        (let [items @[]]
+          (for i 0 (length value)
+            (array/push items (if (= i key) next (get value i))))
+          (tuple ;items))))))
+(defn without-key [value key]
+  (def result @[])
+  (each [k v] (pairs value)
+    (unless (= k key) (array/push result k v)))
+  (struct ;result))
+(defn assembled [slots bc]
+  (disasm (asm {:arity 2 :slotcount slots :bytecode bc})))
+(defn typed [d guards]
+  (def result (tv/analyze d guards))
+  (assert (result :ok) (string "scalar premise accepts: " (result :reason)))
+  (unless (result :ok) (error "cannot test range without valid scalar premise"))
+  (result :contract))
+(defn checked [d c]
+  (def before (string/format "%j" d))
+  (def result (range/analyze d c))
+  (assert (result :ok) (string "range accepts: " (result :reason)))
+  (unless (result :ok) (error "cannot continue without accepted range proof"))
+  (def r (result :contract))
+  (def verified (range/verify d c r))
+  (assert (verified :ok) "fresh public checker accepts")
+  (assert (deep= r (verified :contract)) "checker returns fresh canonical proof")
+  (assert (deep= result (range/analyze d c)) "producer is deterministic")
+  (assert (= before (string/format "%j" d)) "source disassembly is untouched")
+  (assert (= :scalar-range-v1 (r :schema)))
+  (assert (deep= c (r :scalar-contract)) "complete fresh scalar premise is bound")
+  (def i (r :counter))
+  (def n (r :bound))
+  (def expected (if (< i n) [[i 0 (+ B 1)] [n 0 B]]
+                             [[n 0 B] [i 0 (+ B 1)]]))
+  (assert (deep= expected (r :entry-guards)) "uniform runtime guards sorted by slot")
+  (assert (deep= expected (r :invariant)) "only counter/bound have range facts")
+  (assert (= :lt-unit-increment ((r :proof) :rule)))
+  (assert (= :all-ieee-binary64-modes ((r :proof) :rounding)))
+  (assert (= (r :header) ((r :proof) :comparison)))
+  (assert (= (+ 1 (r :header)) ((r :proof) :branch)))
+  (assert (deep= [(r :site) i i 1] ((r :proof) :increment)))
+  (assert (deep= [(+ 1 (r :header)) (+ 2 (r :header))]
+                 ((r :proof) :true-edge)))
+  r)
+(defn refused [d c candidate message]
+  (def a (range/verify d c candidate))
+  (def b (range/verify d c candidate))
+  (assert (not (a :ok)) message)
+  (assert (keyword? (a :reason)) "checker refusal is explicit")
+  (assert (deep= a b) "checker refusal is deterministic"))
+(defn rejected [d guards message &opt require-scalar]
+  (def premise (tv/analyze d guards))
+  (when require-scalar
+    (assert (premise :ok) (string "range-only negative has valid scalar proof: " message)))
+  (def c (if (premise :ok) (premise :contract) {}))
+  (def a (range/analyze d c))
+  (assert (not (a :ok)) message)
+  (assert (keyword? (a :reason)) "analysis refusal is explicit")
+  (assert (deep= a (range/analyze d c)) "analysis refusal is deterministic"))
+(defn bad-field [d c r path value]
+  (refused d c (replace-at r path value) (string "forged range field " path)))
+
+# Four ordinary-source positives, including forward diamonds and live roots.
+# These functions are disassembled, never reconstructed as assembler fixtures.
+(each f [source/branch-weighted source/branch-extra source/branch-copy source/branch-root]
+  (def d (disasm f))
+  (def p (scalar/plan d))
+  (assert (p :ok) "ordinary source scalar premise")
+  (unless (p :ok) (error "source scalar fixture refused"))
+  (def r (checked d (p :contract)))
+  (assert (deep= ((p :contract) :identity) (r :identity)))
+  (assert (< (r :header) (r :site)))
+  (assert (< (r :site) (r :latch)))
+  (assert (deep= [(+ 1 (r :header)) (+ 1 (r :latch))]
+                 ((r :proof) :false-edge)) "original loop false edge exits"))
+
+# Explicit independent CFG witnesses: arbitrary slots, aliases of unrelated
+# copies, a forward diamond, and both zero/nonzero headers. No name matching.
+(def diamond (assembled 9 '[(lt 8 3 0) (jmpno 8 10) (jmpif 1 3)
+                            (movf 0 6) (jmp 2) (ldi 6 9) (movn 7 6)
+                            (movf 7 7) (addim 3 3 1) (noop) (jmp -10) (ret 7)]))
+(def dg [[0 :number] [1 :number] [3 :number]])
+(def dc (typed diamond dg))
+(def dr (checked diamond dc))
+(assert (= 8 (dr :site)))
+(assert (= 3 (dr :counter)))
+(assert (= 0 (dr :bound)))
+(assert (= 8 (dr :condition)))
+(assert (deep= [1 11] ((dr :proof) :false-edge)))
+(assert (deep= [0 1 2 3 4 5 6 7 8 9 10] ((dr :proof) :reachable))
+        "both diamond arms are structurally reachable")
+(assert (deep= [0 1] ((dr :proof) :without-true-edge))
+        "cut true branch makes increment unreachable")
+(assert (deep= [{:pc 3 :poll false} {:pc 5 :poll false}]
+               (((dc :pcs) 2) :successors)) "complete raw diamond edges")
+(assert (deep= [4 5] (((dc :pcs) 6) :predecessors)) "both raw predecessors retained")
+(assert (deep= [{:pc 0 :poll true}] (((dc :pcs) 10) :successors)))
+
+(def shifted (assembled 9 '[(ldi 4 0) (ldi 6 0) (lt 1 4 7) (jmpno 1 7)
+                            (movf 7 8) (movn 8 8) (jmpif 0 2) (movn 6 8)
+                            (addim 4 4 1) (jmp -7) (ret 6)]))
+(def sg [[4 :number] [7 :number]])
+(def sc (typed shifted sg))
+(def sr (checked shifted sc))
+(assert (= 2 (sr :header)))
+(assert (= 9 (sr :latch)))
+(assert (= 8 (sr :site)))
+(assert (= 4 (sr :counter)))
+(assert (= 7 (sr :bound)))
+(assert (= 1 (sr :condition)))
+(assert (deep= [2 3 4 5 6 7 8 9] ((sr :proof) :reachable)))
+(assert (deep= [2 3] ((sr :proof) :without-true-edge)))
+
+(def base (assembled 6 '[(lt 4 3 0) (jmpno 4 5) (movn 5 1)
+                         (addim 3 3 1) (movn 5 5) (jmp -5) (ret 3)]))
+(def guards [[0 :number] [1 :number] [3 :number]])
+(def c (typed base guards))
+(def r (checked base c))
+(def original (string/format "%j" base))
+
+# Every counter writer counts, including semantically or structurally dead
+# selected instructions. Copies to/from other slots do not license aliasing.
+(each [replacement message]
+  [[['movn 3 1] "copy overwrites counter"]
+   [['movf 1 3] "MOVFAR destination overwrites counter"]
+   [['ldi 3 0] "counter reset"]
+   [['addim 3 3 1] "second increment"]
+   [['movn 0 1] "bound overwritten by copy"]
+   [['movf 1 0] "bound overwritten by MOVFAR"]
+   [['addim 0 0 1] "bound increment"]]
+  (rejected (assembled 6 [['lt 4 3 0] ['jmpno 4 5] replacement
+                          ['addim 3 3 1] ['movn 5 5] ['jmp -5] ['ret 3]])
+            guards message true))
+(each delta [0 -1 2]
+  (rejected (assembled 6 [['lt 4 3 0] ['jmpno 4 5] ['movn 5 1]
+                          ['addim 3 3 delta] ['movn 5 5] ['jmp -5] ['ret 3]])
+            guards (string "increment delta must be exactly one: " delta) true))
+(rejected (assembled 6 '[(lt 4 3 0) (jmpno 4 5) (movn 5 1)
+                        (addim 3 1 1) (movn 5 5) (jmp -5) (ret 3)])
+          guards "increment source must be the same counter" true)
+(rejected (assembled 6 '[(lt 4 0 3) (jmpno 4 5) (movn 5 1)
+                        (addim 3 3 1) (movn 5 5) (jmp -5) (ret 3)])
+          guards "reversed less-than proves no upper bound for increment" true)
+(rejected (assembled 6 '[(lt 4 3 3) (jmpno 4 5) (movn 5 1)
+                        (addim 3 3 1) (movn 5 5) (jmp -5) (ret 3)])
+          guards "counter and bound cannot be the same slot" true)
+(each compare '[(lt 3 3 0) (lt 0 3 0)]
+  (rejected (assembled 6 [compare ['jmpno (compare 1) 5] ['movn 5 1]
+                          ['addim 3 3 1] ['movn 5 5] ['jmp -5] ['ret 3]])
+            guards "comparison output cannot alias counter or immutable bound"))
+(rejected (assembled 6 '[(lt 4 3 0) (movn 5 4) (jmpno 5 4)
+                        (addim 3 3 1) (movn 5 5) (jmp -5) (ret 3)])
+          guards "moved comparison is outside the initial recognized proof" true)
+(rejected (assembled 6 '[(lt 4 3 0) (jmpno 5 5) (movn 5 1)
+                        (addim 3 3 1) (movn 5 5) (jmp -5) (ret 3)])
+          guards "branch must consume the comparison result" true)
+(each branch '[(jmpif 4 5) (jmpni 4 5) (jmpnn 4 5) (jmpno 4 2)]
+  (rejected (assembled 6 [['lt 4 3 0] branch ['movn 5 1]
+                          ['addim 3 3 1] ['movn 5 5] ['jmp -5] ['ret 3]])
+            guards "unsupported or interior-target header branch" true))
+(rejected (assembled 6 '[(lt 4 3 0) (jmpno 4 6) (jmp 2) (ldi 3 0)
+                        (addim 3 3 1) (movn 5 1) (jmp -6) (ret 3)])
+          guards "unreachable selected counter write still disqualifies" true)
+(rejected (assembled 6 '[(lt 4 3 0) (jmpno 4 6) (jmpif 1 2) (movn 0 1)
+                        (addim 3 3 1) (movn 5 1) (jmp -6) (ret 3)])
+          guards "structurally reachable bound-write arm cannot be assumed dead" true)
+(rejected (assembled 6 '[(jmpif 1 4) (lt 4 3 0) (jmpno 4 4)
+                        (movn 5 1) (addim 3 3 1) (jmp -4) (ret 3)])
+          guards "external side entry bypasses header true branch")
+(rejected (assembled 6 '[(lt 4 3 0) (jmpno 4 4) (jmpif 1 -2)
+                        (addim 3 3 1) (jmp -4) (ret 3)])
+          guards "additional raw backedge cannot be omitted")
+
+# Every root field and every proof component is untrusted. Range information
+# must be freshly derived, not a boolean verified marker or user-authored hint.
+(each [path value]
+  [[[:schema] :forged] [[:header] 1] [[:latch] 4] [[:site] 2]
+   [[:counter] 1] [[:bound] 3] [[:condition] 5]
+   [[:entry-guards] []] [[:entry-guards 0 0] 3]
+   [[:entry-guards 0 1] -1] [[:entry-guards 0 2] 2147483647]
+   [[:entry-guards 1 1] 1] [[:entry-guards 1 2] 2147483648]
+   [[:invariant] []] [[:invariant 0 1] -1] [[:invariant 1 2] 2147483648]
+   [[:proof :rule] :trusted] [[:proof :comparison] 2] [[:proof :branch] 2]
+   [[:proof :true-edge] [1 3]] [[:proof :false-edge] [1 5]]
+   [[:proof :increment] [3 3 3 2]] [[:proof :rounding] :nearest-only]
+   [[:proof :reachable] [0 1 3 4 5]]
+   [[:proof :without-true-edge] [0 1 3]]
+   [[:verified] true] [[:proof :verified] true]
+   [[:entry-guards 0] {:slot 0 :min 0 :max 2147483646}]]
+  (bad-field base c r path value))
+(each [key _] (pairs r)
+  (refused base c (without-key r key) (string "missing root key " key)))
+(each [key _] (pairs (r :identity))
+  (bad-field base c r [:identity key] :forged))
+(each [key _] (pairs (r :proof))
+  (refused base c (replace-at r [:proof] (without-key (r :proof) key))
+           (string "missing proof key " key)))
+(each [path value]
+  [[[:scalar-contract :guards] []] [[:scalar-contract :header] 1]
+   [[:scalar-contract :invariant 0] :dynamic-boxed]
+   [[:scalar-contract :pcs 1 :successors] [{:pc 2 :poll false}]]
+   [[:scalar-contract :pcs 5 :successors] [{:pc 1 :poll true}]]
+   [[:scalar-contract :pcs 3 :predecessors] []]
+   [[:scalar-contract :pcs 3 :word] 0]
+   [[:scalar-contract :verified] true]]
+  (bad-field base c r path value))
+# The separate scalar input is just as untrusted as the copy embedded in R.
+(each [path value]
+  [[[:guards] []] [[:invariant 0] :dynamic-boxed]
+   [[:pcs 1 :successors] [{:pc 2 :poll false}]] [[:verified] true]]
+  (def fake (replace-at c path value))
+  (refused base fake r "forged separate scalar premise refuses")
+  (assert (not ((range/analyze base fake) :ok)) "producer checks separate scalar premise"))
+(bad-field diamond dc dr [:scalar-contract :pcs 6 :predecessors] [4])
+(bad-field diamond dc dr [:scalar-contract :pcs 4 :successors] [])
+(bad-field diamond dc dr [:scalar-contract :pcs 5 :successors] [])
+(bad-field diamond dc dr [:proof :reachable] [0 1 2 3 4 6 7 8 9 10])
+
+# Candidate shape and work are bounded before recursion, even for cycles.
+(refused base c (table ;(kvs r)) "mutable candidate root is not canonical")
+(def cyclic @{})
+(put cyclic :proof cyclic)
+(refused base c cyclic "cyclic candidate root refuses without traversal")
+(bad-field base c r [:proof] cyclic)
+(bad-field base c r [:proof :reachable] (array/new-filled 10000 0))
+(bad-field base c r [:proof :reachable] (tuple ;(array/new-filled 10000 0)))
+(each value [math/inf (- math/inf) math/nan 1.7976931348623157e308 -1 0.5]
+  (bad-field base c r [:entry-guards 0 2] value)
+  (bad-field base c r [:invariant 1 2] value))
+# Fractions are NOT a runtime-negative: guarded binary64 fractions are allowed.
+# These mutations reject fabricated certificate bounds, not fractional inputs.
+
+# Full raw words, debug bits, metadata, and the entire scalar identity must
+# match. Neither decoded mnemonics nor advisory type/range hints replace this.
+(each bit [0x80 0x1000000 -2147483648]
+  (def altered (replace-at base [:bytecode-words 3]
+                          (bxor ((base :bytecode-words) 3) bit)))
+  (refused altered c r (string "raw/debug word changed: " bit))
+  (assert (not ((range/analyze altered c) :ok))))
+(refused (replace-at base [:bytecode 3] '(addim 3 3 2)) c r
+         "decoded instruction cannot disagree with original words")
+(each [key value] [[:flags (bxor (base :flags) 1)] [:arity 1] [:min-arity 1]
+                   [:max-arity 3] [:slotcount 7] [:vararg true] [:structarg true]
+                   [:namedargs true] [:constants [1]] [:defs [base]] [:environments [0]]]
+  (def altered (merge base {key value}))
+  (refused altered c r (string "source metadata changed: " key))
+  (assert (not ((range/analyze altered c) :ok))))
+(refused shifted sc r "range contract cannot be replayed against another source")
+(refused base sc r "scalar contract from another source is stale")
+(def hinted (merge base {:hint {:counter [0 B]} :range {:counter [0 B]}
+                         :params [:number :number]}))
+(rejected hinted [] "source hints cannot supply invocation numeric premises")
+
+# Raw decoding and scalar reconstruction enforce the same 64-PC/slot caps.
+(def oversized-bc @[['lt 4 3 0] ['jmpno 4 64]])
+(repeat 62 (array/push oversized-bc '(movn 5 1)))
+(array/push oversized-bc '(addim 3 3 1) '(jmp -65) '(ret 3))
+(rejected (assembled 6 oversized-bc) guards "more than 64 original PCs refuse")
+# ASM recomputes slotcount from actually referenced operands; set the source
+# metadata explicitly so this fixture really exceeds the verifier's budget.
+(def too-many-slots (merge base {:slotcount 65}))
+(assert (= 65 (too-many-slots :slotcount)) "slot-cap fixture retains requested metadata")
+(rejected too-many-slots guards "more than 64 original slots refuse")
+(assert (= original (string/format "%j" base)) "adversarial candidates leave source untouched")
+(end-suite)

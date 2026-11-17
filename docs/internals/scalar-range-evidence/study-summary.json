@@ -1,0 +1,24 @@
+{
+  "authorship": "AI-authored,user-directed",
+  "baseline": "03a8fbb8",
+  "source_sha256": {
+    "tools/bytecode-range-verify.ben": "a13d9d55fcd69715f521df25d96828547486b4cee405bf03b3df79e9096a26d3",
+    "tools/native-scalar-loop.ben": "b457ea17848a7b10eb2f0e85bd5263d02b6bbf95139e972219cc563dde479630",
+    "test/suite-bytecode-range.ben": "cba571aa6261a99bad6c1f3dc377d9c0dd4e77c4b96b31e7595e91a646355c84",
+    "test/native-scalar-range-emit.ben": "7fc825336fb649355200157bb706ec9c9424f015276198510c4c14b38a25f1e1",
+    "test/native-scalar-range.c": "31b97ac598d448d84ae57322cbb6906f2761de3f82144dc7db2092553314246b",
+    "test/suite-native-scalar-range.sh": "70bd04f476c5c3c7c3c3557b5a4c3beedeceafd244ad81e9be24d223dc08ef5f",
+    "test/scalar-range-bench.c": "d0044076afa45f2f1369c4c45210bd1e04aab2d7c339bfb9f2e645467d870ee2",
+    "test/scalar-range-bench-build.sh": "0a5b1d81d58dd613e1a9574f1c308e8fc8244525ca8557e133c71677d97e59c2",
+    "test/scalar-range-bench-run.py": "98106cae85ae066aa7af6d0de6c21ec71c0a33c35a00dddcd0335a9d2718f172",
+    "Makefile": "109b89802c08c7029f5d77b1817f4fba53dc94bf603246925436cb2bcae01b5a"
+  },
+  "gates": {
+    "proof": "601/601",
+    "native": "8modesexit0",
+    "fullnative": "155helpers32449/32449zero skips",
+    "goldenoff": "492byteidentical",
+    "trial": "72statuses0;59sealedhashes;12summariesindependentexactaudit"
+  },
+  "decision": "defaultOFF optin;actualonecheckremoved,processinstructionslower,NO elapsedwin;codebytes+27.2%;phase2/3pending"
+}
