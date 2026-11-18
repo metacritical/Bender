@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/Users/pankajdoharey/Development/Projects/janet/test/native-proof-reuse-audit.py", line 67, in <module>
+    off,on = [check(stage,root/stage/f'{case}-{i}',case,i) for i in (0,1)]
+  File "/Users/pankajdoharey/Development/Projects/janet/test/native-proof-reuse-audit.py", line 67, in <listcomp>
+    off,on = [check(stage,root/stage/f'{case}-{i}',case,i) for i in (0,1)]
+  File "/Users/pankajdoharey/Development/Projects/janet/test/native-proof-reuse-audit.py", line 47, in check
+    assert json.loads(stem.with_suffix('.command.json').read_text()) == [
+AssertionError

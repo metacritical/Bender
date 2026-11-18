@@ -1,0 +1,8 @@
+==22489==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016ba40000; bottom 0x00010c888000; size: 0x00005f1b8000 (1595637760)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+trace (private-add 3 3)
+trace (private-add 3 3)
+trace (private-add 3 3)
+native_init: available 5 frame executors
+private exact-source hooks prepare=117 args=84 take=99

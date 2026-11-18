@@ -1,0 +1,107 @@
+[
+  {
+    "case": "light",
+    "off": {
+      "case": "light",
+      "mode": "private",
+      "calls": 2,
+      "n": 4096,
+      "reps": 32,
+      "preflight_only": true,
+      "attribution": 0,
+      "registry_count": 6,
+      "private_enabled": 1,
+      "attached_mask": 13,
+      "fpcr": "0000000000000000",
+      "elapsed_ns": null,
+      "result_bits": "417004c000000000",
+      "checksum_bits": "41c004c000000000"
+    },
+    "on": {
+      "case": "light",
+      "mode": "private",
+      "calls": 2,
+      "n": 4096,
+      "reps": 32,
+      "preflight_only": true,
+      "attribution": 0,
+      "registry_count": 6,
+      "private_enabled": 1,
+      "attached_mask": 13,
+      "fpcr": "0000000000000000",
+      "elapsed_ns": null,
+      "result_bits": "417004c000000000",
+      "checksum_bits": "41c004c000000000"
+    }
+  },
+  {
+    "case": "rich",
+    "off": {
+      "case": "rich",
+      "mode": "private",
+      "calls": 2,
+      "n": 4096,
+      "reps": 32,
+      "preflight_only": true,
+      "attribution": 0,
+      "registry_count": 6,
+      "private_enabled": 1,
+      "attached_mask": 23,
+      "fpcr": "0000000000000000",
+      "elapsed_ns": null,
+      "result_bits": "40d7f7f800000000",
+      "checksum_bits": "4127f7f800000000"
+    },
+    "on": {
+      "case": "rich",
+      "mode": "private",
+      "calls": 2,
+      "n": 4096,
+      "reps": 32,
+      "preflight_only": true,
+      "attribution": 0,
+      "registry_count": 6,
+      "private_enabled": 1,
+      "attached_mask": 23,
+      "fpcr": "0000000000000000",
+      "elapsed_ns": null,
+      "result_bits": "40d7f7f800000000",
+      "checksum_bits": "4127f7f800000000"
+    }
+  },
+  {
+    "case": "direct",
+    "off": {
+      "case": "direct",
+      "mode": "private",
+      "calls": 2,
+      "n": 4096,
+      "reps": 32,
+      "preflight_only": true,
+      "attribution": 0,
+      "registry_count": 6,
+      "private_enabled": 1,
+      "attached_mask": 33,
+      "fpcr": "0000000000000000",
+      "elapsed_ns": null,
+      "result_bits": "417004c000000000",
+      "checksum_bits": "41c004c000000000"
+    },
+    "on": {
+      "case": "direct",
+      "mode": "private",
+      "calls": 2,
+      "n": 4096,
+      "reps": 32,
+      "preflight_only": true,
+      "attribution": 0,
+      "registry_count": 6,
+      "private_enabled": 1,
+      "attached_mask": 33,
+      "fpcr": "0000000000000000",
+      "elapsed_ns": null,
+      "result_bits": "417004c000000000",
+      "checksum_bits": "41c004c000000000"
+    }
+  }
+]

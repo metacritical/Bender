@@ -137,6 +137,12 @@ int bender_native_matches(BenderFuncDef *d, const BenderNativeCode *n) {
     return native_structure_matches(d, n) && bender_verify(d) == 0;
 }
 
+/* AI-authored private-sidecar proof replay. Keep the live structural and
+ * symbol-map checks; reuse only well-formedness of the immutable words. */
+int bender_native_matches_proven_words(BenderFuncDef *d, const BenderNativeCode *n) {
+    return native_structure_matches(d, n) && bender_verify_symbolmap(d) == 0;
+}
+
 /* VM region re-entry validation for a definition with a descriptor set:
  * run the exact structural compare, amortizing bender_verify to the first
  * validation of this (definition, descriptor) pair (deterministic over

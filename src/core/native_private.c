@@ -7,6 +7,7 @@
 #include <bender-native-private.h>
 #include "state.h"
 #include "fiber.h"
+#include "compile.h"
 #endif
 #include <math.h>
 #include <stdlib.h>
@@ -23,6 +24,7 @@ static BENDER_THREAD_LOCAL const BenderNativePrivateSpec *private_specs[PRIVATE_
 static BENDER_THREAD_LOCAL unsigned char private_poison[PRIVATE_LIMIT];
 static BENDER_THREAD_LOCAL uint32_t private_count;
 static BENDER_THREAD_LOCAL int private_enabled;
+static BENDER_THREAD_LOCAL int private_proof_reuse;
 
 static uint64_t private_bits(double value) {
     uint64_t bits;
@@ -73,6 +75,37 @@ static int private_spec_valid(const BenderNativePrivateSpec *s) {
         (w[4] >> 8) == post_dest;
 }
 
+/* AI-authored registration certificate. ABI v1 already requires immutable
+ * executable-lifetime spec, descriptor and backing words. Only those static
+ * facts are reused; no live definition, frame, epoch or symbol map is cached.
+ * The verifier's non-debug inputs are length, words, slots, arity, flags,
+ * environment/definition/constant counts. Bind descriptor fields by a fresh
+ * exact compare at use; the private live gates require zero environments,
+ * definitions and named args; the descriptor has zero constants. If the
+ * verifier acquires another non-debug input, revisit both this projection and
+ * the live checks. The temporary definition never escapes registration. */
+static int private_certify_words(const BenderNativeCode *n) {
+    BenderFuncDef projected = {0};
+    projected.bytecode = (uint32_t *)n->words; /* bender_verify is read-only */
+    projected.bytecode_length = n->length;
+    projected.slotcount = n->slotcount;
+    projected.arity = n->arity;
+    projected.min_arity = n->min_arity;
+    projected.max_arity = n->max_arity;
+    projected.flags = n->flags;
+    projected.constants_length = n->constants_length;
+    projected.environments_length = 0;
+    projected.defs_length = 0;
+    return bender_verify(&projected) == 0;
+}
+
+/* Only callers that just obtained s from the unpoisoned registry (and
+ * checked the live zero counts) may use the registered certificate. */
+static int private_matches_registered(BenderFuncDef *d, const BenderNativePrivateSpec *s) {
+    return private_proof_reuse ? bender_native_matches_proven_words(d, s->code)
+                               : bender_native_matches(d, s->code);
+}
+
 static int private_gate(BenderFiber *f) {
     return private_enabled && bender_vm.native_continuation && !bender_native_force_deopt &&
         f && bender_vm.fiber == f && !(f->flags & BENDER_FIBER_BREAKPOINT) &&
@@ -89,7 +122,7 @@ static BenderFuncDef *private_frame(BenderFiber *f, uint32_t index,
     if (!frame->func || frame->env || (frame->func->gc.flags & BENDER_FUNCFLAG_TRACE)) return NULL;
     BenderFuncDef *d = frame->func->def;
     if (!d || d->native_code != s->code || d->environments_length || d->defs_length ||
-            d->named_args_count || !bender_native_matches(d, s->code)) return NULL;
+            d->named_args_count || !private_matches_registered(d, s)) return NULL;
     return d;
 }
 
@@ -158,6 +191,8 @@ BENDER_API void bender_native_private_init(void) {
 #ifdef BENDER_NATIVE_EXECUTORS
     const char *value = getenv("BENDER_NATIVE_PRIVATE_CALLS");
     private_enabled = value && !strcmp(value, "1");
+    value = getenv("BENDER_NATIVE_PRIVATE_PROOF_REUSE");
+    private_proof_reuse = value && !strcmp(value, "1");
 #endif
 }
 
@@ -185,7 +220,7 @@ BENDER_API int bender_native_private_register(const BenderNativePrivateSpec *s) 
         if (private_specs[i] != s) private_poison[i] = 1;
         return !private_poison[i];
     }
-    if (!private_spec_valid(s) || private_count == PRIVATE_LIMIT) return 0;
+    if (!private_spec_valid(s) || private_count == PRIVATE_LIMIT || !private_certify_words(s->code)) return 0;
     private_specs[private_count++] = s;
     return 1;
 #else
@@ -290,7 +325,7 @@ BENDER_API int bender_native_private_call(BenderNativePrivateContext *c,
     const BenderNativePrivateSpec *s = private_lookup(fun->def->native_code);
     if (!s || s->role != BENDER_NATIVE_PRIVATE_LEAF || (fun->gc.flags & BENDER_FUNCFLAG_TRACE) ||
             fun->def->environments_length || fun->def->defs_length || fun->def->named_args_count ||
-            !bender_native_matches(fun->def, s->code)) goto refuse;
+            !private_matches_registered(fun->def, s)) goto refuse;
     c->callee = s;
     uint32_t *next = NULL;
     int status = bender_native_call_enter(f, target, 2, *pc, &next);

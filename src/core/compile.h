@@ -29,6 +29,12 @@
 #include "regalloc.h"
 #endif
 
+/* AI-authored internal verifier components. The second requires an immutable
+ * descriptor whose instruction/scalar obligations have already been proved.
+ * It is not a general verifier or a substitute for bender_native_matches. */
+int bender_verify_symbolmap(const BenderFuncDef *def);
+int bender_native_matches_proven_words(BenderFuncDef *def, const BenderNativeCode *code);
+
 /* Levels for compiler warnings */
 typedef enum {
     BENDER_C_LINT_RELAXED,

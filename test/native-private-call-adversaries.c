@@ -70,6 +70,20 @@ static void private_adversarial_prepare_refuse(BenderFiber *f,uint32_t *pc,
     private_adversarial_unchanged(f,&before);
 }
 
+/* Exercise the live symbolmap storage directly. Each mutation is restored before
+ * the next check (and before any collector can observe the definition). */
+#define PRIVATE_ADVERSARIAL_MAP_CODES(definition,ACTION) do { \
+    BenderFuncDef *_d=(definition); \
+    assert(_d->symbolmap && _d->symbolmap_length>0); \
+    BenderSymbolMap *_m=&_d->symbolmap[0], _saved_map=*_m; \
+    _m->birth_pc=UINT32_MAX; _m->death_pc=(uint32_t)_d->environments_length; \
+    assert(bender_verify(_d)==10); ACTION; *_m=_saved_map; \
+    _m->slot_index=(uint32_t)_d->slotcount; assert(bender_verify(_d)==11); ACTION; *_m=_saved_map; \
+    _m->birth_pc=(uint32_t)_d->bytecode_length; assert(bender_verify(_d)==12); ACTION; *_m=_saved_map; \
+    _m->death_pc=(uint32_t)_d->bytecode_length+1u; assert(bender_verify(_d)==13); ACTION; *_m=_saved_map; \
+    _m->symbol=NULL; assert(bender_verify(_d)==14); ACTION; *_m=_saved_map; \
+} while (0)
+
 static void private_adversarial_cases(BenderTable *env) {
     assert(!mutation_kind && !gc_armed && !watch_budget);
     int enabled=bender_native_private_enabled();
@@ -98,6 +112,8 @@ static void private_adversarial_cases(BenderTable *env) {
     f->data[f->frame+specs[3]->arg_slot[1]]=bender_wrap_number(0.0);
     private_adversarial_prepare_refuse(f,pc,producer,-0.0); /* Equal value, different bits. */
     f->data[f->frame+specs[3]->arg_slot[1]]=original_second;
+    PRIVATE_ADVERSARIAL_MAP_CODES(functions[3]->def,
+        private_adversarial_prepare_refuse(f,pc,producer,3));
     bender_native_private_set_enabled(0);
     private_adversarial_prepare_refuse(f,pc,producer,3);
     bender_native_private_set_enabled(1);
@@ -147,6 +163,8 @@ static void private_adversarial_cases(BenderTable *env) {
     BenderNativePrivateContext args=c;
     double a=0,b=0;
     assert(bender_native_private_args(&c,f,&pc,&a,&b) && a==producer && b==3);
+    PRIVATE_ADVERSARIAL_MAP_CODES(functions[0]->def, private_adversarial_args_refuse(f,pc,args));
+    PRIVATE_ADVERSARIAL_MAP_CODES(functions[3]->def, private_adversarial_args_refuse(f,pc,args));
 
     c=args; c.args[0]+=1; private_adversarial_args_refuse(f,pc,c);
     c=args; c.args[0]=NAN; private_adversarial_args_refuse(f,pc,c);
@@ -216,6 +234,8 @@ static void private_adversarial_cases(BenderTable *env) {
     f->data[f->frame+specs[3]->result_slot]=bender_wrap_number(7);
     private_adversarial_take_refuse(f,pc,result);
     f->data[f->frame+specs[3]->result_slot]=boxed;
+    /* Only the resumed caller is required here. The child frame has popped. */
+    PRIVATE_ADVERSARIAL_MAP_CODES(functions[3]->def, private_adversarial_take_refuse(f,pc,result));
     c=result; double value=0;
     assert(bender_native_private_take(&c,f,&pc,&value) && value==6);
     assert(c.state==BENDER_NATIVE_PRIVATE_EMPTY);
@@ -228,3 +248,5 @@ static void private_adversarial_cases(BenderTable *env) {
     bender_gcunroot(bender_wrap_fiber(f));
     if (old_fiber) bender_gcunroot(bender_wrap_fiber(old_fiber));
 }
+
+#undef PRIVATE_ADVERSARIAL_MAP_CODES

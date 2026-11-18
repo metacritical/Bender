@@ -1,0 +1,45 @@
+trace (private-add 3 3)
+trace (private-add 3 3)
+trace (private-add 3 3)
+native_init: available 5 frame executors
+private exact-source hooks prepare=117 args=84 take=99
+trace (private-add 3 3)
+trace (private-add 3 3)
+trace (private-add 3 3)
+native_init: available 5 frame executors
+boundary growth stage=0 skipped: private packet route unavailable
+boundary growth stage=1 skipped: private packet route unavailable
+boundary growth stage=2 skipped: private packet route unavailable
+private exact-source hooks prepare=95 args=0 take=0
+trace (private-add 3 3)
+trace (private-add 3 3)
+trace (private-add 3 3)
+native_init: available 5 frame executors
+private exact-source hooks prepare=117 args=84 take=99
+trace (private-add 3 3)
+trace (private-add 3 3)
+trace (private-add 3 3)
+native_init: available 5 frame executors
+private exact-source hooks prepare=117 args=84 take=99
+trace (private-add 3 3)
+trace (private-add 3 3)
+trace (private-add 3 3)
+native_init: available 5 frame executors
+private exact-source hooks prepare=116 args=85 take=102
+trace (private-add 3 3)
+trace (private-add 3 3)
+trace (private-add 3 3)
+native_init: available 5 frame executors
+boundary growth stage=0 skipped: private packet route unavailable
+boundary growth stage=1 skipped: private packet route unavailable
+boundary growth stage=2 skipped: private packet route unavailable
+private exact-source hooks prepare=0 args=0 take=0
+==23066==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f700000; bottom 0x000108b58000; size: 0x000066ba8000 (1723498496)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+trace (private-add 3 3)
+trace (private-add 3 3)
+trace (private-add 3 3)
+native_init: available 5 frame executors
+private exact-source hooks prepare=117 args=84 take=99
+native-private-call correctness matrix passed: /tmp/bender-proof-reuse-bgRIinha/native-private-call-SbEevOsq
