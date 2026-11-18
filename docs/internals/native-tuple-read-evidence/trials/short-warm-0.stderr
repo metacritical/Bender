@@ -1,0 +1,19 @@
+native_init: available 1 frame executors
+        0.01 real         0.00 user         0.00 sys
+             5193728  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                 482  page reclaims
+                   7  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                  13  involuntary context switches
+           140458993  instructions retired
+            35658938  cycles elapsed
+             3588456  peak memory footprint

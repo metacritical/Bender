@@ -1,0 +1,19 @@
+# AI-authored ordinary indexed-fold witness. No tuple or array is allocated
+# inside the selected fold. Caller-owned input stays in its boxed frame slot.
+(defn residency-tuple-fold [data n]
+  (var i 0)
+  (var sum 0)
+  (while (< i n)
+    (+= sum (get data i))
+    (++ i))
+  sum)
+
+(defn residency-tuple-source-caller []
+  (def values [1 2.5 -0.5 4])
+  (assert (= 0 (residency-tuple-fold values 0)))
+  (assert (= 7 (residency-tuple-fold values 4)))
+  # Mutable and non-unit bounds inputs still use the exact generic path.
+  (assert (= 3.5 (residency-tuple-fold @[1 2.5] 2)))
+  (assert (= 3.5 (residency-tuple-fold [1 2.5] 1.5)))
+  true)
+(assert (residency-tuple-source-caller))
