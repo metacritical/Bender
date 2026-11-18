@@ -1,0 +1,17 @@
+{ 3.84 4.46 4.09 }
+18589  90.1 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/155.1.97.57/Helpers/Brave Browser Helper (Renderer).app/Contents/MacOS/Brave Browser Helper (Renderer)
+86505  15.8 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/155.1.97.57/Helpers/Brave Browser Helper (Renderer).app/Contents/MacOS/Brave Browser Helper (Renderer)
+27773  15.5 /Applications/c0ntext.app/Contents/MacOS/c0ntext-engine
+76177   9.8 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/155.1.97.57/Helpers/Brave Browser Helper (Renderer).app/Contents/MacOS/Brave Browser Helper (Renderer)
+  434   9.4 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+18462   8.8 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder
+ 7234   5.0 /Applications/Anton.app/Contents/Resources/node/bin/node
+  709   2.9 /System/Library/PrivateFrameworks/IDS.framework/identityservicesd.app/Contents/MacOS/identityservicesd
+  450   2.7 /usr/sbin/coreaudiod
+88020   2.5 /System/Library/PrivateFrameworks/XprotectFramework.framework/Versions/A/XPCServices/XprotectService.xpc/Contents/MacOS/XprotectService
+62822   2.4 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper (Renderer).app/Contents/MacOS/Antigravity Helper (Renderer)
+18599   2.1 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/155.1.97.57/Helpers/Brave Browser Helper.app/Contents/MacOS/Brave Browser Helper
+  607   1.6 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+93300   1.6 /Users/pankajdoharey/.opencode/bin/opencode
+18591   1.3 /Applications/Brave Browser.app/Contents/MacOS/Brave Browser
+18600   1.3 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/155.1.97.57/Helpers/Brave Browser Helper.app/Contents/MacOS/Brave Browser Helper

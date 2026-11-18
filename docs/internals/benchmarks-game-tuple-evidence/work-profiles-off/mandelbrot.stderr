@@ -1,0 +1,2 @@
+native_init: available 1 frame executors
+work-profile: interpreted=809171 native-ops=17721946 vm-exits=40000 chained=0 (/tmp/bender-clbg-hyr8MRI1/work-profiles-off/mandelbrot.json)

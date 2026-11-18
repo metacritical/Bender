@@ -1,0 +1,209 @@
+{
+  "binary-trees": {
+    "off": {
+      "__TEXT,__text": {
+        "bytes": 701764,
+        "sha256": "04ad405e2280db3dc77090d417615edebe162be5a7727275c0342ab9964b8c74"
+      },
+      "__TEXT,__const": {
+        "bytes": 454128,
+        "sha256": "c533224074a307db25850fc7a4da2cfad9a03e276e6a96637b4bfb1120845986"
+      }
+    },
+    "default": {
+      "__TEXT,__text": {
+        "bytes": 701764,
+        "sha256": "faccba25cae8a5c93d24fa0eeb5e0c4fa9128d3acac76e9b63020a03444777cd"
+      },
+      "__TEXT,__const": {
+        "bytes": 454128,
+        "sha256": "e5a7df164b8f01b84acbb4e4336a8b94f1dff19cc92d361779d96848da6bbc7f"
+      }
+    },
+    "equal": false
+  },
+  "fannkuch": {
+    "off": {
+      "__TEXT,__text": {
+        "bytes": 706224,
+        "sha256": "f5dff5a45ba399820168decd0bd97ac02225c88dc0251ac75026ed2f3aa3a1bb"
+      },
+      "__TEXT,__const": {
+        "bytes": 454448,
+        "sha256": "16bfdaae833c9c15aa0bcb48b00fc730fa64ca3000fd1d865b03788afbde60dd"
+      }
+    },
+    "default": {
+      "__TEXT,__text": {
+        "bytes": 706224,
+        "sha256": "92bdd6c89b51c5e5f555c872911b4a166aae29fdea0c9dd18a5cfe03b719734e"
+      },
+      "__TEXT,__const": {
+        "bytes": 454448,
+        "sha256": "1f3da5e9bdd76c688c90c18d28806757843bd5396bf74ee59508a2aba03c6e69"
+      }
+    },
+    "equal": false
+  },
+  "fasta": {
+    "off": {
+      "__TEXT,__text": {
+        "bytes": 726516,
+        "sha256": "5b6f47dadbd37fdd628b4934fda9db53aa52b679fb85bf123fc1675124585526"
+      },
+      "__TEXT,__const": {
+        "bytes": 457600,
+        "sha256": "0f269354bf5624ba9e52301147314984178ecc13c1063606b5ff9bb4f0a33dbf"
+      }
+    },
+    "default": {
+      "__TEXT,__text": {
+        "bytes": 726516,
+        "sha256": "3760060355b5a8bf33852d3af311b0a0437c118f07e83b1c30c3b339f224af91"
+      },
+      "__TEXT,__const": {
+        "bytes": 457600,
+        "sha256": "2039fe5ccfa41c7fa4b0b43ddb9b74c0e6ad28530058c92c0a983973d88ecbe6"
+      }
+    },
+    "equal": false
+  },
+  "k-nucleotide": {
+    "off": {
+      "__TEXT,__text": {
+        "bytes": 721356,
+        "sha256": "fa994192a281fc59d10f55508675edffeb77f2cd42c7097c5f36286a87d66b71"
+      },
+      "__TEXT,__const": {
+        "bytes": 456144,
+        "sha256": "86d39062e518fdd42634c958d87a81488d01b2c673a459d36bc5bd6e53005e87"
+      }
+    },
+    "default": {
+      "__TEXT,__text": {
+        "bytes": 721356,
+        "sha256": "6a82ae8dba630f37b7a355bf8f27196847c4241502ee7f94f7052b65af3ed0cb"
+      },
+      "__TEXT,__const": {
+        "bytes": 456144,
+        "sha256": "9dde419e134d872d5a6339e26534afa825e5555e4a9ac86d941fdd6113bee89d"
+      }
+    },
+    "equal": false
+  },
+  "mandelbrot": {
+    "off": {
+      "__TEXT,__text": {
+        "bytes": 686372,
+        "sha256": "56c582565a6385bd2c707672236677ce7f0eebcfc9086cf476c73b77ee25dcc1"
+      },
+      "__TEXT,__const": {
+        "bytes": 453680,
+        "sha256": "71f0dbc7a4ca25a2c7edbfee5ce8528c93e64171ed033a92b27211c6ba87cc40"
+      }
+    },
+    "default": {
+      "__TEXT,__text": {
+        "bytes": 686372,
+        "sha256": "1c1c563d2960c678eae78672f6c57297c3d149831fe2bf3f364319f29c8d70b7"
+      },
+      "__TEXT,__const": {
+        "bytes": 453680,
+        "sha256": "02b1573dd12f393546f39e374220f74d195a5f6e9612798c62bab25a0aa76d8b"
+      }
+    },
+    "equal": false
+  },
+  "nbody": {
+    "off": {
+      "__TEXT,__text": {
+        "bytes": 782972,
+        "sha256": "6d6738dd8a704abeff1e25099cf333acb325449cb7c8732253db831c47a692a3"
+      },
+      "__TEXT,__const": {
+        "bytes": 458040,
+        "sha256": "363f4b2efdd738a39688baff4252796a9b13d6e1ce20b220bf1d7c51f0ab56d1"
+      }
+    },
+    "default": {
+      "__TEXT,__text": {
+        "bytes": 782972,
+        "sha256": "88287d41fbbf0ae7bd554edde17d46b954d6f07b025182b13ce7e7098ae110ec"
+      },
+      "__TEXT,__const": {
+        "bytes": 458040,
+        "sha256": "bb0641110fe74b270e03122ea3707134ad3f2ff7994a1ec2b94fdf8651b2ada6"
+      }
+    },
+    "equal": false
+  },
+  "regex-redux": {
+    "off": {
+      "__TEXT,__text": {
+        "bytes": 708852,
+        "sha256": "70544e81a9704a2b9ca41c5c7f61e9549651f78c096ed65fdac03f44f68e5e17"
+      },
+      "__TEXT,__const": {
+        "bytes": 456752,
+        "sha256": "7c3c230c46a7b0b6fa279d341b15e1cfa36fbb55d18e2a6b25b3657dc434e0dd"
+      }
+    },
+    "default": {
+      "__TEXT,__text": {
+        "bytes": 708852,
+        "sha256": "e161eb9faa8053be3c6b2cd31c229541db732573b2f7669a0279d00f058dff10"
+      },
+      "__TEXT,__const": {
+        "bytes": 456752,
+        "sha256": "3c934ce8f8ae0b446af0b6c45de8a37249a1334c81aa6e44802c63479bd87dc3"
+      }
+    },
+    "equal": false
+  },
+  "revcomp": {
+    "off": {
+      "__TEXT,__text": {
+        "bytes": 723480,
+        "sha256": "ab0f7a86f4345f41e19712f827f06e6da4f8ce692b7d0f706896bc125ca2d49f"
+      },
+      "__TEXT,__const": {
+        "bytes": 455408,
+        "sha256": "06b29b28f500c8ba54b3e496b2e20b9e3c56b1859d28262bcb8f33dafc010caa"
+      }
+    },
+    "default": {
+      "__TEXT,__text": {
+        "bytes": 723480,
+        "sha256": "1aecf005506601b91c340a89cbc963aa6d1807963753fdc8aec43e87d49d89a0"
+      },
+      "__TEXT,__const": {
+        "bytes": 455408,
+        "sha256": "e751371cba573bb9dc1f598e628d6edffdcc2e140dec3b1b49e465103407dced"
+      }
+    },
+    "equal": false
+  },
+  "spectralnorm": {
+    "off": {
+      "__TEXT,__text": {
+        "bytes": 714448,
+        "sha256": "dc11b09aeb3de24596b4b1bc830cf47975a4a9a8bf1f684fd2e66989d327eceb"
+      },
+      "__TEXT,__const": {
+        "bytes": 454640,
+        "sha256": "bb219c16948b1c0ddcb659906e5d00b40bb1b316d49dfc19397894177a397271"
+      }
+    },
+    "default": {
+      "__TEXT,__text": {
+        "bytes": 714448,
+        "sha256": "96eec9d30c1fd92dcc8a5ea0bd2f92d467c3c9139be392e3abc7b2331139f6af"
+      },
+      "__TEXT,__const": {
+        "bytes": 454640,
+        "sha256": "df4bd68efcd898b33486d3e400a4f9f7acc2414cf727701ccec37b5c6ed159a9"
+      }
+    },
+    "equal": false
+  }
+}

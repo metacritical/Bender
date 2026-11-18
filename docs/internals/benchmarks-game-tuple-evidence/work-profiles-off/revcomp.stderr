@@ -1,0 +1,2 @@
+native_init: available 3 frame executors
+work-profile: interpreted=20903 native-ops=274663 vm-exits=20186 chained=0 (/tmp/bender-clbg-hyr8MRI1/work-profiles-off/revcomp.json)

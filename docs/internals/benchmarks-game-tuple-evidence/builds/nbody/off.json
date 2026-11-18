@@ -1,0 +1,25 @@
+{
+  "stdin": null,
+  "argv": [
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+    "--aot",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/nbody.ben",
+    "--native",
+    "--no-auto-pgo",
+    "-o",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/nbody/off"
+  ],
+  "policy": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C",
+    "CC": "/usr/bin/clang",
+    "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_TUPLE_READ": "0",
+    "BENDER_NATIVE_TUPLE_DOT": "0"
+  },
+  "status": 0,
+  "elapsed_ns": null,
+  "stdout_sha256": "5ff114a1e29b5760a147d8062535159355dfc36c2195868304a00cf8c753e261",
+  "stdout_bytes": 2482
+}

@@ -1,0 +1,23 @@
+{
+  "stdin": null,
+  "argv": [
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+    "--aot",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/fasta.ben",
+    "--native",
+    "--no-auto-pgo",
+    "-o",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/fasta/default"
+  ],
+  "policy": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C",
+    "CC": "/usr/bin/clang",
+    "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+    "BENDER_NATIVE_EXECUTORS": "1"
+  },
+  "status": 0,
+  "elapsed_ns": null,
+  "stdout_sha256": "9bd079e9a17e4ce99361e3641b31c54f3afa2a279638a0721fb5f0669d1b328e",
+  "stdout_bytes": 3012
+}

@@ -1,0 +1,15 @@
+{
+  "stdin": null,
+  "argv": [
+    "/private/tmp/bender-clbg-hyr8MRI1/images/binary-trees/default",
+    "10"
+  ],
+  "policy": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C"
+  },
+  "status": 0,
+  "elapsed_ns": null,
+  "stdout_sha256": "b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb",
+  "stdout_bytes": 223
+}

@@ -1,0 +1,22 @@
+{
+  "stdin": null,
+  "argv": [
+    "/opt/homebrew/bin/sbcl",
+    "--noinform",
+    "--no-sysinit",
+    "--no-userinit",
+    "--non-interactive",
+    "--load",
+    "/private/tmp/bender-clbg-hyr8MRI1/sbcl/spectralnorm.fasl",
+    "--eval",
+    "(cl-user::game-main 2000)"
+  ],
+  "policy": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C"
+  },
+  "status": 0,
+  "elapsed_ns": 1099644459,
+  "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+  "stdout_bytes": 12
+}

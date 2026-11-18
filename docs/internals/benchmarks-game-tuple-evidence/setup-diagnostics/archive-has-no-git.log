@@ -1,0 +1,259 @@
+sh test/suite-lane-stop-straggler.sh
+--- BENDER_SPAWN_BATCH=1 ---
+suite-lane-stop-straggler PASSED
+PASS batch=1: marker and clean exit
+--- BENDER_SPAWN_BATCH=4 ---
+suite-lane-stop-straggler PASSED
+PASS batch=4: marker and clean exit
+--- BENDER_SPAWN_BATCH=16 ---
+suite-lane-stop-straggler PASSED
+PASS batch=16: marker and clean exit
+python3 test/callback-refresh-source-order.py
+AI-authored corrected callback/ARRAY source-order contract and three negative checks passed
+python3 test/callback-refresh-build-check.py
+AI-authored callback fixture generated-source correspondence passed
+cc -O2 -g -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -DBENDER_NATIVE_EXECUTORS -UNDEBUG -Isrc/core -rdynamic \
+		-DCALLBACK_REFRESH_AMALGAMATION='"/private/tmp/bender-clbg-hyr8MRI1/checkout/build/c/bender.c"' \
+		test/c/test-vm-callback-refresh.c -lm -lpthread -ldl -o build/test-vm-callback-refresh
+In file included from test/c/test-vm-callback-refresh.c:9:
+src/core/bytecode_liveness.c:210:32: warning: '/*' within block comment [-Wcomment]
+  210 |  * from that store. Sets *birth/*death; returns 0 if there is none. */
+      |                                ^
+src/core/ev.c:108:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  108 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:67:34: note: previous definition is here
+   67 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+src/core/ev.c:6654:18: warning: unused variable 'root' [-Wunused-variable]
+ 6654 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+src/core/os.c:1432:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1432 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+In file included from test/c/test-vm-callback-refresh.c:9:
+src/core/proc.c:1295:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1295 | };
+      | ^
+src/core/proc.c:3268:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 3268 | };
+      | ^
+src/core/specials_destructure.c:202:36: warning: unused variable 'vv' [-Wunused-variable]
+  202 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+src/core/specials_ctlcond.c:516:22: warning: unused function 'benderc_condjump_emit' [-Wunused-function]
+  516 | BENDERC_PRIVATE void benderc_condjump_emit(BenderCompiler *c, int32_t **list) {
+      |                      ^~~~~~~~~~~~~~~~~~~~~
+src/core/abstract.c:284:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  284 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/ev.c:1287:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1287 | static void flag_chanpend_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+src/core/gc_sweep.c:370:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+  370 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+12 warnings generated.
+BENDER_LANES=0 BENDER_LANE_PAGES=1  ./build/test-vm-callback-refresh
+AI-authored corrected callback refresh ordinary contracts passed cases=72
+cc -Ibuild -O2 -g -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -DBENDER_NATIVE_EXECUTORS -UNDEBUG -Isrc/core -rdynamic \
+		-DARRAY_ENSURE_AMALGAMATION='"/private/tmp/bender-clbg-hyr8MRI1/checkout/build/c/bender.c"' \
+		test/c/test-array-ensure-validation.c -lm -lpthread -ldl -o build/test-array-ensure-validation
+In file included from test/c/test-array-ensure-validation.c:23:
+src/core/bytecode_liveness.c:210:32: warning: '/*' within block comment [-Wcomment]
+  210 |  * from that store. Sets *birth/*death; returns 0 if there is none. */
+      |                                ^
+src/core/ev.c:108:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  108 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:67:34: note: previous definition is here
+   67 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+src/core/ev.c:6654:18: warning: unused variable 'root' [-Wunused-variable]
+ 6654 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+src/core/os.c:1432:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1432 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+In file included from test/c/test-array-ensure-validation.c:23:
+src/core/proc.c:1295:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1295 | };
+      | ^
+src/core/proc.c:3268:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 3268 | };
+      | ^
+src/core/specials_destructure.c:202:36: warning: unused variable 'vv' [-Wunused-variable]
+  202 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+test/c/test-array-ensure-validation.c:46:92: warning: comparison of integers of different signs: 'int32_t' (aka 'int') and 'uint32_t' (aka 'unsigned int') [-Wsign-compare]
+   46 |     assert(!watched && a->data==data && a->count==1 && a->capacity==capacity && a->gc.flags==flags);
+      |                                                                                 ~~~~~~~~~~~^ ~~~~~
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/assert.h:72:25: note: expanded from macro 'assert'
+   72 |     (__builtin_expect(!(e), 0) ? __assert_rtn(__func__, __ASSERT_FILE_NAME, __LINE__, #e) : (void)0)
+      |                         ^
+In file included from test/c/test-array-ensure-validation.c:23:
+src/core/specials_ctlcond.c:516:22: warning: unused function 'benderc_condjump_emit' [-Wunused-function]
+  516 | BENDERC_PRIVATE void benderc_condjump_emit(BenderCompiler *c, int32_t **list) {
+      |                      ^~~~~~~~~~~~~~~~~~~~~
+src/core/abstract.c:284:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  284 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/ev.c:1287:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1287 | static void flag_chanpend_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+src/core/gc_sweep.c:370:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+  370 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+13 warnings generated.
+BENDER_LANES=0  ./build/test-array-ensure-validation
+ABI Bender=8 size_t=8 byte_limit=2305843009213693951
+ABI byte overflow unreachable for positive int32 target; saturated request intercepted without allocation
+AI-authored ensure validation/no-op/positive/saturation/OOM-atomicity/callback/GC tests passed
+cc -Ibuild -O2 -g -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -DBENDER_NATIVE_EXECUTORS -UNDEBUG -Isrc/core -rdynamic \
+		-DFAST_EXIT_AMALGAMATION='"/private/tmp/bender-clbg-hyr8MRI1/checkout/build/c/bender.c"' \
+		test/c/test-fast-exit-teardown.c -lm -lpthread -ldl -o build/test-fast-exit-teardown
+In file included from test/c/test-fast-exit-teardown.c:24:
+src/core/bytecode_liveness.c:210:32: warning: '/*' within block comment [-Wcomment]
+  210 |  * from that store. Sets *birth/*death; returns 0 if there is none. */
+      |                                ^
+src/core/ev.c:108:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  108 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:67:34: note: previous definition is here
+   67 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+src/core/ev.c:6654:18: warning: unused variable 'root' [-Wunused-variable]
+ 6654 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+src/core/os.c:1432:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1432 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+In file included from test/c/test-fast-exit-teardown.c:24:
+src/core/proc.c:1295:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1295 | };
+      | ^
+src/core/proc.c:3268:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 3268 | };
+      | ^
+src/core/specials_destructure.c:202:36: warning: unused variable 'vv' [-Wunused-variable]
+  202 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+src/core/specials_ctlcond.c:516:22: warning: unused function 'benderc_condjump_emit' [-Wunused-function]
+  516 | BENDERC_PRIVATE void benderc_condjump_emit(BenderCompiler *c, int32_t **list) {
+      |                      ^~~~~~~~~~~~~~~~~~~~~
+src/core/abstract.c:284:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  284 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/ev.c:1287:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1287 | static void flag_chanpend_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+src/core/gc_sweep.c:370:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+  370 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+12 warnings generated.
+BENDER_LANES=0  ./build/test-fast-exit-teardown embedder > build/test-fast-exit-embedder.out
+embedder: created=800 gc=800 perthread=800
+embedder: threaded channels=64 gc=64 perthread=64
+embedder: heap bytes grown by run=20940128 still in use after teardown=801440
+embedder reinit: created=800 gc=800 perthread=800
+embedder reinit: threaded channels=64 gc=64 perthread=64
+ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}detect_leaks=0" \
+		BENDER_LANES=0  ./build/test-fast-exit-teardown exit > build/test-fast-exit-exit.out
+exit: created=800 gc=800 perthread=800
+exit: threaded channels=64 gc=64 perthread=64
+exit: heap bytes grown by run=20940128 still in use after teardown=20830560
+BENDER_LANES=0  ./build/test-fast-exit-teardown exit-full > build/test-fast-exit-exit-full.out
+exit-full: created=800 gc=800 perthread=800
+exit-full: threaded channels=64 gc=64 perthread=64
+exit-full: heap bytes grown by run=20940128 still in use after teardown=801440
+BENDER_LANES=0  ./build/test-fast-exit-teardown exit-default > build/test-fast-exit-exit-default.out
+exit-default: created=800 gc=800 perthread=800
+exit-default: threaded channels=64 gc=64 perthread=64
+exit-default: heap bytes grown by run=20940128 still in use after teardown=20830560
+cmp build/test-fast-exit-embedder.out build/test-fast-exit-exit.out
+cmp build/test-fast-exit-embedder.out build/test-fast-exit-exit-full.out
+cmp build/test-fast-exit-embedder.out build/test-fast-exit-exit-default.out
+python3 test/callback-refresh-source-order.py
+AI-authored corrected callback/ARRAY source-order contract and three negative checks passed
+python3 test/callback-refresh-build-check.py
+AI-authored callback fixture generated-source correspondence passed
+cc -O2 -g -std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidden -fPIC -DBENDER_NATIVE_EXECUTORS -UNDEBUG -Isrc/core -rdynamic \
+		-DCALLARRAY_AMALGAMATION='"/private/tmp/bender-clbg-hyr8MRI1/checkout/build/c/bender.c"' \
+		test/c/test-vm-callable-array.c -lm -lpthread -ldl -o build/test-vm-callable-array
+In file included from test/c/test-vm-callable-array.c:11:
+src/core/bytecode_liveness.c:210:32: warning: '/*' within block comment [-Wcomment]
+  210 |  * from that store. Sets *birth/*death; returns 0 if there is none. */
+      |                                ^
+src/core/ev.c:108:3: warning: redefinition of typedef 'BenderChanPendReg' is a C11 feature [-Wtypedef-redefinition]
+  108 | } BenderChanPendReg;
+      |   ^
+src/core/ev.c:67:34: note: previous definition is here
+   67 | typedef struct BenderChanPendReg BenderChanPendReg;
+      |                                  ^
+src/core/ev.c:6654:18: warning: unused variable 'root' [-Wunused-variable]
+ 6654 |     BenderFiber *root = call_waiter;
+      |                  ^~~~
+src/core/ffi.c:246:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+  246 | };
+      | ^
+src/core/os.c:1432:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1432 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+In file included from test/c/test-vm-callable-array.c:11:
+src/core/proc.c:1295:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 1295 | };
+      | ^
+src/core/proc.c:3268:1: warning: missing field 'gcperthread' initializer [-Wmissing-field-initializers]
+ 3268 | };
+      | ^
+src/core/specials_destructure.c:202:36: warning: unused variable 'vv' [-Wunused-variable]
+  202 |                             Bender vv = kvs[oi].value;
+      |                                    ^~
+src/core/specials_ctlcond.c:516:22: warning: unused function 'benderc_condjump_emit' [-Wunused-function]
+  516 | BENDERC_PRIVATE void benderc_condjump_emit(BenderCompiler *c, int32_t **list) {
+      |                      ^~~~~~~~~~~~~~~~~~~~~
+src/core/abstract.c:284:13: warning: unused function 'bender_abstract_release_cb' [-Wunused-function]
+  284 | static void bender_abstract_release_cb(BenderEVGenericMessage msg) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+src/core/ev.c:1287:13: warning: unused function 'flag_chanpend_node' [-Wunused-function]
+ 1287 | static void flag_chanpend_node(BenderChannelPending *p) {
+      |             ^~~~~~~~~~~~~~~~~~
+src/core/gc_sweep.c:370:13: warning: unused function 'bender_quarantine_maybe_drain' [-Wunused-function]
+  370 | static void bender_quarantine_maybe_drain(void) {
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+12 warnings generated.
+BENDER_LANES=0 BENDER_LANE_PAGES=1  ./build/test-vm-callable-array
+AI-authored callable-array ordinary contracts passed cases=62
+layout gate: ok (run_vm at 0x1000b0000, page offset 0, 37/37 hot functions checked)
+Traceback (most recent call last):
+  File "/private/tmp/bender-clbg-hyr8MRI1/checkout/test/test-no-fixed-tmp.py", line 52, in <module>
+    sys.exit(main())
+  File "/private/tmp/bender-clbg-hyr8MRI1/checkout/test/test-no-fixed-tmp.py", line 33, in main
+    for rel in tracked():
+  File "/private/tmp/bender-clbg-hyr8MRI1/checkout/test/test-no-fixed-tmp.py", line 26, in tracked
+    out = subprocess.run(["git", "ls-files", "test", "Makefile"], cwd=ROOT,
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/subprocess.py", line 528, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['git', 'ls-files', 'test', 'Makefile']' returned non-zero exit status 128.
+make: *** [test-no-fixed-tmp] Error 1

@@ -1,0 +1,15 @@
+{
+  "stdin": null,
+  "argv": [
+    "/private/tmp/bender-clbg-hyr8MRI1/images/spectralnorm/default",
+    "100"
+  ],
+  "policy": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C"
+  },
+  "status": 0,
+  "elapsed_ns": null,
+  "stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6",
+  "stdout_bytes": 12
+}

@@ -1,0 +1,62 @@
+{
+  "mandelbrot": {
+    "stdin": null,
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--eval",
+      "(multiple-value-bind (out warnings failure) (compile-file \"/private/tmp/bender-clbg-hyr8MRI1/sbcl/mandelbrot.lisp\" :output-file \"/private/tmp/bender-clbg-hyr8MRI1/sbcl/mandelbrot.fasl\") (declare (ignore out warnings)) (when failure (sb-ext:exit :code 1)))"
+    ],
+    "policy": {
+      "BENDER_NO_PROFILE": "1",
+      "LC_ALL": "C"
+    },
+    "status": 0,
+    "elapsed_ns": null,
+    "stdout_sha256": "8427f9542ebb37c1b52c7fdea59f0ee6389a0896fbae266303200b908c9009c2",
+    "stdout_bytes": 212
+  },
+  "nbody": {
+    "stdin": null,
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--eval",
+      "(multiple-value-bind (out warnings failure) (compile-file \"/private/tmp/bender-clbg-hyr8MRI1/sbcl/nbody.lisp\" :output-file \"/private/tmp/bender-clbg-hyr8MRI1/sbcl/nbody.fasl\") (declare (ignore out warnings)) (when failure (sb-ext:exit :code 1)))"
+    ],
+    "policy": {
+      "BENDER_NO_PROFILE": "1",
+      "LC_ALL": "C"
+    },
+    "status": 0,
+    "elapsed_ns": null,
+    "stdout_sha256": "bb1a5e0828b0358b5562d544ded8c440224e9391410f14918b5e6a1b4aa89c90",
+    "stdout_bytes": 202
+  },
+  "spectralnorm": {
+    "stdin": null,
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--eval",
+      "(multiple-value-bind (out warnings failure) (compile-file \"/private/tmp/bender-clbg-hyr8MRI1/sbcl/spectralnorm.lisp\" :output-file \"/private/tmp/bender-clbg-hyr8MRI1/sbcl/spectralnorm.fasl\") (declare (ignore out warnings)) (when failure (sb-ext:exit :code 1)))"
+    ],
+    "policy": {
+      "BENDER_NO_PROFILE": "1",
+      "LC_ALL": "C"
+    },
+    "status": 0,
+    "elapsed_ns": null,
+    "stdout_sha256": "df70308d90dc60bda7d27593084e14fd56dd4e2b2574e15a12e5b1d6c8bc244b",
+    "stdout_bytes": 216
+  }
+}

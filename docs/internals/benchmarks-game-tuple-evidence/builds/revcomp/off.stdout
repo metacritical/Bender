@@ -1,0 +1,61 @@
+def 0 thunk arity 0 slots 6 instrs 10
+def 1 make-complement-table arity 0 slots 9 instrs 35
+def 2 emit-reverse-complement arity 2 slots 8 instrs 30
+def 3 main arity 0 slots 13 instrs 69
+contains 0 1
+contains 0 2
+contains 0 3
+calls 0 1
+calls 0 3
+extern 0 os/exit
+extern 1 array/new-filled
+extern 1 p
+extern 1 string/bytes
+unknown 1 6
+extern 1 p
+extern 1 string/bytes
+unknown 1 5
+extern 2 bases
+extern 2 complement
+extern 2 buffer/push-byte
+extern 2 buffer/push-byte
+extern 2 buffer/push-byte
+extern 3 file/read
+extern 3 buffer/new
+extern 3 buffer/new
+extern 3 data
+extern 3 string
+calls 3 2
+extern 3 buffer/clear
+extern 3 data
+extern 3 data
+extern 3 buffer/push-byte
+extern 3 buffer/push-byte
+extern 3 buffer/push-byte
+extern 3 string
+calls 3 2
+extern 3 file/write
+stats 4 30 4 24 2
+reach 0 1 2 3
+callers 1 1 0
+callers 2 1 3
+callers 3 1 0
+fix 4 0 0
+called-as 1 0
+called-as 2 2
+called-as 3 0
+arity 0 0
+hints 0 0
+hint-call
+rets 0 0 0 rounds 2
+dce safe reachable 0 1 2 3 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 make-complement-table loop requires resumable VM quantum polls
+native-skip 2 emit-reverse-complement loop requires resumable VM quantum polls
+native-skip 3 main loop requires resumable VM quantum polls
+native-executor 1 make-complement-table
+native-executor 2 emit-reverse-complement
+native-executor 3 main
+native-lib 0 kernels /private/tmp/bender-clbg-hyr8MRI1/images/revcomp/off-native
+mkimage: 2000 bytes, 854 registry names -> /private/tmp/bender-clbg-hyr8MRI1/images/revcomp/off.c
+built /private/tmp/bender-clbg-hyr8MRI1/images/revcomp/off

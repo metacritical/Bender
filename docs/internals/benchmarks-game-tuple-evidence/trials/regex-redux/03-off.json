@@ -1,0 +1,14 @@
+{
+  "stdin": "/private/tmp/bender-clbg-hyr8MRI1/input.stdout",
+  "argv": [
+    "/private/tmp/bender-clbg-hyr8MRI1/images/regex-redux/off"
+  ],
+  "policy": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C"
+  },
+  "status": 0,
+  "elapsed_ns": 1151146417,
+  "stdout_sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+  "stdout_bytes": 285
+}

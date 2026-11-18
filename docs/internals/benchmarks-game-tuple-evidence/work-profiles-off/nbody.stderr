@@ -1,0 +1,2 @@
+native_init: available 5 frame executors
+work-profile: interpreted=4071 native-ops=744592 vm-exits=1020 chained=0 (/tmp/bender-clbg-hyr8MRI1/work-profiles-off/nbody.json)

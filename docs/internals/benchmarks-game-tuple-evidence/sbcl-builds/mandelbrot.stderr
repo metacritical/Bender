@@ -1,0 +1,176 @@
+
+; file: /private/tmp/bender-clbg-hyr8MRI1/sbcl/mandelbrot.lisp
+; in: DEFUN GAME-MAIN
+;     (CEILING N 8)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a INTEGER, not a FIXNUM.
+;       The result is a (VALUES INTEGER &OPTIONAL), not a (VALUES FIXNUM
+;                                                                 &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a INTEGER, not a FIXNUM.
+;       The result is a (VALUES INTEGER &OPTIONAL), not a (VALUES FIXNUM
+;                                                                 &OPTIONAL).
+;       etc.
+
+;     (* N ROW-BYTES)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a INTEGER, not a FIXNUM.
+;       The second argument is a INTEGER, not a FIXNUM.
+;       The result is a (VALUES INTEGER &OPTIONAL), not a (VALUES FIXNUM
+;                                                                 &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a INTEGER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a INTEGER, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES INTEGER &OPTIONAL), not a (VALUES
+;                                                          (UNSIGNED-BYTE 64)
+;                                                          &OPTIONAL).
+;       etc.
+
+;     (DOTIMES (Y N)
+;       (LET ((CI (- # 1.0d0)))
+;         (DECLARE (TYPE DOUBLE-FLOAT CI))
+;         (LET ((BYTE 0) (BITS 0))
+;           (DECLARE (TYPE # BYTE)
+;                    (TYPE FIXNUM BITS))
+;           (DOTIMES (X N)
+;             (LET #
+;               #
+;               #)
+;             (INCF BITS)
+;             (WHEN # # # #))
+;           (WHEN (> BITS 0) (SETF #) (INCF POSITION)))))
+; --> DO BLOCK LET TAGBODY UNLESS IF 
+; ==>
+;   (>= Y #:G4)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The second argument is a INTEGER, not a FIXNUM.
+;       unable to do inline (unsigned-byte 64) comparison (cost 6) because:
+;       The first argument is a UNSIGNED-BYTE, not a (UNSIGNED-BYTE 64).
+;       The second argument is a INTEGER, not a (UNSIGNED-BYTE 64).
+;       etc.
+
+;     (* 2.0d0 Y)
+; 
+; note: forced to do full call
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a (INTEGER 4611686018427387904), not a (UNSIGNED-BYTE
+;                                                                     64).
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a (INTEGER 4611686018427387904), not a (SIGNED-BYTE
+;                                                                     64).
+
+;     (/ (* 2.0d0 Y) N)
+; 
+; note: forced to do full call
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a (INTEGER 4611686018427387904), not a (UNSIGNED-BYTE
+;                                                                     64).
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a (INTEGER 4611686018427387904), not a (SIGNED-BYTE
+;                                                                     64).
+
+;     (DOTIMES (X N)
+;       (LET ((CR (- # 1.5d0)))
+;         (DECLARE (TYPE DOUBLE-FLOAT CR))
+;         (SETF BYTE (LOGIOR # #)))
+;       (INCF BITS)
+;       (WHEN (= BITS 8)
+;         (SETF (AREF OUTPUT POSITION) BYTE)
+;         (INCF POSITION)
+;         (SETF BYTE 0
+;               BITS 0)))
+; --> DO BLOCK LET TAGBODY UNLESS IF 
+; ==>
+;   (>= X #:G7)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The second argument is a (INTEGER 1), not a FIXNUM.
+;       unable to do inline (unsigned-byte 64) comparison (cost 6) because:
+;       The first argument is a UNSIGNED-BYTE, not a (UNSIGNED-BYTE 64).
+;       The second argument is a (INTEGER 1), not a (UNSIGNED-BYTE 64).
+;       etc.
+
+;     (* 2.0d0 X)
+; 
+; note: forced to do full call
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a (INTEGER 4611686018427387904), not a (UNSIGNED-BYTE
+;                                                                     64).
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a (INTEGER 4611686018427387904), not a (SIGNED-BYTE
+;                                                                     64).
+
+;     (/ (* 2.0d0 X) N)
+; 
+; note: forced to do full call
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a (INTEGER 4611686018427387904), not a (UNSIGNED-BYTE
+;                                                                     64).
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a (INTEGER 4611686018427387904), not a (SIGNED-BYTE
+;                                                                     64).
+
+;     (DOTIMES (X N)
+;       (LET ((CR (- # 1.5d0)))
+;         (DECLARE (TYPE DOUBLE-FLOAT CR))
+;         (SETF BYTE (LOGIOR # #)))
+;       (INCF BITS)
+;       (WHEN (= BITS 8)
+;         (SETF (AREF OUTPUT POSITION) BYTE)
+;         (INCF POSITION)
+;         (SETF BYTE 0
+;               BITS 0)))
+; --> DO BLOCK LET TAGBODY PSETQ PROGN SETQ THE 
+; ==>
+;   (1+ X)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       etc.
+
+;     (DOTIMES (Y N)
+;       (LET ((CI (- # 1.0d0)))
+;         (DECLARE (TYPE DOUBLE-FLOAT CI))
+;         (LET ((BYTE 0) (BITS 0))
+;           (DECLARE (TYPE # BYTE)
+;                    (TYPE FIXNUM BITS))
+;           (DOTIMES (X N)
+;             (LET #
+;               #
+;               #)
+;             (INCF BITS)
+;             (WHEN # # # #))
+;           (WHEN (> BITS 0) (SETF #) (INCF POSITION)))))
+; --> DO BLOCK LET TAGBODY PSETQ PROGN SETQ THE 
+; ==>
+;   (1+ Y)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       etc.
+; 
+; compilation unit finished
+;   printed 10 notes

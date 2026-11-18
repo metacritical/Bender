@@ -1,0 +1,1751 @@
+
+; file: /private/tmp/bender-clbg-hyr8MRI1/sbcl/nbody.lisp
+; in: DEFUN NBODY-OFFSET-MOMENTUM
+;     (AREF VXS 0)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW3 #:VXS4 0)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VYS 0)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW5 #:VYS6 0)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VZS 0)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW7 #:VZS8 0)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VXS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF MS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VYS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF MS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VZS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF MS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (* (AREF VXS I) (AREF MS I))
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a T, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (+ PX (* (AREF VXS I) (AREF MS I)))
+; 
+; note: forced to do full call
+;       unable to do inline float coercion (cost 2) because:
+;       The first argument is a NUMBER, not a SINGLE-FLOAT.
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       etc.
+
+;     (* (AREF VYS I) (AREF MS I))
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a T, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (+ PY (* (AREF VYS I) (AREF MS I)))
+; 
+; note: forced to do full call
+;       unable to do inline float coercion (cost 2) because:
+;       The first argument is a NUMBER, not a SINGLE-FLOAT.
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       etc.
+
+;     (* (AREF VZS I) (AREF MS I))
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a T, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (+ PZ (* (AREF VZS I) (AREF MS I)))
+; 
+; note: forced to do full call
+;       unable to do inline float coercion (cost 2) because:
+;       The first argument is a NUMBER, not a SINGLE-FLOAT.
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       etc.
+
+;     (AREF VXS 0)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW3 #:VXS4 0)
+; 
+; note: doing float to pointer coercion (cost 13)
+
+;     (AREF VYS 0)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW5 #:VYS6 0)
+; 
+; note: doing float to pointer coercion (cost 13)
+
+;     (AREF VZS 0)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW7 #:VZS8 0)
+; 
+; note: doing float to pointer coercion (cost 13)
+
+; in: DEFUN NBODY-ADVANCE
+;     (AREF XS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VXS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF XS I)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW24 #:XS25 #:I26)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF YS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VYS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF YS I)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW27 #:YS28 #:I29)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF ZS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VZS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF ZS I)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW30 #:ZS31 #:I32)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF XS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF XS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (- (AREF XS I) (AREF XS J))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+
+;     (AREF YS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF YS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (- (AREF YS I) (AREF YS J))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+
+;     (AREF ZS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF ZS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (- (AREF ZS I) (AREF ZS J))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+
+;     (+ (* DX DX) (* DY DY) (* DZ DZ))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+
+;     (SQRT DSQ)
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a DOUBLE-FLOAT.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a SINGLE-FLOAT.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a (RATIONAL 0).
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a SINGLE-FLOAT.
+;   The result is a (VALUES
+;                    (OR FLOAT (COMPLEX SINGLE-FLOAT) (COMPLEX DOUBLE-FLOAT))
+;                    &OPTIONAL), not a (VALUES FLOAT &REST T).
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a DOUBLE-FLOAT.
+;   The result is a (VALUES
+;                    (OR FLOAT (COMPLEX SINGLE-FLOAT) (COMPLEX DOUBLE-FLOAT))
+;                    &OPTIONAL), not a (VALUES FLOAT &REST T).
+
+;     (AREF VXS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF MS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VXS I)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW3 #:VXS4 #:I5)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VYS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF MS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VYS I)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW6 #:VYS7 #:I8)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VZS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF MS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VZS I)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW9 #:VZS10 #:I11)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VXS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF MS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VXS J)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW12 #:VXS13 #:J14)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VYS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF MS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VYS J)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW15 #:VYS16 #:J17)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VZS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF MS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VZS J)
+; --> LET* 
+; ==>
+;   (FUNCALL #'(SETF AREF) #:NEW18 #:VZS19 #:J20)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (- (AREF XS I) (AREF XS J))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a SINGLE-FLOAT.
+;       The second argument is a T, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (- (AREF YS I) (AREF YS J))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a SINGLE-FLOAT.
+;       The second argument is a T, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (- (AREF ZS I) (AREF ZS J))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a SINGLE-FLOAT.
+;       The second argument is a T, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (* DX DX)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (* DY DY)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (+ (* DX DX) (* DY DY) (* DZ DZ))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a SINGLE-FLOAT.
+;       The second argument is a NUMBER, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (* DZ DZ)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (+ (* DX DX) (* DY DY) (* DZ DZ))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a SINGLE-FLOAT.
+;       The second argument is a NUMBER, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (* DSQ (SQRT DSQ))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 4) because:
+;       The first argument is a NUMBER, not a SINGLE-FLOAT.
+;       The second argument is a (OR FLOAT (COMPLEX SINGLE-FLOAT)
+;                                    (COMPLEX DOUBLE-FLOAT)), not a SINGLE-FLOAT.
+;       The result is a (VALUES
+;                        (OR FLOAT (COMPLEX SINGLE-FLOAT) (COMPLEX DOUBLE-FLOAT))
+;                        &OPTIONAL), not a (VALUES SINGLE-FLOAT &OPTIONAL).
+;       unable to do inline float arithmetic (cost 5) because:
+;       The first argument is a NUMBER, not a DOUBLE-FLOAT.
+;       The second argument is a (OR FLOAT (COMPLEX SINGLE-FLOAT)
+;                                    (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES
+;                        (OR FLOAT (COMPLEX SINGLE-FLOAT) (COMPLEX DOUBLE-FLOAT))
+;                        &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (/ DT (* DSQ (SQRT DSQ)))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 19) because:
+;       The second argument is a (OR FLOAT (COMPLEX SINGLE-FLOAT)
+;                                    (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (* DX (AREF MS J) MAG)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 5) because:
+;       The first argument is a NUMBER, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (- (AREF VXS I) (* DX (AREF MS J) MAG))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+;       unable to do inline float arithmetic (cost 3) because:
+;       The first argument is a T, not a (COMPLEX DOUBLE-FLOAT).
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a (COMPLEX
+;                                                                                 DOUBLE-FLOAT).
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES (COMPLEX DOUBLE-FLOAT)
+;                                                         &OPTIONAL).
+
+;     (* DY (AREF MS J) MAG)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 5) because:
+;       The first argument is a NUMBER, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (- (AREF VYS I) (* DY (AREF MS J) MAG))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+;       unable to do inline float arithmetic (cost 3) because:
+;       The first argument is a T, not a (COMPLEX DOUBLE-FLOAT).
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a (COMPLEX
+;                                                                                 DOUBLE-FLOAT).
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES (COMPLEX DOUBLE-FLOAT)
+;                                                         &OPTIONAL).
+
+;     (* DZ (AREF MS J) MAG)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 5) because:
+;       The first argument is a NUMBER, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (- (AREF VZS I) (* DZ (AREF MS J) MAG))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+;       unable to do inline float arithmetic (cost 3) because:
+;       The first argument is a T, not a (COMPLEX DOUBLE-FLOAT).
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a (COMPLEX
+;                                                                                 DOUBLE-FLOAT).
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES (COMPLEX DOUBLE-FLOAT)
+;                                                         &OPTIONAL).
+
+;     (* DX (AREF MS I) MAG)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 5) because:
+;       The first argument is a NUMBER, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (+ (AREF VXS J) (* DX (AREF MS I) MAG))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+;       unable to do inline float arithmetic (cost 3) because:
+;       The first argument is a T, not a (COMPLEX DOUBLE-FLOAT).
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a (COMPLEX
+;                                                                                 DOUBLE-FLOAT).
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES (COMPLEX DOUBLE-FLOAT)
+;                                                         &OPTIONAL).
+
+;     (* DY (AREF MS I) MAG)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 5) because:
+;       The first argument is a NUMBER, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (+ (AREF VYS J) (* DY (AREF MS I) MAG))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+;       unable to do inline float arithmetic (cost 3) because:
+;       The first argument is a T, not a (COMPLEX DOUBLE-FLOAT).
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a (COMPLEX
+;                                                                                 DOUBLE-FLOAT).
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES (COMPLEX DOUBLE-FLOAT)
+;                                                         &OPTIONAL).
+
+;     (* DZ (AREF MS I) MAG)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 5) because:
+;       The first argument is a NUMBER, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (+ (AREF VZS J) (* DZ (AREF MS I) MAG))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+;       unable to do inline float arithmetic (cost 3) because:
+;       The first argument is a T, not a (COMPLEX DOUBLE-FLOAT).
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a (COMPLEX
+;                                                                                 DOUBLE-FLOAT).
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES (COMPLEX DOUBLE-FLOAT)
+;                                                         &OPTIONAL).
+
+;     (* DT (AREF VXS I))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 5) because:
+;       The second argument is a T, not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (+ (AREF XS I) (* DT (AREF VXS I)))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+;       unable to do inline float arithmetic (cost 3) because:
+;       The first argument is a T, not a (COMPLEX DOUBLE-FLOAT).
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a (COMPLEX
+;                                                                                 DOUBLE-FLOAT).
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES (COMPLEX DOUBLE-FLOAT)
+;                                                         &OPTIONAL).
+
+;     (* DT (AREF VYS I))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 5) because:
+;       The second argument is a T, not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (+ (AREF YS I) (* DT (AREF VYS I)))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+;       unable to do inline float arithmetic (cost 3) because:
+;       The first argument is a T, not a (COMPLEX DOUBLE-FLOAT).
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a (COMPLEX
+;                                                                                 DOUBLE-FLOAT).
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES (COMPLEX DOUBLE-FLOAT)
+;                                                         &OPTIONAL).
+
+;     (* DT (AREF VZS I))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 5) because:
+;       The second argument is a T, not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (+ (AREF ZS I) (* DT (AREF VZS I)))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a DOUBLE-FLOAT.
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+;       unable to do inline float arithmetic (cost 3) because:
+;       The first argument is a T, not a (COMPLEX DOUBLE-FLOAT).
+;       The second argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a (COMPLEX
+;                                                                                 DOUBLE-FLOAT).
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES (COMPLEX DOUBLE-FLOAT)
+;                                                         &OPTIONAL).
+
+; in: DEFUN NBODY-ENERGY
+;     (AREF MS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VXS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF VYS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (+ (* (AREF VXS I) (AREF VXS I)) (* (AREF VYS I) (AREF VYS I))
+;        (* (AREF VZS I) (AREF VZS I)))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+
+;     (AREF VZS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (+ (* (AREF VXS I) (AREF VXS I)) (* (AREF VYS I) (AREF VYS I))
+;        (* (AREF VZS I) (AREF VZS I)))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+
+;     (AREF XS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF XS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (- (AREF XS I) (AREF XS J))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+
+;     (AREF YS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF YS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (- (AREF YS I) (AREF YS J))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+
+;     (AREF ZS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF ZS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (- (AREF ZS I) (AREF ZS J))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+
+;     (+ (* DX DX) (* DY DY) (* DZ DZ))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+;   The second argument is a NUMBER, not a RATIONAL.
+
+;     (SQRT (+ (* DX DX) (* DY DY) (* DZ DZ)))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a DOUBLE-FLOAT.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a SINGLE-FLOAT.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a (RATIONAL 0).
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a SINGLE-FLOAT.
+;   The result is a (VALUES
+;                    (OR FLOAT (COMPLEX SINGLE-FLOAT) (COMPLEX DOUBLE-FLOAT))
+;                    &OPTIONAL), not a (VALUES FLOAT &REST T).
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a DOUBLE-FLOAT.
+;   The result is a (VALUES
+;                    (OR FLOAT (COMPLEX SINGLE-FLOAT) (COMPLEX DOUBLE-FLOAT))
+;                    &OPTIONAL), not a (VALUES FLOAT &REST T).
+
+;     (AREF MS I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (AREF MS J)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-ARRAY.
+
+;     (* 0.5d0 (AREF MS I)
+;        (+ (* (AREF VXS I) (AREF VXS I)) (* (AREF VYS I) (AREF VYS I))
+;           (* (AREF VZS I) (AREF VZS I))))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 5) because:
+;       The first argument is a T, not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (* (AREF VXS I) (AREF VXS I))
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a T, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (* (AREF VYS I) (AREF VYS I))
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a T, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (+ (* (AREF VXS I) (AREF VXS I)) (* (AREF VYS I) (AREF VYS I))
+;        (* (AREF VZS I) (AREF VZS I)))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a SINGLE-FLOAT.
+;       The second argument is a NUMBER, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (* (AREF VZS I) (AREF VZS I))
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a T, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (+ (* (AREF VXS I) (AREF VXS I)) (* (AREF VYS I) (AREF VYS I))
+;        (* (AREF VZS I) (AREF VZS I)))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a SINGLE-FLOAT.
+;       The second argument is a NUMBER, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (* 0.5d0 (AREF MS I)
+;        (+ (* (AREF VXS I) (AREF VXS I)) (* (AREF VYS I) (AREF VYS I))
+;           (* (AREF VZS I) (AREF VZS I))))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 5) because:
+;       The first argument is a (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The second argument is a NUMBER, not a DOUBLE-FLOAT.
+;       The result is a (VALUES (OR DOUBLE-FLOAT (COMPLEX DOUBLE-FLOAT))
+;                               &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (- (AREF XS I) (AREF XS J))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a SINGLE-FLOAT.
+;       The second argument is a T, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (- (AREF YS I) (AREF YS J))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a SINGLE-FLOAT.
+;       The second argument is a T, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (- (AREF ZS I) (AREF ZS J))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a T, not a SINGLE-FLOAT.
+;       The second argument is a T, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (* DX DX)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (* DY DY)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (+ (* DX DX) (* DY DY) (* DZ DZ))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a SINGLE-FLOAT.
+;       The second argument is a NUMBER, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (* DZ DZ)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The second argument is a NUMBER, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (+ (* DX DX) (* DY DY) (* DZ DZ))
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a SINGLE-FLOAT.
+;       The second argument is a NUMBER, not a SINGLE-FLOAT.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES SINGLE-FLOAT
+;                                                                &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a NUMBER, not a FIXNUM.
+;       The second argument is a NUMBER, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+
+;     (* (AREF MS I) (AREF MS J))
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a T, not a FIXNUM.
+;       The second argument is a T, not a FIXNUM.
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a T, not a (UNSIGNED-BYTE 64).
+;       The second argument is a T, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES NUMBER &OPTIONAL), not a (VALUES
+;                                                         (UNSIGNED-BYTE 64)
+;                                                         &OPTIONAL).
+;       etc.
+
+;     (/ (* (AREF MS I) (AREF MS J)) DISTANCE)
+; 
+; note: forced to do full call
+;       unable to do inline float arithmetic (cost 12) because:
+;       The first argument is a NUMBER, not a SINGLE-FLOAT.
+;       The second argument is a (OR FLOAT (COMPLEX SINGLE-FLOAT)
+;                                    (COMPLEX DOUBLE-FLOAT)), not a SINGLE-FLOAT.
+;       The result is a (VALUES
+;                        (OR FLOAT (COMPLEX SINGLE-FLOAT) (COMPLEX DOUBLE-FLOAT))
+;                        &OPTIONAL), not a (VALUES SINGLE-FLOAT &OPTIONAL).
+;       unable to do inline float arithmetic (cost 19) because:
+;       The first argument is a NUMBER, not a DOUBLE-FLOAT.
+;       The second argument is a (OR FLOAT (COMPLEX SINGLE-FLOAT)
+;                                    (COMPLEX DOUBLE-FLOAT)), not a DOUBLE-FLOAT.
+;       The result is a (VALUES
+;                        (OR FLOAT (COMPLEX SINGLE-FLOAT) (COMPLEX DOUBLE-FLOAT))
+;                        &OPTIONAL), not a (VALUES DOUBLE-FLOAT &OPTIONAL).
+
+;     (DEFUN NBODY-ENERGY (XS YS ZS VXS VYS VZS MS)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3)))
+;       (LET ((E 0.0d0))
+;         (DECLARE (TYPE DOUBLE-FLOAT E))
+;         (DOTIMES (I +NB+)
+;           (SETF E #)
+;           (LOOP FOR J FROM (1+ I) BELOW +NB+
+;                 DO (LET* #
+;                      #)))
+;         E))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA NBODY-ENERGY
+;         (XS YS ZS VXS VYS VZS MS)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3)))
+;       (BLOCK NBODY-ENERGY
+;         (LET ((E 0.0d0))
+;           (DECLARE (TYPE DOUBLE-FLOAT E))
+;           (DOTIMES (I +NB+)
+;             (SETF #)
+;             (LOOP FOR J FROM # BELOW +NB+
+;                   DO #))
+;           E)))
+; 
+; note: doing float to pointer coercion (cost 13) from E to "<return value>"
+
+; in: DEFUN GAME-MAIN
+;     (DOTIMES (STEP N)
+;       (DECLARE (IGNORE STEP))
+;       (NBODY-ADVANCE +DT+ XS YS ZS VXS VYS VZS MS))
+; --> DO BLOCK LET TAGBODY PSETQ PROGN 
+; ==>
+;   (SETQ STEP (1+ STEP))
+; 
+; caught STYLE-WARNING:
+;   STEP is being set even though it was declared to be ignored.
+
+; --> DO BLOCK LET TAGBODY PSETQ PROGN SETQ THE 
+; ==>
+;   (1+ STEP)
+; 
+; caught STYLE-WARNING:
+;   reading an ignored variable: STEP
+
+; --> DO BLOCK LET TAGBODY UNLESS IF >= 
+; ==>
+;   STEP
+; 
+; caught STYLE-WARNING:
+;   reading an ignored variable: STEP
+
+; --> DO BLOCK LET TAGBODY UNLESS IF 
+; ==>
+;   (>= STEP #:G0)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The second argument is a INTEGER, not a FIXNUM.
+;       unable to do inline (unsigned-byte 64) comparison (cost 6) because:
+;       The first argument is a UNSIGNED-BYTE, not a (UNSIGNED-BYTE 64).
+;       The second argument is a INTEGER, not a (UNSIGNED-BYTE 64).
+;       etc.
+
+; --> DO BLOCK LET TAGBODY PSETQ PROGN SETQ THE 
+; ==>
+;   (1+ STEP)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       etc.
+; 
+; compilation unit finished
+;   caught 3 STYLE-WARNING conditions
+;   printed 201 notes

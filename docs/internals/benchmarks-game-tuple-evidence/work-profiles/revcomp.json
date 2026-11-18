@@ -1,0 +1,32 @@
+{
+  "schema":1,
+  "deterministic":{
+    "interpreted_dispatches":20903,
+    "interpreted_calls":8,
+    "chained_calls":0,
+    "native_ops":274663,
+    "native_entries":20441,
+    "vm_exits":20186,
+    "native_boundary_exits":5,
+    "continuation_refusals":0
+  },
+  "advisory_gc":{
+    "allocations":7784,
+    "requested_bytes":595365,
+    "barrier_calls":13429,
+    "major_cycles":0,
+    "minor_cycles":0,
+    "fiber_minor_cycles":0,
+    "process_minor_cycles":0
+  },
+  "top_native_ops":[
+    {"id":2,"name":"emit-reverse-complement","entries":10221,"ops":150512,"vm_exits":3,"chained_calls":0},
+    {"id":3,"name":"main","entries":10185,"ops":122553,"vm_exits":1,"chained_calls":0},
+    {"id":1,"name":"make-complement-table","entries":35,"ops":1598,"vm_exits":1,"chained_calls":0}
+  ],
+  "top_vm_exits":[
+    {"id":2,"name":"emit-reverse-complement","entries":10221,"ops":150512,"vm_exits":3,"chained_calls":0},
+    {"id":1,"name":"make-complement-table","entries":35,"ops":1598,"vm_exits":1,"chained_calls":0},
+    {"id":3,"name":"main","entries":10185,"ops":122553,"vm_exits":1,"chained_calls":0}
+  ]
+}

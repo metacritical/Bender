@@ -1,0 +1,1150 @@
+{
+  "files": {
+    "/private/tmp/bender-clbg-hyr8MRI1/input.stdout": "e625b0d3c6a3a83de6a9ba2b38c31010494539375c09096359e4286f56beaee0",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/compare-tuples.py": "d580050ea670ab73b147c1f8e957bd10e3fa289ba3cd855a076c783b6d416bf0",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools/loop-executor.ben": "2be01f835b0cfcbfcdab255955b5529ff609e24c6b7c31fe4210f7ecef3f87ac",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender": "fb757738019191e3fd0e35a74cf9549331eea89ec6326860c7d4e18c4d645819",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/fasta.ben": "fbdae179d88bd90e32922eb7eceff4838ec825c8615f4e238ba6eb3efae11f30",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/fasta.1000.out": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/fasta/off": "a54166a7853948508319aa6049a75b6692fbe5360e3ae8193f4b9960e7cc0547",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/fasta/default": "23a3787af40a9ee2283a5c960c0a842e84fbc240e7b264998c165c7aa6b09368",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/binary-trees.ben": "96434d1a4bea57a3d37d71416f8fac355f584400bb2f2fdbeb48e7491f9692e5",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/binary-trees.10.out": "b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/binary-trees/off": "815e841e33d2b18eeba93103981ea0873444dbb066e4a1f8303b06239c8dd9da",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/binary-trees/default": "872772b6ead9587ac8d4fd00209cdd6ac17506de092e01de5bdb051daa91cb17",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/mandelbrot.ben": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/mandelbrot.200.out": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/off": "e49ad5e6523873c1d18607857a1c70162420f129d212f0ba16295886b5c5f73a",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default": "b8b1f7f67d836b4a7c320275c95f63b87a2b184c3ea75daa5513b99e75298343",
+    "/private/tmp/bender-clbg-hyr8MRI1/sbcl/mandelbrot.lisp": "2f6bad42eaefb4aa47b2b497dbc8de72cef92f1dd10740f5d277c5373a29d0fb",
+    "/private/tmp/bender-clbg-hyr8MRI1/sbcl/mandelbrot.fasl": "b3b3e872a111564470cc364fd642d8b9c6a345fc3160244107545a2f3d3e9155",
+    "/opt/homebrew/bin/sbcl": "637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/revcomp.ben": "c6b3f68e2a5609ab6a83930b376e0fd8d5edf3777d027f7ea89ead2d7d450d72",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/revcomp.1000.out": "549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/revcomp/off": "8fb803b33d0c4db6c33a6372b3090a9c26fdf0abdb44234bfa75c24058fde897",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/revcomp/default": "018728d9d77beecc1047dc36a69ca809847c2690184d6a612620ae1d8b81b2da",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/k-nucleotide.ben": "bdecc3363fa50bd0cb7f39139e2d6bed69cd46631d6ff4cc99cc1dccc880b86b",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/knucleotide.1000.out": "baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/k-nucleotide/off": "f9d07289f4d9294a92a7b1792c005e60a174a0e23fb6a8eab8a2c65354fb09e5",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/k-nucleotide/default": "1a6529f9045134054ced40f2550f4b86f9a503d00e250f1cbc1c91b07344c3b6",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/regex-redux.ben": "1ea41c36524dfc51e829c71eee2cc5f34cdf093e8ff2cb2a63246b1bdf45181e",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/regexredux.1000.out": "9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/regex-redux/off": "7719a4896ffeede1882b53ba6863ee8c9d3232463f843825b9ac9926b3b2a04b",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/regex-redux/default": "7ed7f7b003cacd63c7c77ebf9b52bc230e848d6d064f797be8dfc8ab125b1f05",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/nbody.ben": "0422131ee696b259795dbcaf69bb0a9573e7e8e5cf55595e29669a11df0d2e69",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/nbody.1000.out": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/nbody/off": "7bba712a382c7a9c33b2d46333b43c9ebb281f50126c78de7e0f03dd3614b6f9",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/nbody/default": "635da803627fb5da2a6794b06711d4fb5d2c797a658f884e8f687bcf25fa2116",
+    "/private/tmp/bender-clbg-hyr8MRI1/sbcl/nbody.lisp": "c02f01a9b0d84e3594af7755b8d4de7a15c3fca79f12fb7601ff32f724239886",
+    "/private/tmp/bender-clbg-hyr8MRI1/sbcl/nbody.fasl": "c576935cc6b081cc020cb8b83030107f2abd1f4ee57ac1075614d5c55fb8ca9a",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/spectralnorm.ben": "67afa84b45bf3d9fe7a67d860331a945b6f5a968a1abc7e61d9fd5c4c42022ca",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/spectralnorm.100.out": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/spectralnorm/off": "788d37d846286d3d23150c87b25ded2c93d80a5024679a28a9071dce56fae4df",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/spectralnorm/default": "5a0ebebc37ef63c6f967bc59798451cb547d791203757ed72a75f9fdf4e72dcb",
+    "/private/tmp/bender-clbg-hyr8MRI1/sbcl/spectralnorm.lisp": "2d3eb2abcb1f17e48683242278be9492f3f3c85dbecdb174f256f5fe7de067e3",
+    "/private/tmp/bender-clbg-hyr8MRI1/sbcl/spectralnorm.fasl": "09be9c46a68af6078fe45b659ddf774694ddb9c50092f5f58655741df69357c5",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/fannkuch.ben": "eb1ba508dec95f6fdba7f3db3d7460472f11a8bb22396fe5fa612189129c06ab",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/fannkuch.7.out": "2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/fannkuch/off": "7d42ed9a7c059ec462ef453a416bddefa24feeedf254b5049fa6f6245b8ac995",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/fannkuch/default": "43b178196fd8aac9d2e8ff49cd28747be17198a7a8125a892d78ce07c95a6f8a"
+  },
+  "cases": {
+    "fasta": {
+      "oracle": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+      "valid": [
+        "source",
+        "off",
+        "default"
+      ],
+      "rows": {
+        "source": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/fasta.ben",
+              "1000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73",
+            "stdout_bytes": 10245
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/fasta.ben",
+              "700000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+            "stdout_bytes": 7116745
+          }
+        },
+        "off": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/fasta/off",
+              "1000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73",
+            "stdout_bytes": 10245
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/fasta/off",
+              "700000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+            "stdout_bytes": 7116745
+          }
+        },
+        "default": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/fasta/default",
+              "1000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73",
+            "stdout_bytes": 10245
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/fasta/default",
+              "700000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+            "stdout_bytes": 7116745
+          }
+        }
+      }
+    },
+    "binary-trees": {
+      "oracle": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+      "valid": [
+        "source",
+        "off",
+        "default"
+      ],
+      "rows": {
+        "source": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/binary-trees.ben",
+              "10"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb",
+            "stdout_bytes": 223
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/binary-trees.ben",
+              "16"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stdout_bytes": 357
+          }
+        },
+        "off": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/binary-trees/off",
+              "10"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb",
+            "stdout_bytes": 223
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/binary-trees/off",
+              "16"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stdout_bytes": 357
+          }
+        },
+        "default": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/binary-trees/default",
+              "10"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "b7f92c56b5d8aeb0a4d698842d1d87a57b4909865c3c84e5e10313e16663c3cb",
+            "stdout_bytes": 223
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/binary-trees/default",
+              "16"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stdout_bytes": 357
+          }
+        }
+      }
+    },
+    "mandelbrot": {
+      "oracle": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+      "valid": [
+        "source",
+        "off",
+        "default",
+        "sbcl"
+      ],
+      "rows": {
+        "source": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/mandelbrot.ben",
+              "200"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+            "stdout_bytes": 5011
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/mandelbrot.ben",
+              "1600"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stdout_bytes": 320013
+          }
+        },
+        "off": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/off",
+              "200"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+            "stdout_bytes": 5011
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/off",
+              "1600"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stdout_bytes": 320013
+          }
+        },
+        "default": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+              "200"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+            "stdout_bytes": 5011
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+              "1600"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stdout_bytes": 320013
+          }
+        },
+        "sbcl": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/opt/homebrew/bin/sbcl",
+              "--noinform",
+              "--no-sysinit",
+              "--no-userinit",
+              "--non-interactive",
+              "--load",
+              "/private/tmp/bender-clbg-hyr8MRI1/sbcl/mandelbrot.fasl",
+              "--eval",
+              "(cl-user::game-main 200)"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+            "stdout_bytes": 5011
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/opt/homebrew/bin/sbcl",
+              "--noinform",
+              "--no-sysinit",
+              "--no-userinit",
+              "--non-interactive",
+              "--load",
+              "/private/tmp/bender-clbg-hyr8MRI1/sbcl/mandelbrot.fasl",
+              "--eval",
+              "(cl-user::game-main 1600)"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stdout_bytes": 320013
+          }
+        }
+      }
+    },
+    "revcomp": {
+      "oracle": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+      "valid": [
+        "source",
+        "off",
+        "default"
+      ],
+      "rows": {
+        "source": {
+          "small": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/input.1000.fa",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/revcomp.ben"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855",
+            "stdout_bytes": 10245
+          },
+          "perf": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/input.stdout",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/revcomp.ben"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+            "stdout_bytes": 4066745
+          }
+        },
+        "off": {
+          "small": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/input.1000.fa",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/revcomp/off"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855",
+            "stdout_bytes": 10245
+          },
+          "perf": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/input.stdout",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/revcomp/off"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+            "stdout_bytes": 4066745
+          }
+        },
+        "default": {
+          "small": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/input.1000.fa",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/revcomp/default"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "549dcdcc7df2685145e6cbdfd682469bd9c12ff1beec93c270f8ba447acd4855",
+            "stdout_bytes": 10245
+          },
+          "perf": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/input.stdout",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/revcomp/default"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+            "stdout_bytes": 4066745
+          }
+        }
+      }
+    },
+    "k-nucleotide": {
+      "oracle": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+      "valid": [
+        "source",
+        "off",
+        "default"
+      ],
+      "rows": {
+        "source": {
+          "small": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/input.1000.fa",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/k-nucleotide.ben"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500",
+            "stdout_bytes": 242
+          },
+          "perf": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/input.stdout",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/k-nucleotide.ben"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+            "stdout_bytes": 251
+          }
+        },
+        "off": {
+          "small": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/input.1000.fa",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/k-nucleotide/off"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500",
+            "stdout_bytes": 242
+          },
+          "perf": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/input.stdout",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/k-nucleotide/off"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+            "stdout_bytes": 251
+          }
+        },
+        "default": {
+          "small": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/input.1000.fa",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/k-nucleotide/default"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500",
+            "stdout_bytes": 242
+          },
+          "perf": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/input.stdout",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/k-nucleotide/default"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+            "stdout_bytes": 251
+          }
+        }
+      }
+    },
+    "regex-redux": {
+      "oracle": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+      "valid": [
+        "source",
+        "off",
+        "default"
+      ],
+      "rows": {
+        "source": {
+          "small": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/input.1000.fa",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/regex-redux.ben"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1",
+            "stdout_bytes": 262
+          },
+          "perf": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/input.stdout",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/regex-redux.ben"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+            "stdout_bytes": 285
+          }
+        },
+        "off": {
+          "small": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/input.1000.fa",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/regex-redux/off"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1",
+            "stdout_bytes": 262
+          },
+          "perf": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/input.stdout",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/regex-redux/off"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+            "stdout_bytes": 285
+          }
+        },
+        "default": {
+          "small": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/input.1000.fa",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/regex-redux/default"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1",
+            "stdout_bytes": 262
+          },
+          "perf": {
+            "stdin": "/private/tmp/bender-clbg-hyr8MRI1/input.stdout",
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/regex-redux/default"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+            "stdout_bytes": 285
+          }
+        }
+      }
+    },
+    "nbody": {
+      "oracle": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+      "valid": [
+        "source",
+        "off",
+        "default",
+        "sbcl"
+      ],
+      "rows": {
+        "source": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/nbody.ben",
+              "1000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7",
+            "stdout_bytes": 26
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/nbody.ben",
+              "5000000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stdout_bytes": 26
+          }
+        },
+        "off": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/nbody/off",
+              "1000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7",
+            "stdout_bytes": 26
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/nbody/off",
+              "5000000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stdout_bytes": 26
+          }
+        },
+        "default": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/nbody/default",
+              "1000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7",
+            "stdout_bytes": 26
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/nbody/default",
+              "5000000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stdout_bytes": 26
+          }
+        },
+        "sbcl": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/opt/homebrew/bin/sbcl",
+              "--noinform",
+              "--no-sysinit",
+              "--no-userinit",
+              "--non-interactive",
+              "--load",
+              "/private/tmp/bender-clbg-hyr8MRI1/sbcl/nbody.fasl",
+              "--eval",
+              "(cl-user::game-main 1000)"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7",
+            "stdout_bytes": 26
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/opt/homebrew/bin/sbcl",
+              "--noinform",
+              "--no-sysinit",
+              "--no-userinit",
+              "--non-interactive",
+              "--load",
+              "/private/tmp/bender-clbg-hyr8MRI1/sbcl/nbody.fasl",
+              "--eval",
+              "(cl-user::game-main 5000000)"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stdout_bytes": 26
+          }
+        }
+      }
+    },
+    "spectralnorm": {
+      "oracle": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+      "valid": [
+        "source",
+        "off",
+        "default",
+        "sbcl"
+      ],
+      "rows": {
+        "source": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/spectralnorm.ben",
+              "100"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6",
+            "stdout_bytes": 12
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/spectralnorm.ben",
+              "2000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stdout_bytes": 12
+          }
+        },
+        "off": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/spectralnorm/off",
+              "100"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6",
+            "stdout_bytes": 12
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/spectralnorm/off",
+              "2000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stdout_bytes": 12
+          }
+        },
+        "default": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/spectralnorm/default",
+              "100"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6",
+            "stdout_bytes": 12
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/spectralnorm/default",
+              "2000"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stdout_bytes": 12
+          }
+        },
+        "sbcl": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/opt/homebrew/bin/sbcl",
+              "--noinform",
+              "--no-sysinit",
+              "--no-userinit",
+              "--non-interactive",
+              "--load",
+              "/private/tmp/bender-clbg-hyr8MRI1/sbcl/spectralnorm.fasl",
+              "--eval",
+              "(cl-user::game-main 100)"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6",
+            "stdout_bytes": 12
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/opt/homebrew/bin/sbcl",
+              "--noinform",
+              "--no-sysinit",
+              "--no-userinit",
+              "--non-interactive",
+              "--load",
+              "/private/tmp/bender-clbg-hyr8MRI1/sbcl/spectralnorm.fasl",
+              "--eval",
+              "(cl-user::game-main 2000)"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stdout_bytes": 12
+          }
+        }
+      }
+    },
+    "fannkuch": {
+      "oracle": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+      "valid": [
+        "source",
+        "off",
+        "default"
+      ],
+      "rows": {
+        "source": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/fannkuch.ben",
+              "7"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f",
+            "stdout_bytes": 24
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+              "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/fannkuch.ben",
+              "10"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stdout_bytes": 27
+          }
+        },
+        "off": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/fannkuch/off",
+              "7"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f",
+            "stdout_bytes": 24
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/fannkuch/off",
+              "10"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stdout_bytes": 27
+          }
+        },
+        "default": {
+          "small": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/fannkuch/default",
+              "7"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f",
+            "stdout_bytes": 24
+          },
+          "perf": {
+            "stdin": null,
+            "argv": [
+              "/private/tmp/bender-clbg-hyr8MRI1/images/fannkuch/default",
+              "10"
+            ],
+            "policy": {
+              "BENDER_NO_PROFILE": "1",
+              "LC_ALL": "C"
+            },
+            "status": 0,
+            "elapsed_ns": null,
+            "stdout_sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stdout_bytes": 27
+          }
+        }
+      }
+    }
+  },
+  "pairs": 5,
+  "seed": 20261130
+}

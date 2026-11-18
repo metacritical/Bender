@@ -1,0 +1,2 @@
+native_init: available 2 frame executors
+work-profile: interpreted=20254 native-ops=1101967 vm-exits=18741 chained=0 (/tmp/bender-clbg-hyr8MRI1/work-profiles/fannkuch.json)

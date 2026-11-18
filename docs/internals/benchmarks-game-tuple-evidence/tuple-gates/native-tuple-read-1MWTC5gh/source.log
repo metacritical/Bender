@@ -1,0 +1,4 @@
+test/fixtures/native-tuple-read.ben:5:3: compile warning (strict): binding sum is shadowing a top-level binding
+test/fixtures/native-tuple-read.ben:12:3: compile warning (strict): binding values is shadowing a top-level binding
+Starting suite test/suite-native-tuple-read.ben...
+Finished suite test/suite-native-tuple-read.ben in 0.000 seconds - 25 of 25 tests passed (0 skipped).

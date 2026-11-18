@@ -1,0 +1,2 @@
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed

@@ -1,0 +1,4 @@
+2 cumulative
+3 select-char
+7 emit-repeat
+8 emit-random

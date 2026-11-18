@@ -1,0 +1,33 @@
+{
+  "schema":1,
+  "deterministic":{
+    "interpreted_dispatches":391583,
+    "interpreted_calls":35098,
+    "chained_calls":0,
+    "native_ops":387179,
+    "native_entries":40218,
+    "vm_exits":39934,
+    "native_boundary_exits":8,
+    "continuation_refusals":0
+  },
+  "advisory_gc":{
+    "allocations":42784,
+    "requested_bytes":1700695,
+    "barrier_calls":83141,
+    "major_cycles":0,
+    "minor_cycles":0,
+    "fiber_minor_cycles":1,
+    "process_minor_cycles":0
+  },
+  "top_native_ops":[
+    {"id":5,"name":"count-specific","entries":25092,"ops":199863,"vm_exits":5,"chained_calls":0},
+    {"id":6,"name":"extract-three","entries":5109,"ops":127242,"vm_exits":0,"chained_calls":0},
+    {"id":2,"name":"count-kmers","entries":10003,"ops":60012,"vm_exits":2,"chained_calls":0},
+    {"id":7,"name":"main","entries":14,"ops":62,"vm_exits":1,"chained_calls":0}
+  ],
+  "top_vm_exits":[
+    {"id":5,"name":"count-specific","entries":25092,"ops":199863,"vm_exits":5,"chained_calls":0},
+    {"id":2,"name":"count-kmers","entries":10003,"ops":60012,"vm_exits":2,"chained_calls":0},
+    {"id":7,"name":"main","entries":14,"ops":62,"vm_exits":1,"chained_calls":0}
+  ]
+}

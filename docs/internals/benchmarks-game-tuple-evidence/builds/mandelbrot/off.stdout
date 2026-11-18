@@ -1,0 +1,39 @@
+hint 1 double double -> long
+def 0 thunk arity 0 slots 5 instrs 9
+def 1 mandel-iter arity 2 slots 11 instrs 23
+def 2 main arity 0 slots 16 instrs 79
+contains 0 1
+contains 0 2
+calls 0 2
+extern 0 os/exit
+extern 2 dyn
+extern 2 scan-number
+extern 2 buffer/new
+extern 2 buffer/push-string
+extern 2 string
+extern 2 buffer/push-string
+calls 2 1
+extern 2 buffer/push-byte
+extern 2 buffer/push-byte
+extern 2 file/write
+stats 3 12 2 10 0
+reach 0 1 2
+callers 1 1 2
+callers 2 1 0
+fix 3 0 0
+called-as 1 2
+called-as 2 0
+arity 0 0
+hints 1 0
+hint-call 1
+ret 1 long
+ptypes 1 double double
+rets 1 0 0 rounds 1
+dce safe reachable 0 1 2 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 mandel-iter loop requires resumable VM quantum polls
+native-skip 2 main loop requires resumable VM quantum polls
+native-executor 1 mandel-iter
+native-lib 0 kernels /private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/off-native
+mkimage: 1330 bytes, 854 registry names -> /private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/off.c
+built /private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/off

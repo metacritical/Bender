@@ -1,0 +1,32 @@
+native_init: available 1 frame executors
+tuple-read exact-source correctness passed
+native_init: available 1 frame executors
+tuple-read exact-source correctness passed
+native_init: available 1 frame executors
+tuple-read exact-source correctness passed
+native_init: available 1 frame executors
+tuple-read exact-source correctness passed
+native_init: available 1 frame executors
+tuple-read exact-source correctness passed
+native_init: available 1 frame executors
+tuple-read exact-source correctness passed
+==93521==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f980000; bottom 0x000108364000; size: 0x00006761c000 (1734459392)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+native_init: available 1 frame executors
+tuple-read exact-source correctness passed
+native tuple read correctness passed: /tmp/bender-clbg-hyr8MRI1/tuple-gates/native-tuple-read-cup0HjRt
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+test/suite-native-tuple-dot.sh: line 45: -DBENDER_QUANTUM_BUDGET=2: command not found
+make: *** [test-native-tuple-dot] Error 127

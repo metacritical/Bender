@@ -1,0 +1,23 @@
+{
+  "stdin": null,
+  "argv": [
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+    "--aot",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/mandelbrot.ben",
+    "--native",
+    "--no-auto-pgo",
+    "-o",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default"
+  ],
+  "policy": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C",
+    "CC": "/usr/bin/clang",
+    "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+    "BENDER_NATIVE_EXECUTORS": "1"
+  },
+  "status": 0,
+  "elapsed_ns": null,
+  "stdout_sha256": "3f444984db5cf7297ddbc01a93e2f7f3fc27f2107b673b75e63ad8cb260b01cd",
+  "stdout_bytes": 1151
+}

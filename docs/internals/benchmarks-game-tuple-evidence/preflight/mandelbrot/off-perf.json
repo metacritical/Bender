@@ -1,0 +1,15 @@
+{
+  "stdin": null,
+  "argv": [
+    "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/off",
+    "1600"
+  ],
+  "policy": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C"
+  },
+  "status": 0,
+  "elapsed_ns": null,
+  "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+  "stdout_bytes": 320013
+}

@@ -1,0 +1,118 @@
+
+; file: /private/tmp/bender-clbg-hyr8MRI1/sbcl/spectralnorm.lisp
+; in: DEFUN SPECTRALNORM-A
+;     (COERCE I 'DOUBLE-FLOAT)
+; 
+; note: forced to do full call
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a BIGNUM, not a (UNSIGNED-BYTE 64).
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a BIGNUM, not a (SIGNED-BYTE 64).
+
+;     (COERCE J 'DOUBLE-FLOAT)
+; 
+; note: forced to do full call
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a BIGNUM, not a (UNSIGNED-BYTE 64).
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a BIGNUM, not a (SIGNED-BYTE 64).
+
+;     (DEFUN SPECTRALNORM-A (I J)
+;       (DECLARE (TYPE INTEGER I J)
+;                (INLINE SPECTRALNORM-A))
+;       (LET* ((DI (COERCE I 'DOUBLE-FLOAT))
+;              (DJ (COERCE J 'DOUBLE-FLOAT))
+;              (T-VALUE (+ DI DJ)))
+;         (/ 1.0d0 (+ (/ # 2.0d0) DI 1.0d0))))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA SPECTRALNORM-A
+;         (I J)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (TYPE INTEGER I J)
+;                (INLINE SPECTRALNORM-A))
+;       (BLOCK SPECTRALNORM-A
+;         (LET* ((DI #) (DJ #) (T-VALUE #))
+;           (/ 1.0d0 (+ # DI 1.0d0)))))
+; 
+; note: doing float to pointer coercion (cost 13) to "<return value>"
+
+; in: DEFUN SPECTRALNORM-AU
+;     (DOTIMES (I N W)
+;       (LET ((S 0.0d0))
+;         (DECLARE (TYPE DOUBLE-FLOAT S))
+;         (DOTIMES (J N) (INCF S (* # #)))
+;         (SETF (SVREF W I) S)))
+; --> DO BLOCK LET TAGBODY UNLESS IF 
+; ==>
+;   (>= I #:G0)
+; 
+; note: forced to do <-FIXNUM-INTEGER (cost 10)
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The second argument is a INTEGER, not a FIXNUM.
+
+;     (SVREF W I)
+; ==>
+;   (SB-KERNEL:%SVSET W I S)
+; 
+; note: doing float to pointer coercion (cost 13), for:
+;       the third argument of DATA-VECTOR-SET/SIMPLE-VECTOR
+
+; in: DEFUN SPECTRALNORM-ATU
+;     (DOTIMES (I N W)
+;       (LET ((S 0.0d0))
+;         (DECLARE (TYPE DOUBLE-FLOAT S))
+;         (DOTIMES (J N) (INCF S (* # #)))
+;         (SETF (SVREF W I) S)))
+; --> DO BLOCK LET TAGBODY UNLESS IF 
+; ==>
+;   (>= I #:G0)
+; 
+; note: forced to do <-FIXNUM-INTEGER (cost 10)
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The second argument is a INTEGER, not a FIXNUM.
+
+;     (SVREF W I)
+; ==>
+;   (SB-KERNEL:%SVSET W I S)
+; 
+; note: doing float to pointer coercion (cost 13), for:
+;       the third argument of DATA-VECTOR-SET/SIMPLE-VECTOR
+
+; in: DEFUN GAME-MAIN
+;     (DOTIMES (I 10)
+;       (DECLARE (IGNORE I))
+;       (SPECTRALNORM-ATAU N U V TMP)
+;       (SPECTRALNORM-ATAU N V U TMP))
+; --> DO BLOCK LET TAGBODY PSETQ PROGN 
+; ==>
+;   (SETQ I (1+ I))
+; 
+; caught STYLE-WARNING:
+;   I is being set even though it was declared to be ignored.
+
+; --> DO BLOCK LET TAGBODY PSETQ PROGN SETQ THE 
+; ==>
+;   (1+ I)
+; 
+; caught STYLE-WARNING:
+;   reading an ignored variable: I
+
+; --> DO BLOCK LET TAGBODY UNLESS IF >= 
+; ==>
+;   I
+; 
+; caught STYLE-WARNING:
+;   reading an ignored variable: I
+
+;     (SQRT (/ V-BV VV))
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The result is a (VALUES (OR (COMPLEX DOUBLE-FLOAT) (DOUBLE-FLOAT 0.0d0))
+;                           &OPTIONAL), not a (VALUES FLOAT &REST T).
+; 
+; compilation unit finished
+;   caught 3 STYLE-WARNING conditions
+;   printed 8 notes

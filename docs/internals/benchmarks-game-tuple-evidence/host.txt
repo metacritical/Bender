@@ -1,0 +1,18 @@
+1c4f0a6f97167ae355e0397832af15bbefdefc77
+2be01f835b0cfcbfcdab255955b5529ff609e24c6b7c31fe4210f7ecef3f87ac  tools/loop-executor.ben
+2be01f835b0cfcbfcdab255955b5529ff609e24c6b7c31fe4210f7ecef3f87ac  /tmp/bender-clbg-hyr8MRI1/checkout/tools/loop-executor.ben
+fb757738019191e3fd0e35a74cf9549331eea89ec6326860c7d4e18c4d645819  /tmp/bender-clbg-hyr8MRI1/checkout/build/bender
+190c063766550e74a65a015767b597763ac560d9de664bc3a00f7102ee04796b  /tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a
+Darwin arm64
+ProductName:		macOS
+ProductVersion:		26.6.2
+BuildVersion:		25G83
+Apple M2 Pro
+12
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin25.6.0
+Thread model: posix
+InstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
+SBCL 2.6.10
+/usr/bin/python3
+Python 3.9.6

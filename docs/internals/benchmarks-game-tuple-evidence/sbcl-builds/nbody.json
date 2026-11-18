@@ -1,0 +1,20 @@
+{
+  "stdin": null,
+  "argv": [
+    "/opt/homebrew/bin/sbcl",
+    "--noinform",
+    "--no-userinit",
+    "--no-sysinit",
+    "--non-interactive",
+    "--eval",
+    "(multiple-value-bind (out warnings failure) (compile-file \"/private/tmp/bender-clbg-hyr8MRI1/sbcl/nbody.lisp\" :output-file \"/private/tmp/bender-clbg-hyr8MRI1/sbcl/nbody.fasl\") (declare (ignore out warnings)) (when failure (sb-ext:exit :code 1)))"
+  ],
+  "policy": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C"
+  },
+  "status": 0,
+  "elapsed_ns": null,
+  "stdout_sha256": "bb1a5e0828b0358b5562d544ded8c440224e9391410f14918b5e6a1b4aa89c90",
+  "stdout_bytes": 202
+}

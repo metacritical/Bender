@@ -1,0 +1,596 @@
+{
+  "fasta": {
+    "off": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/fasta.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/fasta/off"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1",
+        "BENDER_NATIVE_TUPLE_READ": "0",
+        "BENDER_NATIVE_TUPLE_DOT": "0"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "56894e30cee3bff5727e3485046bc994186a4ac90ff3be298dd5b2b495a5ac14",
+      "stdout_bytes": 3000,
+      "native_sha256": "5e3ea8bd696205217d1897d53cefe842decb8b59844330df1e3b95e4ca80cb7a",
+      "tuple_emitted": [],
+      "native-executors": [
+        "2 cumulative",
+        "3 select-char",
+        "7 emit-repeat",
+        "8 emit-random"
+      ],
+      "native-names": []
+    },
+    "default": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/fasta.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/fasta/default"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "9bd079e9a17e4ce99361e3641b31c54f3afa2a279638a0721fb5f0669d1b328e",
+      "stdout_bytes": 3012,
+      "native_sha256": "5e3ea8bd696205217d1897d53cefe842decb8b59844330df1e3b95e4ca80cb7a",
+      "tuple_emitted": [],
+      "native-executors": [
+        "2 cumulative",
+        "3 select-char",
+        "7 emit-repeat",
+        "8 emit-random"
+      ],
+      "native-names": []
+    }
+  },
+  "binary-trees": {
+    "off": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/binary-trees.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/binary-trees/off"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1",
+        "BENDER_NATIVE_TUPLE_READ": "0",
+        "BENDER_NATIVE_TUPLE_DOT": "0"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "9327edafabe1a65903b4fc4d0c3cc384b09a6eec68ed79c724c9c9d4c85b8145",
+      "stdout_bytes": 1488,
+      "native_sha256": "d153b142440c427f96be81392f59323060a21836b89391360d97ea044d4d5497",
+      "tuple_emitted": [],
+      "native-executors": [
+        "3 main"
+      ],
+      "native-names": []
+    },
+    "default": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/binary-trees.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/binary-trees/default"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "57f2325d0e9133d8ca50f61583d0c057e0d9cac1abe6f6b34812bdc7098ba9f4",
+      "stdout_bytes": 1500,
+      "native_sha256": "d153b142440c427f96be81392f59323060a21836b89391360d97ea044d4d5497",
+      "tuple_emitted": [],
+      "native-executors": [
+        "3 main"
+      ],
+      "native-names": []
+    }
+  },
+  "mandelbrot": {
+    "off": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/mandelbrot.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/off"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1",
+        "BENDER_NATIVE_TUPLE_READ": "0",
+        "BENDER_NATIVE_TUPLE_DOT": "0"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "150c9485730efce7e880eaeef0a843b1efde7317cdd32e2aef29c3d39f5a8683",
+      "stdout_bytes": 1139,
+      "native_sha256": "d0743b9218c6c34d7cd85ef7373e51bd493a4e5698d94b88afaa66b735839153",
+      "tuple_emitted": [],
+      "native-executors": [
+        "1 mandel-iter"
+      ],
+      "native-names": []
+    },
+    "default": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/mandelbrot.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "3f444984db5cf7297ddbc01a93e2f7f3fc27f2107b673b75e63ad8cb260b01cd",
+      "stdout_bytes": 1151,
+      "native_sha256": "d0743b9218c6c34d7cd85ef7373e51bd493a4e5698d94b88afaa66b735839153",
+      "tuple_emitted": [],
+      "native-executors": [
+        "1 mandel-iter"
+      ],
+      "native-names": []
+    }
+  },
+  "revcomp": {
+    "off": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/revcomp.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/revcomp/off"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1",
+        "BENDER_NATIVE_TUPLE_READ": "0",
+        "BENDER_NATIVE_TUPLE_DOT": "0"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "7e08521708e675f8adfc7ae50b95b88931d5e8b853737aaf3bd48c2aa09c749c",
+      "stdout_bytes": 1644,
+      "native_sha256": "e876a6cc18b874ce0cd7b17257e5e86c7986c3b73329b48cd29246b41ac34c74",
+      "tuple_emitted": [],
+      "native-executors": [
+        "1 make-complement-table",
+        "2 emit-reverse-complement",
+        "3 main"
+      ],
+      "native-names": []
+    },
+    "default": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/revcomp.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/revcomp/default"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "8eb28e73d72a013485e4231b6fe919a6f3582f2c619bc7dfee124235144148c2",
+      "stdout_bytes": 1656,
+      "native_sha256": "e876a6cc18b874ce0cd7b17257e5e86c7986c3b73329b48cd29246b41ac34c74",
+      "tuple_emitted": [],
+      "native-executors": [
+        "1 make-complement-table",
+        "2 emit-reverse-complement",
+        "3 main"
+      ],
+      "native-names": []
+    }
+  },
+  "k-nucleotide": {
+    "off": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/k-nucleotide.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/k-nucleotide/off"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1",
+        "BENDER_NATIVE_TUPLE_READ": "0",
+        "BENDER_NATIVE_TUPLE_DOT": "0"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "8fe6fedc81d52548adbaf2712c0aa7efe92c45e5c848a4c238c5c4e8d9316bd7",
+      "stdout_bytes": 2486,
+      "native_sha256": "b0aeb3d10215bc12942fc693d8ef6ddfeee92216c5af01c10bf0b7fe33ae3b40",
+      "tuple_emitted": [],
+      "native-executors": [
+        "2 count-kmers",
+        "5 count-specific",
+        "6 extract-three",
+        "7 main"
+      ],
+      "native-names": []
+    },
+    "default": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/k-nucleotide.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/k-nucleotide/default"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "68801fc5407bfa412f85e790002614945c5b270e0b7397beb3ccc9be1cf7583b",
+      "stdout_bytes": 2498,
+      "native_sha256": "b0aeb3d10215bc12942fc693d8ef6ddfeee92216c5af01c10bf0b7fe33ae3b40",
+      "tuple_emitted": [],
+      "native-executors": [
+        "2 count-kmers",
+        "5 count-specific",
+        "6 extract-three",
+        "7 main"
+      ],
+      "native-names": []
+    }
+  },
+  "regex-redux": {
+    "off": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/regex-redux.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/regex-redux/off"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1",
+        "BENDER_NATIVE_TUPLE_READ": "0",
+        "BENDER_NATIVE_TUPLE_DOT": "0"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "e4ee79488210e94d0fffe5907bf33bd8b4ae199fcad80c5e1019994061519790",
+      "stdout_bytes": 1302,
+      "native_sha256": "e88d2031ed16da2524da15231f2cd54d5581e36971af81fdeccd3e059e268472",
+      "tuple_emitted": [],
+      "native-executors": [
+        "1 count-patterns",
+        "2 main"
+      ],
+      "native-names": []
+    },
+    "default": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/regex-redux.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/regex-redux/default"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "bd3aceacd463a15c47abcfbc18996896c10aebab7ffb1caf99db3bb1d9182639",
+      "stdout_bytes": 1314,
+      "native_sha256": "e88d2031ed16da2524da15231f2cd54d5581e36971af81fdeccd3e059e268472",
+      "tuple_emitted": [],
+      "native-executors": [
+        "1 count-patterns",
+        "2 main"
+      ],
+      "native-names": []
+    }
+  },
+  "nbody": {
+    "off": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/nbody.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/nbody/off"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1",
+        "BENDER_NATIVE_TUPLE_READ": "0",
+        "BENDER_NATIVE_TUPLE_DOT": "0"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "5ff114a1e29b5760a147d8062535159355dfc36c2195868304a00cf8c753e261",
+      "stdout_bytes": 2482,
+      "native_sha256": "a82e88cce5f05cb84ea88f739364a13946f16eddf55f4e3967bf7b57cadc87dd",
+      "tuple_emitted": [],
+      "native-executors": [
+        "1 make-vec",
+        "2 offset-momentum",
+        "3 advance",
+        "4 energy",
+        "5 main"
+      ],
+      "native-names": []
+    },
+    "default": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/nbody.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/nbody/default"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "4730772a64ba47ae44361085a5b36736392f839cddfc8257fb0095f1c43298a3",
+      "stdout_bytes": 2494,
+      "native_sha256": "a82e88cce5f05cb84ea88f739364a13946f16eddf55f4e3967bf7b57cadc87dd",
+      "tuple_emitted": [],
+      "native-executors": [
+        "1 make-vec",
+        "2 offset-momentum",
+        "3 advance",
+        "4 energy",
+        "5 main"
+      ],
+      "native-names": []
+    }
+  },
+  "spectralnorm": {
+    "off": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/spectralnorm.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/spectralnorm/off"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1",
+        "BENDER_NATIVE_TUPLE_READ": "0",
+        "BENDER_NATIVE_TUPLE_DOT": "0"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "d54e07234bd9e1d7f8cf2a06a55f9b915fa482656bd09f0542bb06df33e4fba6",
+      "stdout_bytes": 1723,
+      "native_sha256": "b8834b72ec9f6515c0de54513ac954477619b7e08c17fe1fc23d30102c8e391f",
+      "tuple_emitted": [],
+      "native-executors": [
+        "2 Au",
+        "3 Atu",
+        "5 main"
+      ],
+      "native-names": [
+        "A"
+      ]
+    },
+    "default": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/spectralnorm.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/spectralnorm/default"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "3f83970858bb66cbaa58479660bb59da54d87d34bb8ee1a47c6d83962b676500",
+      "stdout_bytes": 1735,
+      "native_sha256": "b8834b72ec9f6515c0de54513ac954477619b7e08c17fe1fc23d30102c8e391f",
+      "tuple_emitted": [],
+      "native-executors": [
+        "2 Au",
+        "3 Atu",
+        "5 main"
+      ],
+      "native-names": [
+        "A"
+      ]
+    }
+  },
+  "fannkuch": {
+    "off": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/fannkuch.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/fannkuch/off"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1",
+        "BENDER_NATIVE_TUPLE_READ": "0",
+        "BENDER_NATIVE_TUPLE_DOT": "0"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "c812fe5be1d8d07fbac1a457de6b64ad30cd350a8e2ab2fd1bd65f692d5b58e3",
+      "stdout_bytes": 1548,
+      "native_sha256": "372dd8d5106d65ef17fb084c8cf00315e5c083dc9cbb5deb22d2bf5d68d49a42",
+      "tuple_emitted": [],
+      "native-executors": [
+        "1 count-flips",
+        "2 fannkuch-core"
+      ],
+      "native-names": []
+    },
+    "default": {
+      "stdin": null,
+      "argv": [
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender",
+        "--aot",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/fannkuch.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-clbg-hyr8MRI1/images/fannkuch/default"
+      ],
+      "policy": {
+        "BENDER_NO_PROFILE": "1",
+        "LC_ALL": "C",
+        "CC": "/usr/bin/clang",
+        "BENDER_TOOLS": "/private/tmp/bender-clbg-hyr8MRI1/checkout/tools",
+        "BENDER_NATIVE_EXECUTORS": "1"
+      },
+      "status": 0,
+      "elapsed_ns": null,
+      "stdout_sha256": "74ab58a015dabb1603b838af2258833cd3acc38cc926a43bb4488b56a702d2cc",
+      "stdout_bytes": 1560,
+      "native_sha256": "372dd8d5106d65ef17fb084c8cf00315e5c083dc9cbb5deb22d2bf5d68d49a42",
+      "tuple_emitted": [],
+      "native-executors": [
+        "1 count-flips",
+        "2 fannkuch-core"
+      ],
+      "native-names": []
+    }
+  }
+}

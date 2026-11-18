@@ -1,0 +1,7 @@
+# Default-on tuple paths and Benchmarks Game rerun
+
+AI-authored work under the user's direction. The user's latest message authorizes default-on generation for the measured immutable tuple fold and dot product. The blank item 2 specifies no additional work; the preceding request to rerun and compare Benchmarks Game still stands. Keep old studies and unrelated changes intact; no push.
+
+1. Check policy/coverage dependencies, then change only code generation defaults for the two exact-shape tuple paths. Keep explicit environment opt-out and compile-time C kills. Verify unset/on/off and normal source activation and that unrelated native tiers did not change. Keep plain/non-native builds unaffected.
+2. Run the nine repository Benchmarks Game programs using clean current runtime, matched unprofiled native AOT with both tuple switches off versus default on. Validate small golden output and performance-size parity, record whether either path actually emitted, and time fixed paired trials. Read-only inventories found no in-tree full SBCL ports; use up to three separately attributed matched program translations, only where they pass exact output gates. Report absent cases explicitly.
+3. Audit retained raw evidence and summarize default behavior, elapsed results and SBCL scope without retroactively replacing frozen studies.

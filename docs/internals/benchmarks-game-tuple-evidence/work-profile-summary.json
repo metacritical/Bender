@@ -1,0 +1,209 @@
+{
+  "fasta": {
+    "on": {
+      "interpreted_dispatches": 286046,
+      "interpreted_calls": 16185,
+      "chained_calls": 0,
+      "native_ops": 432369,
+      "native_entries": 59642,
+      "vm_exits": 59317,
+      "native_boundary_exits": 25245,
+      "continuation_refusals": 0
+    },
+    "off": {
+      "interpreted_dispatches": 286046,
+      "interpreted_calls": 16185,
+      "chained_calls": 0,
+      "native_ops": 432369,
+      "native_entries": 59642,
+      "vm_exits": 59317,
+      "native_boundary_exits": 25245,
+      "continuation_refusals": 0
+    },
+    "equal": true
+  },
+  "binary-trees": {
+    "on": {
+      "interpreted_dispatches": 2588848,
+      "interpreted_calls": 271710,
+      "chained_calls": 0,
+      "native_ops": 0,
+      "native_entries": 0,
+      "vm_exits": 0,
+      "native_boundary_exits": 0,
+      "continuation_refusals": 0
+    },
+    "off": {
+      "interpreted_dispatches": 2588848,
+      "interpreted_calls": 271710,
+      "chained_calls": 0,
+      "native_ops": 0,
+      "native_entries": 0,
+      "vm_exits": 0,
+      "native_boundary_exits": 0,
+      "continuation_refusals": 0
+    },
+    "equal": true
+  },
+  "mandelbrot": {
+    "on": {
+      "interpreted_dispatches": 809171,
+      "interpreted_calls": 40002,
+      "chained_calls": 0,
+      "native_ops": 17721946,
+      "native_entries": 44779,
+      "vm_exits": 40000,
+      "native_boundary_exits": 40000,
+      "continuation_refusals": 0
+    },
+    "off": {
+      "interpreted_dispatches": 809171,
+      "interpreted_calls": 40002,
+      "chained_calls": 0,
+      "native_ops": 17721946,
+      "native_entries": 44779,
+      "vm_exits": 40000,
+      "native_boundary_exits": 40000,
+      "continuation_refusals": 0
+    },
+    "equal": true
+  },
+  "revcomp": {
+    "on": {
+      "interpreted_dispatches": 20903,
+      "interpreted_calls": 8,
+      "chained_calls": 0,
+      "native_ops": 274663,
+      "native_entries": 20441,
+      "vm_exits": 20186,
+      "native_boundary_exits": 5,
+      "continuation_refusals": 0
+    },
+    "off": {
+      "interpreted_dispatches": 20903,
+      "interpreted_calls": 8,
+      "chained_calls": 0,
+      "native_ops": 274663,
+      "native_entries": 20441,
+      "vm_exits": 20186,
+      "native_boundary_exits": 5,
+      "continuation_refusals": 0
+    },
+    "equal": true
+  },
+  "k-nucleotide": {
+    "on": {
+      "interpreted_dispatches": 391583,
+      "interpreted_calls": 35098,
+      "chained_calls": 0,
+      "native_ops": 387179,
+      "native_entries": 40218,
+      "vm_exits": 39934,
+      "native_boundary_exits": 8,
+      "continuation_refusals": 0
+    },
+    "off": {
+      "interpreted_dispatches": 391583,
+      "interpreted_calls": 35098,
+      "chained_calls": 0,
+      "native_ops": 387179,
+      "native_entries": 40218,
+      "vm_exits": 39934,
+      "native_boundary_exits": 8,
+      "continuation_refusals": 0
+    },
+    "equal": true
+  },
+  "regex-redux": {
+    "on": {
+      "interpreted_dispatches": 425,
+      "interpreted_calls": 4,
+      "chained_calls": 0,
+      "native_ops": 197,
+      "native_entries": 33,
+      "vm_exits": 33,
+      "native_boundary_exits": 5,
+      "continuation_refusals": 0
+    },
+    "off": {
+      "interpreted_dispatches": 425,
+      "interpreted_calls": 4,
+      "chained_calls": 0,
+      "native_ops": 197,
+      "native_entries": 33,
+      "vm_exits": 33,
+      "native_boundary_exits": 5,
+      "continuation_refusals": 0
+    },
+    "equal": true
+  },
+  "nbody": {
+    "on": {
+      "interpreted_dispatches": 4071,
+      "interpreted_calls": 1016,
+      "chained_calls": 0,
+      "native_ops": 744592,
+      "native_entries": 3231,
+      "vm_exits": 1020,
+      "native_boundary_exits": 1005,
+      "continuation_refusals": 0
+    },
+    "off": {
+      "interpreted_dispatches": 4071,
+      "interpreted_calls": 1016,
+      "chained_calls": 0,
+      "native_ops": 744592,
+      "native_entries": 3231,
+      "vm_exits": 1020,
+      "native_boundary_exits": 1005,
+      "continuation_refusals": 0
+    },
+    "equal": true
+  },
+  "spectralnorm": {
+    "on": {
+      "interpreted_dispatches": 6275,
+      "interpreted_calls": 45,
+      "chained_calls": 0,
+      "native_ops": 4041485,
+      "native_entries": 6117,
+      "vm_exits": 65,
+      "native_boundary_exits": 40,
+      "continuation_refusals": 0
+    },
+    "off": {
+      "interpreted_dispatches": 6275,
+      "interpreted_calls": 45,
+      "chained_calls": 0,
+      "native_ops": 4041485,
+      "native_entries": 6117,
+      "vm_exits": 65,
+      "native_boundary_exits": 40,
+      "continuation_refusals": 0
+    },
+    "equal": true
+  },
+  "fannkuch": {
+    "on": {
+      "interpreted_dispatches": 20254,
+      "interpreted_calls": 5044,
+      "chained_calls": 0,
+      "native_ops": 1101967,
+      "native_entries": 25246,
+      "vm_exits": 18741,
+      "native_boundary_exits": 5041,
+      "continuation_refusals": 0
+    },
+    "off": {
+      "interpreted_dispatches": 20254,
+      "interpreted_calls": 5044,
+      "chained_calls": 0,
+      "native_ops": 1101967,
+      "native_entries": 25246,
+      "vm_exits": 18741,
+      "native_boundary_exits": 5041,
+      "continuation_refusals": 0
+    },
+    "equal": true
+  }
+}

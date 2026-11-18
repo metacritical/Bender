@@ -1,0 +1,2 @@
+1 count-flips
+2 fannkuch-core

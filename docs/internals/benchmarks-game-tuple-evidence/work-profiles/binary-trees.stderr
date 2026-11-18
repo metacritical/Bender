@@ -1,0 +1,3 @@
+native_init: available 1 frame executors
+native executor registration refused id=3
+work-profile: interpreted=2588848 native-ops=0 vm-exits=0 chained=0 (/tmp/bender-clbg-hyr8MRI1/work-profiles/binary-trees.json)

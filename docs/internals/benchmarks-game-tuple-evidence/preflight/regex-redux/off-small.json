@@ -1,0 +1,14 @@
+{
+  "stdin": "/private/tmp/bender-clbg-hyr8MRI1/checkout/bench/benchmarksgame/expected/input.1000.fa",
+  "argv": [
+    "/private/tmp/bender-clbg-hyr8MRI1/images/regex-redux/off"
+  ],
+  "policy": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C"
+  },
+  "status": 0,
+  "elapsed_ns": null,
+  "stdout_sha256": "9f417691b946e86f2a86df4340c17f8b5c7bd5f977df525072c66c89b8a656f1",
+  "stdout_bytes": 262
+}

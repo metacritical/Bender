@@ -1,0 +1,9 @@
+fasta validated: source, off, default
+binary-trees validated: source, off, default
+mandelbrot validated: source, off, default, sbcl
+revcomp validated: source, off, default
+k-nucleotide validated: source, off, default
+regex-redux validated: source, off, default
+nbody validated: source, off, default, sbcl
+spectralnorm validated: source, off, default, sbcl
+fannkuch validated: source, off, default
