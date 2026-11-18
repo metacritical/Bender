@@ -11,6 +11,8 @@ export BENDER_NATIVE_PRIVATE_CALLS=0 BENDER_NATIVE_SCALAR_RANGE=0 BENDER_NATIVE_
 "$bender" test/suite-native-tuple-dot.ben >"$root/source.log" 2>&1
 BENDER_NATIVE_TUPLE_DOT=0 "$bender" test/native-tuple-dot-emit.ben "$root/generic.c" 930 >"$root/generic.log" 2>&1
 BENDER_NATIVE_TUPLE_DOT=1 "$bender" test/native-tuple-dot-emit.ben "$root/resident.c" 920 >"$root/resident.log" 2>&1
+(unset BENDER_NATIVE_TUPLE_DOT; "$bender" test/native-tuple-dot-emit.ben "$root/default.c" 920) >"$root/default.log" 2>&1
+cmp "$root/resident.c" "$root/default.c"
 BENDER_NATIVE_TUPLE_DOT=0 "$bender" test/native-tuple-dot-emit.ben "$root/off-cmp.c" 920 >"$root/off-cmp.log" 2>&1
 for i in 0 1; do
     BENDER_NATIVE_EXECUTORS=1 BENDER_NATIVE_TUPLE_DOT=$i "$bender" tools/callgraph.ben \

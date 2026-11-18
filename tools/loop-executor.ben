@@ -13,10 +13,11 @@
 # Load verified scalar lowering only on explicit opt-in; disabled codegen keeps
 # the original module/gensym path. The defining source, not the caller, resolves it.
 (def- scalar-loop-source (dyn :current-file))
-# AI-authored: keep unrelated output and imports unchanged when off.
+# AI-authored: exact tuple shapes are enabled unless explicitly disabled.
+# An explicit setting other than "1" retains the generic-only output.
 (def- tuple-read-env @{:value nil})
 (defn- tuple-read-module []
-  (if (not= "1" (os/getenv "BENDER_NATIVE_TUPLE_READ")) nil
+  (if (not= "1" (os/getenv "BENDER_NATIVE_TUPLE_READ" "1")) nil
     (do
       (if (nil? (tuple-read-env :value))
         (do
@@ -26,7 +27,7 @@
       (tuple-read-env :value))))
 (def- tuple-dot-env @{:value nil})
 (defn- tuple-dot-module []
-  (if (not= "1" (os/getenv "BENDER_NATIVE_TUPLE_DOT")) nil
+  (if (not= "1" (os/getenv "BENDER_NATIVE_TUPLE_DOT" "1")) nil
     (do
       (if (nil? (tuple-dot-env :value))
         (do
