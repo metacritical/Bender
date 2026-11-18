@@ -1,0 +1,49 @@
+def 0 thunk arity 0 slots 11 instrs 42
+def 1 residual-add arity 2 slots 3 instrs 2
+def 2 residual-mul arity 2 slots 3 instrs 2
+def 3 residual-edge arity 3 slots 5 instrs 5
+def 4 residual-light arity 5 slots 11 instrs 12
+def 5 residual-rich arity 6 slots 17 instrs 41
+def 6 residual-direct arity 4 slots 11 instrs 14
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+calls 0 4
+calls 0 6
+calls 0 5
+extern 3 callee
+extern 4 edge
+extern 5 edge
+extern 5 edge
+extern 6 leaf
+stats 7 8 3 5 0
+reach 0 1 2 3 4 5 6
+callers 4 1 0
+callers 5 1 0
+callers 6 1 0
+fix 7 0 0
+called-as 4 5
+called-as 5 6
+called-as 6 4
+arity 0 0
+hints 0 0
+hint-call
+rets 0 0 0 rounds 2
+dce unsafe pattern 1 def 0 (thunk) pc 9: function value pending across non-consuming op ldi -- stripping nothing
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-skip 1 residual-add param type not in the ABI set: unknown: params [? ?] ret ?
+native-skip 2 residual-mul param type not in the ABI set: unknown: params [? ?] ret ?
+native-skip 3 residual-edge param type not in the ABI set: unknown: params [? ? ?] ret ?
+native-skip 4 residual-light loop requires resumable VM quantum polls
+native-skip 5 residual-rich loop requires resumable VM quantum polls
+native-skip 6 residual-direct loop requires resumable VM quantum polls
+native-executor 1 residual-add
+native-executor 2 residual-mul
+native-executor 3 residual-edge
+native-executor 4 residual-light
+native-executor 5 residual-rich
+native-executor 6 residual-direct
+native-lib 0 kernels /tmp/bender-residual-l8CrKlLa/seal-build/generated

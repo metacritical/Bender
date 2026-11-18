@@ -1,0 +1,64 @@
+src/core/bytecode_liveness.c:210:32: warning: '/*' within block comment [-Wcomment]
+  210 |  * from that store. Sets *birth/*death; returns 0 if there is none. */
+      |                                ^
+src/core/filewatch.c:681:34: warning: variable length array folded to constant array as an extension [-Wgnu-folding-constant]
+  681 |             struct kevent events[num_events];
+      |                                  ^~~~~~~~~~
+src/core/os.c:1432:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1432 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+3 warnings generated.
+/tmp/bender-residual-l8CrKlLa/build/driver.c:57:133: error: expected ';' at end of declaration
+   57 |  BenderFuncDef *d=targets[k]->def; const BenderNativeCode *c[] = {&nx_1_code,&nx_2_code,&nx_3_code,&nx_4_code,&nx_5_code,&nx_6_code}[k];
+      |                                                                                                                                     ^
+      |                                                                                                                                     ;
+/tmp/bender-residual-l8CrKlLa/build/driver.c:58:70: error: member reference base type 'const BenderNativeCode *' (aka 'const struct BenderNativeCode *') is not a structure or union
+   58 |  req(d->native_code==NULL,"source eagerly attached"); req(d->arity==c->arity&&d->min_arity==c->min_arity&&d->max_arity==c->max_arity,"arity mismatch");
+      |                                                                     ~^ ~~~~~
+/tmp/bender-residual-l8CrKlLa/build/driver.c:58:94: error: member reference base type 'const BenderNativeCode *' (aka 'const struct BenderNativeCode *') is not a structure or union
+   58 |  req(d->native_code==NULL,"source eagerly attached"); req(d->arity==c->arity&&d->min_arity==c->min_arity&&d->max_arity==c->max_arity,"arity mismatch");
+      |                                                                                             ~^ ~~~~~~~~~
+/tmp/bender-residual-l8CrKlLa/build/driver.c:58:122: error: member reference base type 'const BenderNativeCode *' (aka 'const struct BenderNativeCode *') is not a structure or union
+   58 |  req(d->native_code==NULL,"source eagerly attached"); req(d->arity==c->arity&&d->min_arity==c->min_arity&&d->max_arity==c->max_arity,"arity mismatch");
+      |                                                                                                                         ~^ ~~~~~~~~~
+/tmp/bender-residual-l8CrKlLa/build/driver.c:59:17: error: member reference base type 'const BenderNativeCode *' (aka 'const struct BenderNativeCode *') is not a structure or union
+   59 |  req(d->flags==c->flags&&d->bytecode_length==c->length&&d->slotcount==c->slotcount,"descriptor shape mismatch");
+      |                ~^ ~~~~~
+/tmp/bender-residual-l8CrKlLa/build/driver.c:59:47: error: member reference base type 'const BenderNativeCode *' (aka 'const struct BenderNativeCode *') is not a structure or union
+   59 |  req(d->flags==c->flags&&d->bytecode_length==c->length&&d->slotcount==c->slotcount,"descriptor shape mismatch");
+      |                                              ~^ ~~~~~~
+/tmp/bender-residual-l8CrKlLa/build/driver.c:59:72: error: member reference base type 'const BenderNativeCode *' (aka 'const struct BenderNativeCode *') is not a structure or union
+   59 |  req(d->flags==c->flags&&d->bytecode_length==c->length&&d->slotcount==c->slotcount,"descriptor shape mismatch");
+      |                                                                       ~^ ~~~~~~~~~
+/tmp/bender-residual-l8CrKlLa/build/driver.c:60:27: error: member reference base type 'const BenderNativeCode *' (aka 'const struct BenderNativeCode *') is not a structure or union
+   60 |  req(!memcmp(d->bytecode,c->words,(size_t)c->length*sizeof(uint32_t))&&bender_native_matches(d,c),"descriptor/source mismatch");
+      |                          ~^ ~~~~~
+/tmp/bender-residual-l8CrKlLa/build/driver.c:60:44: error: member reference base type 'const BenderNativeCode *' (aka 'const struct BenderNativeCode *') is not a structure or union
+   60 |  req(!memcmp(d->bytecode,c->words,(size_t)c->length*sizeof(uint32_t))&&bender_native_matches(d,c),"descriptor/source mismatch");
+      |                                           ~^ ~~~~~~
+/tmp/bender-residual-l8CrKlLa/build/driver.c:60:96: warning: incompatible pointer types passing 'const BenderNativeCode *[6]' (aka 'const struct BenderNativeCode *[6]') to parameter of type 'const BenderNativeCode *' (aka 'const struct BenderNativeCode *') [-Wincompatible-pointer-types]
+   60 |  req(!memcmp(d->bytecode,c->words,(size_t)c->length*sizeof(uint32_t))&&bender_native_matches(d,c),"descriptor/source mismatch");
+      |                                                                                                ^
+src/include/bender.h:1365:79: note: passing argument to parameter here
+ 1365 | BENDER_API int bender_native_matches(BenderFuncDef *, const BenderNativeCode *);
+      |                                                                               ^
+/tmp/bender-residual-l8CrKlLa/build/driver.c:93:63: error: too few arguments to function call, expected 2, have 1
+   93 |  BenderFiber *f=bender_fiber(caller,128,call_argc,args); req(f); bender_gcroot(bender_wrap_fiber(f));
+      |                                                          ~~~  ^
+/tmp/bender-residual-l8CrKlLa/build/driver.c:32:13: note: 'req' declared here
+   32 | static void req(int x,const char *s) { if (!x) die(s); }
+      |             ^   ~~~~~~~~~~~~~~~~~~~
+/tmp/bender-residual-l8CrKlLa/build/driver.c:107:526: warning: format specifies type 'int' but the argument has type 'uint64_t' (aka 'unsigned long long') [-Wformat]
+  107 |  printf("{\"case\":\"%s\",\"mode\":\"%s\",\"calls\":%d,\"n\":%d,\"reps\":%d,\"preflight_only\":false,\"elapsed_ns\":%" PRIu64 ",\"result_bits\":\"%016" PRIx64 "\",\"checksum_bits\":\"%016" PRIx64 "\",\"prepare\":%" PRIu64 ",\"args\":%" PRIu64 ",\"take\":%" PRIu64 ",\"matches\":%" PRIu64 ",\"verify\":%" PRIu64 ",\"native_continuations\":%" PRIu64 ",\"native_returns\":%" PRIu64 ",\"interp_calls\":%" PRIu64 ",\"interp_dispatches\":%" PRIu64 ",\"exits\":%" PRIu64 ",\"vm_native_exits\":%" PRIu64 "}\n",argv[1],argv[2],n,reps,elapsed,bits(result),bits(checksum),hp,ha,ht,
+      |                                                                          ~~                                                                                                                                                                                                                                                                                                                                                                                                                                                                  ^~~~~~~
+      |                                                                          %llu
+/tmp/bender-residual-l8CrKlLa/build/driver.c:107:490: warning: more '%' conversions than data arguments [-Wformat-insufficient-args]
+  107 |  printf("{\"case\":\"%s\",\"mode\":\"%s\",\"calls\":%d,\"n\":%d,\"reps\":%d,\"preflight_only\":false,\"elapsed_ns\":%" PRIu64 ",\"result_bits\":\"%016" PRIx64 "\",\"checksum_bits\":\"%016" PRIx64 "\",\"prepare\":%" PRIu64 ",\"args\":%" PRIu64 ",\"take\":%" PRIu64 ",\"matches\":%" PRIu64 ",\"verify\":%" PRIu64 ",\"native_continuations\":%" PRIu64 ",\"native_returns\":%" PRIu64 ",\"interp_calls\":%" PRIu64 ",\"interp_dispatches\":%" PRIu64 ",\"exits\":%" PRIu64 ",\"vm_native_exits\":%" PRIu64 "}\n",argv[1],argv[2],n,reps,elapsed,bits(result),bits(checksum),hp,ha,ht,
+      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       ~~~^~~~~~
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/_inttypes.h:64:53: note: expanded from macro 'PRIu64'
+   64 | #  define PRIu64        __PRI_64_LENGTH_MODIFIER__ "u"
+      |                                                     ^
+3 warnings and 10 errors generated.

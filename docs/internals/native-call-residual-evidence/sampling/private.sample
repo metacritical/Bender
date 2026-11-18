@@ -1,0 +1,760 @@
+Analysis of sampling timed (pid 20607) every 1 millisecond
+Process:         timed [20607]
+Path:            /private/tmp/*/timed
+Load Address:    0x104eb8000
+Identifier:      timed
+Version:         0
+Code Type:       ARM64
+Platform:        macOS
+Parent Process:  Python [20598]
+Target Type:     live task
+
+Date/Time:       2026-11-18 11:29:06.296 +0530
+Launch Time:     2026-11-18 11:29:06.237 +0530
+OS Version:      macOS 26.6.2 (25G83)
+Report Version:  7
+Analysis Tool:   /usr/bin/sample
+
+Physical footprint:         3744K
+Physical footprint (peak):  3744K
+Idle exit:                  untracked
+----
+
+Call graph:
+    843 Thread_34960585   DispatchQueue_1: com.apple.main-thread  (serial)
+      843 bender_mark  (in timed) + 2192  [0x104f7b120]  gc_mark.c:149
+        843 bender_fiber_trampoline  (in timed) + 248  [0x104f7b218]  vm.c:3942
+          823 run_vm  (in timed) + 36012  [0x104f88cac]  vm.c:3215
+          + 751 bender_native_trampoline  (in timed) + 132  [0x104f8bee8]  vm.c:732
+          + ! 510 bender_native_private_dispatch  (in timed) + 756  [0x104ed0208]  native_private.c:211
+          + ! : 125 nx_3_core  (in timed) + 388  [0x104eba01c]  native.c:382
+          + ! : | 55 bender_native_private_push2  (in timed) + 60  [0x104ed0840]  native_private.c:251
+          + ! : | + 33 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | + ! 17 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + ! : 4 bender_verify  (in timed) + 136,268,...  [0x104ec6ab4,0x104ec6b38,...]  bytecode.c:0
+          + ! : | + ! : 3 bender_verify  (in timed) + 556,544  [0x104ec6c58,0x104ec6c4c]  bytecode.c:242
+          + ! : | + ! : 2 bender_verify  (in timed) + 184  [0x104ec6ae4]  bytecode.c:178
+          + ! : | + ! : 2 bender_verify  (in timed) + 464  [0x104ec6bfc]  bytecode.c:227
+          + ! : | + ! : 2 bender_verify  (in timed) + 576  [0x104ec6c6c]  bytecode.c:255
+          + ! : | + ! : 1 bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:140
+          + ! : | + ! : 1 bender_verify  (in timed) + 124  [0x104ec6aa8]  bytecode.c:146
+          + ! : | + ! : 1 bender_verify  (in timed) + 196  [0x104ec6af0]  bytecode.c:179
+          + ! : | + ! : 1 bender_verify  (in timed) + 568  [0x104ec6c64]  bytecode.c:252
+          + ! : | + ! 16 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + !   3 native_structure_matches  (in timed) + 560  [0x104f7a14c]  native_registry.c:89
+          + ! : | + !   2 native_structure_matches  (in timed) + 108  [0x104f79f88]  native_registry.c:59
+          + ! : | + !   2 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + !   | 2 DYLD-STUB$$memcmp  (in timed) + 4  [0x104f8e1f0]
+          + ! : | + !   2 native_structure_matches  (in timed) + 584  [0x104f7a164]  native_registry.c:88
+          + ! : | + !   1 native_structure_matches  (in timed) + 536  [0x104f7a134]  native_registry.c:0
+          + ! : | + !   1 native_structure_matches  (in timed) + 264  [0x104f7a024]  native_registry.c:134
+          + ! : | + !   1 native_structure_matches  (in timed) + 40  [0x104f79f44]  native_registry.c:56
+          + ! : | + !   1 native_structure_matches  (in timed) + 68  [0x104f79f60]  native_registry.c:57
+          + ! : | + !   1 native_structure_matches  (in timed) + 120  [0x104f79f94]  native_registry.c:60
+          + ! : | + !   1 native_structure_matches  (in timed) + 188  [0x104f79fd8]  native_registry.c:63
+          + ! : | + !   1 native_structure_matches  (in timed) + 288  [0x104f7a03c]  native_registry.c:67
+          + ! : | + 10 private_frame  (in timed) + 232,28,...  [0x104ed04c8,0x104ed03fc,...]  native_private.c:84
+          + ! : | + 3 private_frame  (in timed) + 280  [0x104ed04f8]  native_private.c:84
+          + ! : | + ! 3 _tlv_get_addr  (in libdyld.dylib) + 0,12  [0x183b6c388,0x183b6c394]
+          + ! : | + 2 private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:84
+          + ! : | + ! 2 _tlv_get_addr  (in libdyld.dylib) + 12,20  [0x183b6c394,0x183b6c39c]
+          + ! : | + 2 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | + ! 2 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | + 1 bender_native_matches  (in timed) + 44  [0x104ecf260]  native_registry.c:137
+          + ! : | + 1 private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:0
+          + ! : | + 1 private_frame  (in timed) + 0  [0x104ed03e0]  native_private.c:83
+          + ! : | + 1 private_frame  (in timed) + 32  [0x104ed0400]  native_private.c:84
+          + ! : | + ! 1 _tlv_get_addr  (in libdyld.dylib) + 20  [0x183b6c39c]
+          + ! : | + 1 private_frame  (in timed) + 52  [0x104ed0414]  native_private.c:84
+          + ! : | +   1 _tlv_get_addr  (in libdyld.dylib) + 0  [0x183b6c388]
+          + ! : | 55 bender_native_private_push2  (in timed) + 420  [0x104ed09a8]  native_private.c:269
+          + ! : | + 51 private_pending  (in timed) + 148  [0x104ed0c4c]  native_private.c:115
+          + ! : | + ! 29 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | + ! : 21 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + ! : | 9 bender_verify  (in timed) + 136,604,...  [0x104ec6ab4,0x104ec6c88,...]  bytecode.c:0
+          + ! : | + ! : | 2 bender_verify  (in timed) + 172  [0x104ec6ad8]  bytecode.c:153
+          + ! : | + ! : | 2 bender_verify  (in timed) + 280  [0x104ec6b44]  bytecode.c:172
+          + ! : | + ! : | 2 bender_verify  (in timed) + 464,468  [0x104ec6bfc,0x104ec6c00]  bytecode.c:227
+          + ! : | + ! : | 2 bender_verify  (in timed) + 576  [0x104ec6c6c]  bytecode.c:255
+          + ! : | + ! : | 1 bender_verify  (in timed) + 184  [0x104ec6ae4]  bytecode.c:178
+          + ! : | + ! : | 1 bender_verify  (in timed) + 196  [0x104ec6af0]  bytecode.c:179
+          + ! : | + ! : | 1 bender_verify  (in timed) + 544  [0x104ec6c4c]  bytecode.c:242
+          + ! : | + ! : | 1 bender_verify  (in timed) + 568  [0x104ec6c64]  bytecode.c:252
+          + ! : | + ! : 7 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! : | 2 native_structure_matches  (in timed) + 120  [0x104f79f94]  native_registry.c:60
+          + ! : | + ! : | 2 native_structure_matches  (in timed) + 204  [0x104f79fe8]  native_registry.c:64
+          + ! : | + ! : | 1 native_structure_matches  (in timed) + 40  [0x104f79f44]  native_registry.c:56
+          + ! : | + ! : | 1 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! : | + 1 _platform_memcmp  (in libsystem_platform.dylib) + 8  [0x183f76f18]
+          + ! : | + ! : | 1 native_structure_matches  (in timed) + 584  [0x104f7a164]  native_registry.c:88
+          + ! : | + ! : 1 native_structure_matches  (in timed) + 272  [0x104f7a02c]  native_registry.c:134
+          + ! : | + ! 8 private_frame  (in timed) + 24,44,...  [0x104ed03f8,0x104ed040c,...]  native_private.c:84
+          + ! : | + ! 3 private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:84
+          + ! : | + ! : 3 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | + ! 3 private_frame  (in timed) + 416  [0x104ed0580]  native_private.c:91
+          + ! : | + ! 2 private_pending  (in timed) + 164  [0x104ed0c5c]  native_private.c:116
+          + ! : | + ! 1 bender_native_matches  (in timed) + 44  [0x104ecf260]  native_registry.c:137
+          + ! : | + ! 1 private_frame  (in timed) + 316  [0x104ed051c]  native_private.c:0
+          + ! : | + ! 1 private_frame  (in timed) + 52  [0x104ed0414]  native_private.c:84
+          + ! : | + ! : 1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | + ! 1 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | + ! : 1 _tlv_get_addr  (in libdyld.dylib) + 0  [0x183b6c388]
+          + ! : | + ! 1 private_frame  (in timed) + 384  [0x104ed0560]  native_private.c:89
+          + ! : | + ! 1 private_pending  (in timed) + 236  [0x104ed0ca4]  native_private.c:118
+          + ! : | + 2 private_frame  (in timed) + 464  [0x104ed05b0]  native_private.c:94
+          + ! : | + 2 private_pending  (in timed) + 376  [0x104ed0d30]  native_private.c:122
+          + ! : | 3 bender_native_private_push2  (in timed) + 136,180,...  [0x104ed088c,0x104ed08b8,...]  native_private.c:254
+          + ! : | 3 private_frame  (in timed) + 464  [0x104ed05b0]  native_private.c:94
+          + ! : | 2 bender_fiber_push2  (in timed) + 176,180  [0x104ed0ae8,0x104ed0aec]  fiber.c:877
+          + ! : | 2 bender_native_private_push2  (in timed) + 0,4  [0x104ed0804,0x104ed0808]  native_private.c:249
+          + ! : | 2 bender_native_private_push2  (in timed) + 392  [0x104ed098c]  native_private.c:267
+          + ! : | + 1 bender_native_maybe_collect  (in timed) + 56  [0x104ed0b38]  vm.c:0
+          + ! : | + 1 bender_native_maybe_collect  (in timed) + 60  [0x104ed0b3c]  vm.c:583
+          + ! : | 1 bender_native_private_push2  (in timed) + 344  [0x104ed095c]  native_private.c:260
+          + ! : | + 1 bender_fiber_push2  (in timed) + 12  [0x104ed0a44]  fiber.c:868
+          + ! : | 1 bender_native_private_push2  (in timed) + 376  [0x104ed097c]  native_private.c:264
+          + ! : | 1 bender_native_private_push2  (in timed) + 388  [0x104ed0988]  native_private.c:265
+          + ! : |   1 nx_3_push_committed  (in timed) + 0  [0x104eba1e0]  native.c:319
+          + ! : 89 nx_3_core  (in timed) + 160  [0x104eb9f38]  native.c:401
+          + ! : | 46 bender_native_private_call  (in timed) + 72  [0x104ed0db8]  native_private.c:285
+          + ! : | + 44 private_pending  (in timed) + 148  [0x104ed0c4c]  native_private.c:115
+          + ! : | + ! 27 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | + ! : 15 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + ! : | 2 bender_verify  (in timed) + 172  [0x104ec6ad8]  bytecode.c:153
+          + ! : | + ! : | 2 bender_verify  (in timed) + 196  [0x104ec6af0]  bytecode.c:179
+          + ! : | + ! : | 2 bender_verify  (in timed) + 544  [0x104ec6c4c]  bytecode.c:242
+          + ! : | + ! : | 2 bender_verify  (in timed) + 576  [0x104ec6c6c]  bytecode.c:255
+          + ! : | + ! : | 1 bender_verify  (in timed) + 136  [0x104ec6ab4]  bytecode.c:0
+          + ! : | + ! : | 1 bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:140
+          + ! : | + ! : | 1 bender_verify  (in timed) + 124  [0x104ec6aa8]  bytecode.c:146
+          + ! : | + ! : | 1 bender_verify  (in timed) + 152  [0x104ec6ac4]  bytecode.c:152
+          + ! : | + ! : | 1 bender_verify  (in timed) + 280  [0x104ec6b44]  bytecode.c:172
+          + ! : | + ! : | 1 bender_verify  (in timed) + 464  [0x104ec6bfc]  bytecode.c:227
+          + ! : | + ! : | 1 bender_verify  (in timed) + 568  [0x104ec6c64]  bytecode.c:252
+          + ! : | + ! : 12 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! :   3 native_structure_matches  (in timed) + 560,548  [0x104f7a14c,0x104f7a140]  native_registry.c:89
+          + ! : | + ! :   2 native_structure_matches  (in timed) + 108  [0x104f79f88]  native_registry.c:59
+          + ! : | + ! :   2 native_structure_matches  (in timed) + 188  [0x104f79fd8]  native_registry.c:63
+          + ! : | + ! :   2 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! :   + 2 _platform_memcmp  (in libsystem_platform.dylib) + 96,100  [0x183f76f70,0x183f76f74]
+          + ! : | + ! :   1 native_structure_matches  (in timed) + 132  [0x104f79fa0]  native_registry.c:60
+          + ! : | + ! :   1 native_structure_matches  (in timed) + 288  [0x104f7a03c]  native_registry.c:67
+          + ! : | + ! :   1 native_structure_matches  (in timed) + 340  [0x104f7a070]  native_registry.c:69
+          + ! : | + ! 6 private_frame  (in timed) + 24,44,...  [0x104ed03f8,0x104ed040c,...]  native_private.c:84
+          + ! : | + ! 3 private_frame  (in timed) + 280  [0x104ed04f8]  native_private.c:84
+          + ! : | + ! : 3 _tlv_get_addr  (in libdyld.dylib) + 0,12  [0x183b6c388,0x183b6c394]
+          + ! : | + ! 2 private_frame  (in timed) + 32  [0x104ed0400]  native_private.c:84
+          + ! : | + ! : 2 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | + ! 2 private_frame  (in timed) + 52  [0x104ed0414]  native_private.c:84
+          + ! : | + ! : 2 _tlv_get_addr  (in libdyld.dylib) + 0  [0x183b6c388]
+          + ! : | + ! 1 private_frame  (in timed) + 164  [0x104ed0484]  native_private.c:0
+          + ! : | + ! 1 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | + ! : 1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | + ! 1 private_pending  (in timed) + 164  [0x104ed0c5c]  native_private.c:116
+          + ! : | + ! 1 private_pending  (in timed) + 236  [0x104ed0ca4]  native_private.c:118
+          + ! : | + 1 private_frame  (in timed) + 464  [0x104ed05b0]  native_private.c:94
+          + ! : | + 1 private_pending  (in timed) + 28  [0x104ed0bd4]  native_private.c:114
+          + ! : | 25 bender_native_private_call  (in timed) + 312  [0x104ed0ea8]  native_private.c:293
+          + ! : | + 15 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + ! 4 bender_verify  (in timed) + 544,556  [0x104ec6c4c,0x104ec6c58]  bytecode.c:242
+          + ! : | + ! 3 bender_verify  (in timed) + 40,352,...  [0x104ec6a54,0x104ec6b8c,...]  bytecode.c:0
+          + ! : | + ! 3 bender_verify  (in timed) + 152  [0x104ec6ac4]  bytecode.c:152
+          + ! : | + ! 2 bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:140
+          + ! : | + ! 1 bender_verify  (in timed) + 124  [0x104ec6aa8]  bytecode.c:146
+          + ! : | + ! 1 bender_verify  (in timed) + 584  [0x104ec6c74]  bytecode.c:255
+          + ! : | + ! 1 bender_verify  (in timed) + 16  [0x104ec6a3c]  bytecode.c:265
+          + ! : | + 9 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! 2 native_structure_matches  (in timed) + 132  [0x104f79fa0]  native_registry.c:60
+          + ! : | + ! 2 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! : 2 _platform_memcmp  (in libsystem_platform.dylib) + 152,280  [0x183f76fa8,0x183f77028]
+          + ! : | + ! 1 native_structure_matches  (in timed) + 12  [0x104f79f28]  native_registry.c:55
+          + ! : | + ! 1 native_structure_matches  (in timed) + 52  [0x104f79f50]  native_registry.c:57
+          + ! : | + ! 1 native_structure_matches  (in timed) + 204  [0x104f79fe8]  native_registry.c:64
+          + ! : | + ! 1 native_structure_matches  (in timed) + 288  [0x104f7a03c]  native_registry.c:67
+          + ! : | + ! 1 native_structure_matches  (in timed) + 560  [0x104f7a14c]  native_registry.c:89
+          + ! : | + 1 native_structure_matches  (in timed) + 272  [0x104f7a02c]  native_registry.c:134
+          + ! : | 10 bender_native_private_call  (in timed) + 176,148,...  [0x104ed0e20,0x104ed0e04,...]  native_private.c:290
+          + ! : | 8 bender_native_private_call  (in timed) + 348  [0x104ed0ecc]  native_private.c:296
+          + ! : |   3 bender_native_call_enter  (in timed) + 44  [0x104ed0f30]  vm.c:628
+          + ! : |   ! 3 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : |   1 bender_native_call_enter  (in timed) + 88  [0x104ed0f5c]  vm.c:0
+          + ! : |   1 bender_native_call_enter  (in timed) + 172  [0x104ed0fb0]  vm.c:661
+          + ! : |   1 bender_native_call_enter  (in timed) + 340  [0x104ed1058]  vm.c:675
+          + ! : |   1 bender_native_call_enter  (in timed) + 400  [0x104ed1094]  vm.c:680
+          + ! : |   ! 1 bender_fiber_funcframe  (in timed) + 268  [0x104f7b3c0]  fiber.c:939
+          + ! : |   1 bender_native_call_enter  (in timed) + 476  [0x104ed10e0]  vm.c:691
+          + ! : 88 nx_1_private  (in timed) + 12  [0x104ebb504]  native.c:166
+          + ! : | 47 nx_1_core  (in timed) + 144  [0x104eb9bd4]  native.c:131
+          + ! : | + 47 bender_native_private_args  (in timed) + 52  [0x104ed119c]  native_private.c:316
+          + ! : | +   25 private_child  (in timed) + 184  [0x104ed02cc]  native_private.c:128
+          + ! : | +   ! 15 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | +   ! : 9 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | +   ! : | 3 bender_verify  (in timed) + 604,136  [0x104ec6c88,0x104ec6ab4]  bytecode.c:0
+          + ! : | +   ! : | 2 bender_verify  (in timed) + 184  [0x104ec6ae4]  bytecode.c:178
+          + ! : | +   ! : | 1 bender_verify  (in timed) + 124  [0x104ec6aa8]  bytecode.c:146
+          + ! : | +   ! : | 1 bender_verify  (in timed) + 172  [0x104ec6ad8]  bytecode.c:153
+          + ! : | +   ! : | 1 bender_verify  (in timed) + 468  [0x104ec6c00]  bytecode.c:227
+          + ! : | +   ! : | 1 bender_verify  (in timed) + 544  [0x104ec6c4c]  bytecode.c:242
+          + ! : | +   ! : 6 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | +   ! :   1 native_structure_matches  (in timed) + 536  [0x104f7a134]  native_registry.c:0
+          + ! : | +   ! :   1 native_structure_matches  (in timed) + 24  [0x104f79f34]  native_registry.c:56
+          + ! : | +   ! :   1 native_structure_matches  (in timed) + 172  [0x104f79fc8]  native_registry.c:62
+          + ! : | +   ! :   1 native_structure_matches  (in timed) + 216  [0x104f79ff4]  native_registry.c:64
+          + ! : | +   ! :   1 native_structure_matches  (in timed) + 340  [0x104f7a070]  native_registry.c:69
+          + ! : | +   ! :   1 native_structure_matches  (in timed) + 564  [0x104f7a150]  native_registry.c:89
+          + ! : | +   ! 5 private_frame  (in timed) + 24,44,...  [0x104ed03f8,0x104ed040c,...]  native_private.c:84
+          + ! : | +   ! 2 private_frame  (in timed) + 400,424  [0x104ed0570,0x104ed0588]  native_private.c:91
+          + ! : | +   ! 1 private_child  (in timed) + 192  [0x104ed02d4]  native_private.c:129
+          + ! : | +   ! 1 private_child  (in timed) + 376  [0x104ed038c]  native_private.c:138
+          + ! : | +   ! 1 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | +   !   1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | +   20 private_child  (in timed) + 148  [0x104ed02a8]  native_private.c:127
+          + ! : | +   ! 11 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | +   ! : 6 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | +   ! : | 1 native_structure_matches  (in timed) + 32  [0x104f79f3c]  native_registry.c:56
+          + ! : | +   ! : | 1 native_structure_matches  (in timed) + 108  [0x104f79f88]  native_registry.c:59
+          + ! : | +   ! : | 1 native_structure_matches  (in timed) + 144  [0x104f79fac]  native_registry.c:61
+          + ! : | +   ! : | 1 native_structure_matches  (in timed) + 172  [0x104f79fc8]  native_registry.c:62
+          + ! : | +   ! : | 1 native_structure_matches  (in timed) + 188  [0x104f79fd8]  native_registry.c:63
+          + ! : | +   ! : | 1 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | +   ! : |   1 _platform_memcmp  (in libsystem_platform.dylib) + 140  [0x183f76f9c]
+          + ! : | +   ! : 3 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | +   ! : | 2 bender_verify  (in timed) + 352,392  [0x104ec6b8c,0x104ec6bb4]  bytecode.c:0
+          + ! : | +   ! : | 1 bender_verify  (in timed) + 152  [0x104ec6ac4]  bytecode.c:152
+          + ! : | +   ! : 1 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | +   ! : 1 native_structure_matches  (in timed) + 272  [0x104f7a02c]  native_registry.c:134
+          + ! : | +   ! 5 private_frame  (in timed) + 24,84,...  [0x104ed03f8,0x104ed0434,...]  native_private.c:84
+          + ! : | +   ! 1 private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:84
+          + ! : | +   ! : 1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | +   ! 1 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | +   ! : 1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | +   ! 1 private_frame  (in timed) + 280  [0x104ed04f8]  native_private.c:84
+          + ! : | +   ! : 1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | +   ! 1 private_frame  (in timed) + 392  [0x104ed0568]  native_private.c:90
+          + ! : | +   1 bender_native_private_args  (in timed) + 52  [0x104ed119c]  native_private.c:316
+          + ! : | +   ! 1 private_child  (in timed) + 84  [0x104ed0268]  native_private.c:126
+          + ! : | +   1 private_child  (in timed) + 448  [0x104ed03d4]  native_private.c:0
+          + ! : | 40 nx_1_core  (in timed) + 176  [0x104eb9bf4]  native.c:136
+          + ! : | + 40 bender_native_private_result  (in timed) + 52  [0x104ed121c]  native_private.c:330
+          + ! : | +   19 private_child  (in timed) + 148  [0x104ed02a8]  native_private.c:127
+          + ! : | +   ! 10 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | +   ! : 5 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | +   ! : | 1 native_structure_matches  (in timed) + 40  [0x104f79f44]  native_registry.c:56
+          + ! : | +   ! : | 1 native_structure_matches  (in timed) + 132  [0x104f79fa0]  native_registry.c:60
+          + ! : | +   ! : | 1 native_structure_matches  (in timed) + 172  [0x104f79fc8]  native_registry.c:62
+          + ! : | +   ! : | 1 native_structure_matches  (in timed) + 204  [0x104f79fe8]  native_registry.c:64
+          + ! : | +   ! : | 1 native_structure_matches  (in timed) + 560  [0x104f7a14c]  native_registry.c:89
+          + ! : | +   ! : 5 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | +   ! :   3 bender_verify  (in timed) + 352,392,...  [0x104ec6b8c,0x104ec6bb4,...]  bytecode.c:0
+          + ! : | +   ! :   1 bender_verify  (in timed) + 124  [0x104ec6aa8]  bytecode.c:146
+          + ! : | +   ! :   1 bender_verify  (in timed) + 380  [0x104ec6ba8]  bytecode.c:189
+          + ! : | +   ! 7 private_frame  (in timed) + 28,112,...  [0x104ed03fc,0x104ed0450,...]  native_private.c:84
+          + ! : | +   ! 1 private_frame  (in timed) + 52  [0x104ed0414]  native_private.c:84
+          + ! : | +   ! : 1 _tlv_get_addr  (in libdyld.dylib) + 20  [0x183b6c39c]
+          + ! : | +   ! 1 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | +   !   1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | +   18 private_child  (in timed) + 184  [0x104ed02cc]  native_private.c:128
+          + ! : | +   ! 11 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | +   ! : 9 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | +   ! : | 4 bender_verify  (in timed) + 268,136,...  [0x104ec6b38,0x104ec6ab4,...]  bytecode.c:0
+          + ! : | +   ! : | 3 bender_verify  (in timed) + 172,156  [0x104ec6ad8,0x104ec6ac8]  bytecode.c:153
+          + ! : | +   ! : | 2 bender_verify  (in timed) + 576  [0x104ec6c6c]  bytecode.c:255
+          + ! : | +   ! : 2 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | +   ! :   1 native_structure_matches  (in timed) + 76  [0x104f79f68]  native_registry.c:58
+          + ! : | +   ! :   1 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | +   ! :     1 _platform_memcmp  (in libsystem_platform.dylib) + 8  [0x183f76f18]
+          + ! : | +   ! 2 private_child  (in timed) + 192,212  [0x104ed02d4,0x104ed02e8]  native_private.c:129
+          + ! : | +   ! 2 private_frame  (in timed) + 84,108  [0x104ed0434,0x104ed044c]  native_private.c:84
+          + ! : | +   ! 1 private_frame  (in timed) + 316  [0x104ed051c]  native_private.c:0
+          + ! : | +   ! 1 private_frame  (in timed) + 52  [0x104ed0414]  native_private.c:84
+          + ! : | +   ! : 1 _tlv_get_addr  (in libdyld.dylib) + 0  [0x183b6c388]
+          + ! : | +   ! 1 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | +   !   1 _tlv_get_addr  (in libdyld.dylib) + 20  [0x183b6c39c]
+          + ! : | +   2 private_child  (in timed) + 4  [0x104ed0218]  native_private.c:126
+          + ! : | +   1 private_frame  (in timed) + 464  [0x104ed05b0]  native_private.c:94
+          + ! : | 1 nx_1_core  (in timed) + 20  [0x104eb9b58]  native.c:93
+          + ! : 64 nx_2_private  (in timed) + 12  [0x104ebb51c]  native.c:276
+          + ! : | 34 nx_2_core  (in timed) + 176  [0x104eb9de8]  native.c:246
+          + ! : | + 33 bender_native_private_result  (in timed) + 52  [0x104ed121c]  native_private.c:330
+          + ! : | + ! 20 private_child  (in timed) + 184  [0x104ed02cc]  native_private.c:128
+          + ! : | + ! : 11 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | + ! : | 6 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! : | + 4 native_structure_matches  (in timed) + 560,564  [0x104f7a14c,0x104f7a150]  native_registry.c:89
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 536  [0x104f7a134]  native_registry.c:0
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! : | +   1 _platform_memcmp  (in libsystem_platform.dylib) + 8  [0x183f76f18]
+          + ! : | + ! : | 5 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + ! : |   3 bender_verify  (in timed) + 136,484  [0x104ec6ab4,0x104ec6c10]  bytecode.c:0
+          + ! : | + ! : |   1 bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:140
+          + ! : | + ! : |   1 bender_verify  (in timed) + 196  [0x104ec6af0]  bytecode.c:179
+          + ! : | + ! : 2 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | + ! : | 2 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | + ! : 2 private_frame  (in timed) + 232  [0x104ed04c8]  native_private.c:84
+          + ! : | + ! : 1 bender_native_matches  (in timed) + 44  [0x104ecf260]  native_registry.c:137
+          + ! : | + ! : 1 private_child  (in timed) + 280  [0x104ed032c]  native_private.c:134
+          + ! : | + ! : 1 private_child  (in timed) + 316  [0x104ed0350]  native_private.c:135
+          + ! : | + ! : 1 private_frame  (in timed) + 32  [0x104ed0400]  native_private.c:84
+          + ! : | + ! : | 1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | + ! : 1 private_frame  (in timed) + 432  [0x104ed0590]  native_private.c:92
+          + ! : | + ! 9 private_child  (in timed) + 148  [0x104ed02a8]  native_private.c:127
+          + ! : | + ! : 5 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | + ! : | 3 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 84  [0x104f79f70]  native_registry.c:58
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 96  [0x104f79f7c]  native_registry.c:59
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! : | +   1 _platform_memcmp  (in libsystem_platform.dylib) + 164  [0x183f76fb4]
+          + ! : | + ! : | 1 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + ! : | + 1 bender_verify  (in timed) + 468  [0x104ec6c00]  bytecode.c:227
+          + ! : | + ! : | 1 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! : 1 private_frame  (in timed) + 280  [0x104ed04f8]  native_private.c:84
+          + ! : | + ! : | 1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | + ! : 1 private_frame  (in timed) + 272  [0x104ed04f0]  native_private.c:84
+          + ! : | + ! : 1 private_frame  (in timed) + 416  [0x104ed0580]  native_private.c:91
+          + ! : | + ! : 1 private_frame  (in timed) + 432  [0x104ed0590]  native_private.c:92
+          + ! : | + ! 3 private_child  (in timed) + 448  [0x104ed03d4]  native_private.c:0
+          + ! : | + ! 1 bender_native_private_result  (in timed) + 52  [0x104ed121c]  native_private.c:330
+          + ! : | + !   1 private_child  (in timed) + 84  [0x104ed0268]  native_private.c:126
+          + ! : | + 1 bender_native_private_result  (in timed) + 80  [0x104ed1238]  native_private.c:331
+          + ! : | 28 nx_2_core  (in timed) + 144  [0x104eb9dc8]  native.c:241
+          + ! : | + 27 bender_native_private_args  (in timed) + 52  [0x104ed119c]  native_private.c:316
+          + ! : | + ! 18 private_child  (in timed) + 184  [0x104ed02cc]  native_private.c:128
+          + ! : | + ! : 10 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | + ! : | 5 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! : | + 2 native_structure_matches  (in timed) + 120  [0x104f79f94]  native_registry.c:60
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 40  [0x104f79f44]  native_registry.c:56
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 68  [0x104f79f60]  native_registry.c:57
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 144  [0x104f79fac]  native_registry.c:61
+          + ! : | + ! : | 5 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + ! : |   1 bender_verify  (in timed) + 136  [0x104ec6ab4]  bytecode.c:0
+          + ! : | + ! : |   1 bender_verify  (in timed) + 152  [0x104ec6ac4]  bytecode.c:152
+          + ! : | + ! : |   1 bender_verify  (in timed) + 196  [0x104ec6af0]  bytecode.c:179
+          + ! : | + ! : |   1 bender_verify  (in timed) + 464  [0x104ec6bfc]  bytecode.c:227
+          + ! : | + ! : |   1 bender_verify  (in timed) + 556  [0x104ec6c58]  bytecode.c:242
+          + ! : | + ! : 2 private_frame  (in timed) + 304,312  [0x104ed0510,0x104ed0518]  native_private.c:84
+          + ! : | + ! : 1 bender_native_matches  (in timed) + 44  [0x104ecf260]  native_registry.c:137
+          + ! : | + ! : 1 private_child  (in timed) + 280  [0x104ed032c]  native_private.c:134
+          + ! : | + ! : 1 private_frame  (in timed) + 32  [0x104ed0400]  native_private.c:84
+          + ! : | + ! : | 1 _tlv_get_addr  (in libdyld.dylib) + 20  [0x183b6c39c]
+          + ! : | + ! : 1 private_frame  (in timed) + 52  [0x104ed0414]  native_private.c:84
+          + ! : | + ! : | 1 _tlv_get_addr  (in libdyld.dylib) + 0  [0x183b6c388]
+          + ! : | + ! : 1 private_frame  (in timed) + 344  [0x104ed0538]  native_private.c:87
+          + ! : | + ! : 1 private_frame  (in timed) + 368  [0x104ed0550]  native_private.c:89
+          + ! : | + ! 6 private_child  (in timed) + 148  [0x104ed02a8]  native_private.c:127
+          + ! : | + ! : 5 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | + ! : | 4 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 536  [0x104f7a134]  native_registry.c:0
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 76  [0x104f79f68]  native_registry.c:58
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 144  [0x104f79fac]  native_registry.c:61
+          + ! : | + ! : | + 1 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! : | +   1 _platform_memcmp  (in libsystem_platform.dylib) + 280  [0x183f77028]
+          + ! : | + ! : | 1 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + ! : |   1 bender_verify  (in timed) + 600  [0x104ec6c84]  bytecode.c:0
+          + ! : | + ! : 1 private_frame  (in timed) + 164  [0x104ed0484]  native_private.c:0
+          + ! : | + ! 2 private_frame  (in timed) + 464  [0x104ed05b0]  native_private.c:94
+          + ! : | + ! 1 private_child  (in timed) + 4  [0x104ed0218]  native_private.c:126
+          + ! : | + 1 bender_native_private_args  (in timed) + 20  [0x104ed117c]  native_private.c:316
+          + ! : | 1 bender_native_private_result  (in timed) + 204  [0x104ed12b4]  native_private.c:343
+          + ! : | 1 nx_2_core  (in timed) + 0  [0x104eb9d38]  native.c:203
+          + ! : 59 nx_3_core  (in timed) + 248  [0x104eb9f90]  native.c:426
+          + ! : | 55 bender_native_private_take  (in timed) + 120  [0x104ed1330]  native_private.c:348
+          + ! : | + 27 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | + ! 15 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! : 3 native_structure_matches  (in timed) + 536  [0x104f7a134]  native_registry.c:0
+          + ! : | + ! : 3 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! : | 2 DYLD-STUB$$memcmp  (in timed) + 4  [0x104f8e1f0]
+          + ! : | + ! : | 1 _platform_memcmp  (in libsystem_platform.dylib) + 8  [0x183f76f18]
+          + ! : | + ! : 2 native_structure_matches  (in timed) + 584  [0x104f7a164]  native_registry.c:88
+          + ! : | + ! : 1 native_structure_matches  (in timed) + 12  [0x104f79f28]  native_registry.c:55
+          + ! : | + ! : 1 native_structure_matches  (in timed) + 40  [0x104f79f44]  native_registry.c:56
+          + ! : | + ! : 1 native_structure_matches  (in timed) + 60  [0x104f79f58]  native_registry.c:57
+          + ! : | + ! : 1 native_structure_matches  (in timed) + 96  [0x104f79f7c]  native_registry.c:59
+          + ! : | + ! : 1 native_structure_matches  (in timed) + 172  [0x104f79fc8]  native_registry.c:62
+          + ! : | + ! : 1 native_structure_matches  (in timed) + 204  [0x104f79fe8]  native_registry.c:64
+          + ! : | + ! : 1 native_structure_matches  (in timed) + 560  [0x104f7a14c]  native_registry.c:89
+          + ! : | + ! 12 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + !   6 bender_verify  (in timed) + 352,136,...  [0x104ec6b8c,0x104ec6ab4,...]  bytecode.c:0
+          + ! : | + !   2 bender_verify  (in timed) + 544  [0x104ec6c4c]  bytecode.c:242
+          + ! : | + !   1 bender_verify  (in timed) + 124  [0x104ec6aa8]  bytecode.c:146
+          + ! : | + !   1 bender_verify  (in timed) + 172  [0x104ec6ad8]  bytecode.c:153
+          + ! : | + !   1 bender_verify  (in timed) + 184  [0x104ec6ae4]  bytecode.c:178
+          + ! : | + !   1 bender_verify  (in timed) + 196  [0x104ec6af0]  bytecode.c:179
+          + ! : | + 9 private_frame  (in timed) + 216,272,...  [0x104ed04b8,0x104ed04f0,...]  native_private.c:84
+          + ! : | + 4 bender_native_private_take  (in timed) + 144,152,...  [0x104ed1348,0x104ed1350,...]  native_private.c:348
+          + ! : | + 4 private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:0
+          + ! : | + 4 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | + ! 4 _tlv_get_addr  (in libdyld.dylib) + 12,0  [0x183b6c394,0x183b6c388]
+          + ! : | + 4 private_frame  (in timed) + 408,424  [0x104ed0578,0x104ed0588]  native_private.c:91
+          + ! : | + 3 private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:84
+          + ! : | +   3 _tlv_get_addr  (in libdyld.dylib) + 12,0  [0x183b6c394,0x183b6c388]
+          + ! : | 3 bender_native_private_take  (in timed) + 332,336  [0x104ed1404,0x104ed1408]  native_private.c:0
+          + ! : | 1 bender_native_private_take  (in timed) + 0  [0x104ed12b8]  native_private.c:348
+          + ! : 50 nx_3_core  (in timed) + 352  [0x104eb9ff8]  native.c:369
+          + ! : | 40 bender_native_private_prepare  (in timed) + 420  [0x104ed075c]  native_private.c:229
+          + ! : | + 28 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | + ! 14 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! : 6 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! : | 4 _platform_memcmp  (in libsystem_platform.dylib) + 96,56  [0x183f76f70,0x183f76f48]
+          + ! : | + ! : | 2 DYLD-STUB$$memcmp  (in timed) + 4  [0x104f8e1f0]
+          + ! : | + ! : 4 native_structure_matches  (in timed) + 560  [0x104f7a14c]  native_registry.c:89
+          + ! : | + ! : 2 native_structure_matches  (in timed) + 32,40  [0x104f79f3c,0x104f79f44]  native_registry.c:56
+          + ! : | + ! : 1 native_structure_matches  (in timed) + 536  [0x104f7a134]  native_registry.c:0
+          + ! : | + ! : 1 native_structure_matches  (in timed) + 340  [0x104f7a070]  native_registry.c:69
+          + ! : | + ! 14 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + !   4 bender_verify  (in timed) + 136,496  [0x104ec6ab4,0x104ec6c1c]  bytecode.c:0
+          + ! : | + !   3 bender_verify  (in timed) + 568  [0x104ec6c64]  bytecode.c:252
+          + ! : | + !   2 bender_verify  (in timed) + 172  [0x104ec6ad8]  bytecode.c:153
+          + ! : | + !   2 bender_verify  (in timed) + 464,468  [0x104ec6bfc,0x104ec6c00]  bytecode.c:227
+          + ! : | + !   2 bender_verify  (in timed) + 576  [0x104ec6c6c]  bytecode.c:255
+          + ! : | + !   1 bender_verify  (in timed) + 124  [0x104ec6aa8]  bytecode.c:146
+          + ! : | + 5 private_frame  (in timed) + 24,44,...  [0x104ed03f8,0x104ed040c,...]  native_private.c:84
+          + ! : | + 2 private_frame  (in timed) + 164,200  [0x104ed0484,0x104ed04a8]  native_private.c:0
+          + ! : | + 2 private_frame  (in timed) + 32  [0x104ed0400]  native_private.c:84
+          + ! : | + ! 2 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | + 1 private_frame  (in timed) + 52  [0x104ed0414]  native_private.c:84
+          + ! : | + ! 1 _tlv_get_addr  (in libdyld.dylib) + 0  [0x183b6c388]
+          + ! : | + 1 private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:84
+          + ! : | + ! 1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | + 1 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | +   1 _tlv_get_addr  (in libdyld.dylib) + 0  [0x183b6c388]
+          + ! : | 3 bender_native_private_prepare  (in timed) + 92,132,...  [0x104ed0614,0x104ed063c,...]  native_private.c:222
+          + ! : | 2 bender_native_private_prepare  (in timed) + 304,308  [0x104ed06e8,0x104ed06ec]  native_private.c:227
+          + ! : | 1 bender_native_private_prepare  (in timed) + 276  [0x104ed06cc]  native_private.c:0
+          + ! : | 1 bender_native_private_prepare  (in timed) + 92  [0x104ed0614]  native_private.c:222
+          + ! : | + 1 _tlv_get_addr  (in libdyld.dylib) + 0  [0x183b6c388]
+          + ! : | 1 bender_native_private_prepare  (in timed) + 352  [0x104ed0718]  native_private.c:227
+          + ! : | + 1 _tlv_get_addr  (in libdyld.dylib) + 20  [0x183b6c39c]
+          + ! : | 1 bender_native_private_prepare  (in timed) + 504  [0x104ed07b0]  native_private.c:231
+          + ! : | 1 bender_native_private_prepare  (in timed) + 560  [0x104ed07e8]  native_private.c:236
+          + ! : 27 nx_3_core  (in timed) + 436  [0x104eba04c]  native.c:389
+          + ! : | 14 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + 6 bender_verify  (in timed) + 136,352,...  [0x104ec6ab4,0x104ec6b8c,...]  bytecode.c:0
+          + ! : | + 3 bender_verify  (in timed) + 172  [0x104ec6ad8]  bytecode.c:153
+          + ! : | + 1 bender_verify  (in timed) + 24  [0x104ec6a44]  bytecode.c:141
+          + ! : | + 1 bender_verify  (in timed) + 124  [0x104ec6aa8]  bytecode.c:146
+          + ! : | + 1 bender_verify  (in timed) + 280  [0x104ec6b44]  bytecode.c:172
+          + ! : | + 1 bender_verify  (in timed) + 184  [0x104ec6ae4]  bytecode.c:178
+          + ! : | + 1 bender_verify  (in timed) + 196  [0x104ec6af0]  bytecode.c:179
+          + ! : | 10 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + 3 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! 3 _platform_memcmp  (in libsystem_platform.dylib) + 0,88,...  [0x183f76f10,0x183f76f68,...]
+          + ! : | + 2 native_structure_matches  (in timed) + 20,32  [0x104f79f30,0x104f79f3c]  native_registry.c:56
+          + ! : | + 1 native_structure_matches  (in timed) + 536  [0x104f7a134]  native_registry.c:0
+          + ! : | + 1 native_structure_matches  (in timed) + 88  [0x104f79f74]  native_registry.c:58
+          + ! : | + 1 native_structure_matches  (in timed) + 108  [0x104f79f88]  native_registry.c:59
+          + ! : | + 1 native_structure_matches  (in timed) + 188  [0x104f79fd8]  native_registry.c:63
+          + ! : | + 1 native_structure_matches  (in timed) + 584  [0x104f7a164]  native_registry.c:88
+          + ! : | 3 native_structure_matches  (in timed) + 268  [0x104f7a028]  native_registry.c:134
+          + ! : 4 nx_1_private  (in timed) + 0,16  [0x104ebb4f8,0x104ebb508]  native.c:166
+          + ! : 2 nx_2_private  (in timed) + 0  [0x104ebb510]  native.c:276
+          + ! : 1 nx_3_core  (in timed) + 44  [0x104eb9ec4]  native.c:324
+          + ! : 1 nx_3_core  (in timed) + 220  [0x104eb9f74]  native.c:425
+          + ! 79 bender_native_private_dispatch  (in timed) + 384  [0x104ed0094]  native_private.c:204
+          + ! : 40 private_child  (in timed) + 184  [0x104ed02cc]  native_private.c:128
+          + ! : | 26 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | + 14 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! 4 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! : 2 DYLD-STUB$$memcmp  (in timed) + 4  [0x104f8e1f0]
+          + ! : | + ! : 2 _platform_memcmp  (in libsystem_platform.dylib) + 8,48  [0x183f76f18,0x183f76f40]
+          + ! : | + ! 2 native_structure_matches  (in timed) + 52  [0x104f79f50]  native_registry.c:57
+          + ! : | + ! 2 native_structure_matches  (in timed) + 120  [0x104f79f94]  native_registry.c:60
+          + ! : | + ! 2 native_structure_matches  (in timed) + 144,160  [0x104f79fac,0x104f79fbc]  native_registry.c:61
+          + ! : | + ! 2 native_structure_matches  (in timed) + 584  [0x104f7a164]  native_registry.c:88
+          + ! : | + ! 1 native_structure_matches  (in timed) + 204  [0x104f79fe8]  native_registry.c:64
+          + ! : | + ! 1 native_structure_matches  (in timed) + 340  [0x104f7a070]  native_registry.c:69
+          + ! : | + 12 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | +   4 bender_verify  (in timed) + 136,40,...  [0x104ec6ab4,0x104ec6a54,...]  bytecode.c:0
+          + ! : | +   4 bender_verify  (in timed) + 468  [0x104ec6c00]  bytecode.c:227
+          + ! : | +   2 bender_verify  (in timed) + 172  [0x104ec6ad8]  bytecode.c:153
+          + ! : | +   1 bender_verify  (in timed) + 152  [0x104ec6ac4]  bytecode.c:152
+          + ! : | +   1 bender_verify  (in timed) + 576  [0x104ec6c6c]  bytecode.c:255
+          + ! : | 4 private_frame  (in timed) + 244,196,...  [0x104ed04d4,0x104ed04a4,...]  native_private.c:84
+          + ! : | 2 private_frame  (in timed) + 52  [0x104ed0414]  native_private.c:84
+          + ! : | + 2 _tlv_get_addr  (in libdyld.dylib) + 0,12  [0x183b6c388,0x183b6c394]
+          + ! : | 2 private_frame  (in timed) + 280  [0x104ed04f8]  native_private.c:84
+          + ! : | + 2 _tlv_get_addr  (in libdyld.dylib) + 0,20  [0x183b6c388,0x183b6c39c]
+          + ! : | 1 private_child  (in timed) + 248  [0x104ed030c]  native_private.c:134
+          + ! : | 1 private_frame  (in timed) + 316  [0x104ed051c]  native_private.c:0
+          + ! : | 1 private_frame  (in timed) + 32  [0x104ed0400]  native_private.c:84
+          + ! : | + 1 _tlv_get_addr  (in libdyld.dylib) + 0  [0x183b6c388]
+          + ! : | 1 private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:84
+          + ! : | + 1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | 1 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | + 1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : | 1 private_frame  (in timed) + 400  [0x104ed0570]  native_private.c:91
+          + ! : 35 private_child  (in timed) + 148  [0x104ed02a8]  native_private.c:127
+          + ! : | 16 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | + 7 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + ! 3 bender_verify  (in timed) + 40,600,...  [0x104ec6a54,0x104ec6c84,...]  bytecode.c:0
+          + ! : | + ! 2 bender_verify  (in timed) + 24  [0x104ec6a44]  bytecode.c:141
+          + ! : | + ! 1 bender_verify  (in timed) + 124  [0x104ec6aa8]  bytecode.c:146
+          + ! : | + ! 1 bender_verify  (in timed) + 576  [0x104ec6c6c]  bytecode.c:255
+          + ! : | + 5 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + ! 2 native_structure_matches  (in timed) + 32,40  [0x104f79f3c,0x104f79f44]  native_registry.c:56
+          + ! : | + ! 1 native_structure_matches  (in timed) + 88  [0x104f79f74]  native_registry.c:58
+          + ! : | + ! 1 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! : 1 _platform_memcmp  (in libsystem_platform.dylib) + 280  [0x183f77028]
+          + ! : | + ! 1 native_structure_matches  (in timed) + 340  [0x104f7a070]  native_registry.c:69
+          + ! : | + 3 native_structure_matches  (in timed) + 272  [0x104f7a02c]  native_registry.c:134
+          + ! : | + 1 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | 6 private_frame  (in timed) + 280  [0x104ed04f8]  native_private.c:84
+          + ! : | + 6 _tlv_get_addr  (in libdyld.dylib) + 0,12  [0x183b6c388,0x183b6c394]
+          + ! : | 6 private_frame  (in timed) + 108,24,...  [0x104ed044c,0x104ed03f8,...]  native_private.c:84
+          + ! : | 3 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | + 3 _tlv_get_addr  (in libdyld.dylib) + 12,0  [0x183b6c394,0x183b6c388]
+          + ! : | 2 private_frame  (in timed) + 400  [0x104ed0570]  native_private.c:91
+          + ! : | 1 bender_native_matches  (in timed) + 44  [0x104ecf260]  native_registry.c:137
+          + ! : | 1 private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:84
+          + ! : |   1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : 2 private_child  (in timed) + 448  [0x104ed03d4]  native_private.c:0
+          + ! : 1 bender_native_private_dispatch  (in timed) + 384  [0x104ed0094]  native_private.c:204
+          + ! : | 1 private_child  (in timed) + 100  [0x104ed0278]  native_private.c:126
+          + ! : 1 private_frame  (in timed) + 464  [0x104ed05b0]  native_private.c:94
+          + ! 46 bender_native_private_dispatch  (in timed) + 500  [0x104ed0108]  native_private.c:206
+          + ! : 29 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | 17 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + 4 bender_verify  (in timed) + 136,268,...  [0x104ec6ab4,0x104ec6b38,...]  bytecode.c:0
+          + ! : | + 3 bender_verify  (in timed) + 196  [0x104ec6af0]  bytecode.c:179
+          + ! : | + 3 bender_verify  (in timed) + 544  [0x104ec6c4c]  bytecode.c:242
+          + ! : | + 2 bender_verify  (in timed) + 172  [0x104ec6ad8]  bytecode.c:153
+          + ! : | + 2 bender_verify  (in timed) + 576  [0x104ec6c6c]  bytecode.c:255
+          + ! : | + 1 bender_verify  (in timed) + 184  [0x104ec6ae4]  bytecode.c:178
+          + ! : | + 1 bender_verify  (in timed) + 464  [0x104ec6bfc]  bytecode.c:227
+          + ! : | + 1 bender_verify  (in timed) + 568  [0x104ec6c64]  bytecode.c:252
+          + ! : | 12 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : |   2 native_structure_matches  (in timed) + 536  [0x104f7a134]  native_registry.c:0
+          + ! : |   2 native_structure_matches  (in timed) + 60  [0x104f79f58]  native_registry.c:57
+          + ! : |   2 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : |   ! 2 _platform_memcmp  (in libsystem_platform.dylib) + 8,56  [0x183f76f18,0x183f76f48]
+          + ! : |   2 native_structure_matches  (in timed) + 560  [0x104f7a14c]  native_registry.c:89
+          + ! : |   1 native_structure_matches  (in timed) + 132  [0x104f79fa0]  native_registry.c:60
+          + ! : |   1 native_structure_matches  (in timed) + 188  [0x104f79fd8]  native_registry.c:63
+          + ! : |   1 native_structure_matches  (in timed) + 216  [0x104f79ff4]  native_registry.c:64
+          + ! : |   1 native_structure_matches  (in timed) + 584  [0x104f7a164]  native_registry.c:88
+          + ! : 6 private_frame  (in timed) + 216,24,...  [0x104ed04b8,0x104ed03f8,...]  native_private.c:84
+          + ! : 4 private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:84
+          + ! : | 4 _tlv_get_addr  (in libdyld.dylib) + 12,0  [0x183b6c394,0x183b6c388]
+          + ! : 3 private_frame  (in timed) + 52  [0x104ed0414]  native_private.c:84
+          + ! : | 3 _tlv_get_addr  (in libdyld.dylib) + 0,12  [0x183b6c388,0x183b6c394]
+          + ! : 2 bender_native_matches  (in timed) + 44  [0x104ecf260]  native_registry.c:137
+          + ! : 2 private_frame  (in timed) + 164,200  [0x104ed0484,0x104ed04a8]  native_private.c:0
+          + ! 45 bender_native_private_dispatch  (in timed) + 708  [0x104ed01d8]  native_private.c:209
+          + ! : 23 private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+          + ! : | 16 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : | + 4 native_structure_matches  (in timed) + 536  [0x104f7a134]  native_registry.c:0
+          + ! : | + 3 native_structure_matches  (in timed) + 584  [0x104f7a164]  native_registry.c:88
+          + ! : | + 2 native_structure_matches  (in timed) + 76  [0x104f79f68]  native_registry.c:58
+          + ! : | + 2 native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+          + ! : | + ! 2 _platform_memcmp  (in libsystem_platform.dylib) + 56  [0x183f76f48]
+          + ! : | + 1 native_structure_matches  (in timed) + 24  [0x104f79f34]  native_registry.c:56
+          + ! : | + 1 native_structure_matches  (in timed) + 120  [0x104f79f94]  native_registry.c:60
+          + ! : | + 1 native_structure_matches  (in timed) + 172  [0x104f79fc8]  native_registry.c:62
+          + ! : | + 1 native_structure_matches  (in timed) + 340  [0x104f7a070]  native_registry.c:69
+          + ! : | + 1 native_structure_matches  (in timed) + 560  [0x104f7a14c]  native_registry.c:89
+          + ! : | 5 bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+          + ! : | + 1 bender_verify  (in timed) + 136  [0x104ec6ab4]  bytecode.c:0
+          + ! : | + 1 bender_verify  (in timed) + 124  [0x104ec6aa8]  bytecode.c:146
+          + ! : | + 1 bender_verify  (in timed) + 152  [0x104ec6ac4]  bytecode.c:152
+          + ! : | + 1 bender_verify  (in timed) + 172  [0x104ec6ad8]  bytecode.c:153
+          + ! : | + 1 bender_verify  (in timed) + 556  [0x104ec6c58]  bytecode.c:242
+          + ! : | 2 bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+          + ! : 6 private_frame  (in timed) + 24,52,...  [0x104ed03f8,0x104ed0414,...]  native_private.c:84
+          + ! : 5 private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+          + ! : | 5 _tlv_get_addr  (in libdyld.dylib) + 0,12,...  [0x183b6c388,0x183b6c394,...]
+          + ! : 2 private_frame  (in timed) + 316  [0x104ed051c]  native_private.c:0
+          + ! : 2 private_frame  (in timed) + 32  [0x104ed0400]  native_private.c:84
+          + ! : | 2 _tlv_get_addr  (in libdyld.dylib) + 0,12  [0x183b6c388,0x183b6c394]
+          + ! : 2 private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:84
+          + ! : | 2 _tlv_get_addr  (in libdyld.dylib) + 0,12  [0x183b6c388,0x183b6c394]
+          + ! : 2 private_frame  (in timed) + 432  [0x104ed0590]  native_private.c:92
+          + ! : 1 private_frame  (in timed) + 52  [0x104ed0414]  native_private.c:84
+          + ! : | 1 _tlv_get_addr  (in libdyld.dylib) + 0  [0x183b6c388]
+          + ! : 1 private_frame  (in timed) + 280  [0x104ed04f8]  native_private.c:84
+          + ! : | 1 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! : 1 private_frame  (in timed) + 392  [0x104ed0568]  native_private.c:90
+          + ! 18 bender_native_private_dispatch  (in timed) + 204,224,...  [0x104ecffe0,0x104ecfff4,...]  native_private.c:202
+          + ! 11 bender_native_private_dispatch  (in timed) + 92,128,...  [0x104ecff70,0x104ecff94,...]  native_private.c:200
+          + ! 10 bender_native_private_dispatch  (in timed) + 84  [0x104ecff68]  native_private.c:200
+          + ! : 10 _tlv_get_addr  (in libdyld.dylib) + 0,12  [0x183b6c388,0x183b6c394]
+          + ! 7 bender_native_private_dispatch  (in timed) + 232  [0x104ecfffc]  native_private.c:202
+          + ! : 7 _tlv_get_addr  (in libdyld.dylib) + 12,0  [0x183b6c394,0x183b6c388]
+          + ! 6 bender_native_private_dispatch  (in timed) + 136  [0x104ecff9c]  native_private.c:200
+          + ! : 6 _tlv_get_addr  (in libdyld.dylib) + 0,12,...  [0x183b6c388,0x183b6c394,...]
+          + ! 5 bender_native_private_dispatch  (in timed) + 212  [0x104ecffe8]  native_private.c:202
+          + ! : 5 _tlv_get_addr  (in libdyld.dylib) + 0,12  [0x183b6c388,0x183b6c394]
+          + ! 4 bender_native_private_dispatch  (in timed) + 60  [0x104ecff50]  native_private.c:0
+          + ! 3 bender_native_private_dispatch  (in timed) + 24  [0x104ecff2c]  native_private.c:198
+          + ! 3 bender_native_private_dispatch  (in timed) + 60  [0x104ecff50]  native_private.c:200
+          + ! : 3 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + ! 1 bender_native_private_dispatch  (in timed) + 552  [0x104ed013c]  native_private.c:206
+          + ! 1 bender_native_private_dispatch  (in timed) + 660  [0x104ed01a8]  native_private.c:208
+          + ! 1 bender_native_private_dispatch  (in timed) + 740  [0x104ed01f8]  native_private.c:211
+          + ! 1 private_frame  (in timed) + 464  [0x104ed05b0]  native_private.c:94
+          + 34 bender_native_trampoline  (in timed) + 176  [0x104f8bf14]  vm.c:733
+          + ! 8 nx_5  (in timed) + 1456  [0x104ebabfc]  native.c:975
+          + ! 4 nx_5  (in timed) + 860,868  [0x104eba9a8,0x104eba9b0]  native.c:873
+          + ! 4 nx_5  (in timed) + 1216  [0x104ebab0c]  native.c:917
+          + ! 3 nx_5  (in timed) + 1592  [0x104ebac84]  native.c:994
+          + ! 2 nx_5  (in timed) + 1412  [0x104ebabd0]  native.c:929
+          + ! 1 bender_native_poll  (in timed) + 80  [0x104f79f14]  vm.c:0
+          + ! 1 nx_5  (in timed) + 504  [0x104eba844]  native.c:0
+          + ! 1 nx_5  (in timed) + 1780  [0x104ebad40]  native.c:1011
+          + ! 1 nx_5  (in timed) + 1784  [0x104ebad44]  native.c:1016
+          + ! 1 nx_5  (in timed) + 36  [0x104eba670]  native.c:720
+          + ! 1 nx_5  (in timed) + 244  [0x104eba740]  native.c:778
+          + ! 1 nx_5  (in timed) + 396  [0x104eba7d8]  native.c:798
+          + ! 1 nx_5  (in timed) + 560  [0x104eba87c]  native.c:813
+          + ! 1 nx_5  (in timed) + 2260  [0x104ebaf20]  native.c:858
+          + ! 1 nx_5  (in timed) + 936  [0x104eba9f4]  native.c:877
+          + ! 1 nx_5  (in timed) + 940  [0x104eba9f8]  native.c:896
+          + ! 1 nx_5  (in timed) + 2156  [0x104ebaeb8]  native.c:960
+          + ! 1 nx_5  (in timed) + 1536  [0x104ebac4c]  native.c:990
+          + 11 bender_native_trampoline  (in timed) + 208  [0x104f8bf34]  vm.c:742
+          + ! 2 bender_env_detach  (in timed) + 292  [0x104f7b624]  fiber.c:1006
+          + ! 2 native_ret_pop_impl  (in timed) + 36  [0x104f7a1ac]  native_return.c:40
+          + ! 1 native_ret_pop_impl  (in timed) + 56  [0x104f7a1c0]  native_return.c:41
+          + ! 1 native_ret_pop_impl  (in timed) + 76  [0x104f7a1d4]  native_return.c:45
+          + ! 1 native_ret_pop_impl  (in timed) + 152  [0x104f7a220]  native_return.c:48
+          + ! 1 native_ret_pop_impl  (in timed) + 180  [0x104f7a23c]  native_return.c:68
+          + ! 1 native_ret_pop_impl  (in timed) + 196  [0x104f7a24c]  native_return.c:72
+          + ! 1 native_ret_pop_impl  (in timed) + 272  [0x104f7a298]  native_return.c:78
+          + ! 1 native_ret_pop_impl  (in timed) + 348  [0x104f7a2e4]  native_return.c:80
+          + 4 bender_native_private_dispatch  (in timed) + 184,180  [0x104ecffcc,0x104ecffc8]  native_private.c:217
+          + 3 bender_native_trampoline  (in timed) + 96  [0x104f8bec4]  native_private.c:0
+          + ! 3 _tlv_get_addr  (in libdyld.dylib) + 12,0  [0x183b6c394,0x183b6c388]
+          + 3 bender_native_trampoline  (in timed) + 96,88  [0x104f8bec4,0x104f8bebc]  native_private.c:0
+          + 3 bender_native_trampoline  (in timed) + 328  [0x104f8bfac]  vm.c:759
+          + 3 bender_native_trampoline  (in timed) + 376,360  [0x104f8bfdc,0x104f8bfcc]  vm.c:760
+          + 2 bender_native_trampoline  (in timed) + 56  [0x104f8be9c]  vm.c:728
+          + ! 2 _tlv_get_addr  (in libdyld.dylib) + 12  [0x183b6c394]
+          + 2 bender_native_trampoline  (in timed) + 132  [0x104f8bee8]  vm.c:732
+          + 2 bender_native_trampoline  (in timed) + 136  [0x104f8beec]  vm.c:734
+          + 2 bender_native_trampoline  (in timed) + 440  [0x104f8c01c]  vm.c:763
+          + 1 bender_native_trampoline  (in timed) + 156  [0x104f8bf00]  vm.c:733
+          + 1 native_ret_pop_impl  (in timed) + 236  [0x104f7a274]  native_return.c:94
+          + 1 nx_5  (in timed) + 2380  [0x104ebaf98]  native.c:1042
+          5 run_vm  (in timed) + 35868,35928,...  [0x104f88c1c,0x104f88c58,...]  vm.c:3215
+          4 run_vm  (in timed) + 34636  [0x104f8874c]  vm.c:3191
+          + 1 bender_fiber_funcframe  (in timed) + 12  [0x104f7b2c0]  fiber.c:915
+          + 1 bender_fiber_funcframe  (in timed) + 76  [0x104f7b300]  fiber.c:927
+          + 1 bender_fiber_funcframe  (in timed) + 268  [0x104f7b3c0]  fiber.c:939
+          + 1 bender_fiber_funcframe  (in timed) + 316  [0x104f7b3f0]  fiber.c:949
+          2 bender_fiber_funcframe  (in timed) + 68  [0x104f7b2f8]  fiber.c:974
+          2 run_vm  (in timed) + 33244  [0x104f881dc]  vm.c:3136
+          2 run_vm  (in timed) + 33348,33376  [0x104f88244,0x104f88260]  vm.c:3144
+          2 run_vm  (in timed) + 35696  [0x104f88b70]  vm.c:3213
+          1 bender_native_trampoline  (in timed) + 548  [0x104f8c088]  vm.c:766
+          1 run_vm  (in timed) + 31264  [0x104f87a20]  vm.c:0
+          1 run_vm  (in timed) + 34640  [0x104f88750]  vm.c:3202
+
+Total number in stack (recursive counted multiple, when >=5):
+        56       _tlv_get_addr  (in libdyld.dylib) + 0  [0x183b6c388]
+        19       bender_native_matches  (in timed) + 20  [0x104ecf248]  native_registry.c:137
+        19       bender_native_matches  (in timed) + 32  [0x104ecf254]  native_registry.c:137
+        18       bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:0
+        17       private_frame  (in timed) + 452  [0x104ed05a4]  native_private.c:92
+        16       native_structure_matches  (in timed) + 336  [0x104f7a06c]  native_registry.c:68
+        16       private_frame  (in timed) + 0  [0x104ed03e0]  native_private.c:84
+        15       _platform_memcmp  (in libsystem_platform.dylib) + 0  [0x183f76f10]
+        13       private_frame  (in timed) + 224  [0x104ed04c0]  native_private.c:84
+        11       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:56
+        10       bender_native_matches  (in timed) + 0  [0x104ecf234]  native_registry.c:137
+        10       bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:146
+        10       bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:153
+        10       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:89
+        10       private_frame  (in timed) + 0  [0x104ed03e0]  native_private.c:0
+        10       private_frame  (in timed) + 52  [0x104ed0414]  native_private.c:84
+        9       bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:227
+        9       bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:242
+        9       bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:255
+        9       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:0
+        9       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:60
+        9       private_frame  (in timed) + 200  [0x104ed04a8]  native_private.c:84
+        8       bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:179
+        7       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:64
+        7       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:88
+        7       private_frame  (in timed) + 0  [0x104ed03e0]  native_private.c:94
+        7       private_frame  (in timed) + 280  [0x104ed04f8]  native_private.c:84
+        7       private_frame  (in timed) + 32  [0x104ed0400]  native_private.c:84
+        6       bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:152
+        6       bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:178
+        6       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:134
+        6       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:57
+        6       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:58
+        6       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:59
+        6       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:69
+        6       private_frame  (in timed) + 0  [0x104ed03e0]  native_private.c:91
+        5       bender_verify  (in timed) + 0  [0x104ec6a2c]  bytecode.c:252
+        5       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:62
+        5       native_structure_matches  (in timed) + 0  [0x104f79f1c]  native_registry.c:63
+        5       private_child  (in timed) + 0  [0x104ed0214]  native_private.c:126
+        5       private_child  (in timed) + 148  [0x104ed02a8]  native_private.c:127
+        5       private_child  (in timed) + 184  [0x104ed02cc]  native_private.c:128
+
+Sort by top of stack, same collapsed (when >= 5):
+        bender_verify  (in timed)        187
+        native_structure_matches  (in timed)        143
+        private_frame  (in timed)        134
+        _tlv_get_addr  (in libdyld.dylib)        124
+        bender_native_private_dispatch  (in timed)        43
+        nx_5  (in timed)        34
+        _platform_memcmp  (in libsystem_platform.dylib)        25
+        private_child  (in timed)        20
+        bender_native_trampoline  (in timed)        17
+        run_vm  (in timed)        13
+        bender_native_matches  (in timed)        12
+        bender_native_private_call  (in timed)        10
+        native_ret_pop_impl  (in timed)        10
+        DYLD-STUB$$memcmp  (in timed)        8
+        bender_native_private_prepare  (in timed)        8
+        bender_native_private_take  (in timed)        8
+        private_pending  (in timed)        8
+        bender_fiber_funcframe  (in timed)        7
+        bender_native_private_push2  (in timed)        6
+
+Binary Images:
+       0x104eb8000 -        0x105008f67 +timed (0) <E64FD476-A1B3-3108-8CC3-D37FA4DC89C0> /tmp/*/timed
+       0x183afc000 -        0x183b4eb4b  libobjc.A.dylib (951.7) <03BD9E32-CF0A-37B0-898A-3CE8DE06D842> /usr/lib/libobjc.A.dylib
+       0x183b4f000 -        0x183b83d58  libdyld.dylib (1387) <957F93B3-8805-39C7-9C51-EDD1715F550E> /usr/lib/system/libdyld.dylib
+       0x183b84000 -        0x183c374ff  dyld (1.0.0 - 1387) <74E52480-C2BD-3C8D-812D-95FE2B74A096> /usr/lib/dyld
+       0x183c38000 -        0x183c3b228  libsystem_blocks.dylib (96) <E0AC1231-27AA-3A13-8FAC-41D5802B1F3C> /usr/lib/system/libsystem_blocks.dylib
+       0x183c3c000 -        0x183c9055f  libxpc.dylib (3102.160.5) <33E44C2D-D65E-37A6-B85F-1A4CF524A050> /usr/lib/system/libxpc.dylib
+       0x183c91000 -        0x183cb19ff  libsystem_trace.dylib (1861.160.4) <93F1DD8C-6CD9-32B9-B222-D23DA5D161B4> /usr/lib/system/libsystem_trace.dylib
+       0x183cb2000 -        0x183d605f7  libcorecrypto.dylib (1922.160.10) <0642DDAD-4771-3C82-805C-E7C6701C1461> /usr/lib/system/libcorecrypto.dylib
+       0x183d61000 -        0x183db1257  libsystem_malloc.dylib (812.160.5) <D969A907-3E43-3951-9365-8C2DB3812E9D> /usr/lib/system/libsystem_malloc.dylib
+       0x183db2000 -        0x183df923f  libdispatch.dylib (1542.160.2) <B2000CD5-F580-314A-A141-E036719D854E> /usr/lib/system/libdispatch.dylib
+       0x183dfa000 -        0x183dfcffb  libsystem_featureflags.dylib (103) <FEE12F9C-344B-33B3-8EDD-283580EF1C67> /usr/lib/system/libsystem_featureflags.dylib
+       0x183dfd000 -        0x183e7e1e7  libsystem_c.dylib (1752.160.4) <D77CEB62-AFF6-3CEC-BA9B-4F057FBE2EB5> /usr/lib/system/libsystem_c.dylib
+       0x183e7f000 -        0x183f0fae7  libc++.1.dylib (2100.43) <F0FD393C-15BC-3C75-A19D-897F7B225C78> /usr/lib/libc++.1.dylib
+       0x183f10000 -        0x183f2a75f  libc++abi.dylib (2100.43) <F38A9C58-22AB-3798-BBAE-8DCD9CC0CE27> /usr/lib/libc++abi.dylib
+       0x183f2b000 -        0x183f682e7  libsystem_kernel.dylib (12377.161.14) <C6A4A4CB-92E6-3BAF-AAE0-E8306259209A> /usr/lib/system/libsystem_kernel.dylib
+       0x183f69000 -        0x183f75b3b  libsystem_pthread.dylib (539.100.4) <A373F0B0-9880-326A-88B4-DD8BE4E33072> /usr/lib/system/libsystem_pthread.dylib
+       0x183f76000 -        0x183f7e963  libsystem_platform.dylib (375.120.2) <EDB83A19-EC17-32DE-9350-6145970A85D6> /usr/lib/system/libsystem_platform.dylib
+       0x183f7f000 -        0x183fae6eb  libsystem_info.dylib (600) <9B5FB84B-31AD-3EA7-8F89-8C700D369DC8> /usr/lib/system/libsystem_info.dylib
+       0x187f4c000 -        0x187f55e5f  libsystem_darwin.dylib (1752.160.4) <8E07D22E-CE5A-38A0-B091-5B0338C326F5> /usr/lib/system/libsystem_darwin.dylib
+       0x1883b7000 -        0x1883c91b6  libsystem_notify.dylib (348.160.3) <15799128-6CBD-30D6-A2BB-B9D02B4470C0> /usr/lib/system/libsystem_notify.dylib
+       0x18a688000 -        0x18a6a2f7b  libsystem_networkextension.dylib (2226.161.1) <9C7B1EEB-47BE-3791-93A9-CFC693CB9417> /usr/lib/system/libsystem_networkextension.dylib
+       0x18a725000 -        0x18a73cfdf  libsystem_asl.dylib (406) <54439739-33EE-3273-839F-CBA67D7F5CB1> /usr/lib/system/libsystem_asl.dylib
+       0x18c2de000 -        0x18c2e6387  libsystem_symptoms.dylib (2169.160.3) <229122B9-B8B1-3F2F-870E-8650AE3C4FB5> /usr/lib/system/libsystem_symptoms.dylib
+       0x190583000 -        0x1905bb5b7  libsystem_containermanager.dylib (725.160.3) <14B2A47F-19C8-392F-8FDB-FE8AE375DD41> /usr/lib/system/libsystem_containermanager.dylib
+       0x191995000 -        0x1919995d7  libsystem_configuration.dylib (1405.160.3) <D8D6280B-783D-3550-BDBA-2861AE40604F> /usr/lib/system/libsystem_configuration.dylib
+       0x19199a000 -        0x1919a099f  libsystem_sandbox.dylib (2680.160.6) <54688162-B50D-3D31-A1E8-7B9766D3530D> /usr/lib/system/libsystem_sandbox.dylib
+       0x192ff5000 -        0x192ff81fb  libquarantine.dylib (196.160.2) <EEE5AADB-52E1-3C4C-881A-70405770B1F1> /usr/lib/system/libquarantine.dylib
+       0x193794000 -        0x19379ad03  libsystem_coreservices.dylib (191.5.1) <D4ACD2AC-5702-3C45-85A0-300B2C2D19E1> /usr/lib/system/libsystem_coreservices.dylib
+       0x193d23000 -        0x193d60a77  libsystem_m.dylib (3312.100.1) <B54FBE99-DB0B-32C7-ABDD-C2206DF606A4> /usr/lib/system/libsystem_m.dylib
+       0x193d62000 -        0x193d65527  libmacho.dylib (1387) <949131E5-BDA2-39BA-AA50-62651BB51802> /usr/lib/system/libmacho.dylib
+       0x193d7f000 -        0x193d8c3a7  libcommonCrypto.dylib (600035) <3B110564-5278-3CB0-85F1-2CE8431FF935> /usr/lib/system/libcommonCrypto.dylib
+       0x193d8d000 -        0x193d96ca3  libunwind.dylib (2100.2) <05FD0014-55B1-3B8A-A6BA-6C7A389C4123> /usr/lib/system/libunwind.dylib
+       0x193d9f000 -        0x193da9bef  libcopyfile.dylib (240.160.2.0.1) <D0009B8A-8ECC-3D56-9206-7E1839707F93> /usr/lib/system/libcopyfile.dylib
+       0x193daa000 -        0x193dad987  libcompiler_rt.dylib (103.3) <6FB345CA-7F5C-3263-A23F-143F7539FD8A> /usr/lib/system/libcompiler_rt.dylib
+       0x193dae000 -        0x193db278b  libsystem_collections.dylib (1752.160.4) <C8160BD2-5941-3DC0-BB40-F8C2B8156EC4> /usr/lib/system/libsystem_collections.dylib
+       0x193db3000 -        0x193db64cf  libsystem_secinit.dylib (168.100.7) <ECABC024-8F02-374A-BB7E-29437CEA2ABD> /usr/lib/system/libsystem_secinit.dylib
+       0x193db7000 -        0x193db9bf7  libremovefile.dylib (85.100.6) <7460B5AE-469A-36A0-A7EC-6C7D69628E86> /usr/lib/system/libremovefile.dylib
+       0x193dba000 -        0x193dbaf27  libkeymgr.dylib (31) <7E863FCA-F3FF-32C7-8A8C-F983E946AFC3> /usr/lib/system/libkeymgr.dylib
+       0x193dbb000 -        0x193dc3e37  libsystem_dnssd.dylib (2881.160.4) <305F4398-E688-3384-B351-02D865EC8A04> /usr/lib/system/libsystem_dnssd.dylib
+       0x193dc4000 -        0x193dc909b  libcache.dylib (95) <9CD7B1E1-3E47-339C-A193-2392E3E0ED23> /usr/lib/system/libcache.dylib
+       0x193dca000 -        0x193dcbce3  libSystem.B.dylib (1356) <4FED5EE2-5D3E-35B1-A170-9859C4B683BB> /usr/lib/libSystem.B.dylib
+       0x287d8d000 -        0x287d94349  libRosetta.dylib (367.9) <0C7397C6-D747-31F2-8BC1-4096213BDE5C> /usr/lib/libRosetta.dylib
+       0x2899a0000 -        0x2899a3a4b  libsystem_darwindirectory.dylib (122) <971A4F65-493D-39F3-846D-0D33FA2769FD> /usr/lib/system/libsystem_darwindirectory.dylib
+       0x2899a4000 -        0x2899ae39b  libsystem_eligibility.dylib (319.160.17) <750CA446-92EA-3A56-9A7B-CC0841686C50> /usr/lib/system/libsystem_eligibility.dylib
+       0x2899af000 -        0x2899b688b  libsystem_sanitizers.dylib (26.1) <D88EC709-9AA8-3083-B22B-D3CB39678D71> /usr/lib/system/libsystem_sanitizers.dylib
+       0x2899b7000 -        0x2899b7bb7  libsystem_trial.dylib (474.2.18.2) <7194FF5B-A6C5-3D67-B00A-90209F10D603> /usr/lib/system/libsystem_trial.dylib

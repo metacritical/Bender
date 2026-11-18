@@ -1,0 +1,52 @@
+# AI-authored Phase 4 fixture. Only residual-edge is a private-ABI caller.
+(defn residual-add [a b] (+ a b))
+(defn residual-mul [a b] (* a b))
+(defn residual-edge [callee a b] (+ (callee (+ a 1) b) 2))
+
+# Loop-carried accumulation with ordinary calls and work on both sides.
+(defn residual-light [edge leaf a b n]
+  (var i 0)
+  (var total 0)
+  (while (< i n)
+    (def input (+ a i))
+    (def result (edge leaf input b))
+    (+= total (+ result i))
+    (++ i))
+  total)
+
+# Consecutive calls with a real dependence, a branch/join, and bounded
+# loop-carried state. Exact binary fractions avoid a mixed-rounding oracle.
+(defn residual-rich [edge add-leaf mul-leaf a b n]
+  (var i 0)
+  (var total 0)
+  (var carry 0)
+  (var lane 0)
+  (while (< i n)
+    (def x (+ (* a 0.5) (* lane 0.25)))
+    (def first-result (edge add-leaf (+ x carry) b))
+    (def y (if (< lane 4) (+ first-result 0.5) (- first-result 0.25)))
+    (def second-result (edge mul-leaf (* y 0.5) b))
+    (set carry (if (< second-result 4) 0.25 0.5))
+    (+= total (+ second-result x))
+    (++ lane)
+    (when (= lane 8) (set lane 0))
+    (++ i))
+  total)
+
+# Similar natural source with the call directly embedded. More than five
+# bytecode PCs: no private-caller certificate is expected for this function.
+(defn residual-direct [leaf a b n]
+  (var i 0)
+  (var total 0)
+  (while (< i n)
+    (def x (+ a i))
+    (def y (leaf (+ x 1) b))
+    (+= total (+ (+ y 2) i))
+    (++ i))
+  total)
+
+# Make every target reachable for normal callgraph generation. These smoke
+# assertions are not timed, nor are they the independent measurement oracle.
+(assert (= 23.25 (residual-light residual-edge residual-add 2.25 0.5 3)))
+(assert (= 23.25 (residual-direct residual-add 2.25 0.5 3)))
+(assert (= 4.90625 (residual-rich residual-edge residual-add residual-mul 2.25 0.5 1)))

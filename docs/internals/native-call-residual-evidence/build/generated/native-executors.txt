@@ -1,0 +1,6 @@
+1 residual-add
+2 residual-mul
+3 residual-edge
+4 residual-light
+5 residual-rich
+6 residual-direct

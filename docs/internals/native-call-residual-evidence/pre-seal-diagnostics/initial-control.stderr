@@ -1,0 +1,2 @@
+native_init: available 6 frame executors
+native-call-residual: source eagerly attached
