@@ -1,0 +1,55 @@
+# AI-authored actual-source return/collector regression fixture and descriptors.
+(import ../tools/loop-executor :as executor)
+(def args (dyn :args))
+(def source ``
+(defn return-gc-add [a b]
+  (var value a) (var i 0)
+  (while (< i 1) (set value (+ value b)) (++ i))
+  value)
+(defn return-gc-nil [a b]
+  (var i 0) (while (< i 1) (++ i)) nil)
+(defn return-gc-value [a b]
+  (var i 0) (while (< i 1) (++ i)) a)
+(defn return-gc-wrapper [callee a b root]
+  (var retained root)
+  (var result nil) (var i 0)
+  (while (< i 1) (set result (callee a b)) (++ i))
+  (var next (+ b 1))
+  [result next retained])
+(defn return-gc-chain [callee depth root]
+  (var i 0) (while (< i 1) (++ i))
+  (if (> depth 0)
+    (do (var result (callee callee (- depth 1) root)) (+ result 1))
+    0))
+(defn return-gc-source-caller []
+  (assert (deep= [5 4 :root] (return-gc-wrapper return-gc-add 2 3 :root)))
+  (assert (deep= [nil 4 :root] (return-gc-wrapper return-gc-nil 2 3 :root)))
+  (assert (deep= [2 4 :root] (return-gc-wrapper return-gc-value 2 3 :root)))
+  (assert (= 70 (return-gc-chain return-gc-chain 70 :root))))
+``)
+(def env (make-env))
+(eval-string source env)
+(def names '[return-gc-add return-gc-nil return-gc-value return-gc-wrapper return-gc-chain])
+(def out @"")
+(each [name id] (map tuple names [500 501 502 503 504])
+  (def f ((env name) :value))
+  (def d (disasm f))
+  (assert (executor/eligible? d) (string "ordinary source eligible: " name))
+  (when (= name 'return-gc-nil)
+    (assert (some (fn [row] (= (row 0) 'retn)) (d :bytecode))
+            "ordinary nil witness contains actual RETURN_NIL"))
+  (def continuations @{})
+  (eachp [pc row] (d :bytecode)
+    (when (= 'call (row 0)) (put continuations pc true)))
+  (buffer/push-string out (executor/emit id d continuations) "\n"))
+(spit (args 1) out)
+(spit (args 2) source)
+# Header is force-included into BOTH amalgamation and harness compilations.
+(spit (args 3) ``
+#ifndef AI_RETURN_GC_TEST_H
+#define AI_RETURN_GC_TEST_H
+#include <bender.h>
+void test_return_gc_hook(BenderFiber *, int, int);
+#define BENDER_NATIVE_RETURN_GC_HOOK(fiber,native_path,phase) test_return_gc_hook((fiber),(native_path),(phase))
+#endif
+``)

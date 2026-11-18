@@ -273,6 +273,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_link.c \
 				   src/core/native_predicates.c \
 				   src/core/native_registry.c \
+				   src/core/native_return.c \
 				   src/core/net.c \
 				   src/core/os.c \
 				   src/core/parse.c \
@@ -718,6 +719,15 @@ test-native-scalar-write-tags: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-scalar-write-tags.sh
+
+# AI-authored actual collector/finalizer saved-PC parity regression.
+.PHONY: test-native-return-gc
+test-native-return-gc: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-return-gc requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-return-gc does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-return-gc.sh
 
 # AI-authored offline C/LLVM/ARM64 prototype gate; Darwin arm64 only.
 # Explicit target, not a portable default-suite dependency or production backend.

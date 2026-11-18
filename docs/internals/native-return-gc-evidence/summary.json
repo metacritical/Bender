@@ -1,0 +1,30 @@
+{
+  "authorship": "AI-authored,user-directed",
+  "baseline": "ed653337",
+  "source_sha256": {
+    "src/core/native_return.c": "3f455647ec492b4bc2754fb6c81051297ec7934502bc9007e51ce503c9668d8b",
+    "src/core/native_return.h": "659766597696d838fe7211a4955984a00133e1b442d571f2215ea4160d9e4dc5",
+    "src/core/vm.c": "854b986c64430dfbfa971497a0b51dfe357eb24899ab4e2a26284f4b84c61698",
+    "Makefile": "5e63f45aee44f4c158b50eb4cc43fba88c14a5688b5c72f2c61c0f26adb89a9c",
+    "meson.build": "85b16ef65021a5d42752dc849cbb3365a6fc3ca423f458d810f886e881a5b52b",
+    "src/boot/boot.ben": "54de0025db42cd0cc6e9ca460778fbdd6cbad4228fdc787605fe3f37361edba4",
+    "test/native-return-gc.c": "c7825f661abfeb84e5813bb002363b4d66cb7132547a67f2a3839b194f0bd1d7",
+    "test/native-return-gc-emit.ben": "14a0b438aec2227a94af92ad798239be522fe8bf783e8f8672596860d01671d2",
+    "test/suite-native-return-gc.sh": "ddba94a85409f3cce512d3a08c6df85e48b820d8c7e5e28a6f5e82e5235bc9ef"
+  },
+  "gates": {
+    "matrix": "6modes VM8/native11 realcollectorfinalizer snapshots passed",
+    "fault": "one scratchamalgcall restoredlegacyordering; status-6 expected savedCALLassertion hookline50",
+    "publicAPI": "ret_pop eagercommitdirect success/refusal unchanged",
+    "featureoff": "native_return.c standalonecompileexit0",
+    "fullnative": {
+      "suites": 156,
+      "passed": 32761,
+      "total": 32761,
+      "skipped": 0
+    },
+    "golden": "492byteidentical",
+    "featureoff_runtime": "amalgcompile/link/startup exit0; suiteVM36/36"
+  },
+  "scope": "collector-savedCALLparityonly;nativepostGCsavedresumecommitpreserved;privateABInotimplemented"
+}

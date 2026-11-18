@@ -1,0 +1,1 @@
+Assertion failed: (pc==call_pc), function test_return_gc_hook, file native-return-gc.c, line 50.

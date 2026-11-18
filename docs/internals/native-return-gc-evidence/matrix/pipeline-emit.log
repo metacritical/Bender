@@ -1,0 +1,48 @@
+def 0 thunk arity 0 slots 6 instrs 7
+def 1 return-gc-add arity 2 slots 5 instrs 8
+def 2 return-gc-nil arity 2 slots 4 instrs 6
+def 3 return-gc-value arity 2 slots 4 instrs 6
+def 4 return-gc-wrapper arity 4 slots 9 instrs 13
+def 5 return-gc-chain arity 3 slots 7 instrs 14
+def 6 return-gc-source-caller arity 0 slots 3 instrs 60
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+extern 4 callee
+extern 5 callee
+calls 6 4
+extern 6 deep=
+calls 6 4
+extern 6 deep=
+calls 6 4
+extern 6 deep=
+calls 6 5
+stats 7 9 4 5 0
+reach 0 1 2 3 4 5 6
+callers 4 1 6
+callers 5 1 6
+fix 7 0 0
+called-as 4 4
+called-as 5 3
+arity 0 0
+hints 0 0
+hint-call
+ret 5 long
+rets 1 0 0 rounds 2
+dce safe reachable 0 1 2 3 4 5 6 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 return-gc-add loop requires resumable VM quantum polls
+native-skip 2 return-gc-nil loop requires resumable VM quantum polls
+native-skip 3 return-gc-value loop requires resumable VM quantum polls
+native-skip 4 return-gc-wrapper loop requires resumable VM quantum polls
+native-skip 5 return-gc-chain loop requires resumable VM quantum polls
+native-skip 6 return-gc-source-caller zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret bool
+native-executor 1 return-gc-add
+native-executor 2 return-gc-nil
+native-executor 3 return-gc-value
+native-executor 4 return-gc-wrapper
+native-executor 5 return-gc-chain
+native-lib 0 kernels /tmp/bender-return-gc-V6exALlQ/artifacts/native-return-gc-XKRNiHmk/pipeline

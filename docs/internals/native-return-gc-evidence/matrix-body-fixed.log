@@ -1,0 +1,16 @@
+native_init: available 5 frame executors
+return GC saved-CALL snapshots VM=8 native=11 finalizer-before/after parity passed
+native_init: available 5 frame executors
+return GC saved-CALL snapshots VM=8 native=11 finalizer-before/after parity passed
+native_init: available 5 frame executors
+return GC saved-CALL snapshots VM=8 native=11 finalizer-before/after parity passed
+native_init: available 5 frame executors
+return GC saved-CALL snapshots VM=8 native=11 finalizer-before/after parity passed
+native_init: available 5 frame executors
+return GC saved-CALL snapshots VM=8 native=11 finalizer-before/after parity passed
+==66409==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d32c000; bottom 0x00010ab40000; size: 0x0000627ec000 (1652473856)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+native_init: available 5 frame executors
+return GC saved-CALL snapshots VM=8 native=11 finalizer-before/after parity passed
+native-return-GC correctness matrix passed: /tmp/bender-return-gc-V6exALlQ/artifacts/native-return-gc-XKRNiHmk

@@ -1,0 +1,2 @@
+native_init: available 5 frame executors
+return GC saved-CALL snapshots VM=8 native=11 finalizer-before/after parity passed

@@ -1,0 +1,24 @@
+(defn return-gc-add [a b]
+  (var value a) (var i 0)
+  (while (< i 1) (set value (+ value b)) (++ i))
+  value)
+(defn return-gc-nil [a b]
+  (var i 0) (while (< i 1) (++ i)) nil)
+(defn return-gc-value [a b]
+  (var i 0) (while (< i 1) (++ i)) a)
+(defn return-gc-wrapper [callee a b root]
+  (var retained root)
+  (var result nil) (var i 0)
+  (while (< i 1) (set result (callee a b)) (++ i))
+  (var next (+ b 1))
+  [result next retained])
+(defn return-gc-chain [callee depth root]
+  (var i 0) (while (< i 1) (++ i))
+  (if (> depth 0)
+    (do (var result (callee callee (- depth 1) root)) (+ result 1))
+    0))
+(defn return-gc-source-caller []
+  (assert (deep= [5 4 :root] (return-gc-wrapper return-gc-add 2 3 :root)))
+  (assert (deep= [nil 4 :root] (return-gc-wrapper return-gc-nil 2 3 :root)))
+  (assert (deep= [2 4 :root] (return-gc-wrapper return-gc-value 2 3 :root)))
+  (assert (= 70 (return-gc-chain return-gc-chain 70 :root))))

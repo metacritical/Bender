@@ -29,6 +29,12 @@
 #include "symcache.h"
 #include "util.h"
 #include "vm_superops.h"
+#include "native_return.h"
+#endif
+
+/* AI-authored compile-only collector snapshot seam; absent in production. */
+#ifndef BENDER_NATIVE_RETURN_GC_HOOK
+#define BENDER_NATIVE_RETURN_GC_HOOK(F, NATIVE, PHASE) ((void)0)
 #endif
 
 #include <math.h>
@@ -690,69 +696,15 @@ refuse:
 #endif
 }
 
-BENDER_HOT BENDER_API int bender_native_ret_pop(BenderFiber *fiber, uint32_t **pc) {
-#ifdef BENDER_NATIVE_EXECUTORS
-    if (!bender_vm.native_continuation) return 0;
-    if (fiber->flags & BENDER_FIBER_BREAKPOINT) return 0;
-    /* bender_profile_return must run inside the VM. */
-    if (NULL != bender_vm.profile_table) return 0;
-    {
-        uint32_t word = **pc;
-        Bender retval;
-        if ((word & 0xFF) == JOP_RETURN) {
-            retval = (fiber->data + fiber->frame)[(word >> 8) & 0xFFFFFF];
-        } else if ((word & 0xFF) == JOP_RETURN_NIL) {
-            retval = bender_wrap_nil();
-        } else {
-            return 0;
-        }
-        {
-            Bender *s = fiber->data + fiber->frame;
-            BenderStackFrame *frame = bender_stack_frame(s);
-            /* Everything is decided BEFORE the pop, so a refusal leaves the
-             * fiber untouched and JOP_RETURN performs the return itself.
-             *
-             * An ENTRANCE frame belongs to bender_call: returning from it is a
-             * signal out of run_vm, not a frame pop. A TAILCALL frame's
-             * caller word is a JOP_TAILCALL and its own caller frame is not
-             * the one this return unwinds to. The root frame has no caller. */
-            if (frame->flags & (BENDER_STACKFRAME_ENTRANCE | BENDER_STACKFRAME_TAILCALL)) return 0;
-            if (fiber->frame == 0) return 0;
-            /* prevframe 0 is "no caller frame": its header would sit at a
-             * negative stack index. Valid frame bases are >= BENDER_FRAME_SIZE. */
-            if (frame->prevframe < BENDER_FRAME_SIZE) return 0;
-            {
-                BenderStackFrame *cframe =
-                    (BenderStackFrame *)(fiber->data + frame->prevframe - BENDER_FRAME_SIZE);
-                uint32_t *cpc = cframe->pc;
-                /* A C frame has no bytecode to resume into. */
-                if (NULL == cframe->func || NULL == cpc) return 0;
-                /* The caller's committed word decides the result slot. Refuse
-                 * anything that is not a plain JOP_CALL -- a breakpoint bit,
-                 * a resumed signal op, an unexpected shape: the VM owns it. */
-                if ((*cpc & 0xFF) != JOP_CALL && !bender_superop_is_call_op(*cpc & 0xFF)) return 0;
-                bender_fiber_popframe(fiber);
-                (fiber->data + fiber->frame)[(*cpc >> 8) & 0xFF] = retval;
-                cframe->pc = cpc + 1;
-                *pc = cpc + 1;
-            }
-        }
-        bender_vm.native_returns++;
-        return 1;
-    }
-#else
-    (void) fiber;
-    (void) pc;
-    return 0;
-#endif
-}
 
 #ifdef BENDER_NATIVE_EXECUTORS
 /* Bound on frames chained inside one trampoline entry. A native recursion
  * must not be able to monopolize the quantum or build an unbounded chain
  * between interpreter dispatches; on exhaustion we simply return at the
  * current unexecuted PC in a real frame, which run_vm already accepts. */
+#ifndef BENDER_NATIVE_CHAIN_BUDGET
 #define BENDER_NATIVE_CHAIN_BUDGET 64
+#endif
 
 /* The loop referenced by vm_native(). Preconditions, established by the
  * caller: `d` is the current frame's definition, it has a descriptor, the
@@ -773,9 +725,14 @@ BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, Bend
             /* Chain UP: the executor stopped at an unexecuted ret/retn.
              * ret_pop refuses (touching nothing) for anything the VM must
              * own, in which case this is an ordinary boundary exit. */
-            if (!bender_native_ret_pop(f, pc)) return BENDER_NATIVE_VM;
-            /* JOP_RETURN's vm_checkgc_pcnext(). */
+            if (!bender_native_ret_pop_deferred(f, pc)) return BENDER_NATIVE_VM;
+            /* Keep the committed CALL visible to the collector, matching
+             * JOP_RETURN; only the local resume pointer is CALL+1 here. */
+            BENDER_NATIVE_RETURN_GC_HOOK(f, 1, 0);
             maybe_collect();
+            BENDER_NATIVE_RETURN_GC_HOOK(f, 1, 1);
+            /* Reacquire after collection; retain prior native post-GC state. */
+            bender_fiber_frame(f)->pc = *pc;
         }
         if (--budget <= 0) return BENDER_NATIVE_VM;
         /* Re-gate for the new current frame. The verdict cache makes this
@@ -2752,7 +2709,10 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
         if (entrance_frame) vm_return_no_restore(BENDER_SIGNAL_OK, retval);
         vm_restore();
         stack[A] = retval;
-        vm_checkgc_pcnext();
+        BENDER_NATIVE_RETURN_GC_HOOK(fiber, 0, 0);
+        maybe_collect();
+        BENDER_NATIVE_RETURN_GC_HOOK(fiber, 0, 1);
+        vm_pcnext();
     }
 
     VM_OP(JOP_RETURN_NIL) {
@@ -2765,7 +2725,10 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
         if (entrance_frame) vm_return_no_restore(BENDER_SIGNAL_OK, retval);
         vm_restore();
         stack[A] = retval;
-        vm_checkgc_pcnext();
+        BENDER_NATIVE_RETURN_GC_HOOK(fiber, 0, 0);
+        maybe_collect();
+        BENDER_NATIVE_RETURN_GC_HOOK(fiber, 0, 1);
+        vm_pcnext();
     }
 
     VM_OP(JOP_ADD_IMMEDIATE)

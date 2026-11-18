@@ -1,0 +1,11 @@
+--- tested-amalg
++++ fault-legacy-amalg
+@@ -63260,7 +63260,7 @@
+             /* Chain UP: the executor stopped at an unexecuted ret/retn.
+              * ret_pop refuses (touching nothing) for anything the VM must
+              * own, in which case this is an ordinary boundary exit. */
+-            if (!bender_native_ret_pop_deferred(f, pc)) return BENDER_NATIVE_VM;
++            if (!bender_native_ret_pop(f, pc)) return BENDER_NATIVE_VM;
+             /* Keep the committed CALL visible to the collector, matching
+              * JOP_RETURN; only the local resume pointer is CALL+1 here. */
+             BENDER_NATIVE_RETURN_GC_HOOK(f, 1, 0);
