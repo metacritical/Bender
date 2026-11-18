@@ -1,0 +1,6 @@
+native_init: available 2 frame executors
+native-scalar-tail source answers passed
+scalar-tail source residency-tail-linear tail=7 exact-PC/frame/slots/result covered
+scalar-tail source residency-tail-branch tail=5 exact-PC/frame/slots/result covered
+native-scalar-tail source answers passed
+scalar loop-tail exact-source correctness passed

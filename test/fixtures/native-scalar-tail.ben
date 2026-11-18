@@ -1,0 +1,41 @@
+# AI-authored ordinary-source witnesses for Phase 6 scalar loop-to-pure-tail.
+# Each loop has one backedge, carried numeric state, and a short forward epilogue.
+# Inputs in the root assertions are exact integer workloads.
+(defn residency-tail-linear [n a step]
+  (var acc a)
+  (var i 0)
+  (while (< i n)
+    (+= acc (* (+ i 1) step))
+    (++ i))
+  (if (> acc a)
+    (+ acc step)
+    (- acc step)))
+
+(defn residency-tail-branch [n a step]
+  (var acc a)
+  (var drift step)
+  (var i 0)
+  (while (< i n)
+    (if (< i 2)
+      (+= acc (* drift (+ i 1)))
+      (-= acc (* drift (+ i 1))))
+    (+= drift step)
+    (++ i))
+  (if (> acc a)
+    (+ acc drift)
+    (- acc drift)))
+
+# Closed-form integer answers keep the source witnesses independently checked:
+# linear: a + step*n*(n+1)/2 + step (positive-step branch).
+# branch: for n=4,a=2,step=1, acc=-18, drift=5, so -23 (negative branch).
+# branch: n=0,a=7,step=3 gives acc=7,drift=3, so 4 (negative branch).
+(defn residency-tail-source-caller []
+  (assert (= 13 (residency-tail-linear 1 7 3)))
+  (assert (= 13 (residency-tail-linear 4 2 1)))
+  (assert (= 8390658 (residency-tail-linear 4096 1 1)))
+  (assert (= 4 (residency-tail-linear 0 7 3)))
+  (assert (= -23 (residency-tail-branch 4 2 1)))
+  (assert (= 4 (residency-tail-branch 0 7 3)))
+  true)
+(assert (residency-tail-source-caller))
+(print "native-scalar-tail source answers passed")

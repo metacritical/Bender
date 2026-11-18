@@ -1,0 +1,10 @@
+tools/bytecode-types.ben:58:1: compile warning (strict): top-level binding identity is shadowing another top-level binding
+tools/bytecode-types.ben:174:1: compile warning (strict): binding d is unused
+tools/bytecode-types.ben:208:1: compile warning (strict): top-level binding describe is shadowing another top-level binding
+tools/bytecode-type-verify.ben:59:3: compile warning (strict): binding identity is shadowing a top-level binding
+tools/native-scalar-loop.ben:291:1: compile warning (strict): binding d is unused
+tools/native-scalar-loop.ben:367:3: compile warning (strict): binding range is shadowing a top-level binding
+Starting suite test/suite-native-scalar-tail.ben...
+test/suite-native-scalar-tail.ben:17:3: compile warning (strict): dead code, consider removing (do (def latch (c :latch)) (def extent (c :region-end)) (assert (= extent (...))) (assert (< latch extent)) (assert (deep= (...) (...))) (assert (= (...) 1)) (assert (= (...) latch)) (assert (not (...))) (assert (not (...))) (assert (has-key? (...) :dirty-after)) (assert (some (...) (...))) (assert (not (...))))
+Finished suite test/suite-native-scalar-tail.ben in 0.010 seconds - 13 of 13 tests passed (0 skipped).
+native-scalar-tail source answers passed

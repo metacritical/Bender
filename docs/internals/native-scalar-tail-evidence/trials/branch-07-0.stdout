@@ -1,0 +1,2 @@
+native-scalar-tail source answers passed
+{"case":"branch","setting":0,"attribution":0,"preflight_only":false,"elapsed_ns":3982000,"calls":12002,"result_bits":"c11062f800000000","checksum_bits":"c1e800f948000000","loop_hits":0,"tail_hits":0}

@@ -1,0 +1,9 @@
+# AI-authored Phase 6 exact source emission (unit descriptors).
+(import ../tools/loop-executor :as ex)
+(import ./fixtures/native-scalar-tail :as f)
+(def args (dyn :args))
+(def start (scan-number (args 2)))
+(def out @"")
+(eachp [i func] [f/residency-tail-linear f/residency-tail-branch]
+  (buffer/push-string out (ex/emit (+ start i) (disasm func)) "\n"))
+(spit (args 1) out)

@@ -1,0 +1,2 @@
+Assertion failed: (pb==targets[k]->def->bytecode+tails[k]), function direct_observation, file harness.c, line 120.
+native-scalar-tail source answers passed

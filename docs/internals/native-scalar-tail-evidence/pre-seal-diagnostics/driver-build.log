@@ -1,0 +1,7 @@
+/tmp/bender-scalar-tail-Ef4C6iml/study/driver.c:146:15: error: expected ')'
+  146 |            ","\"result_bits\":\"%016" PRIx64 "\",\"checksum_bits\":\"%016" PRIx64 "\",\"loop_hits\":%" PRIu64 ",\"tail_hits\":%" PRIu64 "}\n", argv[1], BENDER_NATIVE_SCALAR_LOOP_TAIL, TAIL_ATTRIBUTION, elapsed, calls, bits(result), bits(checksum),
+      |               ^
+/tmp/bender-scalar-tail-Ef4C6iml/study/driver.c:140:11: note: to match this '('
+  140 |     printf("{\"case\":\"%s\",\"setting\":%d,\"attribution\":%d,\"preflight_only\":false,\"elapsed_ns\":%s,\"calls\":%d,"
+      |           ^
+1 error generated.

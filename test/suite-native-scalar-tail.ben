@@ -1,0 +1,41 @@
+# AI-authored original-PC scalar-tail certificate and refusal tests.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-scalar-loop :as scalar)
+(import ../tools/bytecode-type-verify :as verifier)
+(import ./fixtures/native-scalar-tail :as fixture)
+(start-suite)
+(def on (= "1" (os/getenv "BENDER_NATIVE_SCALAR_LOOP_TAIL")))
+(each f [fixture/residency-tail-linear fixture/residency-tail-branch]
+  (def d (disasm f))
+  (def before (string/format "%j" d))
+  (def p (scalar/plan d))
+  (assert (p :ok))
+  (def c (p :contract))
+  (assert ((verifier/verify d c) :ok))
+  (assert (= before (string/format "%j" d)))
+  (assert (= on (has-key? c :region-end)))
+  (when on
+    (def latch (c :latch))
+    (def extent (c :region-end))
+    (assert (= extent (- (length (d :bytecode-words)) 1)))
+    (assert (< latch extent))
+    (assert (deep= (c :loop-carried-dirty) ((p :baseline) :modified)))
+    (assert (= (length (c :polls)) 1))
+    (assert (= (((c :polls) 0) :resume) latch))
+    (assert (not ((verifier/verify d (struct ;(kvs (table ;(kvs c) :region-end latch)))) :ok)))
+    (assert (not ((verifier/verify d (struct ;(kvs (table ;(kvs c) :region-end (- extent 1))))) :ok)))
+    (assert (has-key? ((c :pcs) (+ latch 1)) :dirty-after))
+    (assert (some |(= ($ :to) :return) (c :exits)))
+    (assert (not (has-key? (p :baseline) :region-end))))
+  (assert (= on (not (nil? (string/find "BENDER_NATIVE_SCALAR_TAIL_HOOK" (scalar/emit-head d p)))))))
+
+# Exact words, one backedge. The loop condition skips the first tail PC; a
+# generic legacy exit is safe, but this violates the unique tail-entry proof.
+(def side-entry (disasm (asm {:arity 2 :slotcount 6
+  :bytecode '[(ldi 2 0) (lt 3 2 0) (jmpno 3 5) (add 1 1 2) (addim 2 2 1)
+              (jmp -4) (addim 1 1 1) (ret 1)]})))
+(def baseline (scalar/plan side-entry))
+(assert (baseline :ok))
+(assert (not (has-key? (baseline :contract) :region-end)))
+(assert (not ((verifier/analyze side-entry ((baseline :contract) :guards) {:region-end 7}) :ok)))
+(end-suite)

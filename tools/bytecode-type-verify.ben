@@ -31,7 +31,7 @@
 
 (defn- options! [opts allow-region]
   (require! (dictionary? opts) :options)
-  (require! (<= (length opts) (if allow-region 4 2)) :options-budget)
+  (require! (<= (length opts) (if allow-region 5 2)) :options-budget)
   (def ks (keys opts))
   (var i 0)
   (while (< i (length ks))
@@ -39,7 +39,7 @@
     (require!
       (if (= key :max-pcs) true
         (if (= key :max-slots) true
-          (if allow-region (if (= key :header) true (= key :latch)) false)))
+          (if allow-region (if (= key :header) true (if (= key :latch) true (= key :region-end))) false)))
       :unknown-option)
     (++ i)))
 
@@ -82,8 +82,16 @@
   (require! (< header latch) :self-loop)
   (when (get opts :header) (require! (= header (opts :header)) :header-mismatch))
   (when (get opts :latch) (require! (= latch (opts :latch)) :latch-mismatch))
+  # Optional bounded pure epilogue, separate from the actual poll/backedge.
+  (def extended (has-key? opts :region-end))
+  (def extent (if extended (opts :region-end) latch))
+  (when extended
+    (require! (types/natural? extent (- n 1)) :invalid-region-end)
+    (require! (= extent (- n 1)) :region-end-not-final)
+    (require! (if (> extent latch) (<= (- extent latch) 12) false) :tail-budget))
   # Every edge is checked, including unreachable code and outside predecessors.
   # The sole non-forward edge is latch -> header. No side-entry interior.
+  # Extended regions have exactly one possible loop-to-tail entry PC.
   (set pc 0)
   (while (< pc n)
     (def successors ((decoded pc) :successors))
@@ -91,9 +99,13 @@
     (while (< i (length successors))
       (def target ((successors i) :pc))
       (when (> target header)
-        (when (<= target latch)
+        (when (<= target extent)
           (if (< pc header) (error :side-entry)
-            (when (> pc latch) (error :side-entry)))))
+            (when (> pc extent) (error :side-entry)))))
+      (when extended
+        (when (<= pc latch)
+          (when (> target latch)
+            (require! (= target (+ latch 1)) :tail-side-entry))))
       (++ i))
     (++ pc))
   # Header must be reachable from generic entry, but generic slot state is NOT
@@ -137,6 +149,7 @@
   (def exits @[])
   (def polls @[])
   (var modified [])
+  (var carried [])
   (var backedge-state :unreachable)
   (set pc 0)
   (while (< pc n)
@@ -144,7 +157,7 @@
     (def out (table ;(kvs row)))
     (put out :predecessors (tuple ;(preds pc)))
     (var selected false)
-    (when (>= pc header) (when (<= pc latch) (set selected true)))
+    (when (>= pc header) (when (<= pc extent) (set selected true)))
     (put out :selected selected)
     (if (not selected)
       (do
@@ -168,6 +181,7 @@
         (when (not= input :unreachable)
           (require! (deep= effects types/pure-effects) :unsupported-effect)
           (set modified (union-slots modified (row :defs) slots))
+          (when (<= pc latch) (set carried modified))
           (def successors (row :successors))
           (when (= 0 (length successors))
             (array/push exits {:from pc :to :return :poll false
@@ -184,7 +198,7 @@
                 (require! (= pc latch) :cycle)
                 (require! (= target header) :cycle)
                 (set backedge-state after))
-              (if (<= target latch)
+              (if (<= target extent)
                 (do
                   (put before target (join-state (before target) after slots))
                   (put dirty target (union-slots (dirty target) dirty-after slots)))
@@ -194,17 +208,20 @@
     (put pcs pc (table/to-struct out))
     (++ pc))
   (require! (not= backedge-state :unreachable) :unreachable-latch)
+  (when extended
+    (require! (not= (before (+ latch 1)) :unreachable) :unreachable-tail))
   (set i 0)
   (while (< i slots)
     # A concrete backedge fact entails dynamic top; only guards constrain it.
     (when (not= (inv i) :dynamic-boxed)
       (require! (= (backedge-state i) (inv i)) :noninductive-invariant))
     (++ i))
-  {:schema :typed-bytecode-v1 :identity identity :header header :latch latch
+  (def result {:schema :typed-bytecode-v1 :identity identity :header header :latch latch
    :guards (tuple ;guard-copy) :invariant inv :region (tuple ;region)
    :modified modified :materialize :all-modified
-   :dirty-model :first-pass-plus-carried :loop-carried-dirty modified
+   :dirty-model :first-pass-plus-carried :loop-carried-dirty carried
    :pcs (table/to-struct pcs) :exits (tuple ;exits) :polls (tuple ;polls)})
+  (if extended (struct ;(kvs result) :region-end extent) result))
 
 (defn- attempt [f]
   (def worker (fiber/new f :ie))
@@ -259,6 +276,8 @@
       (def build-opts (table ;(kvs opts)))
       (put build-opts :header (candidate :header))
       (put build-opts :latch (candidate :latch))
+      (when (has-key? candidate :region-end)
+        (put build-opts :region-end (candidate :region-end)))
       (def canonical (checked-contract d (candidate :guards) build-opts))
       # Includes all keys, raw identity, every PC/predecessor/effect/type/exit.
       # Unknown fields (including :verified true) are NOT accepted.

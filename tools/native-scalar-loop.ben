@@ -69,7 +69,7 @@
 # This is MUST-definition, not liveness: incoming heap-valued scratch slots
 # that are not actually read need no guard and must survive untouched exits.
 # The only cut edge is the unique latch -> header edge; aliases read first.
-(defn- discover [d]
+(defn- discover [d extend]
   (types/identity d)
   (def n (length (d :bytecode-words)))
   (def slots (d :slotcount))
@@ -91,11 +91,13 @@
     (++ pc))
   (require! (= backedges 1) :single-backedge)
   (require! (< header latch) :self-loop)
+  (def extent (if extend (- n 1) latch))
+  (when extend (require! (if (> extent latch) (<= (- extent latch) 12) false) :tail-budget))
   (def before (array/new-filled n nil))
   (put before header (array/new-filled slots false))
   (def needed (array/new-filled slots false))
   (set pc header)
-  (while (<= pc latch)
+  (while (<= pc extent)
     (def input (before pc))
     (when input
       (def row (rows pc))
@@ -113,7 +115,7 @@
       (while (< i (length edges))
         (def target ((edges i) :pc))
         (when (> target pc)
-          (when (<= target latch)
+          (when (<= target extent)
             (def prior (before target))
             (if (nil? prior) (put before target (array ;after))
               (do
@@ -126,11 +128,13 @@
   (var s 0)
   (while (< s slots)
     (when (needed s) (array/push guards [s :number])) (++ s))
-  {:header header :latch latch :guards (tuple ;guards)})
+  {:header header :latch latch :extent extent :guards (tuple ;guards)})
 
 # The verifier establishes numeric semantic purity, not raw-local validity.
 # Concrete per-PC source types plus MUST-definition/entry guards establish
 # that every selected use has a representation initialized on every path.
+(defn- region-end [c] (get c :region-end (c :latch)))
+
 (defn- lowerable! [d c]
   (def constants (if (d :constants) (d :constants) []))
   (var i 0)
@@ -139,7 +143,7 @@
     (when (number? x) (require! (finite? x) :nonfinite-constant))
     (++ i))
   (var pc (c :header))
-  (while (<= pc (c :latch))
+  (while (<= pc (region-end c))
     (def row ((c :pcs) pc))
     (def before (row :before))
     (when (not= before :unreachable)
@@ -170,20 +174,30 @@
     (++ pc))
   c)
 
-(defn- checked-plan [d]
-  (def region (discover d))
-  (def analyzed (verifier/analyze d (region :guards)
-                                {:header (region :header) :latch (region :latch)}))
+(defn- checked-plan [d extend]
+  (def region (discover d extend))
+  (def opts @{:header (region :header) :latch (region :latch)})
+  (when extend (put opts :region-end (region :extent)))
+  (def analyzed (verifier/analyze d (region :guards) opts))
   (require! (analyzed :ok) (analyzed :reason))
   (def checked (verifier/verify d (analyzed :contract)))
   (require! (checked :ok) (checked :reason))
   (lowerable! d (checked :contract)))
 
-(defn plan [d]
-  (def worker (fiber/new (fn [] (checked-plan d)) :ie))
+(defn- attempt-plan [d extend]
+  (def worker (fiber/new (fn [] (checked-plan d extend)) :ie))
   (def value (resume worker))
   (if (= :dead (fiber/status worker)) {:ok true :contract value}
     {:ok false :reason value}))
+
+(defn plan [d]
+  (def base (attempt-plan d false))
+  (if (and (base :ok) (= "1" (os/getenv "BENDER_NATIVE_SCALAR_LOOP_TAIL"))
+           (not= "1" (os/getenv "BENDER_NATIVE_SCALAR_RANGE"))
+           (not= "1" (os/getenv "BENDER_NATIVE_SCALAR_WRITE_TAGS")))
+    (let [extended (attempt-plan d true)]
+      (if (extended :ok) {:ok true :contract (extended :contract) :baseline (base :contract)} base))
+    base))
 
 (defn- local [family slot] (string "nxsl_" family "_[" slot "]"))
 (defn- raw-label [h pc ctx] (string "nxsl_h" h "_" (ctx :prefix) "p" pc "_"))
@@ -228,7 +242,7 @@
   (out "goto " (generic-label (c :header) pc) ";"))
 
 (defn- emit-edge [out c target ctx]
-  (if (if (>= target (c :header)) (<= target (c :latch)) false)
+  (if (if (>= target (c :header)) (<= target (region-end c)) false)
     (out "goto " (raw-label (c :header) target ctx) ";")
     (emit-generic out c target ctx)))
 
@@ -328,10 +342,14 @@
 
 (defn- emit-loop [out d c ctx]
   (var pc (c :header))
-  (while (<= pc (c :latch))
+  (while (<= pc (region-end c))
     (def row ((c :pcs) pc))
     (when (not= (row :before) :unreachable)
       (out (raw-label (c :header) pc ctx) ": { /* original PC " (string pc) " */")
+      (when (if (has-key? c :region-end) (= pc (+ (c :latch) 1)) false)
+        (out "#ifdef BENDER_NATIVE_SCALAR_TAIL_HOOK")
+        (out "BENDER_NATIVE_SCALAR_TAIL_HOOK(" (string pc) ");")
+        (out "#endif"))
       (def kind (row :kind))
       (cond
         (= kind :return) (emit-generic out c pc ctx)
@@ -341,14 +359,13 @@
       (out "}"))
     (++ pc)))
 
-(defn emit-head [d p]
-  (require! (p :ok) :unplanned-scalar-loop)
-  (def checked (verifier/verify d (p :contract)))
+(defn- emit-contract [d contract]
+  (def checked (verifier/verify d contract))
   (require! (checked :ok) (checked :reason))
   (def c (lowerable! d (checked :contract)))
   (def h (c :header))
-  (def range (checked-range d c))
-  (def write-tags (checked-write-tags d c))
+  (def range (if (has-key? c :region-end) nil (checked-range d c)))
+  (def write-tags (if (has-key? c :region-end) nil (checked-write-tags d c)))
   (def checked-ctx {:prefix "" :skip-site nil :write-tags write-tags})
   (def fast-ctx {:prefix "fast_" :skip-site (if range (range :site) nil)
                  :write-tags write-tags})
@@ -419,3 +436,16 @@
   (out (generic-label h h) ":;")
   (out "#endif")
   (string b))
+
+(defn emit-head [d p]
+  (require! (p :ok) :unplanned-scalar-loop)
+  (def c (p :contract))
+  (if (has-key? c :region-end)
+    (do
+      (def base (p :baseline))
+      (require! (and (dictionary? base) (not (has-key? base :region-end))
+                     (= (base :header) (c :header)) (= (base :latch) (c :latch)))
+                :invalid-tail-baseline)
+      (string "#if !defined(BENDER_NATIVE_SCALAR_LOOP_TAIL) || BENDER_NATIVE_SCALAR_LOOP_TAIL\n"
+              (emit-contract d c) "#else\n" (emit-contract d base) "#endif\n"))
+    (emit-contract d c)))

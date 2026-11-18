@@ -1,0 +1,9 @@
+tools/bytecode-types.ben:58:1: compile warning (strict): top-level binding identity is shadowing another top-level binding
+tools/bytecode-types.ben:174:1: compile warning (strict): binding d is unused
+tools/bytecode-types.ben:208:1: compile warning (strict): top-level binding describe is shadowing another top-level binding
+tools/bytecode-type-verify.ben:59:3: compile warning (strict): binding identity is shadowing a top-level binding
+tools/native-scalar-loop.ben:291:1: compile warning (strict): binding d is unused
+tools/native-scalar-loop.ben:367:3: compile warning (strict): binding range is shadowing a top-level binding
+Starting suite test/suite-native-scalar-tail.ben...
+Finished suite test/suite-native-scalar-tail.ben in 0.018 seconds - 33 of 33 tests passed (0 skipped).
+native-scalar-tail source answers passed
