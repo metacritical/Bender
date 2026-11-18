@@ -11,6 +11,18 @@
 (import ./loop-executor :as loop-executor)
 (import ./loop-executor-call :as call-ladder)
 
+# AI-authored: new private ABI producer is loaded only on explicit opt-in.
+(def- private-source-file (dyn :current-file))
+(var- private-module-env nil)
+(defn- private-module []
+  (if (not= "1" (os/getenv "BENDER_NATIVE_PRIVATE_CALLS")) nil
+    (do
+      (when (nil? private-module-env)
+        (def path (with-dyns [:current-file private-source-file]
+                    (module/expand-path "native-private-call.ben" ":cur:/:all:")))
+        (set private-module-env (require (string path))))
+      private-module-env)))
+
 # AI-authored (S1-a): the call-tree inliner lives in tools/native-inline.ben
 # and is loaded with `require` only when BENDER_NATIVE_S1A is not "0", so with
 # the switch off nothing it contains is compiled and every emitted byte
@@ -70,6 +82,12 @@
   # exact duplicate descriptors are emitted once, and the runtime registry
   # resolves attachment by exact validation, never by name.
   (def executors @[])
+  (def private-env (private-module))
+  (def private-plans @{})
+  (def private-kernels @{})
+  (when private-env
+    (each kernel (or native-inline-kernels [])
+      (put private-kernels (kernel :id) true)))
   (def emitted-descriptors @{})
   # id -> the structural descriptor key it was emitted under. Continuation
   # narrowing is keyed by this, never by the id, because one descriptor
@@ -98,6 +116,11 @@
   (when (= "1" (os/getenv "BENDER_NATIVE_EXECUTORS"))
     (each id (range (length defs))
       (def d ((get defs id) :d))
+      (def private-plan
+        (if (and private-env (not (get private-kernels id))
+                 (not (get ffi-alias-names (d :name))))
+          (((private-env 'plan) :value) d) nil))
+      (def private-eligible (if private-plan (private-plan :ok) false))
       (def loop-eligible (loop-executor/eligible? d))
       (def leaf-eligible (and (not loop-eligible)
                               (not (get ffi-alias-names (d :name)))
@@ -112,7 +135,7 @@
                " envs=" (length (or (d :environments) [])) " defs=" (length (or (d :defs) []))
                " words=" (if (d :bytecode-words) "y" "n") " vararg=" (d :vararg)))
       (when (and (nil? ((get defs id) :name-duplicate))
-                 (or loop-eligible leaf-eligible))
+                 (or loop-eligible leaf-eligible private-eligible))
         (def key [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
                   (map (fn [x] (if (loop-executor/primitive-constant? x)
                                 (tuple (type x) x)
@@ -122,6 +145,7 @@
         (unless (get emitted-descriptors key)
           (put emitted-descriptors key true)
           (array/push executors id)
+          (when private-eligible (put private-plans id private-plan))
           (put executor-keys id key)
           (print "native-executor " id " " (d :name) (if leaf-eligible " leaf" ""))))))
   # ---------------------------------------------------------------------
@@ -365,6 +389,8 @@
     (def info (get defs id))
     (def bucket (if profile-index (get profile-index (info :name)) nil))
     (buffer/push-string cout
+      (if (get private-plans id)
+        (((private-env 'emit) :value) id (info :d) (get private-plans id))
       (if (get s4-ids id)
         (get (s4-plan :early) id)
       (if (get s1a-shape id)
@@ -375,7 +401,13 @@
                               (if profile-index
                                 (if (get profile-filtered (info :name)) nil :cold)
                                 nil))
-                            (if s1a-plan (get (s1a-plan :sites) id) nil))))))
+                            (if s1a-plan (get (s1a-plan :sites) id) nil)))))))
+  (when private-env
+    (buffer/push-string cout "static void nx_private_register_all(void) {\n")
+    (each id executors
+      (when (get private-plans id)
+        (buffer/push-string cout (string "  (void)bender_native_private_register(&nx_" id "_private_spec);\n"))))
+    (buffer/push-string cout "}\n"))
   (each line continuation-lines (print line))
   (spit (string outdir "/native-continuations.txt")
         (if (empty? continuation-lines) ""

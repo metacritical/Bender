@@ -1,0 +1,1 @@
+test/suite-native-private-call.sh: line 28: 97500 Abort trap: 6           "$root/$name" "$root/source.ben" > "$root/$name.log" 2>&1

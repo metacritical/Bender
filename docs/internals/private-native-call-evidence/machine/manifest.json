@@ -1,0 +1,109 @@
+{
+  "binary": "/private/tmp/bender-private-call-uWcYfs8x/measure/private-call-bench",
+  "binary_sha256": "e0906754eb0535b02bff748db5ed26883b97eee44e33eeea7c8e3b6fa9537515",
+  "functions": [
+    {
+      "symbol": "_nx_1",
+      "address": "0x100001b8c",
+      "end": "0x100001c28",
+      "machine_bytes": 156,
+      "static_symbol_instructions": 39,
+      "sha256": "c7a65362b25668db52b7ce5fc15d45af02512c02ee25435b17fbeea2ccd3fc70",
+      "opcodes": {
+        "stp": 3,
+        "add": 3,
+        "ldr": 6,
+        "sub": 1,
+        "asr": 1,
+        "cmp": 1,
+        "b.eq": 1,
+        "cbnz": 1,
+        "ldrsw": 1,
+        "fcmp": 2,
+        "fmov": 2,
+        "and": 2,
+        "ccmp": 2,
+        "b.ne": 2,
+        "mov": 4,
+        "bl": 1,
+        "str": 2,
+        "ldp": 3,
+        "ret": 1
+      },
+      "scope": "all alternative paths in executor symbol; shared runtime callees excluded"
+    },
+    {
+      "symbol": "_nx_2",
+      "address": "0x100001d80",
+      "end": "0x100001e1c",
+      "machine_bytes": 156,
+      "static_symbol_instructions": 39,
+      "sha256": "c7a65362b25668db52b7ce5fc15d45af02512c02ee25435b17fbeea2ccd3fc70",
+      "opcodes": {
+        "stp": 3,
+        "add": 3,
+        "ldr": 6,
+        "sub": 1,
+        "asr": 1,
+        "cmp": 1,
+        "b.eq": 1,
+        "cbnz": 1,
+        "ldrsw": 1,
+        "fcmp": 2,
+        "fmov": 2,
+        "and": 2,
+        "ccmp": 2,
+        "b.ne": 2,
+        "mov": 4,
+        "bl": 1,
+        "str": 2,
+        "ldp": 3,
+        "ret": 1
+      },
+      "scope": "all alternative paths in executor symbol; shared runtime callees excluded"
+    },
+    {
+      "symbol": "_nx_3",
+      "address": "0x100001f74",
+      "end": "0x100002010",
+      "machine_bytes": 156,
+      "static_symbol_instructions": 39,
+      "sha256": "c7a65362b25668db52b7ce5fc15d45af02512c02ee25435b17fbeea2ccd3fc70",
+      "opcodes": {
+        "stp": 3,
+        "add": 3,
+        "ldr": 6,
+        "sub": 1,
+        "asr": 1,
+        "cmp": 1,
+        "b.eq": 1,
+        "cbnz": 1,
+        "ldrsw": 1,
+        "fcmp": 2,
+        "fmov": 2,
+        "and": 2,
+        "ccmp": 2,
+        "b.ne": 2,
+        "mov": 4,
+        "bl": 1,
+        "str": 2,
+        "ldp": 3,
+        "ret": 1
+      },
+      "scope": "all alternative paths in executor symbol; shared runtime callees excluded"
+    },
+    {
+      "symbol": "_nx_4",
+      "address": "0x100002168",
+      "end": "0x100002170",
+      "machine_bytes": 8,
+      "static_symbol_instructions": 2,
+      "sha256": "dff565dbfb4014467009f8a0bb215a2ab6423c67f047c5d4463068f6a472f445",
+      "opcodes": {
+        "mov": 1,
+        "b": 1
+      },
+      "scope": "all alternative paths in executor symbol; shared runtime callees excluded"
+    }
+  ]
+}

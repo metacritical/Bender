@@ -1,0 +1,49 @@
+# AI-authored actual-source private-call descriptors; no alternate execution IR.
+(import ../tools/native-private-call :as private)
+(import ../tools/loop-executor :as executor)
+(import ../tools/loop-executor :as executor)
+(def args (dyn :args))
+(def source ``
+(defn private-add [a b] (+ a b))
+(defn private-sub [a b] (- a b))
+(defn private-mul [a b] (* a b))
+(defn private-caller [callee a b] (+ (callee (+ a 1) b) 2))
+(defn private-outer [caller leaf a b n]
+  (var i 0) (var total 0)
+  (while (< i n) (+= total (caller leaf a b)) (++ i))
+  total)
+(defn private-source-caller []
+  (assert (= 8 (private-caller private-add 2 3)))
+  (assert (= 2 (private-caller private-sub 2 3)))
+  (assert (= 11 (private-caller private-mul 2 3)))
+  (assert (= 160 (private-outer private-caller private-add 2 3 20))))
+``)
+(def env (make-env))
+(eval-string source env)
+(def out @"")
+(each [name id] (map tuple '[private-add private-sub private-mul private-caller] [600 601 602 603])
+  (def d (disasm ((env name) :value)))
+  (def p (private/plan d))
+  (assert (p :ok) (string "actual source private plan: " name " " (p :reason)))
+  (def original (string/format "%j" d))
+  (buffer/push-string out (private/emit id d p) "\n")
+  (assert (= original (string/format "%j" d)) "emission does not mutate original source"))
+(def outer (disasm ((env 'private-outer) :value)))
+(def continuations @{})
+(for pc 0 (length (outer :bytecode))
+  (when (= 'call (first ((outer :bytecode) pc))) (put continuations pc true)))
+(assert (= 1 (length continuations)) "outer has exactly one original call")
+(buffer/push-string out (executor/emit 604 outer continuations) "\n")
+(spit (args 1) out)
+(spit (args 2) source)
+(spit (args 3) ``
+#ifndef AI_PRIVATE_GC_TEST_H
+#define AI_PRIVATE_GC_TEST_H
+#include <bender.h>
+void test_private_gate_hook(BenderFiber *, int, int);
+void test_private_budget_hook(BenderFiber *, uint32_t *, int);
+#define BENDER_NATIVE_PRIVATE_BUDGET_HOOK(fiber,pc,limit) test_private_budget_hook((fiber),(pc),(limit))
+#define BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber,stage,phase) test_private_gate_hook((fiber),(stage),(phase))
+#define BENDER_NATIVE_RETURN_GC_HOOK(fiber,native_path,phase) test_private_gate_hook((fiber),2,(phase))
+#endif
+``)

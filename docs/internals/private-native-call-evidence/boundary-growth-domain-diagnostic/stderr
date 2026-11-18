@@ -1,0 +1,5 @@
+trace (private-add 3 3)
+trace (private-add 3 3)
+trace (private-add 3 3)
+boundary mismatch stage=0 action=5 mode=0 armed=0 events=3 seen=1 sig=0 role=-1 pc=-1 frame=0
+Assertion failed: (!boundary_armed && boundary_event_count==1), function boundary_run, file native-private-call-boundaries.c, line 95.

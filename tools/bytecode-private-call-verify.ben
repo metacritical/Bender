@@ -1,0 +1,183 @@
+# AI-authored, user-directed ORIGINAL-PC private scalar call eligibility proof.
+# This is not a call-purity or finite-result proof and not an execution IR.
+# Entry finite guards permit raw eligibility only. Compute each arithmetic op
+# ONCE and commit its numeric result, including NaN/Inf, without recomputation.
+(import ./bytecode-types :as types)
+
+(defn- require! [ok reason] (types/require! ok reason))
+(defn- member? [items value] (some (fn [item] (= item value)) items))
+
+# Only these two original opcodes extend the existing scalar raw decoder.
+# JOP_PUSH_2=50 and JOP_CALL=53 use A(8-bit), E(16-bit) slot operands.
+(defn- decode [d pc]
+  (def word ((d :bytecode-words) pc))
+  (require! (< (mod word 256) 128) :breakpoint)
+  (def opcode (mod word 128))
+  (if (if (= opcode 50) true (= opcode 53))
+    (do
+      (def a (mod (math/floor (/ word 256)) 256))
+      (def e (math/floor (/ word 65536)))
+      (def op (if (= opcode 50) 'push2 'call))
+      (def args [a e])
+      (def symbolic ((d :bytecode) pc))
+      (require! (indexed? symbolic) :symbolic-instruction)
+      (require! (= 3 (length symbolic)) :raw-symbolic-mismatch)
+      (require! (deep= (tuple op ;args) (tuple ;symbolic)) :raw-symbolic-mismatch)
+      (require! (types/natural? a (- (d :slotcount) 1)) :slot-bound)
+      (require! (types/natural? e (- (d :slotcount) 1)) :slot-bound)
+      {:pc pc :word word :op op :args args
+       :kind (if (= opcode 50) :push :call)
+       :uses (if (= opcode 50) args [e]) :defs (if (= opcode 50) [] [a])
+       :successors [{:pc (+ pc 1) :poll false}]})
+    (types/decode d pc)))
+
+(defn- annotated [d raw before]
+  (def kind (raw :kind))
+  (def special (if (= kind :push) true (= kind :call)))
+  (def changed (array ;before))
+  (when (= kind :call) (put changed ((raw :defs) 0) :dynamic-boxed))
+  (def transferred
+    (if special {:after (tuple ;changed) :effects types/cold-effects}
+      (types/transfer d raw before)))
+  (def successors @[])
+  (each edge (raw :successors) (array/push successors (edge :pc)))
+  {:pc (raw :pc) :word (raw :word) :op (raw :op) :args (raw :args)
+   :uses (raw :uses) :defs (raw :defs) :successors (tuple ;successors)
+   :before before :after (transferred :after) :effects (transferred :effects)})
+
+(defn- initial-state [slots parameters]
+  (def state (array ;(types/dynamic-state slots)))
+  (each slot parameters (put state slot :number))
+  (tuple ;state))
+
+(defn- annotate-all [d rows initial]
+  (def pcs @{})
+  (var before initial)
+  (var pc 0)
+  (while (< pc (length rows))
+    (def row (annotated d (rows pc) before))
+    (put pcs pc row)
+    (set before (row :after))
+    (++ pc))
+  (table/to-struct pcs))
+
+(defn- scratch! [slot arity] (require! (>= slot arity) :argument-clobber))
+
+(defn- leaf [d rows identity]
+  (require! (= (d :arity) 2) :private-leaf-arity)
+  (def arithmetic (rows 0))
+  (def op (arithmetic :op))
+  (require! (member? ['add 'sub 'mul] op) :private-leaf-operation)
+  (def args (arithmetic :args))
+  (def dest (args 0))
+  (scratch! dest 2)
+  (require! (deep= [(args 1) (args 2)] [0 1]) :private-leaf-operands)
+  (require! (= ((rows 1) :op) 'ret) :private-leaf-return)
+  (require! (deep= ((rows 1) :args) [dest]) :private-leaf-return)
+  {:schema :private-scalar-call-v1 :identity identity :role :leaf
+   :guards [[0 :number :finite] [1 :number :finite]]
+   :pcs (annotate-all d rows (initial-state (d :slotcount) [0 1]))
+   :boundary {:parameter-slots [0 1] :arithmetic-pc 0 :operation op
+              :result-slot dest :ret-pc 1}})
+
+(defn- caller [d rows identity]
+  (require! (= (d :arity) 3) :private-caller-arity)
+  (def prefix (rows 0))
+  (require! (= (prefix :op) 'addim) :private-prefix-operation)
+  (def temp ((prefix :args) 0))
+  (scratch! temp 3)
+  (require! (= ((prefix :args) 1) 1) :private-prefix-input)
+  (require! (= ((rows 1) :op) 'push2) :private-push)
+  (require! (deep= ((rows 1) :args) [temp 2]) :private-push-arguments)
+  (def call (rows 2))
+  (require! (= (call :op) 'call) :private-call)
+  (def result ((call :args) 0))
+  (scratch! result 3)
+  (require! (= ((call :args) 1) 0) :private-callee)
+  (def post (rows 3))
+  (require! (= (post :op) 'addim) :private-post-operation)
+  (def dest ((post :args) 0))
+  (scratch! dest 3)
+  (require! (= ((post :args) 1) result) :private-post-input)
+  (require! (= ((rows 4) :op) 'ret) :private-caller-return)
+  (require! (deep= ((rows 4) :args) [dest]) :private-caller-return)
+  (def pcs (annotate-all d rows (initial-state (d :slotcount) [1 2])))
+  # Generic CALL has a dynamic result. Only an ACTUAL continuation number and
+  # finite guard can justify the separate raw-cache facts below. Exact runtime
+  # leaf identity, call/return polls, GC roots and frame state remain obligations
+  # of the bridge; no caller certificate identifies or trusts a callee value.
+  (def resume-before (array ;((pcs 3) :before)))
+  (put resume-before result :number)
+  (def guarded-before (tuple ;resume-before))
+  (def guarded (types/transfer d post guarded-before))
+  {:schema :private-scalar-call-v1 :identity identity :role :caller
+   :guards [[1 :number :finite] [2 :number :finite]] :pcs pcs
+   :boundary {:parameter-slots [1 2] :callee-slot 0 :prefix-pc 0
+              :push-pc 1 :call-pc 2 :argument-slots [temp 2]
+              :result-slot result :resume-pc 3 :ret-pc 4
+              :continuation-guards [[3 result :number :finite]]
+              :guarded-resume-before guarded-before
+              :guarded-resume-after (guarded :after)
+              :guarded-resume-effects (guarded :effects)}})
+
+(defn- checked-contract [d]
+  (def identity (types/identity d))
+  (require! (types/natural? (d :slotcount) 64) :slot-budget)
+  (def n (length (d :bytecode-words)))
+  (require! (if (= n 2) true (= n 5)) :private-shape)
+  (require! (= 0 (length (identity :constants))) :private-constants)
+  (def rows @[])
+  (var pc 0)
+  (while (< pc n) (array/push rows (decode d pc)) (++ pc))
+  (if (= n 2) (leaf d rows identity) (caller d rows identity)))
+
+(defn- attempt [f]
+  (def worker (fiber/new f :ie))
+  (def value (resume worker))
+  (if (= :dead (fiber/status worker)) {:ok true :contract value}
+    {:ok false :reason value}))
+
+# Exact canonical immutable fields, bounded even for hostile deep candidates.
+(defn- same-contract? [candidate expected fuel depth]
+  (put fuel 0 (- (fuel 0) 1))
+  (require! (> (fuel 0) 0) :private-comparison-budget)
+  (require! (< depth 24) :private-comparison-depth)
+  (if (not= (type candidate) (type expected)) false
+    (if (tuple? expected)
+      (if (not= (length candidate) (length expected)) false
+        (do
+          (var ok true)
+          (var i 0)
+          (while (< i (length expected))
+            (when (not (same-contract? (candidate i) (expected i) fuel (+ depth 1)))
+              (set ok false))
+            (++ i))
+          ok))
+      (if (struct? expected)
+        (if (not= (length candidate) (length expected)) false
+          (do
+            (require! (nil? (getproto candidate)) :private-contract-prototype)
+            (def ks (keys expected))
+            (def candidate-keys (keys candidate))
+            (var ok true)
+            (var i 0)
+            (while (< i (length ks))
+              (def key (ks i))
+              (when (not (member? candidate-keys key)) (set ok false))
+              (when (not (same-contract? (struct/rawget candidate key)
+                                         (struct/rawget expected key) fuel (+ depth 1)))
+                (set ok false))
+              (++ i))
+            ok))
+        (= candidate expected)))))
+
+(defn analyze [d] (attempt (fn [] (checked-contract d))))
+
+(defn verify [d candidate]
+  (attempt
+    (fn []
+      (require! (struct? candidate) :private-contract-shape)
+      (def canonical (checked-contract d))
+      (require! (same-contract? candidate canonical @[131072] 0)
+                :private-contract-mismatch)
+      canonical)))

@@ -193,6 +193,7 @@ core_src = [
   'src/core/native_predicates.c',
   'src/core/native_registry.c',
   'src/core/native_return.c',
+  'src/core/native_private.c',
   'src/core/net.c',
   'src/core/os.c',
   'src/core/parse.c',
@@ -378,6 +379,7 @@ endif
 
 # Installation
 install_man('bender.1')
+install_headers('src/include/bender-native-private.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 patched_bender = custom_target('patched-benderh',
   input : ['tools/patch-header.ben', 'src/include/bender.h', jconf],

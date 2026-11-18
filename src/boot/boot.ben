@@ -7660,7 +7660,8 @@
   (def feature-header "src/core/features.h")
 
   (def local-headers
-    ["src/core/state.h"
+    ["src/include/bender-native-private.h"
+     "src/core/state.h"
      "src/core/util.h"
      # AI-authored: code-placement controls (docs/internals/code-layout.md).
      "src/core/layout.h"
@@ -7703,6 +7704,7 @@
      "src/core/native_predicates.c"
      "src/core/native_registry.c"
      "src/core/native_return.c"
+     "src/core/native_private.c"
      "src/core/native_link.c"
      "src/core/capi.c"
      "src/core/cfuns.c"

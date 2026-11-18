@@ -1,0 +1,11 @@
+private exact-source hooks prepare=27 args=8 take=22
+private exact-source hooks prepare=27 args=0 take=0
+private exact-source hooks prepare=27 args=8 take=22
+private exact-source hooks prepare=27 args=8 take=22
+private exact-source hooks prepare=27 args=9 take=25
+private exact-source hooks prepare=0 args=0 take=0
+==93336==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016b148000; bottom 0x00010d224000; size: 0x00005df24000 (1576157184)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+private exact-source hooks prepare=27 args=8 take=22
+native-private-call correctness matrix passed: /tmp/bender-private-call-uWcYfs8x/artifacts/native-private-call-uYlwRLmT

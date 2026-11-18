@@ -1,0 +1,18 @@
+native_init: available 5 frame executors
+private exact-source hooks prepare=96 args=71 take=86
+native_init: available 5 frame executors
+private exact-source hooks prepare=77 args=0 take=0
+native_init: available 5 frame executors
+private exact-source hooks prepare=96 args=71 take=86
+native_init: available 5 frame executors
+private exact-source hooks prepare=96 args=71 take=86
+native_init: available 5 frame executors
+private exact-source hooks prepare=96 args=72 take=89
+native_init: available 5 frame executors
+private exact-source hooks prepare=0 args=0 take=0
+==97053==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016d02c000; bottom 0x00010b15c000; size: 0x000061ed0000 (1642921984)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+native_init: available 5 frame executors
+private exact-source hooks prepare=96 args=71 take=86
+native-private-call correctness matrix passed: /tmp/bender-private-call-uWcYfs8x/artifacts/native-private-call-6SGyVdvL

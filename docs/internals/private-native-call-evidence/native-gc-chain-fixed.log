@@ -1,0 +1,9 @@
+native_init: available 4 frame executors
+private exact-source hooks prepare=36 args=11 take=26
+native_init: available 4 frame executors
+private exact-source hooks prepare=36 args=0 take=0
+native_init: available 4 frame executors
+private exact-source hooks prepare=36 args=11 take=26
+native_init: available 4 frame executors
+private exact-source hooks prepare=36 args=11 take=26
+test/suite-native-private-call.sh: line 18: 94370 Abort trap: 6           "$root/$name" "$root/source.ben" > "$root/$name.log" 2>&1

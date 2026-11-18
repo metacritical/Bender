@@ -1,0 +1,8 @@
+trace (private-add 3 3)
+trace (private-add 3 3)
+trace (private-add 3 3)
+native_init: available 5 frame executors
+boundary growth stage=0 skipped: private packet route unavailable
+boundary growth stage=1 skipped: private packet route unavailable
+boundary growth stage=2 skipped: private packet route unavailable
+private exact-source hooks prepare=0 args=0 take=0

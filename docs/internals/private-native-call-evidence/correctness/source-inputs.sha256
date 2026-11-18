@@ -1,0 +1,14 @@
+606bf10f6b384fd1c9aeb00b5a65c9a8eb5bd7179b03971da1323c8f3c7273ea  /tmp/bender-private-call-uWcYfs8x/artifacts/native-private-call-4mNx5LTp/harness.c
+2f5fcc20455678f85ace35a5f6367f0a3d6fe73c5d8db6c309904a9eb9f67d43  /tmp/bender-private-call-uWcYfs8x/artifacts/native-private-call-4mNx5LTp/runtime.c
+3afe334187d4747c333d2e8f0fd65a08bc2bad1fb9f0a89dec397be5e42cd1fa  /tmp/bender-private-call-uWcYfs8x/artifacts/native-private-call-4mNx5LTp/bender-native-private.h
+b02aec29927d2d6d2e6c2c69da769796d342e48bb591a36f5cb0eccf9105482c  /tmp/bender-private-call-uWcYfs8x/artifacts/native-private-call-4mNx5LTp/native-private-call-adversaries.c
+169f944617860a1fffc0871b8556c0e2764b43bc9b7b8cbecd735ceb106b5ff8  /tmp/bender-private-call-uWcYfs8x/artifacts/native-private-call-4mNx5LTp/native-private-call-boundaries.c
+7cc718bad18276f343fb77f0bd851bebf0da5d1f3bc346e17276abe08ae8062b  /tmp/bender-private-call-uWcYfs8x/artifacts/native-private-call-4mNx5LTp/hook.h
+6e77bc59a92aa00d86316409d0758e24d8d6ffc4b7428ef8dfa3f714075ef61c  /tmp/bender-private-call-uWcYfs8x/artifacts/native-private-call-4mNx5LTp/source.ben
+ce250adcb653dd9fe8d78a198ef796b59a95a7310b159732d735fed761663d1b  /tmp/bender-private-call-uWcYfs8x/artifacts/native-private-call-4mNx5LTp/explicit.c
+305bb81cc1dcbc3e2cc60187d15dc3c22e2f28f042e550790efe87125b69e086  /tmp/bender-private-call-uWcYfs8x/artifacts/native-private-call-4mNx5LTp/pipeline/native.c
+7ca44d3240502463b86caae896fec5ce280c0dd9a15268c146dde859658fa25d  src/core/native_private.c
+601a92ce0db8c67444d7bb9bbc51de8050d5705a69d8244de67f232ee0c74be7  tools/native-private-call.ben
+44e9bf19c4ef08efd2cbd877b50977314d280217a72b2a76f86b4f4c92aff08c  tools/bytecode-private-call-verify.ben
+7250614114b32ae81f525836b9a51103afd22830c31b8dc00e6208101a6609ab  test/native-private-call-emit.ben
+7c565df52aca44a00c0b792df022e6a24103cf53f061d010a44b751fbd6d8a30  test/suite-native-private-call.sh

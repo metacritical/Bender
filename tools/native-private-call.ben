@@ -1,0 +1,181 @@
+# AI-authored, user-directed bounded ORIGINAL-PC private call C emitter.
+# Parent lazy-loads only for BENDER_NATIVE_PRIVATE_CALLS=1. No extra IR.
+# plan(d) is diagnostic; emit(id,d,p) independently verifies its certificate.
+(import ./bytecode-private-call-verify :as verifier)
+
+(defn plan [d] (verifier/analyze d))
+(defn- require! [ok why] (if ok nil (error why)))
+
+(defn- emit-counters [out tag n]
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
+       tag "_ops, " tag "_vmexits, " tag "_conts;")
+  (out "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif")
+  (out "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS")
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_retired[" (string n) "];")
+  (out "static BENDER_THREAD_LOCAL uint8_t " tag "_retired_overflow[" (string n) "];")
+  (out "#endif"))
+
+(defn- emit-core-macros [out tag]
+  (out "#if BENDER_NATIVE_TELEMETRY")
+  (out "uint64_t nxops_ = 0, nxfallbacks_ = 0, nxvmexits_ = 0, nxconts_ = 0;")
+  (out "#define NX_ENTRY() (" tag "_entries++)")
+  (out "#define NX_TICK() (nxops_++)")
+  (out "#define NX_FALLBACK() (nxfallbacks_++)")
+  (out "#define NX_VMEXIT() (nxvmexits_++)")
+  (out "#define NX_CONT() (nxconts_++)")
+  (out "#define NX_FLUSH() do { " tag "_ops += nxops_; " tag "_fallbacks += nxfallbacks_; "
+       tag "_vmexits += nxvmexits_; " tag "_conts += nxconts_; "
+       "nxops_ = nxfallbacks_ = nxvmexits_ = nxconts_ = 0; } while (0)")
+  (out "#else\n#define NX_ENTRY() ((void)0)\n#define NX_TICK() ((void)0)\n"
+       "#define NX_FALLBACK() ((void)0)\n#define NX_VMEXIT() ((void)0)\n"
+       "#define NX_CONT() ((void)0)\n#define NX_FLUSH() ((void)0)\n#endif")
+  (out "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS")
+  (out "#define NX_RETIRE(K) do { if (" tag "_retired[K] == UINT64_MAX) " tag
+       "_retired_overflow[K] = 1; else " tag "_retired[K]++; } while (0)")
+  (out "#else\n#define NX_RETIRE(K) ((void)0)\n#endif")
+  (out "#define NX_EXIT(K,R) do { *pc = d->bytecode + (K); NX_FLUSH(); return (R); } while (0)")
+  (out "#define NX_BOUNDARY(K) do { NX_VMEXIT(); NX_EXIT(K,BENDER_NATIVE_VM); } while (0)")
+  (out "#define NX_NUM(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { "
+       "if (ctx) bender_native_private_context_init(ctx); NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } while (0)")
+  (out "NX_ENTRY();"))
+
+(defn- emit-retire [out tag pc]
+  (out "NX_RETIRE(" (string pc) ");")
+  (out "#ifdef BENDER_NATIVE_PRIVATE_RETIRE_HOOK")
+  (out "BENDER_NATIVE_PRIVATE_RETIRE_HOOK(&" tag "_code," (string pc) ");")
+  (out "#endif"))
+
+(defn- emit-push-commit [out tag]
+  # Called after successful original PUSH2 stores and BEFORE its collection.
+  (out "static void " tag "_push_committed(void) {")
+  (out "#if BENDER_NATIVE_TELEMETRY\n" tag "_ops++;\n#endif")
+  (out "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS")
+  (out "if (" tag "_retired[1] == UINT64_MAX) " tag "_retired_overflow[1] = 1; else " tag "_retired[1]++;")
+  (out "#endif\n#ifdef BENDER_NATIVE_PRIVATE_RETIRE_HOOK\nBENDER_NATIVE_PRIVATE_RETIRE_HOOK(&" tag "_code,1);\n#endif\n}"))
+
+(defn- emit-leaf [out tag c]
+  (def dest ((c :boundary) :result-slot))
+  (out "L0: {\nNX_TICK();\ndouble nxa_, nxb_, nxr_;")
+  (out "if (ctx && bender_native_private_args(ctx,f,pc,&nxa_,&nxb_)) {")
+  (out "#ifdef BENDER_NATIVE_PRIVATE_ARGS_HOOK\nBENDER_NATIVE_PRIVATE_ARGS_HOOK(0);\n#endif")
+  (out "  nxr_ = " tag "_raw(nxa_,nxb_);")
+  (out "  if (!bender_native_private_result(ctx,f,pc,nxr_)) {")
+  # Successful args followed by raw compute must never replay that computation.
+  (out "    s = f->data + f->frame; s[" (string dest) "] = bender_wrap_number(nxr_);")
+  (out "    bender_native_private_context_init(ctx);\n  }")
+  (out "} else {")
+  (out "  if (ctx) bender_native_private_context_init(ctx);")
+  (out "  NX_NUM(0,0); NX_NUM(1,0);")
+  (out "  nxa_ = bender_unwrap_number(s[0]); nxb_ = bender_unwrap_number(s[1]);")
+  (out "  nxr_ = " tag "_raw(nxa_,nxb_);")
+  (out "  s[" (string dest) "] = bender_wrap_number(nxr_);\n}")
+  (emit-retire out tag 0)
+  (out "goto L1;\n}\nL1:; NX_BOUNDARY(1);"))
+
+(defn- emit-caller [out tag c]
+  (def pcs (c :pcs))
+  (def prefix ((pcs 0) :args))
+  (def post ((pcs 3) :args))
+  (def result ((c :boundary) :result-slot))
+  (out "L0: {\nNX_TICK(); NX_NUM(1,0);")
+  (out "double nxprefix_ = bender_unwrap_number(s[1]) + (double)(" (string (prefix 2)) ");")
+  (out "s[" (string (prefix 0)) "] = bender_wrap_number(nxprefix_);")
+  (emit-retire out tag 0)
+  (out "*pc = d->bytecode + 1;")
+  (out "if (ctx) {")
+  (out "  if (bender_checktype(s[2],BENDER_NUMBER)) {")
+  (out "    if (bender_native_private_prepare(ctx,f,pc,nxprefix_,bender_unwrap_number(s[2]))) {")
+  (out "#ifdef BENDER_NATIVE_PRIVATE_PREPARE_HOOK\nBENDER_NATIVE_PRIVATE_PREPARE_HOOK(1);\n#endif")
+  (out "    }\n  } else bender_native_private_context_init(ctx);\n}\ngoto L1;\n}")
+  (out "L1:;\n*pc = d->bytecode + 1;")
+  (out "if (ctx) {")
+  (out "  NX_FLUSH();")
+  (out "  if (bender_native_private_push2(ctx,f,pc," tag "_push_committed)) {")
+  # Collection may move every heap pointer and mutate the frame or definition.
+  (out "    s = f->data + f->frame;")
+  (out "    BenderStackFrame *nxframe_ = (BenderStackFrame *)(s - BENDER_FRAME_SIZE);")
+  (out "    if (!nxframe_->func || !nxframe_->func->def) {")
+  (out "      bender_native_private_context_init(ctx); NX_VMEXIT(); NX_FLUSH(); return BENDER_NATIVE_VM;\n    }")
+  (out "    d = nxframe_->func->def;")
+  (out "    if (!bender_native_matches(d,&" tag "_code) || *pc != d->bytecode + 2) {")
+  (out "      bender_native_private_context_init(ctx); NX_VMEXIT(); NX_FLUSH(); return BENDER_NATIVE_VM;\n    }")
+  (out "    goto L2;\n  }\n  bender_native_private_context_init(ctx);\n}")
+  # Public comparison core exits before PUSH2; the original VM owns its GC.
+  (out "NX_BOUNDARY(1);")
+  (out "L2: {\nNX_TICK();\n*pc = d->bytecode + 2;")
+  (out "if (ctx) {")
+  (out "  NX_FLUSH(); int nxcall_ = bender_native_private_call(ctx,f,pc);")
+  (out "  if (nxcall_ == 1) { NX_CONT();")
+  (emit-retire out tag 2)
+  (out "    NX_FLUSH(); return BENDER_NATIVE_FRAME; }")
+  (out "  if (nxcall_ == 2) { NX_EXIT(2,BENDER_NATIVE_INTERRUPT); }")
+  (out "  bender_native_private_context_init(ctx); s = f->data + f->frame;\n}")
+  (out "if (f->stack_overflowed) { NX_EXIT(2,BENDER_NATIVE_VM); }")
+  (out "uint32_t *nxnext_ = NULL;")
+  (out "int nxcall_ = bender_native_call_enter(f,s[0],f->stacktop - f->stackstart,d->bytecode + 2,&nxnext_);")
+  (out "if (nxcall_ == 1) { NX_CONT();")
+  (emit-retire out tag 2)
+  (out "  *pc = nxnext_; NX_FLUSH(); return BENDER_NATIVE_FRAME; }")
+  (out "if (nxcall_ == 2) { NX_EXIT(2,BENDER_NATIVE_INTERRUPT); }\nNX_BOUNDARY(2);\n}")
+  (out "L3: {\nNX_TICK(); double nxinput_, nxpost_;\n*pc = d->bytecode + 3;")
+  (out "if (ctx && bender_native_private_take(ctx,f,pc,&nxinput_)) {")
+  (out "#ifdef BENDER_NATIVE_PRIVATE_TAKE_HOOK\nBENDER_NATIVE_PRIVATE_TAKE_HOOK(3);\n#endif")
+  (out "} else {")
+  (out "  if (ctx) bender_native_private_context_init(ctx);")
+  (out "  NX_NUM(" (string result) ",3); nxinput_ = bender_unwrap_number(s[" (string result) "]);\n}")
+  (out "nxpost_ = nxinput_ + (double)(" (string (post 2)) ");")
+  (out "s[" (string (post 0)) "] = bender_wrap_number(nxpost_);")
+  (emit-retire out tag 3)
+  (out "goto L4;\n}\nL4:; NX_BOUNDARY(4);"))
+
+(defn emit [id d p]
+  (require! (p :ok) :unplanned-private-call)
+  (def checked (verifier/verify d (p :contract)))
+  (require! (checked :ok) (checked :reason))
+  (def c (checked :contract))
+  (def leaf (= (c :role) :leaf))
+  (def n (length (d :bytecode-words)))
+  (def tag (string "nx_" id))
+  (def b @"")
+  (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
+  (out "#include <bender-native-private.h>\n#include <math.h>\n#include <float.h>")
+  (out "#if FLT_EVAL_METHOD != 0 || DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024\n#error Native private ABI requires binary64 double evaluation\n#endif")
+  (out "typedef char " tag "_binary64_size[(sizeof(double) == sizeof(uint64_t)) ? 1 : -1];")
+  (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#pragma STDC FP_CONTRACT OFF")
+  (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
+  (emit-counters out tag n)
+  (out "static const uint32_t " tag "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
+  (out "static const BenderNativeConstant " tag "_constants[] = {{BENDER_NIL,0}};")
+  (out "static const uint64_t " tag "_mask[] = {" (if leaf "3" "31") "};")
+  (out "static const BenderNativeCode " tag "_code;")
+  (if leaf
+    (do
+      (out "#if defined(__GNUC__) || defined(__clang__)\n__attribute__((noinline))\n#endif")
+      (out "static double " tag "_raw(double a,double b) { return a "
+           (get {'add "+" 'sub "-" 'mul "*"} ((c :boundary) :operation)) " b; }"))
+    (emit-push-commit out tag))
+  (out "static BenderNativeStep " tag "_core(BenderFiber *f,BenderFuncDef *d,uint32_t **pc,BenderNativePrivateContext *ctx) {")
+  (out "#if defined(BENDER_NATIVE_PRIVATE_CALLS) && !BENDER_NATIVE_PRIVATE_CALLS")
+  (out "if (ctx) bender_native_private_context_init(ctx); ctx = NULL;")
+  (out "#endif")
+  (out "Bender *s = f->data + f->frame;")
+  (emit-core-macros out tag)
+  (out "switch (*pc - d->bytecode) {")
+  (var k 0)
+  (while (< k n) (out "case " (string k) ": goto L" (string k) ";") (++ k))
+  (out "default: if (ctx) bender_native_private_context_init(ctx); NX_FLUSH(); return BENDER_NATIVE_VM;\n}")
+  (if leaf (emit-leaf out tag c) (emit-caller out tag c))
+  (out "#undef NX_ENTRY\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n#undef NX_CONT\n"
+       "#undef NX_FLUSH\n#undef NX_RETIRE\n#undef NX_EXIT\n#undef NX_BOUNDARY\n#undef NX_NUM\n}")
+  (out "static BenderNativeStep " tag "(BenderFiber *f,BenderFuncDef *d,uint32_t **pc) { return " tag "_core(f,d,pc,NULL); }")
+  (out "static BenderNativeStep " tag "_private(BenderFiber *f,BenderFuncDef *d,uint32_t **pc,BenderNativePrivateContext *ctx) { return " tag "_core(f,d,pc,ctx); }")
+  (out "static const BenderNativeCode " tag "_code = {" tag "," tag "_words," tag "_constants," tag "_mask,"
+       (string/join (map string [n (d :slotcount) (d :arity) (d :min-arity) (d :max-arity) (d :flags) 0]) ",") ",1};")
+  (def boundary (c :boundary))
+  (out "static const BenderNativePrivateSpec " tag "_private_spec = {BENDER_NATIVE_PRIVATE_ABI_VERSION,sizeof(BenderNativePrivateSpec),&"
+       tag "_code," tag "_private," (if leaf "BENDER_NATIVE_PRIVATE_LEAF" "BENDER_NATIVE_PRIVATE_CALLER") ","
+       (if leaf "0,0,0,0,1" "0,1,2,3,4") ",{"
+       (string/join (map string (if leaf (boundary :parameter-slots) (boundary :argument-slots))) ",") "},"
+       (string (boundary :result-slot)) "};")
+  (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC pop_options\n#endif")
+  (string b))

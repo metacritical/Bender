@@ -1,0 +1,5 @@
+trace (private-add 3 3)
+trace (private-add 3 3)
+trace (private-add 3 3)
+native_init: available 5 frame executors
+private exact-source hooks prepare=117 args=84 take=99

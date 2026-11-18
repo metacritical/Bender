@@ -1,0 +1,16 @@
+# AI-authored, user-directed real cross-function private-call ABI witness.
+# Ordinary functions and original bytecode only; no benchmark loop in the caller.
+(defn private-bench-add [a b] (+ a b))
+(defn private-bench-sub [a b] (- a b))
+(defn private-bench-mul [a b] (* a b))
+(defn private-bench-caller [callee a b] (+ (callee (+ a 1) b) 2))
+
+# Keep all four targets reachable to the ordinary callgraph producer. The C
+# harness loads these assertions before normal native_init publication.
+(defn private-bench-source-answers []
+  (assert (= 5.75 (private-bench-caller private-bench-add 2.25 0.5)))
+  (assert (= 4.75 (private-bench-caller private-bench-sub 2.25 0.5)))
+  (assert (= 3.625 (private-bench-caller private-bench-mul 2.25 0.5)))
+  true)
+(assert (private-bench-source-answers))
+(print "native-private-call-bench source answers passed")

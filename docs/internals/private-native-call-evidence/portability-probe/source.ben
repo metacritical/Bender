@@ -1,0 +1,13 @@
+(defn private-add [a b] (+ a b))
+(defn private-sub [a b] (- a b))
+(defn private-mul [a b] (* a b))
+(defn private-caller [callee a b] (+ (callee (+ a 1) b) 2))
+(defn private-outer [caller leaf a b n]
+  (var i 0) (var total 0)
+  (while (< i n) (+= total (caller leaf a b)) (++ i))
+  total)
+(defn private-source-caller []
+  (assert (= 8 (private-caller private-add 2 3)))
+  (assert (= 2 (private-caller private-sub 2 3)))
+  (assert (= 11 (private-caller private-mul 2 3)))
+  (assert (= 160 (private-outer private-caller private-add 2 3 20))))

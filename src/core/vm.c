@@ -30,11 +30,18 @@
 #include "util.h"
 #include "vm_superops.h"
 #include "native_return.h"
+#include <bender-native-private.h>
 #endif
 
 /* AI-authored compile-only collector snapshot seam; absent in production. */
 #ifndef BENDER_NATIVE_RETURN_GC_HOOK
 #define BENDER_NATIVE_RETURN_GC_HOOK(F, NATIVE, PHASE) ((void)0)
+#endif
+#ifndef BENDER_NATIVE_PRIVATE_GATE_HOOK
+#define BENDER_NATIVE_PRIVATE_GATE_HOOK(F, STAGE, PHASE) ((void)0)
+#endif
+#ifndef BENDER_NATIVE_PRIVATE_BUDGET_HOOK
+#define BENDER_NATIVE_PRIVATE_BUDGET_HOOK(F, PC, LIMIT) ((void)0)
 #endif
 
 #include <math.h>
@@ -680,7 +687,9 @@ BENDER_API int bender_native_call_enter(BenderFiber *fiber, Bender callee, int32
         *out_npc = def->bytecode;
         /* JOP_CALL's vm_checkgc_next(). Without it a long native chain is an
          * unbounded nursery-growth window. */
+        BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 0);
         maybe_collect();
+        BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 1);
         return 1;
     }
 refuse:
@@ -715,8 +724,13 @@ refuse:
  * frame as an ordinary two-frame Bender chain. */
 BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
     int budget = BENDER_NATIVE_CHAIN_BUDGET;
+    BenderNativePrivateContext private_ctx;
+    int private_active = bender_native_private_enabled();
+    if (private_active) bender_native_private_context_init(&private_ctx);
     for (;;) {
-        BenderNativeStep step = d->native_code->execute(f, d, pc);
+        BenderNativeStep step;
+        if (!private_active || !bender_native_private_dispatch(f, d, pc, &private_ctx, &step))
+            step = d->native_code->execute(f, d, pc);
         if (step == BENDER_NATIVE_INTERRUPT) return step;
         if (step == BENDER_NATIVE_FRAME) {
             /* Chain DOWN: bender_native_call_enter already pushed the callee
@@ -734,7 +748,10 @@ BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, Bend
             /* Reacquire after collection; retain prior native post-GC state. */
             bender_fiber_frame(f)->pc = *pc;
         }
-        if (--budget <= 0) return BENDER_NATIVE_VM;
+        if (--budget <= 0) {
+            BENDER_NATIVE_PRIVATE_BUDGET_HOOK(f, *pc, BENDER_NATIVE_CHAIN_BUDGET);
+            return BENDER_NATIVE_VM;
+        }
         /* Re-gate for the new current frame. The verdict cache makes this
          * two comparisons unless the epoch moved -- and if a collection or
          * finalizer moved it, re-proving is exactly what must happen. */
@@ -3089,7 +3106,10 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     VM_OP(JOP_PUSH_2)
     bender_fiber_push2(fiber, stack[A], stack[E]);
     stack = fiber->data + fiber->frame;
-    vm_checkgc_pcnext();
+    BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 0, 0);
+    maybe_collect();
+    BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 0, 1);
+    vm_pcnext();
 
     VM_OP(JOP_PUSH_3)
     bender_fiber_push3(fiber, stack[A], stack[B], stack[C]);
@@ -3189,7 +3209,10 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
             }
             stack = fiber->data + fiber->frame;
             pc = func->def->bytecode;
-            vm_checkgc_next();
+            BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 0);
+            maybe_collect();
+            BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 1);
+            vm_next();
         } else if (bender_checktype(callee, BENDER_CFUNCTION)) {
             vm_commit();
             int32_t argc = fiber->stacktop - fiber->stackstart;
@@ -4244,6 +4267,7 @@ int bender_init(void) {
     /* Native-to-native continuation is on unless explicitly disabled, so one
      * binary can run both halves of an A/B with an identical executor set. */
     bender_vm.native_continuation = getenv("BENDER_NATIVE_NO_CONTINUATION") == NULL;
+    bender_native_private_init();
     /* AI-authored run-time switches (S3-lite, S1-a). These are process-wide
      * ints that executors read without synchronization, so they are
      * written exactly once per process, by the first VM init, before

@@ -1,0 +1,170 @@
+# AI-authored independent original-PC private-call eligibility checks.
+# Conditional entry/resume guards are obligations, NOT executed runtime facts;
+# this suite cannot establish bridge call identity, collection or poll behavior.
+(import ./helper :prefix "" :exit true)
+(import ../tools/bytecode-private-call-verify :as verify)
+(start-suite)
+(defn replace-at [value path replacement]
+  (if (empty? path) replacement
+    (let [key (first path) next (replace-at (get value key) (slice path 1) replacement)]
+      (if (dictionary? value)
+        (let [kvs @[]]
+          (each [k v] (pairs value) (array/push kvs k (if (= k key) next v)))
+          (unless (has-key? value key) (array/push kvs key next))
+          (struct ;kvs))
+        (let [items @[]]
+          (for i 0 (length value) (array/push items (if (= i key) next (get value i))))
+          (tuple ;items))))))
+(defn without-key [value key]
+  (def kvs @[])
+  (each [k v] (pairs value) (unless (= k key) (array/push kvs k v)))
+  (struct ;kvs))
+(defn assembled [arity slots bc]
+  (disasm (asm {:arity arity :slotcount slots :bytecode bc})))
+(defn checked [d role]
+  (def before (string/format "%j" d))
+  (def a (verify/analyze d))
+  (assert (a :ok) (string "public producer accepts: " (a :reason)))
+  (unless (a :ok) (error "positive independent fixture refused"))
+  (def c (a :contract))
+  (assert (= :private-scalar-call-v1 (c :schema)))
+  (assert (= role (c :role)))
+  (assert ((verify/verify d c) :ok))
+  (assert (deep= c ((verify/verify d c) :contract)) "checker returns canonical proof")
+  (assert (deep= a (verify/analyze d)) "analysis deterministic")
+  (assert (= before (string/format "%j" d)) "source remains untouched")
+  c)
+(defn refused [d c message]
+  (def a (verify/verify d c))
+  (assert (not (a :ok)) message)
+  (assert (keyword? (a :reason)))
+  (assert (deep= a (verify/verify d c)) "refusal deterministic"))
+(defn rejected [d message]
+  (def a (verify/analyze d))
+  (assert (not (a :ok)) message)
+  (assert (keyword? (a :reason)))
+  (assert (deep= a (verify/analyze d))))
+(defn bad-field [d c path value]
+  (refused d (replace-at c path value) (string "forged canonical field " path)))
+
+# Ordinary unannotated functions, not assembly reconstructions or named kernels.
+(defn sum [left right] (+ left right))
+(defn difference [left right] (- left right))
+(defn product [left right] (* left right))
+(defn invoke [operation left right] (+ (operation (+ left 1) right) 2))
+(each [f op] [[sum 'add] [difference 'sub] [product 'mul]]
+  (def d (disasm f))
+  (def c (checked d :leaf))
+  (assert (= op ((c :boundary) :operation)))
+  (assert (deep= [[0 :number :finite] [1 :number :finite]] (c :guards)))
+  (assert (= :number ((((c :pcs) 0) :after) ((c :boundary) :result-slot))))
+  (assert (not (has-key? (c :boundary) :finite-result)) "no finite-result certificate"))
+(def d (disasm invoke))
+(def c (checked d :caller))
+(assert (deep= [[1 :number :finite] [2 :number :finite]] (c :guards)))
+(assert (= 50 (mod (((c :pcs) 1) :word) 128)) "PUSH2 exact opcode")
+(assert (= 53 (mod (((c :pcs) 2) :word) 128)) "CALL exact opcode")
+(def result ((c :boundary) :result-slot))
+(assert (= :dynamic-boxed ((((c :pcs) 2) :after) result)) "CALL return is untrusted")
+(assert (= :dynamic-boxed ((((c :pcs) 3) :before) result)) "generic post sees boxed return")
+(assert (= :dynamic-boxed ((((c :pcs) 3) :after) ((((c :pcs) 3) :defs) 0)))
+        "generic arithmetic on unknown call result gives no numeric proof")
+(assert ((((c :pcs) 2) :effects) :may-call))
+(assert ((((c :pcs) 3) :effects) :may-call) "post is cold without REAL resume guard")
+(assert (= :number (((c :boundary) :guarded-resume-before) result)))
+(assert (not (((c :boundary) :guarded-resume-effects) :may-call)))
+(assert (deep= [[3 result :number :finite]] ((c :boundary) :continuation-guards)))
+(assert (not (has-key? (c :boundary) :callee-identity)))
+(assert (not (has-key? (c :boundary) :callee-arity)))
+
+# Aliases among scratch slots are legal, never aliases of parameters/callee.
+(defn caller [temp result dest prefix post]
+  (assembled 3 10 [['addim temp 1 prefix] ['push2 temp 2] ['call result 0]
+                   ['addim dest result post] ['ret dest]]))
+(each roles [[3 3 3] [3 4 3] [8 3 8] [8 9 7]]
+  (def ad (caller (roles 0) (roles 1) (roles 2) -128 127))
+  (def ac (checked ad :caller))
+  (assert (deep= [(roles 0) 2] ((ac :boundary) :argument-slots)))
+  (assert (= (roles 1) ((ac :boundary) :result-slot))))
+(each op '[add sub mul]
+  (checked (assembled 2 10 [[op 9 0 1] ['ret 9]]) :leaf))
+(each slot [0 1 2]
+  (rejected (caller slot 4 5 1 2) "prefix cannot clobber parameter or callee")
+  (rejected (caller 3 slot 5 1 2) "CALL cannot clobber parameter or callee")
+  (rejected (caller 3 4 slot 1 2) "post cannot clobber parameter or callee"))
+(each [bc message]
+  [[ '[(subim 3 1 1) (push2 3 2) (call 4 0) (addim 5 4 2) (ret 5)] "prefix op"]
+   [ '[(addim 3 2 1) (push2 3 2) (call 4 0) (addim 5 4 2) (ret 5)] "prefix parameter"]
+   [ '[(addim 3 1 1) (push2 2 3) (call 4 0) (addim 5 4 2) (ret 5)] "push order"]
+   [ '[(addim 3 1 1) (push2 3 1) (call 4 0) (addim 5 4 2) (ret 5)] "second push"]
+   [ '[(addim 3 1 1) (push2 3 2) (call 4 1) (addim 5 4 2) (ret 5)] "callee source"]
+   [ '[(addim 3 1 1) (push2 3 2) (call 4 0) (subim 5 4 2) (ret 5)] "post op"]
+   [ '[(addim 3 1 1) (push2 3 2) (call 4 0) (addim 5 3 2) (ret 5)] "post input"]
+   [ '[(addim 3 1 1) (push2 3 2) (call 4 0) (addim 5 4 2) (ret 4)] "return input"]
+   [ '[(addim 3 1 1) (push2 3 2) (call 4 0) (call 5 0) (ret 5)] "second CALL"]]
+  (rejected (assembled 3 6 bc) message))
+(each bc '[[(div 2 0 1) (ret 2)] [(add 0 0 1) (ret 0)]
+           [(add 2 1 0) (ret 2)] [(add 2 0 0) (ret 2)]
+           [(add 2 0 1) (ret 1)] [(addim 2 0 1) (ret 2)]]
+  (rejected (assembled 2 3 bc) "unsupported leaf shape or parameter clobber"))
+(rejected (assembled 1 3 '[(add 2 0 1) (ret 2)]) "wrong leaf arity")
+(rejected (assembled 2 6 '[(addim 3 1 1) (push2 3 2) (call 4 0) (addim 5 4 2) (ret 5)])
+          "wrong caller arity")
+(rejected (assembled 3 6 '[(addim 3 1 1) (push2 3 2) (call 4 0) (ret 4)]) "missing post")
+(rejected (assembled 3 6 '[(addim 3 1 1) (push2 3 2) (call 4 0) (addim 5 4 2) (noop) (ret 5)])
+          "extra instruction")
+
+# Every root, boundary, identity and PC annotation is untrusted canonical data.
+(each [key _] (pairs c) (refused d (without-key c key) (string "missing root " key)))
+(each [key _] (pairs (c :boundary))
+  (refused d (replace-at c [:boundary] (without-key (c :boundary) key))
+           (string "missing boundary " key))
+  (bad-field d c [:boundary key] :forged))
+(each [key _] (pairs (c :identity)) (bad-field d c [:identity key] :forged))
+(each [path value]
+  [[[:schema] :forged] [[:role] :leaf] [[:guards] []]
+   [[:guards 0 0] 0] [[:guards 0 1] :dynamic-boxed] [[:guards 0 2] :trusted]
+   [[:boundary :callee-identity] :hinted] [[:boundary :finite-result] true]
+   [[:boundary :continuation-guards] []]
+   [[:boundary :continuation-guards 0 0] 2]
+   [[:boundary :guarded-resume-before 0] :number]
+   [[:boundary :guarded-resume-effects :may-call] true]
+   [[:verified] true] [[:pcs 2 :verified] true]]
+  (bad-field d c path value))
+(each pc (range 5)
+  (each [key _] (pairs ((c :pcs) pc))
+    (bad-field d c [:pcs pc key] :forged)))
+(def ld (disasm sum))
+(def lc (checked ld :leaf))
+(each [key _] (pairs (lc :boundary)) (bad-field ld lc [:boundary key] :forged))
+(bad-field ld lc [:pcs 0 :effects :may-throw] true)
+(refused d lc "leaf candidate is not a caller candidate")
+(refused ld c "caller candidate is not a leaf candidate")
+(refused d (table ;(kvs c)) "mutable canonical root refuses")
+(def cycle @{}) (put cycle :self cycle)
+(bad-field d c [:boundary] cycle)
+(bad-field d c [:pcs] (tuple ;(array/new-filled 10000 {})))
+
+# Raw words and symbolic operations must both agree, including PUSH2/CALL
+# operands in the high 16 bits and breakpoint bits, not mnemonic-only matches.
+(each pc [0 1 2 3 4]
+  (each bit [0x80 0x100 0x10000 0x1000000]
+    (def changed (replace-at d [:bytecode-words pc] (bxor ((d :bytecode-words) pc) bit)))
+    (refused changed c "raw word identity changed")
+    (rejected changed "raw/symbolic mismatch or breakpoint refuses")))
+(each [pc op] [[1 '(push2 2 3)] [2 '(call 4 1)]]
+  (rejected (replace-at d [:bytecode pc] op) "symbolic operand disagrees with raw words"))
+(each [key value] [[:flags (bxor (d :flags) 1)] [:arity 2] [:slotcount 65]
+                   [:vararg true] [:structarg true] [:namedargs true]
+                   [:constants [1]] [:defs [d]] [:environments [0]]]
+  (refused (merge d {key value}) c (string "exact source metadata " key)))
+(each flag [0x10000 0x20000 0x200000 0x1000000 0x2000000 -2147483648]
+  (rejected (merge d {:flags (bor (d :flags) flag)}) "unsupported source flag"))
+(rejected (merge d {:slotcount 2}) "all raw destination and operand slots bounded")
+(rejected (merge d {:bytecode-words (tuple ;(array/new-filled 65 0))}) "PC shape cap")
+(def hinted (merge d {:params [:function :number :number]
+                      :hint {:callee-identity :sum :return :number} :profile {:return :number}}))
+(def hc (checked hinted :caller))
+(assert (= :dynamic-boxed ((((hc :pcs) 2) :after) ((hc :boundary) :result-slot)))
+        "names, hints and profiles cannot prove a numeric CALL result")
+(end-suite)

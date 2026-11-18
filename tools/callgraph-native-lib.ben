@@ -440,6 +440,8 @@
   # attachment can find actual imported/unmarshaled/evaluated functions.
   (each id executors
     (buffer/push-string cout (string "    bender_native_registry_add(&nx_" id "_code);\n")))
+  (when (= "1" (os/getenv "BENDER_NATIVE_PRIVATE_CALLS"))
+    (buffer/push-string cout "    nx_private_register_all();\n"))
   (eachp [id p] alias-plans
     (buffer/push-string cout (string "    ffi_alias_installed_" id " = 0;\n"
                                      "    ffi_alias_ptr_" id " = NULL;\n")))

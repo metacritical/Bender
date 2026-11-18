@@ -72,7 +72,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
-	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben \
+	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/bytecode-private-call-verify.ben tools/native-private-call.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben \
 	tools/loop-executor.ben tools/loop-executor-call.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben \
 	tools/profile-divergence.ben tools/work-profile-template.c \
 	$(CALLGRAPH_MODULES)
@@ -199,7 +199,7 @@ endif
 ##### Name Files #####
 ######################
 
-BENDER_HEADERS=src/include/bender.h $(BENDERCONF_HEADER)
+BENDER_HEADERS=src/include/bender.h src/include/bender-native-private.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/features.h \
 					src/core/util.h \
@@ -274,6 +274,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_predicates.c \
 				   src/core/native_registry.c \
 				   src/core/native_return.c \
+				   src/core/native_private.c \
 				   src/core/net.c \
 				   src/core/os.c \
 				   src/core/parse.c \
@@ -729,6 +730,15 @@ test-native-return-gc: $(NATIVE_TEST_RUNTIME)
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-return-gc.sh
 
+# AI-authored real private-call packet/GC/frontier differential.
+.PHONY: test-native-private-call
+test-native-private-call: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-private-call requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-private-call does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-private-call.sh
+
 # AI-authored offline C/LLVM/ARM64 prototype gate; Darwin arm64 only.
 # Explicit target, not a portable default-suite dependency or production backend.
 .PHONY: test-native-backend-prototype
@@ -827,7 +837,7 @@ build/bender-%.tar.gz: $(BENDER_TARGET) \
 	cp $(BENDER_TARGET) build/$(BENDER_DIST_DIR)/bin/
 	strip $(STRIPFLAGS) 'build/$(BENDER_DIST_DIR)/bin/bender'
 	mkdir -p build/$(BENDER_DIST_DIR)/include
-	cp build/bender.h build/$(BENDER_DIST_DIR)/include/
+	cp build/bender.h src/include/bender-native-private.h build/$(BENDER_DIST_DIR)/include/
 	mkdir -p build/$(BENDER_DIST_DIR)/lib/
 	cp $(BENDER_STATIC_LIBRARY) build/$(BENDER_DIST_DIR)/lib/
 	cp $(BENDER_LIBRARY) build/$(BENDER_DIST_DIR)/lib/ || true
@@ -876,6 +886,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	strip $(STRIPFLAGS) '$(DESTDIR)$(BINDIR)/bender'
 	mkdir -p '$(DESTDIR)$(INCLUDEDIR)/bender'
 	cp -r build/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender'
+	cp src/include/bender-native-private.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
 	ln -sf ./bender/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender.h'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
@@ -895,6 +906,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	cp $(BENDER_INSTALLED_TOOLS) '$(DESTDIR)$(LIBDIR)/bender/tools'
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/build'
 	cp build/bender.h '$(DESTDIR)$(LIBDIR)/bender/build/bender.h'
+	cp src/include/bender-native-private.h '$(DESTDIR)$(LIBDIR)/bender/build/'
 	cp $(BENDER_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
 	mkdir -p '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)'
 	cp build/bender.pc '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
@@ -928,7 +940,7 @@ uninstall:
 	-rm '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
 	-rm '$(DESTDIR)$(BENDER_MANPATH)/bender.1'
 	-rm -rf '$(DESTDIR)$(LIBDIR)/bender/tools'
-	-rm -f '$(DESTDIR)$(LIBDIR)/bender/build/bender.h' '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
+	-rm -f '$(DESTDIR)$(LIBDIR)/bender/build/bender.h' '$(DESTDIR)$(LIBDIR)/bender/build/bender-native-private.h' '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
 	-rmdir '$(DESTDIR)$(LIBDIR)/bender/build'
 	# -rm -rf '$(DESTDIR)$(BENDER_PATH)'/* - err on the side of correctness here
 

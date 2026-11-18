@@ -1,0 +1,125 @@
+add 0 public=18372000 private=69104000
+add 1 private=68945000 public=18075000
+add 2 public=18293000 private=71430000
+add 3 private=68907000 public=18508000
+add 4 public=18031000 private=68447000
+add 5 private=68444000 public=17925000
+add 6 public=17924000 private=68654000
+add 7 private=68485000 public=19110000
+sub 0 public=28324000 private=108611000
+sub 1 private=68172000 public=18690000
+sub 2 public=17764000 private=68281000
+sub 3 private=68342000 public=18332000
+sub 4 public=18373000 private=69620000
+sub 5 private=69555000 public=18272000
+sub 6 public=18491000 private=69727000
+sub 7 private=69813000 public=18861000
+mul 0 public=18691000 private=69975000
+mul 1 private=69733000 public=18837000
+mul 2 public=18678000 private=70227000
+mul 3 private=70143000 public=18345000
+mul 4 public=18546000 private=69510000
+mul 5 private=69624000 public=18538000
+mul 6 public=18357000 private=70157000
+mul 7 private=69574000 public=18936000
+[
+  {
+    "case": "add",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "public_median": 18184000.0,
+        "private_median": 68780500.0,
+        "private_public_geomean": 3.7779474410690534,
+        "paired_bootstrap95": [
+          3.7108492760908676,
+          3.8340305094163627
+        ]
+      },
+      "process_instructions": {
+        "public_median": 274760942.0,
+        "private_median": 1186239070.0,
+        "private_public_geomean": 4.315280549716328,
+        "paired_bootstrap95": [
+          4.312232325852516,
+          4.318005841781203
+        ]
+      },
+      "process_cycles": {
+        "public_median": 77526656.5,
+        "private_median": 244964924.5,
+        "private_public_geomean": 3.1721516886797723,
+        "paired_bootstrap95": [
+          3.1010895542314434,
+          3.251921877913818
+        ]
+      }
+    }
+  },
+  {
+    "case": "sub",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "public_median": 18432000.0,
+        "private_median": 69587500.0,
+        "private_public_geomean": 3.764719820614978,
+        "paired_bootstrap95": [
+          3.719473893830892,
+          3.807255331371791
+        ]
+      },
+      "process_instructions": {
+        "public_median": 275177533.5,
+        "private_median": 1189697406.5,
+        "private_public_geomean": 4.325488074370255,
+        "paired_bootstrap95": [
+          4.32166801914008,
+          4.329686615241551
+        ]
+      },
+      "process_cycles": {
+        "public_median": 76728760.0,
+        "private_median": 244470928.0,
+        "private_public_geomean": 3.1778510787630023,
+        "paired_bootstrap95": [
+          3.1259056565927676,
+          3.2265537551604777
+        ]
+      }
+    }
+  },
+  {
+    "case": "mul",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "public_median": 18612000.0,
+        "private_median": 69854000.0,
+        "private_public_geomean": 3.753291651822129,
+        "paired_bootstrap95": [
+          3.7200466431456882,
+          3.7875538096797916
+        ]
+      },
+      "process_instructions": {
+        "public_median": 274902253.5,
+        "private_median": 1193109170.5,
+        "private_public_geomean": 4.338729262374747,
+        "paired_bootstrap95": [
+          4.333916510778705,
+          4.342344972928544
+        ]
+      },
+      "process_cycles": {
+        "public_median": 74630870.5,
+        "private_median": 243597379.0,
+        "private_public_geomean": 3.2293990276176854,
+        "paired_bootstrap95": [
+          3.1826919122912294,
+          3.27395420247925
+        ]
+      }
+    }
+  }
+]

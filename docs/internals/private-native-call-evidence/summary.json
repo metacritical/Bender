@@ -1,0 +1,101 @@
+[
+  {
+    "case": "add",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "public_median": 18184000.0,
+        "private_median": 68780500.0,
+        "private_public_geomean": 3.7779474410690534,
+        "paired_bootstrap95": [
+          3.7108492760908676,
+          3.8340305094163627
+        ]
+      },
+      "process_instructions": {
+        "public_median": 274760942.0,
+        "private_median": 1186239070.0,
+        "private_public_geomean": 4.315280549716328,
+        "paired_bootstrap95": [
+          4.312232325852516,
+          4.318005841781203
+        ]
+      },
+      "process_cycles": {
+        "public_median": 77526656.5,
+        "private_median": 244964924.5,
+        "private_public_geomean": 3.1721516886797723,
+        "paired_bootstrap95": [
+          3.1010895542314434,
+          3.251921877913818
+        ]
+      }
+    }
+  },
+  {
+    "case": "sub",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "public_median": 18432000.0,
+        "private_median": 69587500.0,
+        "private_public_geomean": 3.764719820614978,
+        "paired_bootstrap95": [
+          3.719473893830892,
+          3.807255331371791
+        ]
+      },
+      "process_instructions": {
+        "public_median": 275177533.5,
+        "private_median": 1189697406.5,
+        "private_public_geomean": 4.325488074370255,
+        "paired_bootstrap95": [
+          4.32166801914008,
+          4.329686615241551
+        ]
+      },
+      "process_cycles": {
+        "public_median": 76728760.0,
+        "private_median": 244470928.0,
+        "private_public_geomean": 3.1778510787630023,
+        "paired_bootstrap95": [
+          3.1259056565927676,
+          3.2265537551604777
+        ]
+      }
+    }
+  },
+  {
+    "case": "mul",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "public_median": 18612000.0,
+        "private_median": 69854000.0,
+        "private_public_geomean": 3.753291651822129,
+        "paired_bootstrap95": [
+          3.7200466431456882,
+          3.7875538096797916
+        ]
+      },
+      "process_instructions": {
+        "public_median": 274902253.5,
+        "private_median": 1193109170.5,
+        "private_public_geomean": 4.338729262374747,
+        "paired_bootstrap95": [
+          4.333916510778705,
+          4.342344972928544
+        ]
+      },
+      "process_cycles": {
+        "public_median": 74630870.5,
+        "private_median": 243597379.0,
+        "private_public_geomean": 3.2293990276176854,
+        "paired_bootstrap95": [
+          3.1826919122912294,
+          3.27395420247925
+        ]
+      }
+    }
+  }
+]
