@@ -1,0 +1,132 @@
+# AI-authored exact original-bytecode dot-product contract, not a new IR. The disassembly
+# and the actual words must independently match the documented eleven PCs.
+(import ./bytecode-compat :as bc-compat)
+
+(def- bytecode
+  '[(ldi 3 0) (ldi 4 0) (lt 5 3 2) (jmpno 5 7) (get 6 0 3) (get 7 1 3)
+    (mul 8 6 7) (add 4 4 8) (addim 3 3 1) (jmp -7) (ret 4)])
+(def- words [811 1067 33752355 460062 50333243 50399035 117835786
+             134480902 16974597 4294965532 1027])
+
+(defn- exact-disasm? [actual]
+  (var ok true)
+  (var i 0)
+  (while (< i (length bytecode))
+    (def row (actual i))
+    (def expected (bytecode i))
+    (if (not= (length row) (length expected)) (set ok false)
+      (do
+        (when (not= (bc-compat/canonical-op (row 0)) (expected 0)) (set ok false))
+        (var j 1)
+        (while (< j (length expected))
+          (when (not= (row j) (expected j)) (set ok false))
+          (++ j))))
+    (++ i))
+  ok)
+
+(defn- each-word? [actual]
+  (var i 0)
+  (while (and (< i (length words)) (= (actual i) (words i))) (++ i))
+  (= i (length words)))
+
+(defn pattern? [d]
+  (and (= 3 (d :arity) (d :min-arity) (d :max-arity))
+       (= 9 (d :slotcount))
+       (not (or (d :vararg) (d :structarg) (d :namedargs)))
+       (empty? (or (d :constants) []))
+       (empty? (or (d :defs) []))
+       (empty? (or (d :environments) []))
+       # Exact current source metadata, not a claim about arbitrary flag bits.
+       (= 0x60dc0000 (d :flags))
+       (indexed? (d :bytecode-words))
+       (= (length words) (length (d :bytecode-words)))
+       (each-word? (d :bytecode-words))
+       (= (length bytecode) (length (d :bytecode)))
+       (exact-disasm? (d :bytecode))))
+
+# No unconstrained FP replay: nonfinite operands go to original MUL; a
+# numeric overflow is committed once before resuming at the next opcode.
+# The original boxed roots retain both tuple views and the loaded elements.
+(defn emit-head []
+  ``#if FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_TUPLE_DOT) || BENDER_NATIVE_TUPLE_DOT)
+{
+    if (!bender_checktype(s[0], BENDER_TUPLE) || !bender_checktype(s[1], BENDER_TUPLE) ||
+        !bender_checktype(s[2], BENDER_NUMBER) || !bender_checktype(s[3], BENDER_NUMBER) ||
+        !bender_checktype(s[4], BENDER_NUMBER)) {
+        NX_FALLBACK(); goto nxtd_generic2_;
+    }
+    const Bender *nxtd_lhs_ = bender_unwrap_tuple(s[0]);
+    const Bender *nxtd_rhs_ = bender_unwrap_tuple(s[1]);
+    double nxtd_nd_ = bender_unwrap_number(s[2]);
+    double nxtd_id_ = bender_unwrap_number(s[3]);
+    double nxtd_sum_ = bender_unwrap_number(s[4]);
+    if (!(nxtd_nd_ >= 0.0 && nxtd_nd_ <= bender_tuple_length(nxtd_lhs_) &&
+          nxtd_nd_ <= bender_tuple_length(nxtd_rhs_) && nxtd_id_ >= 0.0 &&
+          nxtd_id_ <= nxtd_nd_ && isfinite(nxtd_sum_))) {
+        NX_FALLBACK(); goto nxtd_generic2_;
+    }
+    int32_t nxtd_n_ = (int32_t)nxtd_nd_, nxtd_i_ = (int32_t)nxtd_id_;
+    if ((double)nxtd_n_ != nxtd_nd_ || (double)nxtd_i_ != nxtd_id_) {
+        NX_FALLBACK(); goto nxtd_generic2_;
+    }
+    Bender nxtd_x_ = bender_wrap_nil(), nxtd_y_ = bender_wrap_nil();
+    double nxtd_product_ = 0.0;
+    int nxtd_dirty_ = 0;
+#ifdef BENDER_NATIVE_TUPLE_DOT_HOOK
+    BENDER_NATIVE_TUPLE_DOT_HOOK(2);
+#endif
+    for (;;) {
+        int nxtd_taken_ = nxtd_i_ < nxtd_n_;
+        NX_TICK(); NX_RETIRE(2);
+        NX_TICK(); NX_RETIRE(3);
+        if (!nxtd_taken_) break;
+        nxtd_x_ = nxtd_lhs_[nxtd_i_]; NX_TICK(); NX_RETIRE(4);
+        nxtd_y_ = nxtd_rhs_[nxtd_i_]; NX_TICK(); NX_RETIRE(5);
+        if (!bender_checktype(nxtd_x_, BENDER_NUMBER) || !bender_checktype(nxtd_y_, BENDER_NUMBER) ||
+                !isfinite(bender_unwrap_number(nxtd_x_)) || !isfinite(bender_unwrap_number(nxtd_y_))) {
+            if (nxtd_dirty_) {
+                s[3] = bender_wrap_integer(nxtd_i_); s[4] = bender_wrap_number(nxtd_sum_);
+                s[8] = bender_wrap_number(nxtd_product_);
+            }
+            s[5] = bender_wrap_true(); s[6] = nxtd_x_; s[7] = nxtd_y_;
+            NX_FALLBACK(); NX_BOUNDARY(6);
+        }
+        nxtd_product_ = bender_unwrap_number(nxtd_x_) * bender_unwrap_number(nxtd_y_);
+        NX_TICK(); NX_RETIRE(6);
+        if (!isfinite(nxtd_product_)) {
+            if (nxtd_dirty_) {
+                s[3] = bender_wrap_integer(nxtd_i_); s[4] = bender_wrap_number(nxtd_sum_);
+            }
+            s[5] = bender_wrap_true(); s[6] = nxtd_x_; s[7] = nxtd_y_;
+            s[8] = bender_wrap_number(nxtd_product_);
+            NX_FALLBACK(); NX_BOUNDARY(7);
+        }
+        nxtd_sum_ = nxtd_sum_ + nxtd_product_;
+        NX_TICK(); NX_RETIRE(7);
+        if (!isfinite(nxtd_sum_)) {
+            if (nxtd_dirty_) s[3] = bender_wrap_integer(nxtd_i_);
+            s[4] = bender_wrap_number(nxtd_sum_);
+            s[5] = bender_wrap_true(); s[6] = nxtd_x_; s[7] = nxtd_y_;
+            s[8] = bender_wrap_number(nxtd_product_);
+            NX_FALLBACK(); NX_BOUNDARY(8);
+        }
+        ++nxtd_i_; nxtd_dirty_ = 1;
+        NX_TICK(); NX_RETIRE(8);
+        NX_TICK(); NX_EDGE();
+        if (bender_native_poll(1)) {
+            s[3] = bender_wrap_integer(nxtd_i_); s[4] = bender_wrap_number(nxtd_sum_);
+            s[5] = bender_wrap_true(); s[6] = nxtd_x_; s[7] = nxtd_y_;
+            s[8] = bender_wrap_number(nxtd_product_);
+            NX_EXIT(9,BENDER_NATIVE_INTERRUPT);
+        }
+        NX_RETIRE(9);
+    }
+    if (nxtd_dirty_) {
+        s[3] = bender_wrap_integer(nxtd_i_); s[4] = bender_wrap_number(nxtd_sum_);
+        s[6] = nxtd_x_; s[7] = nxtd_y_; s[8] = bender_wrap_number(nxtd_product_);
+    }
+    s[5] = bender_wrap_false();
+    NX_BOUNDARY(10);
+}
+nxtd_generic2_:;
+#endif``)

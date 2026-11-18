@@ -1,0 +1,13 @@
+src/core/bytecode_liveness.c:210:32: warning: '/*' within block comment [-Wcomment]
+  210 |  * from that store. Sets *birth/*death; returns 0 if there is none. */
+      |                                ^
+src/core/filewatch.c:681:34: warning: variable length array folded to constant array as an extension [-Wgnu-folding-constant]
+  681 |             struct kevent events[num_events];
+      |                                  ^~~~~~~~~~
+src/core/os.c:1432:9: warning: 'posix_spawn_file_actions_addchdir_np' is deprecated: first deprecated in macOS 26.0 - posix_spawn_file_actions_addchdir(3) has replaced posix_spawn_file_actions_addchdir_np(3) [-Wdeprecated-declarations]
+ 1432 |         posix_spawn_file_actions_addchdir_np(&actions, chdir_path);
+      |         ^
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h:184:9: note: 'posix_spawn_file_actions_addchdir_np' has been explicitly marked deprecated here
+  184 | int     posix_spawn_file_actions_addchdir_np(posix_spawn_file_actions_t *,
+      |         ^
+3 warnings generated.

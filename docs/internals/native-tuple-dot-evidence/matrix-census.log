@@ -1,0 +1,18 @@
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+==84288==WARNING: ASan is ignoring requested __asan_handle_no_return: stack type: default top: 0x00016f130000; bottom 0x000108b38000; size: 0x0000665f8000 (1717534720)
+False positive error reports may follow
+For details see https://github.com/google/sanitizers/issues/189
+native_init: available 1 frame executors
+tuple-dot exact-source correctness passed
+native tuple dot correctness passed: /tmp/bender-tuple-dot-1YlOFEbA/native-tuple-dot-nAZpvu7H

@@ -1,0 +1,7 @@
+# Next increment: verify a two-tuple numeric dot product
+
+AI-authored, user-directed continuation of the completed native-efficiency roadmap. The strongest measured result was the bounded immutable tuple fold; test whether its receiver/bounds proof scales to an ordinary two-input dot product with ordered multiplication and accumulation. Do not generalize to mutable arrays, add a representation, remove polls, or claim SBCL progress. Preserve unrelated changes and frozen artifacts.
+
+1. Inspect the current source/linked evidence and compile an ordinary-source dot-product witness. Check actual bytecode and existing generic-native coverage; independently review a bounded proof and exact fallback frontiers. Stop and document if no safe measurable shape is available.
+2. Implement at most one opt-in exact-word specialization with both boxed tuple receivers rooted, complete bound checks before effects, ordered binary64 multiplication then addition (no FMA), and original GET/MUL/ADD/poll/return semantics. Do not replay committed arithmetic. Keep the prior tuple fold and defaults unchanged. Add precise differential tests for element types, unequal lengths, zero trip, overflow, polls and live frame state.
+3. Verify default and compile-kill equivalence and linked execution, then seal a fresh same-coverage generic-native comparison with fixed exact oracles and separate activation controls. Record positive, null and negative findings; no tuning or retrospective exclusions. No push.

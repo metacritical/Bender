@@ -1,0 +1,520 @@
+[
+  {
+    "case": "short",
+    "status": "complete",
+    "pairs": [
+      [
+        {
+          "case": "short",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 6931000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 174527608,
+          "cycles": 38094719
+        },
+        {
+          "case": "short",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 3715000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 104729596,
+          "cycles": 27126434
+        }
+      ],
+      [
+        {
+          "case": "short",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 6814000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 174494731,
+          "cycles": 36769423
+        },
+        {
+          "case": "short",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 3992000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 104738281,
+          "cycles": 28122301
+        }
+      ],
+      [
+        {
+          "case": "short",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 6622000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 175008806,
+          "cycles": 37915374
+        },
+        {
+          "case": "short",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 3790000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 104774595,
+          "cycles": 27282013
+        }
+      ],
+      [
+        {
+          "case": "short",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 6618000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 175087499,
+          "cycles": 37482413
+        },
+        {
+          "case": "short",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 3804000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 104799052,
+          "cycles": 27618561
+        }
+      ],
+      [
+        {
+          "case": "short",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 6874000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 174669113,
+          "cycles": 37453642
+        },
+        {
+          "case": "short",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 3947000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 104725509,
+          "cycles": 27644914
+        }
+      ],
+      [
+        {
+          "case": "short",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 6887000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 174541310,
+          "cycles": 36523693
+        },
+        {
+          "case": "short",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 3890000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 104786949,
+          "cycles": 26557464
+        }
+      ],
+      [
+        {
+          "case": "short",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 6608000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 174922749,
+          "cycles": 39359914
+        },
+        {
+          "case": "short",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 4047000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 104788184,
+          "cycles": 27892322
+        }
+      ],
+      [
+        {
+          "case": "short",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 6732000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 174593768,
+          "cycles": 37559159
+        },
+        {
+          "case": "short",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 4035000,
+          "calls": 12002,
+          "result_bits": "4046800000000000",
+          "checksum_bits": "41207ac000000000",
+          "loop_hits": 0,
+          "instructions": 104649117,
+          "cycles": 27662802
+        }
+      ]
+    ],
+    "summary": {
+      "elapsed_ns": {
+        "off_median": 6773000.0,
+        "on_median": 3918500.0,
+        "ratio": 0.5770744582713281,
+        "interval": [
+          0.5618876493045708,
+          0.5916828857391107
+        ]
+      },
+      "instructions": {
+        "off_median": 174631440.5,
+        "on_median": 104756438.0,
+        "ratio": 0.5994881632254733,
+        "interval": [
+          0.5990396311861651,
+          0.5999392789958861
+        ]
+      },
+      "cycles": {
+        "off_median": 37520786.0,
+        "on_median": 27631737.5,
+        "ratio": 0.7302705899520661,
+        "interval": [
+          0.7193561038992704,
+          0.7427125468096261
+        ]
+      }
+    }
+  },
+  {
+    "case": "scan",
+    "status": "complete",
+    "pairs": [
+      [
+        {
+          "case": "scan",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 13868000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 360398176,
+          "cycles": 62953118
+        },
+        {
+          "case": "scan",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 6829000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 168528383,
+          "cycles": 39860328
+        }
+      ],
+      [
+        {
+          "case": "scan",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 13822000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 361220233,
+          "cycles": 62809875
+        },
+        {
+          "case": "scan",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 5783000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 165679494,
+          "cycles": 36487568
+        }
+      ],
+      [
+        {
+          "case": "scan",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 13602000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 360068175,
+          "cycles": 61171432
+        },
+        {
+          "case": "scan",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 5800000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 165410410,
+          "cycles": 34711365
+        }
+      ],
+      [
+        {
+          "case": "scan",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 13921000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 361489925,
+          "cycles": 63328215
+        },
+        {
+          "case": "scan",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 5740000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 165371359,
+          "cycles": 34348105
+        }
+      ],
+      [
+        {
+          "case": "scan",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 13572000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 359943379,
+          "cycles": 60932883
+        },
+        {
+          "case": "scan",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 5979000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 165250111,
+          "cycles": 34724049
+        }
+      ],
+      [
+        {
+          "case": "scan",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 13468000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 359059082,
+          "cycles": 60244911
+        },
+        {
+          "case": "scan",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 5917000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 165941838,
+          "cycles": 36654741
+        }
+      ],
+      [
+        {
+          "case": "scan",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 13767000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 359938726,
+          "cycles": 62417218
+        },
+        {
+          "case": "scan",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 5925000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 165463884,
+          "cycles": 33873989
+        }
+      ],
+      [
+        {
+          "case": "scan",
+          "setting": 0,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 13686000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 360042659,
+          "cycles": 60625625
+        },
+        {
+          "case": "scan",
+          "setting": 1,
+          "attribution": 0,
+          "preflight_only": false,
+          "elapsed_ns": 6078000,
+          "calls": 514,
+          "result_bits": "40a6800000000000",
+          "checksum_bits": "4136800000000000",
+          "loop_hits": 0,
+          "instructions": 166355772,
+          "cycles": 35267496
+        }
+      ]
+    ],
+    "summary": {
+      "elapsed_ns": {
+        "off_median": 13726500.0,
+        "on_median": 5921000.0,
+        "ratio": 0.437409870456803,
+        "interval": [
+          0.42426301960044616,
+          0.45460184395268166
+        ]
+      },
+      "instructions": {
+        "off_median": 360055417.0,
+        "on_median": 165571689.0,
+        "ratio": 0.4607583164977728,
+        "interval": [
+          0.45898505165727854,
+          0.462974780874619
+        ]
+      },
+      "cycles": {
+        "off_median": 61794325.0,
+        "on_median": 34995772.5,
+        "ratio": 0.5776200276425084,
+        "interval": [
+          0.5585760817442491,
+          0.598605182066593
+        ]
+      }
+    }
+  }
+]

@@ -1,0 +1,20 @@
+# AI-authored exact-word and exact-metadata refusals for the tuple fold.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-tuple-dot :as r)
+(import ./fixtures/native-tuple-dot :as f)
+(start-suite)
+(def d (disasm f/residency-tuple-dot))
+(assert (r/pattern? d))
+(eachp [i old] (d :bytecode-words)
+  (def raw (array ;(d :bytecode-words)))
+  (put raw i (if (= old 4294967295) (- old 1) (+ old 1)))
+  (assert (not (r/pattern? (table ;(kvs d) :bytecode-words raw)))))
+(each [key value] [[:arity 1] [:min-arity 1] [:max-arity 4] [:slotcount 10]
+                   [:vararg true] [:structarg true] [:namedargs true]
+                   [:flags -1] [:flags 131072] [:flags 0.5] [:flags 0x60dc0001] [:constants [false]]
+                   [:defs [false]] [:environments [false]]]
+  (assert (not (r/pattern? (table ;(kvs d) key value)))))
+(def symbolic (array ;(d :bytecode)))
+(put symbolic 4 ['get 6 0 4])
+(assert (not (r/pattern? (table ;(kvs d) :bytecode symbolic))))
+(end-suite)

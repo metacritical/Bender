@@ -1,0 +1,5 @@
+# AI-authored one ordinary-source descriptor per exact-state test arm.
+(import ../tools/loop-executor :as ex)
+(import ./fixtures/native-tuple-dot :as f)
+(def args (dyn :args))
+(spit (args 1) (ex/emit (scan-number (args 2)) (disasm f/residency-tuple-dot)))

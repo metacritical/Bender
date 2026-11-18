@@ -24,6 +24,16 @@
                       (module/expand-path "native-tuple-read.ben" ":cur:/:all:")))
           (put tuple-read-env :value (require (string path)))))
       (tuple-read-env :value))))
+(def- tuple-dot-env @{:value nil})
+(defn- tuple-dot-module []
+  (if (not= "1" (os/getenv "BENDER_NATIVE_TUPLE_DOT")) nil
+    (do
+      (if (nil? (tuple-dot-env :value))
+        (do
+          (def path (with-dyns [:current-file scalar-loop-source]
+                      (module/expand-path "native-tuple-dot.ben" ":cur:/:all:")))
+          (put tuple-dot-env :value (require (string path)))))
+      (tuple-dot-env :value))))
 (def- scalar-loop-env @{:value nil})
 (defn- scalar-loop-module []
   (if (not= "1" (os/getenv "BENDER_NATIVE_SCALAR_LOOP")) nil
@@ -429,6 +439,8 @@ static inline int nx_checkint(Bender x) {
   (def numeric-loop? (numeric-loop/pattern? d))
   (def tuple-module (tuple-read-module))
   (def tuple-read? (if tuple-module (((tuple-module 'pattern?) :value) d) false))
+  (def dot-module (tuple-dot-module))
+  (def tuple-dot? (if dot-module (((dot-module 'pattern?) :value) d) false))
   (def scalar-module (if numeric-sum? nil (if numeric-loop? nil (scalar-loop-module))))
   (def scalar-plan (if scalar-module (((scalar-module 'plan) :value) d) nil))
   (def scalar-region (if scalar-plan (if (scalar-plan :ok) scalar-plan nil) nil))
@@ -437,6 +449,7 @@ static inline int nx_checkint(Bender x) {
   (def s3-used (if has-eq true (not (empty? field-pcs))))
   (when numeric-loop? (out "#include <float.h>"))
   (if tuple-read? (out "#if !defined(BENDER_NATIVE_TUPLE_READ) || BENDER_NATIVE_TUPLE_READ\n#include <float.h>\n#include <math.h>\n#endif"))
+  (if tuple-dot? (out "#if !defined(BENDER_NATIVE_TUPLE_DOT) || BENDER_NATIVE_TUPLE_DOT\n#include <float.h>\n#include <math.h>\n#endif"))
   (when scalar-region (out "#include <float.h>\n#include <math.h>"))
   (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
@@ -577,6 +590,7 @@ static inline int nx_checkint(Bender x) {
     (unless (and numeric-sum? (= k 2)) (out "L" (string k) ":;"))
     (when (if numeric-loop? (= k 2) false) (out (numeric-loop/emit-head)))
     (if (if tuple-read? (= k 2) false) (out (((tuple-module 'emit-head) :value))))
+    (if (if tuple-dot? (= k 2) false) (out (((dot-module 'emit-head) :value))))
     (when (if scalar-region (= k ((scalar-region :contract) :header)) false)
       (out (((scalar-module 'emit-head) :value) d scalar-region)))
     (cond
