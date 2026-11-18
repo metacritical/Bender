@@ -1,0 +1,17 @@
+# Phase 7 decision: defer exact-frame leaf inlining
+
+AI-authored feasibility review at `4f2a5326`, based on existing source, linked binaries and Phases 4–6 measurements. No inlining code or timing runs were added in this phase.
+
+## Why the existing fast paths are not interchangeable
+
+- S1-a emits a frameless speculative C body. Its checked identity/overflow/trace/profile/debug and poll-room guards are useful precedents, but it explicitly bypasses the ordinary real callee frame and may change collection timing. S1-b extends that model and S4 has specialized guarded sites of its own. Those are not proof that a new path preserves the stricter real-frame/collection-observer contract.
+- The existing private leaf's `_raw` function is a compiler visibility seam. The archived linked ARM64 ADD leaf is `fadd; ret`; merely deleting `noinline` could remove that machine call but leaves the indirect leaf executor, the real frames, the poll, the collector frontiers, and required live validation unchanged. It would not establish caller-to-callee inlining under this roadmap.
+- Phase 4 measured 15 full matches/verifiers per packet. Its exploratory profile had 464/843 top-of-stack samples in the verifier, structural matcher and private-frame check together, with additional TLS lookup activity. Phase 5 measured a 14–16% improvement **within** the losing private path by removing generic verification replay, while deliberately retaining live structural checks. Neither study isolates the cost of a leaf call or supplies an upper bound on a future inlining win.
+
+## Feasible design, not authorized for rollout
+
+An independent reviewer identified a credible future route: embed only the certified ADD/SUB/MUL arithmetic in the existing post-frame dispatcher, **after** original call-enter and its collection, after the existing chain-budget check and fresh child frame/word/packet/policy validation at PC0. Commit exactly one boxed child destination and the finite raw packet (or clear it on a nonfinite value), then hand the untouched original RETURN PC1 to existing return handling. This could remove the actual indirect generated leaf executor and its raw helper chain without removing the Bender call boundary. It would also avoid some repeated validations only within the immediately proved, callback-free fused step. It must not introduce reusable live authority across a callback or GC.
+
+That design still needs an explicit owner for exact retirement and generated telemetry/hooks, strict binary64 evaluation identical to the emitted leaf, a proof that the core callback carries no additional effects under the registration contract, and adversarial coverage for debugger/profile/trace, mutation, forced collection and budget exhaustion. ABI v1 registration accepts an immutable callback pointer, not a proof that an arbitrary supplied callback is interchangeable with arithmetic derived from the descriptor. Do not bypass ABI v1 callbacks. A future runtime-owned embedding would require a distinct opt-in contract or stronger registration boundary, with explicit entry/return ownership and an independent review.
+
+**Decision:** do not ship a cosmetic helper-inline flag or introduce a new runtime contract merely to optimize this currently uncompetitive route. Carry the design forward only if new evidence or a new coverage use case justifies the implementation and observer-accounting cost. Exact frames, original PCs, polls, collections and all default settings remain unchanged. This is a bounded no-go, not a claim that safe inlining is impossible.

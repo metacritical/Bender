@@ -1,0 +1,7 @@
+# Phase 7: evaluate inlining without removing the real call boundary
+
+AI-authored, user-directed. Phases 4–6 complete at `b7dba11e`, `c884e53c`, `4f2a5326`; prior protocols frozen. Private calls remain default-off despite removing 14 of 15 generic verifier invocations within that route. A bounded scalar epilogue now stays raw through a pure tail; its experiment gives a marginal single-case result, not a general throughput gain.
+
+1. Inventory existing S1/S4 inlining and exact private leaf code, call/return VM ownership, and measured costs. Identify a bounded candidate that removes a real machine leaf call without claiming a frame, poll, root/store, tracing, or collection removal. A synthetic noinline comparison by itself is insufficient: use the actual emitted control and distinguish a visibility seam in C from interprocedural optimization of the VM.
+2. Obtain an independent agreement on how to preserve real frames, original PCs, observer order and nonfinite fallback. If safe productive inlining requires runtime/frame relaxation, stop at the feasibility result and request explicit approval rather than weaken semantics.
+3. Implement and test only the reviewed bounded candidate under explicit opt-in. Verify actual linked removal and run a new matched workload experiment (both arms must have the same native coverage, runtime policy and strict FP). Preserve negative measurements, keep default-off, and record coverage/policy limitations. Later data-access and frame-architecture phases stay separate.
