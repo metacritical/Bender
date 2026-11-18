@@ -80,4 +80,4 @@ Exit gate: an explicit go/no-go architecture decision. This is a major runtime f
 
 ## Current scheduling status
 
-The baseline implementation is complete. Phases 4–10 are pending, in the priority order above. No new implementation or timing run starts solely from this roadmap update. Phase 4 establishes the evidence needed to choose the next optimization; later architecture-heavy phases remain gated by their stated reviews and approvals.
+The bounded Phases 4–10 execution is complete; see the [results and remaining gaps](native-efficiency-roadmap-results.md). Phases 7 and 9 ended with reviewed no-go decisions, not new runtime implementations. Private-route proof reuse, pure-tail residency, and one immutable tuple fold remain opt-in. Broader efficiency, mutable and unboxed data, and any change to observable frames remain open.
