@@ -1,4 +1,9 @@
 # AI-authored opt-in PC0-entry split, exact-state differential matrix.
+.PHONY: test-native-region-emit
+test-native-region-emit: $(NATIVE_TEST_RUNTIME)
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-region-emit.sh
+
 .PHONY: test-native-known-call
 test-native-known-call: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-known-call requires NATIVE_EXECUTORS=1' >&2; exit 1; }
