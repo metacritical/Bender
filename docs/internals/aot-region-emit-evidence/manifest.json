@@ -46,7 +46,40 @@
         "-lpthread",
         "-o",
         "/tmp/aot-region-emit-24n_vcll/hand/image"
-      ]
+      ],
+      "activation": {
+        "probe_n": 1600,
+        "fast_entries": 2560000,
+        "resume_entries": 306388,
+        "region_visits": 56594233,
+        "probe_binary": "/tmp/region-emit-activation-6s0bnp8m/hand/activation",
+        "probe_sha256": "3166fb21379579c0bc12dfd3cc3a98e5801d779a33da1a1e5619b42fce435727",
+        "probe_c": "/tmp/region-emit-activation-6s0bnp8m/hand/activation.c",
+        "probe_c_sha256": "7f729f0e4ee730e273364a4e944bac2123ff630342bd2b11b57dc18bc49f8183",
+        "probe_build_command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-w",
+          "-DBENDER_AOT_NATIVE_INIT",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/build",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/src/include",
+          "/tmp/aot-region-emit-24n_vcll/hand/image.c",
+          "/tmp/region-emit-activation-6s0bnp8m/hand/activation.c",
+          "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/tmp/region-emit-activation-6s0bnp8m/hand/activation"
+        ],
+        "probe_log": "/tmp/region-emit-activation-6s0bnp8m/hand/activation.log",
+        "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+        "timing_eligible": false
+      }
     },
     {
       "arm": "proof-guard",
@@ -89,7 +122,40 @@
         "-lpthread",
         "-o",
         "/tmp/aot-region-emit-24n_vcll/proof-guard/image"
-      ]
+      ],
+      "activation": {
+        "probe_n": 1600,
+        "fast_entries": 2560000,
+        "resume_entries": 306388,
+        "region_visits": 56594233,
+        "probe_binary": "/tmp/region-emit-activation-6s0bnp8m/proof-guard/activation",
+        "probe_sha256": "54ae710700c221e42867d210edf1eaca54b7ad94728214daebdeba294d489bd3",
+        "probe_c": "/tmp/region-emit-activation-6s0bnp8m/proof-guard/activation.c",
+        "probe_c_sha256": "6cbe5949c42e28e1a2f60db0ddcdce3b69c315aca6e684e6894145ada8cd22f8",
+        "probe_build_command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-w",
+          "-DBENDER_AOT_NATIVE_INIT",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/build",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/src/include",
+          "/tmp/aot-region-emit-24n_vcll/hand/image.c",
+          "/tmp/region-emit-activation-6s0bnp8m/proof-guard/activation.c",
+          "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/tmp/region-emit-activation-6s0bnp8m/proof-guard/activation"
+        ],
+        "probe_log": "/tmp/region-emit-activation-6s0bnp8m/proof-guard/activation.log",
+        "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+        "timing_eligible": false
+      }
     },
     {
       "arm": "proof-resident",
@@ -132,7 +198,40 @@
         "-lpthread",
         "-o",
         "/tmp/aot-region-emit-24n_vcll/proof-resident/image"
-      ]
+      ],
+      "activation": {
+        "probe_n": 1600,
+        "fast_entries": 2560000,
+        "resume_entries": 306388,
+        "region_visits": 56594233,
+        "probe_binary": "/tmp/region-emit-activation-6s0bnp8m/proof-resident/activation",
+        "probe_sha256": "d9abd3e8808c56c2424b130f13711dd720ffafd79c9224f6d49408e625e57f70",
+        "probe_c": "/tmp/region-emit-activation-6s0bnp8m/proof-resident/activation.c",
+        "probe_c_sha256": "0a25d038d47c6d1dc900d18363198bf1f4bdf34a4066214ee35198cb526b3c69",
+        "probe_build_command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-w",
+          "-DBENDER_AOT_NATIVE_INIT",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/build",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/src/include",
+          "/tmp/aot-region-emit-24n_vcll/hand/image.c",
+          "/tmp/region-emit-activation-6s0bnp8m/proof-resident/activation.c",
+          "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/tmp/region-emit-activation-6s0bnp8m/proof-resident/activation"
+        ],
+        "probe_log": "/tmp/region-emit-activation-6s0bnp8m/proof-resident/activation.log",
+        "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+        "timing_eligible": false
+      }
     },
     {
       "arm": "proof-wide",
@@ -175,7 +274,40 @@
         "-lpthread",
         "-o",
         "/tmp/aot-region-emit-24n_vcll/proof-wide/image"
-      ]
+      ],
+      "activation": {
+        "probe_n": 1600,
+        "fast_entries": 2560000,
+        "resume_entries": 306388,
+        "region_visits": 56594233,
+        "probe_binary": "/tmp/region-emit-activation-6s0bnp8m/proof-wide/activation",
+        "probe_sha256": "d3fd0aafaad0b3d95b36234e345ae8e1d0e6a55115595c5c6074fc5ca36b17eb",
+        "probe_c": "/tmp/region-emit-activation-6s0bnp8m/proof-wide/activation.c",
+        "probe_c_sha256": "f17623bf9fcf5a99dac5a47d06512d0f7ef30f1e204bdec45b111f43ca308343",
+        "probe_build_command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-w",
+          "-DBENDER_AOT_NATIVE_INIT",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/build",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/src/include",
+          "/tmp/aot-region-emit-24n_vcll/hand/image.c",
+          "/tmp/region-emit-activation-6s0bnp8m/proof-wide/activation.c",
+          "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/tmp/region-emit-activation-6s0bnp8m/proof-wide/activation"
+        ],
+        "probe_log": "/tmp/region-emit-activation-6s0bnp8m/proof-wide/activation.log",
+        "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+        "timing_eligible": false
+      }
     }
   ],
   "runtime_sha256": "678b8835fb5cfc24b28de98c68cf81c6f071a4def2adb2a14577bea10cf6c8c1",
@@ -203,5 +335,7 @@
     "test/native-region-argument-source.ben": "b3b352649834a057f0252d0543ff74b530bfbe93a7c46278c75609ef28aad456",
     "test/native-region-argument.c": "b6448df743553a08dd2529ab5b2c1298877d826f43aa0249a00c7fb8920a3c11",
     "test/suite-native-region-emit.sh": "5f6604692a42eba1521ae46639b15ca8d099af2783d1412c68eb636a7eaef216"
-  }
+  },
+  "activation_probe_root": "/tmp/region-emit-activation-6s0bnp8m",
+  "activation_gates_verified": true
 }
