@@ -1,0 +1,31 @@
+# Capability2b-prime certificate-driven region emitter
+
+AI-authored implementation under user direction; default-off, no timings/commits/pushes. Hand witness `tools/native-mandel-region.ben` is unchanged and remains the independent oracle. Parent/Luna review required before timing or default changes. All execution/build work stopped at handoff.
+
+## Mapping certificate to C
+
+New `tools/native-region-emit.ben` consumes freshly `prove`d and independently `verify`d certificate; emits ORIGINAL decoded instructions with `R<pc>` labels and original branch offsets, not a recurrence template. Every raw carried use/write is checked against certificate numeric pre/post facts **and a carried slot whose fact comes from a passing guard is explicitly loaded from that checked boxed value before use**. The latter binding was missing in the first implementation for mutable argument slots; independent review found it and the argument-carried differential repro now covers it (see `review-correction.md`). Norm slots/counter from invariants select explicit native-double carried locals; all other slots remain boxed. Resident mode uses a full boxed shadow plus carried locals; every carried write also updates shadow, preserving untouched slots on early refusal. Guard mode writes actual frame. Numeric sources are snapshotted into left_/right_ locals BEFORE destination write; moves use boxed source_ before commit. Counter `dst==src` is exercised by both Mandel and shifted differential cases.
+
+Certificate `entry-guards` are emitted exactly once each at their originalPC, with one corresponding guard-failure fallback site and no additional numeric guards. Guard failures publish then go to original genericL<pc>; PC0 failure uses a distinct generic0 label (no recursive region reentry). Live LDU is performed exactly at its originalPC after publication and environment validation; successor guard failure does not reread capture or double-tick. Original tick/retirement/edge/boundary/poll macros and PC remain.
+
+Guard construction is an explicit policy, not an assertion from the emitter: default PC0 argument range **±2^200**, configurable through `BENDER_NATIVE_REGION_ARG_BOUND`; oracle tests explicitly use2. Only fresh LDU defining the counter rule's bound gets [0,INT32MAX] obligation. Policy→prove→verify may refuse; unknown/unsupported cases retain generic body byte-for-byte. Emitter has a diagnostic `plan` result with refusal reason, while normal `lower` cold-falls back.
+
+`BENDER_NATIVE_REGION_PROOF=guard|resident` takes explicit precedence over independent hand-witness switch; absent it, old path remains unchanged. `native-pc0-entry.ben`82lines remains small, new emitter≈130lines. Makefile installs emitter and verifier dependencies. Runtime/generic arbitrary-PC resume body is not changed. All slots publish before each capture/environment validation, poll and boundary/exit; no mutable capture caching, poll removal or raw state across resumes.
+
+Execution mode guard requires FLT_EVAL_METHOD0, no fast-math, RN via `fegetround`, and explicit subnormal-output/input probes. Non-RN or gradual-underflow mismatch takes unchanged generic entry before writes. Strict/no-FMA compiler flags remain mandatory. These environment guards are certificate FP obligations, not extra numeric-domain guards. Existing hand oracle lacks the new runtime mode gate, so oracle parity is tested in required RN mode and alternate-mode fallback separately against generic.
+
+## Green differential gates
+
+- `/tmp/region-emit-final.log`, scratch `/tmp/region-emit-final-3nHd8Q3o/region-emit-EVCRK4jY`: **5configs** ordinary/no-NaN-box/nointerrupt/retirement-census/ASan-UBSan each compare hand-resident oracle vs certificate guard+resident over **716 Mandel cases**, exact slots/poll snapshots/PC/result/six telemetry deltas. Includes NaN/Inf/±0/nil/out-of-domain args, fractional/invalid/mutating capture, slot aliases/on-stack capture, arbitrary-PC resumes and poll ordinal interruptions. Same emitter shifted12slot25PC ordinary source variant passes **730 cases/config** including same alias/exception/slot/poll/census checks; no hand witness accepts that shifted shape.
+- `test/native-region-emit-policy.ben`: default±2^200/explicit2/16 certificate agreement; emitted guard-site count equals certificate guard count and guard-failure count; numeric source locals; unsupported-loop exact cold fallback.
+- `test/native-region-mode.c`, log in final scratch `mode.log`: FE_UPWARD/FE_DOWNWARD/FE_TOWARDZERO all avoid optimized hook and match generic results/slots. Initial isolated harness inherited enabled quantum; fixed test state disables quantum rather than altering runtime.
+- `/tmp/region-emit-golden.log`: **492 cases byte-identical against HEAD** unset proof switch.
+- `/tmp/region-emit-native.log`: **full existing native executor matrix passed**, proof resident option; scratch `/tmp/region-emit-native-ILTFa9hc/native-executor-PPr7MC5W`.
+- Final validation-only fact assertions produce byte-identical shifted resident emitted C (`cmp` against final matrix artifact); no generated binary code changed after matrix.
+- `git diff --check`: clean.
+
+## Full workload and linked evidence, not timings
+
+Builder `../build_region_emit.py`, cohort `/tmp/aot-region-emit-nfzd_y13`, machine-readable `manifest.json`. Four matched-image/runtime strict-FP arms: hand resident, certificate guard, certificate resident with explicit2, certificate resident defaultwide. All fullPBM N200/N1600 outputs identical; N200 checked-in oracle, N1600 digest `b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1`. Linked PC0 includes fegetround gate and original poll calls; full/per-PC0 disassembly manifest-linked. Guard sites3 for each certificate arm. No layout-controlled speed claim follows from these checks. Resident C locals are not themselves proof of all-register residency; later independent measurement/disassembly attribution owns that question.
+
+No verifier theorem changes, new opcode, JIT, handcoded shifted kernel or default enablement. No claim that every future certificate opcode will lower: unsupported comparison/emitter forms fail closed. Before widening opcode coverage, test originalPC effects/materialization/bit-level literal handling and guard-domain equality separately.

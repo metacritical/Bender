@@ -1,0 +1,22 @@
+# AI-authored proof/emitter policy congruence checks, no algorithm template.
+(import ../tools/native-region-emit :as emit)
+(defn make [limit]
+  (fn [a b]
+    (var x 0) (var y 0) (var i 0)
+    (while (< i limit)
+      (def xx (* x x)) (def yy (* y y))
+      (set y (+ (* 2.0 (* x y)) b)) (set x (+ (- xx yy) a))
+      (if (> (+ (* x x) (* y y)) 4.0) (break)) (++ i)) i))
+(def d (disasm (make 50)))
+(each bound [nil 2 16]
+  (each mode ["guard" "resident"]
+    (def plan (emit/plan d mode bound)) (assert (plan :ok))
+    (def value (plan :value)) (def c (value :certificate))
+    (assert (= (length (c :entry-guards)) (length (string/find-all "/* BENDER_REGION_GUARD " (value :c)))))
+    (assert (= (length (c :entry-guards)) (length ((c :obligations) :guard-failures))))
+    (assert (= (- (or bound (math/pow 2 200))) (((c :entry-guards) 0) :lo)))
+    (assert (string/find "double left_ = " (value :c)))
+    (assert (string/find "double right_ = " (value :c)))))
+(defn no-proof [a] (var x 0) (while (< x a) (++ x)) x)
+(assert (= "L0:;cold" (emit/lower (disasm no-proof) "L0:;cold" "resident")))
+(print "certificate emitter exact guard sites/wide parameter/alias reads/cold refusal passed")

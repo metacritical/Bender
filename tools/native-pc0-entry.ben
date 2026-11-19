@@ -30,7 +30,16 @@
 # Lazy optional exact-witness region lowering; disabled paths load no module.
 (def- region-source (dyn :current-file))
 (def- region-env @{:value nil})
-(defn- region-body [d body]
+(def- proof-env @{:value nil})
+(defn- proof-body [d body mode]
+  (if (nil? (proof-env :value))
+    (do (def path (with-dyns [:current-file region-source]
+                    (module/expand-path "native-region-emit.ben" ":cur:/:all:")))
+        (put proof-env :value (require (string path)))))
+  (def bound-text (os/getenv "BENDER_NATIVE_REGION_ARG_BOUND"))
+  (def bound (if bound-text (scan-number bound-text) nil))
+  ((((proof-env :value) 'lower) :value) d body mode bound))
+(defn- witness-body [d body]
   (def mode (os/getenv "BENDER_NATIVE_MANDEL_REGION"))
   (if (if (= mode "guard") true (= mode "resident"))
     (do
@@ -41,6 +50,11 @@
           (put region-env :value (require (string path)))))
       ((((region-env :value) 'lower) :value) d body mode))
     body))
+
+(defn- region-body [d body]
+  (def mode (os/getenv "BENDER_NATIVE_REGION_PROOF"))
+  (if (if (= mode "guard") true (= mode "resident")) (proof-body d body mode)
+    (witness-body d body)))
 
 # All offsets are emitter-owned boundaries, not guessed C source matching.
 # The generic resume body is byte-identical except for its function name.
@@ -58,6 +72,7 @@
     "/* AI-authored bounded PC0 split: exact generic resumes retained. */\n"
     (if visible "#include <bender-native-poll.h>\n" "")
     attrs tag "_resume" args poll-open (string/slice source body-start function-end) poll-close "\n"
+    (if (get '{"guard" true "resident" true} (os/getenv "BENDER_NATIVE_REGION_PROOF")) "#include <fenv.h>\n" "")
     "#include <float.h>\n" attrs tag "_pc0" args poll-open preamble
     "\n#ifdef BENDER_NATIVE_PC0_HOOK\nBENDER_NATIVE_PC0_HOOK();\n#endif\ngoto L0;\n" body poll-close "\n"
     "static BenderNativeStep " tag args
