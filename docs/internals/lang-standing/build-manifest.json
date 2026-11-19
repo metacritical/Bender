@@ -1,0 +1,323 @@
+{
+  "baseline_commit": "25f9732085c5f193f5301271b8662f2ed9b742e5",
+  "builder_sha256": "c0878622dc9a4c94dfe21b04a8a412286c4cc21a4e34e3843bfd26af4d00c26b",
+  "runtime_sha256": "237ed3c82c6631115e1f14cf374c264d05676049736dcc44c0bf2ba565a34f9e",
+  "compiler_version": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin\n",
+  "cases": {
+    "mandelbrot": {
+      "n": 1600,
+      "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/mandelbrot.ben",
+      "source_sha256": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+      "arms": {
+        "control": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/control/image",
+            "1600"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/control/image": "c79776661c69bc772d065797b75a8f4c403dfede4658cdc3429991fcb78d0258"
+          },
+          "native_sha256": "d0743b9218c6c34d7cd85ef7373e51bd493a4e5698d94b88afaa66b735839153",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/control/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/mandelbrot.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/control/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "0",
+            "BENDER_NATIVE_REGION_PROOF": "off",
+            "BENDER_NATIVE_POLL_VISIBLE": "0"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0
+        },
+        "best": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/best/image",
+            "1600"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/best/image": "00a36cbd3ce21330b4e22c24256e5d9131741664691773535edbc7b2d9947cf6"
+          },
+          "native_sha256": "7aba7ad6db4071f7a2305477d2e1a53e567371a8366495605a4d8e5a8414becb",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/best/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/mandelbrot.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/best/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "1",
+            "BENDER_NATIVE_REGION_PROOF": "resident",
+            "BENDER_NATIVE_POLL_VISIBLE": "1"
+          },
+          "static_pc0_sites": 1,
+          "static_region_sites": 1,
+          "static_poll_view": 2
+        }
+      }
+    },
+    "nbody": {
+      "n": 5000000,
+      "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/nbody.ben",
+      "source_sha256": "0422131ee696b259795dbcaf69bb0a9573e7e8e5cf55595e29669a11df0d2e69",
+      "arms": {
+        "control": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/control/image",
+            "5000000"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/control/image": "69249c4b4d092cc8bbefbdc6dfbecf3b52e3def260c8dca948f4f9e2ecaaae26"
+          },
+          "native_sha256": "a82e88cce5f05cb84ea88f739364a13946f16eddf55f4e3967bf7b57cadc87dd",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/control/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/nbody.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/control/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "0",
+            "BENDER_NATIVE_REGION_PROOF": "off",
+            "BENDER_NATIVE_POLL_VISIBLE": "0"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0
+        },
+        "best": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/best/image",
+            "5000000"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/best/image": "f518ddb1fb6f1b005e6f7b45fbf33426a56342ed3ed0337621f6384096d42174"
+          },
+          "native_sha256": "a82e88cce5f05cb84ea88f739364a13946f16eddf55f4e3967bf7b57cadc87dd",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/best/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/nbody.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/best/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "1",
+            "BENDER_NATIVE_REGION_PROOF": "resident",
+            "BENDER_NATIVE_POLL_VISIBLE": "1"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0
+        }
+      }
+    },
+    "spectralnorm": {
+      "n": 2000,
+      "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/spectralnorm.ben",
+      "source_sha256": "67afa84b45bf3d9fe7a67d860331a945b6f5a968a1abc7e61d9fd5c4c42022ca",
+      "arms": {
+        "control": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/control/image",
+            "2000"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/control/image": "4971e60952cdc29b5669036fb2bf46be2173abb2c68f5ef24d3aab9300ca80c0"
+          },
+          "native_sha256": "b8834b72ec9f6515c0de54513ac954477619b7e08c17fe1fc23d30102c8e391f",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/control/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/spectralnorm.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/control/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "0",
+            "BENDER_NATIVE_REGION_PROOF": "off",
+            "BENDER_NATIVE_POLL_VISIBLE": "0"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0
+        },
+        "best": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/best/image",
+            "2000"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/best/image": "1a40b870fa4176e9d441743d18ce785734d011147968727692dc8a645560e645"
+          },
+          "native_sha256": "b8834b72ec9f6515c0de54513ac954477619b7e08c17fe1fc23d30102c8e391f",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/best/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/spectralnorm.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/best/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "1",
+            "BENDER_NATIVE_REGION_PROOF": "resident",
+            "BENDER_NATIVE_POLL_VISIBLE": "1"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0
+        }
+      }
+    },
+    "fannkuch": {
+      "n": 10,
+      "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/fannkuch.ben",
+      "source_sha256": "eb1ba508dec95f6fdba7f3db3d7460472f11a8bb22396fe5fa612189129c06ab",
+      "arms": {
+        "control": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/control/image",
+            "10"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/control/image": "eade40b6131c4328731940ddc9691106dddbcf53c59302e5f07447d2515f4e3d"
+          },
+          "native_sha256": "372dd8d5106d65ef17fb084c8cf00315e5c083dc9cbb5deb22d2bf5d68d49a42",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/control/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/fannkuch.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/control/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "0",
+            "BENDER_NATIVE_REGION_PROOF": "off",
+            "BENDER_NATIVE_POLL_VISIBLE": "0"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0
+        },
+        "best": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/best/image",
+            "10"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/best/image": "0ee78529247d25cbafeb413abfeacbea91312279113347c2014b2e571f821aa5"
+          },
+          "native_sha256": "372dd8d5106d65ef17fb084c8cf00315e5c083dc9cbb5deb22d2bf5d68d49a42",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/best/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/fannkuch.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/best/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "1",
+            "BENDER_NATIVE_REGION_PROOF": "resident",
+            "BENDER_NATIVE_POLL_VISIBLE": "1"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0
+        }
+      }
+    },
+    "binary-trees": {
+      "n": 16,
+      "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/binary-trees.ben",
+      "source_sha256": "96434d1a4bea57a3d37d71416f8fac355f584400bb2f2fdbeb48e7491f9692e5",
+      "arms": {
+        "control": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/control/image",
+            "16"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/control/image": "3abde00e0283d3d40f5c9091c8ba205741d3fe25396700e2ed564629a4b50669"
+          },
+          "native_sha256": "d153b142440c427f96be81392f59323060a21836b89391360d97ea044d4d5497",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/control/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/binary-trees.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/control/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "0",
+            "BENDER_NATIVE_REGION_PROOF": "off",
+            "BENDER_NATIVE_POLL_VISIBLE": "0"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0
+        },
+        "best": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/best/image",
+            "16"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/best/image": "958f97a39d4f77c72d4e1747202efbda35d85ee121735a75c62a2d495ba65631"
+          },
+          "native_sha256": "d153b142440c427f96be81392f59323060a21836b89391360d97ea044d4d5497",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/best/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/binary-trees.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/best/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "1",
+            "BENDER_NATIVE_REGION_PROOF": "resident",
+            "BENDER_NATIVE_POLL_VISIBLE": "1"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0
+        }
+      }
+    }
+  }
+}

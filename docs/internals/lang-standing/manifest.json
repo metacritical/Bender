@@ -1,0 +1,1210 @@
+{
+  "baseline_commit": "25f9732085c5f193f5301271b8662f2ed9b742e5",
+  "builder_sha256": "c0878622dc9a4c94dfe21b04a8a412286c4cc21a4e34e3843bfd26af4d00c26b",
+  "runtime_sha256": "237ed3c82c6631115e1f14cf374c264d05676049736dcc44c0bf2ba565a34f9e",
+  "compiler_version": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin\n",
+  "cases": {
+    "mandelbrot": {
+      "n": 1600,
+      "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/mandelbrot.ben",
+      "source_sha256": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+      "arms": {
+        "control": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/control/image",
+            "1600"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/control/image": "c79776661c69bc772d065797b75a8f4c403dfede4658cdc3429991fcb78d0258"
+          },
+          "native_sha256": "d0743b9218c6c34d7cd85ef7373e51bd493a4e5698d94b88afaa66b735839153",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/control/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/mandelbrot.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/control/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "0",
+            "BENDER_NATIVE_REGION_PROOF": "off",
+            "BENDER_NATIVE_POLL_VISIBLE": "0"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0,
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": "native_init: available 1 frame executors\n"
+          }
+        },
+        "best": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/best/image",
+            "1600"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/best/image": "00a36cbd3ce21330b4e22c24256e5d9131741664691773535edbc7b2d9947cf6"
+          },
+          "native_sha256": "7aba7ad6db4071f7a2305477d2e1a53e567371a8366495605a4d8e5a8414becb",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/best/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/mandelbrot.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/mandelbrot/best/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "1",
+            "BENDER_NATIVE_REGION_PROOF": "resident",
+            "BENDER_NATIVE_POLL_VISIBLE": "1"
+          },
+          "static_pc0_sites": 1,
+          "static_region_sites": 1,
+          "static_poll_view": 2,
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": "native_init: available 1 frame executors\n"
+          }
+        },
+        "python": {
+          "argv": [
+            "/opt/homebrew/bin/python3.14",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/python/mandelbrot.py",
+            "1600"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/python3.14": "7827c8b0d2c63e841f04651d0a620e3f71991f68aaf72f42cbb3a16392ec3013",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/python/mandelbrot.py": "8f72f54bc0833b0618cd7793d00ef05b0278f69d00eed86b1a2feeff022a1673"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        },
+        "ruby": {
+          "argv": [
+            "/opt/homebrew/opt/ruby/bin/ruby",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/mandelbrot.rb",
+            "1600"
+          ],
+          "artifacts": {
+            "/opt/homebrew/opt/ruby/bin/ruby": "acda64d0cf84f7c6cba5d380ac8d815047f6db86addbc984ab42a12b79a8ef5f",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/mandelbrot.rb": "a439c1c755c3df2f6475f491b4deb3f6d384d6893db09d0ecd6565aa0dc853d4"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        },
+        "ruby-yjit": {
+          "argv": [
+            "/opt/homebrew/opt/ruby/bin/ruby",
+            "--yjit",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/mandelbrot.rb",
+            "1600"
+          ],
+          "artifacts": {
+            "/opt/homebrew/opt/ruby/bin/ruby": "acda64d0cf84f7c6cba5d380ac8d815047f6db86addbc984ab42a12b79a8ef5f",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/mandelbrot.rb": "a439c1c755c3df2f6475f491b4deb3f6d384d6893db09d0ecd6565aa0dc853d4"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        },
+        "node": {
+          "argv": [
+            "/opt/homebrew/bin/node",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/mandelbrot.js",
+            "1600"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/node": "92a0c4293164f55741d9b3fbf00bd61c50263ccfa847b583348f5eb5f64f6d08",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/mandelbrot.js": "cba237755ed337416ecc82c970273c63c1e96e8d0992f7228d15d1a0a80ffef0"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        },
+        "bun": {
+          "argv": [
+            "/opt/homebrew/bin/bun",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/mandelbrot.js",
+            "1600"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/bun": "0a2237cdcfa0d16ef501d9acca9f0026309ef348bea7393a64e8d1e3609565cc",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/mandelbrot.js": "cba237755ed337416ecc82c970273c63c1e96e8d0992f7228d15d1a0a80ffef0"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        },
+        "deno": {
+          "argv": [
+            "/opt/homebrew/bin/deno",
+            "run",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/mandelbrot.js",
+            "1600"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/deno": "ea50b337585d23def0e3b7537ffbc880579b7bfb319401a55455c2aa9592eb29",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/mandelbrot.js": "cba237755ed337416ecc82c970273c63c1e96e8d0992f7228d15d1a0a80ffef0"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        },
+        "lua": {
+          "argv": [
+            "/opt/homebrew/bin/lua",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/mandelbrot.lua",
+            "1600"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/lua": "83ea84efb4f7692a4452cfedf9325cc1f342edc6cf0d50b262add4eab1b75bea",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/mandelbrot.lua": "7c6bde48e532f77082150ccc7b977d7150cb8f4b02219cb7335bd91e790a04cf"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        },
+        "luajit": {
+          "argv": [
+            "/opt/homebrew/bin/luajit",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/mandelbrot.lua",
+            "1600"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/luajit": "1cac940727c42cc1c6220e81677035eca0a8849224cb1afba21a5927e516388d",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/mandelbrot.lua": "7c6bde48e532f77082150ccc7b977d7150cb8f4b02219cb7335bd91e790a04cf"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        },
+        "chez": {
+          "argv": [
+            "/opt/homebrew/bin/chez",
+            "--script",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/chez/mandelbrot.ss",
+            "1600"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/chez": "ee782c8aa6cccc5144f21c145384abd2e99bc5f387af714943955f82766a0851",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/chez/mandelbrot.ss": "529b80c1dc41496d735a0f6a84dfd016f03d92b06054afbf2003c9d9c1e7e368"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        },
+        "sbcl-inline": {
+          "argv": [
+            "/opt/homebrew/bin/sbcl",
+            "--noinform",
+            "--no-userinit",
+            "--no-sysinit",
+            "--non-interactive",
+            "--load",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-sbcl/mandelbrot.fasl",
+            "--eval",
+            "(cl-user::game-main 1600)"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/sbcl": "637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-sbcl/mandelbrot.fasl": "820497880d57cb409a24e719d74704342139895b28db2ffbb0b06e85c4ff0ba5"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        },
+        "C": {
+          "name": "C",
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-crosslang/mandelbrot-c",
+            "1600"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-crosslang/mandelbrot-c": "da949760a2a147a9103a134248fb086a64b455a9e05f392107e5462f3481506d"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        },
+        "Rust": {
+          "name": "Rust",
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-crosslang/mandelbrot-rust",
+            "1600"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-crosslang/mandelbrot-rust": "82fd030c906f7c344f52ccb3d559ac89987d905ef12deba2921d8a918714caea"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+            "stderr_tail": ""
+          }
+        }
+      },
+      "oracle": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+    },
+    "nbody": {
+      "n": 5000000,
+      "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/nbody.ben",
+      "source_sha256": "0422131ee696b259795dbcaf69bb0a9573e7e8e5cf55595e29669a11df0d2e69",
+      "arms": {
+        "control": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/control/image",
+            "5000000"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/control/image": "69249c4b4d092cc8bbefbdc6dfbecf3b52e3def260c8dca948f4f9e2ecaaae26"
+          },
+          "native_sha256": "a82e88cce5f05cb84ea88f739364a13946f16eddf55f4e3967bf7b57cadc87dd",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/control/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/nbody.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/control/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "0",
+            "BENDER_NATIVE_REGION_PROOF": "off",
+            "BENDER_NATIVE_POLL_VISIBLE": "0"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0,
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": "native_init: available 5 frame executors\n"
+          }
+        },
+        "best": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/best/image",
+            "5000000"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/best/image": "f518ddb1fb6f1b005e6f7b45fbf33426a56342ed3ed0337621f6384096d42174"
+          },
+          "native_sha256": "a82e88cce5f05cb84ea88f739364a13946f16eddf55f4e3967bf7b57cadc87dd",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/best/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/nbody.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/nbody/best/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "1",
+            "BENDER_NATIVE_REGION_PROOF": "resident",
+            "BENDER_NATIVE_POLL_VISIBLE": "1"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0,
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": "native_init: available 5 frame executors\n"
+          }
+        },
+        "python": {
+          "argv": [
+            "/opt/homebrew/bin/python3.14",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/python/nbody.py",
+            "5000000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/python3.14": "7827c8b0d2c63e841f04651d0a620e3f71991f68aaf72f42cbb3a16392ec3013",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/python/nbody.py": "f831a44a7e76e385fceed74801763fc651a056101f55309069e27f4913aac9d8"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": ""
+          }
+        },
+        "ruby": {
+          "argv": [
+            "/opt/homebrew/opt/ruby/bin/ruby",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/nbody.rb",
+            "5000000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/opt/ruby/bin/ruby": "acda64d0cf84f7c6cba5d380ac8d815047f6db86addbc984ab42a12b79a8ef5f",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/nbody.rb": "65ac6662967be4281d54580824bc9eb0fd60b5ff234f8dca5240b10ac104a2dc"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": ""
+          }
+        },
+        "ruby-yjit": {
+          "argv": [
+            "/opt/homebrew/opt/ruby/bin/ruby",
+            "--yjit",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/nbody.rb",
+            "5000000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/opt/ruby/bin/ruby": "acda64d0cf84f7c6cba5d380ac8d815047f6db86addbc984ab42a12b79a8ef5f",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/nbody.rb": "65ac6662967be4281d54580824bc9eb0fd60b5ff234f8dca5240b10ac104a2dc"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": ""
+          }
+        },
+        "node": {
+          "argv": [
+            "/opt/homebrew/bin/node",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/nbody.js",
+            "5000000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/node": "92a0c4293164f55741d9b3fbf00bd61c50263ccfa847b583348f5eb5f64f6d08",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/nbody.js": "a3f8b32892134caec591a8e3190b678f8188f00358f85b25f34500a3ddb63654"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": ""
+          }
+        },
+        "bun": {
+          "argv": [
+            "/opt/homebrew/bin/bun",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/nbody.js",
+            "5000000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/bun": "0a2237cdcfa0d16ef501d9acca9f0026309ef348bea7393a64e8d1e3609565cc",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/nbody.js": "a3f8b32892134caec591a8e3190b678f8188f00358f85b25f34500a3ddb63654"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": ""
+          }
+        },
+        "deno": {
+          "argv": [
+            "/opt/homebrew/bin/deno",
+            "run",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/nbody.js",
+            "5000000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/deno": "ea50b337585d23def0e3b7537ffbc880579b7bfb319401a55455c2aa9592eb29",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/nbody.js": "a3f8b32892134caec591a8e3190b678f8188f00358f85b25f34500a3ddb63654"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": ""
+          }
+        },
+        "lua": {
+          "argv": [
+            "/opt/homebrew/bin/lua",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/nbody.lua",
+            "5000000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/lua": "83ea84efb4f7692a4452cfedf9325cc1f342edc6cf0d50b262add4eab1b75bea",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/nbody.lua": "7ce8ea0175aa2bea44a72fc37d9eedeb976c90be4629b67687fcb6579147064f"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": ""
+          }
+        },
+        "luajit": {
+          "argv": [
+            "/opt/homebrew/bin/luajit",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/nbody.lua",
+            "5000000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/luajit": "1cac940727c42cc1c6220e81677035eca0a8849224cb1afba21a5927e516388d",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/nbody.lua": "7ce8ea0175aa2bea44a72fc37d9eedeb976c90be4629b67687fcb6579147064f"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": ""
+          }
+        },
+        "chez": {
+          "argv": [
+            "/opt/homebrew/bin/chez",
+            "--script",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/chez/nbody.ss",
+            "5000000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/chez": "ee782c8aa6cccc5144f21c145384abd2e99bc5f387af714943955f82766a0851",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/chez/nbody.ss": "09caffa6e6d3b9900422306ddd1b596583f298b6be89e6194306680face4ba50"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": ""
+          }
+        },
+        "sbcl-inline": {
+          "argv": [
+            "/opt/homebrew/bin/sbcl",
+            "--noinform",
+            "--no-userinit",
+            "--no-sysinit",
+            "--non-interactive",
+            "--load",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-sbcl/nbody.fasl",
+            "--eval",
+            "(cl-user::game-main 5000000)"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/sbcl": "637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-sbcl/nbody.fasl": "f7a6d2b81dd09dedc775528989ed1808cf0e12c6fa2e12b2da2deb64440dff00"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+            "stderr_tail": ""
+          }
+        }
+      },
+      "oracle": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8"
+    },
+    "spectralnorm": {
+      "n": 2000,
+      "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/spectralnorm.ben",
+      "source_sha256": "67afa84b45bf3d9fe7a67d860331a945b6f5a968a1abc7e61d9fd5c4c42022ca",
+      "arms": {
+        "control": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/control/image",
+            "2000"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/control/image": "4971e60952cdc29b5669036fb2bf46be2173abb2c68f5ef24d3aab9300ca80c0"
+          },
+          "native_sha256": "b8834b72ec9f6515c0de54513ac954477619b7e08c17fe1fc23d30102c8e391f",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/control/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/spectralnorm.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/control/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "0",
+            "BENDER_NATIVE_REGION_PROOF": "off",
+            "BENDER_NATIVE_POLL_VISIBLE": "0"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0,
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": "native_init: registered 1 wrappers\nnative_init: available 3 frame executors\nnative-telemetry id=00000001 name=A calls=160000000 arity-guard-failures=0 type-guard-failures=0\n"
+          }
+        },
+        "best": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/best/image",
+            "2000"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/best/image": "1a40b870fa4176e9d441743d18ce785734d011147968727692dc8a645560e645"
+          },
+          "native_sha256": "b8834b72ec9f6515c0de54513ac954477619b7e08c17fe1fc23d30102c8e391f",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/best/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/spectralnorm.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/spectralnorm/best/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "1",
+            "BENDER_NATIVE_REGION_PROOF": "resident",
+            "BENDER_NATIVE_POLL_VISIBLE": "1"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0,
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": "native_init: registered 1 wrappers\nnative_init: available 3 frame executors\nnative-telemetry id=00000001 name=A calls=160000000 arity-guard-failures=0 type-guard-failures=0\n"
+          }
+        },
+        "python": {
+          "argv": [
+            "/opt/homebrew/bin/python3.14",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/python/spectralnorm.py",
+            "2000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/python3.14": "7827c8b0d2c63e841f04651d0a620e3f71991f68aaf72f42cbb3a16392ec3013",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/python/spectralnorm.py": "a0b73f38dd979c0c8a0849e40ab1f6584ecd3a4e07d25875ca4bbe512fc968f3"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": ""
+          }
+        },
+        "ruby": {
+          "argv": [
+            "/opt/homebrew/opt/ruby/bin/ruby",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/spectralnorm.rb",
+            "2000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/opt/ruby/bin/ruby": "acda64d0cf84f7c6cba5d380ac8d815047f6db86addbc984ab42a12b79a8ef5f",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/spectralnorm.rb": "4ee53085be2d86532ae20c9f27a20c9988a677ab8a1185adf59822953aac5a45"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": ""
+          }
+        },
+        "ruby-yjit": {
+          "argv": [
+            "/opt/homebrew/opt/ruby/bin/ruby",
+            "--yjit",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/spectralnorm.rb",
+            "2000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/opt/ruby/bin/ruby": "acda64d0cf84f7c6cba5d380ac8d815047f6db86addbc984ab42a12b79a8ef5f",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/spectralnorm.rb": "4ee53085be2d86532ae20c9f27a20c9988a677ab8a1185adf59822953aac5a45"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": ""
+          }
+        },
+        "node": {
+          "argv": [
+            "/opt/homebrew/bin/node",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/spectralnorm.js",
+            "2000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/node": "92a0c4293164f55741d9b3fbf00bd61c50263ccfa847b583348f5eb5f64f6d08",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/spectralnorm.js": "2828ce4aa0827042e429a7ff7798857a417d5e7f5a0b6ce6e8a1ee5c0b60ec52"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": ""
+          }
+        },
+        "bun": {
+          "argv": [
+            "/opt/homebrew/bin/bun",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/spectralnorm.js",
+            "2000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/bun": "0a2237cdcfa0d16ef501d9acca9f0026309ef348bea7393a64e8d1e3609565cc",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/spectralnorm.js": "2828ce4aa0827042e429a7ff7798857a417d5e7f5a0b6ce6e8a1ee5c0b60ec52"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": ""
+          }
+        },
+        "deno": {
+          "argv": [
+            "/opt/homebrew/bin/deno",
+            "run",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/spectralnorm.js",
+            "2000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/deno": "ea50b337585d23def0e3b7537ffbc880579b7bfb319401a55455c2aa9592eb29",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/spectralnorm.js": "2828ce4aa0827042e429a7ff7798857a417d5e7f5a0b6ce6e8a1ee5c0b60ec52"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": ""
+          }
+        },
+        "lua": {
+          "argv": [
+            "/opt/homebrew/bin/lua",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/spectralnorm.lua",
+            "2000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/lua": "83ea84efb4f7692a4452cfedf9325cc1f342edc6cf0d50b262add4eab1b75bea",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/spectralnorm.lua": "021a617f23caa3fccf0dfd58c79780990880740885c87e4358a13278650d6a39"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": ""
+          }
+        },
+        "luajit": {
+          "argv": [
+            "/opt/homebrew/bin/luajit",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/spectralnorm.lua",
+            "2000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/luajit": "1cac940727c42cc1c6220e81677035eca0a8849224cb1afba21a5927e516388d",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/spectralnorm.lua": "021a617f23caa3fccf0dfd58c79780990880740885c87e4358a13278650d6a39"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": ""
+          }
+        },
+        "chez": {
+          "argv": [
+            "/opt/homebrew/bin/chez",
+            "--script",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/chez/spectralnorm.ss",
+            "2000"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/chez": "ee782c8aa6cccc5144f21c145384abd2e99bc5f387af714943955f82766a0851",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/chez/spectralnorm.ss": "c14b96f0726fdce8a1213f082f1ea747bf56b34cd413c414d4a8f5cf3366e73b"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": ""
+          }
+        },
+        "sbcl-inline": {
+          "argv": [
+            "/opt/homebrew/bin/sbcl",
+            "--noinform",
+            "--no-userinit",
+            "--no-sysinit",
+            "--non-interactive",
+            "--load",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-sbcl/spectralnorm.fasl",
+            "--eval",
+            "(cl-user::game-main 2000)"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/sbcl": "637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-sbcl/spectralnorm.fasl": "81a268e70f746fb80ae543adbc397783d4290c6b893542e8a90887723ad89e62"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+            "stderr_tail": ""
+          }
+        }
+      },
+      "oracle": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+    },
+    "fannkuch": {
+      "n": 10,
+      "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/fannkuch.ben",
+      "source_sha256": "eb1ba508dec95f6fdba7f3db3d7460472f11a8bb22396fe5fa612189129c06ab",
+      "arms": {
+        "control": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/control/image",
+            "10"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/control/image": "eade40b6131c4328731940ddc9691106dddbcf53c59302e5f07447d2515f4e3d"
+          },
+          "native_sha256": "372dd8d5106d65ef17fb084c8cf00315e5c083dc9cbb5deb22d2bf5d68d49a42",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/control/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/fannkuch.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/control/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "0",
+            "BENDER_NATIVE_REGION_PROOF": "off",
+            "BENDER_NATIVE_POLL_VISIBLE": "0"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0,
+          "preflight": {
+            "status": 0,
+            "digest": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stderr_tail": "native_init: available 2 frame executors\n"
+          }
+        },
+        "best": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/best/image",
+            "10"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/best/image": "0ee78529247d25cbafeb413abfeacbea91312279113347c2014b2e571f821aa5"
+          },
+          "native_sha256": "372dd8d5106d65ef17fb084c8cf00315e5c083dc9cbb5deb22d2bf5d68d49a42",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/best/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/fannkuch.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/fannkuch/best/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "1",
+            "BENDER_NATIVE_REGION_PROOF": "resident",
+            "BENDER_NATIVE_POLL_VISIBLE": "1"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0,
+          "preflight": {
+            "status": 0,
+            "digest": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stderr_tail": "native_init: available 2 frame executors\n"
+          }
+        },
+        "python": {
+          "argv": [
+            "/opt/homebrew/bin/python3.14",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/python/fannkuch.py",
+            "10"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/python3.14": "7827c8b0d2c63e841f04651d0a620e3f71991f68aaf72f42cbb3a16392ec3013",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/python/fannkuch.py": "46fd93643f3e85465b89e8e5e4a4a4d44ab3ed586646939fb22de894f520896d"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stderr_tail": ""
+          }
+        },
+        "ruby": {
+          "argv": [
+            "/opt/homebrew/opt/ruby/bin/ruby",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/fannkuch.rb",
+            "10"
+          ],
+          "artifacts": {
+            "/opt/homebrew/opt/ruby/bin/ruby": "acda64d0cf84f7c6cba5d380ac8d815047f6db86addbc984ab42a12b79a8ef5f",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/fannkuch.rb": "9c2516865235dedf3b309fd1a723e2e8455df03d8c65327deab91eb7537a27b6"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stderr_tail": ""
+          }
+        },
+        "ruby-yjit": {
+          "argv": [
+            "/opt/homebrew/opt/ruby/bin/ruby",
+            "--yjit",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/fannkuch.rb",
+            "10"
+          ],
+          "artifacts": {
+            "/opt/homebrew/opt/ruby/bin/ruby": "acda64d0cf84f7c6cba5d380ac8d815047f6db86addbc984ab42a12b79a8ef5f",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/fannkuch.rb": "9c2516865235dedf3b309fd1a723e2e8455df03d8c65327deab91eb7537a27b6"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stderr_tail": ""
+          }
+        },
+        "node": {
+          "argv": [
+            "/opt/homebrew/bin/node",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/fannkuch.js",
+            "10"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/node": "92a0c4293164f55741d9b3fbf00bd61c50263ccfa847b583348f5eb5f64f6d08",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/fannkuch.js": "69e160b332afffebdf5f41bf72e8e3106f31c2c2978c38943a906297daa87b1b"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stderr_tail": ""
+          }
+        },
+        "bun": {
+          "argv": [
+            "/opt/homebrew/bin/bun",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/fannkuch.js",
+            "10"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/bun": "0a2237cdcfa0d16ef501d9acca9f0026309ef348bea7393a64e8d1e3609565cc",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/fannkuch.js": "69e160b332afffebdf5f41bf72e8e3106f31c2c2978c38943a906297daa87b1b"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stderr_tail": ""
+          }
+        },
+        "deno": {
+          "argv": [
+            "/opt/homebrew/bin/deno",
+            "run",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/fannkuch.js",
+            "10"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/deno": "ea50b337585d23def0e3b7537ffbc880579b7bfb319401a55455c2aa9592eb29",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/fannkuch.js": "69e160b332afffebdf5f41bf72e8e3106f31c2c2978c38943a906297daa87b1b"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stderr_tail": ""
+          }
+        },
+        "lua": {
+          "argv": [
+            "/opt/homebrew/bin/lua",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/fannkuch.lua",
+            "10"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/lua": "83ea84efb4f7692a4452cfedf9325cc1f342edc6cf0d50b262add4eab1b75bea",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/fannkuch.lua": "9061c1e01ea644e18eaec13f19640b8afc5f76f8876b095d28e07b6430e5e494"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stderr_tail": ""
+          }
+        },
+        "luajit": {
+          "argv": [
+            "/opt/homebrew/bin/luajit",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/fannkuch.lua",
+            "10"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/luajit": "1cac940727c42cc1c6220e81677035eca0a8849224cb1afba21a5927e516388d",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/fannkuch.lua": "9061c1e01ea644e18eaec13f19640b8afc5f76f8876b095d28e07b6430e5e494"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stderr_tail": ""
+          }
+        },
+        "chez": {
+          "argv": [
+            "/opt/homebrew/bin/chez",
+            "--script",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/chez/fannkuch.ss",
+            "10"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/chez": "ee782c8aa6cccc5144f21c145384abd2e99bc5f387af714943955f82766a0851",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/chez/fannkuch.ss": "0e5620e4e92761c27649a916efbfbdcfaee90dabc0c8a75e41a40203f1348256"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+            "stderr_tail": ""
+          }
+        }
+      },
+      "oracle": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8"
+    },
+    "binary-trees": {
+      "n": 16,
+      "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/binary-trees.ben",
+      "source_sha256": "96434d1a4bea57a3d37d71416f8fac355f584400bb2f2fdbeb48e7491f9692e5",
+      "arms": {
+        "control": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/control/image",
+            "16"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/control/image": "3abde00e0283d3d40f5c9091c8ba205741d3fe25396700e2ed564629a4b50669"
+          },
+          "native_sha256": "d153b142440c427f96be81392f59323060a21836b89391360d97ea044d4d5497",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/control/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/binary-trees.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/control/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "0",
+            "BENDER_NATIVE_REGION_PROOF": "off",
+            "BENDER_NATIVE_POLL_VISIBLE": "0"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0,
+          "preflight": {
+            "status": 0,
+            "digest": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stderr_tail": "native_init: available 1 frame executors\nnative executor registration refused id=3\n"
+          }
+        },
+        "best": {
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/best/image",
+            "16"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/best/image": "958f97a39d4f77c72d4e1747202efbda35d85ee121735a75c62a2d495ba65631"
+          },
+          "native_sha256": "d153b142440c427f96be81392f59323060a21836b89391360d97ea044d4d5497",
+          "source": "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/best/image-native/native.c",
+          "build_command": [
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/build/bender",
+            "--aot",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/binary-trees.ben",
+            "--native",
+            "--no-auto-pgo",
+            "-o",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/study-images/binary-trees/best/image"
+          ],
+          "settings": {
+            "BENDER_NATIVE_PC0_ENTRY": "1",
+            "BENDER_NATIVE_REGION_PROOF": "resident",
+            "BENDER_NATIVE_POLL_VISIBLE": "1"
+          },
+          "static_pc0_sites": 0,
+          "static_region_sites": 0,
+          "static_poll_view": 0,
+          "preflight": {
+            "status": 0,
+            "digest": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stderr_tail": "native_init: available 1 frame executors\nnative executor registration refused id=3\n"
+          }
+        },
+        "python": {
+          "argv": [
+            "/opt/homebrew/bin/python3.14",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/python/binary-trees.py",
+            "16"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/python3.14": "7827c8b0d2c63e841f04651d0a620e3f71991f68aaf72f42cbb3a16392ec3013",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/python/binary-trees.py": "b34fed56c8aea5247ffe0c15efc09fd7beb9a2692561f7bc68937d3023b0cba8"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stderr_tail": ""
+          }
+        },
+        "ruby": {
+          "argv": [
+            "/opt/homebrew/opt/ruby/bin/ruby",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/binary-trees.rb",
+            "16"
+          ],
+          "artifacts": {
+            "/opt/homebrew/opt/ruby/bin/ruby": "acda64d0cf84f7c6cba5d380ac8d815047f6db86addbc984ab42a12b79a8ef5f",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/binary-trees.rb": "dd3a0ca3fcd0940471e4f5b68b51a3a9e90ff3c4743f0270b73123db123242b5"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stderr_tail": ""
+          }
+        },
+        "ruby-yjit": {
+          "argv": [
+            "/opt/homebrew/opt/ruby/bin/ruby",
+            "--yjit",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/binary-trees.rb",
+            "16"
+          ],
+          "artifacts": {
+            "/opt/homebrew/opt/ruby/bin/ruby": "acda64d0cf84f7c6cba5d380ac8d815047f6db86addbc984ab42a12b79a8ef5f",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/ruby/binary-trees.rb": "dd3a0ca3fcd0940471e4f5b68b51a3a9e90ff3c4743f0270b73123db123242b5"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stderr_tail": ""
+          }
+        },
+        "node": {
+          "argv": [
+            "/opt/homebrew/bin/node",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/binary-trees.js",
+            "16"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/node": "92a0c4293164f55741d9b3fbf00bd61c50263ccfa847b583348f5eb5f64f6d08",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/binary-trees.js": "b7d21b45b17d8220a4c5472835d54bec3664fa46c33297be333189b72c351152"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stderr_tail": ""
+          }
+        },
+        "bun": {
+          "argv": [
+            "/opt/homebrew/bin/bun",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/binary-trees.js",
+            "16"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/bun": "0a2237cdcfa0d16ef501d9acca9f0026309ef348bea7393a64e8d1e3609565cc",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/binary-trees.js": "b7d21b45b17d8220a4c5472835d54bec3664fa46c33297be333189b72c351152"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stderr_tail": ""
+          }
+        },
+        "deno": {
+          "argv": [
+            "/opt/homebrew/bin/deno",
+            "run",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/binary-trees.js",
+            "16"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/deno": "ea50b337585d23def0e3b7537ffbc880579b7bfb319401a55455c2aa9592eb29",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/js/binary-trees.js": "b7d21b45b17d8220a4c5472835d54bec3664fa46c33297be333189b72c351152"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stderr_tail": ""
+          }
+        },
+        "lua": {
+          "argv": [
+            "/opt/homebrew/bin/lua",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/binary-trees.lua",
+            "16"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/lua": "83ea84efb4f7692a4452cfedf9325cc1f342edc6cf0d50b262add4eab1b75bea",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/binary-trees.lua": "e2ca966d1dae9b92f7be7103b5ef20773e1afe35fe859b00ef6cbd31d033b11b"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stderr_tail": ""
+          }
+        },
+        "luajit": {
+          "argv": [
+            "/opt/homebrew/bin/luajit",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/binary-trees.lua",
+            "16"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/luajit": "1cac940727c42cc1c6220e81677035eca0a8849224cb1afba21a5927e516388d",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/lua/binary-trees.lua": "e2ca966d1dae9b92f7be7103b5ef20773e1afe35fe859b00ef6cbd31d033b11b"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stderr_tail": ""
+          }
+        },
+        "chez": {
+          "argv": [
+            "/opt/homebrew/bin/chez",
+            "--script",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/chez/binary-trees.ss",
+            "16"
+          ],
+          "artifacts": {
+            "/opt/homebrew/bin/chez": "ee782c8aa6cccc5144f21c145384abd2e99bc5f387af714943955f82766a0851",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/lang-standing/artifacts/bench/benchmarksgame/ports/chez/binary-trees.ss": "ffcc18f1a804fafa0612f5cbf3f78ac6399afb336895e2f218ee043868e266d8"
+          },
+          "preflight": {
+            "status": 0,
+            "digest": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+            "stderr_tail": ""
+          }
+        }
+      },
+      "oracle": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff"
+    }
+  },
+  "frozen": true
+}

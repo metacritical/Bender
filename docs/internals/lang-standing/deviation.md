@@ -1,0 +1,5 @@
+# Interactive-host deviation and baseline acceptance
+
+AI-authored record, 2026-11-19 UTC, before timing. The user explicitly waived the original quiet-host objective and requested proceeding on the normal interactive host; do not terminate user applications, selectively discard slow samples, or interpret bootstrap intervals as covering interference. Record load at timing start, each block boundary and end. Five blocks and fixed-seed order remain unchanged. Parent explicitly accepts existing hash-matched Bender AOT artifacts built at `1d23410d`; protocol/port baseline is committed `25f9732085c5f193f5301271b8662f2ed9b742e5`. `git diff 1d23410d 25f97320 -- src tools Makefile meson.build` is empty; frozen committed final-rebench manifest identifies runtime `df9fab052c3cf08249a6c687f76a65e3e01b2b5a675dc305a499b5de589b830a`. Dirty N3 source/build and quarantined direct-cfun cohort are excluded. No N4 timing.
+
+2026-11-19 UTC: parent authorized rebuilding isolated clean commit 25f97320 after historical /tmp binaries disappeared on host restart; these are new artifacts, not asserted bit-identical.
