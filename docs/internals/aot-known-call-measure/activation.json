@@ -1,0 +1,14 @@
+[
+  {
+    "arm": "control",
+    "stdout": "residual-direct n=4096 reps=32 checksum_bits=41c004c000000000\n",
+    "stderr": "native_init: available 6 frame executors\nknown-call-work known=0 interpreted=131072 continuations=0 expected=131072\n",
+    "known_stat_18": 0
+  },
+  {
+    "arm": "known",
+    "stdout": "residual-direct n=4096 reps=32 checksum_bits=41c004c000000000\n",
+    "stderr": "native_init: available 6 frame executors\nknown-call-work known=131072 interpreted=0 continuations=131072 expected=131072\n",
+    "known_stat_18": 131072
+  }
+]

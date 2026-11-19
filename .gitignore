@@ -172,3 +172,4 @@ implementation_plan.md
 # cross-runtime bench build artifacts
 bench/cross-runtime/wave-go
 bench/cross-runtime/wave.beam
+docs/internals/**/*.trace/

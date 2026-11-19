@@ -1,0 +1,116 @@
+{
+  "control-1": {
+    "running_samples": 16,
+    "categories": {
+      "runtime_startup_other": 9,
+      "unresolved": 2,
+      "native_executor_mixed": 2,
+      "vm_dispatch": 1,
+      "tls_ambiguous": 1,
+      "call_transition": 1
+    },
+    "top_names": {
+      "_simple_asl_init": 1,
+      "dyld4::PrebuiltLoader::map(Diagnostics&, dyld4::RuntimeState&, dyld4::Loader::LoadOptions const&, bool) const": 1,
+      "0x102f9a319": 1,
+      "dyld3::MachOFile::trieWalk(Diagnostics&, unsigned char const*, unsigned char const*, char const*)": 1,
+      "_kernelrpc_mach_vm_map_trap": 1,
+      "bender_ev_init_common": 1,
+      "bender_unmarshal_u32s": 1,
+      "readint": 1,
+      "bender_native_poll": 1,
+      "nx_1": 1,
+      "run_vm": 1,
+      "nx_6": 1,
+      "_tlv_get_addr": 1,
+      "bender_fiber_funcframe": 1,
+      "__munmap": 1
+    },
+    "tls_callers": {
+      "nx_6": 1
+    }
+  },
+  "control-2": {
+    "running_samples": 17,
+    "categories": {
+      "runtime_startup_other": 8,
+      "unresolved": 2,
+      "native_executor_mixed": 1,
+      "tls_ambiguous": 4,
+      "call_transition": 2
+    },
+    "top_names": {
+      "dyld4::PrebuiltLoader::map(Diagnostics&, dyld4::RuntimeState&, dyld4::Loader::LoadOptions const&, bool) const": 1,
+      "__open": 1,
+      "void (anonymous namespace)::quickSort<PropertyList::String**>(PropertyList::String**, PropertyList::String**)": 1,
+      "dyld3::MachOFile::trieWalk(Diagnostics&, unsigned char const*, unsigned char const*, char const*)": 1,
+      "main": 1,
+      "bender_symcache_findmem": 1,
+      "unmarshal_def_body": 1,
+      "bender_table_rehash": 1,
+      "nx_6": 1,
+      "_tlv_get_addr": 4,
+      "bender_fiber_funcframe": 1,
+      "native_ret_pop_impl": 1
+    },
+    "tls_callers": {
+      "bender_native_trampoline": 2,
+      "bender_native_ret_pop_deferred": 2
+    }
+  },
+  "known-1": {
+    "running_samples": 15,
+    "categories": {
+      "unresolved": 6,
+      "runtime_startup_other": 3,
+      "call_transition": 3,
+      "native_executor_mixed": 2,
+      "tls_ambiguous": 1
+    },
+    "top_names": {
+      "0x183b8a5d9": 1,
+      "_os_once": 1,
+      "<deduplicated_symbol>": 2,
+      "0x102640119": 1,
+      "bender_dict_find": 1,
+      "readint": 1,
+      "bender_native_call_enter": 1,
+      "nx_1": 2,
+      "_tlv_get_addr": 1,
+      "native_ret_pop_impl": 1,
+      "bender_native_trampoline": 1
+    },
+    "tls_callers": {
+      "bender_native_trampoline": 1
+    }
+  },
+  "known-2": {
+    "running_samples": 16,
+    "categories": {
+      "unresolved": 4,
+      "runtime_startup_other": 6,
+      "call_transition": 2,
+      "native_executor_mixed": 2,
+      "tls_ambiguous": 2
+    },
+    "top_names": {
+      "0x104bd48dd": 1,
+      "_platform_strlen": 1,
+      "0x104ff49c1": 1,
+      "0x1050707f1": 1,
+      "os_unfair_lock_unlock": 1,
+      "0x10300e845": 1,
+      "dyld3::MachOFile::trieWalk(Diagnostics&, unsigned char const*, unsigned char const*, char const*)": 1,
+      "bender_slab_alloc": 1,
+      "bender_symcache_findmem": 1,
+      "native_ret_pop_impl": 1,
+      "nx_6": 2,
+      "_tlv_get_addr": 2,
+      "bender_fiber_funcframe": 1,
+      "main": 1
+    },
+    "tls_callers": {
+      "nx_6": 2
+    }
+  }
+}
