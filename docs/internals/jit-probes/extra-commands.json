@@ -1,0 +1,228 @@
+[
+  {
+    "argv": [
+      "xcrun",
+      "--show-sdk-path"
+    ],
+    "status": 0,
+    "stdout": "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc/tcc",
+      "-B/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "-Ibuild",
+      "-Isrc/include",
+      "-c",
+      "/tmp/jit-probe/executor.c",
+      "-o",
+      "/tmp/jit-probe/executor-tcc.o"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "In file included from /tmp/jit-probe/executor.c:1:\nbuild/bender.h:481: error: include file 'stdlib.h' not found\n",
+    "ms": 30.518417
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc/tcc",
+      "-B/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "-Ibuild",
+      "-Isrc/include",
+      "-I/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include",
+      "-c",
+      "/tmp/jit-probe/executor.c",
+      "-o",
+      "/tmp/jit-probe/executor-tcc.o"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "src/include/bender-native-poll.h:32: warning: implicit declaration of function '__atomic_load_n'\nsrc/include/bender-native-poll.h:32: error: '__ATOMIC_RELAXED' undeclared\n",
+    "ms": 120.546667
+  },
+  {
+    "argv": [
+      "clang",
+      "-E",
+      "-P",
+      "-Ibuild",
+      "-Isrc/include",
+      "/tmp/jit-probe/executor.c",
+      "-o",
+      "/tmp/jit-probe/executor.i"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc/tcc",
+      "-c",
+      "/tmp/jit-probe/executor.i",
+      "-o",
+      "/tmp/jit-probe/executor-tcc.o"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "In file included from /tmp/jit-probe/executor.i:0:\n<command line>:14: error: include file 'tccdefs.h' not found\n",
+    "ms": 4.229083
+  },
+  {
+    "argv": [
+      "clang",
+      "-dynamiclib",
+      "/tmp/jit-probe/tiny.c",
+      "-o",
+      "/tmp/jit-probe/tiny.dylib"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "codesign",
+      "-dvvv",
+      "/tmp/jit-probe/tiny.dylib"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": "Executable=/private/tmp/jit-probe/tiny.dylib\nIdentifier=tiny.dylib\nFormat=Mach-O thin (arm64)\nCodeDirectory v=20400 size=259 flags=0x20002(adhoc,linker-signed) hashes=5+0 location=embedded\nHash type=sha256 size=32\nCandidateCDHash sha256=985095018d5ea0b5f8d94c6cb437d3c1a3e538b0\nCandidateCDHashFull sha256=985095018d5ea0b5f8d94c6cb437d3c1a3e538b0f5fd32893872e51a89f91ec5\nHash choices=sha256\nCMSDigest=985095018d5ea0b5f8d94c6cb437d3c1a3e538b0f5fd32893872e51a89f91ec5\nCMSDigestType=2\nCDHash=985095018d5ea0b5f8d94c6cb437d3c1a3e538b0\nSignature=adhoc\nInfo.plist=not bound\nTeamIdentifier=not set\nSealed Resources=none\nInternal requirements=none\n"
+  },
+  {
+    "argv": [
+      "clang",
+      "/Users/pankajdoharey/Development/Projects/janet/docs/internals/jit-probes/platform.c",
+      "-o",
+      "/tmp/jit-probe/platform"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/platform",
+      "/tmp/jit-probe/tiny.dylib"
+    ],
+    "status": 0,
+    "stdout": "dlopen answer=42\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/platform"
+    ],
+    "status": 0,
+    "stdout": "MAP_JIT succeeded; write-protect supported=1\nMAP_JIT answer=42\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "codesign",
+      "--remove-signature",
+      "/tmp/jit-probe/tiny.dylib"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/platform",
+      "/tmp/jit-probe/tiny.dylib"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "dlopen: dlopen(/tmp/jit-probe/tiny.dylib, 0x0006): tried: '/tmp/jit-probe/tiny.dylib' (missing code signature in <E55E5458-6AFE-3413-8504-D3653A33BBE0> '/private/tmp/jit-probe/tiny.dylib'), '/System/Volumes/Preboot/Cryptexes/OS/tmp/jit-probe/tiny.dylib' (no such file), '/tmp/jit-probe/tiny.dylib' (missing code signature in <E55E5458-6AFE-3413-8504-D3653A33BBE0> '/private/tmp/jit-probe/tiny.dylib'), '/private/tmp/jit-probe/tiny.dylib' (missing code signature in <E55E5458-6AFE-3413-8504-D3653A33BBE0> '/private/tmp/jit-probe/tiny.dylib'), '/System/Volumes/Preboot/Cryptexes/OS/private/tmp/jit-probe/tiny.dylib' (no such file), '/private/tmp/jit-probe/tiny.dylib' (missing code signature in <E55E5458-6AFE-3413-8504-D3653A33BBE0> '/private/tmp/jit-probe/tiny.dylib')\n"
+  },
+  {
+    "argv": [
+      "clang",
+      "-dynamiclib",
+      "/tmp/jit-probe/tiny.c",
+      "-o",
+      "/tmp/jit-probe/tiny-signed.dylib"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "clang",
+      "/Users/pankajdoharey/Development/Projects/janet/docs/internals/jit-probes/platform.c",
+      "-o",
+      "/tmp/jit-probe/hardened"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "codesign",
+      "--force",
+      "--sign",
+      "-",
+      "--options",
+      "runtime",
+      "/tmp/jit-probe/hardened"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": "/tmp/jit-probe/hardened: replacing existing signature\n"
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/hardened",
+      "/tmp/jit-probe/tiny-signed.dylib"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "dlopen: dlopen(/tmp/jit-probe/tiny-signed.dylib, 0x0006): tried: '/tmp/jit-probe/tiny-signed.dylib' (code signature in <68ABAEFE-C2EC-32DD-9C85-5BD6FDB3BF40> '/private/tmp/jit-probe/tiny-signed.dylib' not valid for use in process: mapping process and mapped file (non-platform) have different Team IDs), '/System/Volumes/Preboot/Cryptexes/OS/tmp/jit-probe/tiny-signed.dylib' (no such file), '/tmp/jit-probe/tiny-signed.dylib' (code signature in <68ABAEFE-C2EC-32DD-9C85-5BD6FDB3BF40> '/private/tmp/jit-probe/tiny-signed.dylib' not valid for use in process: mapping process and mapped file (non-platform) have different Team IDs), '/private/tmp/jit-probe/tiny-signed.dylib' (code signature in <68ABAEFE-C2EC-32DD-9C85-5BD6FDB3BF40> '/private/tmp/jit-probe/tiny-signed.dylib' not valid for use in process: mapping process and mapped file (non-platform) have different Team IDs), '/System/Volumes/Preboot/Cryptexes/OS/private/tmp/jit-probe/tiny-signed.dylib' (no such file), '/private/tmp/jit-probe/tiny-signed.dylib' (code signature in <68ABAEFE-C2EC-32DD-9C85-5BD6FDB3BF40> '/private/tmp/jit-probe/tiny-signed.dylib' not valid for use in process: mapping process and mapped file (non-platform) have different Team IDs)\n"
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/hardened"
+    ],
+    "status": 3,
+    "stdout": "MAP_JIT failed: Invalid argument\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "codesign",
+      "--force",
+      "--sign",
+      "-",
+      "--options",
+      "runtime",
+      "--entitlements",
+      "/tmp/jit-probe/allow-jit.plist",
+      "/tmp/jit-probe/hardened"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": "/tmp/jit-probe/hardened: replacing existing signature\n"
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/hardened"
+    ],
+    "status": 0,
+    "stdout": "MAP_JIT succeeded; write-protect supported=1\nMAP_JIT answer=42\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/hardened",
+      "/tmp/jit-probe/tiny-signed.dylib"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "dlopen: dlopen(/tmp/jit-probe/tiny-signed.dylib, 0x0006): tried: '/tmp/jit-probe/tiny-signed.dylib' (code signature in <68ABAEFE-C2EC-32DD-9C85-5BD6FDB3BF40> '/private/tmp/jit-probe/tiny-signed.dylib' not valid for use in process: mapping process and mapped file (non-platform) have different Team IDs), '/System/Volumes/Preboot/Cryptexes/OS/tmp/jit-probe/tiny-signed.dylib' (no such file), '/tmp/jit-probe/tiny-signed.dylib' (code signature in <68ABAEFE-C2EC-32DD-9C85-5BD6FDB3BF40> '/private/tmp/jit-probe/tiny-signed.dylib' not valid for use in process: mapping process and mapped file (non-platform) have different Team IDs), '/private/tmp/jit-probe/tiny-signed.dylib' (code signature in <68ABAEFE-C2EC-32DD-9C85-5BD6FDB3BF40> '/private/tmp/jit-probe/tiny-signed.dylib' not valid for use in process: mapping process and mapped file (non-platform) have different Team IDs), '/System/Volumes/Preboot/Cryptexes/OS/private/tmp/jit-probe/tiny-signed.dylib' (no such file), '/private/tmp/jit-probe/tiny-signed.dylib' (code signature in <68ABAEFE-C2EC-32DD-9C85-5BD6FDB3BF40> '/private/tmp/jit-probe/tiny-signed.dylib' not valid for use in process: mapping process and mapped file (non-platform) have different Team IDs)\n"
+  }
+]

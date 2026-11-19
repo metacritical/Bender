@@ -1,0 +1,56 @@
+{
+  "clang_O1": {
+    "trials_ms": [
+      196.102917,
+      114.959,
+      108.560167
+    ],
+    "median_ms": 114.959,
+    "statuses": [
+      0,
+      0,
+      0
+    ],
+    "static_instructions": {
+      "_nx_1": 6,
+      "_nx_1_pc0": 768,
+      "_nx_1_resume": 557
+    }
+  },
+  "clang_O2": {
+    "trials_ms": [
+      107.564708,
+      144.893084,
+      110.150083
+    ],
+    "median_ms": 110.150083,
+    "statuses": [
+      0,
+      0,
+      0
+    ],
+    "static_instructions": {
+      "_nx_1": 6,
+      "_nx_1_pc0": 732,
+      "_nx_1_resume": 573
+    }
+  },
+  "clang_O3": {
+    "trials_ms": [
+      108.785791,
+      107.549208,
+      111.055459
+    ],
+    "median_ms": 108.785791,
+    "statuses": [
+      0,
+      0,
+      0
+    ],
+    "static_instructions": {
+      "_nx_1": 6,
+      "_nx_1_pc0": 734,
+      "_nx_1_resume": 586
+    }
+  }
+}

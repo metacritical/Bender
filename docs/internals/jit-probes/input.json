@@ -1,0 +1,8 @@
+{
+  "source": "/tmp/aot-final-vozyfvom/mandelbrot/best/image-native/native.c",
+  "source_sha256": "7aba7ad6db4071f7a2305477d2e1a53e567371a8366495605a4d8e5a8414becb",
+  "executor_sha256": "acc5ddf461f04f7b71e3b359187d2b467d063b5fe6b177294286523bd73028a9",
+  "source_bytes": 28137,
+  "unit_bytes": 19109,
+  "note": "Exact emitted prefix through sole descriptor, plus exported descriptor getter; telemetry unchanged."
+}

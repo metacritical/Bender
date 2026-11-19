@@ -1,0 +1,12 @@
+{
+  "control-clang": {
+    "ltmp0": 3,
+    "_nx_1": 545
+  },
+  "control-tcc": {
+    "_nx_1": 3087,
+    "_jit_probe_descriptor": 13,
+    "_nx_nanbox_from_double": 16,
+    "_nx_nanbox_from_bits": 16
+  }
+}

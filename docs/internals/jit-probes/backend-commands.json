@@ -1,0 +1,343 @@
+[
+  {
+    "argv": [
+      "xcrun",
+      "--show-sdk-path"
+    ],
+    "status": 0,
+    "stdout": "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc/tcc",
+      "-B/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "-c",
+      "/tmp/jit-probe/executor.i",
+      "-o",
+      "/tmp/jit-probe/executor-tcc.o"
+    ],
+    "status": 1,
+    "stdout": "",
+    "stderr": "/tmp/jit-probe/executor.i:774: error: invalid number\n",
+    "ms": 10.041375
+  },
+  {
+    "argv": [
+      "clang",
+      "-O2",
+      "-I/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "/Users/pankajdoharey/Development/Projects/janet/docs/internals/jit-probes/tcc-memory.c",
+      "/tmp/jit-probe/tcc/libtcc.o",
+      "-o",
+      "/tmp/jit-probe/tcc-memory"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc-memory",
+      "/tmp/jit-probe/executor.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include"
+    ],
+    "status": 1,
+    "stdout": "compile_status=-1 compile_ms=23.198\n",
+    "stderr": "src/include/bender-native-poll.h:32: warning: implicit declaration of function '__atomic_load_n'\nsrc/include/bender-native-poll.h:32: error: '__ATOMIC_RELAXED' undeclared\n"
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc-memory",
+      "/tmp/jit-probe/executor.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include"
+    ],
+    "status": 1,
+    "stdout": "compile_status=-1 compile_ms=7.771\n",
+    "stderr": "src/include/bender-native-poll.h:32: warning: implicit declaration of function '__atomic_load_n'\nsrc/include/bender-native-poll.h:32: error: '__ATOMIC_RELAXED' undeclared\n"
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc-memory",
+      "/tmp/jit-probe/executor.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include"
+    ],
+    "status": 1,
+    "stdout": "compile_status=-1 compile_ms=7.428\n",
+    "stderr": "src/include/bender-native-poll.h:32: warning: implicit declaration of function '__atomic_load_n'\nsrc/include/bender-native-poll.h:32: error: '__ATOMIC_RELAXED' undeclared\n"
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc-memory",
+      "/tmp/jit-probe/attribute.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include"
+    ],
+    "status": 0,
+    "stdout": "compile_status=0 compile_ms=0.194\nrelocate_status=0 relocate_ms=0.019\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc-memory",
+      "/tmp/jit-probe/inline.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include"
+    ],
+    "status": 0,
+    "stdout": "compile_status=0 compile_ms=0.193\nrelocate_status=0 relocate_ms=0.017\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc-memory",
+      "/tmp/jit-probe/builtin.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include"
+    ],
+    "status": 1,
+    "stdout": "compile_status=0 compile_ms=0.238\nrelocate_status=-1 relocate_ms=0.015\n",
+    "stderr": "tcc: error: unresolved reference to '___builtin_clz'\n"
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc-memory",
+      "/tmp/jit-probe/tls.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include"
+    ],
+    "status": 1,
+    "stdout": "compile_status=0 compile_ms=0.209\nrelocate_status=-1 relocate_ms=0.011\n",
+    "stderr": "tcc: error: thread-local storage not supported with -run\n"
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc-memory",
+      "/tmp/jit-probe/gnu_tls.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include"
+    ],
+    "status": 1,
+    "stdout": "compile_status=0 compile_ms=0.226\nrelocate_status=-1 relocate_ms=0.013\n",
+    "stderr": "tcc: error: thread-local storage not supported with -run\n"
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc-memory",
+      "/tmp/jit-probe/math.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include"
+    ],
+    "status": 1,
+    "stdout": "compile_status=0 compile_ms=2.060\nrelocate_status=-1 relocate_ms=0.013\n",
+    "stderr": "tcc: error: unresolved reference to '_sqrt'\n"
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc/tcc",
+      "-B/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "-Ibuild",
+      "-Isrc/include",
+      "-I/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include",
+      "-c",
+      "/tmp/jit-probe/control.c",
+      "-o",
+      "/tmp/jit-probe/control-tcc.o"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": "",
+    "ms": 10.489541
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/tcc-memory",
+      "/tmp/jit-probe/control.c",
+      "/Users/pankajdoharey/Development/Projects/janet/tmp/goose/third_party/tinycc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include"
+    ],
+    "status": 1,
+    "stdout": "compile_status=0 compile_ms=6.541\nrelocate_status=-1 relocate_ms=0.022\n",
+    "stderr": "tcc: error: thread-local storage not supported with -run\n"
+  },
+  {
+    "argv": [
+      "otool",
+      "-tvV",
+      "/tmp/jit-probe/control-tcc.o"
+    ],
+    "status": 0,
+    "stdout": "/tmp/jit-probe/control-tcc.o: is not an object file\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "clang",
+      "-dynamiclib",
+      "-O3",
+      "-ffp-contract=off",
+      "-Ibuild",
+      "-Isrc/include",
+      "/tmp/jit-probe/executor.c",
+      "build/libbender.dylib",
+      "-o",
+      "/tmp/jit-probe/executor-linked.dylib"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": "",
+    "ms": 154.27275
+  },
+  {
+    "argv": [
+      "/opt/homebrew/opt/llvm/bin/llvm-config",
+      "--cxxflags",
+      "--ldflags",
+      "--libs",
+      "orcjit",
+      "native",
+      "--system-libs"
+    ],
+    "status": 0,
+    "stdout": "-I/opt/homebrew/Cellar/llvm/23.1.4/include -std=c++17 -stdlib=libc++ -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS -fno-exceptions\n-L/opt/homebrew/Cellar/llvm/23.1.4/lib -Wl,-search_paths_first -Wl,-headerpad_max_install_names\n-lLLVM-23\n\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/opt/homebrew/opt/llvm/bin/clang++",
+      "/Users/pankajdoharey/Development/Projects/janet/docs/internals/jit-probes/orc.cpp",
+      "-I/opt/homebrew/Cellar/llvm/23.1.4/include",
+      "-std=c++17",
+      "-stdlib=libc++",
+      "-D__STDC_CONSTANT_MACROS",
+      "-D__STDC_FORMAT_MACROS",
+      "-D__STDC_LIMIT_MACROS",
+      "-fno-exceptions",
+      "-L/opt/homebrew/Cellar/llvm/23.1.4/lib",
+      "-Wl,-search_paths_first",
+      "-Wl,-headerpad_max_install_names",
+      "-lLLVM-23",
+      "-Wl,-rpath,/opt/homebrew/opt/llvm/lib",
+      "-o",
+      "/tmp/jit-probe/orc"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/opt/homebrew/opt/llvm/bin/clang",
+      "-O3",
+      "-ffp-contract=off",
+      "-Ibuild",
+      "-Isrc/include",
+      "-emit-llvm",
+      "-c",
+      "/tmp/jit-probe/executor.c",
+      "-o",
+      "/tmp/jit-probe/executor.bc"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": "",
+    "ms": 187.989292
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/orc",
+      "/tmp/jit-probe/executor.bc",
+      "/Users/pankajdoharey/Development/Projects/janet/build/libbender.dylib"
+    ],
+    "status": 5,
+    "stdout": "init_ms=536.673\n",
+    "stderr": "JIT session error: Symbols not found: [ ___emutls_get_address ]\nFailed to materialize symbols: { (main, { _jit_probe_descriptor }) }\n",
+    "ms": 1103.575333
+  },
+  {
+    "argv": [
+      "/opt/homebrew/opt/llvm/bin/clang",
+      "-O3",
+      "-ffp-contract=off",
+      "-Ibuild",
+      "-Isrc/include",
+      "-emit-llvm",
+      "-c",
+      "/tmp/jit-probe/executor.c",
+      "-o",
+      "/tmp/jit-probe/executor.bc"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": "",
+    "ms": 100.016458
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/orc",
+      "/tmp/jit-probe/executor.bc",
+      "/Users/pankajdoharey/Development/Projects/janet/build/libbender.dylib"
+    ],
+    "status": 5,
+    "stdout": "init_ms=1.611\n",
+    "stderr": "JIT session error: Symbols not found: [ ___emutls_get_address ]\nFailed to materialize symbols: { (main, { _jit_probe_descriptor }) }\n",
+    "ms": 36.749292
+  },
+  {
+    "argv": [
+      "/opt/homebrew/opt/llvm/bin/clang",
+      "-O3",
+      "-ffp-contract=off",
+      "-Ibuild",
+      "-Isrc/include",
+      "-emit-llvm",
+      "-c",
+      "/tmp/jit-probe/executor.c",
+      "-o",
+      "/tmp/jit-probe/executor.bc"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": "",
+    "ms": 71.914
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/orc",
+      "/tmp/jit-probe/executor.bc",
+      "/Users/pankajdoharey/Development/Projects/janet/build/libbender.dylib"
+    ],
+    "status": 5,
+    "stdout": "init_ms=1.727\n",
+    "stderr": "JIT session error: Symbols not found: [ ___emutls_get_address ]\nFailed to materialize symbols: { (main, { _jit_probe_descriptor }) }\n",
+    "ms": 35.375875
+  },
+  {
+    "argv": [
+      "codesign",
+      "--force",
+      "--sign",
+      "-",
+      "--options",
+      "runtime",
+      "--entitlements",
+      "/tmp/jit-probe/loading.plist",
+      "/tmp/jit-probe/hardened"
+    ],
+    "status": 0,
+    "stdout": "",
+    "stderr": "/tmp/jit-probe/hardened: replacing existing signature\n"
+  },
+  {
+    "argv": [
+      "/tmp/jit-probe/hardened",
+      "/tmp/jit-probe/tiny-signed.dylib"
+    ],
+    "status": 0,
+    "stdout": "dlopen answer=42\n",
+    "stderr": ""
+  }
+]

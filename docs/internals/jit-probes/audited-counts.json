@@ -1,0 +1,20 @@
+{
+  "note": "Excluded 23 trailing jump-table words decoded as UDF from each telemetry-on resume symbol. No UDF instruction occurs in executor C.",
+  "instructions": {
+    "clang_O1": {
+      "_nx_1": 6,
+      "_nx_1_pc0": 768,
+      "_nx_1_resume": 534
+    },
+    "clang_O2": {
+      "_nx_1": 6,
+      "_nx_1_pc0": 732,
+      "_nx_1_resume": 550
+    },
+    "clang_O3": {
+      "_nx_1": 6,
+      "_nx_1_pc0": 734,
+      "_nx_1_resume": 563
+    }
+  }
+}

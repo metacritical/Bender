@@ -1,0 +1,19 @@
+{
+  "best-clang-O2": {
+    "ltmp0": 3,
+    "_nx_1": 6,
+    "_nx_1_pc0": 435,
+    "_nx_1_resume": 318,
+    "lJTI3_0": 23,
+    "_bender_native_poll_visible": 21
+  },
+  "best-tcc": {
+    "_nx_1_resume": 1315,
+    "_nx_1_pc0": 1851,
+    "_nx_1": 31,
+    "_jit_probe_descriptor": 13,
+    "_nx_nanbox_from_double": 16,
+    "_nx_nanbox_from_bits": 16,
+    "_bender_native_poll_visible": 68
+  }
+}

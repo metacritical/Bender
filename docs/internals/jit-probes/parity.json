@@ -1,0 +1,15 @@
+{
+  "n": 16,
+  "status": 0,
+  "bytes": {
+    "clang": 41,
+    "tcc": 41,
+    "interpreter": 41
+  },
+  "sha256": {
+    "clang": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+    "tcc": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+    "interpreter": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141"
+  },
+  "equal": true
+}

@@ -1,0 +1,3 @@
+AI-authored PROBE COPY ONLY; AArch64 aligned-word relaxed read. Not a general C atomic replacement.
+- __atomic_load_n(view->auto_suspend, __ATOMIC_RELAXED)
++ (*view->auto_suspend)
