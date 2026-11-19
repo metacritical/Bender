@@ -1,0 +1,67 @@
+# AI-authored opt-in entry split. No arithmetic/capture/poll changes.
+# Called only after loop-executor emitted its exact generic implementation.
+(import ./bytecode-compat :as bc-compat)
+
+# Deliberately bounded nonallocating ordinary loops. Reject calls, collection
+# access, mutations, and any future opcode rather than guessing their effects.
+(def- ops '{noop true ret true retn true ldn true ldt true ldf true ldi true
+  ldc true ldu true movn true movf true jmp true jmpif true jmpno true
+  jmpni true jmpnn true add true sub true mul true addim true subim true
+  mulim true lt true gt true lte true gte true eq true neq true ltim true
+  gtim true eqim true neqim true band true bor true bxor true bnot true
+  sl true sr true slim true srim true})
+
+(defn eligible? [d specialized]
+  (if specialized false
+    (if (> (length (d :bytecode)) 128) false
+      (if (> (d :slotcount) 32) false
+        (do
+          (var ok true)
+          (var loop-found false)
+          (var i 0)
+          (while (< i (length (d :bytecode)))
+            (def ins ((d :bytecode) i))
+            (def op (bc-compat/canonical-op (ins 0)))
+            (if (not (ops op)) (set ok false))
+            (if (= op 'jmp) (if (<= (ins 1) 0) (set loop-found true)))
+            (++ i))
+          (if loop-found ok false))))))
+
+# Lazy optional exact-witness region lowering; disabled paths load no module.
+(def- region-source (dyn :current-file))
+(def- region-env @{:value nil})
+(defn- region-body [d body]
+  (def mode (os/getenv "BENDER_NATIVE_MANDEL_REGION"))
+  (if (if (= mode "guard") true (= mode "resident"))
+    (do
+      (if (nil? (region-env :value))
+        (do
+          (def path (with-dyns [:current-file region-source]
+                      (module/expand-path "native-mandel-region.ben" ":cur:/:all:")))
+          (put region-env :value (require (string path)))))
+      ((((region-env :value) 'lower) :value) d body mode))
+    body))
+
+# All offsets are emitter-owned boundaries, not guessed C source matching.
+# The generic resume body is byte-identical except for its function name.
+# Direct and resume share the original counters and descriptors. noinline
+# prevents the compiler from recombining the entry-only PC into the switch.
+(defn split [source tag function-start body-start dispatch-start dispatch-end function-end d]
+  (def args "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (def attrs "static\n#if defined(__GNUC__) || defined(__clang__)\n__attribute__((noinline))\n#endif\nBenderNativeStep ")
+  (def preamble (string/slice source body-start dispatch-start))
+  (def body (region-body d (string/slice source dispatch-end function-end)))
+  (def visible (= "1" (os/getenv "BENDER_NATIVE_POLL_VISIBLE")))
+  (def poll-open (if visible "\nBenderNativePollView nxpv_ = {0}; if (!bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION,sizeof nxpv_,&nxpv_)) nxpv_.auto_suspend = NULL;\n#define bender_native_poll(C) bender_native_poll_visible(&nxpv_,(C))\n" ""))
+  (def poll-close (if visible "\n#undef bender_native_poll\n" ""))
+  (string (string/slice source 0 function-start)
+    "/* AI-authored bounded PC0 split: exact generic resumes retained. */\n"
+    (if visible "#include <bender-native-poll.h>\n" "")
+    attrs tag "_resume" args poll-open (string/slice source body-start function-end) poll-close "\n"
+    "#include <float.h>\n" attrs tag "_pc0" args poll-open preamble
+    "\n#ifdef BENDER_NATIVE_PC0_HOOK\nBENDER_NATIVE_PC0_HOOK();\n#endif\ngoto L0;\n" body poll-close "\n"
+    "static BenderNativeStep " tag args
+    "\nif (*pc == d->bytecode) return " tag "_pc0(f,d,pc);\n"
+    "#ifdef BENDER_NATIVE_RESUME_HOOK\nBENDER_NATIVE_RESUME_HOOK();\n#endif\n"
+    "return " tag "_resume(f,d,pc);\n}\n"
+    (string/slice source function-end)))

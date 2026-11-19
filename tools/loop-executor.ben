@@ -429,6 +429,18 @@ static inline int nx_checkint(Bender x) {
 # only chooses WHERE the guard is emitted; an un-narrowed PC behaves exactly
 # as it did before the feature existed, and a narrowed PC still proves the
 # live callee at run time inside bender_native_call_enter.
+# AI-authored: lazy opt-in keeps default module/gensym and C bytes unchanged.
+(def- pc0-env @{:value nil})
+(defn- pc0-module []
+  (if (not= "1" (os/getenv "BENDER_NATIVE_PC0_ENTRY")) nil
+    (do
+      (if (nil? (pc0-env :value))
+        (do
+          (def path (with-dyns [:current-file scalar-loop-source]
+                      (module/expand-path "native-pc0-entry.ben" ":cur:/:all:")))
+          (put pc0-env :value (require (string path)))))
+      (pc0-env :value))))
+
 (defn emit [id d &opt cont-pcs receivers inline-sites]
   (def b @"")
   (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
@@ -473,7 +485,10 @@ static inline int nx_checkint(Bender x) {
   (when (not (empty? mask))
     (out "static const uint64_t " tag "_mask[] = {"
          (string/join mask ",") "};"))
-  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"
+  (def function-start (length b))
+  (def function-head (string "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"))
+  (def body-start (+ function-start (length function-head)))
+  (out function-head
        "\nBender *s = f->data + f->frame;\n"
        "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif\n"
        "#if BENDER_NATIVE_TELEMETRY\n"
@@ -546,9 +561,12 @@ static inline int nx_checkint(Bender x) {
        # boxed op raises identically.
        "\n#define NX_INT32(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } { double nxd_ = bender_unwrap_number(s[S]); "
        "if (!(nxd_ >= -2147483648.0 && nxd_ <= 2147483647.0 && nxd_ == (double)(int32_t)nxd_)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } } while (0)"
-       "\nswitch (*pc - d->bytecode) {")
+       "")
+  (def dispatch-start (- (length b) 1))
+  (out "switch (*pc - d->bytecode) {")
   (each k (range (length (d :bytecode))) (out "case " (string k) ": goto L" (string k) ";"))
   (out "default: return BENDER_NATIVE_VM; }")
+  (def dispatch-end (length b))
   (when numeric-sum?
     # Enter only at the original loop head, after both initialization
     # instructions. n and the accumulator stay boxed and GC-scanned in the
@@ -951,6 +969,7 @@ static inline int nx_checkint(Bender x) {
       (out "NX_BOUNDARY(" (string k) "); /* unsupported, before effects */")))
   (out "#undef NX_NUM\n#undef NX_EXIT\n#undef NX_BOUNDARY\n"
        "#undef NX_RETIRE\n#undef NX_COMMIT_NONE\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n#undef NX_TABLE_PUT\n#undef NX_ENTRY\n#undef NX_EDGE\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n#undef NX_CONT\n#undef NX_FLUSH\n}")
+  (def function-end (length b))
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC pop_options\n#endif")
   (out "static const BenderNativeCode " tag "_code = {" tag "," tag "_words," tag "_constants,"
        (if (empty? mask) "NULL," (string tag "_mask,"))
@@ -958,4 +977,9 @@ static inline int nx_checkint(Bender x) {
                                  (d :min-arity) (d :max-arity) (d :flags)
                                  (length (or (d :constants) []))]) ",") ","
        (string (length mask)) "};")
-  (string b))
+  (def pc0 (pc0-module))
+  (if pc0
+    (if (((pc0 'eligible?) :value) d (if numeric-sum? true (if numeric-loop? true (if tuple-read? true (if tuple-dot? true scalar-region)))))
+      (((pc0 'split) :value) (string b) tag function-start body-start dispatch-start dispatch-end function-end d)
+      (string b))
+    (string b)))

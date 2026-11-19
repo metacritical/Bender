@@ -1,0 +1,20 @@
+# AI-authored opt-in PC0-entry split, exact-state differential matrix.
+.PHONY: test-native-poll-visible
+test-native-poll-visible: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-poll-visible requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-poll-visible.sh
+
+.PHONY: test-native-mandel-region
+test-native-mandel-region: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-mandel-region requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-mandel-region.sh
+
+.PHONY: test-native-pc0-entry
+test-native-pc0-entry: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-pc0-entry requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-pc0-entry does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-pc0-entry.sh

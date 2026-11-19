@@ -1,0 +1,38 @@
+# AI-authored source and refusal witnesses for the bounded PC0 split.
+(import ../tools/loop-executor :as executor)
+(def output ((dyn :args) 1))
+(def enabled (= "1" (os/getenv "BENDER_NATIVE_PC0_ENTRY")))
+(defn ordinary [n x]
+  (var total 0)
+  (var i 0)
+  (while (< i n)
+    (+= total (* i x))
+    (++ i))
+  total)
+(defn make-captured [limit]
+(defn captured {:hint {:params [:double :double] :returns :long}} [cr ci]
+  (var zi 0.0) (var zr 0.0) (var i 0)
+  (while (< i limit)
+    (def zr2 (* zr zr)) (def zi2 (* zi zi))
+    (set zi (+ (* 2.0 (* zr zi)) ci))
+    (set zr (+ (- zr2 zi2) cr))
+    (if (> (+ (* zr zr) (* zi zi)) 4.0) (break))
+    (++ i))
+  i)
+  captured)
+(def captured (make-captured 50))
+(defn effectful [n a]
+  (for i 0 n (put a i i)) a)
+(defn emit-code [id f]
+  (def d (disasm f))
+  (assert (executor/eligible? d))
+  (executor/emit id d))
+(def base (scan-number (get (dyn :args) 2 "800")))
+(def a (emit-code base ordinary))
+(def b (emit-code (+ base 1) captured))
+(def c (emit-code (+ base 2) effectful))
+(assert (= enabled (not (nil? (string/find (string "nx_" base "_pc0") a)))))
+(assert (= enabled (not (nil? (string/find (string "nx_" (+ base 1) "_pc0") b)))))
+(assert (nil? (string/find (string "nx_" (+ base 2) "_pc0") c)) "effects must refuse entry split")
+(spit output (string a "\n" b "\n" c))
+(print "PC0 emitter source/refusal passed")
