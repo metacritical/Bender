@@ -1,4 +1,9 @@
 # AI-authored opt-in PC0-entry split, exact-state differential matrix.
+.PHONY: test-native-deferred-region
+test-native-deferred-region: $(NATIVE_TEST_RUNTIME)
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-deferred-region.sh
+
 .PHONY: test-native-region-emit
 test-native-region-emit: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \

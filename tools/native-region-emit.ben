@@ -28,6 +28,7 @@
   (each [guard failure] (map tuple (certificate :entry-guards) ((certificate :obligations) :guard-failures))
     (core/need (= (guard :pc) (failure :guard-pc) (failure :fallback-pc)) :guard-obligation-mismatch))
   (def resident (= mode "resident")) (def count (d :slotcount))
+  (def deferred (if resident (= "deferred" (os/getenv "BENDER_NATIVE_REGION_PUBLISH")) false))
   (def carried @{})
   (when resident
     (each inv (certificate :invariants)
@@ -42,6 +43,12 @@
     (when resident
       (line "memcpy(s,nxrg_,sizeof nxrg_);")))
   (defn fail [pc] (publish) (line "goto " (if (= pc 0) "nxrg_generic0_" (string "L" pc)) ";"))
+  (defn poll [pc]
+    (if deferred
+      (do (line "/* experimental deferred poll publication: synchronous observers only */")
+          (line "NX_EDGE(); if (bender_native_poll(1)) {")
+          (publish) (line "NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT); }"))
+      (do (publish) (line "NX_EDGE(); if (bender_native_poll(1)) NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT);"))))
   (line "L0:;\n#if FLT_EVAL_METHOD == 0 && !defined(__FAST_MATH__)")
   (line "{ volatile double nx_min_ = 0x1p-1022, nx_half_ = nx_min_ * 0.5, nx_sub_ = 0x1p-1074, nx_one_ = 1.0, nx_sub_keep_ = nx_sub_ * nx_one_;")
   (line "if (fegetround() != FE_TONEAREST || !(nx_half_ > 0.0) || !(nx_sub_keep_ > 0.0)) goto nxrg_generic0_;")
@@ -66,7 +73,9 @@
         (when (get carried (guard :slot))
           (line "nxrv_" (guard :slot) " = bender_unwrap_number(" x ");"))))
     (when (= pc (get ((certificate :invariants) 1) :comparison))
-      (line "#ifdef BENDER_NATIVE_MANDEL_HOOK\nBENDER_NATIVE_MANDEL_HOOK();\n#endif"))
+      (line "#ifdef BENDER_NATIVE_MANDEL_HOOK")
+      (when deferred (publish))
+      (line "BENDER_NATIVE_MANDEL_HOOK();\n#endif"))
     (cond
       (= kind :capture)
       (do
@@ -80,13 +89,13 @@
       (= kind :return) (do (publish) (line "NX_BOUNDARY(" pc ");"))
       (= kind :jump)
       (do (line "NX_TICK();")
-        (when (<= (args 0) 0) (publish) (line "NX_EDGE(); if (bender_native_poll(1)) NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT);"))
+        (when (<= (args 0) 0) (poll pc))
         (line "goto R" (+ pc (args 0)) ";"))
       (= kind :branch)
       (do (line "NX_TICK(); { Bender source_ = " (box (args 0)) ";")
         (def test (case op 'jmpif "bender_truthy(source_)" 'jmpno "!bender_truthy(source_)" 'jmpni "bender_checktype(source_,BENDER_NIL)" "!bender_checktype(source_,BENDER_NIL)"))
         (line "if (" test ") {")
-        (when (<= (args 1) 0) (publish) (line "NX_EDGE(); if (bender_native_poll(1)) NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT);"))
+        (when (<= (args 1) 0) (poll pc))
         (line "goto R" (+ pc (args 1)) "; } }"))
       (= kind :arith)
       (do
