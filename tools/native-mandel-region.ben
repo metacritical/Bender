@@ -1,0 +1,110 @@
+# AI-authored exact-witness AOT experiment; no source-name matching.
+(import ./bytecode-compat :as bc-compat)
+(def- witness '[(ldi 2 0) (ldi 3 0) (ldi 4 0) (ldu 5 0 0)
+  (lt 6 4 5) (jmpno 6 17) (mul 5 3 3) (mul 7 2 2) (mul 8 3 2)
+  (ldi 9 2) (mul 10 9 8) (add 2 10 1) (sub 8 5 7) (add 3 8 0)
+  (mul 8 3 3) (mul 10 2 2) (add 9 8 10) (gtim 8 9 4)
+  (jmpno 8 2) (jmp 3) (addim 4 4 1) (jmp -18) (ret 4)])
+(def- words [555 811 1067 1325 84149795 1115678 50529546 33687306 33753098 133419 134810122 17433094 117770248 525062 50530314 33688074 168298758 67700770 133150 796 17040389 4294962716 1027])
+(defn eligible? [d]
+  (cond
+    (not= 2 (d :arity)) false
+    (not= 2 (d :min-arity)) false
+    (not= 2 (d :max-arity)) false
+    (not= 11 (d :slotcount)) false
+    (not= 23 (length (d :bytecode))) false
+    (not (empty? (or (d :constants) []))) false
+    (not (empty? (or (d :defs) []))) false
+    (not= 1 (length (or (d :environments) []))) false
+    (d :vararg) false
+    (d :structarg) false
+    (d :namedargs) false
+    (not= 0 (band (d :flags) (bnot 0x60dcffff))) false
+    (not= 23 (length (or (d :bytecode-words) []))) false
+    (do
+      (var ok true) (var k 0)
+      (while (< k 23)
+        (def ins ((d :bytecode) k))
+        (def expected (witness k))
+        (if (not= ((d :bytecode-words) k) (words k)) (set ok false))
+        (if (not= (length ins) (length expected)) (set ok false)
+          (if (not= (bc-compat/canonical-op (ins 0)) (expected 0)) (set ok false)
+            (do (var j 1)
+                (while (< j (length ins))
+                  (if (not= (ins j) (expected j)) (set ok false)) (++ j)))))
+        (++ k))
+      ok)))
+
+# Shared guard/domain and operation template for boxed and local-double arms.
+# Read live capture before every comparison; no cached limit. Publish before
+# validation/poll/exit even though the production poll itself reads only VM
+# quantum/auto_suspend and cannot call user code or collect.
+(def- region ``
+#if FLT_EVAL_METHOD == 0
+if (bender_checktype(s[0],BENDER_NUMBER) && bender_checktype(s[1],BENDER_NUMBER) &&
+    bender_unwrap_number(s[0]) >= -2.0 && bender_unwrap_number(s[0]) <= 2.0 &&
+    bender_unwrap_number(s[1]) >= -2.0 && bender_unwrap_number(s[1]) <= 2.0) {
+    @DECL@
+    NX_TICK(); @R@[2] = bender_wrap_integer(0); NX_RETIRE(0);
+    NX_TICK(); @R@[3] = bender_wrap_integer(0); NX_RETIRE(1);
+    NX_TICK(); @R@[4] = bender_wrap_integer(0); NX_RETIRE(2);
+    @RAW_INIT@
+    for (;;) {
+        @PUBLISH@
+        { BenderFunction *nxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;
+          if (!nxfn_ || nxfn_->def != d || d->environments_length <= 0) { NX_BOUNDARY(3); }
+          BenderFuncEnv *nxenv_ = nxfn_->envs[0];
+          if (!nxenv_ || nxenv_->length <= 0 || !bender_env_valid(nxenv_)) { NX_BOUNDARY(3); }
+          s[5] = nxenv_->offset > 0 ? nxenv_->as.fiber->data[nxenv_->offset] : nxenv_->as.values[0];
+          @R@[5] = s[5]; NX_TICK(); NX_RETIRE(3); }
+        if (!bender_checktype(@R@[5],BENDER_NUMBER) ||
+            !(bender_unwrap_number(@R@[5]) >= 0.0 && bender_unwrap_number(@R@[5]) <= 2147483647.0)) {
+            @PUBLISH@
+            goto L4;
+        }
+#ifdef BENDER_NATIVE_MANDEL_HOOK
+        BENDER_NATIVE_MANDEL_HOOK();
+#endif
+        NX_TICK(); @R@[6] = bender_wrap_boolean(@I@ < bender_unwrap_number(@R@[5]));
+        NX_TICK();
+        if (!bender_truthy(@R@[6])) { @PUBLISH@ NX_BOUNDARY(22); }
+        NX_TICK(); @R@[5] = bender_wrap_number(@ZR@ * @ZR@);
+        NX_TICK(); @R@[7] = bender_wrap_number(@ZI@ * @ZI@);
+        NX_TICK(); @R@[8] = bender_wrap_number(@ZR@ * @ZI@);
+        NX_TICK(); @R@[9] = bender_wrap_integer(2); NX_RETIRE(9);
+        NX_TICK(); @R@[10] = bender_wrap_number(bender_unwrap_number(@R@[9]) * bender_unwrap_number(@R@[8]));
+        NX_TICK(); @SET_ZI@ (bender_unwrap_number(@R@[10]) + bender_unwrap_number(@R@[1])) @END_SET@;
+        NX_TICK(); @R@[8] = bender_wrap_number(bender_unwrap_number(@R@[5]) - bender_unwrap_number(@R@[7]));
+        NX_TICK(); @SET_ZR@ (bender_unwrap_number(@R@[8]) + bender_unwrap_number(@R@[0])) @END_SET@;
+        NX_TICK(); @R@[8] = bender_wrap_number(@ZR@ * @ZR@);
+        NX_TICK(); @R@[10] = bender_wrap_number(@ZI@ * @ZI@);
+        NX_TICK(); @R@[9] = bender_wrap_number(bender_unwrap_number(@R@[8]) + bender_unwrap_number(@R@[10]));
+        NX_TICK(); @R@[8] = bender_wrap_boolean(bender_unwrap_number(@R@[9]) > 4.0);
+        NX_TICK();
+        if (bender_truthy(@R@[8])) { NX_TICK(); @PUBLISH@ NX_BOUNDARY(22); }
+        NX_TICK(); @SET_I@ (@I@ + 1.0) @END_SET@;
+        NX_TICK(); NX_EDGE();
+        @PUBLISH@
+        if (bender_native_poll(1)) NX_EXIT(21,BENDER_NATIVE_INTERRUPT);
+    }
+}
+#endif
+``)
+
+(defn lower [d generic mode]
+  (if (not (eligible? d)) generic
+    (do
+      (def resident (= mode "resident"))
+      (var text (string/replace-all "@R@" (if resident "nxml_" "s") region))
+      (set text (string/replace-all "@DECL@" (if resident "Bender nxml_[11]; memcpy(nxml_,s,sizeof nxml_); double nxzi_, nxzr_, nxi_;" "") text))
+      (set text (string/replace-all "@RAW_INIT@" (if resident "nxzi_ = 0.0; nxzr_ = 0.0; nxi_ = 0.0;" "") text))
+      (def publish (if resident "nxml_[2]=bender_wrap_number(nxzi_); nxml_[3]=bender_wrap_number(nxzr_); nxml_[4]=bender_wrap_number(nxi_); memcpy(s,nxml_,sizeof nxml_);" ""))
+      (set text (string/replace-all "@PUBLISH@" publish text))
+      (set text (string/replace-all "@ZI@" (if resident "nxzi_" "bender_unwrap_number(s[2])") text))
+      (set text (string/replace-all "@ZR@" (if resident "nxzr_" "bender_unwrap_number(s[3])") text))
+      (set text (string/replace-all "@I@" (if resident "nxi_" "bender_unwrap_number(s[4])") text))
+      (set text (string/replace-all "@SET_ZI@" (if resident "nxzi_ =" "s[2] = bender_wrap_number(") text))
+      (set text (string/replace-all "@SET_ZR@" (if resident "nxzr_ =" "s[3] = bender_wrap_number(") text))
+      (set text (string/replace-all "@SET_I@" (if resident "nxi_ =" "s[4] = bender_wrap_number(") text))
+      (set text (string/replace-all "@END_SET@" (if resident "" ")") text))
+      (string "L0:;\n" text "\n" (string/replace "L0:;" "nxmg_generic0_:;" generic)))))

@@ -1,0 +1,24 @@
+# AI-authored refusal proof: mutate each word/operand and metadata obligation.
+(import ../tools/native-mandel-region :as region)
+(defn make [limit]
+  (fn [cr ci]
+    (var zi 0.0) (var zr 0.0) (var i 0)
+    (while (< i limit)
+      (def zr2 (* zr zr)) (def zi2 (* zi zi))
+      (set zi (+ (* 2.0 (* zr zi)) ci))
+      (set zr (+ (- zr2 zi2) cr))
+      (if (> (+ (* zr zr) (* zi zi)) 4.0) (break))
+      (++ i)) i))
+(def d (disasm (make 50)))
+(assert (region/eligible? d))
+(for k 0 23
+  (def bad (merge @{} d))
+  (put bad :bytecode-words (array/slice (d :bytecode-words)))
+  (put (bad :bytecode-words) k (+ 1 ((bad :bytecode-words) k)))
+  (assert (not (region/eligible? bad))))
+(each [key value] [[:arity 1] [:min-arity 1] [:max-arity 3] [:slotcount 12]
+                   [:flags 0x20000] [:constants [50]] [:environments []]
+                   [:vararg true] [:structarg true] [:namedargs true]]
+  (def bad (merge @{} d)) (put bad key value)
+  (assert (not (region/eligible? bad))))
+(print "Mandel exact witness/refusal proof passed")
