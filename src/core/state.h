@@ -170,6 +170,7 @@ struct BenderVM {
      * bender_init. One binary can then run both halves of an A/B with a
      * provably identical executor set, and it is an emergency disable. */
     int native_continuation;
+    int native_main_region; /* explicit init-time opt-in, never per-call getenv */
 #ifdef BENDER_NATIVE_EXECUTORS
     /* A single predictable dispatch gate when no descriptor has been
      * published or explicitly attached in this VM. Even a runtime built

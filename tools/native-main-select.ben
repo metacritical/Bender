@@ -1,0 +1,12 @@
+# AI-authored lazy opt-in glue shared by loop selection and boxed emission.
+(def- source (dyn :current-file))
+(def- loaded @{:value nil})
+(defn module []
+  (if (not= "1" (os/getenv "BENDER_NATIVE_MAIN_REGION")) nil
+    (do (when (nil? (loaded :value))
+          (def path (with-dyns [:current-file source]
+            (module/expand-path "native-main-region.ben" ":cur:/:all:")))
+          (put loaded :value (require (string path))))
+        (loaded :value))))
+(defn selected? [d]
+  (def m (module)) (if m (((m 'eligible?) :value) d) false))

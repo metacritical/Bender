@@ -1,0 +1,7 @@
+# AI-authored immediate OR coverage; unsigned8 immediate, int32 lhs guard.
+# Kept separate so the existing near-ceiling executor does not grow.
+(defn emit [out pc destination source immediate]
+  (out "NX_TICK();")
+  (out "NX_INT32(" (string source) "," (string pc) ");")
+  (out "s[" (string destination) "] = bender_wrap_number((double)(int32_t)((int32_t)bender_unwrap_number(s["
+       (string source) "]) | (uint32_t)(" (string immediate) ")));"))

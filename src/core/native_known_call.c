@@ -8,6 +8,7 @@
 #include "compile.h"
 #endif
 #include <bender-native-known-call.h>
+int bender_native_captured_call_enter(BenderFiber *,Bender,int32_t,uint32_t *,uint32_t **);
 
 int bender_native_known_call_enter(BenderFiber *fiber, BenderFuncDef *caller,
         Bender callee, int32_t argc, int32_t proved_argc,
@@ -38,7 +39,19 @@ int bender_native_known_call_enter(BenderFiber *fiber, BenderFuncDef *caller,
     if (!bender_checktype(callee,BENDER_FUNCTION)) return 0;
     BenderFunction *function = bender_unwrap_function(callee);
     BenderFuncDef *def = function->def;
-    if (function->gc.flags & BENDER_FUNCFLAG_TRACE || def->environments_length ||
+    uint32_t call_index = (uint32_t)((address-base)/sizeof(uint32_t));
+    const BenderNativeCode *caller_code = caller->native_code;
+    int captured_site = bender_vm.native_main_region && caller_code &&
+        caller_code->shift_boundary_contract && caller_code->known_capture_mask &&
+        caller_code->length == caller->bytecode_length &&
+        (call_index >> 6) < (uint32_t)caller_code->region_mask_words &&
+        bender_native_region_allowed(caller_code,(int32_t)call_index) &&
+        (caller_code->known_capture_mask[call_index >> 6] & (UINT64_C(1) << (call_index & 63))) && proved_argc == 2;
+    if (captured_site && (caller->native_verified != caller_code ||
+            caller->native_verified_epoch != bender_vm.native_epoch) &&
+            !bender_native_revalidate(caller)) return 0;
+    if (function->gc.flags & BENDER_FUNCFLAG_TRACE ||
+            (def->environments_length && !captured_site) ||
             def->arity != argc || def->min_arity != argc || def->max_arity != argc)
         return 0;
     uint32_t generation = bender_native_registry_generation();
@@ -59,7 +72,9 @@ int bender_native_known_call_enter(BenderFiber *fiber, BenderFuncDef *caller,
 #ifdef BENDER_NATIVE_KNOWN_WARM_HOOK
     BENDER_NATIVE_KNOWN_WARM_HOOK(def);
 #endif
-    int result = bender_native_call_enter(fiber,callee,argc,callpc,out_pc);
+    int result = captured_site ?
+        bender_native_captured_call_enter(fiber,callee,argc,callpc,out_pc) :
+        bender_native_call_enter(fiber,callee,argc,callpc,out_pc);
     if (result == 1) bender_vm.native_known_calls++;
     return result;
 #else

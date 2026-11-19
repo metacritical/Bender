@@ -1360,6 +1360,8 @@ typedef struct BenderNativeCode {
     const uint64_t *region_mask; /* bit per instruction PC: native entry allowed */
     int32_t length, slotcount, arity, min_arity, max_arity, flags, constants_length;
     int32_t region_mask_words; /* == (length + 63) / 64 when length > 0 */
+    uint32_t shift_boundary_contract; /* opt-in boxed main-region only; default0 */
+    const uint64_t *known_capture_mask; /* proven plain-call sites; same mask length */
 } BenderNativeCode;
 BENDER_API int bender_native_register(BenderFunction *, const BenderNativeCode *);
 BENDER_API int bender_native_matches(BenderFuncDef *, const BenderNativeCode *);

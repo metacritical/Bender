@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "authorship": "AI-authored",
+  "scratch": "/tmp/aot-main-region-7svlembv",
+  "frozen": true,
+  "cleared_for_timing": false,
+  "arms": [
+    {
+      "arm": "control",
+      "path": "/tmp/aot-main-region-7svlembv/control/image",
+      "sha256": "aa163b52506304a53d8ee2074783edd488ec678d1db695a0c22661942b42f6bc",
+      "native_c": "/tmp/aot-main-region-7svlembv/control/image-native/native.c",
+      "native_sha256": "4dec02dcb124236585f04135f1a164bb7b95c901df39f7a97ad7fdcabdd9fd4b",
+      "guard_sites": 3,
+      "fp_gate_linked": true,
+      "poll_calls": 2,
+      "assembly": "/tmp/aot-main-region-7svlembv/control/linked.asm",
+      "outputs": [
+        {
+          "n": 200,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "bytes": 5011
+        },
+        {
+          "n": 1600,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "bytes": 320013
+        }
+      ],
+      "link_command": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-ffp-contract=off",
+        "-fno-fast-math",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/Users/pankajdoharey/Development/Projects/janet/build",
+        "-I",
+        "/Users/pankajdoharey/Development/Projects/janet/src/include",
+        "/tmp/aot-main-region-7svlembv/control/image.c",
+        "/tmp/aot-main-region-7svlembv/control/image-native/native.c",
+        "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/tmp/aot-main-region-7svlembv/control/image"
+      ],
+      "activation": {
+        "n": 1600,
+        "known_calls_stat18": 0,
+        "pc0": 2560000,
+        "resumes": 306388,
+        "region_visits": 56594233,
+        "main_entries_by_original_pc": {},
+        "probe_binary": "/tmp/aot-main-region-7svlembv/control/activation",
+        "probe_sha256": "379453e065f00bdeaf89bc95b292ecbbeafe0e59885805d8ef50adb19f1dbcfa",
+        "probe_c": "/tmp/aot-main-region-7svlembv/control/activation.c",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-w",
+          "-DBENDER_AOT_NATIVE_INIT",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/build",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/src/include",
+          "/tmp/aot-main-region-7svlembv/control/image.c",
+          "/tmp/aot-main-region-7svlembv/control/activation.c",
+          "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/tmp/aot-main-region-7svlembv/control/activation"
+        ],
+        "log": "/tmp/aot-main-region-7svlembv/control/activation.log",
+        "timing_eligible": false
+      }
+    },
+    {
+      "arm": "main-region",
+      "path": "/tmp/aot-main-region-7svlembv/main-region/image",
+      "sha256": "00df0ba5d56a2842c20c6c2de122e0b7ef52e5cbde1308bc7d081f50e67fe51f",
+      "native_c": "/tmp/aot-main-region-7svlembv/main-region/image-native/native.c",
+      "native_sha256": "e08a6573064ce7146e7671c4542fe86eca7e1567cffab9542fd582d54a9905e0",
+      "guard_sites": 3,
+      "fp_gate_linked": true,
+      "poll_calls": 2,
+      "assembly": "/tmp/aot-main-region-7svlembv/main-region/linked.asm",
+      "outputs": [
+        {
+          "n": 200,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "bytes": 5011
+        },
+        {
+          "n": 1600,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "bytes": 320013
+        }
+      ],
+      "link_command": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-ffp-contract=off",
+        "-fno-fast-math",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/Users/pankajdoharey/Development/Projects/janet/build",
+        "-I",
+        "/Users/pankajdoharey/Development/Projects/janet/src/include",
+        "/tmp/aot-main-region-7svlembv/control/image.c",
+        "/tmp/aot-main-region-7svlembv/main-region/image-native/native.c",
+        "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/tmp/aot-main-region-7svlembv/main-region/image"
+      ],
+      "activation": {
+        "n": 1600,
+        "known_calls_stat18": 2560000,
+        "pc0": 2560000,
+        "resumes": 306388,
+        "region_visits": 56594233,
+        "main_entries_by_original_pc": {
+          "40": 1600,
+          "45": 2560000,
+          "50": 12812,
+          "51": 2560000,
+          "60": 1587,
+          "61": 320000,
+          "64": 12759
+        },
+        "probe_binary": "/tmp/aot-main-region-7svlembv/main-region/activation",
+        "probe_sha256": "2b5d72499c031f80d0fd4885e95e31df1d73eb581ab902b6c31b259c747f4a5e",
+        "probe_c": "/tmp/aot-main-region-7svlembv/main-region/activation.c",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-w",
+          "-DBENDER_AOT_NATIVE_INIT",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/build",
+          "-I",
+          "/Users/pankajdoharey/Development/Projects/janet/src/include",
+          "/tmp/aot-main-region-7svlembv/control/image.c",
+          "/tmp/aot-main-region-7svlembv/main-region/activation.c",
+          "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/tmp/aot-main-region-7svlembv/main-region/activation"
+        ],
+        "log": "/tmp/aot-main-region-7svlembv/main-region/activation.log",
+        "timing_eligible": false
+      }
+    }
+  ],
+  "runtime_sha256": "df9fab052c3cf08249a6c687f76a65e3e01b2b5a675dc305a499b5de589b830a",
+  "source_sha256": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+  "hashes": {
+    "tools/native-region-emit.ben": "c034829bf2ab22aaeb26d6c9cd6c47cd4329f273a9cb60b59f644d4eded28c62",
+    "tools/native-pc0-entry.ben": "7eaa847ccc1d74f14d447e976c605fdf3cd35ee690bee15d42ede8c5d55b819a",
+    "tools/native-region-proof.ben": "7bcec95f8ec26b78ad050e8431a35c608b8b8f4b29a7964283132b74381c6a12"
+  },
+  "tests": {
+    "structural_instances": {
+      "whole_aot": {
+        "words": 79,
+        "header": 40,
+        "latch": 64,
+        "divide": 44,
+        "call": 50,
+        "append": 60,
+        "entries": [
+          40,
+          45,
+          51,
+          61
+        ]
+      },
+      "eval": {
+        "words": 77,
+        "header": 39,
+        "latch": 62,
+        "divide": 43,
+        "call": 49,
+        "append": 58,
+        "entries": [
+          39,
+          44,
+          50,
+          59
+        ]
+      }
+    },
+    "main_matrix_log": "/tmp/main-region-verified.log",
+    "golden_log": "/tmp/main-region-golden.log",
+    "native_log": "/tmp/main-region-native-final.log",
+    "known_call_log": "/tmp/main-known-tests.log",
+    "return_gc_log": "/tmp/main-return-tests.log",
+    "stale_artifacts_excluded": {
+      "/tmp/main-region-aot-E3GpQzZQ": "initial inclusive2^30 shift guard; not frozen"
+    }
+  },
+  "source_hashes": {
+    "tools/native-main-region.ben": "0eff761903893943f2c329f1ee7a2d26cb872195606a8a1d4494e7778238db7a",
+    "tools/native-main-select.ben": "359dd8332f3f40d5490627495afc0158c65d91ae8203f59f2d91d83ec8539c45",
+    "tools/loop-executor.ben": "fd43dffe979bd32e4754087c0140ab9552cbcd9c0af8e463bc14ca13bd8a0920",
+    "src/core/native_known_call.c": "05573963abb9ae68dc778d9e2a3c021e447859b24579167d35d2b3ad36ba4e63",
+    "src/core/native_registry.c": "a2f0d783b2dd31272f3c271cad26622bc878758bc32308e0d67b34edbaf89fd5",
+    "src/core/vm.c": "e5e54faf09095396b4af808974def09323aadbd4b6aa2463935ce798af9bbec9",
+    "src/include/bender.h": "dfea1d056ef389cf0f891a9887f7bbee5d7faa7daacaf62a9dfa52410804a9c7",
+    "test/native-main-region.c": "e99baf715d490c86679844f5e90e6f68983a4bc802df780dfa753002ed00694b"
+  },
+  "environment_contract": {
+    "callee_frozen_flags_decimal": 1625030656,
+    "callee_frozen_flags_hex": "0x60dc0000",
+    "needsenv": false,
+    "hasenvs": true,
+    "environments_length": 1,
+    "policy": "outer-capture readers with NEEDSENV clear only; local environment exposure refused",
+    "test_log": "/tmp/main-needsenv-final.log",
+    "scratch": "/tmp/main-needsenv-final-3jpCruEV/main-region-91ivT4B3",
+    "needsenv_fixture_flags_hex": "0x62f60000",
+    "borim_unflagged_independent_test": true,
+    "five_configs_green": true,
+    "frozen_artifacts_unchanged": true
+  }
+}

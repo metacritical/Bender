@@ -121,9 +121,18 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
             case JOP_MAKE_TUPLE: case JOP_MAKE_SCRATCH_TUPLE:
             case JOP_MAKE_STRING: case JOP_MAKE_STRUCT:
             case JOP_MAKE_TABLE: case JOP_MAKE_BRACKET_TUPLE:
-            case JOP_BAND: case JOP_BOR: case JOP_BXOR: case JOP_BNOT:
-            /* Signed shifts remain emitter-only: VM C semantics are undefined
-             * outside the defined signed-shift domain; do not attach them. */
+            case JOP_BAND: case JOP_BOR: case JOP_BXOR: case JOP_BNOT: break;
+            case JOP_BOR_IMMEDIATE:
+                if (!n->shift_boundary_contract) return 0;
+                break;
+            case JOP_SHIFT_LEFT: case JOP_SHIFT_LEFT_IMMEDIATE:
+            case JOP_SHIFT_RIGHT: case JOP_SHIFT_RIGHT_IMMEDIATE:
+            case JOP_SHIFT_RIGHT_UNSIGNED: case JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE:
+                /* Only reviewed descriptor contract admits these words:
+                 * out-of-region shifts are boundaries; guarded in-region
+                 * shifts stay strictly within the VM's defined domain. */
+                if (!n->shift_boundary_contract) return 0;
+                break;
             case JOP_DIVIDE: case JOP_DIVIDE_NUM:
             case JOP_DIVIDE_IMMEDIATE: case JOP_DIVIDE_FLOOR:
             case JOP_MODULO: case JOP_REMAINDER: break;

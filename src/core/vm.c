@@ -620,8 +620,8 @@ BENDER_API void bender_native_alias_after_call(void) {
  * first byte of fiber state changes, so the executor's ordinary exit at the
  * call PC leaves the interpreter to perform the call exactly once. */
 
-BENDER_API int bender_native_call_enter(BenderFiber *fiber, Bender callee, int32_t argc,
-                                      uint32_t *callpc, uint32_t **out_npc) {
+static int native_call_enter_impl(BenderFiber *fiber, Bender callee, int32_t argc,
+                                  uint32_t *callpc, uint32_t **out_npc, int allow_capture) {
 #ifdef BENDER_NATIVE_EXECUTORS
     /* Runtime off-switch first: one load, and it makes the whole feature
      * disappear without rebuilding. */
@@ -647,7 +647,7 @@ BENDER_API int bender_native_call_enter(BenderFiber *fiber, Bender callee, int32
                           BENDER_FUNCDEF_FLAG_NEEDSENV |
                           BENDER_FUNCDEF_FLAG_STRUCTARG |
                           BENDER_FUNCDEF_FLAG_NAMEDARGS)) goto refuse;
-        if (def->environments_length != 0) goto refuse;
+        if (!allow_capture && def->environments_length != 0) goto refuse;
         /* funcframe's arity gate, pre-checked so it cannot fail after we
          * commit. `&opt` parameters give min_arity < max_arity with no
          * VARARG flag and omitted optionals are nil-filled by funcframe,
@@ -701,10 +701,28 @@ refuse:
     (void) argc;
     (void) callpc;
     (void) out_npc;
+    (void) allow_capture;
     return 0;
 #endif
 }
 
+BENDER_API int bender_native_call_enter(BenderFiber *fiber, Bender callee, int32_t argc,
+                                      uint32_t *callpc, uint32_t **out_npc) {
+    if (bender_checktype(callee,BENDER_FUNCTION) &&
+            bender_unwrap_function(callee)->def->environments_length != 0) {
+        bender_vm.native_continuation_refusals++;
+        return 0;
+    }
+    return native_call_enter_impl(fiber,callee,argc,callpc,out_npc,0);
+}
+
+/* Internal reviewed route; actual closure frame is installed by funcframe
+ * before the shared collection seam. Legacy public entry never enables it. */
+int bender_native_captured_call_enter(BenderFiber *fiber, Bender callee, int32_t argc,
+                                      uint32_t *callpc, uint32_t **out_npc) {
+    if (!bender_vm.native_main_region) return 0;
+    return native_call_enter_impl(fiber,callee,argc,callpc,out_npc,1);
+}
 
 #ifdef BENDER_NATIVE_EXECUTORS
 /* Bound on frames chained inside one trampoline entry. A native recursion
@@ -4267,6 +4285,8 @@ int bender_init(void) {
     /* Native-to-native continuation is on unless explicitly disabled, so one
      * binary can run both halves of an A/B with an identical executor set. */
     bender_vm.native_continuation = getenv("BENDER_NATIVE_NO_CONTINUATION") == NULL;
+    { const char *main_region = getenv("BENDER_NATIVE_MAIN_REGION");
+      bender_vm.native_main_region = main_region && !strcmp(main_region,"1"); }
     bender_native_private_init();
     /* AI-authored run-time switches (S3-lite, S1-a). These are process-wide
      * ints that executors read without synchronization, so they are

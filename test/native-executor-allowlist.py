@@ -60,7 +60,7 @@ def emitter_opcodes(source):
     return admitted
 
 
-def verifier_opcodes(source, assembler):
+def verifier_opcodes(source, assembler, contract=False):
     fn = one(r"static int native_structure_matches\(.*?\) \{(.*?)\n\}\s*\n\s*int bender_native_matches", source, VERIFIER)
     cases = one(r"switch \(n->words\[i\] & 0xFF\) \{(.*?)\bdefault:\s*return 0;", fn, VERIFIER)
     opcodes = re.findall(r"\bcase\s+(JOP_[A-Z0-9_]+)\s*:", cases)
@@ -73,13 +73,23 @@ def verifier_opcodes(source, assembler):
     unknown = set(opcodes) - by_opcode.keys()
     if unknown:
         raise ValueError(f"{ASSEMBLER}: missing mnemonic for {', '.join(sorted(unknown))}")
-    return {by_opcode[opcode] for opcode in opcodes}
+    admitted = {by_opcode[opcode] for opcode in opcodes}
+    guarded = set()
+    for labels in re.findall(r"((?:case JOP_[A-Z0-9_]+:\s*)+)(?:(?!break;).)*?if \(!n->shift_boundary_contract\) return 0;\s*break;", cases, re.DOTALL):
+        guarded.update(by_opcode[op] for op in re.findall(r"case (JOP_[A-Z0-9_]+):", labels))
+    required = {"borim", "sl", "slim", "sr", "srim", "sru", "sruim"}
+    if guarded != required:
+        raise ValueError(f"{VERIFIER}: exact shift_boundary_contract guard required: {guarded}")
+    return admitted if contract else admitted - guarded
 
 
 def main():
     try:
         emitted = emitter_opcodes(EMITTER.read_text())
         verified = verifier_opcodes(VERIFIER.read_text(), ASSEMBLER.read_text())
+        flagged = verifier_opcodes(VERIFIER.read_text(), ASSEMBLER.read_text(), contract=True)
+        assert not (verified & (EMITTER_ONLY | EXCLUDED | {"borim"}))
+        assert flagged - verified == EMITTER_ONLY | EXCLUDED | {"borim"}
     except ValueError as exc:
         print(f"native opcode contract: {exc}", file=sys.stderr)
         return 1
@@ -98,7 +108,7 @@ def main():
         print("native opcode contract mismatch:\n  " + "\n  ".join(failures), file=sys.stderr)
         return 1
     print(f"native opcode contract: {len(verified)}/{len(emitted)} emitter opcodes admitted; "
-          "sl/slim/sr/srim deliberately emitter-only; sru/sruim excluded")
+          "unflagged shifts/borim refused; descriptor shift_boundary_contract admits boundary-only subset")
     return 0
 
 

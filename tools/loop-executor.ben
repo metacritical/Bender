@@ -6,6 +6,7 @@
 # constants are loaded from the live pool; descriptors never embed GC pointers.
 
 (import ./bytecode-compat :as bc-compat)
+(import ./native-main-select :as main-region)
 
 (import ./loop-executor-call :as call-ladder)
 (import ./native-numeric-loop :as numeric-loop)
@@ -191,7 +192,7 @@ static inline int nx_checkint(Bender x) {
              (and (get branches ($0 0)) (<= ($0 2) 0))) (d :bytecode)))
 
 (defn eligible? [d]
-  (and (base-eligible? d) (has-loop? d)))
+  (if (main-region/selected? d) true (and (base-eligible? d) (has-loop? d))))
 
 # A loop is not required to amortize a native entry when the whole leaf body
 # is a short straight-line run: PGO can select these separately. They still
@@ -445,9 +446,11 @@ static inline int nx_checkint(Bender x) {
   (def b @"")
   (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
   (def tag (string "nx_" id))
-  (def mask (if s1a-on
+  (def main (if (main-region/selected? d) (main-region/module) nil))
+  (def main-plan (if main (((main 'plan) :value) d) nil))
+  (def mask (if main (((main 'mask) :value) main-plan (length (d :bytecode))) (if s1a-on
                (region-mask (d :bytecode) (native-run-lengths-s1a (d :bytecode) receivers))
-               (region-mask (d :bytecode))))
+               (region-mask (d :bytecode)))))
   (def numeric-sum? (numeric-sum-pattern? d))
   (def numeric-loop? (numeric-loop/pattern? d))
   (def tuple-module (tuple-read-module))
@@ -485,6 +488,7 @@ static inline int nx_checkint(Bender x) {
   (when (not (empty? mask))
     (out "static const uint64_t " tag "_mask[] = {"
          (string/join mask ",") "};"))
+  (if main (((main 'capture-decl) :value) out tag main-plan (length (d :bytecode))))
   (def function-start (length b))
   (def function-head (string "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"))
   (def body-start (+ function-start (length function-head)))
@@ -562,6 +566,7 @@ static inline int nx_checkint(Bender x) {
        "\n#define NX_INT32(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } { double nxd_ = bender_unwrap_number(s[S]); "
        "if (!(nxd_ >= -2147483648.0 && nxd_ <= 2147483647.0 && nxd_ == (double)(int32_t)nxd_)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } } while (0)"
        "")
+  (if main (((main 'entry-hook) :value) out main-plan))
   (def dispatch-start (- (length b) 1))
   (out "switch (*pc - d->bytecode) {")
   (each k (range (length (d :bytecode))) (out "case " (string k) ": goto L" (string k) ";"))
@@ -613,6 +618,7 @@ static inline int nx_checkint(Bender x) {
     (when (if scalar-region (= k ((scalar-region :contract) :header)) false)
       (out (((scalar-module 'emit-head) :value) d scalar-region)))
     (cond
+      (if main (((main 'body) :value) out d main-plan k) false) nil
       (and numeric-sum? (= k 1)) (do (out "NX_TICK();")
                                  (out "s[2] = bender_wrap_integer(0); goto L2;"))
       (and numeric-sum? (= k 2)) nil
@@ -976,7 +982,7 @@ static inline int nx_checkint(Bender x) {
        (string/join (map string [(length (d :bytecode)) (d :slotcount) (d :arity)
                                  (d :min-arity) (d :max-arity) (d :flags)
                                  (length (or (d :constants) []))]) ",") ","
-       (string (length mask)) "};")
+       (string (length mask)) (if main (string ",1," tag "_capture_mask};") "};"))
   (def pc0 (pc0-module))
   (if pc0
     (if (((pc0 'eligible?) :value) d (if numeric-sum? true (if numeric-loop? true (if tuple-read? true (if tuple-dot? true scalar-region)))))
