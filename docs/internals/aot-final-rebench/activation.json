@@ -1,0 +1,29 @@
+{
+  "probe_binary": "/tmp/aot-final-vozyfvom/mandelbrot-probe/probe",
+  "probe_sha256": "6051c075615a93871fa26e1cb87b8ef93c0c34d7ab1aca3e0a3d2864df4f04b7",
+  "source_sha256": "69cd680c3d418ac638dbca3ddcb5e08a382e4be1cdaf2df4dda33fdcae006fd9",
+  "command": [
+    "/usr/bin/clang",
+    "-O3",
+    "-fwrapv",
+    "-fno-math-errno",
+    "-fno-trapping-math",
+    "-ffp-contract=off",
+    "-w",
+    "-DBENDER_AOT_NATIVE_INIT",
+    "-I",
+    "/Users/pankajdoharey/Development/Projects/janet/build",
+    "-I",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include",
+    "/tmp/aot-final-vozyfvom/mandelbrot/best/image.c",
+    "/tmp/aot-final-vozyfvom/mandelbrot-probe/native.c",
+    "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+    "-lm",
+    "-lpthread",
+    "-o",
+    "/tmp/aot-final-vozyfvom/mandelbrot-probe/probe"
+  ],
+  "stderr": "native_init: available 1 frame executors\nFINAL_ACTIVATION pc0=2560000 resume=306388 region=56594233 view_ok=2866388 view_fail=0\n",
+  "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+  "note": "view_ok counts accessor successes per invocation, not dynamic poll fast branch count; only instrumented probe."
+}
