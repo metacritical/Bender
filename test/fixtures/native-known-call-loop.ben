@@ -1,0 +1,10 @@
+# AI-authored test-only callee with actual backedge interrupt opportunity.
+# Result equals a+b for the dyadic test domain; ordinary source and real frames.
+(defn known-loop-leaf [a b]
+  (var i 0)
+  (var result a)
+  (while (< i 2)
+    (+= result (* b 0.5))
+    (++ i))
+  result)
+(assert (= 2.75 (known-loop-leaf 2.25 0.5)))
