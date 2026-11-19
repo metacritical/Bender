@@ -1,0 +1,310 @@
+{
+  "eager-1": {
+    "running_samples": 651,
+    "categories": {
+      "runtime_system_other": 57,
+      "unresolved": 4,
+      "vm_outer": 156,
+      "pc0_other": 163,
+      "tls_ambiguous": 55,
+      "poll_helper": 67,
+      "native_transition": 56,
+      "generic_resume": 48,
+      "poll_seam": 21,
+      "capture_validation": 24
+    },
+    "top_pc0_pcs": [
+      [
+        "0x100001dc0",
+        43
+      ],
+      [
+        "0x100001d68",
+        19
+      ],
+      [
+        "0x100001df8",
+        19
+      ],
+      [
+        "0x100001d8c",
+        13
+      ],
+      [
+        "0x100001d04",
+        11
+      ],
+      [
+        "0x100001d3c",
+        8
+      ],
+      [
+        "0x100001d28",
+        8
+      ],
+      [
+        "0x100001d1c",
+        7
+      ],
+      [
+        "0x100001d98",
+        6
+      ],
+      [
+        "0x100001d14",
+        6
+      ],
+      [
+        "0x100001ed4",
+        5
+      ],
+      [
+        "0x100001d7c",
+        5
+      ],
+      [
+        "0x100001dcc",
+        5
+      ],
+      [
+        "0x100001d0c",
+        4
+      ],
+      [
+        "0x100001d34",
+        4
+      ]
+    ]
+  },
+  "eager-2": {
+    "running_samples": 664,
+    "categories": {
+      "unresolved": 3,
+      "runtime_system_other": 56,
+      "vm_outer": 162,
+      "poll_helper": 89,
+      "native_transition": 58,
+      "pc0_other": 157,
+      "tls_ambiguous": 44,
+      "capture_validation": 19,
+      "poll_seam": 15,
+      "generic_resume": 61
+    },
+    "top_pc0_pcs": [
+      [
+        "0x100001dc0",
+        30
+      ],
+      [
+        "0x100001d8c",
+        27
+      ],
+      [
+        "0x100001df8",
+        14
+      ],
+      [
+        "0x100001d28",
+        11
+      ],
+      [
+        "0x100001d04",
+        10
+      ],
+      [
+        "0x100001d68",
+        10
+      ],
+      [
+        "0x100001d3c",
+        9
+      ],
+      [
+        "0x100001ed4",
+        8
+      ],
+      [
+        "0x100001d1c",
+        6
+      ],
+      [
+        "0x100001d54",
+        5
+      ],
+      [
+        "0x100001d98",
+        5
+      ],
+      [
+        "0x100001d7c",
+        4
+      ],
+      [
+        "0x100001dcc",
+        4
+      ],
+      [
+        "0x100001d34",
+        3
+      ],
+      [
+        "0x100002670",
+        3
+      ]
+    ]
+  },
+  "deferred-1": {
+    "running_samples": 623,
+    "categories": {
+      "runtime_system_other": 40,
+      "unresolved": 1,
+      "tls_ambiguous": 52,
+      "poll_helper": 88,
+      "native_transition": 72,
+      "vm_outer": 140,
+      "pc0_other": 145,
+      "generic_resume": 68,
+      "capture_validation": 12,
+      "poll_seam": 5
+    },
+    "top_pc0_pcs": [
+      [
+        "0x100001dd0",
+        50
+      ],
+      [
+        "0x100001d90",
+        21
+      ],
+      [
+        "0x100001d24",
+        16
+      ],
+      [
+        "0x100001d3c",
+        13
+      ],
+      [
+        "0x100001d6c",
+        12
+      ],
+      [
+        "0x100001d74",
+        7
+      ],
+      [
+        "0x100001d00",
+        7
+      ],
+      [
+        "0x100001d08",
+        6
+      ],
+      [
+        "0x100001e18",
+        4
+      ],
+      [
+        "0x100001eec",
+        3
+      ],
+      [
+        "0x100001e50",
+        2
+      ],
+      [
+        "0x100001ee8",
+        1
+      ],
+      [
+        "0x100001efc",
+        1
+      ],
+      [
+        "0x100001f20",
+        1
+      ],
+      [
+        "0x100001cf4",
+        1
+      ]
+    ]
+  },
+  "deferred-2": {
+    "running_samples": 623,
+    "categories": {
+      "runtime_system_other": 46,
+      "unresolved": 3,
+      "tls_ambiguous": 48,
+      "pc0_other": 174,
+      "vm_outer": 137,
+      "native_transition": 61,
+      "poll_helper": 67,
+      "generic_resume": 66,
+      "capture_validation": 12,
+      "poll_seam": 9
+    },
+    "top_pc0_pcs": [
+      [
+        "0x100001dd0",
+        59
+      ],
+      [
+        "0x100001d3c",
+        18
+      ],
+      [
+        "0x100001d90",
+        17
+      ],
+      [
+        "0x100001d24",
+        14
+      ],
+      [
+        "0x100001d6c",
+        12
+      ],
+      [
+        "0x100001d74",
+        10
+      ],
+      [
+        "0x100001e18",
+        9
+      ],
+      [
+        "0x100001eec",
+        7
+      ],
+      [
+        "0x100001d00",
+        6
+      ],
+      [
+        "0x100001d08",
+        4
+      ],
+      [
+        "0x100001ee8",
+        4
+      ],
+      [
+        "0x100001f20",
+        3
+      ],
+      [
+        "0x10000268c",
+        2
+      ],
+      [
+        "0x100001dec",
+        2
+      ],
+      [
+        "0x100001f14",
+        2
+      ]
+    ]
+  }
+}
