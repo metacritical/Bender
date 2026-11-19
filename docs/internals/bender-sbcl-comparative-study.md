@@ -289,7 +289,7 @@ this study as coverage success.
 
 - Exact protocol/inputs: [bender-sbcl-study-protocol.md](bender-sbcl-study-protocol.md),
   [bender-sbcl-study-inputs.json](bender-sbcl-study-inputs.json).
-- Code: test/bench-study-kernels.ben, bench-study-sbcl.lisp,
+- Code: study/bench-study-kernels.ben, bench-study-sbcl.lisp,
   bench-study-bender.c, bench-study-emit.ben, bench-study-build.sh,
   bench-study-correct.py, bench-study-run.py, bench-study-codebytes.py,
   bench-study-census.py. These are AI-authored measurement artifacts.

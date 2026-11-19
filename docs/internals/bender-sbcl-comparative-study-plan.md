@@ -14,7 +14,7 @@
 - docs/internals/bender-sbcl-comparative-study.md: result/bytes/time/coverage tables, explanations and deployment correction.
 - bender-sbcl-study-protocol.md and study-inputs.json: frozen protocol and exact cases.
 - bender-sbcl-study-evidence/: raw trials, exact machine/bytecode bytes, sources, generated C, census, provenance and SHA256 manifest.
-- test/bench-study-*: reproducible build, correctness, extraction, census and fixed-run drivers.
+- study/bench-study-*: reproducible build, correctness, extraction, census and fixed-run drivers.
 
 ## Boundaries
 No global language ranking, whole-Benchmarksgame timing, universal scheduler/IEEE equivalence or startup-free PMU claim. No new runtime optimization, matcher fix, commit or push performed for the study. The broader compiler optimization goal remains incomplete. Future work should fix and test source metadata eligibility before claiming resident production coverage, separately from this frozen study.

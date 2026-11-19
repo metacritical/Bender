@@ -55,7 +55,7 @@ Bender:
   total)
 ```
 
-SBCL kernel (`test/bench-weighted-sbcl.lisp`):
+SBCL kernel (`study/bench-weighted-sbcl.lisp`):
 
 ```lisp
 (declaim (notinline weighted-kernel))
@@ -183,15 +183,15 @@ No additional benchmark execution was performed by reviewers.
 ## Reproduction and durable evidence
 
 Protocol: [bender-sbcl-weighted-protocol.md](bender-sbcl-weighted-protocol.md).
-Driver source: `test/bench-weighted-sbcl.lisp`; fixed runner:
-`test/bench-weighted-compare.py`. Compile SBCL source once outside trials:
+Driver source: `study/bench-weighted-sbcl.lisp`; fixed runner:
+`study/bench-weighted-compare.py`. Compile SBCL source once outside trials:
 
 ```sh
 /opt/homebrew/bin/sbcl --noinform --no-sysinit --no-userinit --non-interactive \
-  --eval '(compile-file "test/bench-weighted-sbcl.lisp" :output-file "<private>/weighted.fasl")'
+  --eval '(compile-file "study/bench-weighted-sbcl.lisp" :output-file "<private>/weighted.fasl")'
 # Freeze source/FASL/runtime/core/command hashes in a manifest, inspect code,
 # then run the fixed protocol (output path must be new):
-python3 test/bench-weighted-compare.py <manifest.json> <private>/fixed-pairs
+python3 study/bench-weighted-compare.py <manifest.json> <private>/fixed-pairs
 ```
 
 Raw root `/tmp/bender-sbcl-weighted-UXOcc9b6`; compile/disassembly root
