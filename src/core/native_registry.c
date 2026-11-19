@@ -307,6 +307,31 @@ uint32_t bender_native_registry_generation(void) {
 #endif
 }
 
+const BenderNativeCode *bender_native_unique_lookup(BenderFuncDef *d) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    if (!d) return NULL;
+#ifdef BENDER_NATIVE_KNOWN_LOOKUP_HOOK
+    BENDER_NATIVE_KNOWN_LOOKUP_HOOK(d);
+#endif
+    uint64_t key = native_def_key(d);
+    uint32_t bucket = (uint32_t)key & (BENDER_NATIVE_REGISTRY_BUCKETS - 1);
+    const BenderNativeCode *unique = NULL;
+    for (int32_t i = native_registry_buckets[bucket] - 1; i >= 0;
+            i = native_registry_chain[i]) {
+        if (native_registry_keys[i] != key ||
+                !native_shape_prefilter(d,native_registry[i])) continue;
+        if (bender_native_matches(d,native_registry[i])) {
+            if (unique) return NULL;
+            unique = native_registry[i];
+        }
+    }
+    return unique;
+#else
+    (void)d;
+    return NULL;
+#endif
+}
+
 int bender_native_try_attach(BenderFuncDef *d) {
 #ifdef BENDER_NATIVE_EXECUTORS
     d->native_attach_gen = native_registry_gen;
@@ -368,6 +393,7 @@ uint64_t bender_native_stat(int which) {
         case BENDER_NATIVE_STAT_ATTACH_NOMATCH: return bender_vm.native_attach_nomatch;
         case BENDER_NATIVE_STAT_VM_EXITS: return bender_vm.native_vm_exits;
         case BENDER_NATIVE_STAT_CONTINUATIONS: return bender_vm.native_continuations;
+        case BENDER_NATIVE_STAT_KNOWN_CALLS: return bender_vm.native_known_calls;
         case BENDER_NATIVE_STAT_CONTINUATION_REFUSALS: return bender_vm.native_continuation_refusals;
         case BENDER_NATIVE_STAT_NATIVE_RETURNS: return bender_vm.native_returns;
         case BENDER_NATIVE_STAT_INTERP_CALLS: return bender_vm.native_interp_calls;

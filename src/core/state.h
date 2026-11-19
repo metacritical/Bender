@@ -143,6 +143,7 @@ struct BenderVM {
      * when the callee is pure. `native_returns` counts native JOP_RETURN
      * edges taken by bender_native_ret_pop. */
     uint64_t native_continuations;
+    uint64_t native_known_calls; /* subset committed by opt-in known-call gate */
     uint64_t native_continuation_refusals;
     uint64_t native_returns;
     uint64_t native_interp_calls;

@@ -1,4 +1,10 @@
 # AI-authored opt-in PC0-entry split, exact-state differential matrix.
+.PHONY: test-native-known-call
+test-native-known-call: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-known-call requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-known-call.sh
+
 .PHONY: test-native-poll-visible
 test-native-poll-visible: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-poll-visible requires NATIVE_EXECUTORS=1' >&2; exit 1; }

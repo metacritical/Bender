@@ -106,6 +106,8 @@ BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wra
     o->native_code = NULL;
     o->native_attach_gen = 0;
     o->native_verified = NULL;
+    o->native_known_code = NULL;
+    o->native_known_registry_gen = 0;
     o->native_inline_epoch = 0;
     o->native_verified_epoch = 0;
     int32_t w = 0;
@@ -140,6 +142,8 @@ BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wra
     d->symbolmap_length = 0;
     d->native_code = NULL;
     d->native_verified = NULL;
+    d->native_known_code = NULL;
+    d->native_known_registry_gen = 0;
     d->native_inline_epoch = 0;
     d->native_verified_epoch = 0;
     d->slotcount = arity + 1;

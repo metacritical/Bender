@@ -1,0 +1,28 @@
+# AI-authored narrow site proof; runtime live stack/arity remains authority.
+(import ./bytecode-compat :as bc)
+(def- branches '{jmpif true jmpno true jmpni true jmpnn true})
+(defn count [d pc fused]
+  (if fused nil
+    (if (not= (d :arity) (d :min-arity)) nil
+      (if (not= (d :arity) (d :max-arity)) nil
+        (if (< pc 1) nil
+          (do
+            (def code (d :bytecode))
+            (def previous (bc/canonical-op ((code (- pc 1)) 0)))
+            (def argc (get '{push 1 push2 2 push3 3} previous))
+            (var safe (if argc true false))
+            (var k 0)
+            # ALL targets, forward/backward/conditional, may not bypass PUSH.
+            (while (< k (length code))
+              (def ins (code k))
+              (def op (bc/canonical-op (ins 0)))
+              (if (= op 'jmp) (if (= pc (+ k (ins 1))) (set safe false)))
+              (if (get branches op) (if (= pc (+ k (ins 2))) (set safe false)))
+              (++ k))
+            (if safe argc nil)))))))
+(defn emit [out pc argc]
+  (out "  { uint32_t *nxknown_pc_ = NULL;")
+  (out "    int nxknown_ = bender_native_known_call_enter(f,d,nxcallee_,nxargc_," (string argc) ",d->bytecode+" (string pc) ",&nxknown_pc_);")
+  (out "    if (nxknown_ == 1) { NX_CONT(); *pc=nxknown_pc_; NX_FLUSH(); return BENDER_NATIVE_FRAME; }")
+  (out "    if (nxknown_ == 2) NX_EXIT(" (string pc) ",BENDER_NATIVE_INTERRUPT);")
+  (out "  }"))

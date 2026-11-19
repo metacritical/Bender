@@ -1,0 +1,12 @@
+# AI-authored exhaustive target-direction refusal checks for site certificate.
+(import ../tools/native-known-call :as known)
+(defn desc [code] {:arity 2 :min-arity 2 :max-arity 2 :bytecode code})
+(assert (= 2 (known/count (desc '[(push2 0 1) (call 0 1) (ret 0)]) 1 nil)))
+(assert (nil? (known/count (desc '[(push2 0 1) (call 0 1) (ret 0)]) 1 "fused")))
+(each op '[jmp jmpif jmpno jmpni jmpnn]
+  # A branch before or after PUSH may not land directly on CALL.
+  (def forward (if (= op 'jmp) [op 2] [op 0 2]))
+  (def backward (if (= op 'jmp) [op -1] [op 0 -1]))
+  (assert (nil? (known/count (desc [forward '(push2 0 1) '(call 0 1) '(ret 0)]) 2 nil)))
+  (assert (nil? (known/count (desc ['(push2 0 1) '(call 0 1) backward '(ret 0)]) 1 nil))))
+(print "known-call site certificate target checks passed")

@@ -59,6 +59,19 @@
   (out "      goto L" (string (+ k 1)) ";")
   (out "    }"))
 
+# Lazy opt-in: no gensym-producing load-time macros on the default path.
+(def- known-source (dyn :current-file))
+(def- known-env @{:value nil})
+(defn- known-module []
+  (if (not= "1" (os/getenv "BENDER_NATIVE_KNOWN_CALL")) nil
+    (do
+      (if (nil? (known-env :value))
+        (do
+          (def path (with-dyns [:current-file known-source]
+                      (module/expand-path "native-known-call.ben" ":cur:/:all:")))
+          (put known-env :value (require (string path)))))
+      (known-env :value))))
+
 (defn emit-call-site [out d k a c inline-sites field-pcs cont-pcs fused]
   # AI-authored (bytecode increment 3): in generation-3 definitions the
   # fused sites check the fiber's push capacity only on the paths that push
@@ -90,6 +103,12 @@
           (out "  Bender nxargv_[1]; nxargv_[0] = " fused ";")
           (out "  int32_t nxargc_ = 1;"))
         (out "  int32_t nxargc_ = f->stacktop - f->stackstart;"))
+      (def known (known-module))
+      (def known-argc (if known (((known 'count) :value) d k fused) nil))
+      (if known-argc
+        (do
+          (out "extern int bender_native_known_call_enter(BenderFiber *,BenderFuncDef *,Bender,int32_t,int32_t,uint32_t *,uint32_t **);")
+          (((known 'emit) :value) out k known-argc)) nil)
       # AI-authored (S1-a) call-tree inline site (tools/native-inline.ben):
       # a pure, identity-proven callee is evaluated by a generated C body
       # with exact poll accounting; any refusal falls through to the

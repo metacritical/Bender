@@ -1539,6 +1539,8 @@ BENDER_API int bender_native_link_install(BenderFunction *f, BenderCFunction wra
                                         int32_t arity);
 BENDER_API uint32_t bender_native_registry_generation(void);
 BENDER_API int bender_native_try_attach(BenderFuncDef *d);
+/* Read-only exact unique registry lookup; NULL on zero or ambiguous match. */
+BENDER_API const BenderNativeCode *bender_native_unique_lookup(BenderFuncDef *d);
 /* VM region re-entry validation for d->native_code: exact structural
  * compare, with bender_verify amortized to the first validation of the
  * (def, descriptor) pair (deterministic over the compared fields) and
@@ -1576,6 +1578,7 @@ BENDER_API uint64_t bender_native_exit_stat(int opcode);
  * those executors can never attach. Process-global (the registry is static),
  * unlike the per-VM counters above; the first refusal also warns on stderr. */
 #define BENDER_NATIVE_STAT_REGISTRY_OVERFLOWS 17
+#define BENDER_NATIVE_STAT_KNOWN_CALLS 18
 
 /* A function definition. Contains information needed to instantiate closures. */
 struct BenderFuncDef {
@@ -1598,6 +1601,8 @@ struct BenderFuncDef {
      * bender_native_matches remains the sole authority and is re-run after
      * every invalidation (resume, breakpoint write, publication). */
     const BenderNativeCode *native_verified;
+    const BenderNativeCode *native_known_code; /* unique registry proof, no heap reference */
+    uint32_t native_known_registry_gen;
     uint64_t native_verified_epoch;
     /* AI-authored (S1-a): 1 + the native_code_epoch at which this def's
      * attached descriptor was last proven for inline use (0 = never). */

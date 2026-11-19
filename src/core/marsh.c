@@ -1088,6 +1088,8 @@ static const uint8_t *unmarshal_def_body(
         def->native_code = NULL;
         def->native_attach_gen = 0;
         def->native_verified = NULL;
+        def->native_known_code = NULL;
+        def->native_known_registry_gen = 0;
         def->native_inline_epoch = 0;
         def->native_verified_epoch = 0;
         def->sourcemap = NULL;
