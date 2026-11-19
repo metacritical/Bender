@@ -90,7 +90,21 @@ If poll trips: no callee frame exists yet, no call counter is committed, argumen
 
 Once poll has been consumed or the frame committed, **do not fall back by re-executing caller K**. If post-commit conditions prevent native execution, leave the valid callee frame and exit to VM at its current PC0. This is a successful semantic call with an interpreter body, not a refusal. Similarly, any allocator error/panic follows ordinary committed call trace, not rollback-and-retry.
 
-## 6. Captures: narrowly lift existing environment-count rejection
+## 6. Captures: separately gated; v1 excludes them
+
+### Review amendment: registration/revalidation admission is already capture-aware
+
+The suggested verifier gap is **not present in the current source**: `native_registry.c:63` rejects `environments_length < 0 || environments_length > 256`, **not `!= 0`**. Lines65–66 reject NEEDSENV (exposing this activation's locals), which differs from HASENVS/reading an outer closure. Therefore environment count1 passes those checks and reaches the LDU environment-index bound at93–97. No structural-verifier extension is required merely to admit a read-only outer-capture executor.
+
+Both explicit `bender_native_register` (`167–176`) and lazy `bender_native_try_attach` (`310–355`) use the **same** `bender_native_matches` (`136–137`), so explicit registration is not a capture-bypassing loophole. The actual cohort generated `native_init` publishes `nx_1_code` through `bender_native_registry_add` (e.g. `/tmp/mandel-residency-a9rmewnv/mandelbrot/resident/image-native/native.c:662`), not an unconditional explicit registration of the workload closure. Its exported executor-register cfunction exists but publication is followed by ordinary lazy attachment in `vm_native` (`vm.c:448–450`). Metadata records native attachment and successful Mandelbrot execution; the live closure is not manufactured by that cfunction.
+
+`bender_native_revalidate:152–164` reuses `native_structure_matches`; count1/LDUindex0 continues to pass with unchanged words/metadata. A captured closure is rejected from the **call transition** specifically by `bender_native_call_enter` at `vm.c:650`, not from ordinary native executor attachment/revalidation. Thus the precise future change is a reviewed captured-call transition policy replacing that call-enter-only prohibition while retaining NEEDSENV and exact structural/per-instance LDU gates—not weakening registry verification. No such capture transition change is included in v1.
+
+Preparation safety confirmed by code inspection: registry shape/key/constant/word/metadata comparisons, `bender_verify` (`bytecode.c:164–315`) and `bender_verify_symbolmap` are scans returning integer status, with no GC allocation, collection or user callback; try_attach/revalidate only update native metadata/counters after comparisons. They do not normalize closure environments (that remains execution-time LDU). No program-state collection/reentry seam is introduced by lookup/revalidation.
+
+**Implementation scope decision:** Capability1c v1 is explicitly **noncapturing only**; preserve `def->environments_length != 0` refusal. The following future capture-lift proposal remains pending independent review and cannot authorize v1 activation for mandel-iter.
+
+### Future captured-transition proposal (not v1)
 
 `vm.c:650` currently rejects every `def->environments_length != 0`. This is conservative continuation scope, not proof that reading a capture intrinsically requires interpreted call dispatch. A fixed-arity callee may safely reference outer environments **if we enter the actual closure and leave capture access to its existing executor**:
 

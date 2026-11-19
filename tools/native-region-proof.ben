@@ -1,0 +1,4 @@
+# AI-authored placeholder while v0 verifier implementation is handed off.
+# Do not use as a proof authority; all inputs fail closed.
+(defn prove [descriptor guards]
+  {:refused :not-implemented :descriptor descriptor :guards guards})

@@ -1,0 +1,4 @@
+# AI-authored placeholder test while the v0 verifier is handed off.
+(import ../tools/native-region-proof :as proof)
+(def result (proof/prove nil []))
+(assert (= :not-implemented (result :refused)))
