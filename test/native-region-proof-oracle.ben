@@ -1,0 +1,35 @@
+# AI-authored independent concrete original-PC small-domain range cross-check.
+# This is a test oracle, not proof authority and not a runtime replacement.
+(defn check [d certificate cr ci limit]
+  (def slots (array/new-filled (d :slotcount) nil))
+  (put slots 0 cr) (put slots 1 ci)
+  (var pc 0) (var steps 0)
+  (def edge-map @{})
+  (each edge (certificate :edge-facts) (put edge-map [(edge :from) (edge :to)] (edge :facts)))
+  (var running true)
+  (while running
+    (++ steps) (assert (< steps 10000))
+    (def ins ((d :bytecode) pc)) (def op (ins 0)) (var next (+ pc 1))
+    (case op
+      'ldi (put slots (ins 1) (ins 2))
+      'ldu (put slots (ins 1) limit)
+      'lt (put slots (ins 1) (< (slots (ins 2)) (slots (ins 3))))
+      'gtim (put slots (ins 1) (> (slots (ins 2)) (ins 3)))
+      'mul (put slots (ins 1) (* (slots (ins 2)) (slots (ins 3))))
+      'add (put slots (ins 1) (+ (slots (ins 2)) (slots (ins 3))))
+      'sub (put slots (ins 1) (- (slots (ins 2)) (slots (ins 3))))
+      'addim (put slots (ins 1) (+ (slots (ins 2)) (ins 3)))
+      'jmp (set next (+ pc (ins 1)))
+      'jmpno (when (not (slots (ins 1))) (set next (+ pc (ins 2))))
+      'ret (set running false)
+      (error "unknown concrete oracle opcode"))
+    (when running
+      (def facts (edge-map [pc next])) (assert facts)
+      (for slot 0 (length slots)
+        (def fact (facts slot))
+        (when (if (= (fact :kind) :finite-f64) true (= (fact :kind) :exact-i32))
+          (def x (slots slot))
+          (assert (number? x)) (assert (<= (fact :lo) x (fact :hi)))
+          (when (= (fact :kind) :exact-i32) (assert (= x (math/floor x))))))
+      (set pc next)))
+  steps)

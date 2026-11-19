@@ -1,0 +1,19 @@
+sqrtR*(1-2^-52) x=3ffffffffffffffe y=0000000000000000 sum=400ffffffffffffc continue=1
+sqrtR*(1+2^-52) x=4000000000000001 y=0000000000000000 sum=4010000000000002 continue=0
+subnormal+ x=0000000000000001 y=0000000000000000 sum=0000000000000000 continue=1
+subnormal- x=8000000000000001 y=0000000000000000 sum=0000000000000000 continue=1
+minnormal+ x=0010000000000000 y=0000000000000000 sum=0000000000000000 continue=1
+minnormal- x=8010000000000000 y=0000000000000000 sum=0000000000000000 continue=1
+positive-zero x=0000000000000000 y=0000000000000000 sum=0000000000000000 continue=1
+negative-zero x=8000000000000000 y=0000000000000000 sum=0000000000000000 continue=1
+sum-rounds-exactly-R x=4000000000000000 y=3e10000000000000 sum=4010000000000000 continue=1
+negative-sum-exactly-R x=c000000000000000 y=be10000000000000 sum=4010000000000000 continue=1
+largest-square-le-R x=4000000000000000 y=0000000000000000 sum=4010000000000000 continue=1
+successor-square-gt-R x=4000000000000001 y=0000000000000000 sum=4010000000000002 continue=0
+negative-largest x=c000000000000000 y=0000000000000000 sum=4010000000000000 continue=1
+RN binary64 certified radius boundary cases=13 passed R=4 radius=4
+generic region proof V0: Mandel backedge finite/exact, num-kernel refused, IEEE/alias gates passed
+region proof adversarial identity/branch/overwrite/guard/join/overflow checks passed
+same generic theorem shifted slots/PCs and original poll obligations passed
+actual preexisting num-kernel definition: unsupported-loop-invariant
+concrete original-PC oracle cases=180 all certified edge intervals hold

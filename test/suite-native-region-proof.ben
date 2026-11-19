@@ -1,4 +1,116 @@
-# AI-authored placeholder test while the v0 verifier is handed off.
+# AI-authored V0 proof decisions on ordinary compiler disassembly.
 (import ../tools/native-region-proof :as proof)
-(def result (proof/prove nil []))
-(assert (= :not-implemented (result :refused)))
+(import ../tools/native-region-core :as core)
+(defn make [limit]
+  (fn [cr ci]
+    (var zi 0.0) (var zr 0.0) (var i 0)
+    (while (< i limit)
+      (def zr2 (* zr zr)) (def zi2 (* zi zi))
+      (set zi (+ (* 2.0 (* zr zi)) ci))
+      (set zr (+ (- zr2 zi2) cr))
+      (if (> (+ (* zr zr) (* zi zi)) 4.0) (break))
+      (++ i)) i))
+(def d (disasm (make 50)))
+(def guards [{:pc 0 :slot 0 :predicate :ordered-range :lo -2 :hi 2}
+             {:pc 0 :slot 1 :predicate :ordered-range :lo -2 :hi 2}
+             {:pc 4 :slot 5 :predicate :ordered-range :lo 0 :hi 2147483647}])
+(def result (proof/prove d guards))
+(when (not (result :ok)) (pp result))
+(assert (result :ok))
+(def c (result :certificate))
+(def back (first (filter |(<= ($ :to) ($ :from)) (c :edge-facts))))
+(assert (= :finite-f64 (((back :facts) 2) :kind)))
+(assert (= :finite-f64 (((back :facts) 3) :kind)))
+(assert (= :exact-i32 (((back :facts) 4) :kind)))
+(assert ((proof/verify d guards c) :ok))
+(defn num-kernel [cr ci]
+  (var zr 0.0) (var zi 0.0) (var i 0)
+  (while (and (< i 255) (< (+ (* zr zr) (* zi zi)) 4.0))
+    (def t (+ (- (* zr zr) (* zi zi)) cr))
+    (set zi (+ (* 2.0 (* zr zi)) ci)) (set zr t) (++ i)) i)
+(def nr (proof/prove (disasm num-kernel) (tuple (guards 0) (guards 1))))
+(assert (= :unsupported-loop-invariant (nr :refused)))
+(defn unbounded [x] (var y 0) (while (< y x) (++ y)) y)
+(assert (= :unsupported-loop-invariant ((proof/prove (disasm unbounded) []) :refused)))
+(each x [math/inf (- math/inf) math/nan]
+  (assert (= :number ((core/literal x) :kind))))
+(assert (not= (core/bits (/ -1 math/inf)) (core/bits 0.0)))
+(each x [-0.0 0.0] (assert (core/numeric? (core/literal x))))
+# Uses captured before writing aliased destination.
+(def alias (disasm (asm {:arity 1 :slotcount 1 :bytecode '[(addim 0 0 1) (ret 0)]})))
+(def state [(core/literal 2)])
+(assert (deep= (core/transfer alias (core/decode alias 0) state) [(core/literal 3)]))
+(assert (= :unguarded-loop-bound ((proof/prove d (tuple (guards 0) (guards 1))) :refused)))
+(print "generic region proof V0: Mandel backedge finite/exact, num-kernel refused, IEEE/alias gates passed")
+# Every encoded word is bound independently to original symbolic operands.
+(for pc 0 23
+  (def bad (merge @{} d))
+  (put bad :bytecode-words (array/slice (d :bytecode-words)))
+  (put (bad :bytecode-words) pc (+ 1 ((bad :bytecode-words) pc)))
+  (assert (not ((proof/prove bad guards) :ok))))
+(defn change [pc ins word]
+  (def bad (merge @{} d))
+  (put bad :bytecode (array/slice (d :bytecode)))
+  (put bad :bytecode-words (array/slice (d :bytecode-words)))
+  (put (bad :bytecode) pc ins) (put (bad :bytecode-words) pc word) bad)
+# Continue on the wrong ordered branch: no magnitude induction.
+(def reversed (change 18 '(jmpif 8 2) (- ((d :bytecode-words) 18) 1)))
+(assert (= :unsupported-loop-invariant ((proof/prove reversed guards) :refused)))
+# Counter condition writes over counter: comparator destroys exact induction.
+(def counter-alias (change 4 '(lt 4 4 5) (- ((d :bytecode-words) 4) 512)))
+(def ca (proof/prove counter-alias guards))
+(assert (not (ca :ok)))
+# Post-square component overwrite must invalidate relation, not be renamed away.
+(def overwrite (change 20 '(addim 2 2 1) (- ((d :bytecode-words) 20) 131584)))
+(assert (not ((proof/prove overwrite guards) :ok)))
+# Capture guard cannot be moved to entry, cached, or use nonfinite bounds.
+(def badguard {:pc 4 :slot 5 :predicate :ordered-range :lo 0 :hi math/inf})
+(assert (= :guard-bounds ((proof/prove d [(guards 0) (guards 1) badguard]) :refused)))
+(def escaped (merge @{} c)) (put escaped :invariants [])
+(assert (= :certificate-mismatch ((proof/verify d guards escaped) :refused)))
+# Join retains only facts true on both predecessors; exactness is not a tag.
+(assert (= :dynamic ((core/join (core/literal 1) {:kind :nil}) :kind)))
+(assert (= :finite-f64 ((core/join (core/literal 1) (core/literal 0.5)) :kind)))
+(assert (= :dynamic ((core/arithmetic :mul (core/literal 1e308) (core/literal 1e308)) :kind)))
+(print "region proof adversarial identity/branch/overwrite/guard/join/overflow checks passed")
+# Same rule survives unrelated slot allocation and harmless original-PC shifts.
+(defn make-shifted [limit]
+  (fn [cr ci]
+    (var spare 1) (var real 0.0) (var imag 0.0) (var count 0)
+    (while (< count limit)
+      (def rr (* real real)) (def ii (* imag imag))
+      (set imag (+ (* 2.0 (* real imag)) ci))
+      (set real (+ (- rr ii) cr))
+      (if (> (+ (* real real) (* imag imag)) 4.0) (break))
+      (++ count))
+    (+ count spare)))
+(def shifted (disasm (make-shifted 50)))
+(def rows (map (fn [pc] (core/decode shifted pc)) (range (length (shifted :bytecode)))))
+(def read (first (filter |(= ($ :kind) :capture) rows)))
+(def shifted-guards [(guards 0) (guards 1)
+  {:pc (+ (read :pc) 1) :slot ((read :args) 0) :predicate :ordered-range :lo 0 :hi 2147483647}])
+(def shifted-result (proof/prove shifted shifted-guards))
+(when (not (shifted-result :ok)) (pp shifted-result))
+(assert (shifted-result :ok))
+(assert (= :post-update-sum-of-squares ((((shifted-result :certificate) :invariants) 0) :rule)))
+# Guard endpoints are finite obligations; branch edges keep all original polls.
+(assert (= 1 (length ((c :obligations) :original-poll-edges))))
+(assert (= [21 3] [(get (((c :obligations) :original-poll-edges) 0) :from) (get (((c :obligations) :original-poll-edges) 0) :to)]))
+(print "same generic theorem shifted slots/PCs and original poll obligations passed")
+# Load the actual preexisting benchmark definition, not a rewritten algorithm.
+(def benchmark-source (slurp "bench/cross-runtime/num-kernel.ben"))
+(def boundary (string/find "(def n (scan-number" benchmark-source))
+(assert boundary)
+(def benchmark-env (make-env))
+(eval-string (string/slice benchmark-source 0 boundary) benchmark-env)
+(def actual-num ((benchmark-env 'mandel-iter) :value))
+(def actual-refusal (proof/prove (disasm actual-num) [(guards 0) (guards 1)]))
+(assert (= :unsupported-loop-invariant (actual-refusal :refused)))
+(print "actual preexisting num-kernel definition: unsupported-loop-invariant")
+(import ./native-region-proof-oracle :as oracle)
+(var oracle-cases 0)
+(each cr [-2 -1 -0.0 0.0 0.5 2]
+  (each ci [-2 -0.5 -0.0 0.0 1 2]
+    (each bound [0 0.5 1 2 7]
+      (oracle/check d c cr ci bound) (++ oracle-cases))))
+(print "concrete original-PC oracle cases=" oracle-cases " all certified edge intervals hold")

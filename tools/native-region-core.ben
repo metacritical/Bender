@@ -1,0 +1,100 @@
+# AI-authored V0 facts/identity; conditional proofs, not execution authority.
+(import ./bytecode-types :as types)
+(defn need [ok why] (types/require! ok why))
+(defn finite? [x] (if (number? x) (if (= x x) (< (math/abs x) math/inf) false) false))
+(defn bits [x] (string (buffer/push-float64 @"" :le x)))
+(defn literal [x]
+  (cond (nil? x) {:kind :nil} (boolean? x) {:kind :bool}
+    (number? x) (if (finite? x)
+      {:kind (if (if (<= -2147483648 x 2147483647) (= x (math/floor x)) false) :exact-i32 :finite-f64) :lo x :hi x}
+      {:kind :number}) (error :unsupported-constant)))
+(def top {:kind :dynamic})
+(defn numeric? [f] (if f (if (= (f :kind) :finite-f64) true (= (f :kind) :exact-i32)) false))
+(defn join [a b]
+  (if (= a :unreachable) b (if (= b :unreachable) a
+    (if (deep= a b) a
+      (if (if (numeric? a) (numeric? b) false)
+        {:kind (if (if (= (a :kind) :exact-i32) (= (b :kind) :exact-i32) false) :exact-i32 :finite-f64)
+         :lo (min (a :lo) (b :lo)) :hi (max (a :hi) (b :hi))} top)))))
+(defn state-join [a b]
+  (if (= a :unreachable) b (if (= b :unreachable) a (tuple ;(map join a b)))))
+(defn identity [d]
+  (need (dictionary? d) :definition-shape)
+  (def words (d :bytecode-words)) (def code (d :bytecode))
+  (need (if (indexed? words) (indexed? code) false) :missing-bytecode)
+  (need (<= 1 (length words) 128) :pc-budget)
+  (need (= (length words) (length code)) :word-count)
+  (need (types/natural? (d :slotcount) 32) :slot-budget)
+  (need (types/natural? (d :arity) (d :slotcount)) :arity)
+  (need (= (d :arity) (d :min-arity) (d :max-arity)) :arity)
+  (need (not (if (d :vararg) true (if (d :structarg) true (d :namedargs)))) :arguments)
+  (def flags (d :flags))
+  (need (types/natural? flags 2147483647) :flags)
+  (need (= 0 (band flags (bnot 0x60dcffff))) :flags)
+  (def envs (or (d :environments) [])) (def defs (or (d :defs) []))
+  (need (if (indexed? envs) (indexed? defs) false) :metadata)
+  (need (= 0 (length defs)) :defs) (need (<= (length envs) 256) :environments)
+  (each x envs (need (if (number? x) (if (<= -1 x 255) (= x (math/floor x)) false) false) :environment-shape))
+  (each w words (need (types/natural? w 4294967295) :raw-word))
+  (def cs (or (d :constants) [])) (need (indexed? cs) :constants)
+  (need (<= (length cs) 64) :constant-budget)
+  (def constants (map (fn [x] (literal x) (if (number? x) [:number (bits x)] [(type x) x])) cs))
+  {:words (tuple ;words) :constants-bits (tuple ;constants) :arity (d :arity)
+   :slots (d :slotcount) :flags flags :env-shape (tuple ;envs) :defs-shape []})
+(defn decode [d pc]
+  (def w ((d :bytecode-words) pc))
+  (if (= (mod w 256) 45)
+    (do
+      (def a (mod (math/floor (/ w 256)) 256))
+      (def b (mod (math/floor (/ w 65536)) 256))
+      (def c (math/floor (/ w 16777216)))
+      (need (deep= ['ldu a b c] (tuple ;((d :bytecode) pc))) :raw-symbolic-mismatch)
+      (need (< a (d :slotcount)) :slot-bound)
+      (need (< b (length (or (d :environments) []))) :environment-index)
+      (need (< (+ pc 1) (length (d :bytecode))) :successor-bound)
+      {:pc pc :word w :op 'ldu :kind :capture :args [a b c] :uses [] :defs [a]
+       :successors [{:pc (+ pc 1) :poll false}] :supported true})
+    (types/decode d pc)))
+# Rounded endpoint arithmetic is never trusted as an outward bound itself.
+# Twice the computed magnitude plus min-normal envelopes one binary64 rounding
+# (incl subnormals) in every IEEE mode. Restrict far below overflow.
+(defn arithmetic [op a b]
+  (if (not (if (numeric? a) (numeric? b) false)) top
+    (do
+      (def av [(a :lo) (a :hi)]) (def bv [(b :lo) (b :hi)])
+      (def values @[])
+      (each x av (each y bv (array/push values (case op :add (+ x y) :sub (- x y) :mul (* x y)))))
+      (def lo (reduce min math/inf values)) (def hi (reduce max (- math/inf) values))
+      (if (not (if (finite? lo) (finite? hi) false)) top
+        (if (if (= (a :kind) :exact-i32) (if (= (b :kind) :exact-i32) (<= -2147483648 lo hi 2147483647) false) false)
+          {:kind :exact-i32 :lo lo :hi hi}
+          (do (def magnitude (max (math/abs lo) (math/abs hi)))
+              (if (> magnitude (math/pow 2 500)) top
+                (do (def radius (max (math/pow 2 -1022) (* 2 magnitude)))
+                    {:kind :finite-f64 :lo (- radius) :hi radius}))))))))
+(defn transfer [d row before]
+  (if (= before :unreachable) before
+    (do
+      (def a (row :args)) (def op (row :op)) (def kind (row :kind))
+      (var value top)
+      (cond (= kind :number) (set value (literal (a 1)))
+        (= kind :constant) (set value (literal ((d :constants) (a 1))))
+        (= kind :nil) (set value {:kind :nil})
+        (= kind :bool) (set value {:kind :bool})
+        (= kind :move) (set value (before ((row :uses) 0)))
+        (= kind :move-far) (set value (before ((row :uses) 0)))
+        (= kind :compare) (set value {:kind :bool})
+        (= kind :arith)
+        (do (def left (before (a 1)))
+            (def right (if (= 1 (length (row :uses))) (literal (a 2)) (before (a 2))))
+            (def operation (cond (get '{add true addd true addim true} op) :add
+                                 (get '{sub true subd true subim true} op) :sub :mul))
+            (set value (arithmetic operation left right))))
+      (def after (array ;before))
+      (each slot (row :defs) (put after slot value))
+      (tuple ;after))))
+(defn guard-fact [g]
+  (need (= (g :predicate) :ordered-range) :guard-predicate)
+  (need (if (finite? (g :lo)) (finite? (g :hi)) false) :guard-bounds)
+  (need (<= (g :lo) (g :hi)) :guard-bounds)
+  {:kind :finite-f64 :lo (g :lo) :hi (g :hi)})

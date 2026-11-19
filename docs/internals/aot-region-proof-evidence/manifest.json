@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "authorship": "AI-authored conditional V0 verifier",
+  "scratch": "/tmp/aot-region-proof-U3atfqA9",
+  "emitter_integration": false,
+  "runtime_changes": false,
+  "num_kernel_decision": "unsupported-loop-invariant",
+  "mandel_backedge": {
+    "from": 21,
+    "to": 3,
+    "finite_slots": [
+      2,
+      3
+    ],
+    "radius": 4,
+    "exact_i32_slots": [
+      4
+    ]
+  },
+  "oracle_cases": 180,
+  "files": {
+    "tools/native-region-proof.ben": "b86ea611374cb620b5851cd3a6788776c4334c7a5aa303cdae5690efe0b408e3",
+    "tools/native-region-core.ben": "0634f449c2f3eca4f5aa8462f26c9ab91a3aefd37492df141a62de4b38d96ac1",
+    "tools/native-region-loop.ben": "3ef2671abc37b967d473a5141fcd601328102dac58f079d681eafeb145ec4298",
+    "test/suite-native-region-proof.ben": "7bf8e5e8ddfe94a2730a75c9d91d085d4483ea29d2853d8a2cc6238e2391eb5e",
+    "test/native-region-proof-oracle.ben": "4ba12842cbb0f3f226ea3777b09c4157b1eca1fd7037258064348d4e83f61542"
+  },
+  "test_command": "BENDER_NO_PROFILE=1 ./build/bender test/suite-native-region-proof.ben",
+  "ieee_review_correction": {
+    "scratch": "/tmp/region-norm-ieee-kWdW11mv",
+    "boundary_cases": 13,
+    "existing_edge_oracle_cases": 180,
+    "assumptions": [
+      "IEEE-binary64",
+      "RN-ties-even",
+      "FLT_EVAL_METHOD=0",
+      "no-FMA",
+      "gradual-underflow"
+    ],
+    "verifier_code_unchanged": true,
+    "test_source": "test/native-region-norm-ieee.c",
+    "sha256": "fbd6e72af17892475173bc7fd6bb61551bf7e27f191886f6be9f181a9a284362",
+    "command": "cc -O2 -std=c99 -ffp-contract=off -fno-fast-math test/native-region-norm-ieee.c -lm -o <scratch>/oracle && <scratch>/oracle 4 4"
+  }
+}

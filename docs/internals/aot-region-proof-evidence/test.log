@@ -1,0 +1,5 @@
+generic region proof V0: Mandel backedge finite/exact, num-kernel refused, IEEE/alias gates passed
+region proof adversarial identity/branch/overwrite/guard/join/overflow checks passed
+same generic theorem shifted slots/PCs and original poll obligations passed
+actual preexisting num-kernel definition: unsupported-loop-invariant
+concrete original-PC oracle cases=180 all certified edge intervals hold
