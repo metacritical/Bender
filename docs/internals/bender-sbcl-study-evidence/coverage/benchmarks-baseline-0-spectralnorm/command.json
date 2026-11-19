@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "/Users/pankajdoharey/Development/Projects/janet/build/bender",
+    "/private/tmp/bender-study-census.p9r7q8/baseline/tools/callgraph.ben",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/spectralnorm.ben",
+    "--emit-native-lib",
+    "/private/tmp/bender-study-census.p9r7q8/baseline/0-spectralnorm"
+  ],
+  "env_overrides": {
+    "BENDER_CODEGEN_TYPED_NUM": "0",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_NUMERIC_LOOP": "0",
+    "BENDER_NO_PROFILE": "1"
+  }
+}

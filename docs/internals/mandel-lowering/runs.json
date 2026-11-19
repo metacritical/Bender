@@ -1,0 +1,450 @@
+[
+  {
+    "n": 200,
+    "block": 0,
+    "arm": "aot",
+    "argv": [
+      "/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+      "200"
+    ],
+    "output": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+    "seconds": 0.08070783299999999,
+    "instructions": 346123422,
+    "cycles": 67433653,
+    "raw": "native_init: available 1 frame executors\n        0.07 real         0.01 user         0.00 sys\n             5242880  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 403  page reclaims\n                  88  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   0  voluntary context switches\n                 107  involuntary context switches\n           346123422  instructions retired\n            67433653  cycles elapsed\n             3621272  peak memory footprint\n"
+  },
+  {
+    "n": 200,
+    "block": 0,
+    "arm": "inline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/inline.fasl",
+      "--eval",
+      "(game-main 200)"
+    ],
+    "output": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+    "seconds": 0.031416082999999984,
+    "instructions": 119411031,
+    "cycles": 67827205,
+    "raw": "        0.02 real         0.00 user         0.01 sys\n            42205184  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                3763  page reclaims\n                  22  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   5  voluntary context switches\n                  46  involuntary context switches\n           119411031  instructions retired\n            67827205  cycles elapsed\n            41697784  peak memory footprint\n"
+  },
+  {
+    "n": 200,
+    "block": 0,
+    "arm": "notinline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/notinline.fasl",
+      "--eval",
+      "(game-main 200)"
+    ],
+    "output": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+    "seconds": 0.026875250000000017,
+    "instructions": 107614013,
+    "cycles": 66197662,
+    "raw": "        0.02 real         0.00 user         0.01 sys\n            43368448  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                3853  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   1  voluntary context switches\n                  21  involuntary context switches\n           107614013  instructions retired\n            66197662  cycles elapsed\n            42861048  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 0,
+    "arm": "aot",
+    "argv": [
+      "/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+      "1600"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.935678791,
+    "instructions": 19313415695,
+    "cycles": 2988812962,
+    "raw": "native_init: available 1 frame executors\n        0.93 real         0.89 user         0.01 sys\n             5373952  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 568  page reclaims\n                   5  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                2154  involuntary context switches\n         19313415695  instructions retired\n          2988812962  cycles elapsed\n             3883416  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 0,
+    "arm": "inline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/inline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.21528016599999988,
+    "instructions": 1423563909,
+    "cycles": 670258383,
+    "raw": "        0.21 real         0.17 user         0.02 sys\n            42434560  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                3795  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   5  voluntary context switches\n                 243  involuntary context switches\n          1423563909  instructions retired\n           670258383  cycles elapsed\n            41910752  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 0,
+    "arm": "notinline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/notinline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.24636304200000003,
+    "instructions": 1625399079,
+    "cycles": 750195456,
+    "raw": "        0.24 real         0.20 user         0.02 sys\n            98156544  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                7197  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   2  signals received\n                   8  voluntary context switches\n                 375  involuntary context switches\n          1625399079  instructions retired\n           750195456  cycles elapsed\n            97665552  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 1,
+    "arm": "aot",
+    "argv": [
+      "/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+      "1600"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.9834902080000001,
+    "instructions": 19323588688,
+    "cycles": 3046479809,
+    "raw": "native_init: available 1 frame executors\n        0.98 real         0.91 user         0.02 sys\n             5292032  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 586  page reclaims\n                   5  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                3080  involuntary context switches\n         19323588688  instructions retired\n          3046479809  cycles elapsed\n             3834264  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 1,
+    "arm": "inline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/inline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.21260924999999986,
+    "instructions": 1423189984,
+    "cycles": 656766330,
+    "raw": "        0.20 real         0.18 user         0.01 sys\n            42516480  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                3800  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                 649  involuntary context switches\n          1423189984  instructions retired\n           656766330  cycles elapsed\n            41992672  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 1,
+    "arm": "notinline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/notinline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.2307601250000002,
+    "instructions": 1618501860,
+    "cycles": 712865514,
+    "raw": "        0.22 real         0.19 user         0.02 sys\n            98140160  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                7196  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   2  signals received\n                   8  voluntary context switches\n                 287  involuntary context switches\n          1618501860  instructions retired\n           712865514  cycles elapsed\n            97649168  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 2,
+    "arm": "aot",
+    "argv": [
+      "/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+      "1600"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.9355637080000001,
+    "instructions": 19302866500,
+    "cycles": 2948393900,
+    "raw": "native_init: available 1 frame executors\n        0.91 real         0.88 user         0.01 sys\n             5472256  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 500  page reclaims\n                   5  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                1580  involuntary context switches\n         19302866500  instructions retired\n          2948393900  cycles elapsed\n             3850648  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 2,
+    "arm": "notinline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/notinline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.21937966599999958,
+    "instructions": 1616140544,
+    "cycles": 711437189,
+    "raw": "        0.21 real         0.19 user         0.01 sys\n            98254848  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                7203  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   2  signals received\n                   8  voluntary context switches\n                 124  involuntary context switches\n          1616140544  instructions retired\n           711437189  cycles elapsed\n            97763856  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 2,
+    "arm": "inline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/inline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.20349850000000025,
+    "instructions": 1418412266,
+    "cycles": 638212750,
+    "raw": "        0.20 real         0.18 user         0.01 sys\n            42549248  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                3791  page reclaims\n                  15  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                  20  involuntary context switches\n          1418412266  instructions retired\n           638212750  cycles elapsed\n            42025440  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 3,
+    "arm": "inline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/inline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.20188849999999992,
+    "instructions": 1417232471,
+    "cycles": 638243703,
+    "raw": "        0.19 real         0.18 user         0.01 sys\n            42418176  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                3794  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                  85  involuntary context switches\n          1417232471  instructions retired\n           638243703  cycles elapsed\n            41746888  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 3,
+    "arm": "aot",
+    "argv": [
+      "/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+      "1600"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.9107406669999998,
+    "instructions": 19297019474,
+    "cycles": 2929316802,
+    "raw": "native_init: available 1 frame executors\n        0.90 real         0.88 user         0.00 sys\n             5455872  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 499  page reclaims\n                   5  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                1136  involuntary context switches\n         19297019474  instructions retired\n          2929316802  cycles elapsed\n             3817856  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 3,
+    "arm": "notinline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/notinline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.22972308299999966,
+    "instructions": 1620173599,
+    "cycles": 719148336,
+    "raw": "        0.22 real         0.19 user         0.02 sys\n            98238464  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                7199  page reclaims\n                   7  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   2  signals received\n                   9  voluntary context switches\n                 152  involuntary context switches\n          1620173599  instructions retired\n           719148336  cycles elapsed\n            97534456  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 4,
+    "arm": "inline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/inline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.20310437499999967,
+    "instructions": 1416679914,
+    "cycles": 640110893,
+    "raw": "        0.19 real         0.18 user         0.01 sys\n            42434560  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                3795  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                  46  involuntary context switches\n          1416679914  instructions retired\n           640110893  cycles elapsed\n            41927160  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 4,
+    "arm": "notinline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/notinline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.230010708,
+    "instructions": 1620453320,
+    "cycles": 712866722,
+    "raw": "        0.22 real         0.19 user         0.01 sys\n            98140160  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                7196  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   2  signals received\n                   8  voluntary context switches\n                 379  involuntary context switches\n          1620453320  instructions retired\n           712866722  cycles elapsed\n            97649168  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 4,
+    "arm": "aot",
+    "argv": [
+      "/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+      "1600"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.91930025,
+    "instructions": 19303724738,
+    "cycles": 2951279086,
+    "raw": "native_init: available 1 frame executors\n        0.91 real         0.89 user         0.01 sys\n             5636096  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 505  page reclaims\n                  10  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                1523  involuntary context switches\n         19303724738  instructions retired\n          2951279086  cycles elapsed\n             4014488  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 5,
+    "arm": "notinline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/notinline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.24506120800000009,
+    "instructions": 1630097794,
+    "cycles": 752584405,
+    "raw": "        0.24 real         0.19 user         0.03 sys\n            98140160  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                7200  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   2  signals received\n                   8  voluntary context switches\n                 425  involuntary context switches\n          1630097794  instructions retired\n           752584405  cycles elapsed\n            97665576  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 5,
+    "arm": "aot",
+    "argv": [
+      "/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+      "1600"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.9456036250000004,
+    "instructions": 19330457556,
+    "cycles": 3023488554,
+    "raw": "native_init: available 1 frame executors\n        0.94 real         0.89 user         0.02 sys\n             5439488  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 498  page reclaims\n                   5  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                2875  involuntary context switches\n         19330457556  instructions retired\n          3023488554  cycles elapsed\n             3686784  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 5,
+    "arm": "inline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/inline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.2128417080000009,
+    "instructions": 1425563915,
+    "cycles": 658918442,
+    "raw": "        0.20 real         0.17 user         0.01 sys\n            42434560  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                3795  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                 704  involuntary context switches\n          1425563915  instructions retired\n           658918442  cycles elapsed\n            41910752  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 6,
+    "arm": "notinline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/notinline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.23909929200000057,
+    "instructions": 1631270412,
+    "cycles": 731115776,
+    "raw": "        0.23 real         0.19 user         0.02 sys\n            98123776  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                7195  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   2  signals received\n                   8  voluntary context switches\n                1279  involuntary context switches\n          1631270412  instructions retired\n           731115776  cycles elapsed\n            97485304  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 6,
+    "arm": "inline",
+    "argv": [
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--no-sysinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/mandel-astra/inline.fasl",
+      "--eval",
+      "(game-main 1600)"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.20125129200000025,
+    "instructions": 1420773094,
+    "cycles": 664067856,
+    "raw": "        0.19 real         0.17 user         0.02 sys\n            42434560  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                3795  page reclaims\n                   4  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                  51  involuntary context switches\n          1420773094  instructions retired\n           664067856  cycles elapsed\n            41927160  peak memory footprint\n"
+  },
+  {
+    "n": 1600,
+    "block": 6,
+    "arm": "aot",
+    "argv": [
+      "/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+      "1600"
+    ],
+    "output": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "seconds": 0.921176749999999,
+    "instructions": 19306509476,
+    "cycles": 2963573706,
+    "raw": "native_init: available 1 frame executors\n        0.91 real         0.89 user         0.01 sys\n             5472256  maximum resident set size\n                   0  average shared memory size\n                   0  average unshared data size\n                   0  average unshared stack size\n                 500  page reclaims\n                   5  page faults\n                   0  swaps\n                   0  block input operations\n                   0  block output operations\n                   0  messages sent\n                   0  messages received\n                   0  signals received\n                   8  voluntary context switches\n                1600  involuntary context switches\n         19306509476  instructions retired\n          2963573706  cycles elapsed\n             3719552  peak memory footprint\n"
+  }
+]

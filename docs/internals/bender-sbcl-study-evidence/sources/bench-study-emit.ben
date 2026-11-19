@@ -1,0 +1,105 @@
+# AI-authored controlled study emitter, NOT ordinary callgraph/PGO selection.
+# The exact same source definitions are loaded by the C harness. No asm copies,
+# Tier-A wrappers, native_init, registry publication, or inferred ABI kernels.
+(import ../tools/loop-executor :as executor)
+(import ../tools/native-spec-cfun :as spec-cfun)
+(def args (dyn :args))
+(assert (= 3 (length args)) "usage: bench-study-emit.ben SOURCE OUTDIR")
+(assert (= "0" (os/getenv "BENDER_NATIVE_NUMERIC_LOOP"))
+        "study must explicitly disable the weighted resident specialization")
+(def source (args 1))
+(def outdir (args 2))
+(def env (make-env))
+(dofile source :env env :exit true)
+(def names ["study-for" "study-nested" "study-branch" "study-div"
+            "study-call" "study-mandel" "study-rational-a" "study-mandel-iter"])
+
+# Minimal deterministic JSON encoding for bounded disassembly records. Opaque
+# constant identities are intentionally NOT serialized as addresses or guessed.
+(defn jq [s]
+  (def b @"\"")
+  (each i (range (length s))
+    (def c (get s i))
+    (cond (= c 34) (buffer/push-string b "\\\"")
+          (= c 92) (buffer/push-string b "\\\\")
+          (< c 32) (buffer/push-string b (string/format "\\u%04x" c))
+          (buffer/push-byte b c)))
+  (buffer/push-string b "\"")
+  (string b))
+(defn json [x]
+  (cond (nil? x) "null"
+        (boolean? x) (if x "true" "false")
+        (number? x) (do (assert (and (= x x) (< (math/abs x) math/inf)))
+                       (string/format "%.17g" x))
+        (or (string? x) (symbol? x) (keyword? x)) (jq (string x))
+        (indexed? x) (string "[" (string/join (map json x) ",") "]")
+        (or (table? x) (struct? x))
+          (string "{" (string/join
+            (map (fn [k] (string (jq (string k)) ":" (json (get x k))))
+                 (sorted (keys x))) ",") "}")
+        (error "unsupported JSON artifact value")))
+
+(def c @"/* AI-authored controlled source-function frame executors. */\n#include <bender.h>\n")
+(buffer/push-string c executor/nanbox-inline-prelude "\n" spec-cfun/proto)
+# Default call ladder's core pure-math support only. Empty kernel/link lists
+# ensure this cannot recognize a Tier-A replacement of a source helper.
+(buffer/push-string c (spec-cfun/deferred [] []) "\n")
+(def rows @[])
+(def bytecodes @[])
+(def tsv @"name\tid\tselection\tsymbol\n")
+(def selected @[])
+(each id (range (length names))
+  (def name (names id))
+  (def binding (get env (symbol name)))
+  (assert binding (string "missing source binding: " name))
+  (def f (binding :value))
+  (assert (function? f) (string "not a source bytecode function: " name))
+  (def d (disasm f))
+  (assert (= 2 (d :arity)) "study functions must retain arity two")
+  (def loop (executor/eligible? d))
+  (def leaf (and (executor/straight-line-eligible? d) (executor/region-entry? d)))
+  (def admitted (or loop leaf))
+  (def selection (if loop "loop" (if leaf "controlled-leaf" "refused")))
+  (def symbol-name (if admitted (string "nx_" id) nil))
+  (def constants (map (fn [x]
+    (if (executor/primitive-constant? x)
+      {:type (string (type x)) :value x}
+      {:type (string (type x)) :opaque true})) (or (d :constants) [])))
+  (array/push rows {:name name :id id :selection selection :symbol symbol-name
+                    :descriptor (if admitted (string symbol-name "_code") nil)
+                    :reason (if admitted nil "structural opcode/shape or useful-entry gate")})
+  (array/push bytecodes {:name name :id id :arity (d :arity)
+                         :min_arity (d :min-arity) :max_arity (d :max-arity)
+                         :slotcount (d :slotcount) :flags (d :flags)
+                         :instructions (d :bytecode) :words (d :bytecode-words)
+                         :instruction_count (length (d :bytecode))
+                         :word_count (length (d :bytecode-words))
+                         :bytecode_bytes (* 4 (length (d :bytecode-words)))
+                         :constants constants})
+  (buffer/push-string tsv name "\t" (string id) "\t" selection "\t"
+                      (or symbol-name "-") "\n")
+  (when admitted
+    (def code (executor/emit id d))
+    (assert (not (string/find "BENDER_NATIVE_NUMERIC_LOOP_HOOK" code))
+            "weighted resident specialization must remain absent")
+    (buffer/push-string c code)
+    (array/push selected id)))
+(buffer/push-string c "\nstatic const struct StudyDescriptor study_descriptors[] = {\n")
+(each row rows
+  (buffer/push-string c "{" (jq (row :name)) "," (string (row :id)) ","
+                      (if (row :symbol) (string "&" (row :descriptor)) "NULL") "},\n"))
+(buffer/push-string c "};\nstatic uint64_t study_counter(int id, int which) {\n switch(id) {\n")
+(each id selected
+  (def tag (string "nx_" id))
+  (buffer/push-string c "case " (string id) ": switch(which) {\n")
+  (each i (range 6)
+    (buffer/push-string c "case " (string i) ": return " tag "_"
+                        (["entries" "ops" "vmexits" "fallbacks" "edges" "conts"] i) ";\n"))
+  (buffer/push-string c "default: return 0;}\n"))
+(buffer/push-string c "default: return 0; }\n}\n")
+(spit (string outdir "/study-native.c") c)
+(spit (string outdir "/descriptors.json")
+      (string (json {:selection "controlled source frame executors; not default AOT/PGO"
+                     :weighted_resident false :source source :functions rows}) "\n"))
+(spit (string outdir "/bytecode.json") (string (json bytecodes) "\n"))
+(spit (string outdir "/name-id.tsv") tsv)

@@ -1,0 +1,218 @@
+[
+  {
+    "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/spectralnorm.ben",
+    "baseline": {
+      "tier_a_count": 1,
+      "tier_a_names": [
+        "A"
+      ],
+      "executor_count": 3,
+      "executor_names": [
+        "2 Au",
+        "3 Atu",
+        "5 main"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "current": {
+      "tier_a_count": 1,
+      "tier_a_names": [
+        "A"
+      ],
+      "executor_count": 3,
+      "executor_names": [
+        "2 Au",
+        "3 Atu",
+        "5 main"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "delta": {
+      "tier_a_count": 0,
+      "executor_count": 0,
+      "weighted_count": 0,
+      "sum_count": 0
+    }
+  },
+  {
+    "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/nbody.ben",
+    "baseline": {
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "executor_count": 5,
+      "executor_names": [
+        "1 make-vec",
+        "2 offset-momentum",
+        "3 advance",
+        "4 energy",
+        "5 main"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "current": {
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "executor_count": 5,
+      "executor_names": [
+        "1 make-vec",
+        "2 offset-momentum",
+        "3 advance",
+        "4 energy",
+        "5 main"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "delta": {
+      "tier_a_count": 0,
+      "executor_count": 0,
+      "weighted_count": 0,
+      "sum_count": 0
+    }
+  },
+  {
+    "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/mandelbrot.ben",
+    "baseline": {
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "executor_count": 1,
+      "executor_names": [
+        "1 mandel-iter"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "current": {
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "executor_count": 1,
+      "executor_names": [
+        "1 mandel-iter"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "delta": {
+      "tier_a_count": 0,
+      "executor_count": 0,
+      "weighted_count": 0,
+      "sum_count": 0
+    }
+  },
+  {
+    "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/binary-trees.ben",
+    "baseline": {
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "executor_count": 1,
+      "executor_names": [
+        "3 main"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "current": {
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "executor_count": 1,
+      "executor_names": [
+        "3 main"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "delta": {
+      "tier_a_count": 0,
+      "executor_count": 0,
+      "weighted_count": 0,
+      "sum_count": 0
+    }
+  },
+  {
+    "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/fannkuch.ben",
+    "baseline": {
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "executor_count": 2,
+      "executor_names": [
+        "1 count-flips",
+        "2 fannkuch-core"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "current": {
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "executor_count": 2,
+      "executor_names": [
+        "1 count-flips",
+        "2 fannkuch-core"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "delta": {
+      "tier_a_count": 0,
+      "executor_count": 0,
+      "weighted_count": 0,
+      "sum_count": 0
+    }
+  },
+  {
+    "source": "/Users/pankajdoharey/Development/Projects/janet/test/fixtures/native-weighted-loop.ben",
+    "baseline": {
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "executor_count": 1,
+      "executor_names": [
+        "1 weighted-reduction"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "current": {
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "executor_count": 1,
+      "executor_names": [
+        "1 weighted-reduction"
+      ],
+      "weighted_count": 0,
+      "weighted_definition_ids": [],
+      "sum_count": 0,
+      "sum_definition_ids": []
+    },
+    "delta": {
+      "tier_a_count": 0,
+      "executor_count": 0,
+      "weighted_count": 0,
+      "sum_count": 0
+    }
+  }
+]

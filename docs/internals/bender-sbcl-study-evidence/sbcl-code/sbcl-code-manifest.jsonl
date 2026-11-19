@@ -1,0 +1,8 @@
+{"name":"study-for","code_area_bytes":256,"text_bytes":248,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":84,"body_offset":116,"body_bytes":132}
+{"name":"study-nested","code_area_bytes":288,"text_bytes":276,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":84,"body_offset":116,"body_bytes":160}
+{"name":"study-branch","code_area_bytes":288,"text_bytes":276,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":84,"body_offset":116,"body_bytes":160}
+{"name":"study-div","code_area_bytes":272,"text_bytes":264,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":84,"body_offset":116,"body_bytes":148}
+{"name":"study-rational-a","code_area_bytes":272,"text_bytes":256,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":84,"body_offset":116,"body_bytes":140}
+{"name":"study-call","code_area_bytes":560,"text_bytes":548,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":92,"body_offset":124,"body_bytes":424}
+{"name":"study-mandel-iter","code_area_bytes":320,"text_bytes":304,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":84,"body_offset":116,"body_bytes":188}
+{"name":"study-mandel","code_area_bytes":608,"text_bytes":592,"entry_count":1,"xep_start_offset":32,"xep_prefix_bytes":96,"body_offset":128,"body_bytes":464}

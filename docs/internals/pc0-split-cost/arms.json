@@ -1,0 +1,49 @@
+{
+  "frozen": true,
+  "workloads": [
+    {
+      "name": "mandelbrot",
+      "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+      "arms": [
+        {
+          "name": "control",
+          "path": "/tmp/pc0-cohort-wh_tns69/mandelbrot/control/image",
+          "sha256": "6c0dcd57c928e786bd20fdd1f7030fb72aa3917b3b4eaba7e52e10a695f8ee64",
+          "args": [
+            "1600"
+          ]
+        },
+        {
+          "name": "split",
+          "path": "/tmp/pc0-cohort-wh_tns69/mandelbrot/split/image",
+          "sha256": "bfb14204b0b04b602950b64452ed93ccad5fa6eafb35713eef8200ed1091190b",
+          "args": [
+            "1600"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "num-kernel",
+      "stdout_sha256": "345d88d1e69fedc843eba3d627ce691edc673a9840d1246478d25aa239dd3661",
+      "arms": [
+        {
+          "name": "control",
+          "path": "/tmp/pc0-cohort-wh_tns69/num-kernel/control/image",
+          "sha256": "f87463f41b510020c64ce790c0684b55ebff6e20a76c9144a41af962d5e69ef8",
+          "args": [
+            "1600"
+          ]
+        },
+        {
+          "name": "split",
+          "path": "/tmp/pc0-cohort-wh_tns69/num-kernel/split/image",
+          "sha256": "960700222ca9d9fa02b19cee1dfc3ca09c1056831f0122b9cc17df4d6ff73923",
+          "args": [
+            "1600"
+          ]
+        }
+      ]
+    }
+  ]
+}

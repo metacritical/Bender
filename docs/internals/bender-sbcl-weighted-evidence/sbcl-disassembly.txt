@@ -1,0 +1,631 @@
+SBCL=2.6.10 machine=ARM64 units=1000000
+runtime=/opt/homebrew/Cellar/sbcl/2.6.10/libexec/bin/sbcl
+core=/opt/homebrew/Cellar/sbcl/2.6.10/lib/sbcl/sbcl.core
+; disassembly for BENCH-WEIGHTED-SBCL:WEIGHTED-KERNEL
+; Size: 132 bytes. Origin: #x80053B0184                       ; BENCH-WEIGHTED-SBCL:WEIGHTED-KERNEL
+; 184:       E103679E         FMOV D1, ZR
+; 188:       E003679E         FMOV D0, ZR
+; 18C:       05000014         B L1
+; 190: L0:   0208641E         FMUL D2, D0, D4
+; 194:       2128621E         FADD D1, D1, D2
+; 198:       02106E1E         FMOV D2, #1.0d0
+; 19C:       0028621E         FADD D0, D0, D2
+; 1A0: L1:   1020631E         FCMPE D0, D3
+; 1A4:       64FFFF54         BMI L0
+; 1A8:       BA2A00B9         STR WNULL, [THREAD, #40]        ; pseudo-atomic-bits
+; 1AC:       A97A47A9         LDP TMP, LR, [THREAD, #112]     ; mixed-tlab.{free-pointer, end-addr}
+; 1B0:       2A410091         ADD R0, TMP, #16
+; 1B4:       5F011EEB         CMP R0, LR
+; 1B8:       08020054         BHI L4
+; 1BC:       AA3A00F9         STR R0, [THREAD, #112]          ; mixed-tlab
+; 1C0: L2:   2A3D0091         ADD R0, TMP, #15
+; 1C4:       BE2380D2         MOVZ LR, #285
+; 1C8:       3E0100F9         STR LR, [TMP]
+; 1CC:       41911FFC         STR D1, [R0, #-7]
+; 1D0:       BF3A03D5         DMB ISHST
+; 1D4:       BF2A00B9         STR WZR, [THREAD, #40]          ; pseudo-atomic-bits
+; 1D8:       BE2E40B9         LDR WLR, [THREAD, #44]          ; pseudo-atomic-bits
+; 1DC:       5E0000B4         CBZ LR, L3
+; 1E0:       200120D4         BRK #9                          ; Pending interrupt trap
+; 1E4: L3:   FB031DAA         MOV CSP, CFP
+; 1E8:       5F0300F1         CMP NULL, #0
+; 1EC:       BD7B40A9         LDP CFP, LR, [CFP]
+; 1F0:       C0035FD6         RET
+; 1F4:       E00120D4         BRK #15                         ; Invalid argument count trap
+; 1F8: L4:   090280D2         MOVZ TMP, #16
+; 1FC:       EAF8FF58         LDR R0, #x80053B0118            ; SB-VM::ALLOC-TRAMP
+; 200:       40013FD6         BLR R0
+; 204:       EFFFFF17         B L2
+; disassembly for BENCH-WEIGHTED-SBCL:MAIN
+; Size: 2328 bytes. Origin: #x80053B0794 (segment 1 of 3)     ; BENCH-WEIGHTED-SBCL:MAIN
+; 0794:       7D0300F9         STR CFP, [CSP]
+; 0798:       0AF8FF58         LDR R0, #x80053B0698           ; "SBCL_WEIGHTED_N"
+; 079C:       B6F4FF58         LDR LEXENV, #x80053B0630       ; #<SB-KERNEL:FDEFN BENCH-WEIGHTED-SBCL::RUNTIME-DOUBLE>
+; 07A0:       570080D2         MOVZ NARGS, #2
+; 07A4:       B80B00F9         STR NFP, [CFP, #16]
+; 07A8:       DE9240F8         LDR LR, [LEXENV, #9]
+; 07AC:       FD031BAA         MOV CFP, CSP
+; 07B0:       C0033FD6         BLR LR
+; 07B4:       3B039B9A         CSEL CSP, OCFP, CSP, EQ
+; 07B8:       B80B40F9         LDR NFP, [CFP, #16]
+; 07BC:       410D4092         AND NL1, R0, #15
+; 07C0:       3F3C00F1         CMP NL1, #15
+; 07C4:       013E0054         BNE L20
+; 07C8:       41115F38         LDRB WNL1, [R0, #-15]
+; 07CC:       3F7400F1         CMP NL1, #29
+; 07D0:       A13D0054         BNE L20
+; 07D4:       AA4F00F9         STR R0, [CFP, #152]
+; 07D8:       7D0300F9         STR CFP, [CSP]
+; 07DC:       2AF6FF58         LDR R0, #x80053B06A0           ; "SBCL_WEIGHTED_SCALE"
+; 07E0:       96F2FF58         LDR LEXENV, #x80053B0630       ; #<SB-KERNEL:FDEFN BENCH-WEIGHTED-SBCL::RUNTIME-DOUBLE>
+; 07E4:       570080D2         MOVZ NARGS, #2
+; 07E8:       B80B00F9         STR NFP, [CFP, #16]
+; 07EC:       DE9240F8         LDR LR, [LEXENV, #9]
+; 07F0:       FD031BAA         MOV CFP, CSP
+; 07F4:       C0033FD6         BLR LR
+; 07F8:       3B039B9A         CSEL CSP, OCFP, CSP, EQ
+; 07FC:       B80B40F9         LDR NFP, [CFP, #16]
+; 0800:       410D4092         AND NL1, R0, #15
+; 0804:       3F3C00F1         CMP NL1, #15
+; 0808:       C13B0054         BNE L19
+; 080C:       41115F38         LDRB WNL1, [R0, #-15]
+; 0810:       3F7400F1         CMP NL1, #29
+; 0814:       613B0054         BNE L19
+; 0818:       AA5300F9         STR R0, [CFP, #160]
+; 081C:       7D0300F9         STR CFP, [CSP]
+; 0820:       4AF4FF58         LDR R0, #x80053B06A8           ; "SBCL_WEIGHTED_REPETITIONS"
+; 0824:       B6F0FF58         LDR LEXENV, #x80053B0638       ; #<SB-KERNEL:FDEFN BENCH-WEIGHTED-SBCL::REQUIRED-ENVIRONMENT>
+; 0828:       570080D2         MOVZ NARGS, #2
+; 082C:       B80B00F9         STR NFP, [CFP, #16]
+; 0830:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0834:       FD031BAA         MOV CFP, CSP
+; 0838:       C0033FD6         BLR LR
+; 083C:       3B039B9A         CSEL CSP, OCFP, CSP, EQ
+; 0840:       B80B40F9         LDR NFP, [CFP, #16]
+; 0844:       EB030AAA         MOV R1, R0
+; 0848:       410D4092         AND NL1, R0, #15
+; 084C:       3F3C00F1         CMP NL1, #15
+; 0850:       61390054         BNE L18
+; 0854:       41115F38         LDRB WNL1, [R0, #-15]
+; 0858:       21F87D92         AND NL1, NL1, #18446744073709551611
+; 085C:       3F8403F1         CMP NL1, #225
+; 0860:       E1380054         BNE L18
+; 0864:       7D0300F9         STR CFP, [CSP]
+; 0868:       EA030BAA         MOV R0, R1
+; 086C:       0B0080D2         MOVZ R1, #0
+; 0870:       EC031AAA         MOV R2, NULL
+; 0874:       ED031AAA         MOV R3, NULL
+; 0878:       56EEFF58         LDR LEXENV, #x80053B0640       ; #<SB-KERNEL:FDEFN SB-IMPL::PARSE-INTEGER10>
+; 087C:       B80B00F9         STR NFP, [CFP, #16]
+; 0880:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0884:       FD031BAA         MOV CFP, CSP
+; 0888:       C0033FD6         BLR LR
+; 088C:       FB0319AA         MOV CSP, OCFP
+; 0890:       B80B40F9         LDR NFP, [CFP, #16]
+; 0894:       EC030AAA         MOV R2, R0
+; 0898:       AC5B00F9         STR R2, [CFP, #176]
+; 089C:       AC5700F9         STR R2, [CFP, #168]
+; 08A0:       7D0300F9         STR CFP, [CSP]
+; 08A4:       6AF0FF58         LDR R0, #x80053B06B0           ; "SBCL_WEIGHTED_DISASSEMBLE"
+; 08A8:       16EDFF58         LDR LEXENV, #x80053B0648       ; #<SB-KERNEL:FDEFN POSIX-GETENV>
+; 08AC:       570080D2         MOVZ NARGS, #2
+; 08B0:       B80B00F9         STR NFP, [CFP, #16]
+; 08B4:       DE9240F8         LDR LR, [LEXENV, #9]
+; 08B8:       FD031BAA         MOV CFP, CSP
+; 08BC:       C0033FD6         BLR LR
+; 08C0:       B80B40F9         LDR NFP, [CFP, #16]
+; 08C4:       AC5B40F9         LDR R2, [CFP, #176]
+; 08C8:       EB030AAA         MOV R1, R0
+; 08CC:       E003679E         FMOV D0, ZR
+; 08D0:       000700FD         STR D0, [NFP, #8]
+; 08D4:       AD4F40F9         LDR R3, [CFP, #152]
+; 08D8:       A0915FFC         LDR D0, [R3, #-7]
+; 08DC:       1820601E         FCMPE D0, 0.0d0
+; 08E0:       AB330054         BLT L16
+; 08E4:       9F011AEB         CMP R2, NULL
+; 08E8:       80340054         BEQ L17
+; 08EC:       8C000037         TBNZ WR2, #0, L0
+; 08F0:       9F0100F1         CMP R2, #0
+; 08F4:       CC000054         BGT L1
+; 08F8:       97010014         B L16
+; 08FC: L0:   81115FF8         LDR NL1, [R2, #-15]
+; 0900:       8115418B         ADD NL1, R2, NL1, LSR #5
+; 0904:       21105FF8         LDR NL1, [NL1, #-15]
+; 0908:       6132F8B7         TBNZ NL1, #63, L16
+; 090C: L1:   CA2A1837         TBNZ WR0, #3, L15
+; 0910: L2:   20443BD5         MRS NL0, FPSR
+; 0914:       E91365B2         MOV TMP, #4160749568
+; 0918:       E91380F2         MOVK TMP, #159
+; 091C:       0000098A         AND NL0, NL0, TMP
+; 0920:       09443BD5         MRS TMP, FPCR
+; 0924:       E16740B2         MOV NL1, #67108863
+; 0928:       01E091F2         MOVK NL1, #36608
+; 092C:       2901018A         AND TMP, TMP, NL1
+; 0930:       000009AA         ORR NL0, NL0, TMP
+; 0934:       E10300AA         MOV NL1, NL0
+; 0938:       010300F9         STR NL1, [NFP]
+; 093C:       A1A30091         ADD NL1, CFP, #40
+; 0940:       AE1240F9         LDR R4, [THREAD, #32]          ; current-unwind-protect-block
+; 0944:       2E7400A9         STP R4, CFP, [NL1]
+; 0948:       0E320010         ADR R4, L21
+; 094C:       2E0800F9         STR R4, [NL1, #16]
+; 0950:       AE2641A9         LDP R4, TMP, [THREAD, #16]     ; binding-stack-pointer, current-catch-block
+; 0954:       2EA402A9         STP R4, TMP, [NL1, #40]
+; 0958:       EE030091         MOV R4, NSP
+; 095C:       38B801A9         STP NFP, R4, [NL1, #24]
+; 0960:       A11200F9         STR NL1, [THREAD, #32]         ; current-unwind-protect-block
+; 0964:       E9E08012         MOVN WTMP, #1799
+; 0968:       0000098A         AND NL0, NL0, TMP
+; 096C:       E91365B2         MOV TMP, #4160749568
+; 0970:       E91380F2         MOVK TMP, #159
+; 0974:       0900098A         AND TMP, NL0, TMP
+; 0978:       29441BD5         MSR FPSR, TMP
+; 097C:       E96740B2         MOV TMP, #67108863
+; 0980:       09E091F2         MOVK TMP, #36608
+; 0984:       0900098A         AND TMP, NL0, TMP
+; 0988:       09441BD5         MSR FPCR, TMP
+; 098C:       7D0300F9         STR CFP, [CSP]
+; 0990:       16E6FF58         LDR LEXENV, #x80053B0650       ; #<SB-KERNEL:FDEFN GET-INTERNAL-REAL-TIME>
+; 0994:       170080D2         MOVZ NARGS, #0
+; 0998:       B80B00F9         STR NFP, [CFP, #16]
+; 099C:       DE9240F8         LDR LR, [LEXENV, #9]
+; 09A0:       FD031BAA         MOV CFP, CSP
+; 09A4:       C0033FD6         BLR LR
+; 09A8:       B80B40F9         LDR NFP, [CFP, #16]
+; 09AC:       AA5B00F9         STR R0, [CFP, #176]
+; 09B0:       0C0080D2         MOVZ R2, #0
+; 09B4: L3:   AC5F00F9         STR R2, [CFP, #184]
+; 09B8:       EA030CAA         MOV R0, R2
+; 09BC:       7D0300F9         STR CFP, [CSP]
+; 09C0:       AB5740F9         LDR R1, [CFP, #168]
+; 09C4:       298E80D2         MOVZ TMP, #1137
+; 09C8:       5E6B69F8         LDR LR, [NULL, TMP]            ; SB-KERNEL:TWO-ARG-<
+; 09CC:       B80B00F9         STR NFP, [CFP, #16]
+; 09D0:       FD031BAA         MOV CFP, CSP
+; 09D4:       C0033FD6         BLR LR
+; 09D8:       B80B40F9         LDR NFP, [CFP, #16]
+; 09DC:       AC5F40F9         LDR R2, [CFP, #184]
+; 09E0:       6A041836         TBZ WR0, #3, L5
+; 09E4:       AC5F00F9         STR R2, [CFP, #184]
+; 09E8:       7D0300F9         STR CFP, [CSP]
+; 09EC:       AAAF49A9         LDP R0, R1, [CFP, #152]
+; 09F0:       56E3FF58         LDR LEXENV, #x80053B0658       ; #<SB-KERNEL:FDEFN BENCH-WEIGHTED-SBCL:WEIGHTED-KERNEL>
+; 09F4:       970080D2         MOVZ NARGS, #4
+; 09F8:       B80B00F9         STR NFP, [CFP, #16]
+; 09FC:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0A00:       FD031BAA         MOV CFP, CSP
+; 0A04:       C0033FD6         BLR LR
+; 0A08:       3B039B9A         CSEL CSP, OCFP, CSP, EQ
+; 0A0C:       B80B40F9         LDR NFP, [CFP, #16]
+; 0A10:       AC5F40F9         LDR R2, [CFP, #184]
+; 0A14:       410D4092         AND NL1, R0, #15
+; 0A18:       3F3C00F1         CMP NL1, #15
+; 0A1C:       61020054         BNE L4
+; 0A20:       41115F38         LDRB WNL1, [R0, #-15]
+; 0A24:       3F7400F1         CMP NL1, #29
+; 0A28:       01020054         BNE L4
+; 0A2C:       40915FFC         LDR D0, [R0, #-7]
+; 0A30:       010740FD         LDR D1, [NFP, #8]
+; 0A34:       2028601E         FADD D0, D1, D0
+; 0A38:       000700FD         STR D0, [NFP, #8]
+; 0A3C:       EA030CAA         MOV R0, R2
+; 0A40:       7D0300F9         STR CFP, [CSP]
+; 0A44:       4B0080D2         MOVZ R1, #2
+; 0A48:       297E80D2         MOVZ TMP, #1009
+; 0A4C:       5E6B69F8         LDR LR, [NULL, TMP]            ; SB-KERNEL:TWO-ARG-+
+; 0A50:       B80B00F9         STR NFP, [CFP, #16]
+; 0A54:       FD031BAA         MOV CFP, CSP
+; 0A58:       C0033FD6         BLR LR
+; 0A5C:       B80B40F9         LDR NFP, [CFP, #16]
+; 0A60:       EC030AAA         MOV R2, R0
+; 0A64:       D4FFFF17         B L3
+; 0A68: L4:   204B21D4         BRK #2649                      ; OBJECT-NOT-DOUBLE-FLOAT-ERROR
+                                                              ; R0
+; 0A6C: L5:   7D0300F9         STR CFP, [CSP]
+; 0A70:       16DFFF58         LDR LEXENV, #x80053B0650       ; #<SB-KERNEL:FDEFN GET-INTERNAL-REAL-TIME>
+; 0A74:       170080D2         MOVZ NARGS, #0
+; 0A78:       B80B00F9         STR NFP, [CFP, #16]
+; 0A7C:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0A80:       FD031BAA         MOV CFP, CSP
+; 0A84:       C0033FD6         BLR LR
+; 0A88:       B80B40F9         LDR NFP, [CFP, #16]
+; 0A8C:       A05B40F9         LDR NL0, [CFP, #176]
+; 0A90:       400100CB         SUB NL0, R0, NL0
+; 0A94:       00FC4193         ASR NL0, NL0, #1
+; 0A98:       027D80D2         MOVZ NL2, #1000
+; 0A9C:       037C429B         SMULH NL3, NL0, NL2
+; 0AA0:       027C029B         MUL NL2, NL0, NL2
+; 0AA4:       214280D2         MOVZ NL1, #529
+; 0AA8:       7FFC82EB         CMP NL3, NL2, ASR #63
+; 0AAC:       81000054         BNE L6
+; 0AB0:       4A0002AB         ADDS R0, NL2, NL2
+; 0AB4:       E7010054         BVC L8
+; 0AB8:       212280D2         MOVZ NL1, #273
+; 0ABC: L6:   BA2A00B9         STR WNULL, [THREAD, #40]       ; pseudo-atomic-bits
+; 0AC0:       A97A47A9         LDP TMP, LR, [THREAD, #112]    ; mixed-tlab.{free-pointer, end-addr}
+; 0AC4:       2A810091         ADD R0, TMP, #32
+; 0AC8:       5F011EEB         CMP R0, LR
+; 0ACC:       E82D0054         BHI L25
+; 0AD0:       AA3A00F9         STR R0, [THREAD, #112]         ; mixed-tlab
+; 0AD4: L7:   2A3D0091         ADD R0, TMP, #15
+; 0AD8:       210900A9         STP NL1, NL2, [TMP]
+; 0ADC:       230900F9         STR NL3, [TMP, #16]
+; 0AE0:       BF2A00B9         STR WZR, [THREAD, #40]         ; pseudo-atomic-bits
+; 0AE4:       BE2E40B9         LDR WLR, [THREAD, #44]         ; pseudo-atomic-bits
+; 0AE8:       5E0000B4         CBZ LR, L8
+; 0AEC:       200120D4         BRK #9                         ; Pending interrupt trap
+; 0AF0: L8:   AA5B00F9         STR R0, [CFP, #176]
+; 0AF4:       000740FD         LDR D0, [NFP, #8]
+; 0AF8:       0000669E         FMOV NL0, D0
+; 0AFC:       1F0442F2         TST NL0, #13835058055282163712
+; 0B00:       0AF87FD3         LSL R0, NL0, #1
+; 0B04:       20020054         BEQ L11
+; 0B08:       BA2A00B9         STR WNULL, [THREAD, #40]       ; pseudo-atomic-bits
+; 0B0C:       A97A47A9         LDP TMP, LR, [THREAD, #112]    ; mixed-tlab.{free-pointer, end-addr}
+; 0B10:       2A810091         ADD R0, TMP, #32
+; 0B14:       5F011EEB         CMP R0, LR
+; 0B18:       082C0054         BHI L26
+; 0B1C:       AA3A00F9         STR R0, [THREAD, #112]         ; mixed-tlab
+; 0B20: L9:   2A3D0091         ADD R0, TMP, #15
+; 0B24:       3E4280D2         MOVZ LR, #529
+; 0B28:       4000F8B7         TBNZ NL0, #63, L10
+; 0B2C:       3E2280D2         MOVZ LR, #273
+; 0B30: L10:  3E0100A9         STP LR, NL0, [TMP]
+; 0B34:       BF3A03D5         DMB ISHST
+; 0B38:       BF2A00B9         STR WZR, [THREAD, #40]         ; pseudo-atomic-bits
+; 0B3C:       BE2E40B9         LDR WLR, [THREAD, #44]         ; pseudo-atomic-bits
+; 0B40:       5E0000B4         CBZ LR, L11
+; 0B44:       200120D4         BRK #9                         ; Pending interrupt trap
+; 0B48: L11:  AA5F00F9         STR R0, [CFP, #184]
+; 0B4C:       AA4F40F9         LDR R0, [CFP, #152]
+; 0B50:       40915FFC         LDR D0, [R0, #-7]
+; 0B54:       61E0FF5C         LDR D1, #x80053B0760           ; 1000000.0d0
+; 0B58:       0020611E         FCMP D0, D1
+; 0B5C:       40150054         BEQ L14
+; 0B60: L12:  AA1A42F9         LDR R0, [THREAD, #1072]        ; tls: *STANDARD-OUTPUT*
+; 0B64:       6A00F8B6         TBZ R0, #63, L13
+; 0B68:       8BDAFF58         LDR R1, #x80053B06B8           ; '*STANDARD-OUTPUT*
+; 0B6C:       6A1140F8         LDR R0, [R1, #1]
+; 0B70: L13:  AA5300F9         STR R0, [CFP, #160]
+; 0B74:       7D0300F9         STR CFP, [CSP]
+; 0B78:       4ADAFF58         LDR R0, #x80053B06C0           ; "{\"mode\":\"sbcl\",\"n\":"
+; 0B7C:       AB5340F9         LDR R1, [CFP, #160]
+; 0B80:       29BA80D2         MOVZ TMP, #1489
+; 0B84:       5E6B69F8         LDR LR, [NULL, TMP]            ; WRITE-STRING
+; 0B88:       970080D2         MOVZ NARGS, #4
+; 0B8C:       B80B00F9         STR NFP, [CFP, #16]
+; 0B90:       FD031BAA         MOV CFP, CSP
+; 0B94:       C0033FD6         BLR LR
+; 0B98:       B80B40F9         LDR NFP, [CFP, #16]
+; 0B9C:       E0031BAA         MOV NL0, CSP
+; 0BA0:       7D0704F8         STR CFP, [CSP], #64
+; 0BA4:       ABAB49A9         LDP R1, R0, [CFP, #152]
+; 0BA8:       EC031AAA         MOV R2, NULL
+; 0BAC:       4D0080D2         MOVZ R3, #2
+; 0BB0:       1A6802A9         STP NULL, NULL, [NL0, #32]
+; 0BB4:       210A84D2         MOVZ NL1, #8273
+; 0BB8:       016803A9         STP NL1, NULL, [NL0, #48]
+; 0BBC:       36D5FF58         LDR LEXENV, #x80053B0660       ; #<SB-KERNEL:FDEFN SB-FORMAT::FORMAT-FIXED>
+; 0BC0:       170280D2         MOVZ NARGS, #16
+; 0BC4:       B80B00F9         STR NFP, [CFP, #16]
+; 0BC8:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0BCC:       FD0300AA         MOV CFP, NL0
+; 0BD0:       C0033FD6         BLR LR
+; 0BD4:       3B039B9A         CSEL CSP, OCFP, CSP, EQ
+; 0BD8:       B80B40F9         LDR NFP, [CFP, #16]
+; 0BDC:       7D0300F9         STR CFP, [CSP]
+; 0BE0:       4AD7FF58         LDR R0, #x80053B06C8           ; ",\"repetitions\":"
+; 0BE4:       AB5340F9         LDR R1, [CFP, #160]
+; 0BE8:       29BA80D2         MOVZ TMP, #1489
+; 0BEC:       5E6B69F8         LDR LR, [NULL, TMP]            ; WRITE-STRING
+; 0BF0:       970080D2         MOVZ NARGS, #4
+; 0BF4:       B80B00F9         STR NFP, [CFP, #16]
+; 0BF8:       FD031BAA         MOV CFP, CSP
+; 0BFC:       C0033FD6         BLR LR
+; 0C00:       B80B40F9         LDR NFP, [CFP, #16]
+; 0C04:       7D0300F9         STR CFP, [CSP]
+; 0C08:       AC5740F9         LDR R2, [CFP, #168]
+; 0C0C:       EA030CAA         MOV R0, R2
+; 0C10:       8B0280D2         MOVZ R1, #20
+; 0C14:       AC5340F9         LDR R2, [CFP, #160]
+; 0C18:       96D2FF58         LDR LEXENV, #x80053B0668       ; #<SB-KERNEL:FDEFN SB-IMPL::%OUTPUT-INTEGER-IN-BASE>
+; 0C1C:       D70080D2         MOVZ NARGS, #6
+; 0C20:       B80B00F9         STR NFP, [CFP, #16]
+; 0C24:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0C28:       FD031BAA         MOV CFP, CSP
+; 0C2C:       C0033FD6         BLR LR
+; 0C30:       B80B40F9         LDR NFP, [CFP, #16]
+; 0C34:       7D0300F9         STR CFP, [CSP]
+; 0C38:       CAD4FF58         LDR R0, #x80053B06D0           ; ",\"elapsed_ns\":"
+; 0C3C:       AB5340F9         LDR R1, [CFP, #160]
+; 0C40:       29BA80D2         MOVZ TMP, #1489
+; 0C44:       5E6B69F8         LDR LR, [NULL, TMP]            ; WRITE-STRING
+; 0C48:       970080D2         MOVZ NARGS, #4
+; 0C4C:       B80B00F9         STR NFP, [CFP, #16]
+; 0C50:       FD031BAA         MOV CFP, CSP
+; 0C54:       C0033FD6         BLR LR
+; 0C58:       B80B40F9         LDR NFP, [CFP, #16]
+; 0C5C:       7D0300F9         STR CFP, [CSP]
+; 0C60:       AA5B40F9         LDR R0, [CFP, #176]
+; 0C64:       8B0280D2         MOVZ R1, #20
+; 0C68:       AC5340F9         LDR R2, [CFP, #160]
+; 0C6C:       F6CFFF58         LDR LEXENV, #x80053B0668       ; #<SB-KERNEL:FDEFN SB-IMPL::%OUTPUT-INTEGER-IN-BASE>
+; 0C70:       D70080D2         MOVZ NARGS, #6
+; 0C74:       B80B00F9         STR NFP, [CFP, #16]
+; 0C78:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0C7C:       FD031BAA         MOV CFP, CSP
+; 0C80:       C0033FD6         BLR LR
+; 0C84:       B80B40F9         LDR NFP, [CFP, #16]
+; 0C88:       7D0300F9         STR CFP, [CSP]
+; 0C8C:       6AD2FF58         LDR R0, #x80053B06D8           ; ",\"checksum_bits\":\""
+; 0C90:       AB5340F9         LDR R1, [CFP, #160]
+; 0C94:       29BA80D2         MOVZ TMP, #1489
+; 0C98:       5E6B69F8         LDR LR, [NULL, TMP]            ; WRITE-STRING
+; 0C9C:       970080D2         MOVZ NARGS, #4
+; 0CA0:       B80B00F9         STR NFP, [CFP, #16]
+; 0CA4:       FD031BAA         MOV CFP, CSP
+; 0CA8:       C0033FD6         BLR LR
+; 0CAC:       B80B40F9         LDR NFP, [CFP, #16]
+; 0CB0:       7D0300F9         STR CFP, [CSP]
+; 0CB4:       AA5340F9         LDR R0, [CFP, #160]
+; 0CB8:       4BD1FF58         LDR R1, #x80053B06E0           ; :DOWNCASE
+; 0CBC:       B6CDFF58         LDR LEXENV, #x80053B0670       ; #<SB-KERNEL:FDEFN SB-INT:MAKE-CASE-FROB-STREAM>
+; 0CC0:       970080D2         MOVZ NARGS, #4
+; 0CC4:       B80B00F9         STR NFP, [CFP, #16]
+; 0CC8:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0CCC:       FD031BAA         MOV CFP, CSP
+; 0CD0:       C0033FD6         BLR LR
+; 0CD4:       3B039B9A         CSEL CSP, OCFP, CSP, EQ
+; 0CD8:       B80B40F9         LDR NFP, [CFP, #16]
+; 0CDC:       E0031BAA         MOV NL0, CSP
+; 0CE0:       7D8704F8         STR CFP, [CSP], #72
+; 0CE4:       AB5F40F9         LDR R1, [CFP, #184]
+; 0CE8:       EC031AAA         MOV R2, NULL
+; 0CEC:       ED031AAA         MOV R3, NULL
+; 0CF0:       010480D2         MOVZ NL1, #32
+; 0CF4:       090480D2         MOVZ TMP, #32
+; 0CF8:       012402A9         STP NL1, TMP, [NL0, #32]
+; 0CFC:       210A86D2         MOVZ NL1, #12369
+; 0D00:       298A85D2         MOVZ TMP, #11345
+; 0D04:       012403A9         STP NL1, TMP, [NL0, #48]
+; 0D08:       C10080D2         MOVZ NL1, #6
+; 0D0C:       012000F9         STR NL1, [NL0, #64]
+; 0D10:       56CBFF58         LDR LEXENV, #x80053B0678       ; #<SB-KERNEL:FDEFN SB-FORMAT::FORMAT-PRINT-INTEGER>
+; 0D14:       570280D2         MOVZ NARGS, #18
+; 0D18:       B80B00F9         STR NFP, [CFP, #16]
+; 0D1C:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0D20:       FD0300AA         MOV CFP, NL0
+; 0D24:       C0033FD6         BLR LR
+; 0D28:       3B039B9A         CSEL CSP, OCFP, CSP, EQ
+; 0D2C:       B80B40F9         LDR NFP, [CFP, #16]
+; 0D30:       7D0300F9         STR CFP, [CSP]
+; 0D34:       AACDFF58         LDR R0, #x80053B06E8           ; "\",\"clock\":\"get-internal-real-time\",\"internal_time_units_per_second\":"
+; 0D38:       AB5340F9         LDR R1, [CFP, #160]
+; 0D3C:       29BA80D2         MOVZ TMP, #1489
+; 0D40:       5E6B69F8         LDR LR, [NULL, TMP]            ; WRITE-STRING
+; 0D44:       970080D2         MOVZ NARGS, #4
+; 0D48:       B80B00F9         STR NFP, [CFP, #16]
+; 0D4C:       FD031BAA         MOV CFP, CSP
+; 0D50:       C0033FD6         BLR LR
+; 0D54:       B80B40F9         LDR NFP, [CFP, #16]
+; 0D58:       7D0300F9         STR CFP, [CSP]
+; 0D5C:       EA0F6FB2         MOV R0, #1966080
+; 0D60:       0A9090F2         MOVK R0, #33920
+; 0D64:       8B0280D2         MOVZ R1, #20
+; 0D68:       AC5340F9         LDR R2, [CFP, #160]
+; 0D6C:       F6C7FF58         LDR LEXENV, #x80053B0668       ; #<SB-KERNEL:FDEFN SB-IMPL::%OUTPUT-INTEGER-IN-BASE>
+; 0D70:       D70080D2         MOVZ NARGS, #6
+; 0D74:       B80B00F9         STR NFP, [CFP, #16]
+; 0D78:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0D7C:       FD031BAA         MOV CFP, CSP
+; 0D80:       C0033FD6         BLR LR
+; 0D84:       B80B40F9         LDR NFP, [CFP, #16]
+; 0D88:       7D0300F9         STR CFP, [CSP]
+; 0D8C:       2ACBFF58         LDR R0, #x80053B06F0           ; "}
+                                                              ; "
+; 0D90:       AB5340F9         LDR R1, [CFP, #160]
+; 0D94:       29BA80D2         MOVZ TMP, #1489
+; 0D98:       5E6B69F8         LDR LR, [NULL, TMP]            ; WRITE-STRING
+; 0D9C:       970080D2         MOVZ NARGS, #4
+; 0DA0:       B80B00F9         STR NFP, [CFP, #16]
+; 0DA4:       FD031BAA         MOV CFP, CSP
+; 0DA8:       C0033FD6         BLR LR
+; 0DAC:       B80B40F9         LDR NFP, [CFP, #16]
+; 0DB0:       EA031AAA         MOV R0, NULL
+; 0DB4:       AA4F00F9         STR R0, [CFP, #152]
+; 0DB8:       A11240F9         LDR NL1, [THREAD, #32]         ; current-unwind-protect-block
+; 0DBC:       210040F9         LDR NL1, [NL1]
+; 0DC0:       A11200F9         STR NL1, [THREAD, #32]         ; current-unwind-protect-block
+; 0DC4:       E2031BAA         MOV NL2, CSP
+; 0DC8:       7D070CF8         STR CFP, [CSP], #192
+; 0DCC:       E14300D1         SUB NL1, NSP, #16
+; 0DD0:       3F000091         MOV NSP, NL1
+; 0DD4:       000340F9         LDR NL0, [NFP]
+; 0DD8:       B80B00F9         STR NFP, [CFP, #16]
+; 0DDC:       F80301AA         MOV NFP, NL1
+; 0DE0:       FD0302AA         MOV CFP, NL2
+; 0DE4:       7F000094         BL L23
+; 0DE8:       B80B40F9         LDR NFP, [CFP, #16]
+; 0DEC:       AA4F40F9         LDR R0, [CFP, #152]
+; 0DF0:       1F430091         ADD NSP, NFP, #16
+; 0DF4:       FB031DAA         MOV CSP, CFP
+; 0DF8:       5F0300F1         CMP NULL, #0
+; 0DFC:       BD7B40A9         LDP CFP, LR, [CFP]
+; 0E00:       C0035FD6         RET
+; 0E04: L14:  AA5340F9         LDR R0, [CFP, #160]
+; 0E08:       40915FFC         LDR D0, [R0, #-7]
+; 0E0C:       01106A1E         FMOV D1, #0.25d0
+; 0E10:       0020611E         FCMP D0, D1
+; 0E14:       61EAFF54         BNE L12
+; 0E18:       AA5740F9         LDR R0, [CFP, #168]
+; 0E1C:       5F2103F1         CMP R0, #200
+; 0E20:       01EAFF54         BNE L12
+; 0E24:       090098D2         MOVZ TMP, #49152
+; 0E28:       E922B4F2         MOVK TMP, #41239, LSL #16
+; 0E2C:       4998D7F2         MOVK TMP, #48322, LSL #32
+; 0E30:       C954E8F2         MOVK TMP, #17062, LSL #48
+; 0E34:       1F0009EB         CMP NL0, TMP
+; 0E38:       40E9FF54         BEQ L12
+; 0E3C:       7D0300F9         STR CFP, [CSP]
+; 0E40:       CAC5FF58         LDR R0, #x80053B06F8           ; "Weighted checksum mismatch: ~16,'0x"
+; 0E44:       AB5F40F9         LDR R1, [CFP, #184]
+; 0E48:       29A680D2         MOVZ TMP, #1329
+; 0E4C:       5E6B69F8         LDR LR, [NULL, TMP]            ; ERROR
+; 0E50:       970080D2         MOVZ NARGS, #4
+; 0E54:       B80B00F9         STR NFP, [CFP, #16]
+; 0E58:       FD031BAA         MOV CFP, CSP
+; 0E5C:       C0033FD6         BLR LR
+; 0E60:       B80B40F9         LDR NFP, [CFP, #16]
+; 0E64: L15:  E0031BAA         MOV NL0, CSP
+; 0E68:       7D8704F8         STR CFP, [CSP], #72
+; 0E6C:       EA030BAA         MOV R0, R1
+; 0E70:       8BC4FF58         LDR R1, #x80053B0700           ; :DIRECTION
+; 0E74:       ACC4FF58         LDR R2, #x80053B0708           ; :OUTPUT
+; 0E78:       CDC4FF58         LDR R3, #x80053B0710           ; :IF-EXISTS
+; 0E7C:       EEC4FF58         LDR R4, #x80053B0718           ; :ERROR
+; 0E80:       0E1000F9         STR R4, [NL0, #32]
+; 0E84:       EEC4FF58         LDR R4, #x80053B0720           ; :IF-DOES-NOT-EXIST
+; 0E88:       0E1400F9         STR R4, [NL0, #40]
+; 0E8C:       EEC4FF58         LDR R4, #x80053B0728           ; :CREATE
+; 0E90:       0E1800F9         STR R4, [NL0, #48]
+; 0E94:       EEC4FF58         LDR R4, #x80053B0730           ; :AUTO-CLOSE
+; 0E98:       0EE803A9         STP R4, NULL, [NL0, #56]
+; 0E9C:       36BFFF58         LDR LEXENV, #x80053B0680       ; #<SB-KERNEL:FDEFN OPEN>
+; 0EA0:       570280D2         MOVZ NARGS, #18
+; 0EA4:       B80B00F9         STR NFP, [CFP, #16]
+; 0EA8:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0EAC:       FD0300AA         MOV CFP, NL0
+; 0EB0:       C0033FD6         BLR LR
+; 0EB4:       B80B40F9         LDR NFP, [CFP, #16]
+; 0EB8:       49E30091         ADD TMP, NULL, #56             ; T
+; 0EBC:       AAA701A9         STP R0, TMP, [CFP, #24]
+; 0EC0:       A0830191         ADD NL0, CFP, #96
+; 0EC4:       AE1240F9         LDR R4, [THREAD, #32]          ; current-unwind-protect-block
+; 0EC8:       0E7400A9         STP R4, CFP, [NL0]
+; 0ECC:       6E070010         ADR R4, L22
+; 0ED0:       0E0800F9         STR R4, [NL0, #16]
+; 0ED4:       AE2641A9         LDP R4, TMP, [THREAD, #16]     ; binding-stack-pointer, current-catch-block
+; 0ED8:       0EA402A9         STP R4, TMP, [NL0, #40]
+; 0EDC:       EE030091         MOV R4, NSP
+; 0EE0:       18B801A9         STP NFP, R4, [NL0, #24]
+; 0EE4:       A01200F9         STR NL0, [THREAD, #32]         ; current-unwind-protect-block
+; 0EE8:       8BBBFF58         LDR R1, #x80053B0658           ; #<SB-KERNEL:FDEFN BENCH-WEIGHTED-SBCL:WEIGHTED-KERNEL>
+; 0EEC:       6A1140F8         LDR R0, [R1, #1]
+; 0EF0:       5F011AEB         CMP R0, NULL
+; 0EF4:       A00D0054         BEQ L27
+; 0EF8:       7D0300F9         STR CFP, [CSP]
+; 0EFC:       EBC1FF58         LDR R1, #x80053B0738           ; :STREAM
+; 0F00:       AC0F40F9         LDR R2, [CFP, #24]
+; 0F04:       36BCFF58         LDR LEXENV, #x80053B0688       ; #<SB-KERNEL:FDEFN DISASSEMBLE>
+; 0F08:       D70080D2         MOVZ NARGS, #6
+; 0F0C:       B80B00F9         STR NFP, [CFP, #16]
+; 0F10:       DE9240F8         LDR LR, [LEXENV, #9]
+; 0F14:       FD031BAA         MOV CFP, CSP
+; 0F18:       C0033FD6         BLR LR
+; 0F1C:       B80B40F9         LDR NFP, [CFP, #16]
+; 0F20:       BA1300F9         STR NULL, [CFP, #32]
+; 0F24:       A11240F9         LDR NL1, [THREAD, #32]         ; current-unwind-protect-block
+; 0F28:       210040F9         LDR NL1, [NL1]
+; 0F2C:       A11200F9         STR NL1, [THREAD, #32]         ; current-unwind-protect-block
+; 0F30:       EA031DAA         MOV R0, CFP
+; 0F34:       E0031BAA         MOV NL0, CSP
+; 0F38:       7D070CF8         STR CFP, [CSP], #192
+; 0F3C:       AB0F40F9         LDR R1, [CFP, #24]
+; 0F40:       B80B00F9         STR NFP, [CFP, #16]
+; 0F44:       FD0300AA         MOV CFP, NL0
+; 0F48:       41000094         BL L24
+; 0F4C:       B80B40F9         LDR NFP, [CFP, #16]
+; 0F50:       70FEFF17         B L2
+; 0F54: L16:  7D0300F9         STR CFP, [CSP]
+; 0F58:       4ABFFF58         LDR R0, #x80053B0740           ; "Require nonnegative n and positive repetitions"
+; 0F5C:       29A680D2         MOVZ TMP, #1329
+; 0F60:       5E6B69F8         LDR LR, [NULL, TMP]            ; ERROR
+; 0F64:       570080D2         MOVZ NARGS, #2
+; 0F68:       B80B00F9         STR NFP, [CFP, #16]
+; 0F6C:       FD031BAA         MOV CFP, CSP
+; 0F70:       C0033FD6         BLR LR
+; 0F74:       B80B40F9         LDR NFP, [CFP, #16]
+; 0F78: L17:  C08C21D4         BRK #3174                      ; OBJECT-NOT-REAL-ERROR
+                                                              ; R2
+; 0F7C: L18:  404B21D4         BRK #2650                      ; OBJECT-NOT-SIMPLE-STRING-ERROR
+                                                              ; R0
+; 0F80: L19:  204B21D4         BRK #2649                      ; OBJECT-NOT-DOUBLE-FLOAT-ERROR
+                                                              ; R0
+; 0F84: L20:  204B21D4         BRK #2649                      ; OBJECT-NOT-DOUBLE-FLOAT-ERROR
+                                                              ; R0
+; 0F88: L21:  E2031BAA         MOV NL2, CSP
+; 0F8C:       7D070CF8         STR CFP, [CSP], #192
+; 0F90:       E14300D1         SUB NL1, NSP, #16
+; 0F94:       3F000091         MOV NSP, NL1
+; 0F98:       000340F9         LDR NL0, [NFP]
+; 0F9C:       B80B00F9         STR NFP, [CFP, #16]
+; 0FA0:       F80301AA         MOV NFP, NL1
+; 0FA4:       FD0302AA         MOV CFP, NL2
+; 0FA8:       0E000094         BL L23
+; 0FAC:       B80B40F9         LDR NFP, [CFP, #16]
+; 0FB0:       7E835FF8         LDR LR, [CSP, #-8]
+; 0FB4:       C0035FD6         RET
+; 0FB8: L22:  EA031DAA         MOV R0, CFP
+; 0FBC:       E0031BAA         MOV NL0, CSP
+; 0FC0:       7D070CF8         STR CFP, [CSP], #192
+; 0FC4:       AB0F40F9         LDR R1, [CFP, #24]
+; 0FC8:       B80B00F9         STR NFP, [CFP, #16]
+; 0FCC:       FD0300AA         MOV CFP, NL0
+; 0FD0:       1F000094         BL L24
+; 0FD4:       B80B40F9         LDR NFP, [CFP, #16]
+; 0FD8:       7E835FF8         LDR LR, [CSP, #-8]
+; 0FDC:       C0035FD6         RET
+; Origin #x80053B0FE0 (segment 2 of 3)                        ; (FLET "CLEANUP-FUN-5" :IN BENCH-WEIGHTED-SBCL:MAIN)
+; 0FE0: L23:  BE0700F9         STR LR, [CFP, #8]
+; 0FE4:       E9E080D2         MOVZ TMP, #1799
+; 0FE8:       0200098A         AND NL2, NL0, TMP
+; 0FEC:       20443BD5         MRS NL0, FPSR
+; 0FF0:       E91365B2         MOV TMP, #4160749568
+; 0FF4:       E91380F2         MOVK TMP, #159
+; 0FF8:       0000098A         AND NL0, NL0, TMP
+; 0FFC:       09443BD5         MRS TMP, FPCR
+; 1000:       E16740B2         MOV NL1, #67108863
+; 1004:       01E091F2         MOVK NL1, #36608
+; 1008:       2901018A         AND TMP, TMP, NL1
+; 100C:       000009AA         ORR NL0, NL0, TMP
+; 1010:       E9E08012         MOVN WTMP, #1799
+; 1014:       0000098A         AND NL0, NL0, TMP
+; 1018:       400000AA         ORR NL0, NL2, NL0
+; 101C:       E91365B2         MOV TMP, #4160749568
+; 1020:       E91380F2         MOVK TMP, #159
+; 1024:       0900098A         AND TMP, NL0, TMP
+; 1028:       29441BD5         MSR FPSR, TMP
+; 102C:       E96740B2         MOV TMP, #67108863
+; 1030:       09E091F2         MOVK TMP, #36608
+; 1034:       0900098A         AND TMP, NL0, TMP
+; 1038:       09441BD5         MSR FPCR, TMP
+; 103C:       FB031DAA         MOV CSP, CFP
+; 1040:       BD7B40A9         LDP CFP, LR, [CFP]
+; 1044:       1F430091         ADD NSP, NFP, #16
+; 1048:       C0035FD6         RET
+; Origin #x80053B104C (segment 3 of 3)                        ; (FLET "CLEANUP-FUN-1" :IN BENCH-WEIGHTED-SBCL:MAIN)
+; 104C: L24:  BE0700F9         STR LR, [CFP, #8]
+; 1050:       4C1140F9         LDR R2, [R0, #32]
+; 1054:       7D0300F9         STR CFP, [CSP]
+; 1058:       EA030BAA         MOV R0, R1
+; 105C:       6BB7FF58         LDR R1, #x80053B0748           ; :ABORT
+; 1060:       96B1FF58         LDR LEXENV, #x80053B0690       ; #<SB-KERNEL:FDEFN CLOSE>
+; 1064:       D70080D2         MOVZ NARGS, #6
+; 1068:       DE9240F8         LDR LR, [LEXENV, #9]
+; 106C:       FD031BAA         MOV CFP, CSP
+; 1070:       C0033FD6         BLR LR
+; 1074:       3B039B9A         CSEL CSP, OCFP, CSP, EQ
+; 1078:       FB031DAA         MOV CSP, CFP
+; 107C:       BD7B40A9         LDP CFP, LR, [CFP]
+; 1080:       C0035FD6         RET
+; 1084:       E00120D4         BRK #15                        ; Invalid argument count trap
+; 1088: L25:  090480D2         MOVZ TMP, #32
+; 108C:       6AB6FF58         LDR R0, #x80053B0758           ; SB-VM::ALLOC-TRAMP
+; 1090:       40013FD6         BLR R0
+; 1094:       90FEFF17         B L7
+; 1098: L26:  090480D2         MOVZ TMP, #32
+; 109C:       EAB5FF58         LDR R0, #x80053B0758           ; SB-VM::ALLOC-TRAMP
+; 10A0:       40013FD6         BLR R0
+; 10A4:       9FFEFF17         B L9
+; 10A8: L27:  206221D4         BRK #2833                      ; UNDEFINED-FUN-ERROR
+                                                              ; R1

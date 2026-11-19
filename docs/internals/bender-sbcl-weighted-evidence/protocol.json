@@ -1,0 +1,12 @@
+{
+  "pairs": 16,
+  "warmup_each": 1,
+  "iterations_per_call": 1000000,
+  "calls": 100,
+  "scale": 0.25,
+  "bootstrap_seed": 20261118,
+  "bootstrap_resamples": 10000,
+  "outlier_policy": "retain all",
+  "order": "alternating bender/sbcl then sbcl/bender",
+  "timeout_seconds": 120
+}

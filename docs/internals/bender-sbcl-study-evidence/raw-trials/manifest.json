@@ -1,0 +1,327 @@
+{
+  "authorship": "AI-authored,user-directed",
+  "baseline": "7645d666203c7de3864d11ba3d7b5c5cc13e60db",
+  "environment": {
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_NATIVE_S1A": "1",
+    "BENDER_NATIVE_S1B": "1",
+    "BENDER_NATIVE_S3LITE": "3",
+    "BENDER_NATIVE_S4": "7",
+    "BENDER_NATIVE_NUMERIC_LOOP": "0"
+  },
+  "cases": [
+    {
+      "name": "study-for",
+      "n": 1000000,
+      "scale": 0.25,
+      "repetitions": 10,
+      "work_units": 10000000,
+      "work_unit": "counted loop iteration",
+      "result_bits": "423d1a92b9b80000",
+      "checksum_bits": "4272309bb4130000",
+      "commands": {
+        "native": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-for",
+          "native",
+          "1000000",
+          "0.25",
+          "10",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "interpreter": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-for",
+          "interpreter",
+          "1000000",
+          "0.25",
+          "10",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "sbcl": [
+          "/usr/bin/env",
+          "STUDY_CASE=study-for",
+          "N=1000000",
+          "SCALE=0.25",
+          "REPS=10",
+          "/opt/homebrew/bin/sbcl",
+          "--noinform",
+          "--no-sysinit",
+          "--no-userinit",
+          "--non-interactive",
+          "--load",
+          "/tmp/bender-study-kernel-compile-xO2n0b/study.fasl",
+          "--eval",
+          "(bench-study-sbcl:main)"
+        ]
+      }
+    },
+    {
+      "name": "study-nested",
+      "n": 256,
+      "scale": 0.25,
+      "repetitions": 20,
+      "work_units": 1310720,
+      "work_unit": "inner loop iteration",
+      "result_bits": "414fe00000000000",
+      "checksum_bits": "4193ec0000000000",
+      "commands": {
+        "native": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-nested",
+          "native",
+          "256",
+          "0.25",
+          "20",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "interpreter": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-nested",
+          "interpreter",
+          "256",
+          "0.25",
+          "20",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "sbcl": [
+          "/usr/bin/env",
+          "STUDY_CASE=study-nested",
+          "N=256",
+          "SCALE=0.25",
+          "REPS=20",
+          "/opt/homebrew/bin/sbcl",
+          "--noinform",
+          "--no-sysinit",
+          "--no-userinit",
+          "--non-interactive",
+          "--load",
+          "/tmp/bender-study-kernel-compile-xO2n0b/study.fasl",
+          "--eval",
+          "(bench-study-sbcl:main)"
+        ]
+      }
+    },
+    {
+      "name": "study-branch",
+      "n": 1000000,
+      "scale": 0.25,
+      "repetitions": 10,
+      "work_units": 10000000,
+      "work_unit": "branch loop iteration",
+      "result_bits": "c22d1a94a2000000",
+      "checksum_bits": "c262309ce5400000",
+      "commands": {
+        "native": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-branch",
+          "native",
+          "1000000",
+          "0.25",
+          "10",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "interpreter": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-branch",
+          "interpreter",
+          "1000000",
+          "0.25",
+          "10",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "sbcl": [
+          "/usr/bin/env",
+          "STUDY_CASE=study-branch",
+          "N=1000000",
+          "SCALE=0.25",
+          "REPS=10",
+          "/opt/homebrew/bin/sbcl",
+          "--noinform",
+          "--no-sysinit",
+          "--no-userinit",
+          "--non-interactive",
+          "--load",
+          "/tmp/bender-study-kernel-compile-xO2n0b/study.fasl",
+          "--eval",
+          "(bench-study-sbcl:main)"
+        ]
+      }
+    },
+    {
+      "name": "study-div",
+      "n": 200000,
+      "scale": 0.25,
+      "repetitions": 10,
+      "work_units": 2000000,
+      "work_unit": "harmonic loop iteration",
+      "result_bits": "4009910b7e3c1b59",
+      "checksum_bits": "403ff54e5dcb222f",
+      "commands": {
+        "native": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-div",
+          "native",
+          "200000",
+          "0.25",
+          "10",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "interpreter": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-div",
+          "interpreter",
+          "200000",
+          "0.25",
+          "10",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "sbcl": [
+          "/usr/bin/env",
+          "STUDY_CASE=study-div",
+          "N=200000",
+          "SCALE=0.25",
+          "REPS=10",
+          "/opt/homebrew/bin/sbcl",
+          "--noinform",
+          "--no-sysinit",
+          "--no-userinit",
+          "--non-interactive",
+          "--load",
+          "/tmp/bender-study-kernel-compile-xO2n0b/study.fasl",
+          "--eval",
+          "(bench-study-sbcl:main)"
+        ]
+      }
+    },
+    {
+      "name": "study-call",
+      "n": 128,
+      "scale": 0.25,
+      "repetitions": 20,
+      "work_units": 327680,
+      "work_unit": "rational helper call",
+      "result_bits": "4004675bce02bd14",
+      "checksum_bits": "40498132c1836c56",
+      "commands": {
+        "native": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-call",
+          "native",
+          "128",
+          "0.25",
+          "20",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "interpreter": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-call",
+          "interpreter",
+          "128",
+          "0.25",
+          "20",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "sbcl": [
+          "/usr/bin/env",
+          "STUDY_CASE=study-call",
+          "N=128",
+          "SCALE=0.25",
+          "REPS=20",
+          "/opt/homebrew/bin/sbcl",
+          "--noinform",
+          "--no-sysinit",
+          "--no-userinit",
+          "--non-interactive",
+          "--load",
+          "/tmp/bender-study-kernel-compile-xO2n0b/study.fasl",
+          "--eval",
+          "(bench-study-sbcl:main)"
+        ]
+      }
+    },
+    {
+      "name": "study-mandel",
+      "n": 200,
+      "scale": 0.25,
+      "repetitions": 3,
+      "work_units": 120000,
+      "work_unit": "grid pixel; variable escape iterations",
+      "result_bits": "40af0d8000000000",
+      "checksum_bits": "40c74a2000000000",
+      "commands": {
+        "native": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-mandel",
+          "native",
+          "200",
+          "0.25",
+          "3",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "interpreter": [
+          "/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender",
+          "study-mandel",
+          "interpreter",
+          "200",
+          "0.25",
+          "3",
+          "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben"
+        ],
+        "sbcl": [
+          "/usr/bin/env",
+          "STUDY_CASE=study-mandel",
+          "N=200",
+          "SCALE=0.25",
+          "REPS=3",
+          "/opt/homebrew/bin/sbcl",
+          "--noinform",
+          "--no-sysinit",
+          "--no-userinit",
+          "--non-interactive",
+          "--load",
+          "/tmp/bender-study-kernel-compile-xO2n0b/study.fasl",
+          "--eval",
+          "(bench-study-sbcl:main)"
+        ]
+      }
+    }
+  ],
+  "files": {
+    "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben": "1f3f8a93f32bfefe5ca3eefde4a3aa82c3961a4f02b6111cf49ab09ee743a5d5",
+    "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-sbcl.lisp": "3cfc1e0569db3c94560d5438032da5e4c551098993576062f031261a7ca68d8a",
+    "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-bender.c": "999bd7fe800526f59d76d349d3b3fdade2212e4c98bb9098370ce0053d6f24e5",
+    "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-emit.ben": "f6bddfb6abd4955aea2a32ba5313201a17d2237bd2cf3cc3f0dfe781d262f4fd",
+    "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-build.sh": "e29394330259ee2a503be4e39aa3707c013d5f99b5d8a29c874061b45b5875b4",
+    "/Users/pankajdoharey/Development/Projects/janet/test/bench-study-run.py": "bd3c2346ce8a21275b45622aca4da5c2b64de77733209d1e9ddddc40c5f69bd0",
+    "/Users/pankajdoharey/Development/Projects/janet/docs/internals/bender-sbcl-study-protocol.md": "ea80f4b28290bbc37281d128123079178024bcd28ff066cca0dca8ce6b1696d7",
+    "/Users/pankajdoharey/Development/Projects/janet/docs/internals/bender-sbcl-study-inputs.json": "32869b51b93e215d448fc57e697291a4cd5a3b6de8c28da4742476804bf12658",
+    "/Users/pankajdoharey/Development/Projects/janet/build/c/bender.c": "6827b0ee05c8eabd70f344a3b38a50dbc1dedd04d2c5f5766a80947cc9f4f5ca",
+    "/Users/pankajdoharey/Development/Projects/janet/build/bender": "972e124c222f5626d453af402c4037b2cda2dd9a694eb7ce691abf9279275ce1",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender.h": "9ce59bf5f93ad3ae9745984d2383cfef6439bf2ada48494079810576ca74921b",
+    "/Users/pankajdoharey/Development/Projects/janet/src/conf/benderconf.h": "847e7a299d78a2946619f57f03b8e1a26b163431d1db1b5fd059d14f80f300af",
+    "/Users/pankajdoharey/Development/Projects/janet/src/core/state.h": "0c28170b08f8f14b353eec4b84a2c02e47afb5a43d271a3bf693f7f7646d3dbb",
+    "/Users/pankajdoharey/Development/Projects/janet/src/core/fiber.h": "3ccd2714b7b1254a76c0b8b99639b06c48f0e9735dda8d9a5dd73b128f9f3ccc",
+    "/Users/pankajdoharey/Development/Projects/janet/src/core/features.h": "6cbdbe2085b93ca5d3f5d507b8cf4844763d0b5284e27bd25b751bced614ffee",
+    "/private/tmp/bender-study-kernel-compile-xO2n0b/study.fasl": "7139a9c98978fefaaa4c3277e99ee2a73c9373a62f46cf50c8f3ae3a3d33c34b",
+    "/opt/homebrew/Cellar/sbcl/2.6.10/libexec/bin/sbcl": "2940324a8da2acad1d76210e1832e2c27729aca4144761fe2a5ca28664bc7236",
+    "/opt/homebrew/Cellar/sbcl/2.6.10/lib/sbcl/sbcl.core": "3097d1ff7e767fedabd6aaa0e76665887d5bbf7cc3bfdd8e0af24f0b734b0001",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender": "d39ddd5cb34e1187601ef6e367ce87d5a1363daca220846f5ce8a6da1d734f77",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender-activation": "01e28839b7e130262561d29cf733bbc9b260f2d9d2dfa12c74faadb1197c9a63",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-native.c": "b29a79bfdbca4e8d1c3d7d81b1b9c57f2d88df61f0b2dc1489602743d3b35b2b",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/runtime-0.o": "21fb505fff34cfdfd024a8fae872120f9e7b85e2ef6e5262a883681d45249bd3",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/runtime-1.o": "39e7249275041dd6d9126d20d6eb5d25c481d7b2d7e6b57ad9abf54bc2bfe190",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/harness-0.o": "fc4aa441c8e809b6b9c2b649cd5d71434413f573109771ac98f306b5ba9e890d",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/harness-1.o": "a73ef7d8e8dfbaf82c1780c69726b43ba58bce03b2d207b20c627075dc6b1db5",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/bytecode.json": "5563447ea65a8db5acb2b5157510a13b9e58723ce22071df4cc3f18d93b7ac2c",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/descriptors.json": "94dc8e29be137376e8e39a1c66eb4ad97848c868eacd515d84f6c2d87106b06f",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/build-provenance.txt": "b3a181c8d66f77c0eeab7aab1f14d235261784c8381b3e17fd30409dc5bf4f51",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/bender-codebytes/manifest.json": "185bcaf4e68486c03dff588f49e5eb4335bcbc50c4184157ca625e9687866dc4",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/correctness/point-gate.json": "7e749d2a817848a812afa206afe2861abe4d7dad672feebaa27f799f75a03a82",
+    "/private/tmp/bender-sbcl-study-BVzl7x2T/correctness/verified-cases.json": "304988e9b2f648a7d3d50f760b2b611cde9d90bf1bd2406b279802358744d17d"
+  },
+  "measurement_scope": "controlled actual source-function frameexecutors; not defaultAOT;8pairednative/SBCL plus1descriptiveinterpretereach",
+  "compiler": "AI-authored controlled frame-executor harness; build only, no executions\nsource=/Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben\ncompiler=cc\nApple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin\ncompile_flags=-O3 -g -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_NATIVE_TELEMETRY={0,1}\nweighted_resident=0; no native_init; no registry publication; no PGO\ncommand=/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender CASE native|interpreter N SCALE REPS /Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben\nactivation=/tmp/bender-sbcl-study-BVzl7x2T/bender-fixed/study-bender-activation CASE native|interpreter N SCALE REPS /Users/pankajdoharey/Development/Projects/janet/test/bench-study-kernels.ben\n",
+  "sbcl": "SBCL2.6.10 speed3safety3,noinline,trapsmaskedfinite",
+  "build_note": "initial harness failed then corrected newline/purecfun before all correctness gates; no workload changes"
+}

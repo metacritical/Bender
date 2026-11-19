@@ -5,6 +5,20 @@ new exact-pattern scalar reduction experiment, not the held S5 general-loop
 experiment. The frozen S5 wall NO-GO is unchanged and was not rerun or tuned.
 No claim about spectralnorm, SBCL, Rust or whole-application speed follows.
 
+## Deployment correction from the later coverage study
+
+The later multi-workload census found **zero resident weighted matches on this
+host's normally source-compiled fixture**, even with emission opt-in. Source
+compilation sets HASENVS from a non-NULL zero-length environments allocation
+(flags0x60dc0000); the new matcher rejects that bit although the environment
+count is zero. The synthetic assembled descriptor used below lacks that bit.
+Thus the measured1.864× result is valid for the explicit exact-bytecode
+descriptor experiment, **not proof that normal AOT source generation deploys
+this resident region**. The AOT entries/ops cited below prove only generic
+frame-executor activation. Source-word equality alone missed this metadata
+mismatch. No runtime/matcher correction or new performance run was made in
+the study; the gap is reported rather than silently fixed.
+
 ## Result
 
 On this ARM64 host, the measured weighted-reduction candidate is **1.864× as

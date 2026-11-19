@@ -1,0 +1,149 @@
+{
+  "frozen": true,
+  "workloads": [
+    {
+      "name": "mandelbrot",
+      "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+      "arms": [
+        {
+          "name": "split",
+          "argv": [
+            "/tmp/mandel-residency-a9rmewnv/mandelbrot/split/image",
+            "1600"
+          ],
+          "artifacts": {
+            "/tmp/mandel-residency-a9rmewnv/mandelbrot/split/image": "2a0180f0d712da0eb29e56041621f9e20703b8aec07899f7516b3dd9c45f473e"
+          }
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "/tmp/mandel-residency-a9rmewnv/mandelbrot/guard/image",
+            "1600"
+          ],
+          "artifacts": {
+            "/tmp/mandel-residency-a9rmewnv/mandelbrot/guard/image": "18ed2f63bc1534f7c385dba16054b6926ab39f6fb5b11b97ec1dd26e06cf30c9"
+          }
+        },
+        {
+          "name": "resident",
+          "argv": [
+            "/tmp/mandel-residency-a9rmewnv/mandelbrot/resident/image",
+            "1600"
+          ],
+          "artifacts": {
+            "/tmp/mandel-residency-a9rmewnv/mandelbrot/resident/image": "0211f6084a6478710bb62e16fe903edbca922bdffdd7680372a0e180872ed232"
+          }
+        },
+        {
+          "name": "sbcl-noninline",
+          "argv": [
+            "/opt/homebrew/bin/sbcl",
+            "--noinform",
+            "--no-userinit",
+            "--no-sysinit",
+            "--non-interactive",
+            "--load",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-residency-audit/noninline.fasl",
+            "--eval",
+            "(game-main 1600)"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-residency-audit/noninline.fasl": "676da2236183add8e4abe7b93cfe82fe1d3168f8ac343f6a176957925d30b7be",
+            "/opt/homebrew/bin/sbcl": "637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e"
+          }
+        },
+        {
+          "name": "sbcl-inline",
+          "argv": [
+            "/opt/homebrew/bin/sbcl",
+            "--noinform",
+            "--no-userinit",
+            "--no-sysinit",
+            "--non-interactive",
+            "--load",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-residency-audit/inline.fasl",
+            "--eval",
+            "(game-main 1600)"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-residency-audit/inline.fasl": "9beb4e516d5b1002cdf76daea8054071d8a28423df00cfece3e21c5c34ee3e44",
+            "/opt/homebrew/bin/sbcl": "637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e"
+          }
+        }
+      ]
+    },
+    {
+      "name": "recurrence",
+      "stdout_sha256": "2861554d4da1788fd5d86498c7cce56aa6d7e357e538e951202f7c0883c04535",
+      "arms": [
+        {
+          "name": "split",
+          "argv": [
+            "/tmp/mandel-residency-a9rmewnv/recurrence/split/image",
+            "1600"
+          ],
+          "artifacts": {
+            "/tmp/mandel-residency-a9rmewnv/recurrence/split/image": "35d8c7f9f81ab8b426c043d60b44965ec1bf1548e07d6f039f750ca7c6fd4050"
+          }
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "/tmp/mandel-residency-a9rmewnv/recurrence/guard/image",
+            "1600"
+          ],
+          "artifacts": {
+            "/tmp/mandel-residency-a9rmewnv/recurrence/guard/image": "2ae2b4b2c5bb8d3008190bcec1df418039bda3f6343175e1ccf696500cfb54b8"
+          }
+        },
+        {
+          "name": "resident",
+          "argv": [
+            "/tmp/mandel-residency-a9rmewnv/recurrence/resident/image",
+            "1600"
+          ],
+          "artifacts": {
+            "/tmp/mandel-residency-a9rmewnv/recurrence/resident/image": "daa0edc827ba8f7c7c039905565124174823e90fe8971a7eece12af3bedcf9e0"
+          }
+        },
+        {
+          "name": "sbcl-noninline",
+          "argv": [
+            "/opt/homebrew/bin/sbcl",
+            "--noinform",
+            "--no-userinit",
+            "--no-sysinit",
+            "--non-interactive",
+            "--load",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-residency-audit/noninline.fasl",
+            "--eval",
+            "(recurrence-main 1600)"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-residency-audit/noninline.fasl": "676da2236183add8e4abe7b93cfe82fe1d3168f8ac343f6a176957925d30b7be",
+            "/opt/homebrew/bin/sbcl": "637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e"
+          }
+        },
+        {
+          "name": "sbcl-inline",
+          "argv": [
+            "/opt/homebrew/bin/sbcl",
+            "--noinform",
+            "--no-userinit",
+            "--no-sysinit",
+            "--non-interactive",
+            "--load",
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-residency-audit/inline.fasl",
+            "--eval",
+            "(recurrence-main 1600)"
+          ],
+          "artifacts": {
+            "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-residency-audit/inline.fasl": "9beb4e516d5b1002cdf76daea8054071d8a28423df00cfece3e21c5c34ee3e44",
+            "/opt/homebrew/bin/sbcl": "637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e"
+          }
+        }
+      ]
+    }
+  ]
+}

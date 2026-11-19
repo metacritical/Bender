@@ -1,0 +1,26 @@
+# AI-authored isolated recurrence driver under user direction.
+# Same orbit body, live MAX-ITER capture, grid and y/x order as PBM workload;
+# only output packing is replaced by an integer sum of returned iterations.
+(def MAX-ITER 50)
+(defn mandel-iter {:hint {:params [:double :double] :returns :long}} [cr ci]
+  (var zi 0.0)
+  (var zr 0.0)
+  (var i 0)
+  (while (< i MAX-ITER)
+    (def zr2 (* zr zr))
+    (def zi2 (* zi zi))
+    (set zi (+ (* 2.0 (* zr zi)) ci))
+    (set zr (+ (- zr2 zi2) cr))
+    (if (> (+ (* zr zr) (* zi zi)) 4.0) (break))
+    (++ i))
+  i)
+(defn main [&]
+  (def n (scan-number (get (dyn :args) 1 "1600")))
+  (var sum 0)
+  (for y 0 n
+    (def ci (- (/ (* 2.0 y) n) 1.0))
+    (for x 0 n
+      (def cr (- (/ (* 2.0 x) n) 1.5))
+      (+= sum (mandel-iter cr ci))))
+  (print sum))
+(os/exit (do (main) 0))

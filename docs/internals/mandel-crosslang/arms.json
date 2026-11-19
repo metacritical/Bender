@@ -1,0 +1,53 @@
+{
+  "arms": [
+    {
+      "name": "C",
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-crosslang/mandelbrot-c",
+        "1600"
+      ],
+      "artifacts": {
+        "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-crosslang/mandelbrot-c": "da949760a2a147a9103a134248fb086a64b455a9e05f392107e5462f3481506d"
+      }
+    },
+    {
+      "name": "Rust",
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-crosslang/mandelbrot-rust",
+        "1600"
+      ],
+      "artifacts": {
+        "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-crosslang/mandelbrot-rust": "82fd030c906f7c344f52ccb3d559ac89987d905ef12deba2921d8a918714caea"
+      }
+    },
+    {
+      "name": "sbcl-inline",
+      "argv": [
+        "/opt/homebrew/bin/sbcl",
+        "--noinform",
+        "--no-userinit",
+        "--no-sysinit",
+        "--non-interactive",
+        "--load",
+        "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-residency-audit/inline.fasl",
+        "--eval",
+        "(game-main 1600)"
+      ],
+      "artifacts": {
+        "/Users/pankajdoharey/Development/Projects/janet/docs/internals/mandel-residency-audit/inline.fasl": "9beb4e516d5b1002cdf76daea8054071d8a28423df00cfece3e21c5c34ee3e44",
+        "/opt/homebrew/bin/sbcl": "637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e"
+      }
+    },
+    {
+      "name": "resident",
+      "argv": [
+        "/tmp/mandel-residency-a9rmewnv/mandelbrot/resident/image",
+        "1600"
+      ],
+      "artifacts": {
+        "/tmp/mandel-residency-a9rmewnv/mandelbrot/resident/image": "0211f6084a6478710bb62e16fe903edbca922bdffdd7680372a0e180872ed232"
+      }
+    }
+  ],
+  "expected": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+}

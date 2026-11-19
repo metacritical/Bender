@@ -1,0 +1,6 @@
+b8b1f7f67d836b4a7c320275c95f63b87a2b184c3ea75daa5513b99e75298343  /tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default
+6d0ac1fac0a240dc9d4b3cde0b10682c52694ba1bf339ec37a66d7215f19f28f  /tmp/mandel-astra/inline.fasl
+a87e00029eec7efa56e5460ce260623b4bb92620afa9df88cdfaee83c02d0acd  /tmp/mandel-astra/notinline.fasl
+2f6bad42eaefb4aa47b2b497dbc8de72cef92f1dd10740f5d277c5373a29d0fb  /tmp/mandel-astra/inline.lisp
+f7671c69a386474baf43d208b2732817cc8babad6d1b8792757cc0d0d59610b8  /tmp/mandel-astra/notinline.lisp
+637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e  /opt/homebrew/bin/sbcl

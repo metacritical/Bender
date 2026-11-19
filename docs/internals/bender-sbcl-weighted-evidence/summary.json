@@ -1,0 +1,30 @@
+{
+  "elapsed_ns": {
+    "bender_median": 213171500.0,
+    "sbcl_median": 102386000.0,
+    "sbcl_bender_geomean": 0.4929093844310886,
+    "paired_bootstrap95": [
+      0.47645633595930487,
+      0.5239126350667064
+    ]
+  },
+  "process_instructions": {
+    "bender_median": 3023848315.0,
+    "sbcl_median": 701604407.5,
+    "sbcl_bender_geomean": 0.23200468569538044,
+    "paired_bootstrap95": [
+      0.23171988695325002,
+      0.23229389528484048
+    ]
+  },
+  "process_cycles": {
+    "bender_median": 718401019.0,
+    "sbcl_median": 408681675.0,
+    "sbcl_bender_geomean": 0.5690515918676574,
+    "paired_bootstrap95": [
+      0.5648666042825715,
+      0.573964511647596
+    ]
+  },
+  "scope": "weighted loop only; different scheduler and startup semantics; process counters not body counts"
+}

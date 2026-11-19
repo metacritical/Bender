@@ -1,0 +1,66 @@
+; Size: 260 bytes. Origin: #x80053C0240 (segment 1 of 2)      ; (XEP BENCH-STUDY-SBCL:STUDY-NESTED)
+; 240:       .ENTRY BENCH-STUDY-SBCL:STUDY-NESTED(N SCALE)
+; 250:       BE0700F9         STR LR, [CFP, #8]
+; 254:       FF1200F1         CMP NARGS, #4
+; 258:       C1060054         BNE L9
+; 25C:       BB430091         ADD CSP, CFP, #16
+; 260:       410D4092         AND NL1, R0, #15
+; 264:       3F3C00F1         CMP NL1, #15
+; 268:       C1010054         BNE L1
+; 26C:       41115F38         LDRB WNL1, [R0, #-15]
+; 270:       3F7400F1         CMP NL1, #29
+; 274:       61010054         BNE L1
+; 278:       610D4092         AND NL1, R1, #15
+; 27C:       3F3C00F1         CMP NL1, #15
+; 280:       E1000054         BNE L0
+; 284:       61115F38         LDRB WNL1, [R1, #-15]
+; 288:       3F7400F1         CMP NL1, #29
+; 28C:       81000054         BNE L0
+; 290:       44915FFC         LDR D4, [R0, #-7]
+; 294:       65915FFC         LDR D5, [R1, #-7]
+; 298:       03000014         B L2
+; 29C: L0:   206B21D4         BRK #2905                       ; OBJECT-NOT-DOUBLE-FLOAT-ERROR
+                                                              ; R1
+; 2A0: L1:   204B21D4         BRK #2649                       ; OBJECT-NOT-DOUBLE-FLOAT-ERROR
+                                                              ; R0
+; Origin #x80053C02A4 (segment 2 of 2)                        ; BENCH-STUDY-SBCL:STUDY-NESTED
+; 2A4: L2:   E203679E         FMOV D2, ZR
+; 2A8:       E103679E         FMOV D1, ZR
+; 2AC:       0C000014         B L6
+; 2B0: L3:   E003679E         FMOV D0, ZR
+; 2B4:       06000014         B L5
+; 2B8: L4:   2328601E         FADD D3, D1, D0
+; 2BC:       6308651E         FMUL D3, D3, D5
+; 2C0:       4228631E         FADD D2, D2, D3
+; 2C4:       03106E1E         FMOV D3, #1.0d0
+; 2C8:       0028631E         FADD D0, D0, D3
+; 2CC: L5:   1020641E         FCMPE D0, D4
+; 2D0:       44FFFF54         BMI L4
+; 2D4:       00106E1E         FMOV D0, #1.0d0
+; 2D8:       2128601E         FADD D1, D1, D0
+; 2DC: L6:   3020641E         FCMPE D1, D4
+; 2E0:       84FEFF54         BMI L3
+; 2E4:       BA2A00B9         STR WNULL, [THREAD, #40]        ; pseudo-atomic-bits
+; 2E8:       A97A47A9         LDP TMP, LR, [THREAD, #112]     ; mixed-tlab.{free-pointer, end-addr}
+; 2EC:       2A410091         ADD R0, TMP, #16
+; 2F0:       5F011EEB         CMP R0, LR
+; 2F4:       08020054         BHI L10
+; 2F8:       AA3A00F9         STR R0, [THREAD, #112]          ; mixed-tlab
+; 2FC: L7:   2A3D0091         ADD R0, TMP, #15
+; 300:       BE2380D2         MOVZ LR, #285
+; 304:       3E0100F9         STR LR, [TMP]
+; 308:       42911FFC         STR D2, [R0, #-7]
+; 30C:       BF3A03D5         DMB ISHST
+; 310:       BF2A00B9         STR WZR, [THREAD, #40]          ; pseudo-atomic-bits
+; 314:       BE2E40B9         LDR WLR, [THREAD, #44]          ; pseudo-atomic-bits
+; 318:       5E0000B4         CBZ LR, L8
+; 31C:       200120D4         BRK #9                          ; Pending interrupt trap
+; 320: L8:   FB031DAA         MOV CSP, CFP
+; 324:       5F0300F1         CMP NULL, #0
+; 328:       BD7B40A9         LDP CFP, LR, [CFP]
+; 32C:       C0035FD6         RET
+; 330: L9:   E00120D4         BRK #15                         ; Invalid argument count trap
+; 334: L10:  090280D2         MOVZ TMP, #16
+; 338:       0AF8FF58         LDR R0, #x80053C0238            ; SB-VM::ALLOC-TRAMP
+; 33C:       40013FD6         BLR R0
+; 340:       EFFFFF17         B L7

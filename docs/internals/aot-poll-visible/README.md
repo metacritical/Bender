@@ -1,0 +1,39 @@
+# Opt-in same-effect native poll visibility
+
+AI-authored implementation under user direction. No commits/pushes or timing by this implementation agent. Previous frozen studies remain untouched. Default runtime behavior, generated default C, strict FP and benchmark algorithms remain unchanged.
+
+## Independent-review correction: failclosed-v2
+
+**The original `/tmp/poll-visible-h9rpz5rt` cohort was not cleared for timing and is superseded.** Luna found that generated view storage was uninitialized and accessor rejection (invalid version/size) intentionally left it untouched; the caller ignored status and could inspect an indeterminate pointer. This was a real fail-closed compatibility defect, not a timing or runtime-state result. No timed trials had started.
+
+Corrected generated clones initialize **all** view fields with `{0}` and explicitly disable `auto_suspend` if accessor returns failure, even if an alternate rejecting implementation poisons output. The accessor retains no-write behavior on wrong version/size/null so it never overwrites an unknown-size caller. Canary tests prove no writes for version mismatch and sizes0/sizeof±1. Forced generated accessor modes exercise actual wrong version, actual wrong size and a failing poison-writing implementation, comparing original-helper fallback slots/PC/remaining/counters; all use the real poll decision. Updated `manifest.json` has `revision: failclosed-v2`, fresh scratch IDs and `cleared_for_timing:false` pending independent review. Historical paths/evidence below describe v1 unless the correction record says otherwise; they are retained rather than silently relabeled.
+
+## One intervention and scope
+
+`BENDER_NATIVE_PC0_ENTRY=1 BENDER_NATIVE_POLL_VISIBLE=1` emits a structural local poll-view hook in each existing **call-free** PC0-eligible executor's PC0/resume clone. No global string replacement is used. The same nonallocating arithmetic/control/primitive/capture allowlist and128-PC/32-slot bounds apply; calling/effectful executors retain old helpers. Both clones acquire a fresh descriptor on every invocation and never export it. When an interrupt returns, the descriptor's C lifetime ends before scheduler resume/migration; a resumed clone reacquires current-thread pointers. No value or pointer cache crosses a return/reentry.
+
+New optional `bender-native-poll.h` declares versioned, size-checked `BenderNativePollView` holding **pointers** to original volatile atomic auto_suspend and volatile int32 quantum/remaining. `native_poll_view.c` obtains current TLS once; no private VM offsets/layout are exposed. It advertises capability only for actual GCC/Clang `__atomic` runtime backend and enabled interpreter interrupts. Unsupported platforms/configurations return null view pointers. The inline decision falls back to the unchanged original helper when unsupported or when the client backend is unsupported.
+
+Every dynamic poll retains condition evaluation exactly once, false-condition short circuit, original relaxed atomic load, autosuspend short circuit, fresh current quantum read, exactly one signed int32 decrement and <=0 comparison. Quantum0 preserves stale remaining. No poll removal/batching, event weight change, auto_suspend caching, flags bypass or resume change. Compiler memory-clobber barriers before/after the inline decision retain ordinary frame publication ordering around the former opaque helper call; volatile alone is not used as that barrier. No new CPU fence is introduced. INT32_MIN enabled-quantum decrement remains outside the original helper's defined C domain; tests exercise it only under safe short circuits rather than invent wrapping semantics.
+
+Original `bender_native_poll` is unchanged for default clients/runtime, so equivalence is established through explicit drift tests rather than changing the default helper's implementation. Optional clients require a runtime exporting the new accessor; old binaries remain ABI-compatible. New opt-in binaries do not silently link to an old runtime missing that symbol. Unsupported runtime+new-client configurations use original helper, with actual runtime interrupt capability authoritative even if client's `BENDER_NO_INTERPRETER_INTERRUPT` differs.
+
+## Why not the larger outer bucket first?
+
+See `../aot-poll-visible-design.md`: measured outer main is vararg/effectful and lacks a reusable proof; native known-call continuation rejects captured environments and requires a valid native caller/profile-selected edge. Bypassing these would skip GC/frame/profile/debug/revalidation obligations. This opt-in targets the specific sampled poll helper sequence `0x1000a9e8c..0x1000a9edc`, including its per-call TLS acquisition—not all mixed VM/TLS samples or their alleged additive share.
+
+## Frozen matched cohort
+
+Manifest `manifest.json`, scratch `/tmp/poll-visible-h9rpz5rt`; builder `../build_poll_visible.py`. Full PBM resident and an **unrelated existing branch-weighted reduction** receive control/visible arms. Reduction uses unchanged `test/fixtures/native-scalar-loop.ben` text with a generated driver (1,000,000 iterations repeated32times), not a new tuned kernel. Its fixture initialization/assertions/print are included identically in interpreter and AOT; an initial import-only attempt mismatched startup output and was discarded, not counted as parity success. Scalar specialization is disabled for the independent reduction.
+
+Each pair shares workload image C, runtime archive, flags and semantic code; only emission-time poll visibility differs. PBM parity N200/1600 (N200 checked-in oracle), reduction N100/1,000,000. Whole output digests, binary/native/source hashes, commands, sizes and separate measured-N activation probes are manifest-linked. PC0/resume entries match: PBM2,560,000/306,388; reduction37/160,804. Reduction's few PC0 calls and many resumes are expected for long polling loops; resume clones also use fresh views. Static helper calls remain **cold view-null fallback**, not proof of failure to activate.
+
+## Gates and honest limits
+
+`/tmp/poll-visible-executors-2.log`, evidence `/tmp/poll-visible-executors-zVjdsI8d/poll-visible-3TtBNYE1`: five-mode core drift/lifetime matrix (ordinary runtime, nointerrupt runtime+ordinary client, nointerrupt client+ordinary runtime, unsupported client backend, ASan/UBSan) each passes167 enumerated cases plus mutation/thread/reinit checks. Real generated executors compare all slot payload bits/PC/result/remaining/six telemetry deltas:394 comparisons in ordinary/mismatched/unsupported/sanitized modes,34 finite-PC0 comparisons in nointerrupt runtime. Synthetic arbitraryPC loops can be nonterminating without interrupts; an early harness attempt was stopped and the test restriction documented rather than altering runtime semantics.
+
+Cases cover false/true condition, auto_suspend, zero quantum with stale remaining, remaining1/0/negative/near limits, mutable flags between polls, three native threads, init/deinit, version/size refusal, nil/NaN/signedzero inputs and every arbitraryPC with enabled interrupts. ASan/UBSan covers the supported domain. The test uses original atomic width/type/qualifiers and no fabricated relaxed-load implementation on unsupported backends.
+
+Full-runtime `BENDER_USE_STDATOMIC` compile is unavailable on this compiler: existing capi.c lines600/612/626/641/653 passes plain `volatile BenderAtomicInt*` to C11 `_Atomic` APIs, producing5errors. This is a preexisting alternate-backend build blocker, not fixed here; client-side unsupported-backend fallback is tested. No Windows/Plan9 execution claim.
+
+Default golden492 cases byte-identical (`/tmp/poll-visible-golden.log`); full existing native executor matrix with visibility opt-in passed (`/tmp/poll-visible-native.log`). Header installed/copied through Makefile/meson; runtime module wired into normal/amalgamation builds. No public BenderVM layout change.

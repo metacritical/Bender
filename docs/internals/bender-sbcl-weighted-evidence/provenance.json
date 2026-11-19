@@ -1,0 +1,41 @@
+{
+  "baseline": "7645d666203c7de3864d11ba3d7b5c5cc13e60db",
+  "bender_provenance": "frozen before integration; SHAmatches committed experiment; no runtime rebuild",
+  "sbcl_version": "SBCL 2.6.10",
+  "commands": {
+    "bender": [
+      "/tmp/bender-weighted-measure-4NE9MdpF/measure-0",
+      "resident"
+    ],
+    "sbcl": [
+      "/usr/bin/env",
+      "SBCL_WEIGHTED_N=1000000",
+      "SBCL_WEIGHTED_SCALE=0.25",
+      "SBCL_WEIGHTED_REPETITIONS=100",
+      "/opt/homebrew/bin/sbcl",
+      "--noinform",
+      "--no-sysinit",
+      "--no-userinit",
+      "--non-interactive",
+      "--load",
+      "/tmp/weighted-sbcl-evidence-PKvUKd30/weighted.fasl",
+      "--eval",
+      "(bench-weighted-sbcl:main)"
+    ]
+  },
+  "files": {
+    "/Users/pankajdoharey/Development/Projects/janet/test/bench-weighted-sbcl.lisp": "5109ec9d06802bf01be42726f106f7843ee317d2c7d7f88f4814962662126974",
+    "/Users/pankajdoharey/Development/Projects/janet/test/bench-weighted-compare.py": "b920f28244ec8325730f720023976a29d2c7e98098c8f3166cc9ca9b8a5334b9",
+    "/Users/pankajdoharey/Development/Projects/janet/docs/internals/bender-sbcl-weighted-protocol.md": "215215b9252752e0184bd27e0618b0bdc05aeaefbcd0f087d7982e13a4aebebd",
+    "/private/tmp/weighted-sbcl-evidence-PKvUKd30/weighted.fasl": "aed0a5640e58340f13f37960cce1baf97fb44e53c422c0505101c51bed0d42e0",
+    "/private/tmp/weighted-sbcl-evidence-PKvUKd30/disassembly.txt": "d2eaa6627134c1c3ee0501d536301bcff4d246666dde433070a5c86c9caf77f8",
+    "/private/tmp/bender-weighted-measure-4NE9MdpF/measure-0": "38782575ace98e27596639f70889cbdf72786f4488a646825f56ce1d587036a6",
+    "/private/tmp/bender-weighted-measure-4NE9MdpF/measure-0.disasm": "efca7a7e1a39e35418dac355e6841638490d53fe49a155ce22173f0eb7ad8714",
+    "/opt/homebrew/Cellar/sbcl/2.6.10/libexec/bin/sbcl": "2940324a8da2acad1d76210e1832e2c27729aca4144761fe2a5ca28664bc7236",
+    "/opt/homebrew/Cellar/sbcl/2.6.10/lib/sbcl/sbcl.core": "3097d1ff7e767fedabd6aaa0e76665887d5bbf7cc3bfdd8e0af24f0b734b0001"
+  },
+  "evidence_root": "/tmp/bender-sbcl-weighted-UXOcc9b6",
+  "authorship": "AI-authored, user-directed comparison",
+  "raw_status": "all32kept+2warmups exit0; checksum42a6bcc2a117c000; no drops/retries",
+  "notes": "SBCL startup command includes env+launcher+core/FASL load; Bender frozen executable predates integration; different scheduler semantics"
+}

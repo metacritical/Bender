@@ -1,0 +1,28 @@
+# Opt-in PC0 split: independent audit and matched measurements
+
+AI-authored audit under user direction. Sol agent implemented the opt-in emitter; this agent separately inspected source/linked evidence and measured the frozen cohort. [Protocol](protocol.md) was written before measurement. [Cohort manifest](../mandel-entry/manifest.json), [builder verification](../mandel-entry/verification.md), [raw observations](raw.jsonl), [paired analysis](analysis.json), and [coverage files](.) retain details. Both programs are orbit loops: num-kernel is a second existing workload, **not** evidence of effectiveness across unrelated algorithm families. Spectralnorm and nbody hot loops were excluded because they fail the narrow eligibility allowlist.
+
+## Same-runtime measurement
+
+24/24 alternating-order blocks per workload; every process passed full stdout digest, exit and counter checks. One excluded warmup each arm/workload. `/usr/bin/time -l` supplies whole-process retired instructions and cycles, parent monotonic wall clock includes startup/output/wrapper. Ratios below are paired geometric **split/control**; 95% intervals are 10,000 seeded block-bootstrap resamples, not population or causal-mechanism guarantees. No production build/probe work overlapped the timing run as coordinated. User activity/background load remains uncontrolled.
+
+| Workload N=1600 | Median seconds control → split | Wall ratio [95% CI] | Instructions ratio [95% CI] | Cycles ratio [95% CI] |
+|---|---:|---:|---:|---:|
+| Mandelbrot | 0.9346 → 0.7625 | 0.808 [0.796, 0.818] | 0.7452 [0.7451, 0.7453] | 0.8128 [0.8107, 0.8147] |
+| num-kernel | 0.1962 → 0.1872 | 0.983 [0.938, 1.045] | 0.9058 [0.9055, 0.9061] | 0.9453 [0.9378, 0.9525] |
+
+Mandelbrot median instructions 19.316B → 14.394B, cycles 2.984B → 2.426B; num-kernel 3.757B → 3.402B, cycles 0.616B → 0.583B. The short num-kernel wall interval includes no effect; counter improvement does not establish its elapsed-time improvement. No guard arm exists: Sol rejected it on missing finite/tag/result proof and captured-binding mutation obligations. Therefore no guard effect was measured or inferred, separately or additively.
+
+Both pairs link the same image.c, runtime archive SHA-256 `7ae0a03d26d93e4f49032d0b26c0614f72a038c03f225ded90b0567bd5e5acce`, same clang flags (`-O3 -fwrapv -fno-math-errno -fno-trapping-math -ffp-contract=off`) and telemetry/poll settings; native C is the intended variable. The exact matched link commands and hashes are in the manifest. Independent interpreter stdout oracles were checked at 200/1600 for Mandelbrot (N200 also checked-in expected) and 40/400/1600 for num-kernel; each timing output was checked anew.
+
+## Activation and size
+
+Separate instrumented smaller-input runs showed actual PC0 clone entry: Mandelbrot N200 40,000 fast / 4,779 resume; num-kernel N40 1,600 fast / 18 resume. This does not directly count fast entries at the timed N. Independent untimed `--work-profile` checks on the **measured N1600 binaries**, output-checked, show Mandelbrot 1,133,818,616 native ops and 51,613,760 interpreted dispatches in each arm, and num-kernel 89,652,565 native ops and 30,773,233 interpreted dispatches in each arm. These are distinct runtime event categories, not processor instructions or a formal percentage of total computation. Combined with small-N hook proof and linked symbols, evidence supports substantial native work and activated clone behavior; measured-N clone-specific hit counts were not collected.
+
+The linked PC0 clones retain a poll call and have zero indirect branches in the recorded assembly. Generic resume body text matches control per manifest; hashes of binaries and native sources were independently checked. Generated native C control→split: Mandelbrot 17,781→23,419 bytes; num-kernel 17,447→22,747. Mach-O `__text` section: 686,372→688,656 bytes (+2,284) and 685,892→687,564 (+1,672), respectively; `__TEXT` segment allocation unchanged at 1,294,336 bytes. Whole-file sizes 2,197,800→2,197,864; section growth and file padding are different quantities.
+
+## Semantic audit and limits
+
+`tools/loop-executor.ben` loads the separate module only for emission-time `BENDER_NATIVE_PC0_ENTRY=1`. `tools/native-pc0-entry.ben` limits opcode/slot/length eligibility, excludes other specialized lowerings, splits the generic body into a noinline PC0 clone with entry switch replaced by `goto L0`, a generic arbitrary-PC resume clone, and a wrapper checking `*pc == d->bytecode`. Polls, numeric guards, telemetry macros, frame slots and captured reads remain in both bodies. No mechanism here establishes numeric safety or permits caching mutable capture. The wrapper and duplication affect compiled layout/optimization, so the timing contrast does not identify the cost of executing a switch on each iteration. The eligibility rejection list reduces scope but is not a full proof by inspection.
+
+Sol's differential test reports exact PC, 32 slots, result, poll and telemetry equality on 124 cases across normal, no-NaN-box, no-interrupt and sanitizer builds; includes poll interruption and capture mutation. Full native executor suite and 492 default golden cases reportedly pass; see verification for command logs. These are meaningful finite test evidence, not proof for all bytecodes or deployments. The new module is on Makefile's installed-tool list; installed-tree execution was requested but no separate end-to-end installed-tree result was supplied. Tests and activation instrumented workloads cannot prove all scheduling or effect interactions. No production edits were made by this auditing agent and no commits/pushes were made.

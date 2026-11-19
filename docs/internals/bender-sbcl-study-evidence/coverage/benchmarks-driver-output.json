@@ -1,0 +1,534 @@
+{
+  "authorship": "AI-authored census, user-directed",
+  "mode": "same-current-binary tools-only emission; no benchmark execution or PGO",
+  "baseline_revision": "74c7ed762e566cb888d8a120fb0223a786e004ca",
+  "current_revision": "7645d666203c7de3864d11ba3d7b5c5cc13e60db",
+  "binary": "/Users/pankajdoharey/Development/Projects/janet/build/bender",
+  "binary_sha256": "972e124c222f5626d453af402c4037b2cda2dd9a694eb7ce691abf9279275ce1",
+  "runs": [
+    {
+      "variant": "baseline",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/spectralnorm.ben",
+      "source_sha256": "67afa84b45bf3d9fe7a67d860331a945b6f5a968a1abc7e61d9fd5c4c42022ca",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/baseline/0-spectralnorm",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 1,
+      "tier_a_names": [
+        "A"
+      ],
+      "tier_a_manifest_present": true,
+      "executor_count": 3,
+      "executor_names": [
+        "2 Au",
+        "3 Atu",
+        "5 main"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "2",
+        "3",
+        "5"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 2 Au loop requires resumable VM quantum polls",
+        "native-skip 3 Atu loop requires resumable VM quantum polls",
+        "native-skip 5 main loop requires resumable VM quantum polls",
+        "native-skip 4 AtAu call to non-native or type mismatch"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "06ba7870120d7794601250303bf62fd86232beebbacc165823ab35b10712e1db",
+        "native-executors.txt": "cbc371697def32485ed7bc0795c105dded61e826bdc487f7165aad20d7aa91b9",
+        "native-names.txt": "06f961b802bc46ee168555f066d28f4f0e9afdf3f88174c1ee6f9de004fc30a0",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "e67442620a17a2150df0bf67df78aaf4d72c82b954d1914b69830c0ceb81ca4c",
+        "native.c": "b8834b72ec9f6515c0de54513ac954477619b7e08c17fe1fc23d30102c8e391f"
+      }
+    },
+    {
+      "variant": "baseline",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/nbody.ben",
+      "source_sha256": "0422131ee696b259795dbcaf69bb0a9573e7e8e5cf55595e29669a11df0d2e69",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/baseline/1-nbody",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "tier_a_manifest_present": true,
+      "executor_count": 5,
+      "executor_names": [
+        "1 make-vec",
+        "2 offset-momentum",
+        "3 advance",
+        "4 energy",
+        "5 main"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 make-vec loop requires resumable VM quantum polls",
+        "native-skip 2 offset-momentum loop requires resumable VM quantum polls",
+        "native-skip 3 advance loop requires resumable VM quantum polls",
+        "native-skip 4 energy loop requires resumable VM quantum polls",
+        "native-skip 5 main loop requires resumable VM quantum polls"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "0036a186bd1235abb79ab27a4e5b1530c7ab1f21c132ce3eb1b65c7eff3cc010",
+        "native-executors.txt": "27befbdd2c72d2204b67d0626e29dd1d0864be99c521177fc79794e258c36ec0",
+        "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "48e225cc97c3e549a4a0b7b4fbac9b05548277a73241f29f2b917d753d0766ed",
+        "native.c": "a82e88cce5f05cb84ea88f739364a13946f16eddf55f4e3967bf7b57cadc87dd"
+      }
+    },
+    {
+      "variant": "baseline",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/mandelbrot.ben",
+      "source_sha256": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/baseline/2-mandelbrot",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "tier_a_manifest_present": true,
+      "executor_count": 1,
+      "executor_names": [
+        "1 mandel-iter"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "1"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 mandel-iter loop requires resumable VM quantum polls",
+        "native-skip 2 main loop requires resumable VM quantum polls"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "08e1ce19fc81580379a23d69a40650776ed16063556b2bea518d8d4e85cda40b",
+        "native-executors.txt": "c867fa1edf217c1e1903aa526497be067f191265bfe68df95254e62ca5e47332",
+        "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "d174ec43e7e4d39aed27a88519fb0b55862595bae3114881a9016919cb83e24f",
+        "native.c": "d0743b9218c6c34d7cd85ef7373e51bd493a4e5698d94b88afaa66b735839153"
+      }
+    },
+    {
+      "variant": "baseline",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/binary-trees.ben",
+      "source_sha256": "96434d1a4bea57a3d37d71416f8fac355f584400bb2f2fdbeb48e7491f9692e5",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/baseline/3-binary-trees",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "tier_a_manifest_present": true,
+      "executor_count": 1,
+      "executor_names": [
+        "3 main"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "3"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 bottom-up-tree return type not proven: ?: params [long] ret ?",
+        "native-skip 2 item-check param type not in the ABI set: unknown: params [?] ret long",
+        "native-skip 3 main loop requires resumable VM quantum polls"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "8cce517484fed839a47ef8db5e61fbc188edc045d7e877edb9e1bde444166b2e",
+        "native-executors.txt": "fcd08010d57fb24381c5a5c479b9ffeb8919029bf8c53018a41d939188bdd03b",
+        "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "9ccd5c5ecd1d2aab3d61288b1a5ae72beb20c453729dacb73686925b88a8baf9",
+        "native.c": "d153b142440c427f96be81392f59323060a21836b89391360d97ea044d4d5497"
+      }
+    },
+    {
+      "variant": "baseline",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/fannkuch.ben",
+      "source_sha256": "eb1ba508dec95f6fdba7f3db3d7460472f11a8bb22396fe5fa612189129c06ab",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/baseline/4-fannkuch",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "tier_a_manifest_present": true,
+      "executor_count": 2,
+      "executor_names": [
+        "1 count-flips",
+        "2 fannkuch-core"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "1",
+        "2"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 count-flips loop requires resumable VM quantum polls",
+        "native-skip 2 fannkuch-core loop requires resumable VM quantum polls",
+        "native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "1fe0320e6342e6b7d329fc2fdf13ee2f24c7ca3b220775007ff0e94f44c8d3d7",
+        "native-executors.txt": "d1bbdd8f1e37575ad5a87eeb1494ab5807d452bbe0bd3dc58c8e9f1844ae043e",
+        "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "78d491a1df61406b1794dd2f7789f3ae972cdd32c4ff198857be25ac797f628e",
+        "native.c": "372dd8d5106d65ef17fb084c8cf00315e5c083dc9cbb5deb22d2bf5d68d49a42"
+      }
+    },
+    {
+      "variant": "baseline",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/test/fixtures/native-weighted-loop.ben",
+      "source_sha256": "28bc440f356005f70593f7f39b06a349f122eeb93e95d8f64831094df6cf1a96",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/baseline/5-native-weighted-loop",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "tier_a_manifest_present": true,
+      "executor_count": 1,
+      "executor_names": [
+        "1 weighted-reduction"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "1"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 weighted-reduction loop requires resumable VM quantum polls"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "f5f4b8a09db9c4cf16dd5ce7b8143e9e08dffbed4f39617649004dbc27141236",
+        "native-executors.txt": "48a923091f66b2c3b11e9797ece15e892160812a37acaaa8ab698932ec0a5146",
+        "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "828c67723dfe48be7ed121cc9bd617a524a8c489bdc023f227cb8e8bf0ee34f0",
+        "native.c": "a596002a812c515ba379c6fa92925c6bc47f38cbc3f828026a4aa3fac7ebe011"
+      }
+    },
+    {
+      "variant": "current",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/spectralnorm.ben",
+      "source_sha256": "67afa84b45bf3d9fe7a67d860331a945b6f5a968a1abc7e61d9fd5c4c42022ca",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/current/0-spectralnorm",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 1,
+      "tier_a_names": [
+        "A"
+      ],
+      "tier_a_manifest_present": true,
+      "executor_count": 3,
+      "executor_names": [
+        "2 Au",
+        "3 Atu",
+        "5 main"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "2",
+        "3",
+        "5"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 2 Au loop requires resumable VM quantum polls",
+        "native-skip 3 Atu loop requires resumable VM quantum polls",
+        "native-skip 5 main loop requires resumable VM quantum polls",
+        "native-skip 4 AtAu call to non-native or type mismatch"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "3d8b97ace01e03fb4007935551b7f64e0cacc385ed3e1fce709d2305ccb530e6",
+        "native-executors.txt": "cbc371697def32485ed7bc0795c105dded61e826bdc487f7165aad20d7aa91b9",
+        "native-names.txt": "06f961b802bc46ee168555f066d28f4f0e9afdf3f88174c1ee6f9de004fc30a0",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "1618fc471eb3a45b3392e01b37ad721ae68f86917304beea22c3e7f521986202",
+        "native.c": "b8834b72ec9f6515c0de54513ac954477619b7e08c17fe1fc23d30102c8e391f"
+      }
+    },
+    {
+      "variant": "current",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/nbody.ben",
+      "source_sha256": "0422131ee696b259795dbcaf69bb0a9573e7e8e5cf55595e29669a11df0d2e69",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/current/1-nbody",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "tier_a_manifest_present": true,
+      "executor_count": 5,
+      "executor_names": [
+        "1 make-vec",
+        "2 offset-momentum",
+        "3 advance",
+        "4 energy",
+        "5 main"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 make-vec loop requires resumable VM quantum polls",
+        "native-skip 2 offset-momentum loop requires resumable VM quantum polls",
+        "native-skip 3 advance loop requires resumable VM quantum polls",
+        "native-skip 4 energy loop requires resumable VM quantum polls",
+        "native-skip 5 main loop requires resumable VM quantum polls"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "64642d2bd2b3725dbd5852b50e3df305e8d2defa32c34cf7d49aa9cd05cb0a77",
+        "native-executors.txt": "27befbdd2c72d2204b67d0626e29dd1d0864be99c521177fc79794e258c36ec0",
+        "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "25ad3c7ad7e5135888e267f0427c8f78604756c6ae47f2a553085c71b11b9aba",
+        "native.c": "a82e88cce5f05cb84ea88f739364a13946f16eddf55f4e3967bf7b57cadc87dd"
+      }
+    },
+    {
+      "variant": "current",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/mandelbrot.ben",
+      "source_sha256": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/current/2-mandelbrot",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "tier_a_manifest_present": true,
+      "executor_count": 1,
+      "executor_names": [
+        "1 mandel-iter"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "1"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 mandel-iter loop requires resumable VM quantum polls",
+        "native-skip 2 main loop requires resumable VM quantum polls"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "fe3584f1718a6b99c16a2a1a7f77dddca26e7676cd6bf8f43307406a0e5bee27",
+        "native-executors.txt": "c867fa1edf217c1e1903aa526497be067f191265bfe68df95254e62ca5e47332",
+        "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "b90696057eeb826fb4ca90afeb44e83d03eb125b67e960a59f3673c28f2221ff",
+        "native.c": "d0743b9218c6c34d7cd85ef7373e51bd493a4e5698d94b88afaa66b735839153"
+      }
+    },
+    {
+      "variant": "current",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/binary-trees.ben",
+      "source_sha256": "96434d1a4bea57a3d37d71416f8fac355f584400bb2f2fdbeb48e7491f9692e5",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/current/3-binary-trees",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "tier_a_manifest_present": true,
+      "executor_count": 1,
+      "executor_names": [
+        "3 main"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "3"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 bottom-up-tree return type not proven: ?: params [long] ret ?",
+        "native-skip 2 item-check param type not in the ABI set: unknown: params [?] ret long",
+        "native-skip 3 main loop requires resumable VM quantum polls"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "6d65de51694e08a93127c0665960f36018733ca85b544fe4625270bc472b5b9e",
+        "native-executors.txt": "fcd08010d57fb24381c5a5c479b9ffeb8919029bf8c53018a41d939188bdd03b",
+        "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "f041cbb2999715499278f1153b565e00458f83e725af59657665bf6143660a70",
+        "native.c": "d153b142440c427f96be81392f59323060a21836b89391360d97ea044d4d5497"
+      }
+    },
+    {
+      "variant": "current",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/fannkuch.ben",
+      "source_sha256": "eb1ba508dec95f6fdba7f3db3d7460472f11a8bb22396fe5fa612189129c06ab",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/current/4-fannkuch",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "tier_a_manifest_present": true,
+      "executor_count": 2,
+      "executor_names": [
+        "1 count-flips",
+        "2 fannkuch-core"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "1",
+        "2"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 count-flips loop requires resumable VM quantum polls",
+        "native-skip 2 fannkuch-core loop requires resumable VM quantum polls",
+        "native-skip 3 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "ad32891869749e5bf171d1e7f81f3fde3280eb6dd8b39bda4f09940eac77fe2f",
+        "native-executors.txt": "d1bbdd8f1e37575ad5a87eeb1494ab5807d452bbe0bd3dc58c8e9f1844ae043e",
+        "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "9d9ce8714b75e85af792a1b85a2cf2a872bda324761030a4c59c21b5e153d035",
+        "native.c": "372dd8d5106d65ef17fb084c8cf00315e5c083dc9cbb5deb22d2bf5d68d49a42"
+      }
+    },
+    {
+      "variant": "current",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/test/fixtures/native-weighted-loop.ben",
+      "source_sha256": "28bc440f356005f70593f7f39b06a349f122eeb93e95d8f64831094df6cf1a96",
+      "directory": "/private/tmp/bender-study-census.p9r7q8/current/5-native-weighted-loop",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 0,
+      "tier_a_names": [],
+      "tier_a_manifest_present": true,
+      "executor_count": 1,
+      "executor_names": [
+        "1 weighted-reduction"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "1"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 weighted-reduction loop requires resumable VM quantum polls"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "a1ec950ac32d8f1c62a4c52047a89e92cf4aacb6b8dff8800a9b42c59da6de4a",
+        "native-executors.txt": "48a923091f66b2c3b11e9797ece15e892160812a37acaaa8ab698932ec0a5146",
+        "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "eaea00fa20797e6db48470e3b0376059e3984f02d8b72d4e8656d29e9d56e098",
+        "native.c": "a596002a812c515ba379c6fa92925c6bc47f38cbc3f828026a4aa3fac7ebe011"
+      }
+    }
+  ]
+}

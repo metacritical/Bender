@@ -1,0 +1,1 @@
+{"mode":"sbcl","case":"study-for","n":1000000.0,"scale":0.25000000000000000,"repetitions":10,"elapsed_ns":10568000,"checksum_bits":"4272309bb4130000","clock":"get-internal-real-time","internal_time_units_per_second":1000000}

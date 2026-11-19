@@ -1,0 +1,7 @@
+sample exit 0
+Sampling process 51601 for 1 second with 1 millisecond of run time between samples
+Sampling completed, processing symbols...
+Sample analysis of process 51601 written to file docs/internals/aot-parity-profile/pilot-sample.txt
+
+target exit 0 digest b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1
+native_init: available 1 frame executors

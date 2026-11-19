@@ -1,0 +1,8 @@
+# AI-authored driver of existing unrelated ordinary source reduction.
+# No new kernel: imports branch-weighted from the preexisting source witness.
+(import ../../test/fixtures/native-scalar-loop :as loops)
+(def n (scan-number (get (dyn :args) 1 "1000000")))
+(def repeats (scan-number (get (dyn :args) 2 "32")))
+(var total 0)
+(for k 0 repeats (+= total (loops/branch-weighted n 0.25)))
+(print total)

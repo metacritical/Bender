@@ -1,0 +1,88 @@
+hint 5 double double -> double
+def 0 thunk arity 0 slots 11 instrs 45
+def 1 study-for arity 2 slots 6 instrs 9
+def 2 study-nested arity 2 slots 10 instrs 16
+def 3 study-branch arity 2 slots 9 instrs 16
+def 4 study-div arity 2 slots 8 instrs 12
+def 5 study-rational-a arity 2 slots 10 instrs 9
+def 6 study-call arity 2 slots 10 instrs 18
+def 7 study-mandel-iter arity 2 slots 11 instrs 22
+def 8 study-mandel arity 2 slots 11 instrs 27
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+contains 0 7
+contains 0 8
+calls 0 1
+extern 0 print
+calls 0 2
+extern 0 print
+calls 0 3
+extern 0 print
+calls 0 4
+extern 0 print
+calls 0 6
+extern 0 print
+calls 0 8
+extern 0 print
+calls 6 5
+calls 8 7
+stats 9 14 8 6 0
+reach 0 1 2 3 4 5 6 7 8
+callers 1 1 0
+callers 2 1 0
+callers 3 1 0
+callers 4 1 0
+callers 5 1 6
+callers 6 1 0
+callers 7 1 8
+callers 8 1 0
+fix 9 0 0
+called-as 1 2
+called-as 2 2
+called-as 3 2
+called-as 4 2
+called-as 5 2
+called-as 6 2
+called-as 7 2
+called-as 8 2
+arity 0 0
+hints 1 0
+hint-call 5
+ret 1 double
+ret 2 double
+ret 3 double
+ret 4 double
+ret 5 double
+ret 6 double
+ret 7 long
+ret 8 double
+ptypes 1 long double
+ptypes 2 long double
+ptypes 3 long double
+ptypes 4 long double
+ptypes 5 double double
+ptypes 6 long double
+ptypes 7 double double
+ptypes 8 long double
+rets 1 7 0 rounds 2
+dce safe reachable 0 1 2 3 4 5 6 7 8 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 study-for loop requires resumable VM quantum polls
+native-skip 2 study-nested loop requires resumable VM quantum polls
+native-skip 3 study-branch loop requires resumable VM quantum polls
+native-skip 4 study-div loop requires resumable VM quantum polls
+native-skip 6 study-call loop requires resumable VM quantum polls
+native-skip 7 study-mandel-iter loop requires resumable VM quantum polls
+native-skip 8 study-mandel loop requires resumable VM quantum polls
+native-executor 1 study-for
+native-executor 2 study-nested
+native-executor 3 study-branch
+native-executor 4 study-div
+native-executor 6 study-call
+native-executor 7 study-mandel-iter
+native-executor 8 study-mandel
+native-lib 1 kernels /private/tmp/bender-study-sixcase.bgrqDs/baseline/0-study-census-entry

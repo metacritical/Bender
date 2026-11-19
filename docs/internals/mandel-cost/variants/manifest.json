@@ -1,0 +1,1402 @@
+{
+  "schema": 1,
+  "authorship": "AI-authored under user direction",
+  "created_utc": "2026-11-18T11:37:45.347596+00:00",
+  "scratch": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d",
+  "host": "macOS-26.6.2-arm64-arm-64bit",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin\n",
+  "factors": {
+    "Tn": "Disable telemetry in generated native.c/image only; archived runtime counters remain.",
+    "G": "PC0 bounded-number parameter gate; elide proven numeric producer guards, retain captured-limit guard.",
+    "C": "Cache actual validated captured limit once per executor invocation, never hard-code 50.",
+    "P": "Remove native backedge poll: interrupt/quantum semantics relaxed.",
+    "F": "Use local boxed 11-slot frame; spill all slots at every exit; poll/resume retained.",
+    "D": "PC0 fast clone enters L0 directly; arbitrary-PC resumes use original switch.",
+    "Q": "Reverse intervention: return to VM at PC3 after every native backedge poll."
+  },
+  "frozen": true,
+  "variants": [
+    {
+      "name": "B",
+      "factors": [],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/B/mandelbrot",
+      "binary_sha256": "d09f02512cc7c40af94d186a8a9032e7168031fab8f13b221c6c43f3aa2bc5fb",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/B/native.c",
+      "native_sha256": "d0743b9218c6c34d7cd85ef7373e51bd493a4e5698d94b88afaa66b735839153",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/B/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/B/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/B/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/B/source.diff",
+      "classification": "preserving diagnostic",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": false,
+        "nx_1_resume": false
+      }
+    },
+    {
+      "name": "Tn",
+      "factors": [
+        "Tn"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/Tn/mandelbrot",
+      "binary_sha256": "43dbdc83e362f18bf3cc7f54166bd35a1cbb2cacdd21f0af90235f14efc0f8ae",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/Tn/native.c",
+      "native_sha256": "d0743b9218c6c34d7cd85ef7373e51bd493a4e5698d94b88afaa66b735839153",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-DBENDER_NATIVE_TELEMETRY=0",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/Tn/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/Tn/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/Tn/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/Tn/source.diff",
+      "classification": "preserving diagnostic",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": false,
+        "nx_1_resume": false
+      }
+    },
+    {
+      "name": "W",
+      "factors": [],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W/mandelbrot",
+      "binary_sha256": "ca1ff3337a3e016f8a18710d74433e3147ab55a4e736068b8d6bdacd4502cbcb",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W/native.c",
+      "native_sha256": "0f62f9c3ca50ef62a7e24edb92222942bae55f4f317a9fbfb0506a2605e9c5de",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W/source.diff",
+      "classification": "preserving diagnostic",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_G",
+      "factors": [
+        "G"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_G/mandelbrot",
+      "binary_sha256": "1ab7ca11867ea988f661be55ebdeab9786076527cfe09153f5a4864db05423b2",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_G/native.c",
+      "native_sha256": "b6d3d937399b2222f1dee691763704ee606b7e30da988273006cdc041d9b3698",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_G/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_G/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_G/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_G/source.diff",
+      "classification": "preserving diagnostic",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_C",
+      "factors": [
+        "C"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_C/mandelbrot",
+      "binary_sha256": "4bb346c75f8a66a6d476705cef7077a5bdb792a6c6ab02ff67094a88c707c5f1",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_C/native.c",
+      "native_sha256": "f36762cbf0788ff6967696d6c96ef903fc1031732494bf56d43967e89eea3b5e",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_C/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_C/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_C/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_C/source.diff",
+      "classification": "benchmark-conditioned",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_P",
+      "factors": [
+        "P"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_P/mandelbrot",
+      "binary_sha256": "1bbd9ef6270d8370fa5eb464788f375d1e14aab25db51224ad3be56bca42212a",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_P/native.c",
+      "native_sha256": "1e68c9223e9a8e5290db8251a8ae55ba239aa6237ed423569d005f3da661f0ef",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_P/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_P/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_P/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_P/source.diff",
+      "classification": "semantics-relaxing",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_F",
+      "factors": [
+        "F"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_F/mandelbrot",
+      "binary_sha256": "bc60c0608540d5dbddd2c8cc8c975aaa5e2bf0c314fbcbd8417983628840801e",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_F/native.c",
+      "native_sha256": "478176ac6147f344939fb6ff148bd049dcbd08ff60d76861b51ae76a34d691ed",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_F/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_F/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_F/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_F/source.diff",
+      "classification": "preserving diagnostic",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_D",
+      "factors": [
+        "D"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_D/mandelbrot",
+      "binary_sha256": "8360264034cf2f1ed3b5b8323aa9470a29218a149e6706837f08c5076c0220e3",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_D/native.c",
+      "native_sha256": "96628dc5ebd608d87adba3b59a01398bd763e53d1c674eac1d205b09f6240d93",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_D/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_D/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_D/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_D/source.diff",
+      "classification": "preserving diagnostic",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_Q",
+      "factors": [
+        "Q"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Q/mandelbrot",
+      "binary_sha256": "15c55fc3a68f64845820bcaa60454f4239d329dd38d44af7c2f0d956b29618fe",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Q/native.c",
+      "native_sha256": "ceb1734a0296d282d5468d27764320f7dc3e880b8b99c2dc9f37e057db3009e9",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Q/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Q/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Q/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Q/source.diff",
+      "classification": "preserving diagnostic",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_Tn",
+      "factors": [
+        "Tn"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Tn/mandelbrot",
+      "binary_sha256": "16f7d6b2cf1ec8340518414b9831d1ad6aae5df238331a383e2964ae464072b6",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Tn/native.c",
+      "native_sha256": "0f62f9c3ca50ef62a7e24edb92222942bae55f4f317a9fbfb0506a2605e9c5de",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-DBENDER_NATIVE_TELEMETRY=0",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Tn/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Tn/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Tn/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Tn/source.diff",
+      "classification": "preserving diagnostic",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_GC",
+      "factors": [
+        "G",
+        "C"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GC/mandelbrot",
+      "binary_sha256": "9183d6f30ccaf62c858ea16ddd0a7881f7db5c7d2bec6131d3b1deb3f5570911",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GC/native.c",
+      "native_sha256": "9f86f8833e4e8f472caea318813711b5fbe80645306719e5f9660012441e1227",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GC/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GC/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GC/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GC/source.diff",
+      "classification": "benchmark-conditioned",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_GCF",
+      "factors": [
+        "G",
+        "C",
+        "F"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCF/mandelbrot",
+      "binary_sha256": "8f54b002e4d29014df740f69a4275be5d5e317021fa8aba22a6833d01cb53139",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCF/native.c",
+      "native_sha256": "f874e7876f1d1c7ef737f3c319eb7e4f4248a02495ecbc01ff35b957dba567a4",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCF/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCF/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCF/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCF/source.diff",
+      "classification": "benchmark-conditioned",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_GCFD",
+      "factors": [
+        "G",
+        "C",
+        "F",
+        "D"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFD/mandelbrot",
+      "binary_sha256": "d1335d0258b2fb08bda9b5159863fa1573293050c800458d56d28b4f8b259ead",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFD/native.c",
+      "native_sha256": "3560db237bb0aefb0ca82d631cdee8ebe426ebe23412e7e179b78efccc9d8f64",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFD/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFD/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFD/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFD/source.diff",
+      "classification": "benchmark-conditioned",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_GCFDP",
+      "factors": [
+        "G",
+        "C",
+        "F",
+        "D",
+        "P"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDP/mandelbrot",
+      "binary_sha256": "47dd46fd94d39c2cfb82d27fea6590242c10202fe7ef27de1ce6ea7e454108e4",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDP/native.c",
+      "native_sha256": "54a924a5b2204015b7f9acd44fb20318911d1c33add7c2a767d0148f923a235b",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDP/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDP/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDP/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDP/source.diff",
+      "classification": "semantics-relaxing",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    },
+    {
+      "name": "W_GCFDPTn",
+      "factors": [
+        "G",
+        "C",
+        "F",
+        "D",
+        "P",
+        "Tn"
+      ],
+      "binary": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDPTn/mandelbrot",
+      "binary_sha256": "afea9b2d4ae30c04706689b89e5c96d9cb174911295678d1b23ae3aafc3abb5e",
+      "native_c": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDPTn/native.c",
+      "native_sha256": "54a924a5b2204015b7f9acd44fb20318911d1c33add7c2a767d0148f923a235b",
+      "argv": [
+        "/usr/bin/clang",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-DBENDER_NATIVE_TELEMETRY=0",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+        "-I",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDPTn/native.c",
+        "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDPTn/mandelbrot"
+      ],
+      "parity": [
+        {
+          "n": 8,
+          "bytes": 15,
+          "sha256": "5cb3c72ff26073f0dcd32ae46289dcf3ef468694ab383f4b98b1bf33c155f6d3",
+          "status": 0
+        },
+        {
+          "n": 16,
+          "bytes": 41,
+          "sha256": "8560a9f45ef36c9d5d15f5024ad4c91a322a4b373d675d163f6cf51f54d5b141",
+          "status": 0
+        },
+        {
+          "n": 24,
+          "bytes": 81,
+          "sha256": "01fc353e009032c3d212bebecd1d0be6370db3ad22321ed1aab79a02da803465",
+          "status": 0
+        },
+        {
+          "n": 32,
+          "bytes": 137,
+          "sha256": "31d22e00e21e6aa643032125660bc0e59bb6b9b3064be14cc240b418f4b004ad",
+          "status": 0
+        },
+        {
+          "n": 64,
+          "bytes": 521,
+          "sha256": "54e0a14da37569cba6fa618c771c2704f6711783326b2b42197fc533c8f1337b",
+          "status": 0
+        },
+        {
+          "n": 200,
+          "bytes": 5011,
+          "sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "status": 0
+        },
+        {
+          "n": 512,
+          "bytes": 32779,
+          "sha256": "e85b68bbcfad732b65a0724613e996431b69d0b92fef6a5ca629015b4846a803",
+          "status": 0
+        },
+        {
+          "n": 1600,
+          "bytes": 320013,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "status": 0
+        }
+      ],
+      "assembly": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDPTn/linked.asm",
+      "source_diff": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDPTn/source.diff",
+      "classification": "semantics-relaxing",
+      "linked_symbols": {
+        "nx_1": true,
+        "nx_1_fast": true,
+        "nx_1_resume": true
+      }
+    }
+  ],
+  "input_hashes": {
+    "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default.c": "1f80a564a72e26623c55a95890a296d642aa06c7310381aff892fcf67f3a8e37",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default-native/native.c": "d0743b9218c6c34d7cd85ef7373e51bd493a4e5698d94b88afaa66b735839153",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a": "190c063766550e74a65a015767b597763ac560d9de664bc3a00f7102ee04796b",
+    "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default": "b8b1f7f67d836b4a7c320275c95f63b87a2b184c3ea75daa5513b99e75298343",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/bender.h": "c553342998e2986276ef028337301e52bace2ad81b2d02bf14a45db59a9a020b",
+    "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include/bender.h": "9ce59bf5f93ad3ae9745984d2383cfef6439bf2ada48494079810576ca74921b"
+  },
+  "oracle": {
+    "argv": [
+      "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+      "<N>"
+    ],
+    "env": {
+      "BENDER_NO_PROFILE": "1",
+      "LC_ALL": "C"
+    },
+    "sizes": [
+      8,
+      16,
+      24,
+      32,
+      64,
+      200,
+      512,
+      1600
+    ]
+  },
+  "script_sha256": "e17be915571fea8e227f0b8368f12272ee120588d03448809ced411ff7b5b2e2",
+  "exact_baseline": {
+    "binary": "/private/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+    "sha256": "b8b1f7f67d836b4a7c320275c95f63b87a2b184c3ea75daa5513b99e75298343"
+  }
+}

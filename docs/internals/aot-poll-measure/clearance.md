@@ -1,0 +1,3 @@
+# Failclosed-v2 timing clearance
+
+AI-authored provenance record, 2026-11-18 UTC. Parent explicitly authorized **failclosed-v2 only** for preregistered timing and reprofile after reporting Luna's independent clearance of corrected generated callers and Sol's confirmation that all builds/gates stopped. Frozen scratch `/tmp/poll-visible-failclosed-qyj_t6t8`; source note `../aot-poll-visible/failclosed-v2.md`. The build manifest's `cleared_for_timing:false` records the earlier pre-clearance state and is intentionally not modified. The superseded v1 cohort was never timed and is not used. Stop on hash drift.

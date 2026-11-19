@@ -1,0 +1,35 @@
+{
+  "returncode": 0,
+  "timeout": false,
+  "tier_a_count": 0,
+  "tier_a_names": [],
+  "tier_a_manifest_present": true,
+  "executor_count": 1,
+  "executor_names": [
+    "1 weighted-reduction"
+  ],
+  "executor_manifest_present": true,
+  "executor_definition_ids": [
+    "1"
+  ],
+  "weighted_definition_ids": [],
+  "weighted_count": 0,
+  "sum_definition_ids": [],
+  "sum_count": 0,
+  "weighted_hook_call_occurrences": 0,
+  "skip_reason_lines": [
+    "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+    "native-skip 1 weighted-reduction loop requires resumable VM quantum polls"
+  ],
+  "generated_sha256": {
+    "stdout.txt": "79865d0b4606fbf5a7bf6f3f92aa2f04cef4babd7bc141c48c69bd07a938e6ba",
+    "native-executors.txt": "48a923091f66b2c3b11e9797ece15e892160812a37acaaa8ab698932ec0a5146",
+    "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+    "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+    "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "command.json": "4e74b9b174fb9956558a6ed30ba6616d809b957ea75fac373e2dfbc82f31cd97",
+    "native.c": "a596002a812c515ba379c6fa92925c6bc47f38cbc3f828026a4aa3fac7ebe011"
+  }
+}

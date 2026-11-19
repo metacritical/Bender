@@ -1,0 +1,234 @@
+{
+  "arms": [
+    {
+      "name": "B",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/B/mandelbrot",
+      "sha256": "d09f02512cc7c40af94d186a8a9032e7168031fab8f13b221c6c43f3aa2bc5fb",
+      "factors": {
+        "wrapper": 0,
+        "Tn": 0,
+        "G": 0,
+        "C": 0,
+        "P": 0,
+        "F": 0,
+        "D": 0,
+        "Q": 0
+      }
+    },
+    {
+      "name": "Tn",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/Tn/mandelbrot",
+      "sha256": "43dbdc83e362f18bf3cc7f54166bd35a1cbb2cacdd21f0af90235f14efc0f8ae",
+      "factors": {
+        "wrapper": 0,
+        "Tn": 1,
+        "G": 0,
+        "C": 0,
+        "P": 0,
+        "F": 0,
+        "D": 0,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W/mandelbrot",
+      "sha256": "ca1ff3337a3e016f8a18710d74433e3147ab55a4e736068b8d6bdacd4502cbcb",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 0,
+        "G": 0,
+        "C": 0,
+        "P": 0,
+        "F": 0,
+        "D": 0,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W_G",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_G/mandelbrot",
+      "sha256": "1ab7ca11867ea988f661be55ebdeab9786076527cfe09153f5a4864db05423b2",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 0,
+        "G": 1,
+        "C": 0,
+        "P": 0,
+        "F": 0,
+        "D": 0,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W_C",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_C/mandelbrot",
+      "sha256": "4bb346c75f8a66a6d476705cef7077a5bdb792a6c6ab02ff67094a88c707c5f1",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 0,
+        "G": 0,
+        "C": 1,
+        "P": 0,
+        "F": 0,
+        "D": 0,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W_P",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_P/mandelbrot",
+      "sha256": "1bbd9ef6270d8370fa5eb464788f375d1e14aab25db51224ad3be56bca42212a",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 0,
+        "G": 0,
+        "C": 0,
+        "P": 1,
+        "F": 0,
+        "D": 0,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W_F",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_F/mandelbrot",
+      "sha256": "bc60c0608540d5dbddd2c8cc8c975aaa5e2bf0c314fbcbd8417983628840801e",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 0,
+        "G": 0,
+        "C": 0,
+        "P": 0,
+        "F": 1,
+        "D": 0,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W_D",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_D/mandelbrot",
+      "sha256": "8360264034cf2f1ed3b5b8323aa9470a29218a149e6706837f08c5076c0220e3",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 0,
+        "G": 0,
+        "C": 0,
+        "P": 0,
+        "F": 0,
+        "D": 1,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W_Q",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Q/mandelbrot",
+      "sha256": "15c55fc3a68f64845820bcaa60454f4239d329dd38d44af7c2f0d956b29618fe",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 0,
+        "G": 0,
+        "C": 0,
+        "P": 0,
+        "F": 0,
+        "D": 0,
+        "Q": 1
+      }
+    },
+    {
+      "name": "W_Tn",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Tn/mandelbrot",
+      "sha256": "16f7d6b2cf1ec8340518414b9831d1ad6aae5df238331a383e2964ae464072b6",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 1,
+        "G": 0,
+        "C": 0,
+        "P": 0,
+        "F": 0,
+        "D": 0,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W_GC",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GC/mandelbrot",
+      "sha256": "9183d6f30ccaf62c858ea16ddd0a7881f7db5c7d2bec6131d3b1deb3f5570911",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 0,
+        "G": 1,
+        "C": 1,
+        "P": 0,
+        "F": 0,
+        "D": 0,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W_GCF",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCF/mandelbrot",
+      "sha256": "8f54b002e4d29014df740f69a4275be5d5e317021fa8aba22a6833d01cb53139",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 0,
+        "G": 1,
+        "C": 1,
+        "P": 0,
+        "F": 1,
+        "D": 0,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W_GCFD",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFD/mandelbrot",
+      "sha256": "d1335d0258b2fb08bda9b5159863fa1573293050c800458d56d28b4f8b259ead",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 0,
+        "G": 1,
+        "C": 1,
+        "P": 0,
+        "F": 1,
+        "D": 1,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W_GCFDP",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDP/mandelbrot",
+      "sha256": "47dd46fd94d39c2cfb82d27fea6590242c10202fe7ef27de1ce6ea7e454108e4",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 0,
+        "G": 1,
+        "C": 1,
+        "P": 1,
+        "F": 1,
+        "D": 1,
+        "Q": 0
+      }
+    },
+    {
+      "name": "W_GCFDPTn",
+      "path": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDPTn/mandelbrot",
+      "sha256": "afea9b2d4ae30c04706689b89e5c96d9cb174911295678d1b23ae3aafc3abb5e",
+      "factors": {
+        "wrapper": 1,
+        "Tn": 1,
+        "G": 1,
+        "C": 1,
+        "P": 1,
+        "F": 1,
+        "D": 1,
+        "Q": 0
+      }
+    },
+    {
+      "name": "prior",
+      "path": "/tmp/bender-clbg-hyr8MRI1/images/mandelbrot/default",
+      "sha256": "b8b1f7f67d836b4a7c320275c95f63b87a2b184c3ea75daa5513b99e75298343"
+    }
+  ]
+}

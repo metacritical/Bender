@@ -1,0 +1,1107 @@
+[
+  {
+    "name": "study-for",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "native_median": 41196000.0,
+        "sbcl_median": 10431500.0,
+        "sbcl_native_geomean": 0.2663492721632824,
+        "paired_bootstrap95": [
+          0.22148596248361033,
+          0.32897429031219305
+        ]
+      },
+      "process_instructions": {
+        "native_median": 883575791.5,
+        "sbcl_median": 163643579.0,
+        "sbcl_native_geomean": 0.18441216177269928,
+        "paired_bootstrap95": [
+          0.18098554644510914,
+          0.18795071969115856
+        ]
+      },
+      "process_cycles": {
+        "native_median": 152855494.5,
+        "sbcl_median": 107910253.5,
+        "sbcl_native_geomean": 0.6940839608302604,
+        "paired_bootstrap95": [
+          0.6468499095760696,
+          0.7465616665262282
+        ]
+      }
+    },
+    "interpreter_observation": {
+      "case": "study-for",
+      "mode": "interpreter",
+      "n": 1000000,
+      "scale": 0.25,
+      "repetitions": 10,
+      "elapsed_ns": 113564000,
+      "result": 124999875000,
+      "result_bits": "423d1a92b9b80000",
+      "checksum": 1249998750000,
+      "checksum_bits": "4272309bb4130000",
+      "telemetry": false,
+      "native_possible": 0,
+      "registered_descriptors": 0,
+      "registry_count": 0,
+      "call_bits": [
+        "423d1a92b9b80000",
+        "423d1a92b9b80000",
+        "423d1a92b9b80000",
+        "423d1a92b9b80000",
+        "423d1a92b9b80000",
+        "423d1a92b9b80000",
+        "423d1a92b9b80000",
+        "423d1a92b9b80000",
+        "423d1a92b9b80000",
+        "423d1a92b9b80000"
+      ],
+      "descriptors": [
+        {
+          "name": "study-for",
+          "id": 0,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-nested",
+          "id": 1,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-branch",
+          "id": 2,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-div",
+          "id": 3,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-call",
+          "id": 4,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel",
+          "id": 5,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-rational-a",
+          "id": 6,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel-iter",
+          "id": 7,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        }
+      ],
+      "exit_opcodes": {},
+      "runtime_counters": {
+        "attach_attempts": 0,
+        "attach_attached": 0,
+        "attach_ambiguous": 0,
+        "attach_nomatch": 0,
+        "vm_exits": 0,
+        "continuations": 0,
+        "continuation_refusals": 0,
+        "native_returns": 0,
+        "interpreter_calls": 0,
+        "interpreter_dispatches": 0,
+        "allocations": 0,
+        "alloc_bytes": 0,
+        "barrier_calls": 0,
+        "gc_major": 0,
+        "gc_minor": 0,
+        "gc_fiber_minor": 0,
+        "gc_process_minor": 0,
+        "registry_overflows": 0
+      },
+      "process_instructions": 1348726505,
+      "process_cycles": 393671524
+    }
+  },
+  {
+    "name": "study-nested",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "native_median": 5895000.0,
+        "sbcl_median": 1434500.0,
+        "sbcl_native_geomean": 0.24090724372300856,
+        "paired_bootstrap95": [
+          0.23031348993905584,
+          0.25064296656485263
+        ]
+      },
+      "process_instructions": {
+        "native_median": 175303523.0,
+        "sbcl_median": 109819425.0,
+        "sbcl_native_geomean": 0.6247064530626366,
+        "paired_bootstrap95": [
+          0.6169952814518838,
+          0.6322650305278101
+        ]
+      },
+      "process_cycles": {
+        "native_median": 36004465.0,
+        "sbcl_median": 70419394.0,
+        "sbcl_native_geomean": 1.9586696691747418,
+        "paired_bootstrap95": [
+          1.8606194230712598,
+          2.078880376952179
+        ]
+      }
+    },
+    "interpreter_observation": {
+      "case": "study-nested",
+      "mode": "interpreter",
+      "n": 256,
+      "scale": 0.25,
+      "repetitions": 20,
+      "elapsed_ns": 16866000,
+      "result": 4177920,
+      "result_bits": "414fe00000000000",
+      "checksum": 83558400,
+      "checksum_bits": "4193ec0000000000",
+      "telemetry": false,
+      "native_possible": 0,
+      "registered_descriptors": 0,
+      "registry_count": 0,
+      "call_bits": [
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000",
+        "414fe00000000000"
+      ],
+      "descriptors": [
+        {
+          "name": "study-for",
+          "id": 0,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-nested",
+          "id": 1,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-branch",
+          "id": 2,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-div",
+          "id": 3,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-call",
+          "id": 4,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel",
+          "id": 5,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-rational-a",
+          "id": 6,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel-iter",
+          "id": 7,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        }
+      ],
+      "exit_opcodes": {},
+      "runtime_counters": {
+        "attach_attempts": 0,
+        "attach_attached": 0,
+        "attach_ambiguous": 0,
+        "attach_nomatch": 0,
+        "vm_exits": 0,
+        "continuations": 0,
+        "continuation_refusals": 0,
+        "native_returns": 0,
+        "interpreter_calls": 0,
+        "interpreter_dispatches": 0,
+        "allocations": 0,
+        "alloc_bytes": 0,
+        "barrier_calls": 0,
+        "gc_major": 0,
+        "gc_minor": 0,
+        "gc_fiber_minor": 0,
+        "gc_process_minor": 0,
+        "registry_overflows": 0
+      },
+      "process_instructions": 247400940,
+      "process_cycles": 74631305
+    }
+  },
+  {
+    "name": "study-branch",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "native_median": 46080500.0,
+        "sbcl_median": 12166500.0,
+        "sbcl_native_geomean": 0.26030806716449306,
+        "paired_bootstrap95": [
+          0.2546406068585671,
+          0.26518944204981865
+        ]
+      },
+      "process_instructions": {
+        "native_median": 1147595737.0,
+        "sbcl_median": 184458283.0,
+        "sbcl_native_geomean": 0.1607872708474588,
+        "paired_bootstrap95": [
+          0.1604077537733021,
+          0.16118635811845114
+        ]
+      },
+      "process_cycles": {
+        "native_median": 167038538.5,
+        "sbcl_median": 100012543.0,
+        "sbcl_native_geomean": 0.5970004761441664,
+        "paired_bootstrap95": [
+          0.589499881875746,
+          0.6041461276134554
+        ]
+      }
+    },
+    "interpreter_observation": {
+      "case": "study-branch",
+      "mode": "interpreter",
+      "n": 1000000,
+      "scale": 0.25,
+      "repetitions": 10,
+      "elapsed_ns": 173963000,
+      "result": -62500000000,
+      "result_bits": "c22d1a94a2000000",
+      "checksum": -625000000000,
+      "checksum_bits": "c262309ce5400000",
+      "telemetry": false,
+      "native_possible": 0,
+      "registered_descriptors": 0,
+      "registry_count": 0,
+      "call_bits": [
+        "c22d1a94a2000000",
+        "c22d1a94a2000000",
+        "c22d1a94a2000000",
+        "c22d1a94a2000000",
+        "c22d1a94a2000000",
+        "c22d1a94a2000000",
+        "c22d1a94a2000000",
+        "c22d1a94a2000000",
+        "c22d1a94a2000000",
+        "c22d1a94a2000000"
+      ],
+      "descriptors": [
+        {
+          "name": "study-for",
+          "id": 0,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-nested",
+          "id": 1,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-branch",
+          "id": 2,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-div",
+          "id": 3,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-call",
+          "id": 4,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel",
+          "id": 5,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-rational-a",
+          "id": 6,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel-iter",
+          "id": 7,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        }
+      ],
+      "exit_opcodes": {},
+      "runtime_counters": {
+        "attach_attempts": 0,
+        "attach_attached": 0,
+        "attach_ambiguous": 0,
+        "attach_nomatch": 0,
+        "vm_exits": 0,
+        "continuations": 0,
+        "continuation_refusals": 0,
+        "native_returns": 0,
+        "interpreter_calls": 0,
+        "interpreter_dispatches": 0,
+        "allocations": 0,
+        "alloc_bytes": 0,
+        "barrier_calls": 0,
+        "gc_major": 0,
+        "gc_minor": 0,
+        "gc_fiber_minor": 0,
+        "gc_process_minor": 0,
+        "registry_overflows": 0
+      },
+      "process_instructions": 1983573704,
+      "process_cycles": 594011481
+    }
+  },
+  {
+    "name": "study-div",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "native_median": 10999000.0,
+        "sbcl_median": 2009500.0,
+        "sbcl_native_geomean": 0.1858851716948837,
+        "paired_bootstrap95": [
+          0.18112672788015294,
+          0.1911124339501077
+        ]
+      },
+      "process_instructions": {
+        "native_median": 251980222.5,
+        "sbcl_median": 121032004.0,
+        "sbcl_native_geomean": 0.48890995758399586,
+        "paired_bootstrap95": [
+          0.476706002274076,
+          0.5038305383690477
+        ]
+      },
+      "process_cycles": {
+        "native_median": 52095323.0,
+        "sbcl_median": 69754837.0,
+        "sbcl_native_geomean": 1.4678776578077224,
+        "paired_bootstrap95": [
+          1.314834598482713,
+          1.6633278702803935
+        ]
+      }
+    },
+    "interpreter_observation": {
+      "case": "study-div",
+      "mode": "interpreter",
+      "n": 200000,
+      "scale": 0.25,
+      "repetitions": 10,
+      "elapsed_ns": 30760000,
+      "result": 3.195822702607455,
+      "result_bits": "4009910b7e3c1b59",
+      "checksum": 31.95822702607455,
+      "checksum_bits": "403ff54e5dcb222f",
+      "telemetry": false,
+      "native_possible": 0,
+      "registered_descriptors": 0,
+      "registry_count": 0,
+      "call_bits": [
+        "4009910b7e3c1b59",
+        "4009910b7e3c1b59",
+        "4009910b7e3c1b59",
+        "4009910b7e3c1b59",
+        "4009910b7e3c1b59",
+        "4009910b7e3c1b59",
+        "4009910b7e3c1b59",
+        "4009910b7e3c1b59",
+        "4009910b7e3c1b59",
+        "4009910b7e3c1b59"
+      ],
+      "descriptors": [
+        {
+          "name": "study-for",
+          "id": 0,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-nested",
+          "id": 1,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-branch",
+          "id": 2,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-div",
+          "id": 3,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-call",
+          "id": 4,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel",
+          "id": 5,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-rational-a",
+          "id": 6,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel-iter",
+          "id": 7,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        }
+      ],
+      "exit_opcodes": {},
+      "runtime_counters": {
+        "attach_attempts": 0,
+        "attach_attached": 0,
+        "attach_ambiguous": 0,
+        "attach_nomatch": 0,
+        "vm_exits": 0,
+        "continuations": 0,
+        "continuation_refusals": 0,
+        "native_returns": 0,
+        "interpreter_calls": 0,
+        "interpreter_dispatches": 0,
+        "allocations": 0,
+        "alloc_bytes": 0,
+        "barrier_calls": 0,
+        "gc_major": 0,
+        "gc_minor": 0,
+        "gc_fiber_minor": 0,
+        "gc_process_minor": 0,
+        "registry_overflows": 0
+      },
+      "process_instructions": 390396426,
+      "process_cycles": 122379200
+    }
+  },
+  {
+    "name": "study-call",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "native_median": 12384500.0,
+        "sbcl_median": 6019500.0,
+        "sbcl_native_geomean": 0.49106411537395606,
+        "paired_bootstrap95": [
+          0.46276072872559204,
+          0.5257442969626578
+        ]
+      },
+      "process_instructions": {
+        "native_median": 309019600.0,
+        "sbcl_median": 146024157.0,
+        "sbcl_native_geomean": 0.47944091306754755,
+        "paired_bootstrap95": [
+          0.4687550020183065,
+          0.4924358109421469
+        ]
+      },
+      "process_cycles": {
+        "native_median": 57193279.5,
+        "sbcl_median": 89376038.5,
+        "sbcl_native_geomean": 1.57371866195146,
+        "paired_bootstrap95": [
+          1.462698159146368,
+          1.6949426070656062
+        ]
+      }
+    },
+    "interpreter_observation": {
+      "case": "study-call",
+      "mode": "interpreter",
+      "n": 128,
+      "scale": 0.25,
+      "repetitions": 20,
+      "elapsed_ns": 16490000,
+      "result": 2.5504680723748923,
+      "result_bits": "4004675bce02bd14",
+      "checksum": 51.009361447497824,
+      "checksum_bits": "40498132c1836c56",
+      "telemetry": false,
+      "native_possible": 0,
+      "registered_descriptors": 0,
+      "registry_count": 0,
+      "call_bits": [
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14",
+        "4004675bce02bd14"
+      ],
+      "descriptors": [
+        {
+          "name": "study-for",
+          "id": 0,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-nested",
+          "id": 1,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-branch",
+          "id": 2,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-div",
+          "id": 3,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-call",
+          "id": 4,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel",
+          "id": 5,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-rational-a",
+          "id": 6,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel-iter",
+          "id": 7,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        }
+      ],
+      "exit_opcodes": {},
+      "runtime_counters": {
+        "attach_attempts": 0,
+        "attach_attached": 0,
+        "attach_ambiguous": 0,
+        "attach_nomatch": 0,
+        "vm_exits": 0,
+        "continuations": 0,
+        "continuation_refusals": 0,
+        "native_returns": 0,
+        "interpreter_calls": 327680,
+        "interpreter_dispatches": 0,
+        "allocations": 0,
+        "alloc_bytes": 0,
+        "barrier_calls": 0,
+        "gc_major": 0,
+        "gc_minor": 0,
+        "gc_fiber_minor": 0,
+        "gc_process_minor": 0,
+        "registry_overflows": 0
+      },
+      "process_instructions": 244134515,
+      "process_cycles": 71918458
+    }
+  },
+  {
+    "name": "study-mandel",
+    "status": "complete",
+    "summary": {
+      "elapsed_ns": {
+        "native_median": 32207500.0,
+        "sbcl_median": 9507500.0,
+        "sbcl_native_geomean": 0.31424045719823485,
+        "paired_bootstrap95": [
+          0.2890904952413706,
+          0.3471850076751636
+        ]
+      },
+      "process_instructions": {
+        "native_median": 668893022.5,
+        "sbcl_median": 176049552.0,
+        "sbcl_native_geomean": 0.26374140804100066,
+        "paired_bootstrap95": [
+          0.2620922347812144,
+          0.26569852448237463
+        ]
+      },
+      "process_cycles": {
+        "native_median": 121822479.5,
+        "sbcl_median": 94411420.5,
+        "sbcl_native_geomean": 0.7795855311368584,
+        "paired_bootstrap95": [
+          0.7601392141076367,
+          0.8002498235989185
+        ]
+      }
+    },
+    "interpreter_observation": {
+      "case": "study-mandel",
+      "mode": "interpreter",
+      "n": 200,
+      "scale": 0.25,
+      "repetitions": 3,
+      "elapsed_ns": 88801000,
+      "result": 3974.75,
+      "result_bits": "40af0d8000000000",
+      "checksum": 11924.25,
+      "checksum_bits": "40c74a2000000000",
+      "telemetry": false,
+      "native_possible": 0,
+      "registered_descriptors": 0,
+      "registry_count": 0,
+      "call_bits": [
+        "40af0d8000000000",
+        "40af0d8000000000",
+        "40af0d8000000000"
+      ],
+      "descriptors": [
+        {
+          "name": "study-for",
+          "id": 0,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-nested",
+          "id": 1,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-branch",
+          "id": 2,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-div",
+          "id": 3,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-call",
+          "id": 4,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel",
+          "id": 5,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-rational-a",
+          "id": 6,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        },
+        {
+          "name": "study-mandel-iter",
+          "id": 7,
+          "emitted": true,
+          "attached": false,
+          "entries": 0,
+          "ops": 0,
+          "vm_exits": 0,
+          "fallbacks": 0,
+          "edges": 0,
+          "continuations": 0
+        }
+      ],
+      "exit_opcodes": {},
+      "runtime_counters": {
+        "attach_attempts": 0,
+        "attach_attached": 0,
+        "attach_ambiguous": 0,
+        "attach_nomatch": 0,
+        "vm_exits": 0,
+        "continuations": 0,
+        "continuation_refusals": 0,
+        "native_returns": 0,
+        "interpreter_calls": 120000,
+        "interpreter_dispatches": 0,
+        "allocations": 0,
+        "alloc_bytes": 0,
+        "barrier_calls": 0,
+        "gc_major": 0,
+        "gc_minor": 0,
+        "gc_fiber_minor": 0,
+        "gc_process_minor": 0,
+        "registry_overflows": 0
+      },
+      "process_instructions": 1200385955,
+      "process_cycles": 315622707
+    }
+  }
+]

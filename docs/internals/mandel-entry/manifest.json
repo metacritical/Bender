@@ -1,0 +1,336 @@
+{
+  "schema": 1,
+  "authorship": "AI-authored under user direction",
+  "frozen": true,
+  "scratch": "/tmp/pc0-cohort-wh_tns69",
+  "guard_arm": "no-go: see README numeric proof obligations",
+  "runtime_sha256": "7ae0a03d26d93e4f49032d0b26c0614f72a038c03f225ded90b0567bd5e5acce",
+  "builder_sha256": "5698dedb9051bbf642a28bbb30e3ee1b34714e725cd5921ad932b1745f56d891",
+  "settings": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C",
+    "BENDER_TOOLS": "/Users/pankajdoharey/Development/Projects/janet/tools",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_NUMERIC_LOOP": "0",
+    "BENDER_NATIVE_SCALAR_LOOP": "0",
+    "XDG_CACHE_HOME": "/tmp/pc0-cohort-wh_tns69/cache"
+  },
+  "workloads": [
+    {
+      "name": "mandelbrot",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/mandelbrot.ben",
+      "source_sha256": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+      "arms": [
+        {
+          "name": "control",
+          "path": "/tmp/pc0-cohort-wh_tns69/mandelbrot/control/image",
+          "argv": [
+            "1600"
+          ],
+          "sha256": "6c0dcd57c928e786bd20fdd1f7030fb72aa3917b3b4eaba7e52e10a695f8ee64",
+          "binary_bytes": 2197800,
+          "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "expected_stdout": "/tmp/pc0-cohort-wh_tns69/mandelbrot-oracle-1600.stdout",
+          "build_command": [
+            "/usr/bin/clang",
+            "-O3",
+            "-fwrapv",
+            "-fno-math-errno",
+            "-fno-trapping-math",
+            "-ffp-contract=off",
+            "-w",
+            "-DBENDER_AOT_NATIVE_INIT",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/build",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/src/include",
+            "/tmp/pc0-cohort-wh_tns69/mandelbrot/control/image.c",
+            "/tmp/pc0-cohort-wh_tns69/mandelbrot/control/image-native/native.c",
+            "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+            "-lm",
+            "-lpthread",
+            "-o",
+            "/tmp/pc0-cohort-wh_tns69/mandelbrot/control/image"
+          ],
+          "emission_setting": "0",
+          "native_c": "/tmp/pc0-cohort-wh_tns69/mandelbrot/control/image-native/native.c",
+          "native_sha256": "d0743b9218c6c34d7cd85ef7373e51bd493a4e5698d94b88afaa66b735839153",
+          "image_c": "/tmp/pc0-cohort-wh_tns69/mandelbrot/control/image.c",
+          "image_sha256": "9883efdce1e7e6594e4d2f7f32a42675a432d3467c0698c20518dc153085ac96",
+          "parity": [
+            {
+              "n": 200,
+              "bytes": 5011,
+              "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5"
+            },
+            {
+              "n": 1600,
+              "bytes": 320013,
+              "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+            }
+          ],
+          "activation": [],
+          "assembly": "/tmp/pc0-cohort-wh_tns69/mandelbrot/control/linked.asm"
+        },
+        {
+          "name": "split",
+          "path": "/tmp/pc0-cohort-wh_tns69/mandelbrot/split/image",
+          "argv": [
+            "1600"
+          ],
+          "sha256": "bfb14204b0b04b602950b64452ed93ccad5fa6eafb35713eef8200ed1091190b",
+          "binary_bytes": 2197864,
+          "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "expected_stdout": "/tmp/pc0-cohort-wh_tns69/mandelbrot-oracle-1600.stdout",
+          "build_command": [
+            "/usr/bin/clang",
+            "-O3",
+            "-fwrapv",
+            "-fno-math-errno",
+            "-fno-trapping-math",
+            "-ffp-contract=off",
+            "-w",
+            "-DBENDER_AOT_NATIVE_INIT",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/build",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/src/include",
+            "/tmp/pc0-cohort-wh_tns69/mandelbrot/control/image.c",
+            "/tmp/pc0-cohort-wh_tns69/mandelbrot/split/image-native/native.c",
+            "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+            "-lm",
+            "-lpthread",
+            "-o",
+            "/tmp/pc0-cohort-wh_tns69/mandelbrot/split/image"
+          ],
+          "emission_setting": "1",
+          "native_c": "/tmp/pc0-cohort-wh_tns69/mandelbrot/split/image-native/native.c",
+          "native_sha256": "11217360511ef6eed149ee5c650b1c71c6d6fff3f0b513d0a85c728f6d31639a",
+          "image_c": "/tmp/pc0-cohort-wh_tns69/mandelbrot/control/image.c",
+          "image_sha256": "9883efdce1e7e6594e4d2f7f32a42675a432d3467c0698c20518dc153085ac96",
+          "parity": [
+            {
+              "n": 200,
+              "bytes": 5011,
+              "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5"
+            },
+            {
+              "n": 1600,
+              "bytes": 320013,
+              "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+            }
+          ],
+          "activation": {
+            "probe_n": 200,
+            "fast_entries": 40000,
+            "resume_entries": 4779,
+            "emitted_ids": [
+              "1"
+            ],
+            "linked_clones": [
+              {
+                "symbol": "_nx_1_pc0",
+                "listing_lines": 545,
+                "poll_call_sites": 1,
+                "indirect_branches": 0
+              }
+            ],
+            "probe_build_command": [
+              "/usr/bin/clang",
+              "-O3",
+              "-fwrapv",
+              "-fno-math-errno",
+              "-fno-trapping-math",
+              "-ffp-contract=off",
+              "-w",
+              "-DBENDER_AOT_NATIVE_INIT",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/build",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/src/include",
+              "/tmp/pc0-cohort-wh_tns69/mandelbrot/control/image.c",
+              "/tmp/pc0-cohort-wh_tns69/mandelbrot/split/activation.c",
+              "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+              "-lm",
+              "-lpthread",
+              "-o",
+              "/tmp/pc0-cohort-wh_tns69/mandelbrot/split/activation"
+            ],
+            "probe_binary": "/tmp/pc0-cohort-wh_tns69/mandelbrot/split/activation"
+          },
+          "assembly": "/tmp/pc0-cohort-wh_tns69/mandelbrot/split/linked.asm"
+        }
+      ],
+      "classification": "orbit-loop replication; not independent algorithm families",
+      "exact_generic_resume_ids": [
+        "1"
+      ]
+    },
+    {
+      "name": "num-kernel",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/num-kernel.ben",
+      "source_sha256": "83b1453fac46e54034c4c461587d24280e2854d83cf480d40b71d6c2dbaf8d37",
+      "arms": [
+        {
+          "name": "control",
+          "path": "/tmp/pc0-cohort-wh_tns69/num-kernel/control/image",
+          "argv": [
+            "1600"
+          ],
+          "sha256": "f87463f41b510020c64ce790c0684b55ebff6e20a76c9144a41af962d5e69ef8",
+          "binary_bytes": 2197800,
+          "stdout_sha256": "345d88d1e69fedc843eba3d627ce691edc673a9840d1246478d25aa239dd3661",
+          "expected_stdout": "/tmp/pc0-cohort-wh_tns69/num-kernel-oracle-1600.stdout",
+          "build_command": [
+            "/usr/bin/clang",
+            "-O3",
+            "-fwrapv",
+            "-fno-math-errno",
+            "-fno-trapping-math",
+            "-ffp-contract=off",
+            "-w",
+            "-DBENDER_AOT_NATIVE_INIT",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/build",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/src/include",
+            "/tmp/pc0-cohort-wh_tns69/num-kernel/control/image.c",
+            "/tmp/pc0-cohort-wh_tns69/num-kernel/control/image-native/native.c",
+            "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+            "-lm",
+            "-lpthread",
+            "-o",
+            "/tmp/pc0-cohort-wh_tns69/num-kernel/control/image"
+          ],
+          "emission_setting": "0",
+          "native_c": "/tmp/pc0-cohort-wh_tns69/num-kernel/control/image-native/native.c",
+          "native_sha256": "bdefb583ec495ff319ba042020fb09947161c7bdf8e6b7520034f11a9abb272e",
+          "image_c": "/tmp/pc0-cohort-wh_tns69/num-kernel/control/image.c",
+          "image_sha256": "449415f94172ee834217921b0b6567ddce20715f104f6f6559e7f9e5514eddbc",
+          "parity": [
+            {
+              "n": 40,
+              "bytes": 19,
+              "stdout_sha256": "70ff72dd7aa8ad73737866b7548b03f2141570a4ebba19796f4a1c647637c104"
+            },
+            {
+              "n": 400,
+              "bytes": 22,
+              "stdout_sha256": "a064ce84143089fb9e5bbd84a41bd98a4967e0cb3577a889503d8ddbbeff2a58"
+            },
+            {
+              "n": 1600,
+              "bytes": 24,
+              "stdout_sha256": "345d88d1e69fedc843eba3d627ce691edc673a9840d1246478d25aa239dd3661"
+            }
+          ],
+          "activation": [],
+          "assembly": "/tmp/pc0-cohort-wh_tns69/num-kernel/control/linked.asm"
+        },
+        {
+          "name": "split",
+          "path": "/tmp/pc0-cohort-wh_tns69/num-kernel/split/image",
+          "argv": [
+            "1600"
+          ],
+          "sha256": "960700222ca9d9fa02b19cee1dfc3ca09c1056831f0122b9cc17df4d6ff73923",
+          "binary_bytes": 2197864,
+          "stdout_sha256": "345d88d1e69fedc843eba3d627ce691edc673a9840d1246478d25aa239dd3661",
+          "expected_stdout": "/tmp/pc0-cohort-wh_tns69/num-kernel-oracle-1600.stdout",
+          "build_command": [
+            "/usr/bin/clang",
+            "-O3",
+            "-fwrapv",
+            "-fno-math-errno",
+            "-fno-trapping-math",
+            "-ffp-contract=off",
+            "-w",
+            "-DBENDER_AOT_NATIVE_INIT",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/build",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/src/include",
+            "/tmp/pc0-cohort-wh_tns69/num-kernel/control/image.c",
+            "/tmp/pc0-cohort-wh_tns69/num-kernel/split/image-native/native.c",
+            "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+            "-lm",
+            "-lpthread",
+            "-o",
+            "/tmp/pc0-cohort-wh_tns69/num-kernel/split/image"
+          ],
+          "emission_setting": "1",
+          "native_c": "/tmp/pc0-cohort-wh_tns69/num-kernel/split/image-native/native.c",
+          "native_sha256": "2bf9dcac488cdbfed476486862684c9bae8ade26cdb574ddff5756771a1c83a6",
+          "image_c": "/tmp/pc0-cohort-wh_tns69/num-kernel/control/image.c",
+          "image_sha256": "449415f94172ee834217921b0b6567ddce20715f104f6f6559e7f9e5514eddbc",
+          "parity": [
+            {
+              "n": 40,
+              "bytes": 19,
+              "stdout_sha256": "70ff72dd7aa8ad73737866b7548b03f2141570a4ebba19796f4a1c647637c104"
+            },
+            {
+              "n": 400,
+              "bytes": 22,
+              "stdout_sha256": "a064ce84143089fb9e5bbd84a41bd98a4967e0cb3577a889503d8ddbbeff2a58"
+            },
+            {
+              "n": 1600,
+              "bytes": 24,
+              "stdout_sha256": "345d88d1e69fedc843eba3d627ce691edc673a9840d1246478d25aa239dd3661"
+            }
+          ],
+          "activation": {
+            "probe_n": 40,
+            "fast_entries": 1600,
+            "resume_entries": 18,
+            "emitted_ids": [
+              "1"
+            ],
+            "linked_clones": [
+              {
+                "symbol": "_nx_1_pc0",
+                "listing_lines": 408,
+                "poll_call_sites": 1,
+                "indirect_branches": 0
+              }
+            ],
+            "probe_build_command": [
+              "/usr/bin/clang",
+              "-O3",
+              "-fwrapv",
+              "-fno-math-errno",
+              "-fno-trapping-math",
+              "-ffp-contract=off",
+              "-w",
+              "-DBENDER_AOT_NATIVE_INIT",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/build",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/src/include",
+              "/tmp/pc0-cohort-wh_tns69/num-kernel/control/image.c",
+              "/tmp/pc0-cohort-wh_tns69/num-kernel/split/activation.c",
+              "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+              "-lm",
+              "-lpthread",
+              "-o",
+              "/tmp/pc0-cohort-wh_tns69/num-kernel/split/activation"
+            ],
+            "probe_binary": "/tmp/pc0-cohort-wh_tns69/num-kernel/split/activation"
+          },
+          "assembly": "/tmp/pc0-cohort-wh_tns69/num-kernel/split/linked.asm"
+        }
+      ],
+      "classification": "orbit-loop replication; not independent algorithm families",
+      "exact_generic_resume_ids": [
+        "1"
+      ]
+    }
+  ],
+  "input_hashes": {
+    "/Users/pankajdoharey/Development/Projects/janet/tools/loop-executor.ben": "8197013b64af23e522e3e021a603ef2e60787f9a5f62f82c070e664ede21e3f6",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-pc0-entry.ben": "af955138dd9a9bea00cec055c6569eb63c6c00d254f8989dd5d4a0b5a6b3bc2a",
+    "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a": "7ae0a03d26d93e4f49032d0b26c0614f72a038c03f225ded90b0567bd5e5acce",
+    "/Users/pankajdoharey/Development/Projects/janet/build/bender.h": "c553342998e2986276ef028337301e52bace2ad81b2d02bf14a45db59a9a020b"
+  }
+}

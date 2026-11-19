@@ -1,0 +1,18 @@
+{
+  "authorship": "AI-authored fixed study inputs; user-directed",
+  "cases": [
+    {"name":"study-for","n":1000000,"scale":0.25,"repetitions":10,"work_units":10000000,"work_unit":"counted loop iteration"},
+    {"name":"study-nested","n":256,"scale":0.25,"repetitions":20,"work_units":1310720,"work_unit":"inner loop iteration"},
+    {"name":"study-branch","n":1000000,"scale":0.25,"repetitions":10,"work_units":10000000,"work_unit":"branch loop iteration"},
+    {"name":"study-div","n":200000,"scale":0.25,"repetitions":10,"work_units":2000000,"work_unit":"harmonic loop iteration"},
+    {"name":"study-call","n":128,"scale":0.25,"repetitions":20,"work_units":327680,"work_unit":"rational helper call"},
+    {"name":"study-mandel","n":200,"scale":0.25,"repetitions":3,"work_units":120000,"work_unit":"grid pixel; variable escape iterations"}
+  ],
+  "mandel_points": [[0.0,0.0],[-1.0,0.0],[-2.0,0.0],[1.0,1.0],[0.5,0.5],[-0.75,0.1],[-1.5,-1.0],[0.3,0.5],[-0.1,0.651],[-0.743643887037151,0.13182590420533]],
+  "pairs_per_case":8,
+  "excluded_warmups_per_language_case":1,
+  "interpreter_observations_per_case":1,
+  "failure_policy":"retain and mark failed; no replacement or parameter adjustment",
+  "bender_source_sha256":"1f3f8a93f32bfefe5ca3eefde4a3aa82c3961a4f02b6111cf49ab09ee743a5d5",
+  "sbcl_source_sha256":"3cfc1e0569db3c94560d5438032da5e4c551098993576062f031261a7ca68d8a"
+}

@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "/Users/pankajdoharey/Development/Projects/janet/build/bender",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph.ben",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/binary-trees.ben",
+    "--emit-native-lib",
+    "/private/tmp/bender-study-census.p9r7q8/current/3-binary-trees"
+  ],
+  "env_overrides": {
+    "BENDER_CODEGEN_TYPED_NUM": "0",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_NUMERIC_LOOP": "1",
+    "BENDER_NO_PROFILE": "1"
+  }
+}

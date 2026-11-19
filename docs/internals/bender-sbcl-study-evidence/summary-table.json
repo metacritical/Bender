@@ -1,0 +1,140 @@
+[
+  {
+    "case": "study-for",
+    "native_ms": 41.196,
+    "sbcl_ms": 10.4315,
+    "sbcl_native_time_ratio": 0.2663492721632824,
+    "sbcl_native_time95": [
+      0.22148596248361033,
+      0.32897429031219305
+    ],
+    "native_instruction_median": 883575791.5,
+    "sbcl_instruction_median": 163643579.0,
+    "sbcl_native_instruction_ratio": 0.18441216177269928,
+    "instruction95": [
+      0.18098554644510914,
+      0.18795071969115856
+    ],
+    "interpreter_single_ms": 113.564,
+    "interpreter_single_instructions": 1348726505,
+    "work_units": 10000000,
+    "work_unit": "counted loop iteration",
+    "native_instructions_per_work_unit_inclusive": 88.35757915,
+    "sbcl_instructions_per_work_unit_inclusive": 16.3643579
+  },
+  {
+    "case": "study-nested",
+    "native_ms": 5.895,
+    "sbcl_ms": 1.4345,
+    "sbcl_native_time_ratio": 0.24090724372300856,
+    "sbcl_native_time95": [
+      0.23031348993905584,
+      0.25064296656485263
+    ],
+    "native_instruction_median": 175303523.0,
+    "sbcl_instruction_median": 109819425.0,
+    "sbcl_native_instruction_ratio": 0.6247064530626366,
+    "instruction95": [
+      0.6169952814518838,
+      0.6322650305278101
+    ],
+    "interpreter_single_ms": 16.866,
+    "interpreter_single_instructions": 247400940,
+    "work_units": 1310720,
+    "work_unit": "inner loop iteration",
+    "native_instructions_per_work_unit_inclusive": 133.74597396850587,
+    "sbcl_instructions_per_work_unit_inclusive": 83.78557205200195
+  },
+  {
+    "case": "study-branch",
+    "native_ms": 46.0805,
+    "sbcl_ms": 12.1665,
+    "sbcl_native_time_ratio": 0.26030806716449306,
+    "sbcl_native_time95": [
+      0.2546406068585671,
+      0.26518944204981865
+    ],
+    "native_instruction_median": 1147595737.0,
+    "sbcl_instruction_median": 184458283.0,
+    "sbcl_native_instruction_ratio": 0.1607872708474588,
+    "instruction95": [
+      0.1604077537733021,
+      0.16118635811845114
+    ],
+    "interpreter_single_ms": 173.963,
+    "interpreter_single_instructions": 1983573704,
+    "work_units": 10000000,
+    "work_unit": "branch loop iteration",
+    "native_instructions_per_work_unit_inclusive": 114.7595737,
+    "sbcl_instructions_per_work_unit_inclusive": 18.4458283
+  },
+  {
+    "case": "study-div",
+    "native_ms": 10.999,
+    "sbcl_ms": 2.0095,
+    "sbcl_native_time_ratio": 0.1858851716948837,
+    "sbcl_native_time95": [
+      0.18112672788015294,
+      0.1911124339501077
+    ],
+    "native_instruction_median": 251980222.5,
+    "sbcl_instruction_median": 121032004.0,
+    "sbcl_native_instruction_ratio": 0.48890995758399586,
+    "instruction95": [
+      0.476706002274076,
+      0.5038305383690477
+    ],
+    "interpreter_single_ms": 30.76,
+    "interpreter_single_instructions": 390396426,
+    "work_units": 2000000,
+    "work_unit": "harmonic loop iteration",
+    "native_instructions_per_work_unit_inclusive": 125.99011125,
+    "sbcl_instructions_per_work_unit_inclusive": 60.516002
+  },
+  {
+    "case": "study-call",
+    "native_ms": 12.3845,
+    "sbcl_ms": 6.0195,
+    "sbcl_native_time_ratio": 0.49106411537395606,
+    "sbcl_native_time95": [
+      0.46276072872559204,
+      0.5257442969626578
+    ],
+    "native_instruction_median": 309019600.0,
+    "sbcl_instruction_median": 146024157.0,
+    "sbcl_native_instruction_ratio": 0.47944091306754755,
+    "instruction95": [
+      0.4687550020183065,
+      0.4924358109421469
+    ],
+    "interpreter_single_ms": 16.49,
+    "interpreter_single_instructions": 244134515,
+    "work_units": 327680,
+    "work_unit": "rational helper call",
+    "native_instructions_per_work_unit_inclusive": 943.052978515625,
+    "sbcl_instructions_per_work_unit_inclusive": 445.63036193847654
+  },
+  {
+    "case": "study-mandel",
+    "native_ms": 32.2075,
+    "sbcl_ms": 9.5075,
+    "sbcl_native_time_ratio": 0.31424045719823485,
+    "sbcl_native_time95": [
+      0.2890904952413706,
+      0.3471850076751636
+    ],
+    "native_instruction_median": 668893022.5,
+    "sbcl_instruction_median": 176049552.0,
+    "sbcl_native_instruction_ratio": 0.26374140804100066,
+    "instruction95": [
+      0.2620922347812144,
+      0.26569852448237463
+    ],
+    "interpreter_single_ms": 88.801,
+    "interpreter_single_instructions": 1200385955,
+    "work_units": 120000,
+    "work_unit": "grid pixel; variable escape iterations",
+    "native_instructions_per_work_unit_inclusive": 5574.108520833333,
+    "sbcl_instructions_per_work_unit_inclusive": 1467.0796
+  }
+]

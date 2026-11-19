@@ -1,0 +1,54 @@
+
+/tmp/bender-weighted-measure-4NE9MdpF/measure-0:	file format mach-o arm64
+
+Disassembly of section __TEXT,__text_hot:
+
+00000001000bdeb4 <_bender_native_poll>:
+1000bdeb4: 34000260    	cbz	w0,  <L1>
+1000bdeb8: a9bf7bfd    	stp	x29, x30, [sp, #-0x10]!
+1000bdebc: 910003fd    	mov	x29, sp
+1000bdec0: 90000920    	adrp	x0, 0x1001e1000 <_bender_pid_shards+0x84fb0>
+1000bdec4: 9130a000    	add	x0, x0, #0xc28
+1000bdec8: f9400008    	ldr	x8, [x0]
+1000bdecc: d63f0100    	blr	x8
+1000bded0: b9401c08    	ldr	w8, [x0, #0x1c]
+1000bded4: a8c17bfd    	ldp	x29, x30, [sp], #0x10
+1000bded8: 34000068    	cbz	w8,  <L0>
+1000bdedc: 52800020    	mov	w0, #0x1                ; =1
+1000bdee0: d65f03c0    	ret
+<L0>:
+1000bdee4: b9402008    	ldr	w8, [x0, #0x20]
+1000bdee8: 340000e8    	cbz	w8,  <L2>
+1000bdeec: b9402408    	ldr	w8, [x0, #0x24]
+1000bdef0: 51000508    	sub	w8, w8, #0x1
+1000bdef4: b9002408    	str	w8, [x0, #0x24]
+1000bdef8: 7100051f    	cmp	w8, #0x1
+1000bdefc: 1a9fa7e0    	cset	w0, lt
+<L1>:
+1000bdf00: d65f03c0    	ret
+<L2>:
+1000bdf04: 52800000    	mov	w0, #0x0                ; =0
+1000bdf08: d65f03c0    	ret
+
+00000001000bdf0c <_native_structure_matches>:
+1000bdf0c: d10143ff    	sub	sp, sp, #0x50
+1000bdf10: a90257f6    	stp	x22, x21, [sp, #0x20]
+1000bdf14: a9034ff4    	stp	x20, x19, [sp, #0x30]
+1000bdf18: a9047bfd    	stp	x29, x30, [sp, #0x40]
+1000bdf1c: 910103fd    	add	x29, sp, #0x40
+1000bdf20: b4000781    	cbz	x1,  <_native_structure_matches+0x104>
+1000bdf24: f9400028    	ldr	x8, [x1]
+1000bdf28: b4000688    	cbz	x8,  <_native_structure_matches+0xec>
+1000bdf2c: f9400428    	ldr	x8, [x1, #0x8]
+1000bdf30: b4000648    	cbz	x8,  <_native_structure_matches+0xec>
+1000bdf34: b9402029    	ldr	w9, [x1, #0x20]
+1000bdf38: 7100053f    	cmp	w9, #0x1
+1000bdf3c: 540005eb    	b.lt	 <_native_structure_matches+0xec>
+1000bdf40: b940242d    	ldr	w13, [x1, #0x24]
+1000bdf44: 37f805ad    	tbnz	w13, #0x1f,  <_native_structure_matches+0xec>
+1000bdf48: b940282c    	ldr	w12, [x1, #0x28]
+1000bdf4c: 37f8056c    	tbnz	w12, #0x1f,  <_native_structure_matches+0xec>
+1000bdf50: b9402c2b    	ldr	w11, [x1, #0x2c]
+1000bdf54: 37f8052b    	tbnz	w11, #0x1f,  <_native_structure_matches+0xec>
+1000bdf58: b940302a    	ldr	w10, [x1, #0x30]
+1000bdf5c: 6b0b015f    	cmp	w10, w11

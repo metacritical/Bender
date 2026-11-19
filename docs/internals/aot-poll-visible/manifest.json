@@ -1,0 +1,456 @@
+{
+  "schema": 1,
+  "authorship": "AI-authored under user direction",
+  "frozen": true,
+  "scratch": "/tmp/poll-visible-failclosed-qyj_t6t8",
+  "intervention": "same-effect invocation-local poll view",
+  "revision": "failclosed-v2",
+  "supersedes_scratch": "/tmp/poll-visible-h9rpz5rt",
+  "cleared_for_timing": false,
+  "runtime_sha256": "8f08b1a9e8ec52a8f02b4ac9b746e850881ea1b38c46a6fe6ba27ac628b3daf7",
+  "builder_sha256": "8d044bd1b081a214dd3f9c615581a94f34965cc887185e0f1c46ead6dfeb1402",
+  "settings": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C",
+    "BENDER_TOOLS": "/Users/pankajdoharey/Development/Projects/janet/tools",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_NUMERIC_LOOP": "0",
+    "BENDER_NATIVE_SCALAR_LOOP": "0",
+    "XDG_CACHE_HOME": "/tmp/poll-visible-failclosed-qyj_t6t8/cache"
+  },
+  "workloads": [
+    {
+      "name": "mandelbrot",
+      "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/mandelbrot.ben",
+      "source_sha256": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+      "arms": [
+        {
+          "name": "control",
+          "path": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/image",
+          "argv": [
+            "1600"
+          ],
+          "sha256": "9e8c5de3fe48e04475168d8141a82f58b255211175e198fb4ea0fa1e90d4f6eb",
+          "binary_bytes": 2197976,
+          "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "expected_stdout": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot-oracle-1600.stdout",
+          "build_command": [
+            "/usr/bin/clang",
+            "-O3",
+            "-fwrapv",
+            "-fno-math-errno",
+            "-fno-trapping-math",
+            "-ffp-contract=off",
+            "-w",
+            "-DBENDER_AOT_NATIVE_INIT",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/build",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/src/include",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/image.c",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/image-native/native.c",
+            "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+            "-lm",
+            "-lpthread",
+            "-o",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/image"
+          ],
+          "emission_setting": "0",
+          "native_c": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/image-native/native.c",
+          "native_sha256": "823ce3829adb45c1ee0032fbbed0176f07d035eba4fc14b7d3bea2ff38a4102c",
+          "image_c": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/image.c",
+          "image_sha256": "4480710fae824b8a5b368061d3ced10b8f93ec0ec3ee8787ba76f3c7e30980ea",
+          "parity": [
+            {
+              "n": 200,
+              "bytes": 5011,
+              "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5"
+            },
+            {
+              "n": 1600,
+              "bytes": 320013,
+              "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+            }
+          ],
+          "activation": {
+            "probe_n": 1600,
+            "fast_entries": 2560000,
+            "resume_entries": 306388,
+            "region_visits": 56594233,
+            "emitted_ids": [
+              "1"
+            ],
+            "linked_clones": [
+              {
+                "symbol": "_nx_1_pc0",
+                "listing_lines": 691,
+                "poll_helper_calls": 2,
+                "poll_view_calls": 0,
+                "indirect_branches": 0
+              }
+            ],
+            "probe_build_command": [
+              "/usr/bin/clang",
+              "-O3",
+              "-fwrapv",
+              "-fno-math-errno",
+              "-fno-trapping-math",
+              "-ffp-contract=off",
+              "-w",
+              "-DBENDER_AOT_NATIVE_INIT",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/build",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/src/include",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/image.c",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/activation.c",
+              "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+              "-lm",
+              "-lpthread",
+              "-o",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/activation"
+            ],
+            "probe_binary": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/activation"
+          },
+          "assembly": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/linked.asm"
+        },
+        {
+          "name": "visible",
+          "path": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/visible/image",
+          "argv": [
+            "1600"
+          ],
+          "sha256": "e11415d70d7a2a499f55db053fea7c00b6eda6458ae7f2fc2ed6b0d449f12c6b",
+          "binary_bytes": 2197992,
+          "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "expected_stdout": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot-oracle-1600.stdout",
+          "build_command": [
+            "/usr/bin/clang",
+            "-O3",
+            "-fwrapv",
+            "-fno-math-errno",
+            "-fno-trapping-math",
+            "-ffp-contract=off",
+            "-w",
+            "-DBENDER_AOT_NATIVE_INIT",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/build",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/src/include",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/image.c",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/visible/image-native/native.c",
+            "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+            "-lm",
+            "-lpthread",
+            "-o",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/visible/image"
+          ],
+          "emission_setting": "1",
+          "native_c": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/visible/image-native/native.c",
+          "native_sha256": "a14647b6341c8e9641670004acbd854b17239a0e3e057208c98b77c0eacb28c5",
+          "image_c": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/image.c",
+          "image_sha256": "4480710fae824b8a5b368061d3ced10b8f93ec0ec3ee8787ba76f3c7e30980ea",
+          "parity": [
+            {
+              "n": 200,
+              "bytes": 5011,
+              "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5"
+            },
+            {
+              "n": 1600,
+              "bytes": 320013,
+              "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+            }
+          ],
+          "activation": {
+            "probe_n": 1600,
+            "fast_entries": 2560000,
+            "resume_entries": 306388,
+            "region_visits": 56594233,
+            "emitted_ids": [
+              "1"
+            ],
+            "linked_clones": [
+              {
+                "symbol": "_nx_1_pc0",
+                "listing_lines": 741,
+                "poll_helper_calls": 2,
+                "poll_view_calls": 1,
+                "indirect_branches": 0
+              }
+            ],
+            "probe_build_command": [
+              "/usr/bin/clang",
+              "-O3",
+              "-fwrapv",
+              "-fno-math-errno",
+              "-fno-trapping-math",
+              "-ffp-contract=off",
+              "-w",
+              "-DBENDER_AOT_NATIVE_INIT",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/build",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/src/include",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/control/image.c",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/visible/activation.c",
+              "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+              "-lm",
+              "-lpthread",
+              "-o",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/visible/activation"
+            ],
+            "probe_binary": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/visible/activation"
+          },
+          "assembly": "/tmp/poll-visible-failclosed-qyj_t6t8/mandelbrot/visible/linked.asm"
+        }
+      ],
+      "classification": "ordinary full PBM"
+    },
+    {
+      "name": "reduction",
+      "source": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction-source.ben",
+      "source_sha256": "d41fafec31ba74d285b4d055cdc2f2729739180ee0f98c0db5bfc0df4f4b5953",
+      "arms": [
+        {
+          "name": "control",
+          "path": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/image",
+          "argv": [
+            "1000000"
+          ],
+          "sha256": "880e5d0c561bbdbe373079f023ffd19f715a20224220ffab052771e8190bb581",
+          "binary_bytes": 2199608,
+          "stdout_sha256": "ee634a6d693b3e57ee294db2aad3b7c278806b61eb8014c64b866779ff878ec9",
+          "expected_stdout": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction-oracle-1000000.stdout",
+          "build_command": [
+            "/usr/bin/clang",
+            "-O3",
+            "-fwrapv",
+            "-fno-math-errno",
+            "-fno-trapping-math",
+            "-ffp-contract=off",
+            "-w",
+            "-DBENDER_AOT_NATIVE_INIT",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/build",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/src/include",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/image.c",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/image-native/native.c",
+            "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+            "-lm",
+            "-lpthread",
+            "-o",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/image"
+          ],
+          "emission_setting": "0",
+          "native_c": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/image-native/native.c",
+          "native_sha256": "f9e59fe3b1c5a2b647e6dc99d54cefa61acbf45d6b65f68290f79fdac8fe285c",
+          "image_c": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/image.c",
+          "image_sha256": "09d74f9fa3df2ce42344cde09351d06564d524996a1892472ba1e7916e8658d2",
+          "parity": [
+            {
+              "n": 100,
+              "bytes": 48,
+              "stdout_sha256": "d2f1dc18ea742c8b0d46e91ab4637ab75b527e9d2146952e4f528cc67fa172f0"
+            },
+            {
+              "n": 1000000,
+              "bytes": 56,
+              "stdout_sha256": "ee634a6d693b3e57ee294db2aad3b7c278806b61eb8014c64b866779ff878ec9"
+            }
+          ],
+          "activation": {
+            "probe_n": 1000000,
+            "fast_entries": 37,
+            "resume_entries": 160804,
+            "region_visits": 0,
+            "emitted_ids": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "linked_clones": [
+              {
+                "symbol": "_nx_1_pc0",
+                "listing_lines": 323,
+                "poll_helper_calls": 2,
+                "poll_view_calls": 0,
+                "indirect_branches": 0
+              },
+              {
+                "symbol": "_nx_2_pc0",
+                "listing_lines": 375,
+                "poll_helper_calls": 1,
+                "poll_view_calls": 0,
+                "indirect_branches": 0
+              },
+              {
+                "symbol": "_nx_3_pc0",
+                "listing_lines": 190,
+                "poll_helper_calls": 1,
+                "poll_view_calls": 0,
+                "indirect_branches": 0
+              },
+              {
+                "symbol": "_nx_4_pc0",
+                "listing_lines": 287,
+                "poll_helper_calls": 1,
+                "poll_view_calls": 0,
+                "indirect_branches": 0
+              }
+            ],
+            "probe_build_command": [
+              "/usr/bin/clang",
+              "-O3",
+              "-fwrapv",
+              "-fno-math-errno",
+              "-fno-trapping-math",
+              "-ffp-contract=off",
+              "-w",
+              "-DBENDER_AOT_NATIVE_INIT",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/build",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/src/include",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/image.c",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/activation.c",
+              "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+              "-lm",
+              "-lpthread",
+              "-o",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/activation"
+            ],
+            "probe_binary": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/activation"
+          },
+          "assembly": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/linked.asm"
+        },
+        {
+          "name": "visible",
+          "path": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/visible/image",
+          "argv": [
+            "1000000"
+          ],
+          "sha256": "81e1d6860f727116a58cd1707a5e9b72ddeb0b7acf44fc290a46dd27c8269c35",
+          "binary_bytes": 2199608,
+          "stdout_sha256": "ee634a6d693b3e57ee294db2aad3b7c278806b61eb8014c64b866779ff878ec9",
+          "expected_stdout": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction-oracle-1000000.stdout",
+          "build_command": [
+            "/usr/bin/clang",
+            "-O3",
+            "-fwrapv",
+            "-fno-math-errno",
+            "-fno-trapping-math",
+            "-ffp-contract=off",
+            "-w",
+            "-DBENDER_AOT_NATIVE_INIT",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/build",
+            "-I",
+            "/Users/pankajdoharey/Development/Projects/janet/src/include",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/image.c",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/visible/image-native/native.c",
+            "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+            "-lm",
+            "-lpthread",
+            "-o",
+            "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/visible/image"
+          ],
+          "emission_setting": "1",
+          "native_c": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/visible/image-native/native.c",
+          "native_sha256": "924793a727aebbbc8a18e92e86d2f436a24ddcb822d29b25e24e62bc1ba75bb0",
+          "image_c": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/image.c",
+          "image_sha256": "09d74f9fa3df2ce42344cde09351d06564d524996a1892472ba1e7916e8658d2",
+          "parity": [
+            {
+              "n": 100,
+              "bytes": 48,
+              "stdout_sha256": "d2f1dc18ea742c8b0d46e91ab4637ab75b527e9d2146952e4f528cc67fa172f0"
+            },
+            {
+              "n": 1000000,
+              "bytes": 56,
+              "stdout_sha256": "ee634a6d693b3e57ee294db2aad3b7c278806b61eb8014c64b866779ff878ec9"
+            }
+          ],
+          "activation": {
+            "probe_n": 1000000,
+            "fast_entries": 37,
+            "resume_entries": 160804,
+            "region_visits": 0,
+            "emitted_ids": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "linked_clones": [
+              {
+                "symbol": "_nx_1_pc0",
+                "listing_lines": 339,
+                "poll_helper_calls": 1,
+                "poll_view_calls": 1,
+                "indirect_branches": 0
+              },
+              {
+                "symbol": "_nx_2_pc0",
+                "listing_lines": 434,
+                "poll_helper_calls": 1,
+                "poll_view_calls": 1,
+                "indirect_branches": 0
+              },
+              {
+                "symbol": "_nx_3_pc0",
+                "listing_lines": 227,
+                "poll_helper_calls": 1,
+                "poll_view_calls": 1,
+                "indirect_branches": 0
+              },
+              {
+                "symbol": "_nx_4_pc0",
+                "listing_lines": 322,
+                "poll_helper_calls": 1,
+                "poll_view_calls": 1,
+                "indirect_branches": 0
+              }
+            ],
+            "probe_build_command": [
+              "/usr/bin/clang",
+              "-O3",
+              "-fwrapv",
+              "-fno-math-errno",
+              "-fno-trapping-math",
+              "-ffp-contract=off",
+              "-w",
+              "-DBENDER_AOT_NATIVE_INIT",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/build",
+              "-I",
+              "/Users/pankajdoharey/Development/Projects/janet/src/include",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/control/image.c",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/visible/activation.c",
+              "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+              "-lm",
+              "-lpthread",
+              "-o",
+              "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/visible/activation"
+            ],
+            "probe_binary": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/visible/activation"
+          },
+          "assembly": "/tmp/poll-visible-failclosed-qyj_t6t8/reduction/visible/linked.asm"
+        }
+      ],
+      "classification": "preexisting unrelated branch-weighted reduction"
+    }
+  ],
+  "input_hashes": {
+    "/Users/pankajdoharey/Development/Projects/janet/tools/loop-executor.ben": "57eefb24fa3011e3f423f7daa50c7ad83e59ecceb7159f08f93edf163a44d69b",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-pc0-entry.ben": "50a5aae728a41e6850b02fd9b0ae1905cb00cd0199dd37db68e7801fc8af94cd",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-mandel-region.ben": "e174b17c2036ffbfa933496b32d5b44c74a77548f0d97c6b29575f9d559580e5",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender-native-poll.h": "b1e724d5b88fc361bd2c863d6d0887249e57a15c4cdc55e313e80b996a62da4b",
+    "/Users/pankajdoharey/Development/Projects/janet/src/core/native_poll_view.c": "45be76b629f4e8136dfc1e55e438284462e05a406ac60c4bad65db456c731936",
+    "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a": "8f08b1a9e8ec52a8f02b4ac9b746e850881ea1b38c46a6fe6ba27ac628b3daf7",
+    "/Users/pankajdoharey/Development/Projects/janet/build/bender.h": "c553342998e2986276ef028337301e52bace2ad81b2d02bf14a45db59a9a020b"
+  }
+}

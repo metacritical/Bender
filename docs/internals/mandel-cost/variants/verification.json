@@ -1,0 +1,538 @@
+{
+  "schema": 1,
+  "authorship": "AI-authored",
+  "results": [
+    {
+      "name": "B",
+      "linked": {
+        "symbol": "nx_1",
+        "listing_lines": 545,
+        "poll_call_sites": 1,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 1
+      }
+    },
+    {
+      "name": "Tn",
+      "linked": {
+        "symbol": "nx_1",
+        "listing_lines": 299,
+        "poll_call_sites": 1,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 1
+      }
+    },
+    {
+      "name": "W",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 560,
+        "poll_call_sites": 1,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 1
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "OK direct checks=53 fast=32 resume=22\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=0",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=0",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W/direct-tests/test"
+        ]
+      },
+      "image_coverage_probe": {
+        "fast_entries": 40000,
+        "resume_entries": 4779,
+        "n": 200,
+        "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+        "stderr": "native_init: available 1 frame executors\nDIAG fast=40000 resume=4779\n",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-fno-math-errno",
+          "-fno-trapping-math",
+          "-ffp-contract=off",
+          "-w",
+          "-DBENDER_AOT_NATIVE_INIT",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W/direct-tests/coverage.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W/direct-tests/coverage"
+        ]
+      }
+    },
+    {
+      "name": "W_G",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 325,
+        "poll_call_sites": 1,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 1
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "OK direct checks=53 fast=23 resume=31\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=0",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=0",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_G/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_G/direct-tests/test"
+        ]
+      }
+    },
+    {
+      "name": "W_C",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 519,
+        "poll_call_sites": 1,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 1
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "C-mutation-witness reference=3 cached=50\nOK direct checks=53 fast=33 resume=22\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=0",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=1",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_C/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_C/direct-tests/test"
+        ]
+      }
+    },
+    {
+      "name": "W_P",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 470,
+        "poll_call_sites": 0,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 1
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "OK direct checks=22 fast=1 resume=22\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=1",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=0",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_P/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_P/direct-tests/test"
+        ]
+      }
+    },
+    {
+      "name": "W_F",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 636,
+        "poll_call_sites": 1,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 1
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "OK direct checks=53 fast=32 resume=22\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=0",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=0",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_F/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_F/direct-tests/test"
+        ]
+      }
+    },
+    {
+      "name": "W_D",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 545,
+        "poll_call_sites": 1,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 0
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "OK direct checks=53 fast=32 resume=22\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=0",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=0",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_D/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_D/direct-tests/test"
+        ]
+      }
+    },
+    {
+      "name": "W_Q",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 499,
+        "poll_call_sites": 1,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 1
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "OK direct checks=22 fast=1 resume=22\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=0",
+          "-DDIAG_Q=1",
+          "-DDIAG_C=0",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Q/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Q/direct-tests/test"
+        ]
+      }
+    },
+    {
+      "name": "W_Tn",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 297,
+        "poll_call_sites": 1,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 1
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "OK direct checks=53 fast=32 resume=22\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=0",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=0",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Tn/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_Tn/direct-tests/test"
+        ]
+      }
+    },
+    {
+      "name": "W_GC",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 323,
+        "poll_call_sites": 1,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 1
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "C-mutation-witness reference=3 cached=50\nOK direct checks=53 fast=24 resume=31\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=0",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=1",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GC/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GC/direct-tests/test"
+        ]
+      }
+    },
+    {
+      "name": "W_GCF",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 410,
+        "poll_call_sites": 1,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 1
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "C-mutation-witness reference=3 cached=50\nOK direct checks=53 fast=24 resume=31\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=0",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=1",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCF/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCF/direct-tests/test"
+        ]
+      }
+    },
+    {
+      "name": "W_GCFD",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 265,
+        "poll_call_sites": 2,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 0
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "C-mutation-witness reference=3 cached=50\nOK direct checks=53 fast=24 resume=31\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=0",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=1",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFD/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFD/direct-tests/test"
+        ]
+      }
+    },
+    {
+      "name": "W_GCFDP",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 201,
+        "poll_call_sites": 0,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 0
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "OK direct checks=22 fast=1 resume=22\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=1",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=1",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDP/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDP/direct-tests/test"
+        ]
+      }
+    },
+    {
+      "name": "W_GCFDPTn",
+      "linked": {
+        "symbol": "nx_1_fast",
+        "listing_lines": 128,
+        "poll_call_sites": 0,
+        "environment_validation_call_sites": 1,
+        "indirect_branches": 0
+      },
+      "direct_test": {
+        "status": 0,
+        "stdout": "OK direct checks=22 fast=1 resume=22\n",
+        "stderr": "",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-ffp-contract=off",
+          "-w",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "-DDIAG_P=1",
+          "-DDIAG_Q=0",
+          "-DDIAG_C=1",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDPTn/direct-tests/harness.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDPTn/direct-tests/test"
+        ]
+      },
+      "image_coverage_probe": {
+        "fast_entries": 40000,
+        "resume_entries": 0,
+        "n": 200,
+        "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+        "stderr": "native_init: available 1 frame executors\nDIAG fast=40000 resume=0\n",
+        "command": [
+          "/usr/bin/clang",
+          "-O3",
+          "-fwrapv",
+          "-fno-math-errno",
+          "-fno-trapping-math",
+          "-ffp-contract=off",
+          "-w",
+          "-DBENDER_AOT_NATIVE_INIT",
+          "-DBENDER_NATIVE_TELEMETRY=0",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build",
+          "-I",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/src/include",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/image.c",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDPTn/direct-tests/coverage.c",
+          "/private/tmp/bender-clbg-hyr8MRI1/checkout/build/libbender.a",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/mandel-cost-3cac2b8d/W_GCFDPTn/direct-tests/coverage"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "authorship": "AI-authored census, user-directed",
+  "mode": "same-current-binary tools-only emission; no benchmark execution or PGO",
+  "baseline_revision": "74c7ed762e566cb888d8a120fb0223a786e004ca",
+  "current_revision": "7645d666203c7de3864d11ba3d7b5c5cc13e60db",
+  "binary": "/Users/pankajdoharey/Development/Projects/janet/build/bender",
+  "binary_sha256": "972e124c222f5626d453af402c4037b2cda2dd9a694eb7ce691abf9279275ce1",
+  "runs": [
+    {
+      "variant": "baseline",
+      "source": "/private/tmp/bender-study-sixcase.bgrqDs/study-census-entry.ben",
+      "source_sha256": "cda6abbfacd639f6c474590aada484cb4333797d17b9f081c3d56f316a737452",
+      "directory": "/private/tmp/bender-study-sixcase.bgrqDs/baseline/0-study-census-entry",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 1,
+      "tier_a_names": [
+        "study-rational-a"
+      ],
+      "tier_a_manifest_present": true,
+      "executor_count": 7,
+      "executor_names": [
+        "1 study-for",
+        "2 study-nested",
+        "3 study-branch",
+        "4 study-div",
+        "6 study-call",
+        "7 study-mandel-iter",
+        "8 study-mandel"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "6",
+        "7",
+        "8"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 study-for loop requires resumable VM quantum polls",
+        "native-skip 2 study-nested loop requires resumable VM quantum polls",
+        "native-skip 3 study-branch loop requires resumable VM quantum polls",
+        "native-skip 4 study-div loop requires resumable VM quantum polls",
+        "native-skip 6 study-call loop requires resumable VM quantum polls",
+        "native-skip 7 study-mandel-iter loop requires resumable VM quantum polls",
+        "native-skip 8 study-mandel loop requires resumable VM quantum polls"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "5964e3bc698bea3b793e2ff28600962a25302f44ede2b77a2f72cac03f1313a3",
+        "native-executors.txt": "ffe85a506e36a0e340cf1dd4776f9c401f5861ee5371956a742af22b0f6002c5",
+        "native-names.txt": "cb3639009eeb56537a225e08f06f122bcb7df65921bc8d1721ac59f2b669a400",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "e98dc24f152391724203168ab99d146a4420b1ec559f6e4678cc447d40065767",
+        "native.c": "cad47a0126d2cdef58a7e2bb1e95f063cfd2eda83647f3fc5d835982109922a5"
+      }
+    },
+    {
+      "variant": "current",
+      "source": "/private/tmp/bender-study-sixcase.bgrqDs/study-census-entry.ben",
+      "source_sha256": "cda6abbfacd639f6c474590aada484cb4333797d17b9f081c3d56f316a737452",
+      "directory": "/private/tmp/bender-study-sixcase.bgrqDs/current/0-study-census-entry",
+      "returncode": 0,
+      "timeout": false,
+      "tier_a_count": 1,
+      "tier_a_names": [
+        "study-rational-a"
+      ],
+      "tier_a_manifest_present": true,
+      "executor_count": 7,
+      "executor_names": [
+        "1 study-for",
+        "2 study-nested",
+        "3 study-branch",
+        "4 study-div",
+        "6 study-call",
+        "7 study-mandel-iter",
+        "8 study-mandel"
+      ],
+      "executor_manifest_present": true,
+      "executor_definition_ids": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "6",
+        "7",
+        "8"
+      ],
+      "weighted_definition_ids": [],
+      "weighted_count": 0,
+      "sum_definition_ids": [],
+      "sum_count": 0,
+      "weighted_hook_call_occurrences": 0,
+      "skip_reason_lines": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 study-for loop requires resumable VM quantum polls",
+        "native-skip 2 study-nested loop requires resumable VM quantum polls",
+        "native-skip 3 study-branch loop requires resumable VM quantum polls",
+        "native-skip 4 study-div loop requires resumable VM quantum polls",
+        "native-skip 6 study-call loop requires resumable VM quantum polls",
+        "native-skip 7 study-mandel-iter loop requires resumable VM quantum polls",
+        "native-skip 8 study-mandel loop requires resumable VM quantum polls"
+      ],
+      "generated_sha256": {
+        "stdout.txt": "1ac5f04bad1dabe95885e539cda331d80648221c0d48c916ace77dcf3dd536dd",
+        "native-executors.txt": "ffe85a506e36a0e340cf1dd4776f9c401f5861ee5371956a742af22b0f6002c5",
+        "native-names.txt": "cb3639009eeb56537a225e08f06f122bcb7df65921bc8d1721ac59f2b669a400",
+        "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command.json": "d4018192468bc628ea89a71c8a11d4aaa593d3d32c750ded366a609b587b0345",
+        "native.c": "cad47a0126d2cdef58a7e2bb1e95f063cfd2eda83647f3fc5d835982109922a5"
+      }
+    }
+  ]
+}
