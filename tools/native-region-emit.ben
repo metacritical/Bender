@@ -13,7 +13,9 @@
   (def counter (loops/counter rows ((back 0) 1) ((back 0) 0) []))
   (def result @[])
   (for slot 0 (d :arity)
-    (array/push result {:pc 0 :slot slot :predicate :ordered-range :lo (- bound) :hi bound}))
+    (array/push result {:pc 0 :slot slot :predicate :ordered-range
+      :lo (if (= slot (counter :bound)) 0 (- bound))
+      :hi (if (= slot (counter :bound)) 2147483647 bound)}))
   (each row rows
     (when (if (= (row :kind) :capture) (= ((row :args) 0) (counter :bound)) false)
       (array/push result {:pc (+ (row :pc) 1) :slot (counter :bound)

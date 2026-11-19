@@ -1,0 +1,55 @@
+# AI-authored original asm adversarial CFGs (avoids compiler dead-code cleanup).
+(import ../tools/native-region-proof :as proof)
+(def guards [{:pc 0 :slot 0 :predicate :ordered-range :lo 0 :hi 10}
+             {:pc 0 :slot 1 :predicate :ordered-range :lo -2 :hi 2}])
+(defn descriptor [body &opt initial]
+  (disasm (asm {:arity 2 :slotcount 10 :bytecode (tuple
+    '(ldi 2 0) '(ldi 3 0) '(lt 4 3 0) (tuple 'jmpno 4 (+ 3 (length body)))
+    ;body '(addim 3 3 1) (tuple 'jmp (- (+ 3 (length body)))) '(ret 2))})))
+(defn refusal [body reason]
+  (def r (proof/prove (descriptor body) guards))
+  (assert (= reason (r :refused)) (string reason " vs " (r :refused))))
+(refusal '[(add 2 2 1) (movn 2 1)] :accumulation-write)
+(refusal '[(add 2 2 1) (sub 2 2 1)] :multiple-accumulations-per-iteration)
+(refusal '[(add 2 2 5) (movn 5 1)] :unbounded-contribution)
+(refusal '[(add 2 2 1) (mul 5 2 1)] :accumulation-dependent-contribution)
+(refusal '[(add 2 2 1) (add 5 5 2)] :accumulation-initializer)
+(refusal '[(add 2 1 2)] :unsupported-loop-invariant)
+(refusal '[(add 2 2 1) (movn 0 1)] :accumulation-bound-written)
+(def diamond (proof/prove (descriptor '[(ltim 5 3 3) (jmpno 5 2) (add 2 2 1)]) guards))
+(assert (diamond :ok))
+(assert (= 2 (get (((((diamond :certificate) :invariants) 0) :contributions) 0) :contribution-bound)))
+(def branches (proof/prove (descriptor '[(ltim 5 3 3) (jmpno 5 4) (add 2 2 1) (jmp 3) (noop) (sub 2 2 1)]) guards))
+(assert (branches :ok))
+(assert (= 2 (get (((((branches :certificate) :invariants) 0) :contributions) 0) :contribution-bound)))
+(def fraction (proof/prove (descriptor '[(add 2 2 1)])
+  [{:pc 0 :slot 0 :predicate :ordered-range :lo 0 :hi 2.5} (guards 1)]))
+(assert (fraction :ok))
+(assert (= 3 (get (((fraction :certificate) :invariants) 0) :iterations)))
+(assert (= :unguarded-loop-bound ((proof/prove (descriptor '[(add 2 2 1)])
+  [{:pc 0 :slot 0 :predicate :ordered-range :lo -1 :hi 2.5} (guards 1)]) :refused)))
+# Margin boundary: with n=1 and B=2^498, target=2^500 accepts;
+# the next representable positive B makes target>cap and must refuse.
+(def power (math/pow 2 498))
+(defn margin [b]
+  (proof/prove (descriptor '[(add 2 2 1)])
+    [{:pc 0 :slot 0 :predicate :ordered-range :lo 0 :hi 1}
+     {:pc 0 :slot 1 :predicate :ordered-range :lo (- b) :hi b}]))
+(assert ((margin power) :ok))
+(assert (= :accumulation-overflow-margin ((margin (* power (+ 1 (math/pow 2 -52)))) :refused)))
+(assert (= :accumulation-overflow-margin ((margin (math/pow 2 501)) :refused)))
+(print "assembled additive overwrite/doublewrite/diamond/stale/cross/alias/bounds/2^500 adversaries passed")
+(def cross (asm {:arity 2 :slotcount 6 :bytecode '[(ldi 2 0) (ldi 3 0) (ldi 5 0) (lt 4 3 0) (jmpno 4 5) (add 2 2 1) (add 5 5 2) (addim 3 3 1) (jmp -5) (ret 2)]}))
+(assert (= :accumulation-write ((proof/prove (disasm cross) guards) :refused)))
+(defn initial-margin [x]
+  (def f (asm {:arity 2 :slotcount 5 :constants [x]
+    :bytecode '[(ldc 2 0) (ldi 3 0) (lt 4 3 0) (jmpno 4 4) (add 2 2 1) (addim 3 3 1) (jmp -4) (ret 2)]}))
+  (proof/prove (disasm f) [{:pc 0 :slot 0 :predicate :ordered-range :lo 0 :hi 0}
+    {:pc 0 :slot 1 :predicate :ordered-range :lo 0 :hi 0}]))
+(assert ((initial-margin (math/pow 2 498)) :ok))
+(assert (= :accumulation-overflow-margin ((initial-margin (* (math/pow 2 498) (+ 1 (math/pow 2 -52)))) :refused)))
+(defn header-capture [n scale]
+  (def limit n)
+  (fn [bound factor] (var i 0) (var acc 0) (while (< i limit) (+= acc factor) (++ i)) acc))
+(assert (= :accumulation-effect ((proof/prove (disasm (header-capture 10 2)) [(guards 0) (guards 1) {:pc 3 :slot 4 :predicate :ordered-range :lo 0 :hi 10}]) :refused)))
+(print "initialized cross accumulator, initial-radius cap, header-LDU rejection passed")

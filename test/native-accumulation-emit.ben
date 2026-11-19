@@ -1,0 +1,12 @@
+# AI-authored ordinary existing reduction emission, no replacement kernel.
+(import ../tools/loop-executor :as executor)
+(import ../tools/native-region-emit :as emitter)
+(def env (make-env)) (eval-string (slurp "test/fixtures/native-scalar-loop.ben") env)
+(def args (dyn :args)) (def base (scan-number (args 2)))
+(def out @"")
+(each [name offset] (map tuple '[branch-weighted branch-extra] [0 1])
+  (def d (disasm ((env name) :value)))
+  (def plan (emitter/plan d "resident" 2)) (assert (plan :ok))
+  (buffer/push-string out (executor/emit (+ base offset) d) "\n"))
+(spit (args 1) out)
+(print "existing additive source weighted/extra emitted")

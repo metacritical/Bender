@@ -1,0 +1,33 @@
+# AI-authored additive theorem decisions on preexisting ordinary reductions.
+(import ../tools/native-region-proof :as proof)
+(import ../tools/native-region-core :as core)
+(def env (make-env)) (eval-string (slurp "test/fixtures/native-scalar-loop.ben") env)
+(def guards [{:pc 0 :slot 0 :predicate :ordered-range :lo 0 :hi 1000000}
+             {:pc 0 :slot 1 :predicate :ordered-range :lo -2 :hi 2}])
+(each name '[branch-weighted branch-extra]
+  (def d (disasm ((env name) :value))) (def result (proof/prove d guards))
+  (assert (result :ok) (string name " " (result :refused)))
+  (def c (result :certificate))
+  (assert (= :bounded-additive-accumulation (((c :invariants) 0) :rule)))
+  (assert ((proof/verify d guards c) :ok))
+  (assert (= 1000000 (((c :invariants) 0) :iterations))))
+(def d (disasm ((env 'branch-weighted) :value)))
+(assert (= :unbounded-contribution ((proof/prove d [(guards 0)]) :refused)))
+(def huge [{:pc 0 :slot 0 :predicate :ordered-range :lo 0 :hi 2147483647}
+           {:pc 0 :slot 1 :predicate :ordered-range :lo -1e134 :hi 1e134}])
+(assert (= :accumulation-overflow-margin ((proof/prove d huge) :refused)))
+# Nonfinite bounds never establish a guard; tiny finite contributions do.
+(def tiny [(guards 0) {:pc 0 :slot 1 :predicate :ordered-range :lo -1e-300 :hi 1e-300}])
+(assert ((proof/prove d tiny) :ok))
+(def zero [(guards 0) {:pc 0 :slot 1 :predicate :ordered-range :lo -0.0 :hi 0.0}])
+(assert ((proof/prove d zero) :ok))
+# Raw/symbolic mutations must never acquire a new theorem accidentally.
+(for pc 0 (length (d :bytecode-words))
+  (def bad (merge @{} d)) (put bad :bytecode-words (array ;(d :bytecode-words)))
+  (put (bad :bytecode-words) pc (+ 1 ((bad :bytecode-words) pc)))
+  (assert (not ((proof/prove bad guards) :ok))))
+(defn dependent [n scale] (var i 0) (var total 1) (while (< i n) (+= total (* total scale)) (++ i)) total)
+(assert (= :accumulation-dependent-contribution ((proof/prove (disasm dependent) guards) :refused)))
+(def overwritten (asm {:arity 2 :slotcount 5 :bytecode '[(ldi 2 0) (ldi 3 0) (lt 4 3 0) (jmpno 4 5) (add 2 2 1) (movn 2 1) (addim 3 3 1) (jmp -5) (ret 2)]}))
+(assert (= :accumulation-write ((proof/prove (disasm overwritten) guards) :refused)))
+(print "additive proof existing weighted/extra, unbounded/overflow/mutations/dependence/tiny/zero passed")

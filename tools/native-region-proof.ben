@@ -2,6 +2,7 @@
 (import ./bytecode-types :as types)
 (import ./native-region-core :as core)
 (import ./native-region-loop :as loops)
+(import ./native-region-accumulate :as accumulate)
 (defn- need [x why] (core/need x why))
 (defn- guarded [state guards pc]
   (if (= state :unreachable) state
@@ -41,24 +42,30 @@
   (each e cfg
     (when (if (> (e :to) header) (<= (e :to) latch) false)
       (need (if (>= (e :from) header) (<= (e :from) latch) false) :side-entry)))
-  (def norm (loops/recognize rows header latch guards))
   (def induction (loops/counter rows header latch guards))
-  (def cmp (induction :comparison)) (def normpc (norm :comparison))
-  (need (< cmp normpc) :unsupported-loop-invariant)
-  # Prefix and update are straight-line; joins elsewhere are conservative.
+  (def cmp (induction :comparison))
+  # No theorem accepts a branchy prefix or arbitrary loop-header effects.
   (for pc 0 header
     (need (if (= 1 (length ((rows pc) :successors)))
       (= (+ pc 1) (get (((rows pc) :successors) 0) :pc)) false) :unsupported-prefix))
-  (for pc header cmp (need (= ((rows pc) :kind) :capture) :unsupported-loop-header))
-  (for pc (+ cmp 2) normpc
-    (need (if (= 1 (length ((rows pc) :successors)))
-      (= (+ pc 1) (get (((rows pc) :successors) 0) :pc)) false) :unsupported-update-cfg))
-  (each e cfg
-    (when (if (> (e :to) (+ cmp 2)) (<= (e :to) normpc) false)
-      (need (= (e :from) (- (e :to) 1)) :update-side-entry)))
+  (for pc header cmp (need (= ((rows pc) :kind) :capture) :unsupported-loop-invariant))
   (def slots (d :slotcount)) (def seed (tuple ;(array/new-filled slots core/top)))
   (var initial seed)
   (for pc 0 header (set initial (core/transfer d (rows pc) (guarded initial guards pc))))
+  (def norm-worker (fiber/new (fn [] (loops/recognize rows header latch guards)) :ie))
+  (def norm-value (resume norm-worker))
+  (def additive (not= :dead (fiber/status norm-worker)))
+  (when additive (need (= norm-value :unsupported-loop-invariant) norm-value))
+  (def norm (if additive (accumulate/recognize d rows header latch guards induction initial) norm-value))
+  (when (not additive)
+    (def normpc (norm :comparison))
+    (need (< cmp normpc) :unsupported-loop-invariant)
+    (for pc (+ cmp 2) normpc
+      (need (if (= 1 (length ((rows pc) :successors)))
+        (= (+ pc 1) (get (((rows pc) :successors) 0) :pc)) false) :unsupported-update-cfg))
+    (each e cfg
+      (when (if (> (e :to) (+ cmp 2)) (<= (e :to) normpc) false)
+        (need (= (e :from) (- (e :to) 1)) :update-side-entry))))
   (def invariant (array ;initial))
   (each slot (norm :slots)
     (def fact (initial slot))
@@ -76,7 +83,12 @@
   (for pc 0 (length rows)
     (when (= pc header) (put before pc (tuple ;invariant)))
     (def incoming (guarded (before pc) guards pc)) (def row (rows pc))
-    (def outgoing (core/transfer d row incoming))
+    (var outgoing (core/transfer d row incoming))
+    (when (if (not= outgoing :unreachable) (if additive (get (norm :write-sites) pc) false) false)
+      (def slot ((get (norm :write-sites) pc) :slot))
+      (def s (array ;outgoing))
+      (put s slot {:kind :finite-f64 :lo (- (norm :radius)) :hi (norm :radius)})
+      (set outgoing (tuple ;s)))
     (when (if (= (row :kind) :arith) (not= incoming :unreachable) false)
       (each slot (row :defs) (need (core/numeric? (outgoing slot)) :uncertain-overflow-or-type)))
     (when (if (= (row :kind) :compare) (not= incoming :unreachable) false)
@@ -94,7 +106,7 @@
         (need (if (core/numeric? bound) (<= 0 (bound :lo) (bound :hi) 2147483647) false) :unguarded-loop-bound)
         (def s (array ;state)) (put s counter {:kind :exact-i32 :lo 0 :hi 2147483646})
         (set state (tuple ;s)))
-      (when (deep= [pc to] (norm :continuing-edge))
+      (when (if additive false (deep= [pc to] (norm :continuing-edge)))
         (def s (array ;state))
         (each slot (norm :slots)
           (need (core/numeric? (state slot)) :nonfinite-norm-component)

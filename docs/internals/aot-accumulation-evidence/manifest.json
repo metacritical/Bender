@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "authorship": "AI-authored",
+  "scratch": "/tmp/aot-accumulation-edo72tvt",
+  "cleared_for_timing": false,
+  "frozen": true,
+  "n": 100000,
+  "reps": 32,
+  "runtime_sha256": "678b8835fb5cfc24b28de98c68cf81c6f071a4def2adb2a14577bea10cf6c8c1",
+  "arms": [
+    {
+      "name": "generic",
+      "path": "/tmp/aot-accumulation-edo72tvt/generic/workload",
+      "sha256": "09afe4c376cdaa1e95c5cfcbe6166ac07da0cc1e6e17e1da747754886f1f8a5c",
+      "native_c": "/tmp/aot-accumulation-edo72tvt/generic/native.c",
+      "native_sha256": "495b84479e8a84eb5a9fefc2c93d66d73d1d7ab7e09748e8a0d366735cf640b6",
+      "probe_binary": "/tmp/aot-accumulation-edo72tvt/generic/activation",
+      "probe_sha256": "3639461de1d532d23d5768766091891e2757aabde28d5bb4e452f303cf32939c",
+      "probe_timing_eligible": false,
+      "build_command": [
+        "/usr/bin/clang",
+        "-O3",
+        "-g",
+        "-ffp-contract=off",
+        "-fno-fast-math",
+        "-I/tmp/aot-accumulation-edo72tvt/runtime-headers",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-DACC_NATIVE_C=\"/tmp/aot-accumulation-edo72tvt/generic/native.c\"",
+        "test/native-accumulation-workload.c",
+        "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/tmp/aot-accumulation-edo72tvt/generic/workload"
+      ],
+      "checks": [
+        {
+          "extra": 0,
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/test/fixtures/native-scalar-loop.ben",
+            "100000",
+            "32",
+            "0"
+          ],
+          "stdout_sha256": "471f718b2500f83979b91fbf5d386c362bdfb73a9dfea76b56c23cf3bd68b7d9",
+          "activation": {
+            "pc0": 32,
+            "resumes": 0,
+            "region_visits": 0
+          }
+        },
+        {
+          "extra": 1,
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/test/fixtures/native-scalar-loop.ben",
+            "100000",
+            "32",
+            "1"
+          ],
+          "stdout_sha256": "fd1ffd32068e59c75f13658fd21795b57f9d0c9ff037260f8c48d07e9772dd79",
+          "activation": {
+            "pc0": 32,
+            "resumes": 0,
+            "region_visits": 0
+          }
+        }
+      ],
+      "assembly": "/tmp/aot-accumulation-edo72tvt/generic/linked.asm"
+    },
+    {
+      "name": "resident",
+      "path": "/tmp/aot-accumulation-edo72tvt/resident/workload",
+      "sha256": "092f2afb948eb4933bab8e09e1f09cba5e341348365e56023b21a17d2d320a11",
+      "native_c": "/tmp/aot-accumulation-edo72tvt/resident/native.c",
+      "native_sha256": "2b7bd5f283bf86f6de9475e0dfb0cefce8852b52d28db8afeecdedcc92098c75",
+      "probe_binary": "/tmp/aot-accumulation-edo72tvt/resident/activation",
+      "probe_sha256": "e6b696f5daec7ee0b8b8f8546218f7043d8330966800d0bf796350eb337ffc72",
+      "probe_timing_eligible": false,
+      "build_command": [
+        "/usr/bin/clang",
+        "-O3",
+        "-g",
+        "-ffp-contract=off",
+        "-fno-fast-math",
+        "-I/tmp/aot-accumulation-edo72tvt/runtime-headers",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-DACC_NATIVE_C=\"/tmp/aot-accumulation-edo72tvt/resident/native.c\"",
+        "test/native-accumulation-workload.c",
+        "/Users/pankajdoharey/Development/Projects/janet/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/tmp/aot-accumulation-edo72tvt/resident/workload"
+      ],
+      "checks": [
+        {
+          "extra": 0,
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/test/fixtures/native-scalar-loop.ben",
+            "100000",
+            "32",
+            "0"
+          ],
+          "stdout_sha256": "471f718b2500f83979b91fbf5d386c362bdfb73a9dfea76b56c23cf3bd68b7d9",
+          "activation": {
+            "pc0": 32,
+            "resumes": 0,
+            "region_visits": 3200032
+          }
+        },
+        {
+          "extra": 1,
+          "argv": [
+            "/Users/pankajdoharey/Development/Projects/janet/test/fixtures/native-scalar-loop.ben",
+            "100000",
+            "32",
+            "1"
+          ],
+          "stdout_sha256": "fd1ffd32068e59c75f13658fd21795b57f9d0c9ff037260f8c48d07e9772dd79",
+          "activation": {
+            "pc0": 32,
+            "resumes": 0,
+            "region_visits": 3200032
+          }
+        }
+      ],
+      "assembly": "/tmp/aot-accumulation-edo72tvt/resident/linked.asm"
+    }
+  ],
+  "source_hashes": {
+    "tools/native-region-accumulate.ben": "944af9f8afdc13d573034818e48a7c9f083ee800bd7bb62ee61610927a3fb66d",
+    "tools/native-region-proof.ben": "7bcec95f8ec26b78ad050e8431a35c608b8b8f4b29a7964283132b74381c6a12",
+    "tools/native-region-emit.ben": "c034829bf2ab22aaeb26d6c9cd6c47cd4329f273a9cb60b59f644d4eded28c62",
+    "test/native-accumulation-workload.c": "8d7b2a417262df46e3f0981d381c11c97b7be74d0b6e4b25125216e750843ac5"
+  }
+}

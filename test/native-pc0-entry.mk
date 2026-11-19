@@ -1,3 +1,9 @@
+# AI-authored additive proof and generic/resident differential gate.
+.PHONY: test-native-accumulation
+test-native-accumulation: $(NATIVE_TEST_RUNTIME)
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-accumulation.sh
+
 # AI-authored opt-in PC0-entry split, exact-state differential matrix.
 .PHONY: test-native-deferred-region
 test-native-deferred-region: $(NATIVE_TEST_RUNTIME)

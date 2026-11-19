@@ -1,0 +1,23 @@
+# Track A: bounded additive induction and existing reduction evidence
+
+AI-authored implementation/tests under user direction, independently reviewed Opus CLEAR-WITH-CONDITIONS; all conditions applied. Opt-in only, no timings/commits/pushes by implementation agent. TrackB3 runtime/source work is separate and **not part of this cohort**.
+
+## Generic rule
+
+New95line `tools/native-region-accumulate.ben` selects original `add/sub acc acc f` sites from decoded CFG, finite prefixinitializer, unique exact0/unitcounter, guarded bound≤INT32MAX, atmostoneaccwrite per DAGpath, nootheracc read/write or crossacccontribution. Mechanically derives |f|≤B from guarded/constants/exactcounter facts; loopwrittenother slots widen top so stalecontribution refuses. Branch joins take maxcontribution/writecount. Atmostn=ceil(boundhi) traversals, radius poweroftwo≥4*(max|acc0|+nB+nη), refuse target/productoverflow beyond2^500. ExplicitRN derivation: `../aot-region-proof-evidence/ieee-accumulation-proof.md` includes `(1+u)^k≤1+2^-21` absorption and counterseeding[0,n]/true[0,n−1]. Nofixture/name/PCmatching; existing orbit rule remains separate.
+
+`native-region-proof.ben` dispatches to additive only when norm recognizer returns `:unsupported-loop-invariant`, not arbitrary violated normcondition; outgoingunreachable cannot get overridden by anaccfact. Public additive recognizer nowchecks counterinit0 itself. Certificate uses same shape/rule-specific write-sites and norm-like finite accumulator slots, so existing per-op emitter lowers without a newkernelbody. Small **guard-policy** extension derives counterargument[0,INT32MAX] rather than symmetric inputrange; otherarguments retain configurable±bound. NoMandel guard/C changes. Packaging and `test-native-accumulation` make target included.
+
+## Completed evidence
+
+- `/tmp/additive-final.log`, scratch `/tmp/additive-final-jrjKJEqh/accumulation-GkCclhnC`: five configs ordinary/noNaNbox/nointerrupt/census/ASan-UBSan **706 exact slot/exit/poll cases/config** across actual preexisting branch-weighted andbranch-extra source. Invalid/nonfinite/fractionalbounds/scales, nil, arbitraryresumes, pollordinals covered.
+- Handassembled reviewadversaries: overwriteafteractualadd→accumulation-write (compilerDCEcannoteraseit), doublewritepath→multiple-accumulations-per-iteration, write/skipdiamond/maxB, laterwrittenslotcontribution→unbounded, accdependent/cross/reversedoperands, bodyboundwrite/headerLDU/negativelo, fractionalhi2.5→n3, initializer/product margin2^500bothsides. Exactrefusal assertions in `test/native-accumulation-adversarial.ben`; original overwrittenordinarytest replaced with asm.
+- `/tmp/additive-orbit-regression.log`: allnorm/actualnumkernel/adversarial/180originalPCoracle green. `/tmp/additive-emitter-regression.log`: guardpolicy/sitecount/alias/coldrefusal green. `/tmp/additive-ieee-regression.log`:13bitboundary +180originalPC cases green.
+- HEAD comparison artifacts `/tmp/additive-old-emission-e3oFRAgT`: capturedMandeldescriptorC +entire shifted/argumentemission **byte-identical** toHEAD. Thecombined native-pc0-emitfixture additionallycontains anordinarysum, which intentionallynowgetsadditive lowering; extractingactualcapturedMandeldescriptorproves itsoldcodeunchanged. Nofalsewholecombinedfileidentityclaim.
+- `/tmp/additive-golden.log`:492default cases byte-identical. `/tmp/additive-native.log`:fullnative matrix passed. BothprecedeunbuiltB3runtimeedits; noB3runtimebinaryisclaimedtested/frozenhere. `git diff --check` clean.
+
+## Frozen A4 cohort and activation
+
+`manifest.json`, scratch `/tmp/aot-accumulation-edo72tvt`; builder `../build_accumulation.py`. Generic/resident arms use originalfixture source, exactsame preB3runtimearchive + matched **HEADruntimeheaders** snapshot, strictflags/nointernalclocks. Driver checks independent dyadic weighted/extraoracle. N100000,reps32 perchild; bothworkloads/botharms outputidentical. Separate probesinmanifest: PC0entries32,resumes0; residentregionvisits3,200,032 vs generic0, for **each** branch-weighted andbranch-extra. Probesmarkedtiming-ineligible; originalbinaryhashes recorded. Output includes ordinaryfixture's sourceanswerline identically acrossarms.
+
+Header snapshot matters because separate approved B3changes are dirty insharedworkspace (newdescriptorfield/newVMflag) but not built; this cohort deliberatelylinks currentpreB3archive with itscommittedheaders, notmixedlayout. A future cohort afterB3must rebuildruntimeandclients together. No timing clearuntilparentreview/Terra protocol. All compute stops beforehandoff; this is boundedaccumulationcoverage, not generalunboundedreductionsor default-enable recommendation.
