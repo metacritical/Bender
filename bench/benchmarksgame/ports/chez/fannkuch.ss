@@ -1,0 +1,38 @@
+; AI-authored (agent-generated) single-threaded port of the Benchmarks Game program; same algorithm and FP operation order as bench/benchmarksgame/''fannkuch.ben.
+; Run: chez --script fannkuch.ss N
+(import (chezscheme))
+(define (count-flips q perm)
+  (let ([n (vector-length q)])
+    (do ([i 0 (fx+ i 1)]) ((fx= i n)) (vector-set! q i (vector-ref perm i)))
+    (let loop ([flips 0] [k (vector-ref q 0)])
+      (if (fx= k 0) flips
+          (begin
+            (let swap ([i 0] [j k])
+              (when (fx< i j)
+                (let ([t (vector-ref q i)])
+                  (vector-set! q i (vector-ref q j)) (vector-set! q j t)
+                  (swap (fx+ i 1) (fx- j 1)))))
+            (loop (fx+ flips 1) (vector-ref q 0)))))))
+(define (core perm1 count q n)
+  (do ([i 0 (fx+ i 1)]) ((fx= i n)) (vector-set! perm1 i i))
+  (let outer ([maxflips 0] [sign 1] [checksum 0] [r n])
+    (let fill ([r r])
+      (if (not (fx= r 1))
+          (begin (vector-set! count (fx- r 1) r) (fill (fx- r 1)))
+          (let* ([flips (count-flips q perm1)]
+                 [maxflips (if (fx> flips maxflips) flips maxflips)]
+                 [checksum (+ checksum (* sign flips))])
+            (let gen ([r r])
+              (if (fx= r n)
+                  (values checksum maxflips)
+                  (let ([p0 (vector-ref perm1 0)])
+                    (do ([i 0 (fx+ i 1)]) ((fx= i r)) (vector-set! perm1 i (vector-ref perm1 (fx+ i 1))))
+                    (vector-set! perm1 r p0)
+                    (vector-set! count r (fx- (vector-ref count r) 1))
+                    (if (fx> (vector-ref count r) 0)
+                        (outer maxflips (fx- 0 sign) checksum r)
+                        (gen (fx+ r 1)))))))))))
+(define n (let ([a (command-line-arguments)]) (if (null? a) 7 (string->number (car a)))))
+(define-values (checksum maxflips) (core (make-vector n 0) (make-vector n 0) (make-vector n 0) n))
+(display checksum) (newline)
+(display (string-append "Pfannkuchen(" (number->string n) ") = " (number->string maxflips))) (newline)
