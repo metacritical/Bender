@@ -1,0 +1,23 @@
+/private/tmp/bender-lang-cmp/bench/cross-runtime/wave-thread.rb:47:in 'Thread#initialize': can't create Thread: Resource temporarily unavailable (ThreadError)
+	from /private/tmp/bender-lang-cmp/bench/cross-runtime/wave-thread.rb:47:in 'Thread.new'
+	from /private/tmp/bender-lang-cmp/bench/cross-runtime/wave-thread.rb:47:in 'block in <main>'
+	from /private/tmp/bender-lang-cmp/bench/cross-runtime/wave-thread.rb:44:in 'Integer#times'
+	from /private/tmp/bender-lang-cmp/bench/cross-runtime/wave-thread.rb:44:in '<main>'
+        0.64 real         0.36 user         0.73 sys
+           322650112  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               24148  page reclaims
+                  13  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   3  voluntary context switches
+               14796  involuntary context switches
+          3631954424  instructions retired
+          3397948908  cycles elapsed
+           319134440  peak memory footprint

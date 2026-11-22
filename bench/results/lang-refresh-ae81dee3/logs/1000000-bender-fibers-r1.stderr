@@ -1,0 +1,19 @@
+fibers=1000000 result=1000000 spawn_ms=1352 wave_ms=1094 total_ms=2446
+        2.66 real         1.59 user         0.75 sys
+          1786740736  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              300700  page reclaims
+                  97  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+               11507  involuntary context switches
+         15141348662  instructions retired
+          7516135601  cycles elapsed
+          1846937352  peak memory footprint

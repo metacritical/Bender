@@ -1,0 +1,19 @@
+procs=1000 result=1000 spawn_ms=46 wave_ms=22 total_ms=68
+        0.12 real         0.06 user         0.06 sys
+            92946432  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                6981  page reclaims
+                  13  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   3  voluntary context switches
+                3562  involuntary context switches
+           720580062  instructions retired
+           413256423  cycles elapsed
+            86132752  peak memory footprint

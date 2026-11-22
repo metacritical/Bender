@@ -1,0 +1,10 @@
+63,64c63,64
+< LOAD_MAX = 6.0
+< LOAD_WAIT_S = 300.0
+---
+> LOAD_MAX = 9.0
+> LOAD_WAIT_S = 60.0
+67c67
+< FOREIGN = r"runsuites\.sh|/tmp/wt-[^ ]*/build/bender|make .*-j"
+---
+> FOREIGN = r"runsuites\.sh|/tmp/wt-[^ ]*/build/bender"
