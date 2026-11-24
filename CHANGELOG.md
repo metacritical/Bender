@@ -7,6 +7,12 @@ All notable changes to this project will be documented in this file.
   returns a handle, `(thread/join handle &opt timeout)` waits for the return
   value (re-raising thread errors, expiring with a timeout error), and
   `(thread/alive? handle)` polls completion without blocking.
+- Preserve pending call arguments when marshaling suspended fibers. Fibers
+  without pending arguments keep their existing encoding; fibers with pending
+  arguments use a new format that older readers reject. **Upgrade all readers
+  before allowing upgraded writers to marshal such fibers**, including readers
+  of queued or persisted data. Upgrading cannot recover arguments that were
+  omitted from records written by older versions.
 - Fix a crash when passing fibers to `ev/thread` workers (uninitialized
   native-stack fields on unmarshalled fibers).
 - Fix a wild memory read in the generational collector's page lookup for
