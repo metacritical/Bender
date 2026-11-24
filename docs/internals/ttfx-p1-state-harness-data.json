@@ -1,0 +1,1804 @@
+{
+  "attribution": "AI-authored scratch transition model under user direction",
+  "head": "79a33e6684e1ff37db6aba7a31fef1abade0194d",
+  "scope": "P1 n=1, forced single pre-effect interrupt, no automatic quantum; intra-run state-transition model, not candidate VM execution",
+  "fixture_sha256": "f2cc7bbd4a128fb32a622da9f55fdbbb57f9e89e7b1141b5f1b8162b88f38a0a",
+  "mask": "0x6000000",
+  "control": {
+    "exit": 0,
+    "stdout": "0x1p+0\n0x1p+0\nseconds=1.3999990187585354e-05\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+    "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+    "states": {}
+  },
+  "cases": [
+    {
+      "pc": 50,
+      "occurrence": 1,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00015000003622844815\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nSTATE before pc=50 saved=43 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40975e020180feff,0000000000000000,70730a007080fbff,315bb2ba42871a41,010000000000f9ff,0000000000000000,0000000000000000,010000000000f9ff,010000000080f8ff,010000000080f8ff, args=\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nMODEL_MASK 6000000\nSTATE parked pc=50 saved=50 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,40975e020180feff,0000000000000000,70730a007080fbff,315bb2ba42871a41,010000000000f9ff,0000000000000000,0000000000000000,010000000000f9ff,010000000080f8ff,010000000080f8ff, args=\nSTATE retry pc=50 saved=50 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40975e020180feff,0000000000000000,70730a007080fbff,315bb2ba42871a41,010000000000f9ff,0000000000000000,0000000000000000,010000000000f9ff,010000000080f8ff,010000000080f8ff, args=\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 50,
+            "saved": 43,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40975e020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "315bb2ba42871a41",
+              "010000000000f9ff",
+              "0000000000000000",
+              "0000000000000000",
+              "010000000000f9ff",
+              "010000000080f8ff",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "40975e020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "315bb2ba42871a41",
+              "010000000000f9ff",
+              "0000000000000000",
+              "0000000000000000",
+              "010000000000f9ff",
+              "010000000080f8ff",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40975e020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "315bb2ba42871a41",
+              "010000000000f9ff",
+              "0000000000000000",
+              "0000000000000000",
+              "010000000000f9ff",
+              "010000000080f8ff",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 50,
+      "occurrence": 2,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00013399997260421515\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=50 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40d768040180feff,0000000000000000,70730a007080fbff,b58d3fc142871a41,010000000000f9ff,000000000000f03f,000000000000c03f,010000000000f9ff,0000000000000000,010000000080f8ff, args=\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x1p-3 r9=0x0p+0\nMODEL_MASK 6000000\nSTATE parked pc=50 saved=50 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,40d768040180feff,0000000000000000,70730a007080fbff,b58d3fc142871a41,010000000000f9ff,000000000000f03f,000000000000c03f,010000000000f9ff,0000000000000000,010000000080f8ff, args=\nSTATE retry pc=50 saved=50 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40d768040180feff,0000000000000000,70730a007080fbff,b58d3fc142871a41,010000000000f9ff,000000000000f03f,000000000000c03f,010000000000f9ff,0000000000000000,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 50,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40d768040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "b58d3fc142871a41",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "000000000000c03f",
+              "010000000000f9ff",
+              "0000000000000000",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "40d768040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "b58d3fc142871a41",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "000000000000c03f",
+              "010000000000f9ff",
+              "0000000000000000",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40d768040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "b58d3fc142871a41",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "000000000000c03f",
+              "010000000000f9ff",
+              "0000000000000000",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 50,
+      "occurrence": 3,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00021199998445808887\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=50 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4057c1040180feff,0000000000000000,70730a007080fbff,8f1b7ec742871a41,010000000000f9ff,0000000000000040,000000000000d03f,010000000000f9ff,000000000000ce3f,010000000080f8ff, args=\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+1 r7=0x1p-2 r9=0x1.ep-3\nMODEL_MASK 6000000\nSTATE parked pc=50 saved=50 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,4057c1040180feff,0000000000000000,70730a007080fbff,8f1b7ec742871a41,010000000000f9ff,0000000000000040,000000000000d03f,010000000000f9ff,000000000000ce3f,010000000080f8ff, args=\nSTATE retry pc=50 saved=50 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4057c1040180feff,0000000000000000,70730a007080fbff,8f1b7ec742871a41,010000000000f9ff,0000000000000040,000000000000d03f,010000000000f9ff,000000000000ce3f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 50,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4057c1040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "8f1b7ec742871a41",
+              "010000000000f9ff",
+              "0000000000000040",
+              "000000000000d03f",
+              "010000000000f9ff",
+              "000000000000ce3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "4057c1040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "8f1b7ec742871a41",
+              "010000000000f9ff",
+              "0000000000000040",
+              "000000000000d03f",
+              "010000000000f9ff",
+              "000000000000ce3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4057c1040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "8f1b7ec742871a41",
+              "010000000000f9ff",
+              "0000000000000040",
+              "000000000000d03f",
+              "010000000000f9ff",
+              "000000000000ce3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 50,
+      "occurrence": 4,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00016200001118704677\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=50 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4017e8040180feff,0000000000000000,70730a007080fbff,fc34eecd42871a41,010000000000f9ff,0000000000000840,000000000000d83f,010000000000f9ff,000000000000dc3f,010000000080f8ff, args=\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1.8p+1 r7=0x1.8p-2 r9=0x1.cp-2\nMODEL_MASK 6000000\nSTATE parked pc=50 saved=50 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,4017e8040180feff,0000000000000000,70730a007080fbff,fc34eecd42871a41,010000000000f9ff,0000000000000840,000000000000d83f,010000000000f9ff,000000000000dc3f,010000000080f8ff, args=\nSTATE retry pc=50 saved=50 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4017e8040180feff,0000000000000000,70730a007080fbff,fc34eecd42871a41,010000000000f9ff,0000000000000840,000000000000d83f,010000000000f9ff,000000000000dc3f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 50,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4017e8040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "fc34eecd42871a41",
+              "010000000000f9ff",
+              "0000000000000840",
+              "000000000000d83f",
+              "010000000000f9ff",
+              "000000000000dc3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "4017e8040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "fc34eecd42871a41",
+              "010000000000f9ff",
+              "0000000000000840",
+              "000000000000d83f",
+              "010000000000f9ff",
+              "000000000000dc3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4017e8040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "fc34eecd42871a41",
+              "010000000000f9ff",
+              "0000000000000840",
+              "000000000000d83f",
+              "010000000000f9ff",
+              "000000000000dc3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 50,
+      "occurrence": 5,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00013999996008351445\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=50 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4017ea020180feff,0000000000000000,70730a007080fbff,761c3fd442871a41,010000000000f9ff,0000000000001040,000000000000e03f,010000000000f9ff,000000000080e33f,010000000080f8ff, args=\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+2 r7=0x1p-1 r9=0x1.38p-1\nMODEL_MASK 6000000\nSTATE parked pc=50 saved=50 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,4017ea020180feff,0000000000000000,70730a007080fbff,761c3fd442871a41,010000000000f9ff,0000000000001040,000000000000e03f,010000000000f9ff,000000000080e33f,010000000080f8ff, args=\nSTATE retry pc=50 saved=50 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4017ea020180feff,0000000000000000,70730a007080fbff,761c3fd442871a41,010000000000f9ff,0000000000001040,000000000000e03f,010000000000f9ff,000000000080e33f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 50,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4017ea020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "761c3fd442871a41",
+              "010000000000f9ff",
+              "0000000000001040",
+              "000000000000e03f",
+              "010000000000f9ff",
+              "000000000080e33f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "4017ea020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "761c3fd442871a41",
+              "010000000000f9ff",
+              "0000000000001040",
+              "000000000000e03f",
+              "010000000000f9ff",
+              "000000000080e33f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4017ea020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "761c3fd442871a41",
+              "010000000000f9ff",
+              "0000000000001040",
+              "000000000000e03f",
+              "010000000000f9ff",
+              "000000000080e33f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 50,
+      "occurrence": 6,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.0001829999964684248\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=50 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4017c1040180feff,0000000000000000,70730a007080fbff,1c4295da42871a41,010000000000f9ff,0000000000001440,000000000000e43f,010000000000f9ff,000000000000e83f,010000000080f8ff, args=\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1.4p+2 r7=0x1.4p-1 r9=0x1.8p-1\nMODEL_MASK 6000000\nSTATE parked pc=50 saved=50 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,4017c1040180feff,0000000000000000,70730a007080fbff,1c4295da42871a41,010000000000f9ff,0000000000001440,000000000000e43f,010000000000f9ff,000000000000e83f,010000000080f8ff, args=\nSTATE retry pc=50 saved=50 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4017c1040180feff,0000000000000000,70730a007080fbff,1c4295da42871a41,010000000000f9ff,0000000000001440,000000000000e43f,010000000000f9ff,000000000000e83f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 50,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4017c1040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "1c4295da42871a41",
+              "010000000000f9ff",
+              "0000000000001440",
+              "000000000000e43f",
+              "010000000000f9ff",
+              "000000000000e83f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "4017c1040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "1c4295da42871a41",
+              "010000000000f9ff",
+              "0000000000001440",
+              "000000000000e43f",
+              "010000000000f9ff",
+              "000000000000e83f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4017c1040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "1c4295da42871a41",
+              "010000000000f9ff",
+              "0000000000001440",
+              "000000000000e43f",
+              "010000000000f9ff",
+              "000000000000e83f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 50,
+      "occurrence": 7,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00019099999917671084\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=50 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40974d040180feff,0000000000000000,70730a007080fbff,d7f7e1e042871a41,010000000000f9ff,0000000000001840,000000000000e83f,010000000000f9ff,000000000080eb3f,010000000080f8ff, args=\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1.8p+2 r7=0x1.8p-1 r9=0x1.b8p-1\nMODEL_MASK 6000000\nSTATE parked pc=50 saved=50 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,40974d040180feff,0000000000000000,70730a007080fbff,d7f7e1e042871a41,010000000000f9ff,0000000000001840,000000000000e83f,010000000000f9ff,000000000080eb3f,010000000080f8ff, args=\nSTATE retry pc=50 saved=50 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40974d040180feff,0000000000000000,70730a007080fbff,d7f7e1e042871a41,010000000000f9ff,0000000000001840,000000000000e83f,010000000000f9ff,000000000080eb3f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 50,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40974d040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "d7f7e1e042871a41",
+              "010000000000f9ff",
+              "0000000000001840",
+              "000000000000e83f",
+              "010000000000f9ff",
+              "000000000080eb3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "40974d040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "d7f7e1e042871a41",
+              "010000000000f9ff",
+              "0000000000001840",
+              "000000000000e83f",
+              "010000000000f9ff",
+              "000000000080eb3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40974d040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "d7f7e1e042871a41",
+              "010000000000f9ff",
+              "0000000000001840",
+              "000000000000e83f",
+              "010000000000f9ff",
+              "000000000080eb3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 50,
+      "occurrence": 8,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00014399999054148793\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=50 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40d784040180feff,0000000000000000,70730a007080fbff,492c29e742871a41,010000000000f9ff,0000000000001c40,000000000000ec3f,010000000000f9ff,000000000000ee3f,010000000080f8ff, args=\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1.cp+2 r7=0x1.cp-1 r9=0x1.ep-1\nMODEL_MASK 6000000\nSTATE parked pc=50 saved=50 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,40d784040180feff,0000000000000000,70730a007080fbff,492c29e742871a41,010000000000f9ff,0000000000001c40,000000000000ec3f,010000000000f9ff,000000000000ee3f,010000000080f8ff, args=\nSTATE retry pc=50 saved=50 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40d784040180feff,0000000000000000,70730a007080fbff,492c29e742871a41,010000000000f9ff,0000000000001c40,000000000000ec3f,010000000000f9ff,000000000000ee3f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 50,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40d784040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "492c29e742871a41",
+              "010000000000f9ff",
+              "0000000000001c40",
+              "000000000000ec3f",
+              "010000000000f9ff",
+              "000000000000ee3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "40d784040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "492c29e742871a41",
+              "010000000000f9ff",
+              "0000000000001c40",
+              "000000000000ec3f",
+              "010000000000f9ff",
+              "000000000000ee3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40d784040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "492c29e742871a41",
+              "010000000000f9ff",
+              "0000000000001c40",
+              "000000000000ec3f",
+              "010000000000f9ff",
+              "000000000000ee3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 50,
+      "occurrence": 9,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00022300001000985503\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=50 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,405725040180feff,0000000000000000,70730a007080fbff,c64fe3ee42871a41,010000000000f9ff,0000000000002040,000000000000f03f,010000000000f9ff,000000000080ef3f,010000000080f8ff, args=\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+3 r7=0x1p+0 r9=0x1.f8p-1\nMODEL_MASK 6000000\nSTATE parked pc=50 saved=50 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,405725040180feff,0000000000000000,70730a007080fbff,c64fe3ee42871a41,010000000000f9ff,0000000000002040,000000000000f03f,010000000000f9ff,000000000080ef3f,010000000080f8ff, args=\nSTATE retry pc=50 saved=50 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,405725040180feff,0000000000000000,70730a007080fbff,c64fe3ee42871a41,010000000000f9ff,0000000000002040,000000000000f03f,010000000000f9ff,000000000080ef3f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 50,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "405725040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "c64fe3ee42871a41",
+              "010000000000f9ff",
+              "0000000000002040",
+              "000000000000f03f",
+              "010000000000f9ff",
+              "000000000080ef3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "405725040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "c64fe3ee42871a41",
+              "010000000000f9ff",
+              "0000000000002040",
+              "000000000000f03f",
+              "010000000000f9ff",
+              "000000000080ef3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 50,
+            "saved": 50,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "405725040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "c64fe3ee42871a41",
+              "010000000000f9ff",
+              "0000000000002040",
+              "000000000000f03f",
+              "010000000000f9ff",
+              "000000000080ef3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 53,
+      "occurrence": 1,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00017599994316697121\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nSTATE before pc=53 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,409778040180feff,0000000000000000,70730a007080fbff,5aa148f742871a41,010000000000f9ff,000000000000f03f,0000000000000000,010000000000f9ff,0000000000000000,010000000080f8ff, args=\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nMODEL_MASK 6000000\nSTATE parked pc=53 saved=53 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,409778040180feff,0000000000000000,70730a007080fbff,5aa148f742871a41,010000000000f9ff,000000000000f03f,0000000000000000,010000000000f9ff,0000000000000000,010000000080f8ff, args=\nSTATE retry pc=53 saved=53 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,409778040180feff,0000000000000000,70730a007080fbff,5aa148f742871a41,010000000000f9ff,000000000000f03f,0000000000000000,010000000000f9ff,0000000000000000,010000000080f8ff, args=\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 53,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "409778040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "5aa148f742871a41",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "0000000000000000",
+              "010000000000f9ff",
+              "0000000000000000",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "409778040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "5aa148f742871a41",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "0000000000000000",
+              "010000000000f9ff",
+              "0000000000000000",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "409778040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "5aa148f742871a41",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "0000000000000000",
+              "010000000000f9ff",
+              "0000000000000000",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 53,
+      "occurrence": 2,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.0001449999981559813\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=53 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,409783040180feff,0000000000000000,70730a007080fbff,255b5dfe42871a41,010000000000f9ff,0000000000000040,000000000000c03f,010000000000f9ff,000000000000ce3f,010000000080f8ff, args=\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+1 r7=0x1p-3 r9=0x1.ep-3\nMODEL_MASK 6000000\nSTATE parked pc=53 saved=53 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,409783040180feff,0000000000000000,70730a007080fbff,255b5dfe42871a41,010000000000f9ff,0000000000000040,000000000000c03f,010000000000f9ff,000000000000ce3f,010000000080f8ff, args=\nSTATE retry pc=53 saved=53 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,409783040180feff,0000000000000000,70730a007080fbff,255b5dfe42871a41,010000000000f9ff,0000000000000040,000000000000c03f,010000000000f9ff,000000000000ce3f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 53,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "409783040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "255b5dfe42871a41",
+              "010000000000f9ff",
+              "0000000000000040",
+              "000000000000c03f",
+              "010000000000f9ff",
+              "000000000000ce3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "409783040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "255b5dfe42871a41",
+              "010000000000f9ff",
+              "0000000000000040",
+              "000000000000c03f",
+              "010000000000f9ff",
+              "000000000000ce3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "409783040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "255b5dfe42871a41",
+              "010000000000f9ff",
+              "0000000000000040",
+              "000000000000c03f",
+              "010000000000f9ff",
+              "000000000000ce3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 53,
+      "occurrence": 3,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00016300001880154014\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=53 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40979e000180feff,0000000000000000,70730a007080fbff,554d100543871a41,010000000000f9ff,0000000000000840,000000000000d03f,010000000000f9ff,000000000000dc3f,010000000080f8ff, args=\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1.8p+1 r7=0x1p-2 r9=0x1.cp-2\nMODEL_MASK 6000000\nSTATE parked pc=53 saved=53 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,40979e000180feff,0000000000000000,70730a007080fbff,554d100543871a41,010000000000f9ff,0000000000000840,000000000000d03f,010000000000f9ff,000000000000dc3f,010000000080f8ff, args=\nSTATE retry pc=53 saved=53 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40979e000180feff,0000000000000000,70730a007080fbff,554d100543871a41,010000000000f9ff,0000000000000840,000000000000d03f,010000000000f9ff,000000000000dc3f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 53,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40979e000180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "554d100543871a41",
+              "010000000000f9ff",
+              "0000000000000840",
+              "000000000000d03f",
+              "010000000000f9ff",
+              "000000000000dc3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "40979e000180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "554d100543871a41",
+              "010000000000f9ff",
+              "0000000000000840",
+              "000000000000d03f",
+              "010000000000f9ff",
+              "000000000000dc3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40979e000180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "554d100543871a41",
+              "010000000000f9ff",
+              "0000000000000840",
+              "000000000000d03f",
+              "010000000000f9ff",
+              "000000000000dc3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 53,
+      "occurrence": 4,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00017700000898912549\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=53 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4057ac040180feff,0000000000000000,70730a007080fbff,f19e030b43871a41,010000000000f9ff,0000000000001040,000000000000d83f,010000000000f9ff,000000000080e33f,010000000080f8ff, args=\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+2 r7=0x1.8p-2 r9=0x1.38p-1\nMODEL_MASK 6000000\nSTATE parked pc=53 saved=53 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,4057ac040180feff,0000000000000000,70730a007080fbff,f19e030b43871a41,010000000000f9ff,0000000000001040,000000000000d83f,010000000000f9ff,000000000080e33f,010000000080f8ff, args=\nSTATE retry pc=53 saved=53 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4057ac040180feff,0000000000000000,70730a007080fbff,f19e030b43871a41,010000000000f9ff,0000000000001040,000000000000d83f,010000000000f9ff,000000000080e33f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 53,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4057ac040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "f19e030b43871a41",
+              "010000000000f9ff",
+              "0000000000001040",
+              "000000000000d83f",
+              "010000000000f9ff",
+              "000000000080e33f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "4057ac040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "f19e030b43871a41",
+              "010000000000f9ff",
+              "0000000000001040",
+              "000000000000d83f",
+              "010000000000f9ff",
+              "000000000080e33f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4057ac040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "f19e030b43871a41",
+              "010000000000f9ff",
+              "0000000000001040",
+              "000000000000d83f",
+              "010000000000f9ff",
+              "000000000080e33f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 53,
+      "occurrence": 5,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00018199998885393143\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=53 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40d7b2020180feff,0000000000000000,70730a007080fbff,3b39431143871a41,010000000000f9ff,0000000000001440,000000000000e03f,010000000000f9ff,000000000000e83f,010000000080f8ff, args=\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1.4p+2 r7=0x1p-1 r9=0x1.8p-1\nMODEL_MASK 6000000\nSTATE parked pc=53 saved=53 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,40d7b2020180feff,0000000000000000,70730a007080fbff,3b39431143871a41,010000000000f9ff,0000000000001440,000000000000e03f,010000000000f9ff,000000000000e83f,010000000080f8ff, args=\nSTATE retry pc=53 saved=53 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40d7b2020180feff,0000000000000000,70730a007080fbff,3b39431143871a41,010000000000f9ff,0000000000001440,000000000000e03f,010000000000f9ff,000000000000e83f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 53,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40d7b2020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "3b39431143871a41",
+              "010000000000f9ff",
+              "0000000000001440",
+              "000000000000e03f",
+              "010000000000f9ff",
+              "000000000000e83f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "40d7b2020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "3b39431143871a41",
+              "010000000000f9ff",
+              "0000000000001440",
+              "000000000000e03f",
+              "010000000000f9ff",
+              "000000000000e83f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40d7b2020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "3b39431143871a41",
+              "010000000000f9ff",
+              "0000000000001440",
+              "000000000000e03f",
+              "010000000000f9ff",
+              "000000000000e83f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 53,
+      "occurrence": 6,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00013899995246902108\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=53 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40d7ca020180feff,0000000000000000,70730a007080fbff,eca6941743871a41,010000000000f9ff,0000000000001840,000000000000e43f,010000000000f9ff,000000000080eb3f,010000000080f8ff, args=\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1.8p+2 r7=0x1.4p-1 r9=0x1.b8p-1\nMODEL_MASK 6000000\nSTATE parked pc=53 saved=53 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,40d7ca020180feff,0000000000000000,70730a007080fbff,eca6941743871a41,010000000000f9ff,0000000000001840,000000000000e43f,010000000000f9ff,000000000080eb3f,010000000080f8ff, args=\nSTATE retry pc=53 saved=53 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40d7ca020180feff,0000000000000000,70730a007080fbff,eca6941743871a41,010000000000f9ff,0000000000001840,000000000000e43f,010000000000f9ff,000000000080eb3f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 53,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40d7ca020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "eca6941743871a41",
+              "010000000000f9ff",
+              "0000000000001840",
+              "000000000000e43f",
+              "010000000000f9ff",
+              "000000000080eb3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "40d7ca020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "eca6941743871a41",
+              "010000000000f9ff",
+              "0000000000001840",
+              "000000000000e43f",
+              "010000000000f9ff",
+              "000000000080eb3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40d7ca020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "eca6941743871a41",
+              "010000000000f9ff",
+              "0000000000001840",
+              "000000000000e43f",
+              "010000000000f9ff",
+              "000000000080eb3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 53,
+      "occurrence": 7,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00016500003403052688\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=53 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40170c020180feff,0000000000000000,70730a007080fbff,0a0f9a1d43871a41,010000000000f9ff,0000000000001c40,000000000000e83f,010000000000f9ff,000000000000ee3f,010000000080f8ff, args=\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1.cp+2 r7=0x1.8p-1 r9=0x1.ep-1\nMODEL_MASK 6000000\nSTATE parked pc=53 saved=53 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,40170c020180feff,0000000000000000,70730a007080fbff,0a0f9a1d43871a41,010000000000f9ff,0000000000001c40,000000000000e83f,010000000000f9ff,000000000000ee3f,010000000080f8ff, args=\nSTATE retry pc=53 saved=53 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40170c020180feff,0000000000000000,70730a007080fbff,0a0f9a1d43871a41,010000000000f9ff,0000000000001c40,000000000000e83f,010000000000f9ff,000000000000ee3f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 53,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40170c020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "0a0f9a1d43871a41",
+              "010000000000f9ff",
+              "0000000000001c40",
+              "000000000000e83f",
+              "010000000000f9ff",
+              "000000000000ee3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "40170c020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "0a0f9a1d43871a41",
+              "010000000000f9ff",
+              "0000000000001c40",
+              "000000000000e83f",
+              "010000000000f9ff",
+              "000000000000ee3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40170c020180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "0a0f9a1d43871a41",
+              "010000000000f9ff",
+              "0000000000001c40",
+              "000000000000e83f",
+              "010000000000f9ff",
+              "000000000000ee3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 53,
+      "occurrence": 8,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00017900002421811223\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=53 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,401752040180feff,0000000000000000,70730a007080fbff,3bfbca2343871a41,010000000000f9ff,0000000000002040,000000000000ec3f,010000000000f9ff,000000000080ef3f,010000000080f8ff, args=\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+3 r7=0x1.cp-1 r9=0x1.f8p-1\nMODEL_MASK 6000000\nSTATE parked pc=53 saved=53 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,401752040180feff,0000000000000000,70730a007080fbff,3bfbca2343871a41,010000000000f9ff,0000000000002040,000000000000ec3f,010000000000f9ff,000000000080ef3f,010000000080f8ff, args=\nSTATE retry pc=53 saved=53 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,401752040180feff,0000000000000000,70730a007080fbff,3bfbca2343871a41,010000000000f9ff,0000000000002040,000000000000ec3f,010000000000f9ff,000000000080ef3f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 53,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "401752040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "3bfbca2343871a41",
+              "010000000000f9ff",
+              "0000000000002040",
+              "000000000000ec3f",
+              "010000000000f9ff",
+              "000000000080ef3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "401752040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "3bfbca2343871a41",
+              "010000000000f9ff",
+              "0000000000002040",
+              "000000000000ec3f",
+              "010000000000f9ff",
+              "000000000080ef3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "401752040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "3bfbca2343871a41",
+              "010000000000f9ff",
+              "0000000000002040",
+              "000000000000ec3f",
+              "010000000000f9ff",
+              "000000000080ef3f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 53,
+      "occurrence": 9,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00014299998292699456\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=53 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40d767040180feff,0000000000000000,70730a007080fbff,f7b0172a43871a41,010000000000f9ff,0000000000002240,000000000000f03f,010000000000f9ff,000000000000f03f,010000000080f8ff, args=\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nMODEL_MASK 6000000\nSTATE parked pc=53 saved=53 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,40d767040180feff,0000000000000000,70730a007080fbff,f7b0172a43871a41,010000000000f9ff,0000000000002240,000000000000f03f,010000000000f9ff,000000000000f03f,010000000080f8ff, args=\nSTATE retry pc=53 saved=53 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,40d767040180feff,0000000000000000,70730a007080fbff,f7b0172a43871a41,010000000000f9ff,0000000000002240,000000000000f03f,010000000000f9ff,000000000000f03f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=10 poll=10 ok=9 intr=1 retire=9 resumed=1\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=1 poll=1 ok=1 intr=0 retire=1 resumed=0\n",
+        "states": {
+          "before": {
+            "pc": 53,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40d767040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "f7b0172a43871a41",
+              "010000000000f9ff",
+              "0000000000002240",
+              "000000000000f03f",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "40d767040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "f7b0172a43871a41",
+              "010000000000f9ff",
+              "0000000000002240",
+              "000000000000f03f",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 53,
+            "saved": 53,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "40d767040180feff",
+              "0000000000000000",
+              "70730a007080fbff",
+              "f7b0172a43871a41",
+              "010000000000f9ff",
+              "0000000000002240",
+              "000000000000f03f",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    },
+    {
+      "pc": 55,
+      "occurrence": 1,
+      "baseline": {
+        "exit": 0,
+        "stdout": "0x1p+0\n0x1p+0\nseconds=0.00015499995788559318\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+        "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nSTATE before pc=55 saved=51 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4017ff020180feff,000000000000f03f,70730a007080fbff,dc83103043871a41,000000000000f9ff,0000000000002240,000000000000f03f,010000000000f9ff,000000000000f03f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nMODEL_MASK 6000000\nSTATE parked pc=55 saved=55 frame=4 start=19 top=19 flags=60f0008 slots=000000000000f03f,4017ff020180feff,000000000000f03f,70730a007080fbff,dc83103043871a41,000000000000f9ff,0000000000002240,000000000000f03f,010000000000f9ff,000000000000f03f,010000000080f8ff, args=\nSTATE retry pc=55 saved=55 frame=4 start=19 top=19 flags=f0008 slots=000000000000f03f,4017ff020180feff,000000000000f03f,70730a007080fbff,dc83103043871a41,000000000000f9ff,0000000000002240,000000000000f03f,010000000000f9ff,000000000000f03f,010000000080f8ff, args=\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1p+0 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=9 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=45 entry=2 poll=0 ok=0 intr=0 retire=2 resumed=0\nTT_PC pc=46 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=47 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=48 entry=10 poll=0 ok=0 intr=0 retire=10 resumed=0\nTT_PC pc=49 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=50 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=51 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=52 entry=9 poll=0 ok=0 intr=0 retire=9 resumed=0\nTT_PC pc=53 entry=9 poll=9 ok=9 intr=0 retire=9 resumed=0\nTT_PC pc=54 entry=1 poll=0 ok=0 intr=0 retire=1 resumed=0\nTT_PC pc=55 entry=2 poll=2 ok=1 intr=1 retire=1 resumed=1\n",
+        "states": {
+          "before": {
+            "pc": 55,
+            "saved": 51,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4017ff020180feff",
+              "000000000000f03f",
+              "70730a007080fbff",
+              "dc83103043871a41",
+              "000000000000f9ff",
+              "0000000000002240",
+              "000000000000f03f",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "parked": {
+            "pc": 55,
+            "saved": 55,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 101646344,
+            "slots": [
+              "000000000000f03f",
+              "4017ff020180feff",
+              "000000000000f03f",
+              "70730a007080fbff",
+              "dc83103043871a41",
+              "000000000000f9ff",
+              "0000000000002240",
+              "000000000000f03f",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          },
+          "retry": {
+            "pc": 55,
+            "saved": 55,
+            "frame": 4,
+            "start": 19,
+            "top": 19,
+            "flags": 983048,
+            "slots": [
+              "000000000000f03f",
+              "4017ff020180feff",
+              "000000000000f03f",
+              "70730a007080fbff",
+              "dc83103043871a41",
+              "000000000000f9ff",
+              "0000000000002240",
+              "000000000000f03f",
+              "010000000000f9ff",
+              "000000000000f03f",
+              "010000000080f8ff"
+            ],
+            "args": []
+          }
+        }
+      },
+      "model_differences": [],
+      "mutants_detected": {
+        "skip_pc": [
+          "parked.saved",
+          "retry.saved"
+        ],
+        "drop_flag": [
+          "parked.flags"
+        ],
+        "clobber_slot": [
+          "parked.slots",
+          "retry.slots"
+        ],
+        "bad_resume": [
+          "retry.pc"
+        ]
+      }
+    }
+  ],
+  "scratch_patch": "--- a/src/core/vm.c\n+++ b/src/core/vm.c\n@@ -119,15 +119,52 @@\n #define BENDER_DISPATCH_TICK() ((void)0)\n #endif\n \n+\n+#ifdef TTFX_PC_CENSUS\n+static int target_pc=-2, target_occ=0, seen_occ=0, fired=0;\n+static void tt_snapshot(const char *phase, BenderFunction *f, uint32_t *p, BenderFiber *fiber, Bender *stack) {\n+    fprintf(stderr,\"STATE %s pc=%td saved=%td frame=%d start=%d top=%d flags=%x slots=\",phase,p-f->def->bytecode,bender_stack_frame(stack)->pc-f->def->bytecode,fiber->frame,fiber->stackstart,fiber->stacktop,fiber->flags);\n+    for(int i=0;i<f->def->slotcount;i++){ unsigned char *b=(unsigned char*)&stack[i]; for(size_t j=0;j<sizeof(Bender);j++)fprintf(stderr,\"%02x\",b[j]);fputc(',',stderr); }\n+    fprintf(stderr,\" args=\"); for(int i=fiber->stackstart;i<fiber->stacktop;i++){unsigned char *b=(unsigned char*)&fiber->data[i];for(size_t j=0;j<sizeof(Bender);j++)fprintf(stderr,\"%02x\",b[j]);fputc(',',stderr);} fputc('\\n',stderr);\n+}\n+static uint64_t tt_entry[12], tt_poll[12], tt_ok[12], tt_intr[12], tt_ret[12], tt_resume[12];\n+static int tt_wait=-1;\n+static int tt_sample[12][2];\n+static int tt_target(BenderFunction *f, uint32_t *p) {\n+    static const uint32_t words[12] = {0x00020823,0x000b081e,0x0000062b,0x09060524,0x0006051e,0x0806070b,0x07010954,0x0906033c,0x01060605,0xfffffa1c,0x01020205,0xfffff51c};\n+    if (!f || !f->def || f->def->bytecode_length < 56) return -1;\n+    if (memcmp(f->def->bytecode+44, words, sizeof(words))) return -1;\n+    ptrdiff_t n = p - f->def->bytecode;\n+    return n >= 44 && n <= 55 ? (int)n - 44 : -1;\n+}\n+static void tt_dispatch(BenderFunction *f, uint32_t *p) { int x=tt_target(f,p); if(x>=0) { tt_entry[x]++; if(tt_wait==x) { tt_resume[x]++; tt_wait=-1; } } }\n+static void tt_poll_event(BenderFunction *f, uint32_t *p, BenderFiber *fiber, Bender *stack, int result) {\n+    int x=tt_target(f,p); if(x<0)return;\n+    tt_poll[x]++; if(result){tt_intr[x]++; tt_wait=x;}else tt_ok[x]++;\n+    if(!tt_sample[x][result]++) {\n+        fprintf(stderr,\"TT_SAMPLE pc=%d result=%d frame=%d stackstart=%d stacktop=%d flags=%x remaining=%d auto=%d\",x+44,result,fiber->frame,fiber->stackstart,fiber->stacktop,fiber->flags,bender_vm.quantum_remaining,bender_atomic_load_relaxed(&bender_vm.auto_suspend));\n+        int regs[]={0,2,6,7,9}; for(int j=0;j<5;j++){int r=regs[j]; if(bender_checktype(stack[r],BENDER_NUMBER)) fprintf(stderr,\" r%d=%a\",r,bender_unwrap_number(stack[r]));else fprintf(stderr,\" r%d=nonnumber\",r); } fputc('\\n',stderr);\n+    }\n+}\n+static void tt_retire(BenderFunction *f, uint32_t *p) { int x=tt_target(f,p); if(x>=0) tt_ret[x]++; }\n+static void tt_dump(void) { for(int i=0;i<12;i++) fprintf(stderr,\"TT_PC pc=%d entry=%llu poll=%llu ok=%llu intr=%llu retire=%llu resumed=%llu\\n\",i+44,(unsigned long long)tt_entry[i],(unsigned long long)tt_poll[i],(unsigned long long)tt_ok[i],(unsigned long long)tt_intr[i],(unsigned long long)tt_ret[i],(unsigned long long)tt_resume[i]); }\n+#define TT_DISPATCH() do { tt_dispatch(func,pc); if(fired==2 && tt_target(func,pc)+44==target_pc) { tt_snapshot(\"retry\",func,pc,fiber,stack); fired=3; } } while(0)\n+#define TT_RETIRE() tt_retire(func,pc)\n+#define TT_POLL(c,r) do { if(c) tt_poll_event(func,pc,fiber,stack,r); } while(0)\n+#else\n+#define TT_DISPATCH() ((void)0)\n+#define TT_RETIRE() ((void)0)\n+#define TT_POLL(c,r) ((void)0)\n+#endif\n #ifdef BENDER_USE_COMPUTED_GOTOS\n-#define VM_START() { BENDER_DISPATCH_TICK(); BENDER_SITE_TICK(first_opcode); goto *op_lookup[first_opcode];\n+#define VM_START() { BENDER_DISPATCH_TICK(); TT_DISPATCH(); BENDER_SITE_TICK(first_opcode); goto *op_lookup[first_opcode];\n #define VM_END() }\n #define VM_OP(op) label_##op :\n #define VM_DEFAULT() label_unknown_op:\n-#define vm_next() do { vm_native(); BENDER_DISPATCH_TICK(); BENDER_OPH_TICK(); BENDER_SITE_TICK(*pc & 0xFF); goto *op_lookup[*pc & 0xFF]; } while (0)\n+#define vm_next() do { vm_native(); BENDER_DISPATCH_TICK(); TT_DISPATCH(); BENDER_OPH_TICK(); BENDER_SITE_TICK(*pc & 0xFF); goto *op_lookup[*pc & 0xFF]; } while (0)\n #define opcode (*pc & 0xFF)\n #else\n-#define VM_START() uint8_t opcode = first_opcode; for (;;) {BENDER_DISPATCH_TICK(); BENDER_SITE_TICK(opcode); switch(opcode) {\n+#define VM_START() uint8_t opcode = first_opcode; for (;;) {BENDER_DISPATCH_TICK(); TT_DISPATCH(); BENDER_SITE_TICK(opcode); switch(opcode) {\n #define VM_END() }}\n #define VM_OP(op) case op :\n #define VM_DEFAULT() default:\n@@ -380,7 +417,7 @@\n         if (!mcf_scoped_ && BENDER_UNLIKELY(bender_vm.gc_young_bytes >= bender_vm.gc_minor_threshold \\\n                 + (size_t) bender_vm.block_count * BENDER_FIBER_MINOR_SCALE)) bender_collect_minor(); } } while (0)\n #define vm_checkgc_next() maybe_collect(); vm_next()\n-#define vm_pcnext() pc++; vm_next()\n+#define vm_pcnext() TT_RETIRE(); pc++; vm_next()\n #define vm_checkgc_pcnext() maybe_collect(); vm_pcnext()\n \n /* Handle certain errors in main vm loop */\n@@ -788,6 +825,19 @@\n \n #ifdef BENDER_NO_INTERPRETER_INTERRUPT\n #define vm_maybe_auto_suspend(COND)\n+#elif defined(TTFX_PC_CENSUS)\n+#define vm_maybe_auto_suspend(COND) do { \\\n+    int tt_cond_ = (COND); int tt_result_ = vm_poll_condition(tt_cond_); \\\n+    int tt_x_=tt_target(func,pc)+44; \\\n+    if (target_pc==-2) { const char *z=getenv(\"TT_FORCE_PC\"); target_pc=z?atoi(z):-1; z=getenv(\"TT_FORCE_OCC\"); target_occ=z?atoi(z):1; } \\\n+    if (tt_cond_ && tt_x_==target_pc && !fired && ++seen_occ==target_occ) { tt_result_=1; fired=1; tt_snapshot(\"before\",func,pc,fiber,stack); } \\\n+    TT_POLL(tt_cond_, tt_result_); \\\n+    if (tt_result_) { \\\n+        fiber->flags |= (BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP); \\\n+        if(fired==1 && tt_x_==target_pc) { vm_commit(); fprintf(stderr,\"MODEL_MASK %x\\n\",BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP); tt_snapshot(\"parked\",func,pc,fiber,stack); fired=2; } \\\n+        vm_return(BENDER_SIGNAL_INTERRUPT, bender_wrap_nil()); \\\n+    } \\\n+} while (0)\n #else\n #define vm_maybe_auto_suspend(COND) do { \\\n     if (vm_poll_condition(COND)) { \\\n@@ -2925,6 +2975,7 @@\n \n     VM_OP(JOP_JUMP)\n     vm_maybe_auto_suspend(DS <= 0);\n+    TT_RETIRE();\n     vm_profile_edge(1);\n     pc += DS;\n     vm_next();\n@@ -2942,10 +2993,12 @@\n \n     VM_OP(JOP_JUMP_IF_NOT)\n     if (bender_truthy(stack[A])) {\n+        TT_RETIRE();\n         vm_profile_edge(0);\n         pc++;\n     } else {\n         vm_maybe_auto_suspend(ES <= 0);\n+        TT_RETIRE();\n         vm_profile_edge(1);\n         pc += ES;\n     }\n@@ -4042,6 +4095,9 @@\n      * budget would suspend at the next poll with zero progress. One\n      * predictable store per resume. */\n     bender_vm.quantum_remaining = BENDER_QUANTUM_BUDGET;\n+#ifdef TTFX_PC_CENSUS\n+    { const char *v=getenv(\"TTFX_TEST_BUDGET\"); if(v && atoi(v)>0) bender_vm.quantum_remaining=atoi(v); }\n+#endif\n     /* P2 runnext: a direct handoff shares its sender's time slice (Go's\n      * inheritTime), set by bender_loop1 for exactly this resume. */\n     if (bender_vm.quantum_inherit > 0) {\n@@ -4258,6 +4314,9 @@\n \n /* Setup VM */\n int bender_init(void) {\n+#ifdef TTFX_PC_CENSUS\n+    static int tt_registered; if (!tt_registered) { atexit(tt_dump); tt_registered=1; }\n+#endif\n     bender_vm.native_leaf_originals = NULL;\n #ifdef BENDER_TTFX_SITE_PROFILE\n     bender_site_count = 0;\n",
+  "harness": "import os, subprocess, re, json, hashlib\nfrom pathlib import Path\nroot=Path(os.environ['TT_STATE_ROOT']); exe=root/'p1'\ndef run(pc=None,occ=1):\n e=dict(os.environ,BENDER_TIMESLICE='0'); e.pop('TT_FORCE_PC',None); e.pop('TT_FORCE_OCC',None)\n if pc is not None: e.update(TT_FORCE_PC=str(pc),TT_FORCE_OCC=str(occ))\n p=subprocess.run([str(exe),'1'],env=e,text=True,capture_output=True,timeout=30)\n states={}\n for line in p.stderr.splitlines():\n  if line.startswith('STATE '):\n   m=re.fullmatch(r'STATE (\\w+) pc=(\\d+) saved=(-?\\d+) frame=(\\d+) start=(\\d+) top=(\\d+) flags=([0-9a-f]+) slots=(.*?) args=(.*)',line); assert m,line\n   phase,pc0,saved,frame,start,top,flags,slots,args=m.groups()\n   states[phase]=dict(pc=int(pc0),saved=int(saved),frame=int(frame),start=int(start),top=int(top),flags=int(flags,16),slots=slots.split(',')[:-1],args=args.split(',')[:-1])\n return {'exit':p.returncode,'stdout':p.stdout,'stderr':p.stderr,'states':states}\ndef model(s, mutant=None):\n b=s['before']; p=dict(b); p['saved']=b['pc'];p['flags']|=0x6000000\n if mutant=='skip_pc':p['saved']+=1\n if mutant=='drop_flag':p['flags'] &= ~0x2000000\n if mutant=='clobber_slot':p['slots']=list(p['slots']);p['slots'][6]='MUTANT'\n r=dict(p);r['flags']&=~0x6000000\n if mutant=='bad_resume':r['pc']+=1\n return {'parked':p,'retry':r}\ndef compare(s,mutant=None):\n m=model(s,mutant);return [phase+'.'+key for phase in m for key in m[phase] if m[phase][key]!=s[phase][key]]\ndef stableout(x):return '\\n'.join(l for l in x.splitlines() if not l.startswith('seconds='))\ndef stableerr(x):return '\\n'.join(l for l in x.splitlines() if not l.startswith(('STATE ','MODEL_MASK ','TT_SAMPLE ','TT_PC ')))\nbase=run(); cases=[]\nfor pc,count in [(50,9),(53,9),(55,1)]:\n for occurrence in range(1,count+1):\n  x=run(pc,occurrence); assert set(x['states'])=={'before','parked','retry'},(pc,occurrence,x['stderr']); diffs=compare(x['states']); mutants={m:compare(x['states'],m) for m in ('skip_pc','drop_flag','clobber_slot','bad_resume')};\n  assert not diffs and all(mutants.values()); assert x['exit']==base['exit']==0 and stableout(x['stdout'])==stableout(base['stdout']) and stableerr(x['stderr'])==stableerr(base['stderr'])\n  cases.append(dict(pc=pc,occurrence=occurrence,baseline=x,model_differences=diffs,mutants_detected=mutants))\nresult=dict(attribution='AI-authored scratch transition model under user direction',head='79a33e6684e1ff37db6aba7a31fef1abade0194d',scope='P1 n=1, forced single pre-effect interrupt, no automatic quantum; intra-run state-transition model, not candidate VM execution',fixture_sha256=hashlib.sha256((root/'src/bench/ttfx-kernels/p1.ben').read_bytes()).hexdigest(),mask='0x6000000',control=base,cases=cases)\n(root/'results.json').write_text(json.dumps(result,indent=2)+'\\n');print('cases',len(cases),'mutants',len(cases)*4,'all pass')\n",
+  "scratch_patch_sha256": "9fac64ffe30778a9c83d6d8e625f684c2719f75a82ff08616dc335c51e12e1f6"
+}
