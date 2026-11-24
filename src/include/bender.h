@@ -1365,7 +1365,8 @@ typedef struct BenderNativeCode {
 } BenderNativeCode;
 /* Explicitly attach one structurally matching descriptor to a function.
  * The caller must keep the descriptor and its referenced metadata immutable
- * and live for every later execution. */
+ * and live for process lifetime, including referenced code and owning DSOs.
+ * No unload detection or automatic pinning is provided. */
 BENDER_API int bender_native_register(BenderFunction *, const BenderNativeCode *);
 BENDER_API int bender_native_matches(BenderFuncDef *, const BenderNativeCode *);
 BENDER_API int bender_native_poll(int condition);
@@ -1559,7 +1560,11 @@ BENDER_API int bender_native_revalidate(BenderFuncDef *d);
  * code-mutation epoch that inline callee proofs use. Called by debugger
  * breakpoint writes; any other raw C edit to a definition's bytecode or
  * constants must call it too, so the next native region entry and the next
- * inline use both re-run the exact bender_native_matches. */
+ * inline use both re-run the exact bender_native_matches.
+ * Approved future provenance contract (not implemented by this API yet):
+ * invalidate before supported bytecode/debug mutation; revoke explicit and
+ * registry-derived authority VM-wide, requiring explicit re-registration.
+ * Mutation must not overlap dispatch or dependent active native bodies. */
 BENDER_API void bender_native_invalidate(void);
 BENDER_API uint64_t bender_native_stat(int which);
 BENDER_API uint64_t bender_native_exit_stat(int opcode);
@@ -2574,6 +2579,12 @@ BENDER_API void bender_deinit(void);
  * only run on the full path, so they need BENDER_FULL_TEARDOWN=1 here.
  * Embedders that keep running after teardown must call bender_deinit. */
 BENDER_API void bender_deinit_for_exit(void);
+/* Independent heaps may be switched only at a quiescent boundary with one
+ * exclusive owner each. Save the latest state before switching away; load
+ * logically consumes the saved authority. Stale/duplicate/retired loads and
+ * simultaneous aliases are unsupported, not detected. Deinit retires only
+ * the current heap; freeing snapshot storage does not deinitialize a heap.
+ * Cross-thread migration is not promised. */
 BENDER_API BenderVM *bender_vm_alloc(void);
 BENDER_API BenderVM *bender_local_vm(void);
 BENDER_API void bender_vm_free(BenderVM *vm);
