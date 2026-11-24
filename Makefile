@@ -494,6 +494,13 @@ test-callback-refresh: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) 
 		test/c/test-vm-callback-refresh.c $(CLIBS) -o build/test-vm-callback-refresh
 	BENDER_LANES=0 BENDER_LANE_PAGES=1 $(RUN) ./build/test-vm-callback-refresh
 
+# AI-authored parked CALL argument marshal regression.
+.PHONY: test-fiber-pending-marshal
+test-fiber-pending-marshal: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		test/c/test-fiber-pending-marshal.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-fiber-pending-marshal
+	$(RUN) ./build/test-fiber-pending-marshal
+
 # AI-authored ordinary callable ARRAY regression; reuse matching runtime flags.
 # Source gates include callback ordering and safe source-string negative checks.
 .PHONY: test-callable-array
@@ -590,7 +597,7 @@ test-capture-baseline: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit test-callable-array test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 

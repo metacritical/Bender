@@ -91,6 +91,8 @@ enum {
      *   REF    gen id                 -- the def the lane installed as `id` */
     LB_FUNCDEF_CACHE_DEFINE, /* 233 */
     LB_FUNCDEF_CACHE_REF, /* 234 */
+    /* An old reader rejects this tag instead of silently losing arguments. */
+    LB_FIBER_PENDING = 235,
 } LeadBytes;
 
 /* Helper to look inside an entry in an environment */
@@ -410,6 +412,9 @@ static void marshal_one_fiber(MarshalState *st, BenderFiber *fiber, int flags) {
         j = i - BENDER_FRAME_SIZE;
         i = frame->prevframe;
     }
+    /* CALL/TAILCALL polls may park before consuming pushed arguments. */
+    for (int32_t k = fiber->stackstart; k < fiber->stacktop; k++)
+        marshal_one(st, fiber->data[k], flags + 1);
     if (fiber->env) {
         marshal_one(st, bender_wrap_table(fiber->env), flags + 1);
     }
@@ -713,8 +718,9 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
         }
         case BENDER_FIBER: {
             MARK_SEEN();
-            pushbyte(st, LB_FIBER);
-            marshal_one_fiber(st, bender_unwrap_fiber(x), flags + 1);
+            BenderFiber *fiber = bender_unwrap_fiber(x);
+            pushbyte(st, fiber->stacktop > fiber->stackstart ? LB_FIBER_PENDING : LB_FIBER);
+            marshal_one_fiber(st, fiber, flags + 1);
             return;
         }
         case BENDER_CFUNCTION: {
@@ -910,7 +916,8 @@ static const uint8_t *unmarshal_one_fiber(
     UnmarshalState *st,
     const uint8_t *data,
     BenderFiber **out,
-    int flags);
+    int flags,
+    int pending);
 
 /* Unmarshal a funcenv */
 static const uint8_t *unmarshal_one_env(
@@ -1251,7 +1258,8 @@ static const uint8_t *unmarshal_one_fiber(
     UnmarshalState *st,
     const uint8_t *data,
     BenderFiber **out,
-    int flags) {
+    int flags,
+    int pending) {
 
     /* Initialize a new fiber with gc friendly defaults. Unmarshalled
      * fibers get a fresh owner id (Step 1): the origin VM's ids are
@@ -1334,10 +1342,19 @@ static const uint8_t *unmarshal_one_fiber(
     BenderTable *fiber_env = NULL;
 
     /* Check for bad flags and ints */
-    if ((int32_t)(frame + BENDER_FRAME_SIZE) > fiber_stackstart ||
+    if (fiber_stackstart < BENDER_FRAME_SIZE ||
+            frame > fiber_stackstart - BENDER_FRAME_SIZE ||
             fiber_stackstart > fiber_stacktop ||
-            fiber_stacktop > fiber_maxstack) {
+            fiber_stacktop > fiber_maxstack ||
+            (frame > 0 && frame < BENDER_FRAME_SIZE)) {
         bender_panic("fiber has incorrect stack setup");
+    }
+
+    /* Extended records encode every pending value and every active frame
+     * slot; each takes at least one byte. Account for the initial header. */
+    if (pending && ((!frame && fiber_stackstart != BENDER_FRAME_SIZE) ||
+                    (size_t)(fiber_stacktop - BENDER_FRAME_SIZE) > (size_t)(st->end - data))) {
+        bender_panic("fiber stack exceeds remaining source");
     }
 
     /* Allocate stack memory */
@@ -1365,6 +1382,10 @@ static const uint8_t *unmarshal_one_fiber(
         int32_t frameflags = readint(st, &data);
         int32_t prevframe = readnat(st, &data);
         int32_t pcdiff = readnat(st, &data);
+        if (stack < BENDER_FRAME_SIZE || prevframe > stack - BENDER_FRAME_SIZE ||
+                (prevframe > 0 && prevframe < BENDER_FRAME_SIZE)) {
+            bender_panic("fiber stackframe does not align with previous frame");
+        }
 
         /* Get frame items */
         Bender *framestack = fiber->data + stack;
@@ -1394,10 +1415,6 @@ static const uint8_t *unmarshal_one_fiber(
         if (!placeholder && pcdiff >= def->bytecode_length) {
             bender_panic("fiber stackframe has invalid pc");
         }
-        if ((int32_t)(prevframe + BENDER_FRAME_SIZE) > stack) {
-            bender_panic("fiber stackframe does not align with previous frame");
-        }
-
         /* Get stack items */
         for (int32_t i = stack; i < stacktop; i++)
             data = unmarshal_one(st, data, fiber->data + i, flags + 1);
@@ -1415,6 +1432,13 @@ static const uint8_t *unmarshal_one_fiber(
     }
     if (stack < 0) {
         bender_panic("fiber has too many stackframes");
+    }
+
+    /* Legacy fibers contain no pending payload even if their saved count is
+     * nonzero. Extended fibers encode exactly stacktop - stackstart values. */
+    if (pending) {
+        for (int32_t i = fiber_stackstart; i < fiber_stacktop; i++)
+            data = unmarshal_one(st, data, fiber->data + i, flags + 1);
     }
 
     /* Check for fiber env */
@@ -1665,9 +1689,11 @@ static const uint8_t *unmarshal_one(
             bender_v_push(st->lookup, *out);
             return data + len;
         }
-        case LB_FIBER: {
+        case LB_FIBER:
+        case LB_FIBER_PENDING: {
             BenderFiber *fiber;
-            data = unmarshal_one_fiber(st, data + 1, &fiber, flags + 1);
+            data = unmarshal_one_fiber(st, data + 1, &fiber, flags + 1,
+                                       *data == LB_FIBER_PENDING);
             *out = bender_wrap_fiber(fiber);
             return data;
         }
