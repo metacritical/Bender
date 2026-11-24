@@ -227,6 +227,7 @@ core_src = [
   'src/core/value.c',
   'src/core/vector.c',
   'src/core/vm.c',
+  'src/core/vm_site_profile.c',
   'src/core/wrap.c',
   'src/core/superops.c',
   'src/core/native_inline.c',
