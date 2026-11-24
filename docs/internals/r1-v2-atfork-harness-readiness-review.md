@@ -1,0 +1,40 @@
+# R1 v2 atfork evidence harness: readiness and authorization review
+
+**AI-authored review under user direction.** Documentation-only assessment of the committed roadmap, atfork contract and plan, and related adversarial decisions. No code was implemented and no build or test was run. The requested decision is about a standalone model, not a runtime implementation.
+
+## Verdict
+
+**NO-GO to implement or run the harness now.** The roadmap authorizes Phase B design and makes R1-v2 implementation contingent on design GO; it does not expressly approve this particular restricted deployment or override the later, committed harness contract's separate authorization and review gate. The contract says implementation of the test harness requires separate authorization and review; the plan offers only a conditional GO, expressly subject to separate explicit implementation authorization and pre-implementation review. The current request asks for a readiness decision and document, expressly **no code/build**. It is not that authorization. Ask the user for an explicit choice before implementing; do not construe silence or a roadmap goal as consent.
+
+The restrictions apply **only to the independently invoked test executable and its reviewed environment**, not to applications, Janet, library users, production deployments, or the existing fork API. Thus asking is not an assertion that this isolated experiment would impose a production restriction. Rather, the committed contract requires an explicit choice even for this narrower, test-only operational contract. No production constraints may be inferred from acceptance of the experiment.
+
+## Value versus risk
+
+The proposed model could produce bounded evidence about checked registration and modeled rejection branches, parent continuation and observed exec/exit statuses at idle boundaries on a specifically reviewed configuration. It may reveal errors or deadlocks in those tested schedules and clarify practical inventory costs. This is incremental infrastructure evidence, not direct validation of a Janet heap-control implementation: the plan explicitly does not link the runtime merely to pass the test, and the baseline has no harness handler. In-flight-borrow negatives prove only that the model refuses to call fork at its guard; they do not exercise a fork interrupting a live operation. An optional unobserved child marker does not demonstrate its execution. A simulated registration failure is not an actual pthread failure; an unavailable real fork-failure case is NOT RUN.
+
+The main Phase B blockers are precisely the properties this model excludes: interrupted publication and signal/callback fork; foreign handler and lock interactions in arbitrary deployments; `_Fork` and other paths; DSO residency and unload; continuing-child behavior; control lifetime, ownership and admission. Successful restricted cases cannot discharge these obligations or upgrade any existing NO-GO. A successful fresh exec is an independent image, not proof of cross-domain identity. The harness is therefore **low/directly limited value toward the Phase B implementation gate**, with a substantial risk of overclaiming and the practical possibility that libc/dependency handler completeness cannot be established at all. There is also real implementation/review cost for POSIX process, signal and child safety. The bounded experiment is potentially worthwhile only if the user specifically wants that narrow operational evidence and accepts that it may yield INVALID/UNSUPPORTED or no usable case; it is not a prerequisite established by the roadmap and should not displace work on the decisive proofs.
+
+## Existing decisions remain binding
+
+- [Atfork drain design](r1-v2-atfork-drain-design.md): **NO-GO** for a portable, non-invasive process-wide drain in the unrestricted application model; same-thread interruption, foreign lock cycles, incomplete interception and child safety are independent blockers.
+- [Heap-control lifetime review](r1-v2-heap-control-lifetime-adversarial-review.md) and [POSIX heap-control design](r1-v2-posix-heap-control-design.md): **NO-GO** even for the present default-off heap-only experiment; a resident child-disable sketch does not establish interrupted-publication safety or compatible lifecycle behavior.
+- [Lifecycle scaffold review](r1-v2-lifecycle-scaffold-adversarial-review.md), [owner metadata review](r1-v2-owner-metadata-adversarial-review.md), and [owner registry lifecycle closure](r1-v2-owner-registry-lifecycle-closure.md): **NO-GO** for their respective instrumentation or private prototypes pending lifecycle, concurrency, failure and ABI gates. [Owner-token routing](r1-v2-owner-token-routing-design.md) and [FuncDef wrapper](r1-v2-funcdef-wrapper-design.md) likewise remain **NO-GO** for their prototypes.
+- [Provenance adversarial review](r1-v2-provenance-adversarial-review.md): **NO-GO** for adopting the proposed final design or implementing disabled/enabled provenance now; provenance-dependent Phase B implementation remains paused. A test-only model does not authorize native admission, ownership authority, a registry or routing.
+
+These decisions address different artifacts and failure modes. None is reversed by conditional permission to design the harness or by any future passing harness result.
+
+## Exact authorization boundary and next decision
+
+**What is authorized now:** this document and read-only analysis. No source, build integration, build, execution, runtime behavior, public API, deployment, ABI, or default change is authorized by this request.
+
+**Choice to put to the user:** “Should we implement the separately invoked, opt-in atfork evidence model under the committed test-only restrictions, accepting that it may be unsupported and cannot validate the runtime design; or defer it and prioritize the unresolved Phase B proofs?” Approval, if given, must be for the standalone model—not an application restriction—and should identify the intended target configuration and whether a separately reviewed execution is desired. Do not treat approval to implement as automatic permission to build or run if the user's instruction still prohibits those actions; obtain authorization for those actions separately as needed.
+
+Even with that choice, the plan requires an independent pre-implementation review of the plan, target-specific async-signal-safe path and closed-world inventory. Before any enabled case, substantiate the exact executable, OS/libc/toolchain and dependency/handler inventory and order, residency, signal and process-creation assumptions, and reviewed child path. An unknown handler, unresolved order, unreviewed dependency or unsafe child operation makes the configuration INVALID/UNSUPPORTED; symbol searches or successful runs alone cannot establish completeness. External supervision must bound and classify timeouts and cleanup without unsafe child behavior. Report PASS, FAIL, INVALID/UNSUPPORTED, TIMEOUT and NOT RUN as defined in the plan; no missing case becomes a pass. The optional marker requires separate target/toolchain proof, otherwise omit it. Single-threaded continuing-child work is deferred pending its own audit.
+
+Any change to the runtime, enabled diagnostic backend, atfork handler in production, application fork/callback/signal/unload behavior, provenance or native admission requires a distinct design, independent reviews and explicit authorization under the applicable gates. A harness approval, implementation, or passing run grants none of those permissions.
+
+## Source basis
+
+- [Certified optimization execution roadmap](certified-optimization-execution-roadmap.md), Phase B and promotion rules; B2 is conditional on design GO.
+- [Atfork test contract](r1-v2-atfork-test-contract.md), committed in `3e5388c3f`, and [standalone harness plan](r1-v2-atfork-evidence-harness-plan.md): separate authorization, pre-review, restricted test deployment and evidence limits.
+- The linked R1 v2 designs and adversarial reviews above; decisions are tied to their stated source snapshots, not presented as exhaustive new source audits.

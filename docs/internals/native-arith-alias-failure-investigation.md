@@ -1,0 +1,21 @@
+# Native arithmetic alias failure investigation
+
+AI-authored investigation and test correction under user direction. Independent review subsequently gave GO for this narrow test-only correction, not a broader native-division correctness claim.
+
+## Result
+
+The ordinary full-suite failure at `test/suite-native-arith-alias.ben:58` is a **stale test expectation**, not evidence of a new runtime correctness regression or a stale binary. The test expected the `divd` alias to emit `NX_NUM` checks and a runtime S4 bit-4 gate whenever the unrelated `s4b-on` compiler switch was enabled. Commit `a71e8df32` intentionally quarantined loop-executor division unconditionally because generated C can differ from VM NaN sign/payload semantics. The emitter now canonicalizes `divd` to `div` and emits `NX_BOUNDARY(0); /* div: VM executes once */`; it no longer emits C division or the S4 bit-4 gate. Other arithmetic retains both numeric guards. The test had not been updated with the quarantine. Do not re-enable division to make the old assertion pass.
+
+## Reproduction and controls
+
+On Darwin arm64, Apple clang 21.0.0, separate clean `git archive` snapshots were rebuilt with `make -j4`; no shared workspace build products were used. Baseline was the reported `3e5388c3fa8811d62c13cc51cdc76d6db7deee55`; current HEAD was `04e11db140379cab83bba6c4c204ac5c55053df1`. The immediately preceding commit `9405eca8620621e2fbe0326621497b56b17d3d00` was also checked. Each unmodified snapshot failed at line 58 with S4 unset, in both a fresh ordinary build (`build/.native-executors-mode` = `disabled`) and a rebuild using `make -j4 NATIVE_EXECUTORS=1` (stamp = `enabled`, runtime `BENDER_NATIVE_EXECUTORS=1`). For HEAD and 9405eca, `BENDER_NATIVE_S4=1` also failed; `BENDER_NATIVE_S4=0` passed 144 checks. The test directly calls the source emitter: runtime executor activation does not determine this generated text. The compiler switch `BENDER_NATIVE_S4` controls `s4b-on`, explaining the misleading configuration-dependent assertion.
+
+The clean pre-quarantine parent `f42bc2a24e8ca6ec3c4de4e04c5f97a9449056ae`, freshly built in ordinary mode, passed the original test with S4 unset (147 checks). `git show a71e8df32 -- tools/loop-executor.ben` shows removal of the native divide block and its replacement with the boundary rationale. Identical HEAD and 9405eca emitter and test hashes further rule out their difference as the cause. These controls isolate the incompatibility to the test's pre-quarantine assumptions, not prove every possible native path correct.
+
+## Correction and verification
+
+The AI-authored narrow test correction retains generic/alias generated-code equality and numeric guards for add/subtract/multiply, and explicitly asserts the division alias's VM boundary and absence of the old C quotient. It removes the obsolete dependency on `s4b-on`. It changes no runtime or generated implementation.
+
+Using freshly rebuilt clean HEAD runtimes while executing the corrected working-tree test and emitter sources, all 16 combinations passed 145 checks: compile-time native disabled/enabled; `BENDER_NATIVE_S4=0/1`; `BENDER_NATIVE_S4_CFUN=0/1`; and environment `BENDER_NATIVE_TELEMETRY=0/1`, with runtime executors requested. The environment telemetry variable is not evidence of compile-time telemetry selection: `BENDER_NATIVE_TELEMETRY` is a C preprocessor switch. A separate fresh native-enabled build with `CFLAGS='-O2 -DBENDER_NATIVE_TELEMETRY=0'` was verified in the compile log and also passed the corrected test; default builds use the source default of telemetry enabled. The native-mode stamp tracks native/commit-probe mode, not arbitrary `CFLAGS`, so a clean separate tree is important for that control.
+
+On the clean reported baseline with a native-enabled rebuild, `BENDER_AOT_TEST_ROOT=<unique scratch> make NATIVE_EXECUTORS=1 test-native-divide` passed: eight main-region shape combinations and four 605-check exact-bit/VM-exit runs across ordinary and non-NaN-box modes and runtime settings. This is existing targeted quarantine evidence, not a comprehensive floating-point or full-suite proof. The full suite was not rerun for this investigation. Independent review reproduced the 16-case matrix and native-divide gate and approved only the narrow expectation correction.
