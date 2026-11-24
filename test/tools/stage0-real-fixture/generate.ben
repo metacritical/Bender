@@ -1,0 +1,5 @@
+# AI-authored non-executing shape candidate; never register or dispatch it.
+(import ../../../tools/loop-executor :as executor)
+(def d (disasm (asm '{:arity 1 :slotcount 2 :bytecode [(mkscr 1 0) (ret 1) (jmp 0)]})))
+(assert (executor/eligible? d))
+(spit ((dyn :args) 1) (executor/emit 970 d))
