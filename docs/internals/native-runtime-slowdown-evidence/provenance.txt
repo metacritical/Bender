@@ -1,0 +1,13 @@
+Tue Nov 24 19:09:14 UTC 2026
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin25.6.0
+Thread model: posix
+InstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
+88f036cdc1ffc22e5aed6910ffbb6a87a36bf1933f3e8fe37e4f1e16730a3925  /private/tmp/bender-decomp.NyZz2v/r1/checkout/build/libbender.a
+f2a28a1f0247e1739808d3e07c80b39ea79220c88d7349baf9741936c77b0ec2  /private/tmp/bender-decomp.NyZz2v/r2/checkout/build/libbender.a
+55d6cb41a12f0b441d5a216395f422e933b3181b6bd79ec6b1493300c64fd4c3  /private/tmp/bender-decomp.NyZz2v/r3/checkout/build/libbender.a
+3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff  bench/benchmarksgame/expected/perf/binary-trees.16.out
+501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8  bench/benchmarksgame/expected/perf/k-nucleotide.400000.out
+b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1  bench/benchmarksgame/expected/perf/mandelbrot.1600.out
+667597dec208f0766aaf21af6cffa1344c568e59d1e3cda9d32a4ba0e302c849  bench/benchmarksgame/expected/perf/fasta.700000.sha256
+e625b0d3c6a3a83de6a9ba2b38c31010494539375c09096359e4286f56beaee0  bench/benchmarksgame/expected/input.400000.fa
