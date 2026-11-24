@@ -7679,6 +7679,7 @@
      "src/core/compile_internal.h"
      "src/core/bytecode_internal.h"
      "src/core/bytecode_capture_model.h"
+     "src/core/native_registry_internal.h"
      "src/core/emit.h"
      "src/core/symcache.h"
      # AI-authored (bytecode increment 2): superinstruction support.

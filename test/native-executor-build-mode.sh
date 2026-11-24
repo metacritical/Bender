@@ -12,7 +12,7 @@ mkdir "$root/repo"
 git archive HEAD | tar -x -C "$root/repo"
 # Include the scoped build inputs being tested before they are committed.
 cp Makefile "$root/repo/Makefile"
-for path in src/boot/boot.ben src/core/gc_fast.h src/core/value.c; do
+for path in src/boot/boot.ben src/core/gc_fast.h src/core/value.c src/core/native_registry.c src/core/native_registry_internal.h src/include/bender.h; do
     mkdir -p "$root/repo/$(dirname "$path")"
     cp "$path" "$root/repo/$path"
 done

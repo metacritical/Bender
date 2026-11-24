@@ -20,6 +20,18 @@
 * IN THE SOFTWARE.
 */
 
+/* Native executors require a verified registry synchronization backend on
+ * platforms whose registry implementation has not been independently
+ * validated. Keep these guards in the implementation so they cover both the
+ * split-source build and generated amalgamation, without affecting ordinary
+ * interpreter builds. */
+#if defined(BENDER_PLAN9) && defined(BENDER_NATIVE_EXECUTORS)
+#error "Plan 9 native executors require the verified registry synchronization backend"
+#endif
+#if (defined(BENDER_WINDOWS) || defined(_WIN32) || defined(WIN32)) && defined(BENDER_NATIVE_EXECUTORS)
+#error "Windows native executors require the verified Windows registry backend"
+#endif
+
 /* AI-authored module split: native executor descriptors: exact structural
  * match, revalidation, registration, registry and buckets, lazy attach,
  * epochs and stats. Moved verbatim from src/core/bytecode.c
@@ -32,6 +44,27 @@
 #include "gc.h"
 #include "util.h"
 #include "vector.h"
+#endif
+
+/* AI-authored private registry synchronization. Descriptors and their referenced
+ * storage must remain immutable and live for the process lifetime. */
+#ifdef BENDER_NATIVE_EXECUTORS
+#if defined(BENDER_WINDOWS)
+#include <windows.h>
+static SRWLOCK native_registry_lock = SRWLOCK_INIT;
+static void registry_lock(void) { AcquireSRWLockExclusive(&native_registry_lock); }
+static void registry_unlock(void) { ReleaseSRWLockExclusive(&native_registry_lock); }
+#elif defined(BENDER_POSIX) && !defined(BENDER_PLAN9)
+#include <pthread.h>
+static pthread_mutex_t native_registry_lock = PTHREAD_MUTEX_INITIALIZER;
+static void registry_lock(void) { if (pthread_mutex_lock(&native_registry_lock)) abort(); }
+static void registry_unlock(void) { if (pthread_mutex_unlock(&native_registry_lock)) abort(); }
+#else
+#error "Native registry requires a supported POSIX or Windows synchronization backend"
+#endif
+#endif
+#ifndef BENDER_AMALG
+#include "native_registry_internal.h"
 #endif
 
 /* Validate on entry, never on generated inner-loop label transitions. Native
@@ -217,6 +250,18 @@ static int32_t native_registry_chain[BENDER_NATIVE_REGISTRY_MAX]; /* next idx, -
 static int32_t native_registry_len;
 static uint64_t native_registry_overflows; /* adds refused: registry full */
 static uint32_t native_registry_gen;
+static int native_registry_poison;
+static int native_registry_warned;
+
+#ifdef BENDER_NATIVE_REGISTRY_TESTING
+/* Test-only seam: use before publication, never in a production build. */
+void bender_native_registry_test_near_wrap(void) {
+    registry_lock();
+    if (native_registry_len == 0 && native_registry_gen == 0 && !native_registry_poison)
+        native_registry_gen = UINT32_MAX - 1;
+    registry_unlock();
+}
+#endif
 
 /* Rolling FNV-1a over the exact scalar shape and every bytecode word.
  * Equal keys are necessary for an exact structural match, never
@@ -267,26 +312,30 @@ int bender_native_region_allowed(const BenderNativeCode *n, uint32_t pc) {
 void bender_native_registry_add(const BenderNativeCode *n) {
 #ifdef BENDER_NATIVE_EXECUTORS
     if (!n || !n->execute) return;
-    if (native_registry_len < BENDER_NATIVE_REGISTRY_MAX) {
+    uint64_t key = native_shape_key(n->length, n->slotcount, n->arity,
+                                    n->min_arity, n->max_arity, n->flags,
+                                    n->constants_length, n->words);
+    int warn = 0;
+    registry_lock();
+    if (native_registry_len < BENDER_NATIVE_REGISTRY_MAX &&
+            native_registry_gen != UINT32_MAX && !native_registry_poison) {
         int32_t idx = native_registry_len++;
-        uint64_t key = native_shape_key(n->length, n->slotcount, n->arity,
-                                        n->min_arity, n->max_arity, n->flags,
-                                        n->constants_length, n->words);
         uint32_t b = (uint32_t)key & (BENDER_NATIVE_REGISTRY_BUCKETS - 1);
         native_registry[idx] = n;
         native_registry_keys[idx] = key;
         native_registry_chain[idx] = native_registry_buckets[b] - 1;
         native_registry_buckets[b] = idx + 1;
     } else {
-        static int warned;
-        native_registry_overflows++;
-        if (!warned) {
-            warned = 1;
-            fprintf(stderr, "bender: native descriptor registry full (%d); "
-                    "further executors cannot attach\n", BENDER_NATIVE_REGISTRY_MAX);
+        if (native_registry_len == BENDER_NATIVE_REGISTRY_MAX) {
+            if (native_registry_overflows != UINT64_MAX) native_registry_overflows++;
+            if (!native_registry_warned) { native_registry_warned = 1; warn = 1; }
         }
+        native_registry_poison = 1;
     }
-    native_registry_gen++;
+    if (native_registry_gen != UINT32_MAX) native_registry_gen++;
+    registry_unlock();
+    if (warn) fprintf(stderr, "bender: native descriptor registry full (%d); "
+                      "further executors cannot attach\n", BENDER_NATIVE_REGISTRY_MAX);
     bender_vm.native_possible = 1;
     bender_vm.native_epoch++; /* conservative: publication can enable attachment */
     bender_vm.native_code_epoch++;
@@ -302,7 +351,10 @@ void bender_native_invalidate(void) {
 
 int bender_native_registry_count(void) {
 #ifdef BENDER_NATIVE_EXECUTORS
-    return native_registry_len;
+    registry_lock();
+    int count = native_registry_len;
+    registry_unlock();
+    return count;
 #else
     return 0;
 #endif
@@ -310,58 +362,73 @@ int bender_native_registry_count(void) {
 
 uint32_t bender_native_registry_generation(void) {
 #ifdef BENDER_NATIVE_EXECUTORS
-    return native_registry_gen;
+    registry_lock();
+    uint32_t generation = native_registry_gen;
+    registry_unlock();
+    return generation;
 #else
     return 0;
 #endif
 }
 
-const BenderNativeCode *bender_native_unique_lookup(BenderFuncDef *d) {
+/* The result describes one complete registry generation, but is not an
+ * execution lease. Matching/verification happens outside the lock. Retry if
+ * publication intervened before the final locked observation. */
+BenderNativeRegistrySnapshot bender_native_registry_snapshot(BenderFuncDef *d) {
+    BenderNativeRegistrySnapshot result = {0, NULL, 0, 0};
 #ifdef BENDER_NATIVE_EXECUTORS
-    if (!d) return NULL;
-#ifdef BENDER_NATIVE_KNOWN_LOOKUP_HOOK
-    BENDER_NATIVE_KNOWN_LOOKUP_HOOK(d);
-#endif
-    uint64_t key = native_def_key(d);
-    uint32_t bucket = (uint32_t)key & (BENDER_NATIVE_REGISTRY_BUCKETS - 1);
-    const BenderNativeCode *unique = NULL;
-    for (int32_t i = native_registry_buckets[bucket] - 1; i >= 0;
-            i = native_registry_chain[i]) {
-        if (native_registry_keys[i] != key ||
-                !native_shape_prefilter(d,native_registry[i])) continue;
-        if (bender_native_matches(d,native_registry[i])) {
-            if (unique) return NULL;
-            unique = native_registry[i];
+    const BenderNativeCode *candidates[BENDER_NATIVE_REGISTRY_MAX];
+    uint64_t key = d ? native_def_key(d) : 0;
+    for (;;) {
+        int count = 0;
+        registry_lock();
+        result.generation = native_registry_gen;
+        result.poisoned = native_registry_poison;
+        if (d && !result.poisoned) {
+            uint32_t bucket = (uint32_t)key & (BENDER_NATIVE_REGISTRY_BUCKETS - 1);
+            for (int32_t i = native_registry_buckets[bucket] - 1; i >= 0;
+                    i = native_registry_chain[i])
+                if (native_registry_keys[i] == key) candidates[count++] = native_registry[i];
         }
+        registry_unlock();
+        result.unique = NULL;
+        result.ambiguous = 0;
+        for (int i = 0; i < count; i++) {
+            if (native_shape_prefilter(d, candidates[i]) && bender_native_matches(d, candidates[i])) {
+                if (result.unique) { result.unique = NULL; result.ambiguous = 1; break; }
+                result.unique = candidates[i];
+            }
+        }
+        registry_lock();
+        int stable = result.generation == native_registry_gen &&
+                     result.poisoned == native_registry_poison;
+        registry_unlock();
+        if (stable) break;
     }
-    return unique;
 #else
     (void)d;
-    return NULL;
 #endif
+    return result;
+}
+
+const BenderNativeCode *bender_native_unique_lookup(BenderFuncDef *d) {
+#ifdef BENDER_NATIVE_KNOWN_LOOKUP_HOOK
+    if (d) BENDER_NATIVE_KNOWN_LOOKUP_HOOK(d);
+#endif
+    return bender_native_registry_snapshot(d).unique;
 }
 
 int bender_native_try_attach(BenderFuncDef *d) {
 #ifdef BENDER_NATIVE_EXECUTORS
-    d->native_attach_gen = native_registry_gen;
+    d->native_attach_gen = bender_native_registry_generation();
     if (d->native_code) return 1; /* explicit registration already won */
     bender_vm.native_attach_attempts++;
-    uint64_t key = native_def_key(d);
-    uint32_t b = (uint32_t)key & (BENDER_NATIVE_REGISTRY_BUCKETS - 1);
-    const BenderNativeCode *unique = NULL;
-    int ambiguous = 0, prehits = 0;
-    for (int32_t ci = native_registry_buckets[b] - 1; ci >= 0 && !ambiguous;
-            ci = native_registry_chain[ci]) {
-        if (native_registry_keys[ci] != key) continue; /* bucket slot collision */
-        const BenderNativeCode *n = native_registry[ci];
-        if (!native_shape_prefilter(d, n)) continue; /* 64-bit key collision guard */
-        prehits++;
-        if (bender_native_matches(d, n)) {
-            if (unique) ambiguous = 1;
-            else unique = n;
-        }
-    }
-    (void)prehits; /* only read by BENDER_NATIVE_ATTACH_DEBUG diagnostics */
+    BenderNativeRegistrySnapshot snapshot = bender_native_registry_snapshot(d);
+    d->native_attach_gen = snapshot.generation;
+    const BenderNativeCode *unique = snapshot.unique;
+    int ambiguous = snapshot.ambiguous;
+    int prehits = 0; /* legacy diagnostic; matching now occurs outside the lock */
+    (void)prehits;
     if (ambiguous) {
         bender_vm.native_attach_ambiguous++;
         return 0;
@@ -414,7 +481,12 @@ uint64_t bender_native_stat(int which) {
         case BENDER_NATIVE_STAT_GC_MINOR: return bender_vm.work_gc_minor;
         case BENDER_NATIVE_STAT_GC_FIBER_MINOR: return bender_vm.work_gc_fiber_minor;
         case BENDER_NATIVE_STAT_GC_PROCESS_MINOR: return bender_vm.work_gc_process_minor;
-        case BENDER_NATIVE_STAT_REGISTRY_OVERFLOWS: return native_registry_overflows;
+        case BENDER_NATIVE_STAT_REGISTRY_OVERFLOWS: {
+            registry_lock();
+            uint64_t overflows = native_registry_overflows;
+            registry_unlock();
+            return overflows;
+        }
         default: return 0;
     }
 #else

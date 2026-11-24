@@ -1363,6 +1363,9 @@ typedef struct BenderNativeCode {
     uint32_t shift_boundary_contract; /* opt-in boxed main-region only; default0 */
     const uint64_t *known_capture_mask; /* proven plain-call sites; same mask length */
 } BenderNativeCode;
+/* Explicitly attach one structurally matching descriptor to a function.
+ * The caller must keep the descriptor and its referenced metadata immutable
+ * and live for every later execution. */
 BENDER_API int bender_native_register(BenderFunction *, const BenderNativeCode *);
 BENDER_API int bender_native_matches(BenderFuncDef *, const BenderNativeCode *);
 BENDER_API int bender_native_poll(int condition);
@@ -1512,9 +1515,11 @@ BENDER_API int32_t bender_native_core_predicate_n(Bender callee, Bender x, Bende
 BENDER_API void bender_native_table_kv_set(BenderTable *t, BenderKV *kv, Bender key, Bender value);
 /* Stage 2: VM-boundary regions. region_allowed gates whole-definition
  * validation to useful native starts (>= 3 native operations ahead).
- * registry_add publishes a linked descriptor; try_attach performs the
- * unique-candidate structural match against a definition (ambiguous
- * identity refuses). Both are no-ops without BENDER_NATIVE_EXECUTORS. */
+ * registry_add publishes a linked descriptor; the descriptor, its words,
+ * constants, masks, executable code and owning image must remain immutable and
+ * process-live. try_attach performs the unique-candidate structural match
+ * against an exclusively owned definition (ambiguous identity refuses). Both
+ * are no-ops without BENDER_NATIVE_EXECUTORS. */
 BENDER_API int bender_native_region_allowed(const BenderNativeCode *n, uint32_t pc);
 BENDER_API void bender_native_registry_add(const BenderNativeCode *n);
 BENDER_API int bender_native_registry_count(void);

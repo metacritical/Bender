@@ -201,7 +201,8 @@ endif
 
 BENDER_HEADERS=src/include/bender.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
-BENDER_LOCAL_HEADERS=src/core/features.h \
+BENDER_LOCAL_HEADERS=src/core/native_registry_internal.h \
+                   src/core/features.h \
 					src/core/gc_fast.h \
 					src/core/util.h \
 					src/core/layout.h \
@@ -609,6 +610,14 @@ test-profiled: $(BENDER_TARGET) $(TEST_SCRIPTS)
 test-build-mode:
 	@sh test/native-executor-build-mode.sh
 
+.PHONY: test-plan9-native-gate
+test-plan9-native-gate:
+	@sh test/plan9-native-compile-gate.sh
+
+.PHONY: test-windows-native-gate
+test-windows-native-gate:
+	@sh test/windows-native-compile-gate.sh
+
 # AI-authored: installs into a private PREFIX and builds a native AOT program
 # with the installed tools from outside the repo. POSIX hosts only.
 # The script runs `make install LDCONFIG=` (an empty LDCONFIG skips ldconfig, so
@@ -839,6 +848,22 @@ test-native-registry-overflow: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' N_BUILD_CFLAGS='$(BUILD_CFLAGS)' N_LDFLAGS='$(LDFLAGS)' N_CLIBS='$(CLIBS)' \
 	 sh test/suite-native-registry-overflow.sh
+
+# AI-authored POSIX registry concurrency stress (also supports sanitizer flags).
+.PHONY: test-native-registry-concurrent
+test-native-registry-concurrent: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-registry-concurrent requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' N_BUILD_CFLAGS='$(BUILD_CFLAGS)' N_LDFLAGS='$(LDFLAGS)' N_CLIBS='$(CLIBS)' \
+	 sh test/suite-native-registry-concurrent.sh
+
+# AI-authored isolated matching/wrap tests; TSAN instruments the whole runtime.
+.PHONY: test-native-registry-matching test-native-registry-matching-tsan
+test-native-registry-matching:
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} CC='$(HOSTCC)' sh test/suite-native-registry-matching.sh
+
+test-native-registry-matching-tsan:
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} CC='$(HOSTCC)' REGISTRY_TEST_CFLAGS='-O1 -g -fsanitize=thread -fno-omit-frame-pointer' REGISTRY_TEST_LDFLAGS='-fsanitize=thread' sh test/suite-native-registry-matching.sh
 
 # Keep the probe-only runtime and fixture under /tmp, without touching the
 # caller's ordinary build products. The script builds both ABI modes.
