@@ -1,4 +1,4 @@
-;;; AI-authored best-arm copy: unchanged shipped implementation.
+;;; AI-authored best arm: bounded fixnum random generator.
 ;;;; AI-authored SBCL translation of bench/benchmarksgame/fasta.ben.
 ;;;; Definitions only: callers invoke CL-USER::GAME-MAIN with an integer N.
 
@@ -41,17 +41,17 @@
 
 (declaim (inline fasta-random fasta-select))
 (defun fasta-random (seed)
-  (declare (type fixnum seed))
+  (declare (type (integer 0 139967) seed))
   (let ((next (mod (+ (* seed +fasta-ia+) +fasta-ic+) +fasta-im+)))
-    (declare (type fixnum next))
+    (declare (type (integer 0 139967) next))
     (values next (/ (* 1.0d0 next) +fasta-im+))))
 
 (defun fasta-select (cumulative characters seed)
   (declare (type (simple-array double-float (*)) cumulative)
            (type simple-string characters)
-           (type fixnum seed))
+           (type (integer 0 139967) seed))
   (multiple-value-bind (next random) (fasta-random seed)
-    (declare (type fixnum next) (type double-float random))
+    (declare (type (integer 0 139967) next) (type double-float random))
     (let ((i 0) (n (length cumulative)))
       (declare (type fixnum i n))
       (loop while (and (< i n) (not (< random (aref cumulative i)))) do
@@ -86,7 +86,8 @@
   (declare (type (simple-array (unsigned-byte 8) (*)) buffer)
            (type (simple-array double-float (*)) cumulative)
            (type simple-string characters)
-           (type fixnum position count seed))
+           (type fixnum position count)
+           (type (integer 0 139967) seed))
   (let ((column 0))
     (declare (type fixnum column))
     (dotimes (i count)
@@ -119,7 +120,8 @@
          (buffer (make-array size :element-type '(unsigned-byte 8)))
          (position 0)
          (seed 42))
-    (declare (type fixnum one-count two-count three-count size position seed))
+    (declare (type fixnum one-count two-count three-count size position)
+             (type (integer 0 139967) seed))
     (labels ((header (text)
                (declare (type simple-string text))
                (setf (aref buffer position) 62)

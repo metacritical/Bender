@@ -4,7 +4,7 @@
 
 (in-package #:cl-user)
 
-(declaim (optimize (speed 3) (safety 0)))
+(declaim (optimize (speed 3) (safety 0) (debug 0)))
 
 (declaim (inline mandel-iter))
 (defun mandel-iter (cr ci)
@@ -29,7 +29,7 @@
 
 (defun game-main (n)
   "Emit the Mandelbrot PBM for integer N to stdout (file descriptor 1)."
-  (declare (type integer n))
+  (declare (type (integer 0 #.(floor most-positive-fixnum 2)) n))
   (let* ((row-bytes (ceiling n 8))
          (header (format nil "P4~%~D ~D~%" n n))
          (header-length (length header))
@@ -37,13 +37,14 @@
          (output (make-array (+ header-length payload-length)
                              :element-type '(unsigned-byte 8)))
          (position 0))
+    (declare (type fixnum row-bytes header-length payload-length position))
     ;; The binary fd stream is deliberately created only at the entry point.
     (let ((stream (sb-sys:make-fd-stream 1
                                          :output t
                                          :element-type '(unsigned-byte 8)
                                          :buffering :full)))
       (declare (type stream stream))
-      (loop for index below header-length do
+      (loop for index fixnum below header-length do
         (setf (aref output position)
               (char-code (char header index)))
         (incf position))

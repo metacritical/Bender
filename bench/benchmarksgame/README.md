@@ -182,7 +182,7 @@ The optional `regex-redux` task *is* ported (see above), using PEGs.
 ## Fairness stance per program
 
 This AI-authored comparison identifies implementation choices; the current
-`sbcl-best` arm is **partial**, not yet an expert-tuned baseline. An elapsed-time
+`sbcl-best` arm is an AI-authored best-effort implementation. An elapsed-time
 ratio compares entire implementations, including these data representations and
 I/O choices; it is not a pure VM-versus-compiler speed ratio.
 
@@ -190,13 +190,13 @@ I/O choices; it is not a pure VM-versus-compiler speed ratio.
 | --- | --- | --- | --- |
 | binary-trees | Cons cells; safety 1; textual output | Fixnum recursive return types; avoid recursive inline expansion | Cons cells versus two-slot arrays |
 | fannkuch | Typed arrays; safety 1; textual output | Copy, unchanged except header | No documented algorithm mismatch |
-| fasta | Typed arrays and buffered output; safety 1 | Copy, unchanged except header | Slab buffering versus a single big array |
-| mandelbrot | Numeric declarations; safety 3; binary output | Safety 0 | No documented algorithm mismatch |
+| fasta | Typed arrays and buffered output; safety 1 | Bounded fixnum LCG; identical floating-point conversion | Slab buffering versus a single big array |
+| mandelbrot | Numeric declarations; safety 3; binary output | Safety 0 and fixnum loop bounds | No documented algorithm mismatch |
 | nbody | General boxed vectors and safety 3 | Specialized double arrays, declarations, safety 0 | Array element representation differs |
 | spectralnorm | Boxed simple vectors and safety 3 | Specialized double arrays, fixnums, inline helper, safety 0 | Array element representation differs |
 | revcomp | Character streams and safety 3 | Buffered binary streams and byte-vector processing | As-shipped character streams versus Bender byte buffer |
-| k-nucleotide | Character streams and safety 3 | Buffered binary streams and byte-vector processing | As-shipped character streams versus Bender byte buffer |
-| regex-redux | Character streams, fixed hand matcher, safety 3 | Buffered binary streams and byte-vector hand matcher | Hand matcher versus PEG |
+| k-nucleotide | Character streams and safety 3 | Buffered binary streams, byte-vector processing, fixnum k-mer counts | As-shipped character streams versus Bender byte buffer |
+| regex-redux | Character streams, fixed hand matcher, safety 3 | Buffered binary streams and fixnum-indexed byte-vector hand matcher | Hand matcher versus PEG |
 
-The partially tuned arm must not be described as a completed best-SBCL result;
-compiler notes and measurements are needed alongside any published ratio.
+Compiler notes outside the hot loops remain in initialization and formatting;
+measurements and algorithmic differences should accompany any published ratio.

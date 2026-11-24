@@ -16,12 +16,13 @@
             (loop for i fixnum below n do (vector-push-extend (aref chunk i) result)))
     (coerce result '(simple-array (unsigned-byte 8) (*)))))
 
-(declaim (inline rr-char= rr-member-char-p))
+(declaim (inline rr-char= rr-member-char-p rr-string=))
 (defun rr-char= (a b) (declare (type (or null (unsigned-byte 8)) a b)) (and a b (= a b)))
 (defun rr-string= (text word &key (start1 0) end1)
   (declare (type (simple-array (unsigned-byte 8) (*)) text)
-           (type string word) (type fixnum start1))
+           (type simple-string word) (type fixnum start1) (type (or null fixnum) end1))
   (let ((end (or end1 (length text))))
+    (declare (type fixnum end))
     (and (= (- end start1) (length word))
          (loop for j fixnum from start1 below end for c across word
                always (= (aref text j) (char-code c))))))
@@ -98,6 +99,7 @@
 (defun rr-count-eight-mer (pattern text)
   (declare (type fixnum pattern) (type (simple-array (unsigned-byte 8) (*)) text))
   (let ((i 0) (count 0) (n (length text)))
+    (declare (type fixnum i count n))
     (loop while (<= (+ i 8) n) do
       (if (rr-eight-mer-match-p pattern text i)
           (progn (incf count) (incf i 8))
@@ -129,11 +131,13 @@
   (declare (type fixnum rule) (type simple-string replacement) (type (simple-array (unsigned-byte 8) (*)) text))
   (let ((out (rr-output-buffer)))
     (let ((i 0) (n (length text)))
+      (declare (type fixnum i n))
       (loop while (< i n) do
         (let ((match (rr-magic-match rule text i)))
           (if match
-              (let ((end (if (integerp match) (1+ match)
-                             (+ i (if (= rule 2) 2 4)))))
+              (let ((end (if (integerp match) (the fixnum (1+ (the fixnum match)))
+                             (the fixnum (+ i (if (= rule 2) 2 4))))))
+                (declare (type fixnum end))
                 (when (= rule 1) (setf end (+ i 3)))
                 (loop for c across replacement do (vector-push-extend (char-code c) out))
                 (setf i end))

@@ -37,11 +37,13 @@
   (let ((counts (make-hash-table :test #'equalp))
         (limit (- (length bases) width)))
     (loop for i fixnum from 0 to limit do
-      (let ((key (subseq bases i (+ i width))))
-        (setf (gethash key counts 0) (1+ (gethash key counts 0)))))
+      (let ((key (subseq bases i (the fixnum (+ i width)))))
+        (declare (type (simple-array (unsigned-byte 8) (*)) key))
+        (setf (gethash key counts) (the fixnum (1+ (the fixnum (gethash key counts 0)))))))
     counts))
 
 (defun byte-vector< (a b)
+  (declare (type (simple-array (unsigned-byte 8) (*)) a b))
   (loop for x across a for y across b
         when (/= x y) do (return (< x y))
         finally (return (< (length a) (length b)))))
