@@ -11,6 +11,18 @@
 (import ./loop-executor :as loop-executor)
 (import ./loop-executor-call :as call-ladder)
 
+# AI-authored: mutable captured-state plan loads only on explicit opt-in.
+(def- captured-source-file (dyn :current-file))
+(var- captured-module-env nil)
+(defn- captured-module []
+  (if (not= "1" (os/getenv "BENDER_NATIVE_CAPTURED_STATE_LEAF")) nil
+    (do
+      (when (nil? captured-module-env)
+        (def path (with-dyns [:current-file captured-source-file]
+                    (module/expand-path "native-captured-state-production.ben" ":cur:/:all:")))
+        (set captured-module-env (require (string path))))
+      captured-module-env)))
+
 # AI-authored: new private ABI producer is loaded only on explicit opt-in.
 (def- private-source-file (dyn :current-file))
 (var- private-module-env nil)
@@ -83,6 +95,8 @@
   # resolves attachment by exact validation, never by name.
   (def executors @[])
   (def private-env (private-module))
+  (def captured-env (captured-module))
+  (def captured-plans @{})
   (def private-plans @{})
   (def private-kernels @{})
   (when private-env
@@ -121,6 +135,7 @@
                  (not (get ffi-alias-names (d :name))))
           (((private-env 'plan) :value) d) nil))
       (def private-eligible (if private-plan (private-plan :ok) false))
+      (def captured-eligible (if captured-env (((captured-env 'pattern?) :value) d) false))
       (def loop-eligible (loop-executor/eligible? d))
       (def leaf-eligible (and (not loop-eligible)
                               (not (get ffi-alias-names (d :name)))
@@ -135,7 +150,7 @@
                " envs=" (length (or (d :environments) [])) " defs=" (length (or (d :defs) []))
                " words=" (if (d :bytecode-words) "y" "n") " vararg=" (d :vararg)))
       (when (and (nil? ((get defs id) :name-duplicate))
-                 (or loop-eligible leaf-eligible private-eligible))
+                 (or loop-eligible leaf-eligible private-eligible captured-eligible))
         (def key [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
                   (map (fn [x] (if (loop-executor/primitive-constant? x)
                                 (tuple (type x) x)
@@ -146,6 +161,7 @@
           (put emitted-descriptors key true)
           (array/push executors id)
           (when private-eligible (put private-plans id private-plan))
+          (when captured-eligible (put captured-plans id true))
           (put executor-keys id key)
           (print "native-executor " id " " (d :name) (if leaf-eligible " leaf" ""))))))
   # ---------------------------------------------------------------------
@@ -389,6 +405,8 @@
     (def info (get defs id))
     (def bucket (if profile-index (get profile-index (info :name)) nil))
     (buffer/push-string cout
+      (if (get captured-plans id)
+        (((captured-env 'emit) :value) id)
       (if (get private-plans id)
         (((private-env 'emit) :value) id (info :d) (get private-plans id))
       (if (get s4-ids id)
@@ -401,7 +419,7 @@
                               (if profile-index
                                 (if (get profile-filtered (info :name)) nil :cold)
                                 nil))
-                            (if s1a-plan (get (s1a-plan :sites) id) nil)))))))
+                            (if s1a-plan (get (s1a-plan :sites) id) nil))))))))
   (when private-env
     (buffer/push-string cout "static void nx_private_register_all(void) {\n")
     (each id executors
@@ -460,6 +478,14 @@
       "static Bender cfun_executor_exit_stat(int32_t argc, Bender *argv) {\n"
       "bender_fixarity(argc,1); int32_t op=bender_getinteger(argv,0);\n"
       "return bender_wrap_number(bender_native_exit_stat(op)); }\n"))
+  # Separate optional cfunction preserves the six-field executor-stats ABI.
+  (set native-captured-stats (not (empty? captured-plans)))
+  (when native-captured-stats
+    (buffer/push-string cout "static Bender cfun_executor_captured_stats(int32_t argc, Bender *argv) {\n bender_fixarity(argc,1); uint64_t a=0,b=0,c=0,d=0,e=0; switch(bender_getinteger(argv,0)) {\n")
+    (each id executors
+      (when (get captured-plans id)
+        (buffer/push-string cout (string "case " id ": a=nx_" id "_commits; b=nx_" id "_guards[0]; c=nx_" id "_guards[1]; d=nx_" id "_guards[2]; e=nx_" id "_guards[3]; break;\n"))))
+    (buffer/push-string cout "} Bender *t=bender_tuple_begin(5); t[0]=bender_wrap_number(a); t[1]=bender_wrap_number(b); t[2]=bender_wrap_number(c); t[3]=bender_wrap_number(d); t[4]=bender_wrap_number(e); return bender_wrap_tuple(bender_tuple_end(t)); }\n"))
   executors)
 
 (defn emit-work-profile

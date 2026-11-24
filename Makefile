@@ -73,7 +73,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/bytecode-private-call-verify.ben tools/native-private-call.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben tools/native-tuple-read.ben tools/native-tuple-dot.ben \
-	tools/loop-executor.ben tools/loop-executor-call.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-divide.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben \
+	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-divide.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben \
 	tools/profile-divergence.ben tools/work-profile-template.c \
 	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
@@ -274,6 +274,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/math.c \
 				   src/core/native_link.c \
 				   src/core/native_predicates.c \
+				   src/core/native_captured_state.c \
 				   src/core/native_registry.c \
 				   src/core/native_return.c \
 				   src/core/native_poll_view.c \
@@ -668,13 +669,19 @@ NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 # the process-exit teardown and the AOT exit-time work/telemetry reports are
 # checked against a NATIVE_EXECUTORS=1 runtime (the suite then requires
 # native executor entries).
-test-executors: $(NATIVE_TEST_RUNTIME) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-divide test-native-cfun-contained test-fast-exit
+test-executors: $(NATIVE_TEST_RUNTIME) test-native-captured-state test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-divide test-native-cfun-contained test-fast-exit
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 $(RUN) ./$(BENDER_TARGET) test/suite-fast-exit-aot.ben
+
+# AI-authored exact captured-state integration and selection gate.
+.PHONY: test-native-captured-state
+test-native-captured-state: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-captured-state requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@sh test/suite-native-captured-state.sh
 
 # AI-authored native-vs-VM differential fixtures for the per-op cost work on
 # executor code (inline NaN-box helpers, telemetry counters, call ladder).

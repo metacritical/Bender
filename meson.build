@@ -192,6 +192,7 @@ core_src = [
   'src/core/math.c',
   'src/core/native_link.c',
   'src/core/native_predicates.c',
+  'src/core/native_captured_state.c',
   'src/core/native_registry.c',
   'src/core/native_return.c',
   'src/core/native_poll_view.c',

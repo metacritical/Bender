@@ -1,0 +1,72 @@
+# AI-authored standalone generator and exact shape rejection checks.
+(import ../tools/native-captured-state-leaf :as leaf)
+(def rows '[(ldu 0 0 4) (ldu 1 0 2) (mul 2 0 1) (ldu 1 0 3) (add 0 2 1) (ldu 1 0 1) (rem 2 0 1) (setu 2 0 4) (ldi 1 1) (ldu 3 0 4) (mul 0 1 3) (ldu 3 0 1) (div 1 0 3) (ret 1)])
+(def words [67108909 33554733 16777738 50331949 16908294 16777517 16777743 67109423 65835 67109677 50397194 16778029 50331916 259])
+(def d @{:arity 0 :min-arity 0 :max-arity 0 :slotcount 4 :flags 0x60dc0000 :constants [] :defs [] :environments [-1] :bytecode rows :bytecode-words words :sourcemap (map (fn [x] [x x]) (range 14)) :symbolmap []})
+(assert (leaf/pattern? d))
+# All independently varied container representations must compare by value.
+(each envs [[-1] @[-1]]
+  (each ws [(tuple/slice words 0) (array/slice words 0)]
+    (each rs [rows (map |(array/slice $ 0) rows)]
+      (put d :environments envs)
+      (put d :bytecode-words ws)
+      (put d :bytecode rs)
+      (assert (leaf/pattern? d)))))
+(put d :environments [-1])
+(put d :bytecode-words words)
+(put d :bytecode rows)
+# Row operands, order, arity and type remain exact across representations.
+(def bad-rows (map |(array/slice $ 0) rows))
+(put (bad-rows 0) 3 3)
+(put d :bytecode bad-rows)
+(assert (not (leaf/pattern? d)))
+(put d :bytecode rows)
+(put d :environments nil)
+(assert (not (leaf/pattern? d)))
+(put d :environments [-1])
+(each key [:arity :min-arity :max-arity :slotcount :flags :vararg :structarg :namedargs :constants :defs :environments :bytecode :bytecode-words :sourcemap :symbolmap]
+  (def old (d key))
+  (put d key (case key :constants [0] :defs [0] :environments [0] :bytecode [] :bytecode-words [] :sourcemap [] :symbolmap [[0 99 0 'x]] 1))
+  (assert (not (leaf/pattern? d)))
+  (put d key old))
+(for i 0 14
+  (def mutated (array/slice words 0))
+  (put mutated i (+ 1 (mutated i)))
+  (put d :bytecode-words mutated)
+  (assert (not (leaf/pattern? d))))
+# Compile the actual source without executing it, in this fresh bender process.
+# Names diagnose the match only; every child is selected by pattern? alone.
+(def path "bench/benchmarksgame/fasta.ben")
+(def forms (parse-all (slurp path)))
+(def thunk (compile (tuple/slice @['do ;forms] 0) (make-env) path))
+(assert (= :function (type thunk)) (string "FASTA compile failed: " thunk))
+(def children ((disasm thunk) :defs))
+(def matches @[])
+(each child children
+  (when (leaf/pattern? child) (array/push matches child)))
+(assert (= 1 (length matches)) (string "FASTA match count: " (length matches)))
+(def selected (matches 0))
+(assert (= "gen-random" (selected :name)) (string "unexpected matching child: " (selected :name)))
+(assert (and (array? (selected :environments)) (array? (selected :bytecode-words)))
+        "compiler image did not provide real array representations")
+(assert (= (length words) (length (selected :bytecode-words))))
+(for i 0 (length words)
+  (assert (= (words i) ((selected :bytecode-words) i)) (string "FASTA raw word mismatch at " i)))
+(assert (> (length children) 1) "FASTA must have neighboring children")
+(each child children
+  (unless (= child selected)
+    (assert (not (leaf/pattern? child)) (string "unexpected matching sibling: " (child :name)))))
+# Same-length tuple/array mutations and malformed row values fail closed.
+(each envs ['(0) @[-2] '(-1 -1)]
+  (put d :environments envs)
+  (assert (not (leaf/pattern? d))))
+(put d :environments [-1])
+(each ws [(tuple/slice (reverse words) 0) (array/slice (reverse words) 0)]
+  (put d :bytecode-words ws)
+  (assert (not (leaf/pattern? d))))
+(put d :bytecode-words words)
+(def malformed (array/slice rows 0))
+(put malformed 0 nil)
+(put d :bytecode malformed)
+(assert (not (leaf/pattern? d)))
+(spit ((dyn :args) 1) (leaf/emit))

@@ -192,6 +192,8 @@
 # linked-kernel entries, emitted after the linked wrappers it references.
 (var native-inline-kernels nil)
 (var native-inline-deferred nil)
+# AI-authored: true only when this output has a captured-state descriptor.
+(var native-captured-stats false)
 
 # --- Inference results (written by run-inference, read by every emitter).
 (var res nil)  # the infer/analyze result table

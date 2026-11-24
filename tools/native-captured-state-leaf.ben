@@ -1,0 +1,171 @@
+# AI-authored Stage A experiment. Not imported, registered, or production-wired.
+(import ./bytecode-compat :as bc)
+(def- words [67108909 33554733 16777738 50331949 16908294 16777517 16777743 67109423 65835 67109677 50397194 16778029 50331916 259])
+(def- ops '[(ldu 0 0 4) (ldu 1 0 2) (mul 2 0 1) (ldu 1 0 3) (add 0 2 1) (ldu 1 0 1) (rem 2 0 1) (setu 2 0 4) (ldi 1 1) (ldu 3 0 4) (mul 0 1 3) (ldu 3 0 1) (div 1 0 3) (ret 1)])
+(defn- indexed-exact? [a b]
+  (and (indexed? a) (indexed? b) (= (length a) (length b))
+       (do (var ok true)
+         (for i 0 (length a)
+           (unless (= (a i) (b i)) (set ok false)))
+         ok)))
+(defn- rows-match? [rows]
+  (var ok true)
+  (for i 0 14
+    (def a (rows i)) (def b (ops i))
+    (unless (and (indexed? a) (= (length a) (length b))
+                 (= (bc/canonical-op (a 0)) (b 0))
+                 (do (var same true)
+                   (for j 1 (length b)
+                     (unless (= (a j) (b j)) (set same false)))
+                   same)) (set ok false)))
+  ok)
+(defn- metadata? [d]
+  (def sm (d :sourcemap))
+  (def syms (d :symbolmap))
+  (and (indexed? sm) (= 14 (length sm))
+       (indexed? syms)
+       (do (var ok true)
+         (each row sm
+           (unless (and (indexed? row) (= 2 (length row))
+                        (int? (row 0)) (int? (row 1))) (set ok false)))
+         (each row syms
+           (unless (and (indexed? row) (= 4 (length row))
+                        (symbol? (row 3)) (int? (row 1)) (int? (row 2))
+                        (if (= :upvalue (row 0))
+                          (and (>= (row 1) 0) (< (row 1) 1))
+                          (and (int? (row 0)) (>= (row 0) 0) (< (row 0) 14)
+                               (>= (row 1) 0) (<= (row 1) 14) (>= (row 2) 0) (< (row 2) 4))))
+             (set ok false)))
+         ok)))
+(defn pattern? [d]
+  (and (= 0 (d :arity) (d :min-arity) (d :max-arity))
+       (= 4 (d :slotcount)) (= 0x60dc0000 (d :flags))
+       (not (or (d :vararg) (d :structarg) (d :namedargs)))
+       (empty? (or (d :constants) [])) (empty? (or (d :defs) []))
+       (indexed-exact? (d :environments) [-1])
+       (indexed-exact? (d :bytecode-words) words)
+       (indexed? (d :bytecode)) (= 14 (length (d :bytecode)))
+       (rows-match? (d :bytecode)) (metadata? d)))
+
+# The emitted C performs a live bender_verify and exact word check instead of
+# bender_native_revalidate, which currently rejects SET_UPVALUE. Real runtime
+# attachment, cache invalidation, telemetry and supported-target FP proof remain
+# future work. Only same-fiber stack environments or detached storage accepted.
+(defn emit []
+  ``#include <bender.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <float.h>
+#include <math.h>
+#include <string.h>
+#ifdef __FAST_MATH__
+#error strict floating point required
+#endif
+#pragma STDC FP_CONTRACT OFF
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC push_options
+#pragma GCC optimize ("fp-contract=off")
+#endif
+/* Test-only scalar flags, never a callback or runtime poll.  A test TU
+ * defines these two integers before including this generated file. */
+#ifdef CAPTURED_TEST_BUILD
+#define CAPTURED_EXIT_TEST(pc, after) ((pc) == captured_test_pc && (after) == captured_test_after)
+#else
+#define CAPTURED_EXIT_TEST(pc, after) 0
+#endif
+static const uint32_t captured_words[14] = {67108909,33554733,16777738,50331949,16908294,16777517,16777743,67109423,65835,67109677,50397194,16778029,50331916,259};
+static BenderNativeStep captured_leaf(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
+#if FLT_EVAL_METHOD != 0
+    (void) f; (void) d; (void) pc;
+    return BENDER_NATIVE_VM;
+#else
+    Bender *s, *v;
+    BenderStackFrame *frame;
+    BenderFuncEnv *env;
+    uintptr_t sb, se, vb, ve;
+    size_t bytes;
+    if (!f || !d || !pc || !d->bytecode || *pc != d->bytecode ||
+        d->flags != 0x60dc0000 || d->arity || d->min_arity || d->max_arity ||
+        d->slotcount != 4 || d->constants_length || d->defs_length ||
+        d->named_args_count || d->environments_length != 1 || !d->environments ||
+        d->environments[0] != -1 || d->bytecode_length != 14 ||
+        memcmp(d->bytecode, captured_words, sizeof captured_words) ||
+        d->symbolmap_length < 0 || (d->symbolmap_length && !d->symbolmap) ||
+        !d->sourcemap || bender_verify(d)) return BENDER_NATIVE_VM;
+    if (!f->data || f->frame < BENDER_FRAME_SIZE || f->capacity < 4 ||
+        f->frame > f->capacity - 4) return BENDER_NATIVE_VM;
+    s = f->data + f->frame;
+    frame = (BenderStackFrame *)(s - BENDER_FRAME_SIZE);
+    if (!frame->func || frame->func->def != d || !(env = frame->func->envs[0]) ||
+        env->length <= 4 || env->offset < 0) return BENDER_NATIVE_VM;
+    if (env->offset) {
+        if (env->as.fiber != f || env->offset > f->capacity ||
+            env->length > f->capacity - env->offset) return BENDER_NATIVE_VM;
+        /* Prove an owning live frame, without normalizing pending envs. */
+        int32_t pos = f->frame;
+        int owner = 0;
+        while (pos >= BENDER_FRAME_SIZE && pos <= f->capacity) {
+            BenderStackFrame *candidate = (BenderStackFrame *)(f->data + pos - BENDER_FRAME_SIZE);
+            if (pos == env->offset && candidate->env == env && candidate->func &&
+                candidate->func->def && candidate->func->def->slotcount == env->length) {
+                owner = 1; break;
+            }
+            if (candidate->prevframe <= 0 || candidate->prevframe >= pos) break;
+            pos = candidate->prevframe;
+        }
+        if (!owner) return BENDER_NATIVE_VM;
+        v = f->data + env->offset;
+    } else {
+        if (!env->as.values) return BENDER_NATIVE_VM;
+        v = env->as.values;
+    }
+    if ((size_t)env->length > SIZE_MAX / sizeof(Bender)) return BENDER_NATIVE_VM;
+    bytes = (size_t)env->length * sizeof(Bender);
+    sb = (uintptr_t)(void *)s; vb = (uintptr_t)(void *)v;
+    if (sb > UINTPTR_MAX - 4 * sizeof(Bender) || vb > UINTPTR_MAX - bytes) return BENDER_NATIVE_VM;
+    se = sb + 4 * sizeof(Bender); ve = vb + bytes;
+    if (sb < ve && vb < se) return BENDER_NATIVE_VM;
+    for (int i = 1; i <= 4; ++i)
+        if (!bender_checktype(v[i], BENDER_NUMBER) || !isfinite(bender_unwrap_number(v[i]))) return BENDER_NATIVE_VM;
+    /* Conservative pre-entry proof on supported IEEE binary64 targets:
+     * |seed|, |IA|, |IC| <= B and 1 <= IM <= B, B=1e100.
+     * Product <= 1e200, sum <= 1e200 + 1e100, remainder magnitude
+     * < IM <= B, and the final multiplication/division cannot enlarge it.
+     * Refuse other floating formats rather than assuming their range. */
+#if DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 || FLT_RADIX != 2
+    return BENDER_NATIVE_VM;
+#else
+    const double captured_bound = 1e100;
+    if (!(bender_unwrap_number(v[1]) >= 1.0 && bender_unwrap_number(v[1]) <= captured_bound &&
+          bender_unwrap_number(v[2]) >= -captured_bound && bender_unwrap_number(v[2]) <= captured_bound &&
+          bender_unwrap_number(v[3]) >= -captured_bound && bender_unwrap_number(v[3]) <= captured_bound &&
+          bender_unwrap_number(v[4]) >= -captured_bound && bender_unwrap_number(v[4]) <= captured_bound)) return BENDER_NATIVE_VM;
+#endif
+#define CAP_EXIT(k) do { *pc = d->bytecode + (k); return BENDER_NATIVE_VM; } while (0)
+#define CAP_BEFORE(k) do { if (CAPTURED_EXIT_TEST((k), 0)) CAP_EXIT(k); } while (0)
+#define CAP_AFTER(k) do { if (CAPTURED_EXIT_TEST((k), 1)) CAP_EXIT((k)+1); } while (0)
+#define CAP_NUM(k,a,b) do { if (!bender_checktype(s[a], BENDER_NUMBER) || !bender_checktype(s[b], BENDER_NUMBER)) CAP_EXIT(k); } while (0)
+    CAP_BEFORE(0); s[0] = v[4]; CAP_AFTER(0);
+    CAP_BEFORE(1); s[1] = v[2]; CAP_AFTER(1);
+    CAP_BEFORE(2); CAP_NUM(2,0,1); { double result = bender_unwrap_number(s[0]) * bender_unwrap_number(s[1]); s[2] = bender_wrap_number(result); } CAP_AFTER(2);
+    CAP_BEFORE(3); s[1] = v[3]; CAP_AFTER(3);
+    CAP_BEFORE(4); CAP_NUM(4,2,1); { double result = bender_unwrap_number(s[2]) + bender_unwrap_number(s[1]); s[0] = bender_wrap_number(result); } CAP_AFTER(4);
+    CAP_BEFORE(5); s[1] = v[1]; CAP_AFTER(5);
+    CAP_BEFORE(6); CAP_NUM(6,0,1); { double result = fmod(bender_unwrap_number(s[0]), bender_unwrap_number(s[1])); s[2] = bender_wrap_number(result); } CAP_AFTER(6);
+    CAP_BEFORE(7); v[4] = s[2]; CAP_AFTER(7);
+    CAP_BEFORE(8); s[1] = bender_wrap_integer(1); CAP_AFTER(8);
+    CAP_BEFORE(9); s[3] = v[4]; CAP_AFTER(9);
+    CAP_BEFORE(10); CAP_NUM(10,1,3); { double result = bender_unwrap_number(s[1]) * bender_unwrap_number(s[3]); s[0] = bender_wrap_number(result); } CAP_AFTER(10);
+    CAP_BEFORE(11); s[3] = v[1]; CAP_AFTER(11);
+    CAP_BEFORE(12); CAP_NUM(12,0,3); { volatile double divisor = bender_unwrap_number(s[3]); double result = bender_unwrap_number(s[0]) / divisor; s[1] = bender_wrap_number(result); } CAP_AFTER(12);
+    CAP_BEFORE(13); CAP_EXIT(13);
+#undef CAP_NUM
+#undef CAP_AFTER
+#undef CAP_BEFORE
+#undef CAP_EXIT
+#endif
+}
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC pop_options
+#endif
+``)

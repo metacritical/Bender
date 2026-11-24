@@ -419,6 +419,8 @@
   (buffer/push-string cout "    static const BenderReg regs[] = {\n")
   (when (not (empty? executors))
     (buffer/push-string cout "    { \"executor-register\", cfun_executor_register, NULL },\n    { \"executor-stats\", cfun_executor_stats, NULL },\n    { \"executor-global-stats\", cfun_executor_global_stats, NULL },\n    { \"executor-exit-stat\", cfun_executor_exit_stat, NULL },\n"))
+  (when native-captured-stats
+    (buffer/push-string cout "    { \"executor-captured-stats\", cfun_executor_captured_stats, NULL },\n"))
   (each k kernels
     (unless (k :protected)
       (buffer/push-string cout

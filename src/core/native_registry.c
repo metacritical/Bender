@@ -45,6 +45,9 @@
 #include "util.h"
 #include "vector.h"
 #endif
+#ifndef BENDER_AMALG
+#include "native_captured_state.h"
+#endif
 
 /* AI-authored private registry synchronization. Descriptors and their referenced
  * storage must remain immutable and live for the process lifetime. */
@@ -122,6 +125,11 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
         switch (n->words[i] & 0xFF) {
             case JOP_NOOP: case JOP_RETURN: case JOP_RETURN_NIL:
             case JOP_LOAD_NIL: case JOP_LOAD_TRUE: case JOP_LOAD_FALSE:
+                break;
+            case JOP_SET_UPVALUE:
+                /* AI-authored: this single store is admitted only with the
+                 * complete captured-state descriptor and definition proof. */
+                if (i != 7 || !bender_native_captured_state_matches(d, n)) return 0;
                 break;
             case JOP_LOAD_UPVALUE:
                 /* Environment count is instance-independent but not stored in

@@ -1,0 +1,56 @@
+# AI-authored default-off adapter around the independently tested Stage A body.
+(import ./native-captured-state-leaf :as leaf)
+(defn pattern? [d] (leaf/pattern? d))
+# Fail closed if the independently reviewed Stage A template drifts.
+(defn- replace-one [needle replacement text]
+  (unless (= 1 (length (string/find-all needle text)))
+    (error "captured-state Stage A template mismatch"))
+  (string/replace needle replacement text))
+(defn emit [id]
+  (def tag (string "nx_" id))
+  (var c (leaf/emit))
+  # Runtime admission owns structural verification; do not repeat it here.
+  (set c (replace-one `    if (!f || !d || !pc || !d->bytecode || *pc != d->bytecode ||
+        d->flags != 0x60dc0000 || d->arity || d->min_arity || d->max_arity ||
+        d->slotcount != 4 || d->constants_length || d->defs_length ||
+        d->named_args_count || d->environments_length != 1 || !d->environments ||
+        d->environments[0] != -1 || d->bytecode_length != 14 ||
+        memcmp(d->bytecode, captured_words, sizeof captured_words) ||
+        d->symbolmap_length < 0 || (d->symbolmap_length && !d->symbolmap) ||
+        !d->sourcemap || bender_verify(d)) return BENDER_NATIVE_VM;`
+    `    if (!f || !d || !pc || !d->bytecode || *pc != d->bytecode) CAP_GUARD(0);` c))
+  # All pre-entry refusals keep PC and slots unchanged. Detailed categories are
+  # tagged by the immediately preceding guard, without capturing any pointer.
+  (unless (= 13 (length (string/find-all "return BENDER_NATIVE_VM;" c)))
+    (error "captured-state guard template mismatch"))
+  (set c (string/replace-all "return BENDER_NATIVE_VM;" "CAP_GUARD(0);" c))
+  (set c (replace-one "#define CAP_EXIT(k) do { *pc = d->bytecode + (k); CAP_GUARD(0); } while (0)"
+                        "#define CAP_EXIT(k) do { *pc = d->bytecode + (k); CAP_VMEXIT(); return BENDER_NATIVE_VM; } while (0)" c))
+  (set c (replace-one "env->length <= 4 || env->offset < 0) CAP_GUARD(0);"
+                        "env->length <= 4) CAP_GUARD(0);\n    if (env->offset < 0) CAP_GUARD(1);" c))
+  (set c (replace-one "if (sb < ve && vb < se) CAP_GUARD(0);" "if (sb < ve && vb < se) CAP_GUARD(2);" c))
+  (set c (replace-one "!isfinite(bender_unwrap_number(v[i]))) CAP_GUARD(0);" "!isfinite(bender_unwrap_number(v[i]))) CAP_GUARD(3);" c))
+  (set c (replace-one "#define CAP_AFTER(k) do { if (CAPTURED_EXIT_TEST((k), 1)) CAP_EXIT((k)+1); } while (0)"
+                        "#define CAP_AFTER(k) do { CAP_RETIRE(k); if (CAPTURED_EXIT_TEST((k), 1)) CAP_EXIT((k)+1); } while (0)" c))
+  (set c (replace-one "v[4] = s[2]; CAP_AFTER(7);" "v[4] = s[2]; CAP_COMMIT(); CAP_AFTER(7);" c))
+  (set c (replace-one "static BenderNativeStep captured_leaf(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"
+                        "static BenderNativeStep captured_leaf(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {\n    CAP_ENTRY();" c))
+  (unless (and (= 1 (length (string/find-all "captured_words" c)))
+               (= 1 (length (string/find-all "captured_leaf" c))))
+    (error "captured-state symbol template mismatch"))
+  (set c (string/replace-all "captured_words" (string tag "_words") c))
+  (set c (string/replace-all "captured_leaf" tag c))
+  (string
+   "/* AI-authored captured-state Tier-B executor. */\n"
+   "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, " tag "_ops, " tag "_vmexits, " tag "_conts;\n"
+   "static BENDER_THREAD_LOCAL uint64_t " tag "_commits, " tag "_guards[4];\n"
+   "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS\nstatic BENDER_THREAD_LOCAL uint64_t " tag "_retired[14];\nstatic BENDER_THREAD_LOCAL uint8_t " tag "_retired_overflow[14];\n"
+   "#define CAP_CENSUS(k) do { if (" tag "_retired[k] == UINT64_MAX) " tag "_retired_overflow[k] = 1; else " tag "_retired[k]++; } while (0)\n#else\n#define CAP_CENSUS(k) ((void)0)\n#endif\n"
+   "#if BENDER_NATIVE_TELEMETRY\n"
+   "#define CAP_ENTRY() (" tag "_entries++)\n#define CAP_VMEXIT() (" tag "_vmexits++)\n#define CAP_COMMIT() (" tag "_commits++)\n"
+   "#define CAP_GUARD(k) do { " tag "_guards[k]++; " tag "_fallbacks++; CAP_VMEXIT(); return BENDER_NATIVE_VM; } while (0)\n"
+   "#define CAP_RETIRE(k) do { " tag "_ops++; CAP_CENSUS(k); } while (0)\n"
+   "#else\n#define CAP_ENTRY() ((void)0)\n#define CAP_VMEXIT() ((void)0)\n#define CAP_COMMIT() ((void)0)\n#define CAP_GUARD(k) return BENDER_NATIVE_VM\n#define CAP_RETIRE(k) CAP_CENSUS(k)\n#endif\n"
+   c "\n#undef CAP_ENTRY\n#undef CAP_VMEXIT\n#undef CAP_COMMIT\n#undef CAP_GUARD\n#undef CAP_RETIRE\n#undef CAP_CENSUS\n"
+   "static const uint64_t " tag "_mask[] = {1};\n"
+   "static const BenderNativeCode " tag "_code = {" tag "," tag "_words,NULL," tag "_mask,14,4,0,0,0,1625030656,0,1,0,NULL};\n"))
