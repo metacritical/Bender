@@ -1,0 +1,793 @@
+{
+  "attribution": "AI-authored scratch instrumentation and analysis under user direction",
+  "head": "8576e0e9cc32a3bfbb41e0a85a0e71f59161ce0b",
+  "scratch": "/private/tmp/ttfx-pc.iSPKV05L",
+  "platform": "Darwin 25.6.0 arm64 Apple clang 21.0.0",
+  "artifact_sha256": {
+    "p1-control": "149962f4032379f61c4daa91a3897671432643d4ee33cfaa14cb53b8b6c3faa6",
+    "p1-control.c": "3e8a55f41cd868c7727dc417d1c2aa5222fe538cd9bb97f8ce67fb6032c5b091",
+    "p1-control-native/native.c": "b4aee1cbe911770adce15687c98f5ee5834a02a5a1b595a648c84f68517999ae",
+    "p1-instrument-final": "a7e65d88202576c1d9874fe7235640da6c695db60f13ca932fc93bdd589ca618",
+    "p1-macro-off": "969d3babe45300fb8b11bec2f1e928e722f8f3a86df42fb21f61b369e42f72a4",
+    "src/src/core/vm.c": "1e27c330f5252ba1520d4a1e671fa5b8caf65dbaf79e464fecb34dd919f1e08e",
+    "src/bench/ttfx-kernels/p1.ben": "f2cc7bbd4a128fb32a622da9f55fdbbb57f9e89e7b1141b5f1b8162b88f38a0a",
+    "census.patch": "65fd338e3a88c18c5edad138c8d40253962fb8a8733733435556c91b546ae0bd",
+    "instrument.py": "1d3818fcc7e6724d3146ebef0b65aa5b629466c274eeb03b9ad6fe38bb01906b",
+    "extend.py": "7e8491947f830a7b6ee591291771f8c77c271f01b91e5335d016d39c3584c4a1"
+  },
+  "scratch_patch": "--- a/src/core/vm.c\n+++ b/src/core/vm.c\n@@ -119,15 +119,46 @@\n #define BENDER_DISPATCH_TICK() ((void)0)\n #endif\n \n+\n+#ifdef TTFX_PC_CENSUS\n+static uint64_t tt_entry[12], tt_poll[12], tt_ok[12], tt_intr[12], tt_ret[12], tt_resume[12];\n+static int tt_wait=-1;\n+static int tt_sample[12][2];\n+static int tt_target(BenderFunction *f, uint32_t *p) {\n+    static const uint32_t words[12] = {0x00020823,0x000b081e,0x0000062b,0x09060524,0x0006051e,0x0806070b,0x07010954,0x0906033c,0x01060605,0xfffffa1c,0x01020205,0xfffff51c};\n+    if (!f || !f->def || f->def->bytecode_length < 56) return -1;\n+    if (memcmp(f->def->bytecode+44, words, sizeof(words))) return -1;\n+    ptrdiff_t n = p - f->def->bytecode;\n+    return n >= 44 && n <= 55 ? (int)n - 44 : -1;\n+}\n+static void tt_dispatch(BenderFunction *f, uint32_t *p) { int x=tt_target(f,p); if(x>=0) { tt_entry[x]++; if(tt_wait==x) { tt_resume[x]++; tt_wait=-1; } } }\n+static void tt_poll_event(BenderFunction *f, uint32_t *p, BenderFiber *fiber, Bender *stack, int result) {\n+    int x=tt_target(f,p); if(x<0)return;\n+    tt_poll[x]++; if(result){tt_intr[x]++; tt_wait=x;}else tt_ok[x]++;\n+    if(!tt_sample[x][result]++) {\n+        fprintf(stderr,\"TT_SAMPLE pc=%d result=%d frame=%d stackstart=%d stacktop=%d flags=%x remaining=%d auto=%d\",x+44,result,fiber->frame,fiber->stackstart,fiber->stacktop,fiber->flags,bender_vm.quantum_remaining,bender_atomic_load_relaxed(&bender_vm.auto_suspend));\n+        int regs[]={0,2,6,7,9}; for(int j=0;j<5;j++){int r=regs[j]; if(bender_checktype(stack[r],BENDER_NUMBER)) fprintf(stderr,\" r%d=%a\",r,bender_unwrap_number(stack[r]));else fprintf(stderr,\" r%d=nonnumber\",r); } fputc('\\n',stderr);\n+    }\n+}\n+static void tt_retire(BenderFunction *f, uint32_t *p) { int x=tt_target(f,p); if(x>=0) tt_ret[x]++; }\n+static void tt_dump(void) { for(int i=0;i<12;i++) fprintf(stderr,\"TT_PC pc=%d entry=%llu poll=%llu ok=%llu intr=%llu retire=%llu resumed=%llu\\n\",i+44,(unsigned long long)tt_entry[i],(unsigned long long)tt_poll[i],(unsigned long long)tt_ok[i],(unsigned long long)tt_intr[i],(unsigned long long)tt_ret[i],(unsigned long long)tt_resume[i]); }\n+#define TT_DISPATCH() tt_dispatch(func,pc)\n+#define TT_RETIRE() tt_retire(func,pc)\n+#define TT_POLL(c,r) do { if(c) tt_poll_event(func,pc,fiber,stack,r); } while(0)\n+#else\n+#define TT_DISPATCH() ((void)0)\n+#define TT_RETIRE() ((void)0)\n+#define TT_POLL(c,r) ((void)0)\n+#endif\n #ifdef BENDER_USE_COMPUTED_GOTOS\n-#define VM_START() { BENDER_DISPATCH_TICK(); BENDER_SITE_TICK(first_opcode); goto *op_lookup[first_opcode];\n+#define VM_START() { BENDER_DISPATCH_TICK(); TT_DISPATCH(); BENDER_SITE_TICK(first_opcode); goto *op_lookup[first_opcode];\n #define VM_END() }\n #define VM_OP(op) label_##op :\n #define VM_DEFAULT() label_unknown_op:\n-#define vm_next() do { vm_native(); BENDER_DISPATCH_TICK(); BENDER_OPH_TICK(); BENDER_SITE_TICK(*pc & 0xFF); goto *op_lookup[*pc & 0xFF]; } while (0)\n+#define vm_next() do { vm_native(); BENDER_DISPATCH_TICK(); TT_DISPATCH(); BENDER_OPH_TICK(); BENDER_SITE_TICK(*pc & 0xFF); goto *op_lookup[*pc & 0xFF]; } while (0)\n #define opcode (*pc & 0xFF)\n #else\n-#define VM_START() uint8_t opcode = first_opcode; for (;;) {BENDER_DISPATCH_TICK(); BENDER_SITE_TICK(opcode); switch(opcode) {\n+#define VM_START() uint8_t opcode = first_opcode; for (;;) {BENDER_DISPATCH_TICK(); TT_DISPATCH(); BENDER_SITE_TICK(opcode); switch(opcode) {\n #define VM_END() }}\n #define VM_OP(op) case op :\n #define VM_DEFAULT() default:\n@@ -380,7 +411,7 @@\n         if (!mcf_scoped_ && BENDER_UNLIKELY(bender_vm.gc_young_bytes >= bender_vm.gc_minor_threshold \\\n                 + (size_t) bender_vm.block_count * BENDER_FIBER_MINOR_SCALE)) bender_collect_minor(); } } while (0)\n #define vm_checkgc_next() maybe_collect(); vm_next()\n-#define vm_pcnext() pc++; vm_next()\n+#define vm_pcnext() TT_RETIRE(); pc++; vm_next()\n #define vm_checkgc_pcnext() maybe_collect(); vm_pcnext()\n \n /* Handle certain errors in main vm loop */\n@@ -788,6 +819,15 @@\n \n #ifdef BENDER_NO_INTERPRETER_INTERRUPT\n #define vm_maybe_auto_suspend(COND)\n+#elif defined(TTFX_PC_CENSUS)\n+#define vm_maybe_auto_suspend(COND) do { \\\n+    int tt_cond_ = (COND); int tt_result_ = vm_poll_condition(tt_cond_); \\\n+    TT_POLL(tt_cond_, tt_result_); \\\n+    if (tt_result_) { \\\n+        fiber->flags |= (BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP); \\\n+        vm_return(BENDER_SIGNAL_INTERRUPT, bender_wrap_nil()); \\\n+    } \\\n+} while (0)\n #else\n #define vm_maybe_auto_suspend(COND) do { \\\n     if (vm_poll_condition(COND)) { \\\n@@ -2925,6 +2965,7 @@\n \n     VM_OP(JOP_JUMP)\n     vm_maybe_auto_suspend(DS <= 0);\n+    TT_RETIRE();\n     vm_profile_edge(1);\n     pc += DS;\n     vm_next();\n@@ -2942,10 +2983,12 @@\n \n     VM_OP(JOP_JUMP_IF_NOT)\n     if (bender_truthy(stack[A])) {\n+        TT_RETIRE();\n         vm_profile_edge(0);\n         pc++;\n     } else {\n         vm_maybe_auto_suspend(ES <= 0);\n+        TT_RETIRE();\n         vm_profile_edge(1);\n         pc += ES;\n     }\n@@ -4042,6 +4085,9 @@\n      * budget would suspend at the next poll with zero progress. One\n      * predictable store per resume. */\n     bender_vm.quantum_remaining = BENDER_QUANTUM_BUDGET;\n+#ifdef TTFX_PC_CENSUS\n+    { const char *v=getenv(\"TTFX_TEST_BUDGET\"); if(v && atoi(v)>0) bender_vm.quantum_remaining=atoi(v); }\n+#endif\n     /* P2 runnext: a direct handoff shares its sender's time slice (Go's\n      * inheritTime), set by bender_loop1 for exactly this resume. */\n     if (bender_vm.quantum_inherit > 0) {\n@@ -4258,6 +4304,9 @@\n \n /* Setup VM */\n int bender_init(void) {\n+#ifdef TTFX_PC_CENSUS\n+    static int tt_registered; if (!tt_registered) { atexit(tt_dump); tt_registered=1; }\n+#endif\n     bender_vm.native_leaf_originals = NULL;\n #ifdef BENDER_TTFX_SITE_PROFILE\n     bender_site_count = 0;\n",
+  "definition_of_retirement": "successful completion at vm_pcnext; jump after poll before branch; CALL_1 native wrapper completion at vm_pcnext, PUT after bender_put and gc check",
+  "resume_definition": "next target dispatch at same PC after recorded interrupt; single-thread/single-fiber scoped proxy, not a full scheduler trace",
+  "cases": [
+    {
+      "n": 100,
+      "budget": "off",
+      "stdout": "0x1p+0\n0x1p+0\nseconds=0.00012199999764561653\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1.9p+6 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=900 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=101 poll=0 ok=0 intr=0 retire=101 resumed=0\nTT_PC pc=45 entry=101 poll=0 ok=0 intr=0 retire=101 resumed=0\nTT_PC pc=46 entry=100 poll=0 ok=0 intr=0 retire=100 resumed=0\nTT_PC pc=47 entry=1000 poll=0 ok=0 intr=0 retire=1000 resumed=0\nTT_PC pc=48 entry=1000 poll=0 ok=0 intr=0 retire=1000 resumed=0\nTT_PC pc=49 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=50 entry=900 poll=900 ok=900 intr=0 retire=900 resumed=0\nTT_PC pc=51 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=52 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=53 entry=900 poll=900 ok=900 intr=0 retire=900 resumed=0\nTT_PC pc=54 entry=100 poll=0 ok=0 intr=0 retire=100 resumed=0\nTT_PC pc=55 entry=100 poll=100 ok=100 intr=0 retire=100 resumed=0\n",
+      "stdout_sha256": "bb37eccb93342f9f71edb27040d04c3f81c24861e5f2ab6df249cb11a9cdd2af",
+      "stderr_sha256": "d46e3e38f6e91f7f66b31afc100ba26a179c44e79bc9e752179827a4352d50d3",
+      "pc": [
+        {
+          "pc": 44,
+          "entry": 101,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 101,
+          "resumed": 0
+        },
+        {
+          "pc": 45,
+          "entry": 101,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 101,
+          "resumed": 0
+        },
+        {
+          "pc": 46,
+          "entry": 100,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100,
+          "resumed": 0
+        },
+        {
+          "pc": 47,
+          "entry": 1000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000,
+          "resumed": 0
+        },
+        {
+          "pc": 48,
+          "entry": 1000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000,
+          "resumed": 0
+        },
+        {
+          "pc": 49,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 50,
+          "entry": 900,
+          "poll": 900,
+          "ok": 900,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 51,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 52,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 53,
+          "entry": 900,
+          "poll": 900,
+          "ok": 900,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 54,
+          "entry": 100,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100,
+          "resumed": 0
+        },
+        {
+          "pc": 55,
+          "entry": 100,
+          "poll": 100,
+          "ok": 100,
+          "intr": 0,
+          "retire": 100,
+          "resumed": 0
+        }
+      ],
+      "non_timing_output_matches_control": true
+    },
+    {
+      "n": 100,
+      "budget": "2",
+      "stdout": "0x1p+0\n0x1p+0\nseconds=0.00048300001071766019\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=1 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=1 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nTT_SAMPLE pc=55 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.9p+6 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=1 auto=0 r0=0x1.9p+6 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=900 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=101 poll=0 ok=0 intr=0 retire=101 resumed=0\nTT_PC pc=45 entry=101 poll=0 ok=0 intr=0 retire=101 resumed=0\nTT_PC pc=46 entry=100 poll=0 ok=0 intr=0 retire=100 resumed=0\nTT_PC pc=47 entry=1000 poll=0 ok=0 intr=0 retire=1000 resumed=0\nTT_PC pc=48 entry=1000 poll=0 ok=0 intr=0 retire=1000 resumed=0\nTT_PC pc=49 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=50 entry=1800 poll=1800 ok=900 intr=900 retire=900 resumed=900\nTT_PC pc=51 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=52 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=53 entry=1800 poll=1800 ok=900 intr=900 retire=900 resumed=900\nTT_PC pc=54 entry=100 poll=0 ok=0 intr=0 retire=100 resumed=0\nTT_PC pc=55 entry=200 poll=200 ok=100 intr=100 retire=100 resumed=100\n",
+      "stdout_sha256": "53dc669626f77959147a1316dce81dc058f23148b3246077abd25f31be0796f5",
+      "stderr_sha256": "6fadc6ef18c01fe11fcd2e437ce0c45bc0663c1d8f636906ffa558c4f78c5339",
+      "pc": [
+        {
+          "pc": 44,
+          "entry": 101,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 101,
+          "resumed": 0
+        },
+        {
+          "pc": 45,
+          "entry": 101,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 101,
+          "resumed": 0
+        },
+        {
+          "pc": 46,
+          "entry": 100,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100,
+          "resumed": 0
+        },
+        {
+          "pc": 47,
+          "entry": 1000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000,
+          "resumed": 0
+        },
+        {
+          "pc": 48,
+          "entry": 1000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000,
+          "resumed": 0
+        },
+        {
+          "pc": 49,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 50,
+          "entry": 1800,
+          "poll": 1800,
+          "ok": 900,
+          "intr": 900,
+          "retire": 900,
+          "resumed": 900
+        },
+        {
+          "pc": 51,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 52,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 53,
+          "entry": 1800,
+          "poll": 1800,
+          "ok": 900,
+          "intr": 900,
+          "retire": 900,
+          "resumed": 900
+        },
+        {
+          "pc": 54,
+          "entry": 100,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100,
+          "resumed": 0
+        },
+        {
+          "pc": 55,
+          "entry": 200,
+          "poll": 200,
+          "ok": 100,
+          "intr": 100,
+          "retire": 100,
+          "resumed": 100
+        }
+      ],
+      "non_timing_output_matches_control": true
+    },
+    {
+      "n": 100,
+      "budget": "10",
+      "stdout": "0x1p+0\n0x1p+0\nseconds=0.0002049999893642962\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=2 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=1 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x1p+0 r7=0x1p-3 r9=0x0p+0\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x1.8p+2 r7=0x1.4p-1 r9=0x1.b8p-1\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=2 auto=0 r0=0x1.9p+6 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nTT_SAMPLE pc=55 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.9p+6 r2=0x1.8p+1 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=900 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=101 poll=0 ok=0 intr=0 retire=101 resumed=0\nTT_PC pc=45 entry=101 poll=0 ok=0 intr=0 retire=101 resumed=0\nTT_PC pc=46 entry=100 poll=0 ok=0 intr=0 retire=100 resumed=0\nTT_PC pc=47 entry=1000 poll=0 ok=0 intr=0 retire=1000 resumed=0\nTT_PC pc=48 entry=1000 poll=0 ok=0 intr=0 retire=1000 resumed=0\nTT_PC pc=49 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=50 entry=1000 poll=1000 ok=900 intr=100 retire=900 resumed=100\nTT_PC pc=51 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=52 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=53 entry=1000 poll=1000 ok=900 intr=100 retire=900 resumed=100\nTT_PC pc=54 entry=100 poll=0 ok=0 intr=0 retire=100 resumed=0\nTT_PC pc=55 entry=111 poll=111 ok=100 intr=11 retire=100 resumed=11\n",
+      "stdout_sha256": "6165d53a850dfa56c1118a37cfecbab005930fbc370da09e3444e9bb2f2fbffb",
+      "stderr_sha256": "9b002d135418df93407b0f8f52b6369f5faeb01c36180caf61d410a787f4abc7",
+      "pc": [
+        {
+          "pc": 44,
+          "entry": 101,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 101,
+          "resumed": 0
+        },
+        {
+          "pc": 45,
+          "entry": 101,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 101,
+          "resumed": 0
+        },
+        {
+          "pc": 46,
+          "entry": 100,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100,
+          "resumed": 0
+        },
+        {
+          "pc": 47,
+          "entry": 1000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000,
+          "resumed": 0
+        },
+        {
+          "pc": 48,
+          "entry": 1000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000,
+          "resumed": 0
+        },
+        {
+          "pc": 49,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 50,
+          "entry": 1000,
+          "poll": 1000,
+          "ok": 900,
+          "intr": 100,
+          "retire": 900,
+          "resumed": 100
+        },
+        {
+          "pc": 51,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 52,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 53,
+          "entry": 1000,
+          "poll": 1000,
+          "ok": 900,
+          "intr": 100,
+          "retire": 900,
+          "resumed": 100
+        },
+        {
+          "pc": 54,
+          "entry": 100,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100,
+          "resumed": 0
+        },
+        {
+          "pc": 55,
+          "entry": 111,
+          "poll": 111,
+          "ok": 100,
+          "intr": 11,
+          "retire": 100,
+          "resumed": 11
+        }
+      ],
+      "non_timing_output_matches_control": true
+    },
+    {
+      "n": 100,
+      "budget": "200",
+      "stdout": "0x1p+0\n0x1p+0\nseconds=0.00016000005416572094\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=192 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=191 auto=0 r0=0x1.9p+6 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=174 auto=0 r0=0x1.9p+6 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.9p+6 r2=0x1.4p+3 r6=0x1p+0 r7=0x1p-3 r9=0x0p+0\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.9p+6 r2=0x1.4p+4 r6=0x1.8p+2 r7=0x1.4p-1 r9=0x1.b8p-1\nTT_SAMPLE pc=55 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.9p+6 r2=0x1.24p+6 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=900 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=101 poll=0 ok=0 intr=0 retire=101 resumed=0\nTT_PC pc=45 entry=101 poll=0 ok=0 intr=0 retire=101 resumed=0\nTT_PC pc=46 entry=100 poll=0 ok=0 intr=0 retire=100 resumed=0\nTT_PC pc=47 entry=1000 poll=0 ok=0 intr=0 retire=1000 resumed=0\nTT_PC pc=48 entry=1000 poll=0 ok=0 intr=0 retire=1000 resumed=0\nTT_PC pc=49 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=50 entry=904 poll=904 ok=900 intr=4 retire=900 resumed=4\nTT_PC pc=51 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=52 entry=900 poll=0 ok=0 intr=0 retire=900 resumed=0\nTT_PC pc=53 entry=904 poll=904 ok=900 intr=4 retire=900 resumed=4\nTT_PC pc=54 entry=100 poll=0 ok=0 intr=0 retire=100 resumed=0\nTT_PC pc=55 entry=101 poll=101 ok=100 intr=1 retire=100 resumed=1\n",
+      "stdout_sha256": "6dbf5cd9d443d37ba38b06495733c9a329ec06f44abd715d609dbe3707ba5054",
+      "stderr_sha256": "f564ea45830f8211ceda4cfb4e84f42c8dc2ab7a4562299e3b241677add068c4",
+      "pc": [
+        {
+          "pc": 44,
+          "entry": 101,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 101,
+          "resumed": 0
+        },
+        {
+          "pc": 45,
+          "entry": 101,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 101,
+          "resumed": 0
+        },
+        {
+          "pc": 46,
+          "entry": 100,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100,
+          "resumed": 0
+        },
+        {
+          "pc": 47,
+          "entry": 1000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000,
+          "resumed": 0
+        },
+        {
+          "pc": 48,
+          "entry": 1000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000,
+          "resumed": 0
+        },
+        {
+          "pc": 49,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 50,
+          "entry": 904,
+          "poll": 904,
+          "ok": 900,
+          "intr": 4,
+          "retire": 900,
+          "resumed": 4
+        },
+        {
+          "pc": 51,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 52,
+          "entry": 900,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900,
+          "resumed": 0
+        },
+        {
+          "pc": 53,
+          "entry": 904,
+          "poll": 904,
+          "ok": 900,
+          "intr": 4,
+          "retire": 900,
+          "resumed": 4
+        },
+        {
+          "pc": 54,
+          "entry": 100,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100,
+          "resumed": 0
+        },
+        {
+          "pc": 55,
+          "entry": 101,
+          "poll": 101,
+          "ok": 100,
+          "intr": 1,
+          "retire": 100,
+          "resumed": 1
+        }
+      ],
+      "non_timing_output_matches_control": true
+    },
+    {
+      "n": 100000,
+      "budget": "off",
+      "stdout": "0x1p+0\n0x1p+0\nseconds=0.060226999979931861\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1.86ap+16 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1.86ap+16 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=200 auto=0 r0=0x1.86ap+16 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=900000 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=100001 poll=0 ok=0 intr=0 retire=100001 resumed=0\nTT_PC pc=45 entry=100001 poll=0 ok=0 intr=0 retire=100001 resumed=0\nTT_PC pc=46 entry=100000 poll=0 ok=0 intr=0 retire=100000 resumed=0\nTT_PC pc=47 entry=1000000 poll=0 ok=0 intr=0 retire=1000000 resumed=0\nTT_PC pc=48 entry=1000000 poll=0 ok=0 intr=0 retire=1000000 resumed=0\nTT_PC pc=49 entry=900000 poll=0 ok=0 intr=0 retire=900000 resumed=0\nTT_PC pc=50 entry=900000 poll=900000 ok=900000 intr=0 retire=900000 resumed=0\nTT_PC pc=51 entry=900000 poll=0 ok=0 intr=0 retire=900000 resumed=0\nTT_PC pc=52 entry=900000 poll=0 ok=0 intr=0 retire=900000 resumed=0\nTT_PC pc=53 entry=900000 poll=900000 ok=900000 intr=0 retire=900000 resumed=0\nTT_PC pc=54 entry=100000 poll=0 ok=0 intr=0 retire=100000 resumed=0\nTT_PC pc=55 entry=100000 poll=100000 ok=100000 intr=0 retire=100000 resumed=0\n",
+      "stdout_sha256": "2b7008ac066ea7359b451f510f43d5e1d5c878cca70c124453c77fdc391e8922",
+      "stderr_sha256": "9e8e82b7b36bc9b5b55916b22e737fc24ee125e5d5788531281b157e692c5281",
+      "pc": [
+        {
+          "pc": 44,
+          "entry": 100001,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100001,
+          "resumed": 0
+        },
+        {
+          "pc": 45,
+          "entry": 100001,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100001,
+          "resumed": 0
+        },
+        {
+          "pc": 46,
+          "entry": 100000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100000,
+          "resumed": 0
+        },
+        {
+          "pc": 47,
+          "entry": 1000000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000000,
+          "resumed": 0
+        },
+        {
+          "pc": 48,
+          "entry": 1000000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000000,
+          "resumed": 0
+        },
+        {
+          "pc": 49,
+          "entry": 900000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900000,
+          "resumed": 0
+        },
+        {
+          "pc": 50,
+          "entry": 900000,
+          "poll": 900000,
+          "ok": 900000,
+          "intr": 0,
+          "retire": 900000,
+          "resumed": 0
+        },
+        {
+          "pc": 51,
+          "entry": 900000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900000,
+          "resumed": 0
+        },
+        {
+          "pc": 52,
+          "entry": 900000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900000,
+          "resumed": 0
+        },
+        {
+          "pc": 53,
+          "entry": 900000,
+          "poll": 900000,
+          "ok": 900000,
+          "intr": 0,
+          "retire": 900000,
+          "resumed": 0
+        },
+        {
+          "pc": 54,
+          "entry": 100000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100000,
+          "resumed": 0
+        },
+        {
+          "pc": 55,
+          "entry": 100000,
+          "poll": 100000,
+          "ok": 100000,
+          "intr": 0,
+          "retire": 100000,
+          "resumed": 0
+        }
+      ],
+      "non_timing_output_matches_control": true
+    },
+    {
+      "n": 100000,
+      "budget": "200",
+      "stdout": "0x1p+0\n0x1p+0\nseconds=0.063637999992351979\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "stderr": "native_init: registered 1 wrappers\nTT_SAMPLE pc=50 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=192 auto=0 r0=0x1.86ap+16 r2=0x0p+0 r6=0x0p+0 r7=0x0p+0 r9=nonnumber\nTT_SAMPLE pc=53 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=191 auto=0 r0=0x1.86ap+16 r2=0x0p+0 r6=0x1p+0 r7=0x0p+0 r9=0x0p+0\nTT_SAMPLE pc=55 result=0 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=174 auto=0 r0=0x1.86ap+16 r2=0x1p+0 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nTT_SAMPLE pc=50 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.86ap+16 r2=0x1.4p+3 r6=0x1p+0 r7=0x1p-3 r9=0x0p+0\nTT_SAMPLE pc=53 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.86ap+16 r2=0x1.4p+4 r6=0x1.8p+2 r7=0x1.4p-1 r9=0x1.b8p-1\nTT_SAMPLE pc=55 result=1 frame=4 stackstart=19 stacktop=19 flags=f0008 remaining=0 auto=0 r0=0x1.86ap+16 r2=0x1.24p+6 r6=0x1.2p+3 r7=0x1p+0 r9=0x1p+0\nnative-telemetry id=00000001 name=out_quad calls=900000 arity-guard-failures=0 type-guard-failures=0\nTT_PC pc=44 entry=100001 poll=0 ok=0 intr=0 retire=100001 resumed=0\nTT_PC pc=45 entry=100001 poll=0 ok=0 intr=0 retire=100001 resumed=0\nTT_PC pc=46 entry=100000 poll=0 ok=0 intr=0 retire=100000 resumed=0\nTT_PC pc=47 entry=1000000 poll=0 ok=0 intr=0 retire=1000000 resumed=0\nTT_PC pc=48 entry=1000000 poll=0 ok=0 intr=0 retire=1000000 resumed=0\nTT_PC pc=49 entry=900000 poll=0 ok=0 intr=0 retire=900000 resumed=0\nTT_PC pc=50 entry=904522 poll=904522 ok=900000 intr=4522 retire=900000 resumed=4522\nTT_PC pc=51 entry=900000 poll=0 ok=0 intr=0 retire=900000 resumed=0\nTT_PC pc=52 entry=900000 poll=0 ok=0 intr=0 retire=900000 resumed=0\nTT_PC pc=53 entry=904522 poll=904522 ok=900000 intr=4522 retire=900000 resumed=4522\nTT_PC pc=54 entry=100000 poll=0 ok=0 intr=0 retire=100000 resumed=0\nTT_PC pc=55 entry=100503 poll=100503 ok=100000 intr=503 retire=100000 resumed=503\n",
+      "stdout_sha256": "0a480a6012221d58b25ccc2a633271eb33a14a7dc0ddbad90b105742e4b2db02",
+      "stderr_sha256": "45d5c757fcc8aa69a7d54993aafd9ee9aeaba6e6031902ceef22d0d1f7fb5c26",
+      "pc": [
+        {
+          "pc": 44,
+          "entry": 100001,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100001,
+          "resumed": 0
+        },
+        {
+          "pc": 45,
+          "entry": 100001,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100001,
+          "resumed": 0
+        },
+        {
+          "pc": 46,
+          "entry": 100000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100000,
+          "resumed": 0
+        },
+        {
+          "pc": 47,
+          "entry": 1000000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000000,
+          "resumed": 0
+        },
+        {
+          "pc": 48,
+          "entry": 1000000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 1000000,
+          "resumed": 0
+        },
+        {
+          "pc": 49,
+          "entry": 900000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900000,
+          "resumed": 0
+        },
+        {
+          "pc": 50,
+          "entry": 904522,
+          "poll": 904522,
+          "ok": 900000,
+          "intr": 4522,
+          "retire": 900000,
+          "resumed": 4522
+        },
+        {
+          "pc": 51,
+          "entry": 900000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900000,
+          "resumed": 0
+        },
+        {
+          "pc": 52,
+          "entry": 900000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 900000,
+          "resumed": 0
+        },
+        {
+          "pc": 53,
+          "entry": 904522,
+          "poll": 904522,
+          "ok": 900000,
+          "intr": 4522,
+          "retire": 900000,
+          "resumed": 4522
+        },
+        {
+          "pc": 54,
+          "entry": 100000,
+          "poll": 0,
+          "ok": 0,
+          "intr": 0,
+          "retire": 100000,
+          "resumed": 0
+        },
+        {
+          "pc": 55,
+          "entry": 100503,
+          "poll": 100503,
+          "ok": 100000,
+          "intr": 503,
+          "retire": 100000,
+          "resumed": 503
+        }
+      ],
+      "non_timing_output_matches_control": true
+    }
+  ],
+  "macro_off_controls": [
+    {
+      "n": 100,
+      "budget": "off",
+      "baseline_stdout": "0x1p+0\n0x1p+0\nseconds=0.00016400002641603351\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "macro_off_stdout": "0x1p+0\n0x1p+0\nseconds=3.6999990697950125e-05\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "stderr": "native_init: registered 1 wrappers\nnative-telemetry id=00000001 name=out_quad calls=900 arity-guard-failures=0 type-guard-failures=0\n",
+      "baseline_stdout_sha256": "1f11c08cf315c4db55b801407ddba71ef27335dc569794317050364362073d81",
+      "macro_off_stdout_sha256": "0ec16f1e970c28f6573caa36bcbaf26c6eb6e4e18f37f03b3e9707c2709c3167",
+      "stderr_sha256": "50620bb52b3aaf0c2c5b078186493ed873e8e27d7603a2c3394c23ffca36b233",
+      "non_timing_stdout_exact": true,
+      "stderr_exact": true
+    },
+    {
+      "n": 100,
+      "budget": "200",
+      "baseline_stdout": "0x1p+0\n0x1p+0\nseconds=7.800001185387373e-05\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "macro_off_stdout": "0x1p+0\n0x1p+0\nseconds=3.9000005926936865e-05\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "stderr": "native_init: registered 1 wrappers\nnative-telemetry id=00000001 name=out_quad calls=900 arity-guard-failures=0 type-guard-failures=0\n",
+      "baseline_stdout_sha256": "67afb5e91a0cb99b931d183da47549e7f7af3e6bd70411be0a865722d72f4264",
+      "macro_off_stdout_sha256": "69c348e711752c311d6309f09c9aabb574f2d76af8171efa27ed99312e87199f",
+      "stderr_sha256": "50620bb52b3aaf0c2c5b078186493ed873e8e27d7603a2c3394c23ffca36b233",
+      "non_timing_stdout_exact": true,
+      "stderr_exact": true
+    },
+    {
+      "n": 100000,
+      "budget": "off",
+      "baseline_stdout": "0x1p+0\n0x1p+0\nseconds=0.061453000002074987\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "macro_off_stdout": "0x1p+0\n0x1p+0\nseconds=0.03640899999300018\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "stderr": "native_init: registered 1 wrappers\nnative-telemetry id=00000001 name=out_quad calls=900000 arity-guard-failures=0 type-guard-failures=0\n",
+      "baseline_stdout_sha256": "576f0b038e9e768b6462ade7755ba22fd51c7817840115a7e771cf91dea61428",
+      "macro_off_stdout_sha256": "93b00e44bc0813dadb0777274daa247f7f14d924a09fe9dcb74b8d9e52c79663",
+      "stderr_sha256": "9398983b022c613ebcb1c05653f02d152d1b26042621326a8bd17dd6aadbfbfa",
+      "non_timing_stdout_exact": true,
+      "stderr_exact": true
+    },
+    {
+      "n": 100000,
+      "budget": "200",
+      "baseline_stdout": "0x1p+0\n0x1p+0\nseconds=0.037157999991904944\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "macro_off_stdout": "0x1p+0\n0x1p+0\nseconds=0.038250999990850687\n0x0p+0\n0x1.ep-3\n0x1.cp-2\n0x1.38p-1\n0x1.8p-1\n0x1.b8p-1\n0x1.ep-1\n0x1.f8p-1\n0x1p+0\n",
+      "stderr": "native_init: registered 1 wrappers\nnative-telemetry id=00000001 name=out_quad calls=900000 arity-guard-failures=0 type-guard-failures=0\n",
+      "baseline_stdout_sha256": "3d932468796fd763f64fcdd940fdce6c7a31e39c710395ca6496f25d8b151491",
+      "macro_off_stdout_sha256": "1002addcc56bb09d6c49fe08bc5badff862621cb18882cb379211539fe475036",
+      "stderr_sha256": "9398983b022c613ebcb1c05653f02d152d1b26042621326a8bd17dd6aadbfbfa",
+      "non_timing_stdout_exact": true,
+      "stderr_exact": true
+    }
+  ],
+  "budget_1": {
+    "timeout_seconds": 2,
+    "stdout": "",
+    "stderr": "native_init: registered 1 wrappers\n",
+    "interpretation": "Timeout before target reached; no claim of PC50/53/55 interrupt."
+  }
+}
