@@ -25,7 +25,7 @@ CASES = {
     'spectralnorm': (100, 5500, 'spectralnorm.100.out'),
     'fannkuch': (7, 10, 'fannkuch.7.out'),
 }
-ARMS = ('off', 'default', 'sbcl', 'sbcl-core', 'sbcl-best')
+ARMS = ('source', 'plain', 'native', 'off', 'default', 'sbcl', 'sbcl-core', 'sbcl-best')
 HERE = Path(__file__).resolve().parent
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(('BENDER_', 'DYLD_', 'SBCL_', 'BENCH_'))}
 ENV.update(BENDER_NO_PROFILE='1', LC_ALL='C')
@@ -34,6 +34,7 @@ SBCL = os.environ.get('SBCL', '/opt/homebrew/bin/sbcl')
 SBCL_FLAGS = ['--dynamic-space-size', '2048', '--control-stack-size', '8',
               '--noinform', '--no-sysinit', '--no-userinit', '--non-interactive']
 SEED = 20261130
+TIMEOUT = 240
 
 
 def sha(path):
@@ -56,7 +57,7 @@ def run(stem, argv, env=ENV, stdin=None, timed=False):
     start = time.perf_counter_ns()
     try:
         with (stdin or Path('/dev/null')).open('rb') as fin, out.open('wb') as fo, err.open('wb') as fe:
-            p = subprocess.run(argv, env=env, stdin=fin, stdout=fo, stderr=fe, timeout=240)
+            p = subprocess.run(argv, env=env, stdin=fin, stdout=fo, stderr=fe, timeout=TIMEOUT)
         status = p.returncode
     except subprocess.TimeoutExpired:
         status = 'timeout'
@@ -84,7 +85,12 @@ def main():
     parser.add_argument('--arms', default='off,default,sbcl', help='comma-separated: ' + ','.join(ARMS))
     parser.add_argument('--size', choices=['small', 'perf'], default='perf')
     parser.add_argument('--pairs', type=int, default=10)
+    parser.add_argument('--timeout', type=int, default=240, help='per-run timeout in seconds')
     args = parser.parse_args()
+    global TIMEOUT
+    if args.timeout < 1:
+        parser.error('--timeout must be positive')
+    TIMEOUT = args.timeout
     cases, arms = args.programs.split(','), args.arms.split(',')
     if not cases or len(set(cases)) != len(cases) or any(x not in CASES for x in cases):
         parser.error('invalid or duplicate programs')
@@ -121,6 +127,10 @@ def main():
             if n is not None:
                 env['BENCH_ARGUMENT'] = str(n)
             return cmd + SBCL_FLAGS + ['--load', driver], env
+        if arm == 'source':
+            return [bender, src/f'{case}.ben'] + ([] if n is None else [n]), env
+        if arm == 'native':
+            env['BENDER_NATIVE_EXECUTORS'] = '1'
         return [image(case, arm)] + ([] if n is None else [n]), env
 
     def reference(case):
@@ -149,13 +159,14 @@ def main():
         records = {}
         for case in cases:
             records[case] = {}
-            for arm in [a for a in arms if a in ('off', 'default')]:
+            for arm in [a for a in arms if a in ('off', 'default', 'plain', 'native')]:
                 dst = image(case, arm)
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 env = dict(ENV, CC=CC, BENDER_TOOLS=str(root/'checkout/tools'), BENDER_NATIVE_EXECUTORS='1')
                 if arm == 'off':
                     env.update(BENDER_NATIVE_TUPLE_READ='0', BENDER_NATIVE_TUPLE_DOT='0')
-                row = run(root/'builds'/case/arm, [bender, '--aot', src/f'{case}.ben', '--native', '--no-auto-pgo', '-o', dst], env)
+                flags = [] if arm == 'plain' else ['--native', '--no-auto-pgo']
+                row = run(root/'builds'/case/arm, [bender, '--aot', src/f'{case}.ben', *flags, '-o', dst], env)
                 require(row, f'{case} {arm} build')
                 c = Path(str(dst)+'-native')/'native.c'
                 row['native_sha256'] = sha(c) if c.is_file() else None
@@ -194,7 +205,7 @@ def main():
         if inp:
             files[str(inp)] = sha(inp)
         for arm in arms:
-            paths = ([image(case, arm)] if not arm.startswith('sbcl') else
+            paths = ([] if arm == 'source' else [image(case, arm)] if not arm.startswith('sbcl') else
                      [sbcl_source(case, arm), fasl(case, arm)] + ([root/'sbcl'/f'{case}.core'] if arm == 'sbcl-core' else []))
             for p in paths:
                 files[str(p)] = sha(p)
@@ -233,14 +244,16 @@ def main():
                     provenance=dict(cc_version=version([CC, '--version']), sbcl_version=version([SBCL, '--version']),
                                     git_head=version(['git', '-C', str(src), 'rev-parse', 'HEAD']),
                                     cpu=cpu, os=platform.platform()),
-                    sbcl_options=SBCL_FLAGS)
+                    sbcl_options=SBCL_FLAGS, pair_loads={})
     save(root/'manifest.json', manifest)
     rng = random.Random(SEED)
     results = {}
     for case in cases:
         times = {arm: [] for arm in arms}
         kernels = {arm: [] for arm in arms if arm.startswith('sbcl')}
+        manifest['pair_loads'][case] = []
         for i in range(-1, args.pairs):
+            load_before = version(['sysctl', '-n', 'vm.loadavg']) if platform.system() == 'Darwin' else None
             order = arms if i % 2 == 0 else arms[::-1]
             for arm in order:
                 row = execute(case, arm, root/'trials'/case/f'{i:02d}-{arm}', True)
@@ -248,6 +261,9 @@ def main():
                     times[arm].append(row['elapsed_ns'])
                     if arm in kernels:
                         kernels[arm].append(row['kernel_s'])
+            load_after = version(['sysctl', '-n', 'vm.loadavg']) if platform.system() == 'Darwin' else None
+            manifest['pair_loads'][case].append(dict(pair=i, before=load_before, after=load_after))
+            save(root/'manifest.json', manifest)
         comparisons = {}
         if 'default' in arms:
             for arm in arms:
