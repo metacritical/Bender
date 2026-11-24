@@ -18,7 +18,7 @@ parallelism is used anywhere.
 | k-nucleotide | `k-nucleotide.ben` | `k-nucleotide.ben < input.fa` | same, 400k-base input | Uses the built-in `table` |
 | regex-redux | `regex-redux.ben` | `regex-redux.ben < input.fa` | same, 400k-base input | PEG rules in place of regex |
 | n-body | `nbody.ben` | `nbody.ben 1000` | `nbody.ben 5000000` | Pre-existing, exit status fixed |
-| spectral-norm | `spectralnorm.ben` | `spectralnorm.ben 100` | `spectralnorm.ben 2000` | Pre-existing, exit status fixed |
+| spectral-norm | `spectralnorm.ben` | `spectralnorm.ben 100` | `spectralnorm.ben 5500` | Pre-existing, exit status fixed |
 | fannkuch-redux | `fannkuch.ben` | `fannkuch.ben 7` | `fannkuch.ben 10` | Pre-existing, exit status fixed |
 
 `input.fa` for the correctness runs is `expected/input.1000.fa`; for the
@@ -57,32 +57,46 @@ before timing anything if one does not match), then reports mean/min/max
 elapsed seconds. It builds `--aot --native` images for the three programs that
 had native builds before this suite existed.
 
-Matched Bender/SBCL study (requires SBCL; defaults to
+Matched Bender/SBCL study (AI-authored harness; requires SBCL, default
 `/opt/homebrew/bin/sbcl`, override with `SBCL=/path/to/sbcl`):
 
 ```sh
-root=$(mktemp -d "$PWD/build/benchmarksgame-nine-XXXXXXXX")
+root=$(mktemp -d /private/tmp/benchmarksgame-XXXXXXXX)
 mkdir -p "$root/checkout"
 ln -s "$PWD/bench" "$root/checkout/bench"
 ln -s "$PWD/build" "$root/checkout/build"
 ln -s "$PWD/tools" "$root/checkout/tools"
-python3 bench/benchmarksgame/compare-tuples.py build "$root"
-python3 bench/benchmarksgame/compare-tuples.py sbcl-build "$root"
-python3 bench/benchmarksgame/compare-tuples.py check "$root"
-python3 bench/benchmarksgame/compare-tuples.py measure "$root"
+opts="--programs nbody,fannkuch --arms off,default,sbcl --size small --pairs 10"
+python3 bench/benchmarksgame/compare-tuples.py build "$root" $opts
+python3 bench/benchmarksgame/compare-tuples.py sbcl-build "$root" $opts
+python3 bench/benchmarksgame/compare-tuples.py check "$root" $opts
+python3 bench/benchmarksgame/compare-tuples.py measure "$root" $opts
 python3 bench/benchmarksgame/audit-tuple-comparison.py "$root"
 ```
 
-This records tool, binary, input, build-record, source, and output hashes and
-runs one warmup plus five balanced paired observations per arm. The offline
-auditor recomputes retained record structure and bootstrap summaries; it does
-not independently reopen every manifest file path and rehash every artifact, so
-keep the complete result root and verify its manifest paths separately when
-making a provenance claim. The SBCL ports use optimized
-Common Lisp representations; several are algorithm/output-equivalent rather
-than representation-identical to Bender. In particular regex-redux compares
-Bender PEGs with a fixed ANSI Common Lisp matcher, so it is program-level
-performance evidence rather than a regex-engine comparison.
+`--arms` also accepts `sbcl-core` (preloaded saved core) and `sbcl-best`
+(sibling `sbcl-best/<program>.lisp`, falling back with a warning). Build the
+same selected arms before checking or measuring. Every SBCL invocation uses
+2048 MiB dynamic space, 8 MiB control stack and `LC_ALL=C`. The SBCL driver
+loads the FASL before timing `game-main` with `get-internal-real-time`, checks
+for at least microsecond clock resolution, flushes stdout, and reports kernel
+seconds on stderr. Both kernel time and process wall time are recorded. Bender
+arms only report process wall time: no non-invasive main-call hook is available,
+so do not compare SBCL kernel times directly with Bender wall times. Process
+wall comparisons include startup, loading and output flushing for both arms.
+
+One warmup precedes ten pairs by default (`--pairs` overrides), in alternating
+arm order. Paired geometric ratios use a fixed-seed bootstrap 95% interval.
+Every output is checked exactly against the small reference bytes or, for
+`--size perf` (the default), the independently supplied
+`expected/perf/<program>.<size>.sha256` (or the corresponding `.out` bytes); missing perf references fail closed. The
+manifest records command line, selected arms, CPU/OS, tool versions, git HEAD,
+SBCL flags, and SHA-256 paths for inputs, sources, tools and binaries. Each
+trial records argv, relevant environment, stdout hash, wall and kernel times;
+the auditor rehashes artifacts and recalculates summaries. Use fresh result
+roots; do not mix runs. SBCL ports are algorithm/output-equivalent rather than
+necessarily representation-identical; regex-redux compares different matcher
+implementations and is program-level evidence, not an engine comparison.
 
 Individual native/PGO build, which the suite is expected to support:
 
