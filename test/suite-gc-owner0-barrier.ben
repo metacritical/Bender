@@ -21,7 +21,9 @@
 (os/mkdir tmp-iso)
 
 (def child-code ``
-(defn tiny-maker [ch] (ev/give ch @{}))
+# AI-authored array variants exercise existing slots, then young heap stores.
+(defn tiny-maker [ch array?]
+  (ev/give ch (if array? (array/new-filled 1000 nil) @{})))
 (defn own-page-fresh [make]
   (def me (debug/fiber-owner))
   (var x (make))
@@ -35,6 +37,7 @@
   # stack holds T once it returns.
   (def t (ev/take inbox))
   (def infos @[])
+  (when (= (type t) :array) (for i 0 1000 (put t i i)))
   (for i 0 1000
     (def v @[:young i])
     (when (= i 0) (array/push infos (debug/page-info v)))
@@ -54,11 +57,13 @@
     (ev/give done [(- b0 b1) (debug/fiber-owner) vinfo (length junk)])))
 (defn make-holder [mode inbox result]
   (fn []
-    (def t (if (= mode :pinned)
-             (let [x (own-page-fresh (fn [] @{}))]
+    (def array? (or (= mode :pinned-array) (= mode :shy-array)))
+    (def pinned? (or (= mode :pinned) (= mode :pinned-array)))
+    (def t (if pinned?
+             (let [x (own-page-fresh (fn [] (if array? (array/new-filled 1000 nil) @{})))]
                (unless (pos? ((debug/page-info x) :sweep-owner)) (error "T not owned before pin"))
                (debug/pin-page x))
-             (let [ch (ev/chan 1)] (ev/go tiny-maker ch) (ev/take ch))))
+             (let [ch (ev/chan 1)] (ev/go (fn [] (tiny-maker ch array?))) (ev/take ch))))
     (def tinfo (debug/page-info t))
     (ev/give inbox t)
     (ev/sleep 0.05)
@@ -99,7 +104,7 @@
   (def r (parse (string/trim (slurp out-file))))
   (os/rm out-file)
   r)
-(def results (map run-child ["shy" "pinned" "shy" "pinned"]))
+(def results (map run-child ["shy" "pinned" "shy" "pinned" "shy-array" "pinned-array"]))
 (os/rm script)
 (each r results
   (def lbl (string (r :mode) " variant"))

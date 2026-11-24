@@ -10,8 +10,12 @@ root=$(mktemp -d "${TMPDIR:-/tmp}/bender-native-mode-XXXXXXXX")
 trap 'rm -rf "$root"' EXIT HUP INT TERM
 mkdir "$root/repo"
 git archive HEAD | tar -x -C "$root/repo"
-# Include the Makefile being tested before it is committed.
+# Include the scoped build inputs being tested before they are committed.
 cp Makefile "$root/repo/Makefile"
+for path in src/boot/boot.ben src/core/gc_fast.h src/core/value.c; do
+    mkdir -p "$root/repo/$(dirname "$path")"
+    cp "$path" "$root/repo/$path"
+done
 cd "$root/repo"
 
 previous=

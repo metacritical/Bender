@@ -10,6 +10,7 @@
  * executor (in-bounds array/buffer, existing table key) or left it before any
  * mutation (growth, zero-fill, table insertion/removal, abstract setter,
  * invalid value, non-container receiver), so the VM performs those once. */
+#include <math.h>
 #include "state.h"
 #include "fiber.h"
 #include "gc.h"
@@ -37,6 +38,9 @@ static const BenderAbstractType AB_NOSET = { .name = "puti/nosetter" };
 static int tracked_freed;
 static int tracked_gc(void *p, size_t len) { (void)p; (void)len; tracked_freed++; return 0; }
 static const BenderAbstractType AB_TRACK = { .name = "puti/tracked", .gc = tracked_gc };
+static Bender puti_identity_cfun(int32_t argc, Bender *argv) {
+    return argc ? argv[0] : bender_wrap_nil();
+}
 
 static Bender mk_arr8(void) {
     BenderArray *a = bender_array(8);
@@ -112,6 +116,8 @@ static Bender mk_tuple(void) {
 /* Container contents equivalence (values are numbers or fresh heap markers). */
 static int same_value(Bender x, Bender y) {
     if (bender_equals(x, y)) return 1;
+    if (bender_checktype(x, BENDER_NUMBER) && bender_checktype(y, BENDER_NUMBER) &&
+            isnan(bender_unwrap_number(x)) && isnan(bender_unwrap_number(y))) return 1;
     if (bender_type(x) != bender_type(y)) return 0;
     if (bender_checktype(x, BENDER_ARRAY)) {
         BenderArray *p = bender_unwrap_array(x), *q = bender_unwrap_array(y);
@@ -173,8 +179,34 @@ static void diff(const Target *t, const char *label, Maker mk, Bender v, int n,
     uint64_t exits = bender_native_exit_stat(JOP_PUT_INDEX) - x0;
     nxh_same(&vm, &nat);
     assert(*t->entries > e0 && "native descriptor never entered");
-    /* Every store takes the same bender_gc_barrier calls natively as in the VM. */
-    assert(nat_barriers == vm_barriers && "native puti store skipped or duplicated a GC barrier");
+    /* Generic and native stores must take the same barrier path. Proven
+     * immediate in-range array overwrites can take the experimental fast path;
+     * heap values still call the full barrier exactly once. */
+    assert(nat_barriers == vm_barriers && "native puti store disagrees with VM barrier policy");
+    if (bender_checktype(v, BENDER_NIL) || bender_checktype(v, BENDER_BOOLEAN) ||
+            bender_checktype(v, BENDER_NUMBER) || bender_checktype(v, BENDER_CFUNCTION) ||
+            bender_checktype(v, BENDER_POINTER)) {
+        /* Only array paths elide; buffer/table/abstract paths are outside
+         * this narrow optimization and may retain their own policies. */
+        if (expect_exit == EXITS_NONE && bender_checktype(c1, BENDER_ARRAY))
+#if !defined(BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+            assert(nat_barriers == (uint64_t)n * (!strcmp(t->name, "put-fill") ? 2 : 1) &&
+                   "default/full policy must preserve every array barrier call");
+#else
+            assert(nat_barriers == 0 && "immediate array overwrite called the GC barrier");
+#endif
+    }
+    /* AI-authored growth control: the first out-of-range write must call
+     * the full barrier even when its value is immediate. Later overwrites
+     * follow the selected policy. */
+    if (!strcmp(label, "array-growth") || !strcmp(label, "array-255-growth")) {
+#if !defined(BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE) || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
+        uint64_t expected = (uint64_t)n * (!strcmp(t->name, "put-fill") ? 2 : 1);
+#else
+        uint64_t expected = 1;
+#endif
+        assert(nat_barriers == expected && "array growth must invoke the full barrier");
+    }
     assert((vm.signal == BENDER_SIGNAL_ERROR) == (expect_error != 0));
     if (vm.signal == BENDER_SIGNAL_OK) assert(same_container(c1, c2));
     /* Abstract setter: identical call count, key and value (exactly once). */
@@ -214,6 +246,12 @@ int main(int argc, char **argv) {
     diff(&tf, "buffer-in-bounds", mk_buf8, nil, n, EXITS_NONE, 0);
     diff(&tf, "table-existing-keys", mk_tab_present, nil, n, EXITS_NONE, 0);
     diff(&tv, "array-value", mk_arr8, bender_wrap_integer(9), n, EXITS_NONE, 0);
+    diff(&tv, "array-nil", mk_arr8, bender_wrap_nil(), n, EXITS_NONE, 0);
+    diff(&tv, "array-boolean", mk_arr8, bender_wrap_true(), n, EXITS_NONE, 0);
+    diff(&tv, "array-nan", mk_arr8, bender_wrap_number(NAN), n, EXITS_NONE, 0);
+    diff(&tv, "array-negative-zero", mk_arr8, bender_wrap_number(-0.0), n, EXITS_NONE, 0);
+    diff(&tv, "array-cfunction", mk_arr8, bender_wrap_cfunction(puti_identity_cfun), n, EXITS_NONE, 0);
+    diff(&tv, "array-pointer", mk_arr8, bender_wrap_pointer(&tracked_freed), n, EXITS_NONE, 0);
     diff(&tv, "buffer-int-value", mk_buf8, bender_wrap_integer(300), n, EXITS_NONE, 0); /* & 0xFF */
     diff(&tv, "table-existing-value", mk_tab_present, bender_wrap_integer(9), n, EXITS_NONE, 0);
 
@@ -267,7 +305,7 @@ int main(int argc, char **argv) {
         assert(tracked_freed == 0);
         assert(bender_unwrap_abstract(bender_unwrap_array(c)->data[3]) == stored_ptr);
         bender_gcunroot(c);
-        puts("puti array stores call the GC barrier once each; stored object survives collections");
+        puts("puti heap-value array stores call the GC barrier once each; stored object survives collections");
     }
 
     bender_deinit();

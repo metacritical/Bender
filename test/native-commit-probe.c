@@ -4,6 +4,10 @@
 #include <bender.h>
 #include <assert.h>
 #include <setjmp.h>
+#include <stdlib.h>
+#include <string.h>
+#include "state.h"
+#include "gc.h"
 
 static jmp_buf after_commit;
 static unsigned unwind_count;
@@ -23,7 +27,53 @@ static void committed(void *opaque) {
     ++*count;
 }
 
-int main(void) {
+/* AI-authored isolated subprocess: force the real strict-export barrier
+ * rejection on a live marked value. Never inspect the rejected slot after
+ * the panic, and terminate without running the collector or VM teardown. */
+static BenderArray *panic_target;
+static Bender panic_value;
+static unsigned panic_commits;
+static void panic_committed(void *opaque) {
+    (void)opaque;
+    assert(bender_equals(panic_target->data[0], panic_value));
+    ++panic_commits;
+}
+static Bender invoke_panic_probe(int32_t argc, Bender *argv) {
+    (void)argc; (void)argv;
+    bender_native_array_put_fast_probe(bender_wrap_array(panic_target),
+        bender_wrap_integer(0), panic_value, panic_committed, NULL);
+    assert(0 && "strict heap barrier failed to reject export");
+    return bender_wrap_nil();
+}
+static void strict_panic_child(void) {
+    bender_init();
+    BenderTable *env = bender_core_env(NULL);
+    bender_gcroot(bender_wrap_table(env));
+    panic_target = bender_array(1);
+    bender_array_push(panic_target, bender_wrap_nil());
+    bender_gcroot(bender_wrap_array(panic_target));
+    BenderArray *isolated = bender_array(0);
+    panic_value = bender_wrap_array(isolated);
+    bender_gcroot(panic_value);
+    isolated->gc.flags |= BENDER_MEM_ISOLATED;
+    bender_vm.heap_strict_live = 1;
+    bender_def(env, "invoke-panic-probe", bender_wrap_cfunction(invoke_panic_probe), NULL);
+    uint64_t before = bender_vm.work_barrier_calls;
+    Bender result = bender_wrap_nil();
+    int signal = bender_dostring(env, "(invoke-panic-probe)", "probe", &result);
+    assert(signal == BENDER_SIGNAL_ERROR);
+    assert(panic_commits == 1);
+    assert(bender_vm.work_barrier_calls == before + 1);
+    assert(bender_checktype(result, BENDER_STRING));
+    assert(strstr((const char *)bender_unwrap_string(result), "strict proc value escaping"));
+    puts("heap-value commit precedes strict barrier panic: passed");
+    fflush(stdout);
+    _Exit(0);
+}
+
+int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "strict-panic")) strict_panic_child();
+    assert(argc == 1);
     unsigned count = 0;
     Bender key = bender_wrap_integer(0);
     Bender value = bender_wrap_integer(17);

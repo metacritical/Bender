@@ -202,6 +202,7 @@ endif
 BENDER_HEADERS=src/include/bender.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/features.h \
+					src/core/gc_fast.h \
 					src/core/util.h \
 					src/core/layout.h \
 					src/core/state.h \
@@ -627,7 +628,7 @@ test-install-aot: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) bu
 .PHONY: test-callgraph-golden
 test-callgraph-golden: $(BENDER_TARGET)
 	@test -z '$(RUN)' || { echo 'test-callgraph-golden does not support cross-RUN' >&2; exit 1; }
-	@CALLGRAPH_GOLDEN_BASE='$(CALLGRAPH_GOLDEN_BASE)' CALLGRAPH_GOLDEN_SET='$(CALLGRAPH_GOLDEN_SET)' sh test/callgraph-golden.sh
+	@CALLGRAPH_GOLDEN_BASE='$(CALLGRAPH_GOLDEN_BASE)' CALLGRAPH_GOLDEN_SET='$(CALLGRAPH_GOLDEN_SET)' BENDER_NATIVE_ARRAY_READ=0 sh test/callgraph-golden.sh
 
 # Benchmarks Game suite correctness gate: runs every bench/benchmarksgame
 # program at its small reference size, from source and as a plain --aot image,
@@ -658,7 +659,7 @@ NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 # the process-exit teardown and the AOT exit-time work/telemetry reports are
 # checked against a NATIVE_EXECUTORS=1 runtime (the suite then requires
 # native executor entries).
-test-executors: $(NATIVE_TEST_RUNTIME) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-divide test-native-cfun-contained test-fast-exit
+test-executors: $(NATIVE_TEST_RUNTIME) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-divide test-native-cfun-contained test-fast-exit
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
@@ -677,6 +678,14 @@ test-native-op-cost: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-op-cost.sh
+
+	@# AI-authored explicit alias and same-output AOT artifact gates.
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-array-alias.sh
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-array-artifact.sh
 
 include test/native-pc0-entry.mk
 
@@ -721,6 +730,16 @@ test-native-scalar-loop: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-scalar-loop.sh
+
+# AI-authored scalar value materialization audit (not a pointer-root proof).
+.PHONY: test-native-scalar-audit
+test-native-scalar-audit: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-scalar-audit requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-scalar-audit does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-scalar-audit.sh
+
 
 # AI-authored bounded immutable tuple fold exact-state matrix.
 .PHONY: test-native-tuple-read
@@ -796,6 +815,7 @@ test-native-diff: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-diff.sh
+	@CC='$(HOSTCC)' sh test/suite-native-puti-policy.sh "$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)}/puti-policy"
 
 # AI-authored regression: private (defn-) functions of an imported module get
 # their executor descriptor from the real loaded function (tools/callgraph.ben
@@ -822,8 +842,11 @@ test-native-registry-overflow: $(NATIVE_TEST_RUNTIME)
 
 # Keep the probe-only runtime and fixture under /tmp, without touching the
 # caller's ordinary build products. The script builds both ABI modes.
-test-native-commit-probe:
-	@sh test/native-commit-probe.sh
+.PHONY: test-native-commit-probe
+test-native-commit-probe: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-commit-probe requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-commit-probe does not support cross-RUN' >&2; exit 1; }
+	@CC='$(HOSTCC)' sh test/native-commit-probe.sh
 
 # Explicit native opt-in must be on this same make invocation.
 test-forced-quantum: $(NATIVE_TEST_RUNTIME)

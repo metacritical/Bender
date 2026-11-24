@@ -53,3 +53,26 @@
 (assert (= 0 (call-container @{} :a 0)))
 (assert (= 1 (call-fn (fn [x] (+ x 1)) nil 1)))
 (assert (= 0 (call-cfn @[] nil 0)))
+
+# AI-authored: return the read itself, not just its truthiness. Loops keep each
+# call nonterminal so the executor can take the guarded path.
+(defn array-read-key [r k n]
+  (var i 0) (var v nil)
+  (while (< i n) (set v (r k)) (++ i))
+  v)
+(defn array-read-one [r n]
+  (var i 0) (var v nil)
+  (while (< i n) (set v (r 1)) (++ i))
+  v)
+(defn array-call-zero [r n]
+  (var i 0) (var v nil)
+  (while (< i n) (set v (r)) (++ i))
+  v)
+(defn array-call-two [r k n]
+  (var i 0) (var v nil)
+  (while (< i n) (set v (r k k)) (++ i))
+  v)
+(assert (nil? (array-read-key @[] 0 0)))
+(assert (nil? (array-read-one @[] 0)))
+(assert (nil? (array-call-zero @[] 0)))
+(assert (nil? (array-call-two @[] 0 0)))

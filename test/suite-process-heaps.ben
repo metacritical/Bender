@@ -166,6 +166,30 @@
   (assert grew "cross-fiber store recorded")
   (assert (> (length lot) 0) "setup live"))
 
+# AI-authored cross-owner array regression. Choose objects whose actual page
+# owners are distinct and nonzero; measure only the target store.
+(let [make-owned (fn []
+                   (def me (debug/fiber-owner))
+                   (var a (array/new-filled 1 nil))
+                   (var tries 0)
+                   (while (and (< tries 100000)
+                               (not= me ((debug/page-info a) :sweep-owner)))
+                     (set a (array/new-filled 1 nil))
+                     (++ tries))
+                   a)
+      target (resume (fiber/new make-owned))
+      value (resume (fiber/new make-owned))
+      target-owner ((debug/page-info target) :sweep-owner)
+      value-owner ((debug/page-info value) :sweep-owner)]
+  (assert (and (pos? target-owner) (pos? value-owner)
+               (not= target-owner value-owner)) "distinct nonzero array owners")
+  (put target 0 42)
+  (def before ((debug/slab-stats) :remembered))
+  (put target 0 value)
+  (def after ((debug/slab-stats) :remembered))
+  (assert (= (+ before 1) after) "cross-owner array store records exactly one edge")
+  (assert (= (get target 0) value) "foreign array stored"))
+
 # P3.1 cross-fiber epoch: majors restart the remembered set (stale
 # entries would pin dead containers as roots forever). This file's
 # earlier tests leave remembered > 0 (test 6 just proved growth), so

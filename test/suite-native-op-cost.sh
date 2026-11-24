@@ -47,13 +47,18 @@ run_fixture() {
     grep -q 'define NX_FLUSH()' "$gen/native.c" || { echo "generated native.c has no NX_FLUSH" >&2; exit 1; }
     # The call ladder dispatches on the callee type tag once; the old shape
     # (every helper tried in sequence for every call) must be gone.
-    if [ "$label" = ladder ]; then
+    if [ "$label" = ladder-off ] || [ "$label" = ladder-on ] || [ "$label" = ladder-gen1 ]; then
         switches=$(grep -c 'switch (bender_type(nxcallee_))' "$gen/native.c" || true)
         aliases=$(grep -c 'bender_native_alias_cfun(nxcallee_' "$gen/native.c" || true)
         test "$switches" -gt 0 || { echo "no specialised call dispatch emitted" >&2; exit 1; }
         test "$switches" = "$aliases" || { echo "call dispatch/alias count mismatch ($switches/$aliases)" >&2; exit 1; }
         if grep -q '{ Bender nxpred_;' "$gen/native.c"; then
             echo "legacy sequential call ladder still emitted" >&2; exit 1
+        fi
+        if [ "$label" != ladder-off ]; then
+            grep -q 'BenderArray \*nxa_' "$gen/native.c" || {
+                echo "guarded direct-array read was not emitted" >&2; exit 1
+            }
         fi
     fi
     test -s "$gen/native-executors.txt" || {
@@ -100,5 +105,18 @@ run_fixture() {
 
 run_fixture nanbox test/fixtures/native-op-cost.ben test/native-nanbox-inline.c
 run_fixture telemetry test/fixtures/native-op-cost.ben test/native-telemetry-counters.c
-run_fixture ladder test/fixtures/native-call-ladder.ben test/native-call-ladder.c
+# AI-authored: execute both generated shapes, regardless of the caller environment.
+BENDER_NATIVE_ARRAY_READ=0 run_fixture ladder-off test/fixtures/native-call-ladder.ben test/native-call-ladder.c
+BENDER_NATIVE_ARRAY_READ=1 run_fixture ladder-on test/fixtures/native-call-ladder.ben test/native-call-ladder.c
+# AI-authored: emit in a fresh process with the variable genuinely absent.
+# Unset now means default-on; explicit =0 remains the rollback shape.
+# Reuse the same cache root: an emit-time switch must not return stale code.
+env -u BENDER_NATIVE_ARRAY_READ BENDER_NATIVE_EXECUTORS=1 ./build/bender tools/callgraph.ben \
+    test/fixtures/native-call-ladder.ben --emit-native-lib "$root/ladder-unset-generated" \
+    > "$root/ladder-unset-emitter.log" 2>&1
+cmp "$root/ladder-on-generated/native.c" "$root/ladder-unset-generated/native.c"
+# AI-authored: inspect each direct read, including ordering and exact fallback.
+python3 test/native-array-read-shape.py "$root/ladder-off-generated/native.c" "$root/ladder-on-generated/native.c"
+# AI-authored: emitter and runtime compiler must both use generation 1.
+BENDER_CODEGEN_SUPEROPS=0 BENDER_NATIVE_ARRAY_READ=1 run_fixture ladder-gen1 test/fixtures/native-call-ladder.ben test/native-call-ladder.c
 echo "native op-cost matrix passed: $root"

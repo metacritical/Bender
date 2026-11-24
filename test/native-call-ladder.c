@@ -29,6 +29,17 @@
 
 static Bender cf_other(int32_t argc, Bender *argv) { (void)argc; (void)argv; return bender_wrap_nil(); }
 static int ptr_a;
+/* AI-authored abstract receiver: no call method, so VM owns the error. */
+static const BenderAbstractType array_test_abstract = { .name = "array-read-test" };
+static Bender mk_abstract(void) {
+    static Bender value;
+    static int initialized;
+    if (!initialized) {
+        value = bender_wrap_abstract(bender_abstract(&array_test_abstract, 8));
+        bender_gcroot(value); initialized = 1;
+    }
+    return value;
+}
 
 typedef enum { CLS_NONE = 0, CLS_FUNCTION, CLS_CFUNCTION, CLS_CONTAINER } Cls;
 
@@ -202,6 +213,12 @@ static Bender mk_arr(void) {
     for (int i = 0; i < 4; i++) bender_array_push(a, bender_wrap_integer(i + 10));
     return bender_wrap_array(a);
 }
+/* AI-authored: heap element exercises a truthy heap-backed array value. */
+static Bender mk_arr_heap(void) {
+    BenderArray *a = bender_array(1);
+    bender_array_push(a, bender_cstringv("heap-element"));
+    return bender_wrap_array(a);
+}
 static Bender mk_arr0(void) { return bender_wrap_array(bender_array(0)); }
 static Bender mk_callee(void) {
     Bender x = bender_wrap_nil();
@@ -221,6 +238,144 @@ static Bender mk_buf_bytes(void) {
     BenderBuffer *b = bender_buffer(4);
     for (int i = 0; i < 4; i++) bender_buffer_push_u8(b, (uint8_t)(30 + i));
     return bender_wrap_buffer(b);
+}
+
+/* AI-authored: compare the returned boxed value itself and prove the live
+ * array is re-read after mutation and backing-store growth. */
+static void exact_array_results(void) {
+    BenderFunction *key = nxh_lookup("array-read-key");
+    BenderFunction *one = nxh_lookup("array-read-one");
+    BenderFunction *zero = nxh_lookup("array-call-zero");
+    BenderFunction *two = nxh_lookup("array-call-two");
+    const BenderNativeCode *kc = &NX_CODE(array_read_key), *oc = &NX_CODE(array_read_one);
+    const BenderNativeCode *zc = &NX_CODE(array_call_zero), *tc = &NX_CODE(array_call_two);
+    int call1 = 0, calli = 0, ordinary = 0;
+    for (int i = 0; i < key->def->bytecode_length; ++i) {
+        uint32_t op = key->def->bytecode[i] & 0x7f;
+        call1 += op == JOP_CALL_1; ordinary += op == JOP_CALL;
+    }
+    for (int i = 0; i < one->def->bytecode_length; ++i)
+        calli += (one->def->bytecode[i] & 0x7f) == JOP_CALL_I;
+    if (getenv("BENDER_CODEGEN_SUPEROPS") && !strcmp(getenv("BENDER_CODEGEN_SUPEROPS"), "0"))
+        assert(ordinary && !call1 && !calli);
+    else assert(call1 && calli);
+    BenderArray *arr = bender_array(2);
+    bender_gcroot(bender_wrap_array(arr));
+    Bender heap = bender_cstringv("AI-authored heap result");
+    bender_gcroot(heap);
+    bender_array_push(arr, bender_wrap_integer(10)); bender_array_push(arr, heap);
+    Bender args[3] = { bender_wrap_array(arr), bender_wrap_integer(1), bender_wrap_integer(3) };
+    NxhRun vm, nat;
+    for (int phase = 0; phase < 3; ++phase) {
+        if (phase == 1) arr->data[1] = bender_wrap_integer(77);
+        if (phase == 2) {
+            for (int i = 0; i < 256; ++i) bender_array_push(arr, bender_wrap_integer(i));
+            arr->data[1] = heap;
+        }
+        Bender expected = arr->data[1];
+        nxh_run_fn(key, 0, kc, TEST_BUDGET, 3, args, &vm);
+        uint64_t call_before = call_exit_stat();
+        uint64_t vm_before = bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS);
+#if BENDER_NATIVE_TELEMETRY
+        uint64_t entry_before = NX_ENTRIES(array_read_key);
+#endif
+        nxh_run_fn(key, 1, kc, TEST_BUDGET, 3, args, &nat);
+#if BENDER_NATIVE_TELEMETRY
+        assert(NX_ENTRIES(array_read_key) > entry_before);
+#endif
+        assert(call_exit_stat() == call_before);
+        assert(bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS) > vm_before);
+        nxh_same(&vm, &nat);
+        assert(vm.signal == BENDER_SIGNAL_OK && bender_equals(nat.value, expected));
+        if (phase != 1) assert(bender_unwrap_string(nat.value) == bender_unwrap_string(heap));
+        Bender a2[2] = { args[0], args[2] };
+        nxh_run_fn(one, 0, oc, TEST_BUDGET, 2, a2, &vm);
+        call_before = call_exit_stat();
+        vm_before = bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS);
+#if BENDER_NATIVE_TELEMETRY
+        entry_before = NX_ENTRIES(array_read_one);
+#endif
+        nxh_run_fn(one, 1, oc, TEST_BUDGET, 2, a2, &nat);
+#if BENDER_NATIVE_TELEMETRY
+        assert(NX_ENTRIES(array_read_one) > entry_before);
+#endif
+        assert(call_exit_stat() == call_before);
+        assert(bender_native_stat(BENDER_NATIVE_STAT_VM_EXITS) > vm_before);
+        nxh_same(&vm, &nat);
+        assert(vm.signal == BENDER_SIGNAL_OK && bender_equals(nat.value, expected));
+        if (phase != 1) assert(bender_unwrap_string(nat.value) == bender_unwrap_string(heap));
+    }
+#ifndef BENDER_NO_INTERPRETER_INTERRUPT
+    /* AI-authored direct entry isolates the call poll, including the original
+     * PC, untouched destination and untouched ordinary pending argument. */
+    int pcindex = -1;
+    for (int i = 0; i < key->def->bytecode_length; ++i) {
+        uint32_t op = key->def->bytecode[i] & 0x7f;
+        if (op == JOP_CALL_1 || op == JOP_CALL) { pcindex = i; break; }
+    }
+    assert(pcindex >= 0);
+    uint32_t word = key->def->bytecode[pcindex];
+    int dest = (word >> 8) & 255, callee = (word >> 16) & 255, index = word >> 24;
+    for (int mode = 0; mode < 3; ++mode) {
+        BenderFiber *f = bender_fiber(key, 64, 3, args); assert(f);
+        bender_gcroot(bender_wrap_fiber(f));
+        Bender *slots = f->data + f->frame;
+        slots[callee] = args[0];
+        if ((word & 0x7f) == JOP_CALL_1) slots[index] = args[1];
+        else f->data[f->stacktop++] = args[1];
+        Bender before = slots[dest]; int top = f->stacktop;
+        Bender pending = top > f->stackstart ? f->data[top - 1] : bender_wrap_nil();
+        uint32_t *pc = key->def->bytecode + pcindex;
+        bender_vm.auto_suspend = mode == 2;
+        bender_vm.quantum = mode == 2 ? 0 : mode + 1;
+        bender_vm.quantum_remaining = 1;
+        BenderNativeStep step = kc->execute(f, key->def, &pc);
+        assert(step == BENDER_NATIVE_INTERRUPT && pc == key->def->bytecode + pcindex);
+        assert(f->stacktop == top && !memcmp(&before, &slots[dest], sizeof before));
+        if (top > f->stackstart) assert(!memcmp(&pending, &f->data[top - 1], sizeof pending));
+        bender_vm.auto_suspend = 0; bender_vm.quantum = 0;
+        bender_gcunroot(bender_wrap_fiber(f));
+    }
+    /* AI-authored: interrupt at the proven immediate-key CALL_I itself. */
+    if (calli) {
+        int ip = -1;
+        for (int i = 0; i < one->def->bytecode_length; ++i)
+            if ((one->def->bytecode[i] & 0x7f) == JOP_CALL_I) { ip = i; break; }
+        assert(ip >= 0);
+        uint32_t w = one->def->bytecode[ip];
+        int dst = (w >> 8) & 255, receiver = (w >> 16) & 255;
+        Bender ia[2] = { args[0], args[2] };
+        for (int mode = 0; mode < 3; ++mode) {
+            BenderFiber *f = bender_fiber(one, 64, 2, ia); assert(f);
+            bender_gcroot(bender_wrap_fiber(f));
+            Bender *slots = f->data + f->frame;
+            slots[receiver] = args[0];
+            Bender before = slots[dst]; int top = f->stacktop;
+            assert(top < f->capacity);
+            Bender sentinel = bender_wrap_integer(1234567);
+            f->data[top] = sentinel;
+            uint32_t *pc = one->def->bytecode + ip;
+            bender_vm.auto_suspend = mode == 2;
+            bender_vm.quantum = mode == 2 ? 0 : mode + 1;
+            bender_vm.quantum_remaining = 1;
+            BenderNativeStep step = oc->execute(f, one->def, &pc);
+            assert(step == BENDER_NATIVE_INTERRUPT && pc == one->def->bytecode + ip);
+            assert(f->stacktop == top && !memcmp(&before, &slots[dst], sizeof before));
+            assert(!memcmp(&sentinel, &f->data[top], sizeof sentinel));
+            bender_vm.auto_suspend = 0; bender_vm.quantum = 0;
+            bender_gcunroot(bender_wrap_fiber(f));
+        }
+    }
+#endif
+    Bender az[2] = { args[0], args[2] };
+    nxh_run_fn(zero, 0, zc, TEST_BUDGET, 2, az, &vm);
+    nxh_run_fn(zero, 1, zc, TEST_BUDGET, 2, az, &nat);
+    nxh_same(&vm, &nat); assert(vm.signal == BENDER_SIGNAL_ERROR);
+    nxh_run_fn(two, 0, tc, TEST_BUDGET, 3, args, &vm);
+    nxh_run_fn(two, 1, tc, TEST_BUDGET, 3, args, &nat);
+    nxh_same(&vm, &nat); assert(vm.signal == BENDER_SIGNAL_ERROR);
+    bender_gcunroot(heap); bender_gcunroot(args[0]);
+    puts("AI-authored exact array return, mutation, growth, call1/calli or ordinary and arity fallback passed");
 }
 
 int main(int argc, char **argv) {
@@ -246,6 +401,8 @@ int main(int argc, char **argv) {
     return 0;
 #endif
 
+    exact_array_results();
+
     int n = 4 * TEST_BUDGET;
     Bender nil = bender_wrap_nil();
 
@@ -267,11 +424,17 @@ int main(int argc, char **argv) {
     diff(&tc, "table-integer-key", mk_tab, bender_wrap_integer(1), n, 0, 0);
     diff(&tc, "struct-hit", mk_struct, bender_ckeywordv("a"), n, 0, 0);
     diff(&tc, "array-in-range", mk_arr, bender_wrap_integer(2), n, 0, 0);
+    /* AI-authored: guard refusals must retain the VM's exact error and PC trace. */
+    diff(&tc, "array-heap-element", mk_arr_heap, bender_wrap_integer(0), n, 0, 0);
+    diff(&tc, "array-negative", mk_arr, bender_wrap_integer(-1), n, -1, 1);
+    diff(&tc, "array-fractional", mk_arr, bender_wrap_number(1.5), n, -1, 1);
+    diff(&tc, "array-non-number", mk_arr, bender_ckeywordv("a"), n, -1, 1);
     diff(&tc, "array-out-of-range", mk_arr, bender_wrap_integer(9), n, -1, 1);
     diff(&tc, "array-empty", mk_arr0, bender_wrap_integer(0), n, -1, 1);
     diff(&tc, "string-index", mk_str, bender_wrap_integer(1), n, 0, 0);
     diff(&tc, "tuple-index", mk_tuple, bender_wrap_integer(1), n, 0, 0);
     diff(&tc, "buffer-index", mk_buf_bytes, bender_wrap_integer(2), n, 0, 0);
+    diff(&tc, "abstract-callee", mk_abstract, bender_wrap_integer(0), n, -1, 1);
     diff(&tc, "number-callee", mk_int, bender_wrap_integer(0), n, -1, 1);
     diff(&tc, "nil-callee", mk_nil, bender_wrap_integer(0), n, -1, 1);
     /* (:ab 0) and ('ab 0) are method calls in the VM and raise; they must

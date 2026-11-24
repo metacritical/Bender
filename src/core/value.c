@@ -27,6 +27,7 @@
 #include "gc.h"
 #include "fiber.h"
 #include <bender.h>
+#include "gc_fast.h"
 #endif
 
 #include <math.h>
@@ -732,7 +733,8 @@ void bender_putindex(Bender ds, int32_t index, Bender value) {
                          BENDER_TFLAG_ARRAY | BENDER_TFLAG_BUFFER | BENDER_TFLAG_TABLE, ds);
         case BENDER_ARRAY: {
             BenderArray *array = bender_unwrap_array(ds);
-            if (index >= array->count) {
+            int overwrite = index < array->count;
+            if (!overwrite) {
                 bender_array_ensure(array, index + 1, 2);
                 for (int32_t i = array->count; i < index + 1; i++) {
                     array->data[i] = bender_wrap_nil();
@@ -740,8 +742,10 @@ void bender_putindex(Bender ds, int32_t index, Bender value) {
                 array->count = index + 1;
             }
             array->data[index] = value;
-            /* Generational barrier (Phase 2b-iii): old array, new edge. */
-            bender_gc_barrier(array, value);
+            /* Existing-slot immediate overwrites cannot create a GC edge.
+             * Growth stays on the established full barrier path. */
+            if (overwrite) bender_gc_barrier_value(array, value);
+            else bender_gc_barrier(array, value);
             break;
         }
         case BENDER_BUFFER: {
@@ -782,7 +786,8 @@ BENDER_HOT void bender_put(Bender ds, Bender key, Bender value) {
         case BENDER_ARRAY: {
             BenderArray *array = bender_unwrap_array(ds);
             int32_t index = getter_checkint(type, key, INT32_MAX - 1);
-            if (index >= array->count) {
+            int overwrite = index < array->count;
+            if (!overwrite) {
                 bender_array_ensure(array, index + 1, 2);
                 for (int32_t i = array->count; i < index + 1; i++) {
                     array->data[i] = bender_wrap_nil();
@@ -790,8 +795,10 @@ BENDER_HOT void bender_put(Bender ds, Bender key, Bender value) {
                 array->count = index + 1;
             }
             array->data[index] = value;
-            /* Generational barrier (Phase 2b-iii): old array, new edge. */
-            bender_gc_barrier(array, value);
+            /* Existing-slot immediate overwrites cannot create a GC edge.
+             * Growth stays on the established full barrier path. */
+            if (overwrite) bender_gc_barrier_value(array, value);
+            else bender_gc_barrier(array, value);
             break;
         }
         case BENDER_BUFFER: {
@@ -882,7 +889,7 @@ static int native_array_put_fast_impl(Bender ds, Bender key, Bender value
 #if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE
     if (commit) commit(context);
 #endif
-    bender_gc_barrier(array, value);
+    bender_gc_barrier_value(array, value);
     return 1;
 }
 

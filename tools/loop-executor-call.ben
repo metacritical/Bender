@@ -25,6 +25,12 @@
 (def s4b-on (if (= "0" (os/getenv "BENDER_NATIVE_S4")) false
               (not= "0" (os/getenv "BENDER_NATIVE_S4_CFUN"))))
 
+# AI-authored guarded direct array reads. The live receiver, key and bounds
+# are always checked; this switch only controls code shape, not trust in hints.
+# Enabled by default after linked-code and cross-workload correctness review.
+# Set BENDER_NATIVE_ARRAY_READ=0 to preserve the established generated-C shape.
+(def array-read-on (not= "0" (os/getenv "BENDER_NATIVE_ARRAY_READ")))
+
 # A call site whose callee is a cfunction constant loaded right before it
 # can only take the direct path when that constant is a core math function:
 # any other constant (buffer/push-byte, string/format, ...) would pay the test
@@ -244,6 +250,22 @@
              "  case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:"
              "  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:"))
       (out "  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {")
+      (when array-read-on
+        # Avoid the generic helper's second callee-type switch on guarded array
+        # hits. Any live mismatch falls through to the original ladder. Read
+        # the boxed element before polling and retain no array/data pointer
+        # afterward; the poll cannot collect or callback.
+        (out "    if (bender_checktype(nxcallee_, BENDER_ARRAY) && nxargc_ == 1 && bender_checkint(" argv0 ")) {")
+        (out "      BenderArray *nxa_ = bender_unwrap_array(nxcallee_);")
+        (out "      int32_t nxai_ = bender_unwrap_integer(" argv0 ");")
+        (out "      if ((uint32_t)nxai_ < (uint32_t)nxa_->count) {")
+        (out "        Bender nxav_ = nxa_->data[nxai_];")
+        (out "        if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+        (out "        s[" (string a) "] = nxav_;")
+        (out "        f->stacktop = f->stackstart;")
+        (out "        goto L" (string (+ k 1)) ";")
+        (out "      }")
+        (out "    }"))
       (out "    Bender nxco_;")
       (out "    if (bender_native_container_call_fast(nxcallee_, nxargc_, " argv ", &nxco_)) {")
       (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")

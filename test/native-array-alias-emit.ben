@@ -1,0 +1,7 @@
+# AI-authored: explicit CALL_1 alias shapes, not compiler slot heuristics.
+(import ../tools/loop-executor :as executor)
+(def out @"")
+(each [id call ret] [[960 '(call1 0 0 1) '(ret 0)] [961 '(call1 1 0 1) '(ret 1)] [962 '(call1 1 0 0) '(ret 1)]]
+  (def d (disasm (asm {:arity 2 :slotcount 2 :bytecode [call ret '(jmp 0)]})))
+  (buffer/push-string out (executor/emit id d) "\n"))
+(spit ((dyn :args) 1) out)

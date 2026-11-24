@@ -88,6 +88,12 @@ run_fixture() {
             }
         cat "$root/$label-$name.log"
     }
+    # AI-authored puti policy matrix: test the explicit experimental opt-in and full-barrier
+    # switch, in addition to the undefined default below, against the same generated code and actual barrier telemetry.
+    if [ "$label" = puti ]; then
+        build_case elide-zero -DBENDER_NATIVE_EXECUTORS -DBENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE=0
+        build_case elide-off -DBENDER_NATIVE_EXECUTORS -DBENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE=1
+    fi
     build_case budget1 -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=1
     build_case budget2 -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=2
     build_case portable -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=2 -DBENDER_NO_COMPUTED_GOTOS

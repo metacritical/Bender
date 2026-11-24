@@ -541,6 +541,29 @@
   (put (table/getproto (curenv)) :smuggle nil)
   (proc/kill p :done))
 ))
+# AI-authored strict-heap array overwrite regression: the immediate store
+# is safe, but the subsequent heap export into another existing slot refuses.
+((fn []
+(let [shared (table/getproto (curenv))
+      ch (ev/thread-chan 2)]
+  (put shared :agent-array-export @[nil nil])
+  (def p (proc/spawn-isolated
+           (fn []
+             (def a (get (table/getproto (curenv)) :agent-array-export))
+             (put a 0 42)
+             (put a 1 @{:x 1})
+             :escaped)))
+  (procx/monitor-chan p :m-array-escape ch)
+  (ev/sleep 0.3)
+  (def d (ev/take ch))
+  (assert (= :down (d 0)) "shared array export down arrives")
+  (assert (string/has-prefix? "strict proc value escaping" (d 2))
+          "shared array heap overwrite refuses export")
+  (assert (= 42 (get (get shared :agent-array-export) 0))
+          "immediate overwrite succeeded before refused export")
+  (put shared :agent-array-export nil)
+  (proc/kill p :done)))
+)
 # Captured fibers: fresh ones copy at spawn (main-owned post-copy,
 # so their export never panics — value semantics); C-frame fibers
 # refuse at capture (test 29). Procs refuse at capture outright —

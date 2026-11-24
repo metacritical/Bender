@@ -235,7 +235,25 @@
         (out "#endif"))
       (emit-tag-dispatch out s))
     (out "}")
-    (++ i)))
+    (++ i))
+  # AI-authored scalar store-materialization consistency only. This is not a
+  # semantic parity, complete publication, or pointer-root proof. Scan all
+  # slots independently of the emitter's modified-slot writeback list.
+  (out "#if defined(BENDER_NATIVE_SCALAR_AUDIT) && BENDER_NATIVE_SCALAR_AUDIT")
+  (out "for (int nxsl_i_ = 0; nxsl_i_ < (int)(sizeof(nxsl_audit_) / sizeof(nxsl_audit_[0])); nxsl_i_++) {")
+  (out "  if (!nxsl_audit_[nxsl_i_]) continue;")
+  (out "  if (nxsl_tag_[nxsl_i_] == 1) {")
+  (out "    if (!bender_checktype(s[nxsl_i_], BENDER_NUMBER)) { fputs(\"scalar materialization audit failed\\n\", stderr); abort(); }")
+  (out "    double nxsl_boxed_ = bender_unwrap_number(s[nxsl_i_]);")
+  (out "    if (memcmp(&nxsl_boxed_, &nxsl_n_[nxsl_i_], sizeof(double))) { fputs(\"scalar materialization audit failed\\n\", stderr); abort(); }")
+  (out "  } else if (nxsl_tag_[nxsl_i_] == 2) {")
+  (out "    if (!bender_checktype(s[nxsl_i_], BENDER_BOOLEAN) || bender_unwrap_boolean(s[nxsl_i_]) != !!nxsl_b_[nxsl_i_]) { fputs(\"scalar materialization audit failed\\n\", stderr); abort(); }")
+  (out "  } else if (nxsl_tag_[nxsl_i_] == 3) {")
+  (out "    if (!bender_checktype(s[nxsl_i_], BENDER_NIL)) { fputs(\"scalar materialization audit failed\\n\", stderr); abort(); }")
+  (out "  } else { fputs(\"scalar materialization audit failed\\n\", stderr); abort(); }")
+  (out "  nxsl_audit_[nxsl_i_] = 0;")
+  (out "}")
+  (out "#endif"))
 
 (defn- emit-generic [out c pc ctx]
   (emit-flush out c ctx)
@@ -254,7 +272,10 @@
 
 (defn- emit-written [out slot t]
   (out (local "tag" slot) " = " (if (= t :number) "1" (if (= t :bool) "2" "3")) ";")
-  (out (local "dirty" slot) " = 1;"))
+  (out (local "dirty" slot) " = 1;")
+  (out "#if defined(BENDER_NATIVE_SCALAR_AUDIT) && BENDER_NATIVE_SCALAR_AUDIT")
+  (out "nxsl_audit_[" (string slot) "] = 1;")
+  (out "#endif"))
 
 (defn- truth-expression [row]
   (def s ((row :uses) 0))
@@ -397,6 +418,11 @@
     (out "if (!isfinite(" (local "n" s) ")) { NX_FALLBACK(); goto " (generic-label h h) "; }")
     (out (local "tag" s) " = 1;")
     (++ i))
+  # Scalar store-materialization consistency only: not semantic parity,
+  # complete publication, or pointer-root proof.
+  (out "#if defined(BENDER_NATIVE_SCALAR_AUDIT) && BENDER_NATIVE_SCALAR_AUDIT")
+  (out "unsigned char nxsl_audit_[" (string slots) "] = {0}; (void)nxsl_audit_;")
+  (out "#endif")
   (out "#ifdef BENDER_NATIVE_SCALAR_LOOP_HOOK")
   (out "BENDER_NATIVE_SCALAR_LOOP_HOOK(" (string h) ");")
   (out "#endif")
