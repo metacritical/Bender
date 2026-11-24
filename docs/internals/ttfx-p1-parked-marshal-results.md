@@ -1,0 +1,26 @@
+# Phase E parked-frame marshal: pending-argument mismatch; NO-GO
+
+AI-authored scratch experiment under user direction. **NO-GO for general parked-frame marshal parity and executor readiness.** A minimal 11-slot fixture round-tripped with no pending arguments; a variant with a live pending argument demonstrably lost its value. No candidate executor or production runtime changes were made. The chosen instruction offsets correspond numerically to P1 PCs 50/51/53/55, **not to P1's opcode sequence or semantics**.
+
+## Setup and methods
+
+A unique clean `git archive` of `3e5388c3fa8811d62c13cc51cdc76d6db7deee55` was unpacked under `/tmp/ttfx-parked-e.EQ32lq7o/src` and built with `make -j4`. The [JSON](ttfx-p1-parked-marshal-data.json) retains the complete scratch patch, both C fixtures, collector, commands, and all eight raw outputs. Reproduction requires a new clean archive, applying the recorded VM patch (whose paths may be adapted), building, compiling each C fixture against `build/libbender.a` with the recorded command, then running each with `TT_PARK_PC` set to 50, 51, 53, and 55. The collector has an absolute scratch path and should be adapted for a new directory. This archive and its executables are temporary, not version-controlled runtime modifications.
+
+The supported public `bender_marshal` and `bender_unmarshal` APIs are called with `BENDER_MARSHAL_UNSAFE` and null registry. The minimal assembled function has 57 instructions, arity 3, exactly 11 allocated slots, no native descriptor, no closures, and a single Bender frame. Slots 0 and 1 alias the same mutable two-element array, slot 2 is 17, slot 10 receives 17; slots 3–9 are nil. PC 51 stores 17 at index 0, PC 55 stores 17 at index 1, and PC 56 returns slot 1. Other positions are noops apart from the initial move. The pending variant adds `push 2` at PC 49. A scratch dispatch hook commits the actual current PC and returns an interrupt with the normal no-use-value/no-skip flags; it is disabled immediately after the first park. This deliberately creates an artificial boundary, **not** a claim that the scheduler naturally suspends there or that a pending argument is legal at a normal poll. The parked fiber is observed by external C after `bender_continue` returns; its sole frame has a non-null Bender function and no live C stack frame. The bytecode and parked state were accepted; there was no descriptor to reject.
+
+Within each process, the original parked fiber is baseline and the restored fiber is compared before both resume; heap addresses are compared only for within-graph aliases and cross-graph distinction, not literal equality across graphs. GC roots protect the tested objects. Output is the returned value and signal, not program stdout from P1; there is no error-path fixture.
+
+## Observations
+
+| Case | PC | Before marshal array | Pending before → after | Frame state after restore | Resumed original / restored |
+|---|---:|---|---|---|---|
+| no pending | 50, 51 | `[0 0]` | 0 → 0 | matches | OK / OK, `[17 17]` |
+| no pending | 53, 55 | `[17 0]` | 0 → 0 | matches | OK / OK, `[17 17]` |
+| pushed 17 | 50, 51 | `[0 0]` | 1 (17) → 1 (nil) | other recorded fields match | OK / OK, `[17 17]` |
+| pushed 17 | 53, 55 | `[17 0]` | 1 (17) → 1 (nil) | other recorded fields match | OK / OK, `[17 17]` |
+
+Each case reports signal 12 on park, status 12, frame PC as requested, frame flags `0x2`, fiber flags `0x60c0008`, frame 4, stackstart 19, and stacktop 19 (or 20 with the pending push). All 11 slots and array contents match semantically before/after round-trip, aliases within each graph are retained, and the restored array is distinct from the original. Each marshal is 270 bytes. The pushed value is **not** consumed in this fixture, so matching successful results do not erase the state mismatch or demonstrate call-argument parity. The collector checks output substrings and canonicalized snapshots; it does not assert individual post-return array identity beyond pre-resume graph checks.
+
+`src/core/marsh.c:382–418` serializes `stacktop` but iterates frame values only up to `stackstart - BENDER_FRAME_SIZE`; it does not serialize `[stackstart, stacktop)`. The unmarshal implementation initializes allocated slots to nil (`src/core/marsh.c:1354`) and restores only frame values. This is consistent with the observed pending value loss. It establishes this instrumented state is accepted yet lossy, not whether a naturally reachable supported suspension can have pending args. The previous P1 interrupt-state harness observed zero pending args at its tested natural-opcode poll transitions; this experiment does not override that limitation.
+
+An initial scratch run accidentally reinjected an interrupt on resume because the macro's static flag was duplicated at separate expansion sites. Those exploratory results are invalid and excluded; final evidence disables the environment-trigger after first parking. No natural scheduling, nonempty-pending call execution, native-function descriptors, real P1 native-wrapper call, failure/error outcomes, relocation, multi-frame stacks, post-resume full frame state, or mutation sensitivity was tested. Further targeted tests are necessary before any broader parity claim.

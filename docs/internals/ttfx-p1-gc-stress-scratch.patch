@@ -1,0 +1,32 @@
+--- /tmp/ttfx-p1-gc.OvWHqQsb/original-vm.c	2026-11-24 16:19:19
++++ /tmp/ttfx-p1-gc.OvWHqQsb/src/src/core/vm.c	2026-11-24 16:33:18
+@@ -119,12 +119,28 @@
+ #define BENDER_DISPATCH_TICK() ((void)0)
+ #endif
+
++static void phase_e_gc(BenderFunction *f, uint32_t *p, BenderFiber *fiber, Bender *stack) {
++ static const uint32_t words[12]={0x00020823,0x000b081e,0x0000062b,0x09060524,0x0006051e,0x0806070b,0x07010954,0x0906033c,0x01060605,0xfffffa1c,0x01020205,0xfffff51c};
++ static int fired=0; const char *env=getenv("PHASE_E_PC"), *mode=getenv("PHASE_E_MODE"); if(!env || !mode || !f || !f->def || f->def->bytecode_length<56 || memcmp(f->def->bytecode+44,words,sizeof(words))) return;
++ int n=(int)(p-f->def->bytecode); if(n!=atoi(env) || fired>=20) return; fired++;
++ bender_stack_frame(stack)->pc=p;
++ for(int j=0;j<256;j++){ BenderArray *x=bender_array(2); bender_array_push(x,bender_wrap_integer(j)); fprintf(stderr,"ALLOC pc=%d occurrence=%d id=%d address=%p\n",n,fired,j,(void*)x); }
++ for(int phase=0;phase<2;phase++) {
++  if(phase) { if(!strcmp(mode,"minor")) bender_collect_minor(); else if(!strcmp(mode,"scoped")) bender_collect_fiber_minor(fiber); else bender_collect(); }
++  stack=fiber->data+fiber->frame;
++  if(phase && !strcmp(mode,"scoped")) fprintf(stderr,"SCOPED kind=%d owner=%u\n",bender_fiber_minor_last_kind,(unsigned)fiber->gc_owner);
++  fprintf(stderr,"PHASE_E occurrence=%d phase=%d pc=%d frame=%d start=%d top=%d flags=%x slots=",fired,phase,n,fiber->frame,fiber->stackstart,fiber->stacktop,fiber->flags);
++  for(int i=0;i<f->def->slotcount;i++){unsigned char *b=(unsigned char*)&stack[i];for(size_t j=0;j<sizeof(Bender);j++)fprintf(stderr,"%02x",b[j]);fputc(',',stderr);}
++  if(bender_checktype(stack[3],BENDER_ARRAY)){BenderArray *a=bender_unwrap_array(stack[3]); fprintf(stderr," array=%p data=%p count=%d values=",(void*)a,(void*)a->data,a->count); for(int j=0;j<a->count;j++) {unsigned char *b=(unsigned char*)&a->data[j];for(size_t k=0;k<sizeof(Bender);k++)fprintf(stderr,"%02x",b[k]);fputc(',',stderr);}}
++  fputc('\n',stderr);
++ }
++}
+ #ifdef BENDER_USE_COMPUTED_GOTOS
+ #define VM_START() { BENDER_DISPATCH_TICK(); BENDER_SITE_TICK(first_opcode); goto *op_lookup[first_opcode];
+ #define VM_END() }
+ #define VM_OP(op) label_##op :
+ #define VM_DEFAULT() label_unknown_op:
+-#define vm_next() do { vm_native(); BENDER_DISPATCH_TICK(); BENDER_OPH_TICK(); BENDER_SITE_TICK(*pc & 0xFF); goto *op_lookup[*pc & 0xFF]; } while (0)
++#define vm_next() do { vm_native(); phase_e_gc(func,pc,fiber,stack); BENDER_DISPATCH_TICK(); BENDER_OPH_TICK(); BENDER_SITE_TICK(*pc & 0xFF); goto *op_lookup[*pc & 0xFF]; } while (0)
+ #define opcode (*pc & 0xFF)
+ #else
+ #define VM_START() uint8_t opcode = first_opcode; for (;;) {BENDER_DISPATCH_TICK(); BENDER_SITE_TICK(opcode); switch(opcode) {
