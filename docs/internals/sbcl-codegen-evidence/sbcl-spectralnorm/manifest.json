@@ -1,0 +1,48 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::SPECTRALNORM-A",
+      "disassembly": "spectralnorm-a.disasm.txt",
+      "inline_declared": true,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::SPECTRALNORM-AU",
+      "disassembly": "spectralnorm-au.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::SPECTRALNORM-ATU",
+      "disassembly": "spectralnorm-atu.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::SPECTRALNORM-ATAU",
+      "disassembly": "spectralnorm-atau.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::GAME-MAIN",
+      "disassembly": "game-main.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 3) (SAFETY 3))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": true,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/spectralnorm.lisp",
+  "source_sha256": "2d3eb2abcb1f17e48683242278be9492f3f3c85dbecdb174f256f5fe7de067e3",
+  "fasl_sha256": "b652eb8de41f1a607a014470306f1c566a8d838f57f66809a847de381ba2514e",
+  "timestamp": "2026-11-24T17:37:46.149990+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

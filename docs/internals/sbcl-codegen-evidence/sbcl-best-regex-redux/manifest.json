@@ -1,0 +1,84 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::RR-READ-ALL",
+      "disassembly": "rr-read-all.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-CHAR=",
+      "disassembly": "rr-char=.disasm.txt",
+      "inline_declared": true,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-STRING=",
+      "disassembly": "rr-string=.disasm.txt",
+      "inline_declared": true,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-OUTPUT-BUFFER",
+      "disassembly": "rr-output-buffer.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-STRIP-HEADERS-AND-NEWLINES",
+      "disassembly": "rr-strip-headers-and-newlines.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-MEMBER-CHAR-P",
+      "disassembly": "rr-member-char-p.disasm.txt",
+      "inline_declared": true,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-EIGHT-MER-MATCH-P",
+      "disassembly": "rr-eight-mer-match-p.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-COUNT-EIGHT-MER",
+      "disassembly": "rr-count-eight-mer.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-MAGIC-MATCH",
+      "disassembly": "rr-magic-match.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-REPLACE-MAGIC",
+      "disassembly": "rr-replace-magic.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::GAME-MAIN",
+      "disassembly": "game-main.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 3) (SAFETY 0) (DEBUG 0))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": false,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl-best/regex-redux.lisp",
+  "source_sha256": "878e0a85ba106921a80557a369f523af9b2720ea4123bd7910556c5a2c447f87",
+  "fasl_sha256": "46de55b240c6ac57308f67381bdb82cf4d680e47fb457c8a9b0dbce085ef87b2",
+  "timestamp": "2026-11-24T17:37:46.831756+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

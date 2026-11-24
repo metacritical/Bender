@@ -1,0 +1,189 @@
+; compiling file "/Users/pankajdoharey/Development/Projects/janet/study/bench-weighted-sbcl.lisp" (written 17 NOV 2026 08:48:23 PM):
+; processing (DEFPACKAGE #:BENCH-WEIGHTED-SBCL ...)
+; processing (IN-PACKAGE #:BENCH-WEIGHTED-SBCL)
+; processing (DECLAIM (NOTINLINE WEIGHTED-KERNEL))
+; processing (DEFUN WEIGHTED-KERNEL ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-weighted-sbcl.lisp
+; in: DEFUN WEIGHTED-KERNEL
+;     (DEFUN BENCH-WEIGHTED-SBCL:WEIGHTED-KERNEL
+;            (BENCH-WEIGHTED-SBCL::N BENCH-WEIGHTED-SBCL::SCALE)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-WEIGHTED-SBCL::N
+;                 BENCH-WEIGHTED-SBCL::SCALE))
+;       (LET ((BENCH-WEIGHTED-SBCL::TOTAL 0.0d0) (BENCH-WEIGHTED-SBCL::I 0.0d0))
+;         (DECLARE
+;          (TYPE DOUBLE-FLOAT BENCH-WEIGHTED-SBCL::TOTAL BENCH-WEIGHTED-SBCL::I))
+;         (LOOP BENCH-WEIGHTED-SBCL::WHILE (< BENCH-WEIGHTED-SBCL::I
+;                                             BENCH-WEIGHTED-SBCL::N)
+;               DO (LET (#)
+;                    (DECLARE #)
+;                    (SETF #)) (SETF BENCH-WEIGHTED-SBCL::I #))
+;         BENCH-WEIGHTED-SBCL::TOTAL))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA BENCH-WEIGHTED-SBCL:WEIGHTED-KERNEL
+;         (BENCH-WEIGHTED-SBCL::N BENCH-WEIGHTED-SBCL::SCALE)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-WEIGHTED-SBCL::N
+;                 BENCH-WEIGHTED-SBCL::SCALE))
+;       (BLOCK BENCH-WEIGHTED-SBCL:WEIGHTED-KERNEL
+;         (LET ((BENCH-WEIGHTED-SBCL::TOTAL 0.0d0) (BENCH-WEIGHTED-SBCL::I 0.0d0))
+;           (DECLARE
+;            (TYPE DOUBLE-FLOAT BENCH-WEIGHTED-SBCL::TOTAL
+;             BENCH-WEIGHTED-SBCL::I))
+;           (LOOP BENCH-WEIGHTED-SBCL::WHILE (< BENCH-WEIGHTED-SBCL::I
+;                                               BENCH-WEIGHTED-SBCL::N)
+;                 DO (LET #
+;                      #
+;                      #) (SETF #))
+;           BENCH-WEIGHTED-SBCL::TOTAL)))
+; 
+; note: doing float to pointer coercion (cost 13) from TOTAL to "<return value>"
+
+; processing (DEFUN REQUIRED-ENVIRONMENT ...)
+; processing (DEFUN RUNTIME-DOUBLE ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-weighted-sbcl.lisp
+; in: DEFUN RUNTIME-DOUBLE
+;     (COERCE BENCH-WEIGHTED-SBCL::VALUE 'DOUBLE-FLOAT)
+; 
+; note: forced to do full call
+;       unable to do inline float coercion (cost 2) because:
+;       The first argument is a REAL, not a SINGLE-FLOAT.
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a REAL, not a (UNSIGNED-BYTE 64).
+;       etc.
+
+;     (DEFUN BENCH-WEIGHTED-SBCL::RUNTIME-DOUBLE (BENCH-WEIGHTED-SBCL::NAME)
+;       (LET* ((*READ-EVAL* NIL)
+;              (*READ-DEFAULT-FLOAT-FORMAT* 'DOUBLE-FLOAT)
+;              (BENCH-WEIGHTED-SBCL::TEXT
+;               (BENCH-WEIGHTED-SBCL::REQUIRED-ENVIRONMENT
+;                BENCH-WEIGHTED-SBCL::NAME)))
+;         (MULTIPLE-VALUE-BIND
+;             (BENCH-WEIGHTED-SBCL::VALUE BENCH-WEIGHTED-SBCL::END)
+;             (READ-FROM-STRING BENCH-WEIGHTED-SBCL::TEXT NIL NIL)
+;           (UNLESS (AND # #)
+;             (ERROR "~a must contain exactly one real number"
+;                    BENCH-WEIGHTED-SBCL::NAME))
+;           (LET (#)
+;             (WHEN # #)
+;             NUMBER))))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA BENCH-WEIGHTED-SBCL::RUNTIME-DOUBLE
+;         (BENCH-WEIGHTED-SBCL::NAME)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (BLOCK BENCH-WEIGHTED-SBCL::RUNTIME-DOUBLE
+;         (LET* ((*READ-EVAL* NIL)
+;                (*READ-DEFAULT-FLOAT-FORMAT* 'DOUBLE-FLOAT)
+;                (BENCH-WEIGHTED-SBCL::TEXT #))
+;           (MULTIPLE-VALUE-BIND
+;               (BENCH-WEIGHTED-SBCL::VALUE BENCH-WEIGHTED-SBCL::END)
+;               (READ-FROM-STRING BENCH-WEIGHTED-SBCL::TEXT NIL NIL)
+;             (UNLESS # #)
+;             (LET #
+;               #
+;               NUMBER)))))
+; 
+; note: doing float to pointer coercion (cost 13) to "<return value>"
+
+; processing (DEFUN MAIN ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-weighted-sbcl.lisp
+; in: DEFUN MAIN
+;     (PLUSP BENCH-WEIGHTED-SBCL::REPETITIONS)
+; 
+; note: forced to do >-INTEGER-FIXNUM (cost 10)
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The first argument is a INTEGER, not a FIXNUM.
+
+;     (DOTIMES (BENCH-WEIGHTED-SBCL::R BENCH-WEIGHTED-SBCL::REPETITIONS)
+;       (DECLARE (IGNORABLE BENCH-WEIGHTED-SBCL::R))
+;       (LET ((BENCH-WEIGHTED-SBCL::RESULT
+;              (BENCH-WEIGHTED-SBCL:WEIGHTED-KERNEL BENCH-WEIGHTED-SBCL::N
+;               BENCH-WEIGHTED-SBCL::SCALE)))
+;         (DECLARE (TYPE DOUBLE-FLOAT BENCH-WEIGHTED-SBCL::RESULT))
+;         (SETF BENCH-WEIGHTED-SBCL::CHECKSUM
+;                 (+ BENCH-WEIGHTED-SBCL::CHECKSUM BENCH-WEIGHTED-SBCL::RESULT))))
+; --> DO BLOCK LET TAGBODY UNLESS IF 
+; ==>
+;   (>= BENCH-WEIGHTED-SBCL::R #:G10)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The second argument is a (INTEGER 1), not a FIXNUM.
+;       unable to do inline (unsigned-byte 64) comparison (cost 6) because:
+;       The first argument is a UNSIGNED-BYTE, not a (UNSIGNED-BYTE 64).
+;       The second argument is a (INTEGER 1), not a (UNSIGNED-BYTE 64).
+;       etc.
+
+; --> DO BLOCK LET TAGBODY PSETQ PROGN SETQ THE 
+; ==>
+;   (1+ BENCH-WEIGHTED-SBCL::R)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       etc.
+
+;     (* BENCH-WEIGHTED-SBCL::ELAPSED-TICKS 1000000000)
+; 
+; note: forced to do */SIGNED=>S128 (cost 10)
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The result is a (VALUES
+;                        (OR (INTEGER -2305843009213693951000 -1000)
+;                            (INTEGER 0 0) (INTEGER 1000 2305843009213693951000))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a (INTEGER -2305843009213693951 2305843009213693951), not a (UNSIGNED-BYTE
+;                                                                                          64).
+;       The result is a (VALUES
+;                        (OR (INTEGER -2305843009213693951000 -1000)
+;                            (INTEGER 0 0) (INTEGER 1000 2305843009213693951000))
+;                        &OPTIONAL), not a (VALUES (UNSIGNED-BYTE 64) &OPTIONAL).
+;       etc.
+; 
+; note: doing signed 128 to integer coercion (cost 30), for:
+;       the first result of */SIGNED=>S128
+
+;     (LET* ((BENCH-WEIGHTED-SBCL::ELAPSED-TICKS
+;             (- (GET-INTERNAL-REAL-TIME) BENCH-WEIGHTED-SBCL::START))
+;            (BENCH-WEIGHTED-SBCL::ELAPSED-NS
+;             (FLOOR (* BENCH-WEIGHTED-SBCL::ELAPSED-TICKS 1000000000)
+;                    INTERNAL-TIME-UNITS-PER-SECOND))
+;            (BENCH-WEIGHTED-SBCL::BITS
+;             (LDB (BYTE 64 0)
+;                  (SB-KERNEL:DOUBLE-FLOAT-BITS BENCH-WEIGHTED-SBCL::CHECKSUM))))
+;       (WHEN
+;           (AND (= BENCH-WEIGHTED-SBCL::N 1000000.0d0)
+;                (= BENCH-WEIGHTED-SBCL::SCALE 0.25d0)
+;                (= BENCH-WEIGHTED-SBCL::REPETITIONS 100))
+;         (UNLESS (= BENCH-WEIGHTED-SBCL::BITS 4802733596749578240)
+;           (ERROR "Weighted checksum mismatch: ~16,'0x"
+;                  BENCH-WEIGHTED-SBCL::BITS)))
+;       (FORMAT T
+;               "{\"mode\":\"sbcl\",\"n\":~,1f,\"repetitions\":~d,\"elapsed_ns\":~d,\"checksum_bits\":\"~(~16,'0x~)\",\"clock\":\"get-internal-real-time\",\"internal_time_units_per_second\":~d}~%"
+;               BENCH-WEIGHTED-SBCL::N BENCH-WEIGHTED-SBCL::REPETITIONS
+;               BENCH-WEIGHTED-SBCL::ELAPSED-NS BENCH-WEIGHTED-SBCL::BITS
+;               INTERNAL-TIME-UNITS-PER-SECOND))
+; 
+; note: doing unsigned word to integer coercion (cost 20) to BITS
+; 
+; compilation unit finished
+;   printed 9 notes
+
+
+; wrote /Users/pankajdoharey/Development/Projects/janet/docs/internals/sbcl-codegen-evidence/bench-weighted-sbcl/compiled.fasl
+; compilation finished in 0:00:00.007
+
+compile-file warnings-p=NIL failure-p=NIL

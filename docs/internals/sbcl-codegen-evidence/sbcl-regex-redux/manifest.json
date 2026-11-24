@@ -1,0 +1,66 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::RR-READ-ALL",
+      "disassembly": "rr-read-all.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-STRIP-HEADERS-AND-NEWLINES",
+      "disassembly": "rr-strip-headers-and-newlines.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-MEMBER-CHAR-P",
+      "disassembly": "rr-member-char-p.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-EIGHT-MER-MATCH-P",
+      "disassembly": "rr-eight-mer-match-p.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-COUNT-EIGHT-MER",
+      "disassembly": "rr-count-eight-mer.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-MAGIC-MATCH",
+      "disassembly": "rr-magic-match.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::RR-REPLACE-MAGIC",
+      "disassembly": "rr-replace-magic.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::GAME-MAIN",
+      "disassembly": "game-main.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 3) (SAFETY 3))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": false,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/regex-redux.lisp",
+  "source_sha256": "f745195ca03afba2365a4f2300434a7e51449cdeec1506d23f3c23cf751a7bb0",
+  "fasl_sha256": "d8f946206137edbb472fc3c0ffc28c2b39f0dc7ceed5598c22415706f67eff1f",
+  "timestamp": "2026-11-24T17:37:46.036726+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

@@ -1,0 +1,66 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::KN-READ-BYTES",
+      "disassembly": "kn-read-bytes.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::KN-EXTRACT-THREE",
+      "disassembly": "kn-extract-three.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::KN-COUNT-KMERS",
+      "disassembly": "kn-count-kmers.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::BYTE-VECTOR<",
+      "disassembly": "byte-vector<.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::KN-AS-STRING",
+      "disassembly": "kn-as-string.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::KN-PRINT-FREQUENCIES",
+      "disassembly": "kn-print-frequencies.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::KN-SPECIFIC-COUNT",
+      "disassembly": "kn-specific-count.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::GAME-MAIN",
+      "disassembly": "game-main.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 3) (SAFETY 0) (DEBUG 0))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": false,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl-best/k-nucleotide.lisp",
+  "source_sha256": "d4ccf29dae1c1fc72f908e3c1cec6fb2a80a46680aea55a466413e48029eb865",
+  "fasl_sha256": "9d79aff054795d12193ea48fa90ac98fed09a3c7edd2b61b9487a2e96857ba42",
+  "timestamp": "2026-11-24T17:37:46.553153+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

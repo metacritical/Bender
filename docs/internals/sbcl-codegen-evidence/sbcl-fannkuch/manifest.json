@@ -1,0 +1,36 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::FANNKUCH-COUNT-FLIPS",
+      "disassembly": "fannkuch-count-flips.disasm.txt",
+      "inline_declared": true,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::FANNKUCH-CORE",
+      "disassembly": "fannkuch-core.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::GAME-MAIN",
+      "disassembly": "game-main.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 3) (SAFETY 1) (DEBUG 0))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": false,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/fannkuch.lisp",
+  "source_sha256": "d7228bcf7e1ff82422d1591866694f51daf810076483a0602fd2cc608e9bfdc1",
+  "fasl_sha256": "96e848d266e5b4d7812fef817afc2f80400dc95bc3f9622eae10a375428017e7",
+  "timestamp": "2026-11-24T17:37:45.703869+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

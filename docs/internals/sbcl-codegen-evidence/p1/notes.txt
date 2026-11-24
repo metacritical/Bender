@@ -1,0 +1,66 @@
+; compiling file "/Users/pankajdoharey/Development/Projects/janet/bench/ttfx-kernels/p1.lisp" (written 24 NOV 2026 02:50:13 PM):
+; processing (DECLAIM (NOTINLINE OUT-QUAD))
+; processing (DEFUN OUT-QUAD ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/ttfx-kernels/p1.lisp
+; in: DEFUN OUT-QUAD
+;     (DEFUN OUT-QUAD (P)
+;       (DECLARE (TYPE DOUBLE-FLOAT P)
+;                (OPTIMIZE (SPEED 2) (SAFETY 3)))
+;       (LET* ((A (- 1.0d0 P)) (B (* A A)))
+;         (- 1.0d0 B)))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA OUT-QUAD
+;         (P)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (TYPE DOUBLE-FLOAT P)
+;                (OPTIMIZE (SPEED 2) (SAFETY 3)))
+;       (BLOCK OUT-QUAD
+;         (LET* ((A #) (B #))
+;           (- 1.0d0 B))))
+; 
+; note: doing float to pointer coercion (cost 13) to "<return value>"
+
+; processing (UNLESS (EQ # ...) ...)
+; processing (LET* (# #) ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/ttfx-kernels/p1.lisp
+; in:
+;      LET* ((N (PARSE-INTEGER (CAR (LAST *POSIX-ARGV*))))
+;        (VALUES (MAKE-ARRAY 9 :ELEMENT-TYPE 'DOUBLE-FLOAT)))
+;     (OUT-QUAD (/ (FLOAT K 1.0d0) 8.0d0))
+; 
+; note: doing float to pointer coercion (cost 13)
+
+;     (FORMAT T "seconds=~,9F~%"
+;             (/ START (FLOAT INTERNAL-TIME-UNITS-PER-SECOND 1.0d0)))
+; 
+; note: doing float to pointer coercion (cost 13)
+
+;     (FORMAT T "~16,'0X~%"
+;             (LDB (BYTE 64 0) (SB-KERNEL:DOUBLE-FLOAT-BITS (AREF VALUES K))))
+; 
+; note: doing unsigned word to integer coercion (cost 20)
+; 
+; compilation unit finished
+;   printed 4 notes
+
+
+; wrote /Users/pankajdoharey/Development/Projects/janet/docs/internals/sbcl-codegen-evidence/p1/compiled.fasl
+; compilation finished in 0:00:00.005
+
+compile-file warnings-p=NIL failure-p=NIL
+Top-level loop executed on load with argument 1.
+3FF0000000000000
+3FF0000000000000
+seconds=0.000000000
+0000000000000000
+3FCE000000000000
+3FDC000000000000
+3FE3800000000000
+3FE8000000000000
+3FEB800000000000
+3FEE000000000000
+3FEF800000000000
+3FF0000000000000

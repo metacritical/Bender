@@ -1,0 +1,524 @@
+; compiling file "/Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp" (written 17 NOV 2026 09:05:55 PM):
+; processing (DEFPACKAGE #:BENCH-STUDY-SBCL ...)
+; processing (IN-PACKAGE #:BENCH-STUDY-SBCL)
+; processing (DECLAIM (NOTINLINE STUDY-FOR ...))
+; processing (DEFUN STUDY-FOR ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp
+; in: DEFUN STUDY-FOR
+;     (DEFUN BENCH-STUDY-SBCL:STUDY-FOR
+;            (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0) (BENCH-STUDY-SBCL::I 0.0d0))
+;         (DECLARE (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::I))
+;         (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::N)
+;               DO (LET (#)
+;                    (DECLARE #)
+;                    (SETF #)) (SETF BENCH-STUDY-SBCL::I #))
+;         BENCH-STUDY-SBCL::TOTAL))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA BENCH-STUDY-SBCL:STUDY-FOR
+;         (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (BLOCK BENCH-STUDY-SBCL:STUDY-FOR
+;         (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0) (BENCH-STUDY-SBCL::I 0.0d0))
+;           (DECLARE
+;            (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::I))
+;           (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I
+;                                            BENCH-STUDY-SBCL::N)
+;                 DO (LET #
+;                      #
+;                      #) (SETF #))
+;           BENCH-STUDY-SBCL::TOTAL)))
+; 
+; note: doing float to pointer coercion (cost 13) from TOTAL to "<return value>"
+
+; processing (DEFUN STUDY-NESTED ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp
+; in: DEFUN STUDY-NESTED
+;     (DEFUN BENCH-STUDY-SBCL:STUDY-NESTED
+;            (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0) (BENCH-STUDY-SBCL::I 0.0d0))
+;         (DECLARE (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::I))
+;         (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::N)
+;               DO (LET (#)
+;                    (DECLARE #)
+;                    (LOOP BENCH-STUDY-SBCL::WHILE #
+;                          DO # #)) (SETF BENCH-STUDY-SBCL::I #))
+;         BENCH-STUDY-SBCL::TOTAL))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA BENCH-STUDY-SBCL:STUDY-NESTED
+;         (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (BLOCK BENCH-STUDY-SBCL:STUDY-NESTED
+;         (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0) (BENCH-STUDY-SBCL::I 0.0d0))
+;           (DECLARE
+;            (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::I))
+;           (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I
+;                                            BENCH-STUDY-SBCL::N)
+;                 DO (LET #
+;                      #
+;                      #) (SETF #))
+;           BENCH-STUDY-SBCL::TOTAL)))
+; 
+; note: doing float to pointer coercion (cost 13) from TOTAL to "<return value>"
+
+; processing (DEFUN STUDY-BRANCH ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp
+; in: DEFUN STUDY-BRANCH
+;     (DEFUN BENCH-STUDY-SBCL:STUDY-BRANCH
+;            (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0)
+;             (BENCH-STUDY-SBCL::I 0.0d0)
+;             (BENCH-STUDY-SBCL::HALF (/ BENCH-STUDY-SBCL::N 2.0d0)))
+;         (DECLARE
+;          (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::I
+;           BENCH-STUDY-SBCL::HALF))
+;         (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::N)
+;               DO (IF (< BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::HALF)
+;                      (SETF #)
+;                      (SETF #)) (SETF BENCH-STUDY-SBCL::I #))
+;         BENCH-STUDY-SBCL::TOTAL))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA BENCH-STUDY-SBCL:STUDY-BRANCH
+;         (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (BLOCK BENCH-STUDY-SBCL:STUDY-BRANCH
+;         (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0)
+;               (BENCH-STUDY-SBCL::I 0.0d0)
+;               (BENCH-STUDY-SBCL::HALF #))
+;           (DECLARE
+;            (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::I
+;             BENCH-STUDY-SBCL::HALF))
+;           (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I
+;                                            BENCH-STUDY-SBCL::N)
+;                 DO (IF #
+;                        #
+;                        #) (SETF #))
+;           BENCH-STUDY-SBCL::TOTAL)))
+; 
+; note: doing float to pointer coercion (cost 13) from TOTAL to "<return value>"
+
+; processing (DEFUN STUDY-DIV ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp
+; in: DEFUN STUDY-DIV
+;     (DEFUN BENCH-STUDY-SBCL:STUDY-DIV
+;            (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0) (BENCH-STUDY-SBCL::I 0.0d0))
+;         (DECLARE (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::I))
+;         (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::N)
+;               DO (LET* (# # #)
+;                    (DECLARE #)
+;                    (SETF #)) (SETF BENCH-STUDY-SBCL::I #))
+;         BENCH-STUDY-SBCL::TOTAL))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA BENCH-STUDY-SBCL:STUDY-DIV
+;         (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (BLOCK BENCH-STUDY-SBCL:STUDY-DIV
+;         (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0) (BENCH-STUDY-SBCL::I 0.0d0))
+;           (DECLARE
+;            (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::I))
+;           (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I
+;                                            BENCH-STUDY-SBCL::N)
+;                 DO (LET* #
+;                      #
+;                      #) (SETF #))
+;           BENCH-STUDY-SBCL::TOTAL)))
+; 
+; note: doing float to pointer coercion (cost 13) from TOTAL to "<return value>"
+
+; processing (DEFUN STUDY-RATIONAL-A ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp
+; in: DEFUN STUDY-RATIONAL-A
+;     (DEFUN BENCH-STUDY-SBCL:STUDY-RATIONAL-A
+;            (BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::J)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::J))
+;       (LET* ((BENCH-STUDY-SBCL::IJ (+ BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::J))
+;              (BENCH-STUDY-SBCL::NEXT (+ BENCH-STUDY-SBCL::IJ 1.0d0))
+;              (BENCH-STUDY-SBCL::PRODUCT
+;               (* BENCH-STUDY-SBCL::IJ BENCH-STUDY-SBCL::NEXT))
+;              (BENCH-STUDY-SBCL::HALF (/ BENCH-STUDY-SBCL::PRODUCT 2.0d0))
+;              (BENCH-STUDY-SBCL::SHIFTED
+;               (+ BENCH-STUDY-SBCL::HALF BENCH-STUDY-SBCL::I))
+;              (DENOMINATOR (+ BENCH-STUDY-SBCL::SHIFTED 1.0d0)))
+;         (DECLARE
+;          (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::IJ BENCH-STUDY-SBCL::NEXT
+;           BENCH-STUDY-SBCL::PRODUCT BENCH-STUDY-SBCL::HALF
+;           BENCH-STUDY-SBCL::SHIFTED DENOMINATOR))
+;         (/ 1.0d0 DENOMINATOR)))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA BENCH-STUDY-SBCL:STUDY-RATIONAL-A
+;         (BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::J)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::J))
+;       (BLOCK BENCH-STUDY-SBCL:STUDY-RATIONAL-A
+;         (LET* ((BENCH-STUDY-SBCL::IJ #)
+;                (BENCH-STUDY-SBCL::NEXT #)
+;                (BENCH-STUDY-SBCL::PRODUCT #)
+;                (BENCH-STUDY-SBCL::HALF #)
+;                (BENCH-STUDY-SBCL::SHIFTED #)
+;                (DENOMINATOR #))
+;           (DECLARE
+;            (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::IJ BENCH-STUDY-SBCL::NEXT
+;             BENCH-STUDY-SBCL::PRODUCT BENCH-STUDY-SBCL::HALF
+;             BENCH-STUDY-SBCL::SHIFTED DENOMINATOR))
+;           (/ 1.0d0 DENOMINATOR))))
+; 
+; note: doing float to pointer coercion (cost 13) to "<return value>"
+
+; processing (DEFUN STUDY-CALL ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp
+; in: DEFUN STUDY-CALL
+;     (BENCH-STUDY-SBCL:STUDY-RATIONAL-A BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::J)
+; ==>
+;   BENCH-STUDY-SBCL::I
+; 
+; note: doing float to pointer coercion (cost 13) from I
+
+; ==>
+;   BENCH-STUDY-SBCL::J
+; 
+; note: doing float to pointer coercion (cost 13) from J
+
+;     (DEFUN BENCH-STUDY-SBCL:STUDY-CALL
+;            (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0) (BENCH-STUDY-SBCL::I 0.0d0))
+;         (DECLARE (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::I))
+;         (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I BENCH-STUDY-SBCL::N)
+;               DO (LET (#)
+;                    (DECLARE #)
+;                    (LOOP BENCH-STUDY-SBCL::WHILE #
+;                          DO # #)) (SETF BENCH-STUDY-SBCL::I #))
+;         BENCH-STUDY-SBCL::TOTAL))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA BENCH-STUDY-SBCL:STUDY-CALL
+;         (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (BLOCK BENCH-STUDY-SBCL:STUDY-CALL
+;         (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0) (BENCH-STUDY-SBCL::I 0.0d0))
+;           (DECLARE
+;            (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::I))
+;           (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I
+;                                            BENCH-STUDY-SBCL::N)
+;                 DO (LET #
+;                      #
+;                      #) (SETF #))
+;           BENCH-STUDY-SBCL::TOTAL)))
+; 
+; note: doing float to pointer coercion (cost 13) from TOTAL to "<return value>"
+
+; processing (DEFUN STUDY-MANDEL-ITER ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp
+; in: DEFUN STUDY-MANDEL-ITER
+;     (DEFUN BENCH-STUDY-SBCL:STUDY-MANDEL-ITER
+;            (BENCH-STUDY-SBCL::CR BENCH-STUDY-SBCL::CI)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::CR BENCH-STUDY-SBCL::CI))
+;       (LET ((BENCH-STUDY-SBCL::ZI 0.0d0)
+;             (BENCH-STUDY-SBCL::ZR 0.0d0)
+;             (BENCH-STUDY-SBCL::I 0.0d0))
+;         (DECLARE
+;          (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::ZI BENCH-STUDY-SBCL::ZR
+;           BENCH-STUDY-SBCL::I))
+;         (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I 50.0d0)
+;               DO (LET (# #)
+;                    (DECLARE #)
+;                    (SETF #)
+;                    (SETF #)) (WHEN (> # 4.0d0)
+;                                (RETURN)) (SETF BENCH-STUDY-SBCL::I #))
+;         BENCH-STUDY-SBCL::I))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA BENCH-STUDY-SBCL:STUDY-MANDEL-ITER
+;         (BENCH-STUDY-SBCL::CR BENCH-STUDY-SBCL::CI)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::CR BENCH-STUDY-SBCL::CI))
+;       (BLOCK BENCH-STUDY-SBCL:STUDY-MANDEL-ITER
+;         (LET ((BENCH-STUDY-SBCL::ZI 0.0d0)
+;               (BENCH-STUDY-SBCL::ZR 0.0d0)
+;               (BENCH-STUDY-SBCL::I 0.0d0))
+;           (DECLARE
+;            (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::ZI BENCH-STUDY-SBCL::ZR
+;             BENCH-STUDY-SBCL::I))
+;           (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::I 50.0d0)
+;                 DO (LET #
+;                      #
+;                      #
+;                      #) (WHEN # #) (SETF #))
+;           BENCH-STUDY-SBCL::I)))
+; 
+; note: doing float to pointer coercion (cost 13) from I to "<return value>"
+
+; processing (DEFUN STUDY-MANDEL ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp
+; in: DEFUN STUDY-MANDEL
+;     (=
+;      (BENCH-STUDY-SBCL:STUDY-MANDEL-ITER BENCH-STUDY-SBCL::CR
+;       BENCH-STUDY-SBCL::CI)
+;      50.0d0)
+; 
+; note: unable to open code because: The operands might not be the same type.
+; 
+; note: unable to
+;   open-code RATIONAL to FLOAT comparison
+; due to type uncertainty:
+;   The first argument is a NUMBER, not a RATIONAL.
+; 
+; note: forced to do full call
+;       unable to do inline float comparison (cost 3) because:
+;       The first argument is a T, not a DOUBLE-FLOAT.
+
+;     (BENCH-STUDY-SBCL:STUDY-MANDEL-ITER BENCH-STUDY-SBCL::CR BENCH-STUDY-SBCL::CI)
+; 
+; note: doing float to pointer coercion (cost 13)
+; 
+; note: doing float to pointer coercion (cost 13)
+
+;     (DEFUN BENCH-STUDY-SBCL:STUDY-MANDEL
+;            (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0) (BENCH-STUDY-SBCL::Y 0.0d0))
+;         (DECLARE (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::Y))
+;         (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::Y BENCH-STUDY-SBCL::N)
+;               DO (LET (# #)
+;                    (DECLARE #)
+;                    (LOOP BENCH-STUDY-SBCL::WHILE #
+;                          DO # #)) (SETF BENCH-STUDY-SBCL::Y #))
+;         BENCH-STUDY-SBCL::TOTAL))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA BENCH-STUDY-SBCL:STUDY-MANDEL
+;         (BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (OPTIMIZE (SPEED 3) (SAFETY 3))
+;                (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::N BENCH-STUDY-SBCL::SCALE))
+;       (BLOCK BENCH-STUDY-SBCL:STUDY-MANDEL
+;         (LET ((BENCH-STUDY-SBCL::TOTAL 0.0d0) (BENCH-STUDY-SBCL::Y 0.0d0))
+;           (DECLARE
+;            (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::TOTAL BENCH-STUDY-SBCL::Y))
+;           (LOOP BENCH-STUDY-SBCL::WHILE (< BENCH-STUDY-SBCL::Y
+;                                            BENCH-STUDY-SBCL::N)
+;                 DO (LET #
+;                      #
+;                      #) (SETF #))
+;           BENCH-STUDY-SBCL::TOTAL)))
+; 
+; note: doing float to pointer coercion (cost 13) from TOTAL to "<return value>"
+
+; processing (DEFUN REQUIRED-ENVIRONMENT ...)
+; processing (DEFUN RUNTIME-DOUBLE ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp
+; in: DEFUN RUNTIME-DOUBLE
+;     (COERCE BENCH-STUDY-SBCL::VALUE 'DOUBLE-FLOAT)
+; 
+; note: forced to do full call
+;       unable to do inline float coercion (cost 2) because:
+;       The first argument is a REAL, not a SINGLE-FLOAT.
+;       unable to do inline float coercion (cost 5) because:
+;       The first argument is a REAL, not a (UNSIGNED-BYTE 64).
+;       etc.
+
+;     (DEFUN BENCH-STUDY-SBCL::RUNTIME-DOUBLE (BENCH-STUDY-SBCL::NAME)
+;       (LET* ((*READ-EVAL* NIL)
+;              (*READ-DEFAULT-FLOAT-FORMAT* 'DOUBLE-FLOAT)
+;              (BENCH-STUDY-SBCL::TEXT
+;               (BENCH-STUDY-SBCL::REQUIRED-ENVIRONMENT BENCH-STUDY-SBCL::NAME)))
+;         (MULTIPLE-VALUE-BIND (BENCH-STUDY-SBCL::VALUE BENCH-STUDY-SBCL::END)
+;             (READ-FROM-STRING BENCH-STUDY-SBCL::TEXT NIL NIL)
+;           (UNLESS (AND # #)
+;             (ERROR "~a must contain exactly one real number"
+;                    BENCH-STUDY-SBCL::NAME))
+;           (LET (#)
+;             (WHEN # #)
+;             NUMBER))))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA BENCH-STUDY-SBCL::RUNTIME-DOUBLE
+;         (BENCH-STUDY-SBCL::NAME)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (BLOCK BENCH-STUDY-SBCL::RUNTIME-DOUBLE
+;         (LET* ((*READ-EVAL* NIL)
+;                (*READ-DEFAULT-FLOAT-FORMAT* 'DOUBLE-FLOAT)
+;                (BENCH-STUDY-SBCL::TEXT #))
+;           (MULTIPLE-VALUE-BIND (BENCH-STUDY-SBCL::VALUE BENCH-STUDY-SBCL::END)
+;               (READ-FROM-STRING BENCH-STUDY-SBCL::TEXT NIL NIL)
+;             (UNLESS # #)
+;             (LET #
+;               #
+;               NUMBER)))))
+; 
+; note: doing float to pointer coercion (cost 13) to "<return value>"
+
+; processing (DEFUN CASE-FUNCTION ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp
+; in: DEFUN CASE-FUNCTION
+;     (STRING= BENCH-STUDY-SBCL::NAME "study-for")
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a (OR STRING SYMBOL CHARACTER), not a (SIMPLE-ARRAY
+;                                                                CHARACTER (*)).
+
+;     (STRING= BENCH-STUDY-SBCL::NAME "study-nested")
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a (OR STRING SYMBOL CHARACTER), not a (SIMPLE-ARRAY
+;                                                                CHARACTER (*)).
+
+;     (STRING= BENCH-STUDY-SBCL::NAME "study-branch")
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a (OR STRING SYMBOL CHARACTER), not a (SIMPLE-ARRAY
+;                                                                CHARACTER (*)).
+
+;     (STRING= BENCH-STUDY-SBCL::NAME "study-div")
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a (OR STRING SYMBOL CHARACTER), not a (SIMPLE-ARRAY
+;                                                                CHARACTER (*)).
+
+;     (STRING= BENCH-STUDY-SBCL::NAME "study-call")
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a (OR STRING SYMBOL CHARACTER), not a (SIMPLE-ARRAY
+;                                                                CHARACTER (*)).
+
+;     (STRING= BENCH-STUDY-SBCL::NAME "study-mandel")
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a (OR STRING SYMBOL CHARACTER), not a (SIMPLE-ARRAY
+;                                                                CHARACTER (*)).
+
+; processing (DEFUN MAIN ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/study/bench-study-sbcl.lisp
+; in: DEFUN MAIN
+;     (PLUSP BENCH-STUDY-SBCL::REPETITIONS)
+; 
+; note: forced to do >-INTEGER-FIXNUM (cost 10)
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The first argument is a INTEGER, not a FIXNUM.
+
+;     (DOTIMES (BENCH-STUDY-SBCL::R BENCH-STUDY-SBCL::REPETITIONS)
+;       (DECLARE (IGNORABLE BENCH-STUDY-SBCL::R))
+;       (LET ((BENCH-STUDY-SBCL::RESULT
+;              (FUNCALL BENCH-STUDY-SBCL::KERNEL BENCH-STUDY-SBCL::N
+;                       BENCH-STUDY-SBCL::SCALE)))
+;         (DECLARE (TYPE DOUBLE-FLOAT BENCH-STUDY-SBCL::RESULT))
+;         (SETF BENCH-STUDY-SBCL::CHECKSUM
+;                 (+ BENCH-STUDY-SBCL::CHECKSUM BENCH-STUDY-SBCL::RESULT))))
+; --> DO BLOCK LET TAGBODY UNLESS IF 
+; ==>
+;   (>= BENCH-STUDY-SBCL::R #:G6)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum comparison (cost 4) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The second argument is a (INTEGER 1), not a FIXNUM.
+;       unable to do inline (unsigned-byte 64) comparison (cost 6) because:
+;       The first argument is a UNSIGNED-BYTE, not a (UNSIGNED-BYTE 64).
+;       The second argument is a (INTEGER 1), not a (UNSIGNED-BYTE 64).
+;       etc.
+
+; --> DO BLOCK LET TAGBODY PSETQ PROGN SETQ THE 
+; ==>
+;   (1+ BENCH-STUDY-SBCL::R)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       etc.
+
+;     (* BENCH-STUDY-SBCL::TICKS 1000000000)
+; 
+; note: forced to do */SIGNED=>S128 (cost 10)
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The result is a (VALUES
+;                        (OR (INTEGER -2305843009213693951000 -1000)
+;                            (INTEGER 0 0) (INTEGER 1000 2305843009213693951000))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a (INTEGER -2305843009213693951 2305843009213693951), not a (UNSIGNED-BYTE
+;                                                                                          64).
+;       The result is a (VALUES
+;                        (OR (INTEGER -2305843009213693951000 -1000)
+;                            (INTEGER 0 0) (INTEGER 1000 2305843009213693951000))
+;                        &OPTIONAL), not a (VALUES (UNSIGNED-BYTE 64) &OPTIONAL).
+;       etc.
+; 
+; note: doing signed 128 to integer coercion (cost 30), for:
+;       the first result of */SIGNED=>S128
+
+;     (FORMAT T
+;             "{\"mode\":\"sbcl\",\"case\":\"~a\",\"n\":~,1f,\"scale\":~,17f,\"repetitions\":~d,\"elapsed_ns\":~d,\"checksum_bits\":\"~(~16,'0x~)\",\"clock\":\"get-internal-real-time\",\"internal_time_units_per_second\":~d}~%"
+;             BENCH-STUDY-SBCL::CASE-NAME BENCH-STUDY-SBCL::N
+;             BENCH-STUDY-SBCL::SCALE BENCH-STUDY-SBCL::REPETITIONS
+;             BENCH-STUDY-SBCL::ELAPSED-NS BENCH-STUDY-SBCL::BITS
+;             INTERNAL-TIME-UNITS-PER-SECOND)
+; 
+; note: doing unsigned word to integer coercion (cost 20)
+; 
+; compilation unit finished
+;   printed 29 notes
+
+
+; wrote /Users/pankajdoharey/Development/Projects/janet/docs/internals/sbcl-codegen-evidence/bench-study-sbcl/compiled.fasl
+; compilation finished in 0:00:00.017
+
+compile-file warnings-p=NIL failure-p=NIL

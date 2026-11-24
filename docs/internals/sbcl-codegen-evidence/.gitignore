@@ -1,0 +1,4 @@
+# AI-authored policy: keep portable metadata and notes, not bulky machine code.
+*.disasm.txt
+*.fasl
+summary.json

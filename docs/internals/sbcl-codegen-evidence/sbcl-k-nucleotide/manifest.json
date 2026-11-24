@@ -1,0 +1,54 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::KN-READ-ALL",
+      "disassembly": "kn-read-all.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::KN-EXTRACT-THREE",
+      "disassembly": "kn-extract-three.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::KN-COUNT-KMERS",
+      "disassembly": "kn-count-kmers.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::KN-PRINT-FREQUENCIES",
+      "disassembly": "kn-print-frequencies.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::KN-SPECIFIC-COUNT",
+      "disassembly": "kn-specific-count.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::GAME-MAIN",
+      "disassembly": "game-main.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 3) (SAFETY 3))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": false,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/k-nucleotide.lisp",
+  "source_sha256": "1d8a52e3714802b6d8bcc0168be10c907bc328ab332ceeb5670eef06b471dc53",
+  "fasl_sha256": "aa213c559cc1f2a22457b6089a65820ea9be5ed4cf0fd772b3b3ba28fe31df28",
+  "timestamp": "2026-11-24T17:37:45.815986+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

@@ -1,0 +1,36 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::BINARY-TREES-BOTTOM-UP-TREE",
+      "disassembly": "binary-trees-bottom-up-tree.disasm.txt",
+      "inline_declared": true,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::BINARY-TREES-ITEM-CHECK",
+      "disassembly": "binary-trees-item-check.disasm.txt",
+      "inline_declared": true,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::GAME-MAIN",
+      "disassembly": "game-main.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 3) (SAFETY 1) (DEBUG 0))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": true,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/binary-trees.lisp",
+  "source_sha256": "48993ceaece1fef088da578771e7641c1368ba00abfbc71122414d2df868af5d",
+  "fasl_sha256": "9d7e3fdfc213aeb6e2be3c05280ed52f4cc5b3bd8e3a98d27c5cc5affdf71401",
+  "timestamp": "2026-11-24T17:37:45.662422+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

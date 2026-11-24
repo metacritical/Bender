@@ -1,0 +1,54 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::FASTA-CUMULATIVE",
+      "disassembly": "fasta-cumulative.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::FASTA-RANDOM",
+      "disassembly": "fasta-random.disasm.txt",
+      "inline_declared": true,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::FASTA-SELECT",
+      "disassembly": "fasta-select.disasm.txt",
+      "inline_declared": true,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::FASTA-WRITE-REPEAT",
+      "disassembly": "fasta-write-repeat.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::FASTA-WRITE-RANDOM",
+      "disassembly": "fasta-write-random.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::GAME-MAIN",
+      "disassembly": "game-main.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 3) (SAFETY 1) (DEBUG 0))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": false,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/fasta.lisp",
+  "source_sha256": "9a7ef6523c6203cf14ec5db61dc3391666a76f203489d0532b46740e72f40a5f",
+  "fasl_sha256": "01917139f5e38d5529573bb244576f22a9e555acd2f147f79f0dbf4192d7ce5e",
+  "timestamp": "2026-11-24T17:37:45.775564+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

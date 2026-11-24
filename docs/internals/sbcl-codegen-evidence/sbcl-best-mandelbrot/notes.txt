@@ -1,0 +1,11 @@
+; compiling file "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl-best/mandelbrot.lisp" (written 24 NOV 2026 11:02:45 PM):
+; processing (IN-PACKAGE #:CL-USER)
+; processing (DECLAIM (OPTIMIZE # ...))
+; processing (DECLAIM (INLINE MANDEL-ITER))
+; processing (DEFUN MANDEL-ITER ...)
+; processing (DEFUN GAME-MAIN ...)
+
+; wrote /Users/pankajdoharey/Development/Projects/janet/docs/internals/sbcl-codegen-evidence/sbcl-best-mandelbrot/compiled.fasl
+; compilation finished in 0:00:00.011
+
+compile-file warnings-p=NIL failure-p=NIL

@@ -1,0 +1,80 @@
+; compiling file "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/revcomp.lisp" (written 23 NOV 2026 05:16:00 PM):
+; processing (IN-PACKAGE #:CL-USER)
+; processing (DECLAIM (OPTIMIZE # ...))
+; processing (DEFPARAMETER +REVCOMP-LINE-LENGTH+ ...)
+; processing (DEFUN RC-COMPLEMENT ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/revcomp.lisp
+; in: DEFUN RC-COMPLEMENT
+;     (CHAR-UPCASE CH)
+; 
+; note: unable to
+;   open code
+; due to type uncertainty:
+;   The first argument is a CHARACTER, not a BASE-CHAR.
+
+; processing (DEFUN RC-EMIT-REVERSE-COMPLEMENT ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/revcomp.lisp
+; in: DEFUN RC-EMIT-REVERSE-COMPLEMENT
+;     (LENGTH BASES)
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a SEQUENCE, not a VECTOR.
+
+;     (CHAR BASES I)
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a STRING, not a SIMPLE-ARRAY.
+
+;     (= COLUMN +REVCOMP-LINE-LENGTH+)
+; 
+; note: unable to open code because: The operands might not be the same type.
+
+;     (INCF COLUMN)
+; --> SETQ 
+; ==>
+;   (+ 1 COLUMN)
+; 
+; note: forced to do full call
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a UNSIGNED-BYTE, not a FIXNUM.
+;       The result is a (VALUES (INTEGER 1) &OPTIONAL), not a (VALUES FIXNUM
+;                                                                     &OPTIONAL).
+;       etc.
+
+; processing (DEFUN GAME-MAIN ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/revcomp.lisp
+; in: DEFUN GAME-MAIN
+;     (LENGTH LINE)
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a (OR CONS VECTOR
+;                               SB-KERNEL:EXTENDED-SEQUENCE), not a VECTOR.
+
+;     (CHAR LINE 0)
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a STRING, not a SIMPLE-ARRAY.
+; 
+; compilation unit finished
+;   printed 7 notes
+
+
+; wrote /Users/pankajdoharey/Development/Projects/janet/docs/internals/sbcl-codegen-evidence/sbcl-revcomp/compiled.fasl
+; compilation finished in 0:00:00.005
+
+compile-file warnings-p=NIL failure-p=NIL

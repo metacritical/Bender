@@ -1,0 +1,294 @@
+; compiling file "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/fasta.lisp" (written 23 NOV 2026 05:18:28 PM):
+; processing (IN-PACKAGE #:CL-USER)
+; processing (DECLAIM (OPTIMIZE # ...))
+; processing (DEFCONSTANT +FASTA-LINE-LENGTH+ ...)
+; processing (DEFCONSTANT +FASTA-IM+ ...)
+; processing (DEFCONSTANT +FASTA-IA+ ...)
+; processing (DEFCONSTANT +FASTA-IC+ ...)
+; processing (DEFCONSTANT +FASTA-ALU+ ...)
+; processing (DEFUN FASTA-CUMULATIVE ...)
+; processing (DEFPARAMETER +FASTA-IUB-CUMULATIVE+ ...)
+; processing (DEFCONSTANT +FASTA-IUB-CHARS+ ...)
+; processing (DEFPARAMETER +FASTA-HOMO-CUMULATIVE+ ...)
+; processing (DEFCONSTANT +FASTA-HOMO-CHARS+ ...)
+; processing (DECLAIM (INLINE FASTA-RANDOM ...))
+; processing (DEFUN FASTA-RANDOM ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/fasta.lisp
+; in: DEFUN FASTA-RANDOM
+;     (* SEED +FASTA-IA+)
+; 
+; note: forced to do */SIGNED=>S128 (cost 10)
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982903808 -3877)
+;                            (INTEGER 0 0)
+;                            (INTEGER 3877 17879506693442982899931))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a FIXNUM, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982903808 -3877)
+;                            (INTEGER 0 0)
+;                            (INTEGER 3877 17879506693442982899931))
+;                        &OPTIONAL), not a (VALUES (UNSIGNED-BYTE 64) &OPTIONAL).
+;       etc.
+
+;     (+ (* SEED +FASTA-IA+) +FASTA-IC+)
+; 
+; note: forced to do +/S128+UNSIGNED=>S128 (cost 11)
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a (OR (INTEGER -17879506693442982903808 -3877)
+;                                   (INTEGER 0 0)
+;                                   (INTEGER 3877 17879506693442982899931)), not a FIXNUM.
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982874235 25696)
+;                            (INTEGER 29573 29573)
+;                            (INTEGER 33450 17879506693442982929504))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a (OR (INTEGER -17879506693442982903808 -3877)
+;                                   (INTEGER 0 0)
+;                                   (INTEGER 3877 17879506693442982899931)), not a FIXNUM.
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982874235 25696)
+;                            (INTEGER 29573 29573)
+;                            (INTEGER 33450 17879506693442982929504))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+; 
+; note: doing signed 128 to integer coercion (cost 30), for:
+;       the first result of +/S128+UNSIGNED=>S128
+
+;     (DEFUN FASTA-RANDOM (SEED)
+;       (DECLARE (TYPE FIXNUM SEED))
+;       (LET ((NEXT (MOD # +FASTA-IM+)))
+;         (DECLARE (TYPE FIXNUM NEXT))
+;         (VALUES NEXT (/ (* 1.0d0 NEXT) +FASTA-IM+))))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA FASTA-RANDOM
+;         (SEED)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (TYPE FIXNUM SEED))
+;       (BLOCK FASTA-RANDOM
+;         (LET ((NEXT #))
+;           (DECLARE (TYPE FIXNUM NEXT))
+;           (VALUES NEXT (/ # +FASTA-IM+)))))
+; 
+; note: doing float to pointer coercion (cost 13) to "<return value>"
+
+; processing (DEFUN FASTA-SELECT ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/fasta.lisp
+; in: DEFUN FASTA-SELECT
+;     (FASTA-RANDOM SEED)
+; --> BLOCK LET 
+; ==>
+;   (MOD (+ (* SEED +FASTA-IA+) +FASTA-IC+) +FASTA-IM+)
+; 
+; note: forced to do */SIGNED=>S128 (cost 10)
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982903808 -3877)
+;                            (INTEGER 0 0)
+;                            (INTEGER 3877 17879506693442982899931))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a FIXNUM, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982903808 -3877)
+;                            (INTEGER 0 0)
+;                            (INTEGER 3877 17879506693442982899931))
+;                        &OPTIONAL), not a (VALUES (UNSIGNED-BYTE 64) &OPTIONAL).
+;       etc.
+; 
+; note: forced to do +/S128+UNSIGNED=>S128 (cost 11)
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a (OR (INTEGER -17879506693442982903808 -3877)
+;                                   (INTEGER 0 0)
+;                                   (INTEGER 3877 17879506693442982899931)), not a FIXNUM.
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982874235 25696)
+;                            (INTEGER 29573 29573)
+;                            (INTEGER 33450 17879506693442982929504))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a (OR (INTEGER -17879506693442982903808 -3877)
+;                                   (INTEGER 0 0)
+;                                   (INTEGER 3877 17879506693442982899931)), not a FIXNUM.
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982874235 25696)
+;                            (INTEGER 29573 29573)
+;                            (INTEGER 33450 17879506693442982929504))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+; 
+; note: doing signed 128 to integer coercion (cost 30), for:
+;       the first result of +/S128+UNSIGNED=>S128
+
+; processing (DEFUN FASTA-WRITE-REPEAT ...)
+; processing (DEFUN FASTA-WRITE-RANDOM ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/fasta.lisp
+; in: DEFUN FASTA-WRITE-RANDOM
+;     (FASTA-SELECT CUMULATIVE CHARACTERS SEED)
+; --> BLOCK MULTIPLE-VALUE-BIND MULTIPLE-VALUE-CALL FASTA-RANDOM BLOCK LET 
+; ==>
+;   (MOD (+ (* SEED +FASTA-IA+) +FASTA-IC+) +FASTA-IM+)
+; 
+; note: forced to do */SIGNED=>S128 (cost 10)
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982903808 -3877)
+;                            (INTEGER 0 0)
+;                            (INTEGER 3877 17879506693442982899931))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 3) because:
+;       The first argument is a FIXNUM, not a (UNSIGNED-BYTE 64).
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982903808 -3877)
+;                            (INTEGER 0 0)
+;                            (INTEGER 3877 17879506693442982899931))
+;                        &OPTIONAL), not a (VALUES (UNSIGNED-BYTE 64) &OPTIONAL).
+;       etc.
+; 
+; note: forced to do +/S128+UNSIGNED=>S128 (cost 11)
+;       unable to do inline fixnum arithmetic (cost 1) because:
+;       The first argument is a (OR (INTEGER -17879506693442982903808 -3877)
+;                                   (INTEGER 0 0)
+;                                   (INTEGER 3877 17879506693442982899931)), not a FIXNUM.
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982874235 25696)
+;                            (INTEGER 29573 29573)
+;                            (INTEGER 33450 17879506693442982929504))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a (OR (INTEGER -17879506693442982903808 -3877)
+;                                   (INTEGER 0 0)
+;                                   (INTEGER 3877 17879506693442982899931)), not a FIXNUM.
+;       The result is a (VALUES
+;                        (OR (INTEGER -17879506693442982874235 25696)
+;                            (INTEGER 29573 29573)
+;                            (INTEGER 33450 17879506693442982929504))
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       etc.
+; 
+; note: doing signed 128 to integer coercion (cost 30), for:
+;       the first result of +/S128+UNSIGNED=>S128
+
+; processing (DEFUN GAME-MAIN ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/fasta.lisp
+; in: DEFUN GAME-MAIN
+;     (+ 80 ONE-COUNT TWO-COUNT THREE-COUNT (CEILING ONE-COUNT +FASTA-LINE-LENGTH+)
+;        (CEILING TWO-COUNT +FASTA-LINE-LENGTH+)
+;        (CEILING THREE-COUNT +FASTA-LINE-LENGTH+))
+; 
+; note: forced to do +/SIGNED=>S128 (cost 10)
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a (OR (INTEGER -4611686018427387824 78)
+;                                   (INTEGER 80 80)
+;                                   (INTEGER 82 4611686018427387983)), not a FIXNUM.
+;       The result is a (VALUES
+;                        (INTEGER -9223372036854775728 9223372036854775886)
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 5) because:
+;       The first argument is a (OR (INTEGER -4611686018427387824 78)
+;                                   (INTEGER 80 80)
+;                                   (INTEGER 82 4611686018427387983)), not a (UNSIGNED-BYTE
+;                                                                             64).
+;       The second argument is a (OR (INTEGER -4611686018427387904 -3)
+;                                    (INTEGER 0 0)
+;                                    (INTEGER 3 4611686018427387903)), not a (UNSIGNED-BYTE
+;                                                                             64).
+;       The result is a (VALUES
+;                        (INTEGER -9223372036854775728 9223372036854775886)
+;                        &OPTIONAL), not a (VALUES (UNSIGNED-BYTE 64) &OPTIONAL).
+;       etc.
+; 
+; note: forced to do +/S128+SIGNED=>S128 (cost 11)
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a (INTEGER -9223372036854775728 9223372036854775886), not a FIXNUM.
+;       The result is a (VALUES
+;                        (INTEGER -13835058055282163632 13835058055282163789)
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 5) because:
+;       The first argument is a (INTEGER -9223372036854775728 9223372036854775886), not a (UNSIGNED-BYTE
+;                                                                                          64).
+;       The second argument is a (OR (INTEGER -4611686018427387904 -5)
+;                                    (INTEGER 0 0)
+;                                    (INTEGER 5 4611686018427387903)), not a (UNSIGNED-BYTE
+;                                                                             64).
+;       The result is a (VALUES
+;                        (INTEGER -13835058055282163632 13835058055282163789)
+;                        &OPTIONAL), not a (VALUES (UNSIGNED-BYTE 64) &OPTIONAL).
+;       etc.
+; 
+; note: forced to do +/S128+SIGNED=>S128 (cost 11)
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a (INTEGER -13835058055282163632
+;                                13835058055282163789), not a FIXNUM.
+;       The result is a (VALUES
+;                        (INTEGER -13911919488922620097 13911919488922620255)
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 5) because:
+;       The first argument is a (INTEGER -13835058055282163632
+;                                13835058055282163789), not a (UNSIGNED-BYTE 64).
+;       The second argument is a (INTEGER -76861433640456465 76861433640456466), not a (UNSIGNED-BYTE
+;                                                                                       64).
+;       The result is a (VALUES
+;                        (INTEGER -13911919488922620097 13911919488922620255)
+;                        &OPTIONAL), not a (VALUES (UNSIGNED-BYTE 64) &OPTIONAL).
+;       etc.
+; 
+; note: forced to do +/S128+SIGNED=>S128 (cost 11)
+;       unable to do inline fixnum arithmetic (cost 2) because:
+;       The first argument is a (INTEGER -13911919488922620097
+;                                13911919488922620255), not a FIXNUM.
+;       The result is a (VALUES
+;                        (INTEGER -13988780922563076562 13988780922563076721)
+;                        &OPTIONAL), not a (VALUES FIXNUM &OPTIONAL).
+;       unable to do inline (unsigned-byte 64) arithmetic (cost 5) because:
+;       The first argument is a (INTEGER -13911919488922620097
+;                                13911919488922620255), not a (UNSIGNED-BYTE 64).
+;       The second argument is a (INTEGER -76861433640456465 76861433640456466), not a (UNSIGNED-BYTE
+;                                                                                       64).
+;       The result is a (VALUES
+;                        (INTEGER -13988780922563076562 13988780922563076721)
+;                        &OPTIONAL), not a (VALUES (UNSIGNED-BYTE 64) &OPTIONAL).
+;       etc.
+; 
+; note: doing signed 128 to integer coercion (cost 30), for:
+;       the first result of +/S128+SIGNED=>S128
+; 
+; compilation unit finished
+;   printed 15 notes
+
+
+; wrote /Users/pankajdoharey/Development/Projects/janet/docs/internals/sbcl-codegen-evidence/sbcl-fasta/compiled.fasl
+; compilation finished in 0:00:00.016
+
+compile-file warnings-p=NIL failure-p=NIL
+
+Compile/load constant redefinition: The constant +FASTA-ALU+ is being redefined
+                                    (from
+                                    "GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCACTTTGGGAGGCCGAGGCGGGCGGATCACCTGAGGTCAGGAGTTCGAGACCAGCCTGGCCAACATGGTGAAACCCCGTCTCTACTAAAAATACAAAAATTAGCCGGGCGTGGTGGCGCGCGCCTGTAATCCCAGCTACTCGGGAGGCTGAGGCAGGAGAATCGCTTGAACCCGGGAGGCGGAGGTTGCAGTGAGCCGAGATCGCGCCACTGCACTCCAGCCTGGGCGACAGAGCGAGACTCCGTCTCAAAAA"
+                                    to
+                                    "GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCACTTTGGGAGGCCGAGGCGGGCGGATCACCTGAGGTCAGGAGTTCGAGACCAGCCTGGCCAACATGGTGAAACCCCGTCTCTACTAAAAATACAAAAATTAGCCGGGCGTGGTGGCGCGCGCCTGTAATCCCAGCTACTCGGGAGGCTGAGGCAGGAGAATCGCTTGAACCCGGGAGGCGGAGGTTGCAGTGAGCCGAGATCGCGCCACTGCACTCCAGCCTGGGCGACAGAGCGAGACTCCGTCTCAAAAA")
+See also:
+  The ANSI Standard, Macro DEFCONSTANT
+  The SBCL Manual, Node "Idiosyncrasies"
+
+Compile/load constant redefinition: The constant +FASTA-IUB-CHARS+ is being
+                                    redefined (from "acgtBDHKMNRSVWY" to
+                                    "acgtBDHKMNRSVWY")
+See also:
+  The ANSI Standard, Macro DEFCONSTANT
+  The SBCL Manual, Node "Idiosyncrasies"
+
+Compile/load constant redefinition: The constant +FASTA-HOMO-CHARS+ is being
+                                    redefined (from "acgt" to "acgt")
+See also:
+  The ANSI Standard, Macro DEFCONSTANT
+  The SBCL Manual, Node "Idiosyncrasies"

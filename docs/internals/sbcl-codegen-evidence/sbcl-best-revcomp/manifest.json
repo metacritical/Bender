@@ -1,0 +1,30 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::RC-READ-BYTES",
+      "disassembly": "rc-read-bytes.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::GAME-MAIN",
+      "disassembly": "game-main.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 3) (SAFETY 0) (DEBUG 0))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": false,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl-best/revcomp.lisp",
+  "source_sha256": "b5cac1761180cd0fc2a2491c93fd8504ba7e37d3c38d034d55fe89ba68f1b222",
+  "fasl_sha256": "7a198f356c312b3c37d4f3b915502dd8e26abb6eff3c4968ee636605ba65de5f",
+  "timestamp": "2026-11-24T17:37:46.871750+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

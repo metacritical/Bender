@@ -1,0 +1,20 @@
+; compiling file "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl-best/regex-redux.lisp" (written 24 NOV 2026 11:02:45 PM):
+; processing (IN-PACKAGE #:CL-USER)
+; processing (DECLAIM (OPTIMIZE # ...))
+; processing (DEFUN RR-READ-ALL ...)
+; processing (DECLAIM (INLINE RR-CHAR= ...))
+; processing (DEFUN RR-CHAR= ...)
+; processing (DEFUN RR-STRING= ...)
+; processing (DEFUN RR-OUTPUT-BUFFER ...)
+; processing (DEFUN RR-STRIP-HEADERS-AND-NEWLINES ...)
+; processing (DEFUN RR-MEMBER-CHAR-P ...)
+; processing (DEFUN RR-EIGHT-MER-MATCH-P ...)
+; processing (DEFUN RR-COUNT-EIGHT-MER ...)
+; processing (DEFUN RR-MAGIC-MATCH ...)
+; processing (DEFUN RR-REPLACE-MAGIC ...)
+; processing (DEFUN GAME-MAIN ...)
+
+; wrote /Users/pankajdoharey/Development/Projects/janet/docs/internals/sbcl-codegen-evidence/sbcl-best-regex-redux/compiled.fasl
+; compilation finished in 0:00:00.068
+
+compile-file warnings-p=NIL failure-p=NIL

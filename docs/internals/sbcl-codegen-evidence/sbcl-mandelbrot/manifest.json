@@ -1,0 +1,30 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::MANDEL-ITER",
+      "disassembly": "mandel-iter.disasm.txt",
+      "inline_declared": true,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::GAME-MAIN",
+      "disassembly": "game-main.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 3) (SAFETY 3))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": false,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/mandelbrot.lisp",
+  "source_sha256": "2f6bad42eaefb4aa47b2b497dbc8de72cef92f1dd10740f5d277c5373a29d0fb",
+  "fasl_sha256": "a56321609a4889bc4bf63b45d3a48d583914872d524b0a60848f7655a1b57840",
+  "timestamp": "2026-11-24T17:37:45.890625+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

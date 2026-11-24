@@ -1,0 +1,48 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::NBODY-MAKE-VEC",
+      "disassembly": "nbody-make-vec.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::NBODY-OFFSET-MOMENTUM",
+      "disassembly": "nbody-offset-momentum.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::NBODY-ADVANCE",
+      "disassembly": "nbody-advance.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::NBODY-ENERGY",
+      "disassembly": "nbody-energy.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    },
+    {
+      "name": "COMMON-LISP-USER::GAME-MAIN",
+      "disassembly": "game-main.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 3) (SAFETY 3))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": true,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl/nbody.lisp",
+  "source_sha256": "c02f01a9b0d84e3594af7755b8d4de7a15c3fca79f12fb7601ff32f724239886",
+  "fasl_sha256": "87080dc34769feeeaceec6be2d0518674394b59591ecb680b374666749799d04",
+  "timestamp": "2026-11-24T17:37:45.964097+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

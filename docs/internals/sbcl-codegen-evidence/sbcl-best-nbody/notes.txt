@@ -1,0 +1,107 @@
+; compiling file "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl-best/nbody.lisp" (written 24 NOV 2026 10:55:28 PM):
+; processing (IN-PACKAGE #:CL-USER)
+; processing (DECLAIM (OPTIMIZE # ...))
+; processing (DEFCONSTANT +PI+ ...)
+; processing (DEFCONSTANT +SOLAR-MASS+ ...)
+; processing (DEFCONSTANT +DAYS-PER-YEAR+ ...)
+; processing (DEFCONSTANT +NB+ ...)
+; processing (DEFCONSTANT +DT+ ...)
+; processing (DECLAIM (NOTINLINE NBODY-MAKE-VEC ...))
+; processing (DEFUN NBODY-MAKE-VEC ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl-best/nbody.lisp
+; in: DEFUN NBODY-MAKE-VEC
+;     (AREF INIT-DATA I)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-STRING.
+
+;     (AREF (AREF INIT-DATA I) K)
+; 
+; note: unable to
+;   avoid runtime dispatch on array element type
+; because:
+;   Upgraded element type of array is not known at compile time.
+; 
+; note: unable to
+;   optimize
+; due to type uncertainty:
+;   The first argument is a VECTOR, not a SIMPLE-STRING.
+
+; processing (DEFUN NBODY-OFFSET-MOMENTUM ...)
+; processing (DEFUN NBODY-ADVANCE ...)
+; processing (DEFUN NBODY-ENERGY ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl-best/nbody.lisp
+; in: DEFUN NBODY-ENERGY
+;     (DEFUN NBODY-ENERGY (XS YS ZS VXS VYS VZS MS)
+;       (DECLARE (TYPE (SIMPLE-ARRAY DOUBLE-FLOAT (*)) XS YS ZS VXS VYS VZS MS))
+;       (LET ((E 0.0d0))
+;         (DECLARE (TYPE DOUBLE-FLOAT E))
+;         (DOTIMES (I +NB+)
+;           (SETF E #)
+;           (LOOP FOR J FROM (1+ I) BELOW +NB+
+;                 DO (LET* #
+;                      #)))
+;         E))
+; --> PROGN SB-IMPL::%DEFUN SB-IMPL::%DEFUN SB-INT:NAMED-LAMBDA 
+; ==>
+;   #'(SB-INT:NAMED-LAMBDA NBODY-ENERGY
+;         (XS YS ZS VXS VYS VZS MS)
+;       (DECLARE (SB-C::TOP-LEVEL-FORM))
+;       (DECLARE (TYPE (SIMPLE-ARRAY DOUBLE-FLOAT (*)) XS YS ZS VXS VYS VZS MS))
+;       (BLOCK NBODY-ENERGY
+;         (LET ((E 0.0d0))
+;           (DECLARE (TYPE DOUBLE-FLOAT E))
+;           (DOTIMES (I +NB+)
+;             (SETF #)
+;             (LOOP FOR J FROM # BELOW +NB+
+;                   DO #))
+;           E)))
+; 
+; note: doing float to pointer coercion (cost 13) from E to "<return value>"
+
+; processing (DEFUN GAME-MAIN ...)
+
+; file: /Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl-best/nbody.lisp
+; in: DEFUN GAME-MAIN
+;     (DOTIMES (STEP N)
+;       (DECLARE (IGNORE STEP))
+;       (NBODY-ADVANCE +DT+ XS YS ZS VXS VYS VZS MS))
+; --> DO BLOCK LET TAGBODY PSETQ PROGN 
+; ==>
+;   (SETQ STEP (1+ STEP))
+; 
+; caught STYLE-WARNING:
+;   STEP is being set even though it was declared to be ignored.
+
+; --> DO BLOCK LET TAGBODY PSETQ PROGN SETQ THE 
+; ==>
+;   (1+ STEP)
+; 
+; caught STYLE-WARNING:
+;   reading an ignored variable: STEP
+
+; --> DO BLOCK LET TAGBODY UNLESS IF >= 
+; ==>
+;   STEP
+; 
+; caught STYLE-WARNING:
+;   reading an ignored variable: STEP
+; 
+; compilation unit finished
+;   caught 3 STYLE-WARNING conditions
+;   printed 5 notes
+
+
+; wrote /Users/pankajdoharey/Development/Projects/janet/docs/internals/sbcl-codegen-evidence/sbcl-best-nbody/compiled.fasl
+; compilation finished in 0:00:00.009
+
+compile-file warnings-p=T failure-p=NIL

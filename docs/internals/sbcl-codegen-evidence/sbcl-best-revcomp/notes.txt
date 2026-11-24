@@ -1,0 +1,12 @@
+; compiling file "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl-best/revcomp.lisp" (written 24 NOV 2026 10:59:25 PM):
+; processing (IN-PACKAGE #:CL-USER)
+; processing (DECLAIM (OPTIMIZE # ...))
+; processing (DEFUN RC-READ-BYTES ...)
+; processing (DECLAIM (TYPE # ...))
+; processing (DEFPARAMETER *RC-TABLE* ...)
+; processing (DEFUN GAME-MAIN ...)
+
+; wrote /Users/pankajdoharey/Development/Projects/janet/docs/internals/sbcl-codegen-evidence/sbcl-best-revcomp/compiled.fasl
+; compilation finished in 0:00:00.007
+
+compile-file warnings-p=NIL failure-p=NIL

@@ -1,0 +1,24 @@
+{
+  "functions": [
+    {
+      "name": "COMMON-LISP-USER::OUT-QUAD",
+      "disassembly": "out-quad.disasm.txt",
+      "inline_declared": false,
+      "notes": "notes.txt"
+    }
+  ],
+  "policy_seen": [
+    "(OPTIMIZE (SPEED 3))",
+    "(OPTIMIZE (SPEED 2) (SAFETY 3))"
+  ],
+  "sbcl_version": "2.6.10",
+  "machine_type": "ARM64",
+  "warnings_p": false,
+  "failure_p": false,
+  "source": "/Users/pankajdoharey/Development/Projects/janet/bench/ttfx-kernels/p1.lisp",
+  "source_sha256": "c297c15f870c41b7461fa0ffc3668c32d10bd035527269ffba63c73434d722c2",
+  "fasl_sha256": "ce8939d82dd4ec450ea1cd8a9cf89e5523e31238133ab2ad168f9dc447d1c3d6",
+  "timestamp": "2026-11-24T17:37:46.321214+00:00",
+  "notes": "notes.txt",
+  "architecture": "arm64"
+}

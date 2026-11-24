@@ -1,0 +1,12 @@
+; compiling file "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/sbcl-best/fannkuch.lisp" (written 24 NOV 2026 10:55:28 PM):
+; processing (IN-PACKAGE #:CL-USER)
+; processing (DECLAIM (OPTIMIZE # ...))
+; processing (DECLAIM (INLINE FANNKUCH-COUNT-FLIPS))
+; processing (DEFUN FANNKUCH-COUNT-FLIPS ...)
+; processing (DEFUN FANNKUCH-CORE ...)
+; processing (DEFUN GAME-MAIN ...)
+
+; wrote /Users/pankajdoharey/Development/Projects/janet/docs/internals/sbcl-codegen-evidence/sbcl-best-fannkuch/compiled.fasl
+; compilation finished in 0:00:00.008
+
+compile-file warnings-p=NIL failure-p=NIL
