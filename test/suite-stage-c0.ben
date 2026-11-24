@@ -1,0 +1,56 @@
+# AI-authored analysis-only Stage C0 fixtures; no native code is emitted.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-typed-body :as a)
+(import ../tools/bytecode-rep-verify :as v)
+(start-suite)
+(def d {:bytecode-words [41 65563 40 3] :flags 0 :slotcount 2
+        :arity 0 :min-arity 0 :max-arity 0 :vararg false :structarg false
+        :namedargs nil :defs [] :environments [] :constants [0.0 true nil]})
+(def r (a/analyze d))
+(assert (r :ok) (string "analyze fixture " r))
+(def c (r :contract))
+(assert ((v/verify d c) :ok) "independent checker accepts")
+(assert (deep= r (a/analyze d)) "deterministic")
+(def authored {:format :stage-c0-boxed-only
+ :binding {:words [41 65563 40 3] :flags 0 :slotcount 2 :arity 0 :min-arity 0
+           :max-arity 0 :vararg false :structarg false :namedargs nil :defs []
+           :environments [] :constants [[:number (string (buffer/push-float64 @"" :le 0.0))] [:boolean true] [:nil nil]]}
+ :cfg [{:pc 0 :class :load-true :successors [1] :uses [] :writes [0] :representation :boxed}
+       {:pc 1 :class :move-near :successors [2] :uses [1] :writes [0] :representation :boxed}
+       {:pc 2 :class :load-nil :successors [3] :uses [] :writes [0] :representation :boxed}
+       {:pc 3 :class :return :successors [] :uses [0] :writes [] :representation :boxed}]
+ :edges [{:from 0 :to 1 :writebacks []} {:from 1 :to 2 :writebacks []}
+         {:from 2 :to 3 :writebacks []}]})
+(assert ((v/verify d authored) :ok) "directly authored raw-word oracle")
+(defn reject [input contract msg] (assert (not ((v/verify input contract) :ok)) msg))
+(reject (merge d {:bytecode-words [42 65563 40 3]}) c "word drift")
+(reject (merge d {:flags 1}) c "flag drift")
+(reject (merge d {:constants [1 true nil]}) c "constant drift")
+(reject d (merge c {:format :stage-c}) "format drift")
+(reject d (merge c {:extra true}) "extra field")
+(reject d (merge c {:edges [((c :edges) 0) ((c :edges) 0) ((c :edges) 2)]}) "duplicate edge omits another")
+(reject d (merge c {:cfg [((c :cfg) 0) ((c :cfg) 0) ((c :cfg) 2) ((c :cfg) 3)]}) "duplicate row omits another")
+(reject d (merge c {:edges [((c :edges) 0)]}) "missing edges")
+(each bad [{:bytecode-words [6 3]} {:bytecode-words [128]} {:bytecode-words [0]}
+           {:bytecode-words [65563 3] :slotcount 1} {:constants [@[]]}
+           {:environments [0]} {:defs [1]}]
+  (def x (merge d bad))
+  (assert (not ((a/analyze x) :ok)) (string "analyzer refuses " bad))
+  (assert (not ((v/verify x c) :ok)) (string "checker refuses " bad)))
+(var negative-zero (math/next (math/next 0 -1) 1))
+(reject (merge d {:constants [negative-zero true nil]}) c "negative zero bit binding")
+# Symbolic disassembly is not an input to either raw decoder.
+(assert ((v/verify (merge d {:bytecode ['bad]}) c) :ok) "symbolic disassembly ignored")
+(reject d (merge c {:cfg (tuple ;(slice (c :cfg) 0 3))}) "missing row")
+(reject d (merge c {:edges [ {:from 0 :to 1 :writebacks [{:slot 0 :rep :R}]}
+                            ((c :edges) 1) ((c :edges) 2)]}) "forged writeback")
+# Deterministic bounded single-word and contract mutations, including ignored bits.
+(var seed 137)
+(for i 0 64
+  (set seed (mod (+ (* seed 75) 19 i) 65521))
+  (def pc (mod seed 4))
+  (def bit (math/pow 2 (mod (math/floor (/ seed 4)) 24)))
+  (def mutated (array ;(d :bytecode-words)))
+  (put mutated pc (bxor (mutated pc) bit))
+  (reject (merge d {:bytecode-words mutated}) c "deterministic word mutation"))
+(end-suite)

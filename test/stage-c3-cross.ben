@@ -1,0 +1,59 @@
+# AI-authored C3 analyzer/verifier interoperability and mutation checks.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-typed-c3 :as a)
+(import ../tools/bytecode-rep-verify-c3 :as v)
+(start-suite)
+(def base {:format :stage-c1-definition-snapshot :flags 0 :slotcount 3 :arity 0 :min-arity 0 :max-arity 0 :vararg false :structarg false :namedargs nil :defs [] :environments [] :constants []})
+(defn snapshot [ws] (struct ;(kvs (merge base {:words (tuple ;ws)}))))
+(defn word [op a b c] (+ op (* 256 a) (* 65536 b) (* 16777216 c)))
+(defn analyze [ws] (a/analyze (snapshot ws)))
+(defn checked [ws msg]
+  (def r (analyze ws))
+  (assert (r :ok) (string msg " analyzer"))
+  (assert ((v/verify (snapshot ws) (r :contract)) :ok) (string msg " verifier"))
+  r)
+(defn check-op [opcode]
+  (def immediate (or (= opcode 5) (= opcode 7) (= opcode 9) (= opcode 11) (= opcode 34) (= opcode 36)))
+  (def cs (if immediate (if (= opcode 11) [1 127 128 255] [0 1 127 128 255]) [0 1 2]))
+  (each c cs
+    (if (and (= opcode 11) (= c 0))
+      (assert (= ((analyze [(word opcode 0 1 c) 3]) :reason) :zero-immediate-divisor) "immediate divide zero refusal")
+      (checked [(word opcode 0 1 c) 3] (string "opcode " opcode " c " c)))))
+# Every arithmetic and comparison opcode, including signed immediate bytes and aliases.
+(each opcode [5 6 7 8 9 10 11 12 33 34 35 36 71 72] (check-op opcode))
+# Generic divide uses C as a slot, and slot zero is valid.
+(checked [(word 12 0 1 0) 3] "generic divide slot zero")
+# Controls, loops, diamonds, and polling all retain analyzer/verifier interoperability.
+(defn check-control [ws] (checked ws "control flow"))
+(each ws [[41 28] [196637 41 540 43 3] [65835 29 (word 5 0 1 255) 3]
+          [43 297 (word 12 0 0 0) 3] [3 2147549218 3]
+          [65579 196893 (word 5 0 0 1) 540 41 3]] (check-control ws))
+# Analyzer contract mutations must be rejected by the verifier.
+(def ms (snapshot [(word 12 0 1 2) 3]))
+(def mr (analyze [(word 12 0 1 2) 3]))
+(def mc (mr :contract))
+(def mrow ((mc :cfg) 0))
+(def mn (mrow :numeric-op))
+(defn immutable-merge [record changes] (struct ;(kvs (merge record changes))))
+(defn reject [n why]
+  (def rows (array ;(mc :cfg)))
+  (put rows 0 (immutable-merge mrow {:numeric-op n}))
+  (assert (not ((v/verify ms (immutable-merge mc {:cfg (tuple ;rows)})) :ok)) why))
+(reject (immutable-merge mn {:operator :gt}) "operator mutation")
+(reject (immutable-merge mn {:operands [((mn :operands) 1) ((mn :operands) 0)]}) "operand mutation")
+(reject (immutable-merge mn {:checks []}) "predicate mutation")
+(reject (immutable-merge mn {:failure (immutable-merge (mn :failure) {:phase :after-op :writebacks []})}) "phase mutation")
+(reject (immutable-merge mn {:operation (immutable-merge (mn :operation) {:count 2 :fp-profile :fast})}) "operation mutation")
+(reject (immutable-merge mn {:result (immutable-merge (mn :result) {:rep :boolean :publication :before-operation})}) "result mutation")
+(reject (immutable-merge mn {:result-finite-proof :finite-inputs :post-result-guard true :fallback :callback}) "guard mutation")
+(assert (not ((v/verify ms (immutable-merge mc {:edges []})) :ok)) "edge mutation")
+# A forged immediate divide contract with zero divisor is refused.
+(def zr (analyze [(word 11 0 1 1) 3]))
+(def zc (zr :contract))
+(def zrow ((zc :cfg) 0))
+(def zn (zrow :numeric-op))
+(def badn (immutable-merge zn {:operands [(struct :kind :slot :slot 1) (struct :kind :signed-immediate :value 0)]}))
+(def zz (array ;(zc :cfg)))
+(put zz 0 (immutable-merge zrow {:numeric-op badn}))
+(assert (not ((v/verify (snapshot [(word 11 0 1 1) 3]) (immutable-merge zc {:cfg (tuple ;zz)})) :ok)) "verifier zero divisor")
+(end-suite)

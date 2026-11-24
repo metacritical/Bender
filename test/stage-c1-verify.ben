@@ -1,0 +1,127 @@
+# AI-authored independent static contracts, with no analyzer dependency.
+(import ./helper :prefix "" :exit true)
+(import ../tools/bytecode-rep-verify-c1 :as v)
+(start-suite)
+(def s {:format :stage-c1-definition-snapshot :words [41 3] :flags 0 :slotcount 1
+ :arity 0 :min-arity 0 :max-arity 0 :vararg false :structarg false :namedargs nil
+ :defs [] :environments [] :constants []})
+(def c {:format :stage-c1-typed-cfg :binding s :entry-guards [{:slot 0 :requires :boxed}]
+ :entries [{:pc 0 :kind :initial :state [:boxed] :guards [{:slot 0 :requires :boxed}] :reloads []}]
+ :cfg [{:pc 0 :class :load-bool :op 41 :uses [] :destination 0 :constant nil
+        :successors [[0 :next]] :predecessors [] :in [:boxed] :out [:boolean]
+        :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 1 :class :return :op 3 :uses [0] :destination nil :constant nil
+        :successors [] :predecessors [[0 :next]] :in [:boolean] :out [:boolean]
+        :guards [] :finite-result-guard false :exit-writebacks [{:slot 0 :rep :boolean}]}]
+ :edges [{:id [0 :next] :from 0 :to 1 :kind :next :poll false :writebacks []}]})
+(defn immutable [t] (struct ;(kvs t)))
+(def r (v/verify s c))
+(assert (r :ok) (string "manual contract accepted " r))
+(assert (not ((v/verify s (immutable (merge c {:extra true}))) :ok)) "extra fields rejected")
+(assert (not ((v/verify s (immutable (merge c {:edges []}))) :ok)) "missing edge rejected")
+(assert (not ((v/verify (immutable (merge s {:words [42 3]})) c) :ok)) "changed word rejected")
+(def row ((c :cfg) 1))
+(assert (not ((v/verify s (immutable (merge c {:cfg [((c :cfg) 0) (immutable (merge row {:exit-writebacks []}))]}))) :ok)) "dead raw slot publication required")
+(assert (not ((v/verify s c {:iteration-limit 1}) :ok)) "fuel exhaustion rejected")
+(assert (not ((v/verify (immutable (merge s {:words [5 3]})) c) :ok)) "arithmetic refused")
+
+# Same-target conditional arms remain separate logical edges.
+(def bs {:format :stage-c1-definition-snapshot :words [65565 3] :flags 0 :slotcount 1
+ :arity 0 :min-arity 0 :max-arity 0 :vararg false :structarg false :defs [] :environments [] :constants []})
+(def bc {:format :stage-c1-typed-cfg :binding bs :entry-guards [{:slot 0 :requires :boxed}]
+ :entries [{:pc 0 :kind :initial :state [:boxed] :guards [{:slot 0 :requires :boxed}] :reloads []}]
+ :cfg [{:pc 0 :class :branch :branch-mode :boxed-semantics :op 29 :uses [0] :destination nil :constant nil
+        :successors [[0 :taken] [0 :fallthrough]] :predecessors [] :in [:boxed] :out [:boxed]
+        :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 1 :class :return :op 3 :uses [0] :destination nil :constant nil
+        :successors [] :predecessors [[0 :taken] [0 :fallthrough]] :in [:boxed] :out [:boxed]
+        :guards [] :finite-result-guard false :exit-writebacks []}]
+ :edges [{:id [0 :taken] :from 0 :to 1 :kind :taken :poll false :writebacks []}
+         {:id [0 :fallthrough] :from 0 :to 1 :kind :fallthrough :poll false :writebacks []}]})
+(assert ((v/verify bs bc) :ok) "same-target branch positive")
+(assert (not ((v/verify bs (immutable (merge bc {:edges [((bc :edges) 0) ((bc :edges) 0)]}))) :ok)) "duplicate edge omits distinct arm")
+(assert (not ((v/verify bs (immutable (merge bc {:edges [((bc :edges) 0)]}))) :ok)) "one same-target arm removed")
+(def badedge (immutable (merge ((bc :edges) 0) {:poll true})))
+(assert (not ((v/verify bs (immutable (merge bc {:edges [badedge ((bc :edges) 1)]}))) :ok)) "forged poll rejected")
+(def cyclic @[]) (array/push cyclic cyclic)
+(assert (not ((v/verify s (immutable (merge c {:cfg cyclic}))) :ok)) "cyclic mutable candidate rejected")
+(def proto @{:fake true}) (def hostile @{:format :stage-c1-typed-cfg}) (table/setproto hostile proto)
+(assert (not ((v/verify s hostile) :ok)) "prototype candidate rejected")
+(def posbits (string (buffer/push-float64 @"" :le 0.0)))
+(def negbits (string (buffer/push-float64 @"" :le (/ -1 math/inf))))
+(def ps (immutable (merge s {:constants [[:number posbits]]})))
+(def ns (immutable (merge s {:constants [[:number negbits]]})))
+(def pc (immutable (merge c {:binding ps})))
+(assert ((v/verify ps pc) :ok) "positive constant binding")
+(assert (not ((v/verify ns pc) :ok)) "signed zero bits bound")
+(assert (not ((v/verify (immutable (merge s {:flags 2})) c) :ok)) "flag binding drift")
+(assert (not ((v/verify (immutable (merge s {:words [28 3]})) c) :ok)) "poll schema not admitted")
+
+# Poll at PC1 publishes even dead raw boolean and resumes the same source PC.
+(def ls (immutable (merge s {:words [41 28]})))
+(def lc {:format :stage-c1-typed-cfg :binding ls :entry-guards [{:slot 0 :requires :boxed}]
+ :entries [{:pc 0 :kind :initial :state [:boxed] :guards [{:slot 0 :requires :boxed}] :reloads []}
+           {:pc 1 :kind :poll-resume :state [:boolean] :guards [{:slot 0 :requires :boolean}]
+            :reloads [{:slot 0 :rep :boolean}]}]
+ :cfg [{:pc 0 :class :load-bool :op 41 :uses [] :destination 0 :successors [[0 :next]]
+        :predecessors [] :in [:boxed] :out [:boolean] :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 1 :class :jump :op 28 :uses [] :successors [[1 :jump]] :predecessors [[0 :next] [1 :jump]]
+        :in [:boolean] :out [:boolean] :guards [] :finite-result-guard false :exit-writebacks []
+        :poll-obligation {:condition :offset-nonpositive :edge-id [1 :jump] :phase :before-control
+          :resume-flags [:no-skip :no-useval] :resume-pc 1
+          :writebacks [{:slot 0 :rep :boolean}] :entry-guards [{:slot 0 :requires :boolean}]
+          :reloads [{:slot 0 :rep :boolean}]}}]
+ :edges [{:id [0 :next] :from 0 :to 1 :kind :next :poll false :writebacks []}
+         {:id [1 :jump] :from 1 :to 1 :kind :jump :poll true :writebacks []}]})
+(assert ((v/verify ls lc) :ok) "manual self-loop poll positive")
+(def lr ((lc :cfg) 1)) (def poll (lr :poll-obligation))
+(defn mutate-poll [p] (immutable (merge lc {:cfg [((lc :cfg) 0) (immutable (merge lr {:poll-obligation p}))]})))
+(assert (not ((v/verify ls (mutate-poll (immutable (merge poll {:resume-pc 0})))) :ok)) "poll resumes source PC")
+(assert (not ((v/verify ls (mutate-poll (immutable (merge poll {:writebacks []})))) :ok)) "poll publishes dead boolean")
+(assert (not ((v/verify ls (mutate-poll (immutable (merge poll {:condition :always})))) :ok)) "poll condition exact")
+(assert (not ((v/verify ls (mutate-poll (immutable (merge poll {:phase :after-control})))) :ok)) "poll ordering exact")
+(assert (not ((v/verify ls (mutate-poll (immutable (merge poll {:edge-id [1 :taken]})))) :ok)) "poll arm exact")
+(assert (not ((v/verify ls (mutate-poll (immutable (merge poll {:resume-flags [:no-skip]})))) :ok)) "poll flags exact")
+(assert (not ((v/verify ls (immutable (merge lc {:entries [((lc :entries) 0)]}))) :ok)) "poll resume guard required")
+# Distinct incoming raw representations require distinct edge writebacks.
+(def ds (immutable (merge s {:words [196637 41 540 43 3]})))
+(def dc {:format :stage-c1-typed-cfg :binding ds :entry-guards [{:slot 0 :requires :boxed}]
+ :entries [{:pc 0 :kind :initial :state [:boxed] :guards [{:slot 0 :requires :boxed}] :reloads []}]
+ :cfg [{:pc 0 :class :branch :branch-mode :boxed-semantics :op 29 :uses [0] :successors [[0 :taken] [0 :fallthrough]] :predecessors [] :in [:boxed] :out [:boxed] :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 1 :class :load-bool :op 41 :uses [] :destination 0 :successors [[1 :next]] :predecessors [[0 :fallthrough]] :in [:boxed] :out [:boolean] :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 2 :class :jump :op 28 :uses [] :successors [[2 :jump]] :predecessors [[1 :next]] :in [:boolean] :out [:boolean] :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 3 :class :load-number :op 43 :uses [] :destination 0 :successors [[3 :next]] :predecessors [[0 :taken]] :in [:boxed] :out [:number] :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 4 :class :return :op 3 :uses [0] :successors [] :predecessors [[2 :jump] [3 :next]] :in [:boxed] :out [:boxed] :guards [] :finite-result-guard false :exit-writebacks []}]
+ :edges [{:id [0 :taken] :from 0 :to 3 :kind :taken :poll false :writebacks []}
+         {:id [0 :fallthrough] :from 0 :to 1 :kind :fallthrough :poll false :writebacks []}
+         {:id [1 :next] :from 1 :to 2 :kind :next :poll false :writebacks []}
+         {:id [2 :jump] :from 2 :to 4 :kind :jump :poll false :writebacks [{:slot 0 :rep :boolean}]}
+         {:id [3 :next] :from 3 :to 4 :kind :next :poll false :writebacks [{:slot 0 :rep :number}]}]})
+(assert ((v/verify ds dc) :ok) "mixed diamond positive")
+(def de (dc :edges))
+(assert (not ((v/verify ds (immutable (merge dc {:edges [(de 0) (de 1) (de 2) (de 3) (de 3)]}))) :ok)) "duplicate edge omits other")
+(def dw (immutable (merge (de 4) {:writebacks []})))
+(assert (not ((v/verify ds (immutable (merge dc {:edges [(de 0) (de 1) (de 2) (de 3) dw]}))) :ok)) "missing numeric writeback")
+(def dr ((dc :cfg) 4))
+(assert (not ((v/verify ds (immutable (merge dc {:cfg [((dc :cfg) 0) ((dc :cfg) 1) ((dc :cfg) 2) ((dc :cfg) 3) (immutable (merge dr {:in [:number] :out [:number]}))]}))) :ok)) "optimistic join rejected")
+# Conditional self-loop polls on the taken arm only.
+(def ts (immutable (merge s {:words [41 29 3]})))
+(def tc {:format :stage-c1-typed-cfg :binding ts :entry-guards [{:slot 0 :requires :boxed}]
+ :entries [{:pc 0 :kind :initial :state [:boxed] :guards [{:slot 0 :requires :boxed}] :reloads []}
+           {:pc 1 :kind :poll-resume :state [:boolean] :guards [{:slot 0 :requires :boolean}] :reloads [{:slot 0 :rep :boolean}]}]
+ :cfg [{:pc 0 :class :load-bool :op 41 :uses [] :destination 0 :successors [[0 :next]] :predecessors [] :in [:boxed] :out [:boolean] :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 1 :class :branch :branch-mode :boxed-semantics :op 29 :uses [0] :successors [[1 :taken] [1 :fallthrough]] :predecessors [[0 :next] [1 :taken]] :in [:boolean] :out [:boolean] :guards [] :finite-result-guard false :exit-writebacks []
+        :poll-obligation {:condition :offset-nonpositive-and-edge-taken :edge-id [1 :taken] :phase :before-control :resume-flags [:no-skip :no-useval] :resume-pc 1 :writebacks [{:slot 0 :rep :boolean}] :entry-guards [{:slot 0 :requires :boolean}] :reloads [{:slot 0 :rep :boolean}]}}
+       {:pc 2 :class :return :op 3 :uses [0] :successors [] :predecessors [[1 :fallthrough]] :in [:boolean] :out [:boolean] :guards [] :finite-result-guard false :exit-writebacks [{:slot 0 :rep :boolean}]}]
+ :edges [{:id [0 :next] :from 0 :to 1 :kind :next :poll false :writebacks []}
+         {:id [1 :taken] :from 1 :to 1 :kind :taken :poll true :writebacks []}
+         {:id [1 :fallthrough] :from 1 :to 2 :kind :fallthrough :poll false :writebacks []}]})
+(assert ((v/verify ts tc) :ok) "conditional taken poll positive")
+(def tr ((tc :cfg) 1)) (def tp (tr :poll-obligation))
+(assert (not ((v/verify ts (immutable (merge tc {:cfg [((tc :cfg) 0) (immutable (merge tr {:poll-obligation (immutable (merge tp {:condition :offset-nonpositive}))})) ((tc :cfg) 2)]}))) :ok)) "untaken edge not charged")
+# A breakpoint in an otherwise unsigned high word must be classified before decode.
+(def high-bp (immutable (merge s {:words [41 4294901917 3]})))
+(assert (= ((v/verify high-bp c) :reason) :breakpoint) "high-word breakpoint")
+(each w [-1 4294967296 1.5]
+  (assert (= ((v/verify (immutable (merge s {:words [w]})) c) :reason) :invalid-word) "word range exact"))
+(end-suite)

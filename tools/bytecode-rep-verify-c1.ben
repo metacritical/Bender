@@ -1,0 +1,184 @@
+# AI-authored independent C1 verifier. Analysis only; no execution permit.
+# Opcode and VM semantics are independently decoded from the immutable snapshot.
+(defn- need [v why] (unless v (error why)))
+(defn- nat [v ceiling] (and (number? v) (<= 0 v ceiling) (= v (math/floor v))))
+(defn- exact [x y fuel depth]
+  (put fuel 0 (- (fuel 0) 1))
+  (need (> (fuel 0) 0) :comparison-budget)
+  (need (< depth 20) :comparison-depth)
+  (cond (and (not (table? y)) (not= (type x) (type y))) false
+        (tuple? y) (if (not= (length x) (length y)) false
+                     (do (var ok true) (for i 0 (length y)
+                       (unless (exact (x i) (y i) fuel (+ depth 1)) (set ok false))) ok))
+        (or (struct? y) (table? y)) (if (or (not (struct? x)) (not= (length x) (length y))) false
+                      (do (need (nil? (getproto x)) :contract-prototype)
+                        (var ok true) (each k (keys y)
+                          (unless (and (has-key? x k)
+                                       (exact (struct/rawget x k) (get y k) fuel (+ depth 1)))
+                            (set ok false))) ok))
+        (= x y)))
+(defn- snapshot-check [s]
+  (need (and (struct? s) (nil? (getproto s))) :definition-shape)
+  (def allowed [:format :words :flags :slotcount :arity :min-arity :max-arity
+                :vararg :structarg :defs :environments :constants])
+  (need (= (length s) (length allowed)) :definition-shape)
+  (each k allowed (need (has-key? s k) :definition-shape))
+  (need (= (s :format) :stage-c1-definition-snapshot) :definition-shape)
+  (def words (s :words)) (def slots (s :slotcount))
+  (need (and (tuple? words) (<= 1 (length words) 512)) :word-budget)
+  (need (nat slots 64) :slot-budget)
+  (need (nat (s :flags) 2147483647) :definition-shape)
+  (need (= 0 (band (s :flags) (bnot 0x60dcffff))) :unsupported-flags)
+  (each k [:arity :min-arity :max-arity] (need (nat (s k) slots) :arity))
+  (need (= (s :arity) (s :min-arity) (s :max-arity)) :arity)
+  (need (false? (s :vararg)) :vararg) (need (false? (s :structarg)) :structarg)
+  (need (nil? (s :namedargs)) :namedargs)
+  (need (and (tuple? (s :defs)) (empty? (s :defs))) :hasdefs)
+  (need (and (tuple? (s :environments)) (empty? (s :environments))) :unsupported-environment)
+  (def constants (s :constants))
+  (need (and (tuple? constants) (<= (length constants) 512)) :definition-shape)
+  (each c constants
+    (need (and (tuple? c) (= (length c) 2)) :definition-shape)
+    (need (cond (= (c 0) :number) (and (string? (c 1)) (= (length (c 1)) 8))
+                (= (c 0) :boolean) (boolean? (c 1))
+                (= (c 0) :nil) (nil? (c 1)) false) :constant-identity-unavailable))
+  (each w words (need (nat w 4294967295) :invalid-word)
+    (need (< (mod w 256) 128) :breakpoint)))
+(defn- signed [x bits] (def half (math/pow 2 (- bits 1)))
+  (if (>= x half) (- x (* 2 half)) x))
+(defn- decode-one [w pc n slots constants]
+  (def op (mod w 128)) (def a (mod (math/floor (/ w 256)) 256))
+  (def b (mod (math/floor (/ w 65536)) 256)) (def c (math/floor (/ w 16777216)))
+  (def d (math/floor (/ w 256))) (def e (math/floor (/ w 65536)))
+  (def class (get {0 :noop 3 :return 4 :return-nil 5 :add-immediate 6 :add
+    7 :subtract-immediate 8 :subtract 9 :multiply-immediate 10 :multiply
+    11 :divide-immediate 12 :divide 26 :move-far 27 :move-near 28 :jump
+    29 :jump-if 30 :jump-if-not 31 :jump-if-nil 32 :jump-if-not-nil
+    33 :greater-than 34 :greater-than-immediate 35 :less-than 36 :less-than-immediate
+    40 :load-nil 41 :load-true 42 :load-false 43 :load-integer 44 :load-constant
+    71 :greater-than-equal 72 :less-than-equal} op))
+  (need class :unsupported-opcode)
+  # Arithmetic and comparison guards/results are not yet specified sufficiently.
+  (need (not (or (<= 5 op 12) (<= 33 op 36) (= op 71) (= op 72))) :unsupported-opcode)
+  (def arithmetic (<= 5 op 12))
+  (def comparison (or (<= 33 op 36) (= op 71) (= op 72)))
+  (def immediate (or (and arithmetic (= (mod op 2) 1)) (= op 34) (= op 36)))
+  (def reads (cond (= op 3) [d] (= op 26) [a] (= op 27) [e]
+                   (<= 29 op 32) [a]
+                   (or arithmetic comparison) (if immediate [b] [b c]) []))
+  (def writes (cond (= op 26) [e] (= op 27) [a]
+                    (<= 40 op 42) [d]
+                    (or arithmetic comparison (= op 43) (= op 44)) [a] []))
+  (each slot (tuple ;reads ;writes) (need (nat slot (- slots 1)) :slot-bound))
+  (when (= op 44) (need (< e (length constants)) :constant-bound))
+  (def terminal (or (= op 3) (= op 4)))
+  (def offset (cond (= op 28) (signed d 24) (<= 29 op 32) (signed e 16) 0))
+  (def targets (cond terminal [] (= op 28) [(+ pc offset)]
+                     (<= 29 op 32) [(+ pc offset) (+ pc 1)] [(+ pc 1)]))
+  (each target targets (need (nat target (- n 1)) :successor-bound))
+  {:op op :class class :reads reads :writes writes :targets targets :offset offset
+   :arithmetic arithmetic :compare comparison :immediate immediate :a a :b b :c c :d d :e e})
+
+(defn- raw [state]
+  (def out @[])
+  (when state (for i 0 (length state)
+    (unless (= (state i) :boxed) (array/push out {:slot i :rep (state i)}))))
+  (tuple ;out))
+(defn- join [old incoming]
+  (if (nil? old) incoming
+    (tuple ;(seq [i :range [0 (length old)]]
+      (if (= (old i) (incoming i)) (old i) :boxed)))))
+(defn- transfer [info state constants]
+  (if (nil? state) nil
+    (do (def v (array ;state)) (def op (info :op))
+      (def dest (if (empty? (info :writes)) nil ((info :writes) 0)))
+      (when dest
+        (put v dest (cond (or (= op 26) (= op 27)) (state ((info :reads) 0))
+                          (= op 40) :boxed (or (= op 41) (= op 42)) :boolean
+                          (= op 43) :number
+                          (= op 44) (get {:number :number :boolean :boolean :nil :boxed}
+                                         ((constants (info :e)) 0))
+                          :boxed)))
+      (tuple ;v))))
+(defn- classify [op]
+  (cond (= op 0) :noop (or (= op 3) (= op 4)) :return (= op 28) :jump
+        (<= 29 op 32) :branch (= op 26) :move-far (= op 27) :move-near
+        (= op 40) :load-nil (<= 41 op 42) :load-bool (= op 43) :load-number
+        (= op 44) :load-constant (error :unsupported-opcode)))
+(defn- build [s opts]
+  (snapshot-check s)
+  (need (struct? opts) :options) (need (nil? (getproto opts)) :options)
+  (each k (keys opts) (need (= k :iteration-limit) :unknown-option))
+  (def limit (get opts :iteration-limit 256)) (need (and (nat limit 256) (> limit 0)) :options)
+  (def ws (s :words)) (def n (length ws)) (def slots (s :slotcount))
+  (need (<= n 128) :word-budget)
+  # The analyzer's admitted profile only permits finite numeric constants.
+  (each k (s :constants) (when (= (k 0) :number)
+    (def bits (k 1)) (need (not (and (= 127 (band 127 (bits 7)))
+                                  (= 240 (band 240 (bits 6))))) :nonfinite)))
+  (def infos @[]) (def base @[]) (def links @[])
+  (for pc 0 n
+    (def info (decode-one (ws pc) pc n slots (s :constants)))
+    (array/push infos info)
+    (def op (info :op)) (def outgoing @[])
+    (defn edge [target kind poll]
+      (def id [pc kind]) (array/push outgoing id)
+      (array/push links {:id id :from pc :to target :kind kind :poll poll}))
+    (cond (= op 28) (edge ((info :targets) 0) :jump (<= (info :offset) 0))
+          (<= 29 op 32) (do (edge ((info :targets) 0) :taken (<= (info :offset) 0))
+                            (edge ((info :targets) 1) :fallthrough false))
+          (not (or (= op 3) (= op 4))) (edge ((info :targets) 0) :next false))
+    (array/push base {:pc pc :class (classify op) :op op :uses (info :reads)
+      :destination (if (empty? (info :writes)) nil ((info :writes) 0))
+      :constant (if (= op 44) (info :e) nil) :successors (tuple ;outgoing)}))
+  (def ins (array/new n)) (def outs (array/new n))
+  (var index 0) (while (< index n) (array/push ins nil) (array/push outs nil) (++ index))
+  (def entry (tuple ;(seq [i :range [0 slots]] (do i :boxed))))
+  (var changed true) (var rounds 0)
+  (while changed
+    (need (< rounds limit) :iteration-budget) (++ rounds) (set changed false)
+    (for pc 0 n
+      (var incoming (if (= pc 0) entry nil))
+      (each edge links (when (= (edge :to) pc)
+        (def prev (outs (edge :from)))
+        (when prev (set incoming (join incoming prev)))))
+      (def output (transfer (infos pc) incoming (s :constants)))
+      (unless (deep= incoming (ins pc)) (put ins pc incoming) (set changed true))
+      (unless (deep= output (outs pc)) (put outs pc output) (set changed true))))
+  (def rows @[]) (def edges @[]) (def entries @[])
+  (def entry-guards (tuple ;(seq [i :range [0 slots]] {:slot i :requires :boxed})))
+  (array/push entries {:pc 0 :kind :initial :state entry :guards entry-guards :reloads []})
+  (for pc 0 n
+    (def pred @[]) (each e links (when (= (e :to) pc) (array/push pred (e :id))))
+    (def state (ins pc)) (def op ((infos pc) :op))
+    (def poll (and state (or (= op 28) (<= 29 op 32)) (<= ((infos pc) :offset) 0)))
+    (def guards (if poll (tuple ;(seq [item :in (raw state)]
+                                          {:slot (item :slot) :requires (item :rep)})) []))
+    (when poll (array/push entries {:pc pc :kind :poll-resume :state state
+                                    :guards guards :reloads (raw state)}))
+    (array/push rows (merge (base pc) {:predecessors (tuple ;pred) :in state :out (outs pc)
+      :guards [] :finite-result-guard false
+      :branch-mode (if (<= 29 op 32) :boxed-semantics nil)
+      :poll-obligation (if poll {:condition (if (= op 28) :offset-nonpositive :offset-nonpositive-and-edge-taken)
+                        :edge-id [pc (if (= op 28) :jump :taken)] :phase :before-control
+                        :resume-flags [:no-skip :no-useval] :resume-pc pc
+                        :writebacks (raw state) :entry-guards guards :reloads (raw state)} nil)
+      :exit-writebacks (if (or (= op 3) (= op 4)) (raw state) [])})))
+  (each e links
+    (def from (outs (e :from))) (def to (ins (e :to))) (def writes @[])
+    (when from (for i 0 slots
+      (when (and (not= (from i) :boxed) (= (to i) :boxed))
+        (array/push writes {:slot i :rep (from i)}))
+))
+    (array/push edges (merge e {:writebacks (tuple ;writes)})))
+  {:format :stage-c1-typed-cfg :binding s
+   :entry-guards entry-guards :entries (tuple ;entries)
+   :cfg (tuple ;rows) :edges (tuple ;edges)})
+(defn verify [snapshot candidate &opt opts]
+  (def f (fiber/new (fn []
+    (def expected (build snapshot (or opts {})))
+    (need (exact candidate expected @[200000] 0) :contract-mismatch)
+    {:ok true :contract candidate}) :ie))
+  (def result (resume f))
+  (if (= :dead (fiber/status f)) result
+    {:ok false :reason (if (keyword? result) result :contract-shape)}))

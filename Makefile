@@ -274,6 +274,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/math.c \
 				   src/core/native_link.c \
 				   src/core/native_predicates.c \
+				   src/core/native_strict_fp.c \
 				   src/core/native_captured_state.c \
 				   src/core/native_registry.c \
 				   src/core/native_return.c \
@@ -589,9 +590,36 @@ test-capture-baseline: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit test-callable-array test-layout test-no-fixed-tmp $(FIBERTEST_FOR_TEST)
+test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit test-callable-array test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
+
+# AI-authored stage-C0 analysis-only suite. Keep this in the ordinary test
+# umbrella without selecting any production runtime path.
+.PHONY: test-stage-c0
+test-stage-c0: $(BENDER_TARGET)
+	$(RUN) ./$(BENDER_TARGET) test/suite-stage-c0.ben
+
+# AI-authored preliminary C1 snapshot checks; not yet independently reviewed.
+.PHONY: test-stage-c1 test-stage-c2
+test-stage-c1: $(BENDER_TARGET)
+	$(RUN) ./$(BENDER_TARGET) test/stage-c1-snapshot.ben
+	$(RUN) ./$(BENDER_TARGET) test/stage-c1-cfg.ben
+	$(RUN) ./$(BENDER_TARGET) test/stage-c1-verify.ben
+	$(RUN) ./$(BENDER_TARGET) test/stage-c1-cross.ben
+
+# AI-authored C2 analyzer/verifier interoperability checks; outside test umbrella.
+test-stage-c2: $(BENDER_TARGET)
+	$(RUN) ./$(BENDER_TARGET) test/stage-c2-cfg.ben
+	$(RUN) ./$(BENDER_TARGET) test/stage-c2-verify.ben
+	$(RUN) ./$(BENDER_TARGET) test/stage-c2-cross.ben
+
+# AI-authored C3 analyzer/verifier interoperability checks; outside test umbrella.
+.PHONY: test-stage-c3
+test-stage-c3: $(BENDER_TARGET)
+	$(RUN) ./$(BENDER_TARGET) test/stage-c3-cfg.ben
+	$(RUN) ./$(BENDER_TARGET) test/stage-c3-verify.ben
+	$(RUN) ./$(BENDER_TARGET) test/stage-c3-cross.ben
 
 # AI-authored: ordinary runs no longer start the VM type profiler, so plain
 # `make test` no longer exercises it. This target runs every suite with the
@@ -1090,3 +1118,8 @@ help:
 
 .PHONY: clean install install-jpm-git install-spork-git repl debug valgrind test \
 	test-build-mode test-executors valtest callgrind callgrind-test dist uninstall docs grammar grammar-linguist format help compile-commands
+
+# AI-authored: standalone fail-closed strict-FP skeleton qualification.
+.PHONY: test-native-strict-fp
+test-native-strict-fp:
+	CC='$(CC)' sh test/suite-native-strict-fp.sh

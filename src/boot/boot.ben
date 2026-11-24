@@ -7680,6 +7680,7 @@
      "src/core/bytecode_internal.h"
      "src/core/bytecode_capture_model.h"
      "src/core/native_registry_internal.h"
+     "src/core/native_strict_fp.h"
      "src/core/emit.h"
      "src/core/symcache.h"
      # AI-authored (bytecode increment 2): superinstruction support.
@@ -7704,6 +7705,7 @@
      "src/core/bytecode_inventory.c"
      "src/core/bytecode_capture.c"
      "src/core/native_predicates.c"
+     "src/core/native_strict_fp.c"
      "src/core/native_captured_state.c"
      "src/core/native_registry.c"
      "src/core/native_return.c"

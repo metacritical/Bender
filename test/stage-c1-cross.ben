@@ -1,0 +1,35 @@
+# AI-authored schema interoperability test; not an independence proof.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-typed-cfg :as a)
+(import ../tools/bytecode-rep-verify-c1 :as v)
+(start-suite)
+(defn immutable [t] (struct ;(kvs t)))
+(def base {:format :stage-c1-definition-snapshot :words [41 28] :flags 0 :slotcount 1
+ :arity 0 :min-arity 0 :max-arity 0 :vararg false :structarg false :defs [] :environments [] :constants []})
+(each words [[41 28] [196637 41 540 43 3]]
+  (def snap (immutable (merge base {:words words})))
+  (def result (a/analyze snap))
+  (assert (result :ok) "analyzer accepted static fixture")
+  (when (result :ok)
+    (def c (result :contract))
+    (assert ((v/verify snap c) :ok) "verifier accepts analyzer schema")
+    (def e (c :edges))
+    (def bad (array ;e)) (put bad (- (length bad) 1) (bad 0))
+    (assert (not ((v/verify snap (immutable (merge c {:edges (tuple ;bad)}))) :ok)) "duplicate edge rejected")
+    (if (= (words 1) 28)
+      (assert (not ((v/verify snap (immutable (merge c {:entries [((c :entries) 0)]}))) :ok)) "missing poll entry rejected")
+      (do (def altered (array ;e))
+        (put altered 4 (immutable (merge (altered 4) {:writebacks []})))
+        (assert (not ((v/verify snap (immutable (merge c {:edges (tuple ;altered)}))) :ok)) "missing writeback rejected")))))
+# High unsigned backward edges and original seed0 are accepted by both decoders.
+(each words [[1564 296 299 297 28 4294901789 3]
+             [41 4294901789 3] [41 4294967068]]
+  (def snap (immutable (merge base {:slotcount 2 :words words})))
+  (def result (a/analyze snap))
+  (assert (result :ok) (string "high word analyzer " result))
+  (when (result :ok)
+    (def contract (result :contract))
+    (assert ((v/verify snap contract) :ok) "high word verifier positive")
+    (def bad (immutable (merge snap {:words (tuple ;(map |(+ $ 128) words))})))
+    (assert (not ((v/verify bad contract) :ok)) "high word breakpoint rejected")))
+(end-suite)

@@ -1,0 +1,150 @@
+# AI-authored manual contracts; deliberately no analyzer dependency.
+(import ./helper :prefix "" :exit true)
+(import ../tools/bytecode-rep-verify-c2 :as v)
+(start-suite)
+(def s {:format :stage-c1-definition-snapshot :words [41 299 2147549218 3] :flags 0 :slotcount 3
+ :arity 0 :min-arity 0 :max-arity 0 :vararg false :structarg false
+ :defs [] :environments [] :constants []})
+# PC2 is gt slot 1, signed immediate -128, destination slot 0.
+(def ng {:kind :comparison :operator :gt
+ :operands [{:kind :slot :slot 1} {:kind :signed-immediate :value -128}]
+ :operand-snapshot :before-destination :checks [{:operand 0 :predicate :finite-number}]
+ :failure {:phase :before-op :resume-pc 2 :writebacks [{:slot 0 :rep :boolean} {:slot 1 :rep :number}]}
+ :operation {:count 1 :order :vm :fp-profile :strict-vm-equivalent}
+ :result {:rep :boolean :publication :after-operation :destination 0 :success-pc 3}
+ :result-finite-proof :not-applicable :post-result-guard false :fallback :original-vm-instruction})
+(def eg [{:slot 0 :requires :boxed} {:slot 1 :requires :boxed} {:slot 2 :requires :boxed}])
+(def c {:format :stage-c2-preop-typed-cfg-v1 :binding s :entry-guards eg
+ :entries [{:pc 0 :kind :initial :state [:boxed :boxed :boxed] :guards eg :reloads []}]
+ :cfg [{:pc 0 :class :load-bool :op 41 :uses [] :destination 0 :constant nil :successors [[0 :next]] :predecessors [] :in [:boxed :boxed :boxed] :out [:boolean :boxed :boxed] :guards [] :finite-result-guard false :numeric-op nil :branch-mode nil :poll-obligation nil :exit-writebacks []}
+       {:pc 1 :class :load-number :op 43 :uses [] :destination 1 :constant nil :successors [[1 :next]] :predecessors [[0 :next]] :in [:boolean :boxed :boxed] :out [:boolean :number :boxed] :guards [] :finite-result-guard false :numeric-op nil :branch-mode nil :poll-obligation nil :exit-writebacks []}
+       {:pc 2 :class :comparison-immediate :op 34 :uses [1] :destination 0 :constant nil :successors [[2 :next]] :predecessors [[1 :next]] :in [:boolean :number :boxed] :out [:boolean :number :boxed] :guards [] :finite-result-guard false :numeric-op ng :branch-mode nil :poll-obligation nil :exit-writebacks [{:slot 0 :rep :boolean} {:slot 1 :rep :number}]}
+       {:pc 3 :class :return :op 3 :uses [0] :destination nil :constant nil :successors [] :predecessors [[2 :next]] :in [:boolean :number :boxed] :out [:boolean :number :boxed] :guards [] :finite-result-guard false :numeric-op nil :branch-mode nil :poll-obligation nil :exit-writebacks [{:slot 0 :rep :boolean} {:slot 1 :rep :number}]}]
+ :edges [{:id [0 :next] :from 0 :to 1 :kind :next :poll false :writebacks []} {:id [1 :next] :from 1 :to 2 :kind :next :poll false :writebacks []} {:id [2 :next] :from 2 :to 3 :kind :next :poll false :writebacks []}]})
+(defn imm [x] (struct ;(kvs x)))
+(defn alter [obj changes] (imm (merge obj changes)))
+(defn candidate [record] (alter c {:cfg [((c :cfg) 0) ((c :cfg) 1) (alter ((c :cfg) 2) {:numeric-op record}) ((c :cfg) 3)]}))
+(defn reject [record why] (assert (not ((v/verify s (candidate record)) :ok)) why))
+(assert ((v/verify s c) :ok) (string "manual comparison positive " (v/verify s c)))
+(reject (alter ng {:operator :lt}) "operator forgery")
+(reject (alter ng {:operands [((ng :operands) 1) ((ng :operands) 0)]}) "operand swap")
+(reject (alter ng {:operands [{:kind :slot :slot 1} {:kind :signed-immediate :value 128}]}) "unsigned immediate")
+(reject (alter ng {:checks []}) "missing guard")
+(reject (alter ng {:failure (alter (ng :failure) {:writebacks [{:slot 1 :rep :number}]})}) "old destination publication")
+(reject (alter ng {:failure (alter (ng :failure) {:writebacks [{:slot 0 :rep :boolean}]})}) "dead raw publication")
+(reject (alter ng {:failure (alter (ng :failure) {:phase :after-op})}) "post-op exit")
+(reject (alter ng {:failure (alter (ng :failure) {:resume-pc 3})}) "wrong resume")
+(reject (alter ng {:result (alter (ng :result) {:publication :before-operation})}) "early publication")
+(reject (alter ng {:result (alter (ng :result) {:rep :number})}) "wrong result")
+(reject (alter ng {:fallback :callback}) "callback forgery")
+(reject (alter ng {:post-result-guard true}) "post-result guard")
+(reject (alter ng {:operation (alter (ng :operation) {:count 2})}) "double operation")
+(reject (alter ng {:extra true}) "unknown key")
+(assert (not ((v/verify s (alter c {:edges []})) :ok)) "edge forgery")
+(assert (not ((v/verify s (alter c {:cfg [((c :cfg) 0) ((c :cfg) 1) (alter ((c :cfg) 2) {:exit-writebacks []}) ((c :cfg) 3)]})) :ok)) "row exit writebacks required independently")
+(assert (not ((v/verify s c {:iteration-limit 1}) :ok)) "budget exhaustion")
+(assert (not ((v/verify (alter s {:words [41 299 37 3]}) c) :ok)) "equality refused")
+# The base fixture has a raw boolean destination and raw number source.
+# Change only the independently specified instruction and corresponding record.
+(each [op operator] [[34 :gt] [36 :lt]]
+  (each [byte value] [[0 0] [127 127] [128 -128] [255 -1]]
+    (def word (+ op (* 65536 1) (* 16777216 byte)))
+    (def ss (alter s {:words [41 299 word 3]}))
+    (def nn (alter ng {:operator operator :operands [{:kind :slot :slot 1} {:kind :signed-immediate :value value}]}))
+    (def rr (alter ((c :cfg) 2) {:op op :numeric-op nn}))
+    (def cc (alter c {:binding ss :cfg [((c :cfg) 0) ((c :cfg) 1) rr ((c :cfg) 3)]}))
+    (assert ((v/verify ss cc) :ok) (string "signed immediate " op " " value))))
+(each [op operator] [[33 :gt] [35 :lt] [71 :ge] [72 :le]]
+  # A=0, B=1, C=0 exercises A=C alias and pre-state guarding.
+  (def ss (alter s {:words [41 299 (+ op 65536) 3]}))
+  (def nn (alter ng {:operator operator :operands [{:kind :slot :slot 1} {:kind :slot :slot 0}]
+                     :checks [{:operand 0 :predicate :finite-number} {:operand 1 :predicate :finite-number}]}))
+  (def rr (alter ((c :cfg) 2) {:class :comparison :op op :uses [1 0] :numeric-op nn}))
+  (def cc (alter c {:binding ss :cfg [((c :cfg) 0) ((c :cfg) 1) rr ((c :cfg) 3)]}))
+  (assert ((v/verify ss cc) :ok) (string "binary opcode " op))
+  (assert (not ((v/verify ss (alter cc {:cfg [((c :cfg) 0) ((c :cfg) 1)
+    (alter rr {:numeric-op (alter nn {:checks [{:operand 0 :predicate :finite-number}]})}) ((c :cfg) 3)]})) :ok)) "second guard required"))
+# Independent retained C1 control-flow fixtures adapted to the C2 row schema.
+(def os {:format :stage-c1-definition-snapshot :words [41 3] :flags 0 :slotcount 1
+ :arity 0 :min-arity 0 :max-arity 0 :vararg false :structarg false
+ :defs [] :environments [] :constants []})
+(defn immutable [x] (imm x))
+(def ls (immutable (merge os {:words [41 28]})))
+(def lc {:format :stage-c1-typed-cfg :binding ls :entry-guards [{:slot 0 :requires :boxed}]
+ :entries [{:pc 0 :kind :initial :state [:boxed] :guards [{:slot 0 :requires :boxed}] :reloads []}
+           {:pc 1 :kind :poll-resume :state [:boolean] :guards [{:slot 0 :requires :boolean}]
+            :reloads [{:slot 0 :rep :boolean}]}]
+ :cfg [{:pc 0 :class :load-bool :op 41 :uses [] :destination 0 :successors [[0 :next]]
+        :predecessors [] :in [:boxed] :out [:boolean] :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 1 :class :jump :op 28 :uses [] :successors [[1 :jump]] :predecessors [[0 :next] [1 :jump]]
+        :in [:boolean] :out [:boolean] :guards [] :finite-result-guard false :exit-writebacks []
+        :poll-obligation {:condition :offset-nonpositive :edge-id [1 :jump] :phase :before-control
+          :resume-flags [:no-skip :no-useval] :resume-pc 1
+          :writebacks [{:slot 0 :rep :boolean}] :entry-guards [{:slot 0 :requires :boolean}]
+          :reloads [{:slot 0 :rep :boolean}]}}]
+ :edges [{:id [0 :next] :from 0 :to 1 :kind :next :poll false :writebacks []}
+         {:id [1 :jump] :from 1 :to 1 :kind :jump :poll true :writebacks []}]})
+(def ds (immutable (merge os {:words [196637 41 540 43 3]})))
+(def dc {:format :stage-c1-typed-cfg :binding ds :entry-guards [{:slot 0 :requires :boxed}]
+ :entries [{:pc 0 :kind :initial :state [:boxed] :guards [{:slot 0 :requires :boxed}] :reloads []}]
+ :cfg [{:pc 0 :class :branch :branch-mode :boxed-semantics :op 29 :uses [0] :successors [[0 :taken] [0 :fallthrough]] :predecessors [] :in [:boxed] :out [:boxed] :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 1 :class :load-bool :op 41 :uses [] :destination 0 :successors [[1 :next]] :predecessors [[0 :fallthrough]] :in [:boxed] :out [:boolean] :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 2 :class :jump :op 28 :uses [] :successors [[2 :jump]] :predecessors [[1 :next]] :in [:boolean] :out [:boolean] :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 3 :class :load-number :op 43 :uses [] :destination 0 :successors [[3 :next]] :predecessors [[0 :taken]] :in [:boxed] :out [:number] :guards [] :finite-result-guard false :exit-writebacks []}
+       {:pc 4 :class :return :op 3 :uses [0] :successors [] :predecessors [[2 :jump] [3 :next]] :in [:boxed] :out [:boxed] :guards [] :finite-result-guard false :exit-writebacks []}]
+ :edges [{:id [0 :taken] :from 0 :to 3 :kind :taken :poll false :writebacks []}
+         {:id [0 :fallthrough] :from 0 :to 1 :kind :fallthrough :poll false :writebacks []}
+         {:id [1 :next] :from 1 :to 2 :kind :next :poll false :writebacks []}
+         {:id [2 :jump] :from 2 :to 4 :kind :jump :poll false :writebacks [{:slot 0 :rep :boolean}]}
+         {:id [3 :next] :from 3 :to 4 :kind :next :poll false :writebacks [{:slot 0 :rep :number}]}]})
+
+(defn c2-control [contract]
+  (alter contract {:format :stage-c2-preop-typed-cfg-v1
+    :cfg (tuple ;(seq [r :in (contract :cfg)]
+      (alter {:destination nil :constant nil :branch-mode nil :poll-obligation nil :numeric-op nil} r)))}))
+(def loopc (c2-control lc))
+(assert ((v/verify ls loopc) :ok) "manual poll positive")
+(def looprow ((loopc :cfg) 1))
+(assert (not ((v/verify ls (alter loopc {:cfg [((loopc :cfg) 0) (alter looprow {:poll-obligation (alter (looprow :poll-obligation) {:resume-pc 0})})]})) :ok)) "missing poll rejected")
+(assert (not ((v/verify ls (alter loopc {:entries [((loopc :entries) 0)]})) :ok)) "poll entry required")
+(def diamond (c2-control dc))
+(assert ((v/verify ds diamond) :ok) "manual mixed join positive")
+(def dedges (diamond :edges))
+(assert (not ((v/verify ds (alter diamond {:edges [(dedges 0) (dedges 1) (dedges 2) (dedges 3) (alter (dedges 4) {:writebacks []})]})) :ok)) "join edge writeback required")
+(def drows (diamond :cfg))
+(assert (not ((v/verify ds (alter diamond {:cfg [(drows 0) (drows 1) (drows 2) (drows 3) (alter (drows 4) {:in [:number]})]})) :ok)) "forged join rejected")
+(def hostile @{:format :stage-c2-preop-typed-cfg-v1})
+(table/setproto hostile @{:extra true})
+(assert (not ((v/verify s hostile) :ok)) "prototype contract rejected")
+(each word [-1 4294967296 1.5]
+  (assert (= ((v/verify (alter s {:words [word]}) c) :reason) :invalid-word) "word bounds"))
+(assert (= ((v/verify (alter s {:words [165 3]}) c) :reason) :breakpoint) "breakpoint rejected")
+(assert (= ((v/verify (alter s {:words [5 3]}) c) :reason) :unsupported-opcode) "arithmetic refused")
+# B=C and A=B=C both retain pre-op aliases and separate guard positions.
+(each [a b] [[0 1] [1 1] [2 2]]
+  (def word (+ 33 (* 256 a) (* 65536 b) (* 16777216 b)))
+  (def ss (alter s {:words [41 299 word 3]}))
+  (def out (if (= a 1) [:boolean :boolean :boxed] (if (= a 2) [:boolean :number :boolean] [:boolean :number :boxed])))
+  (def nn (alter ng {:operands [{:kind :slot :slot b} {:kind :slot :slot b}]
+    :checks [{:operand 0 :predicate :finite-number} {:operand 1 :predicate :finite-number}]
+    :result (alter (ng :result) {:destination a})}))
+  (def rr (alter ((c :cfg) 2) {:class :comparison :op 33 :uses [b b] :destination a :out out :numeric-op nn}))
+  (def writes (if (= a 1) [{:slot 0 :rep :boolean} {:slot 1 :rep :boolean}]
+               (if (= a 2) [{:slot 0 :rep :boolean} {:slot 1 :rep :number} {:slot 2 :rep :boolean}]
+                           [{:slot 0 :rep :boolean} {:slot 1 :rep :number}])))
+  (def returnrow (alter ((c :cfg) 3) {:in out :out out :exit-writebacks writes}))
+  (def cc (alter c {:binding ss :cfg [((c :cfg) 0) ((c :cfg) 1) rr returnrow]}))
+  (assert ((v/verify ss cc) :ok) (string "alias/boxed positive " a " " b)))
+# Return before comparison: unreachable instructions are still decoded and recorded.
+(def us (alter s {:words [3 2147549218 3]}))
+(def un (alter ng {:failure {:phase :before-op :resume-pc 1 :writebacks []}
+                   :result (alter (ng :result) {:success-pc 2})}))
+(def uc {:format :stage-c2-preop-typed-cfg-v1 :binding us :entry-guards eg
+ :entries [{:pc 0 :kind :initial :state [:boxed :boxed :boxed] :guards eg :reloads []}]
+ :cfg [{:pc 0 :class :return :op 3 :uses [0] :destination nil :constant nil :successors [] :predecessors [] :in [:boxed :boxed :boxed] :out [:boxed :boxed :boxed] :guards [] :finite-result-guard false :numeric-op nil :branch-mode nil :poll-obligation nil :exit-writebacks []}
+       {:pc 1 :class :comparison-immediate :op 34 :uses [1] :destination 0 :constant nil :successors [[1 :next]] :predecessors [] :in nil :out nil :guards [] :finite-result-guard false :numeric-op un :branch-mode nil :poll-obligation nil :exit-writebacks []}
+       {:pc 2 :class :return :op 3 :uses [0] :destination nil :constant nil :successors [] :predecessors [[1 :next]] :in nil :out nil :guards [] :finite-result-guard false :numeric-op nil :branch-mode nil :poll-obligation nil :exit-writebacks []}]
+ :edges [{:id [1 :next] :from 1 :to 2 :kind :next :poll false :writebacks []}]})
+(assert ((v/verify us uc) :ok) "unreachable comparison decoded")
+(assert (= ((v/verify (alter us {:words [3 37 3]}) uc) :reason) :unsupported-opcode) "unreachable invalid opcode rejected")
+(end-suite)

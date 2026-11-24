@@ -1,0 +1,69 @@
+# AI-authored Stage C0 experiment. Not a v2 certificate or execution permit.
+# Boxed-only straight-line subset; all other opcodes are refused.
+(defn- need [condition reason] (unless condition (error reason)))
+(defn- nat [v ceiling] (and (number? v) (<= 0 v ceiling) (= v (math/floor v))))
+(defn- produce [d opts]
+  (need (dictionary? opts) :options)
+  (need (empty? opts) :unknown-option)
+  (need (dictionary? d) :definition-shape)
+  (def ws (d :bytecode-words))
+  (need (indexed? ws) :missing-words)
+  (need (<= 1 (length ws) 512) :word-budget)
+  (def slots (d :slotcount))
+  (need (nat slots 64) :slot-budget)
+  (def flags (d :flags))
+  (need (nat flags 2147483647) :definition-shape)
+  (each key [:arity :min-arity :max-arity]
+    (need (nat (d key) slots) :arity))
+  (need (= (d :arity) (d :min-arity) (d :max-arity)) :arity)
+  (need (false? (d :vararg)) :vararg)
+  (need (false? (d :structarg)) :structarg)
+  (need (nil? (d :namedargs)) :namedargs)
+  (need (= 0 (band flags (bnot 0x60dcffff))) :unsupported-flags)
+  (def defs (d :defs)) (def envs (d :environments)) (def cs (d :constants))
+  (need (and (indexed? defs) (empty? defs)) :hasdefs)
+  # C0 intentionally refuses captured definitions; no ldu obligations implied.
+  (need (and (indexed? envs) (empty? envs)) :unsupported-environment)
+  (need (and (indexed? cs) (<= (length cs) 512)) :definition-shape)
+  (def constants @[])
+  (each x cs
+    (array/push constants
+      (cond (number? x) [:number (string (buffer/push-float64 @"" :le x))]
+            (boolean? x) [:boolean x] (nil? x) [:nil nil]
+            (error :constant-identity-unavailable))))
+  (def words @[]) (def rows @[]) (def edges @[])
+  (var pc 0)
+  (while (< pc (length ws))
+    (def word (ws pc))
+    (need (nat word 4294967295) :invalid-word)
+    (need (= 0 (mod (math/floor (/ word 128)) 2)) :breakpoint)
+    (array/push words word)
+    (def op (mod word 128))
+    (def a (mod (math/floor (/ word 256)) 256))
+    (def e (math/floor (/ word 65536)))
+    (def wide (math/floor (/ word 256)))
+    (def class (cond (= op 0) :noop (= op 3) :return (= op 4) :return-nil
+                     (= op 26) :move-far (= op 27) :move-near
+                     (= op 40) :load-nil (= op 41) :load-true
+                     (= op 42) :load-false (error :unsupported-opcode)))
+    (def uses (cond (= op 3) [wide] (= op 26) [a] (= op 27) [e] []))
+    (def writes (cond (= op 26) [e] (= op 27) [a]
+                      (<= 40 op 42) [wide] []))
+    (each slot (tuple ;uses ;writes) (need (nat slot (- slots 1)) :slot-bound))
+    (def terminal (or (= op 3) (= op 4)))
+    (when (not terminal) (need (< (+ pc 1) (length ws)) :successor-bound))
+    (def successors (if terminal [] [(+ pc 1)]))
+    (when (not terminal) (array/push edges {:from pc :to (+ pc 1) :writebacks []}))
+    (array/push rows {:pc pc :class class :successors successors
+                      :uses uses :writes writes :representation :boxed})
+    (++ pc))
+  {:format :stage-c0-boxed-only :binding {:words (tuple ;words) :flags flags
+    :slotcount slots :arity (d :arity) :min-arity (d :min-arity)
+    :max-arity (d :max-arity) :vararg false :structarg false :namedargs nil
+    :defs [] :environments [] :constants (tuple ;constants)}
+   :cfg (tuple ;rows) :edges (tuple ;edges)})
+(defn analyze [d &opt opts]
+  (def f (fiber/new (fn [] (produce d (or opts {}))) :ie))
+  (def result (resume f))
+  (if (= :dead (fiber/status f)) {:ok true :contract result}
+    {:ok false :reason (if (keyword? result) result :definition-shape)}))

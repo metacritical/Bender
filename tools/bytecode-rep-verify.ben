@@ -1,0 +1,96 @@
+# AI-authored independent Stage C0 checker; never imports the analyzer.
+# This boxed-only experimental schema is not the specified v2 certificate.
+(defn- insist [v r] (if v nil (error r)))
+(defn- integer-in [x limit]
+  (and (number? x) (>= x 0) (<= x limit) (= x (math/floor x))))
+(defn- binding [d]
+  (insist (dictionary? d) :definition-shape)
+  (def w (d :bytecode-words))
+  (insist (indexed? w) :missing-words)
+  (insist (<= 1 (length w) 512) :word-budget)
+  (def sc (d :slotcount))
+  (insist (integer-in sc 64) :slot-budget)
+  (def fl (d :flags))
+  (insist (integer-in fl 2147483647) :definition-shape)
+  (each k [:arity :min-arity :max-arity] (insist (integer-in (d k) sc) :arity))
+  (insist (and (= (d :arity) (d :min-arity)) (= (d :arity) (d :max-arity))) :arity)
+  (insist (false? (d :vararg)) :vararg)
+  (insist (false? (d :structarg)) :structarg)
+  (insist (nil? (d :namedargs)) :namedargs)
+  (insist (= 0 (band fl (bnot 0x60dcffff))) :unsupported-flags)
+  (insist (and (indexed? (d :defs)) (empty? (d :defs))) :hasdefs)
+  (insist (and (indexed? (d :environments)) (empty? (d :environments))) :unsupported-environment)
+  (def cs (d :constants))
+  (insist (and (indexed? cs) (<= (length cs) 512)) :definition-shape)
+  (def ids @[])
+  (var i 0)
+  (while (< i (length cs))
+    (def x (cs i))
+    (array/push ids (if (number? x) [:number (string (buffer/push-float64 @"" :le x))]
+      (if (boolean? x) [:boolean x] (if (nil? x) [:nil nil]
+        (error :constant-identity-unavailable)))))
+    (++ i))
+  (def words @[])
+  (set i 0)
+  (while (< i (length w))
+    (insist (integer-in (w i) 4294967295) :invalid-word)
+    (insist (= 0 (band (w i) 128)) :breakpoint)
+    (array/push words (w i)) (++ i))
+  {:words (tuple ;words) :flags fl :slotcount sc :arity (d :arity)
+   :min-arity (d :min-arity) :max-arity (d :max-arity)
+   :vararg false :structarg false :namedargs nil :defs [] :environments []
+   :constants (tuple ;ids)})
+(defn- decode [word pc n slots]
+  (def id (band word 127))
+  (def a (band (math/floor (/ word 256)) 255))
+  (def e (math/floor (/ word 65536)))
+  (def d (math/floor (/ word 256)))
+  (def kind (get {0 :noop 3 :return 4 :return-nil 26 :move-far 27 :move-near
+                  40 :load-nil 41 :load-true 42 :load-false} id))
+  (insist kind :unsupported-opcode)
+  (def reads (if (= id 3) [d] (if (= id 26) [a] (if (= id 27) [e] []))))
+  (def dests (if (= id 26) [e] (if (= id 27) [a]
+                 (if (or (= id 40) (= id 41) (= id 42)) [d] []))))
+  (each s (tuple ;reads ;dests) (insist (integer-in s (- slots 1)) :slot-bound))
+  (def stops (or (= id 3) (= id 4)))
+  (unless stops (insist (< (+ pc 1) n) :successor-bound))
+  {:pc pc :class kind :successors (if stops [] [(+ pc 1)])
+   :uses reads :writes dests :representation :boxed})
+# Strict structural comparison prevents duplicate/omitted records and hostile cycles.
+(defn- equal-bounded [x y fuel depth]
+  (put fuel 0 (- (fuel 0) 1))
+  (insist (> (fuel 0) 0) :comparison-budget)
+  (insist (< depth 16) :comparison-depth)
+  (if (not= (type x) (type y)) false
+    (if (tuple? y)
+      (if (not= (length x) (length y)) false
+        (do (var ok true) (var i 0)
+          (while (< i (length y))
+            (unless (equal-bounded (x i) (y i) fuel (+ depth 1)) (set ok false)) (++ i)) ok))
+      (if (struct? y)
+        (if (not= (length x) (length y)) false
+          (do (insist (nil? (getproto x)) :contract-prototype)
+            (var ok true)
+            (each k (keys y)
+              (unless (has-key? x k) (set ok false))
+              (unless (equal-bounded (struct/rawget x k) (struct/rawget y k) fuel (+ depth 1)) (set ok false))) ok))
+        (= x y)))))
+(defn- check [d c opts]
+  (insist (dictionary? opts) :options) (insist (empty? opts) :unknown-option)
+  (def id (binding d))
+  (def w (id :words)) (def rows @[]) (def edges @[])
+  (var pc 0)
+  (while (< pc (length w))
+    (def row (decode (w pc) pc (length w) (id :slotcount)))
+    (array/push rows row)
+    (each target (row :successors)
+      (array/push edges {:from pc :to target :writebacks []}))
+    (++ pc))
+  (def expected {:format :stage-c0-boxed-only :binding id :cfg (tuple ;rows) :edges (tuple ;edges)})
+  (insist (equal-bounded c expected @[100000] 0) :contract-mismatch)
+  {:ok true :contract expected})
+(defn verify [d c &opt opts]
+  (def f (fiber/new (fn [] (check d c (or opts {}))) :ie))
+  (def result (resume f))
+  (if (= :dead (fiber/status f)) result
+    {:ok false :reason (if (keyword? result) result :contract-shape)}))

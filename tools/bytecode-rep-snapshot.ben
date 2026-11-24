@@ -1,0 +1,47 @@
+# AI-authored analysis-only snapshot extractor. The caller must supply an actual
+# Bender function, never a caller-supplied disassembly. This is a point-in-time
+# copy, not a live identity, lifetime, concurrency or epoch guarantee.
+(defn- need [x reason] (unless x (error reason)))
+(defn- natural [x ceiling] (and (number? x) (<= 0 x ceiling) (= x (math/floor x))))
+(defn- extract [f]
+  (need (function? f) :not-function)
+  (def d (disasm f))
+  (def words (d :bytecode-words))
+  (need (and (indexed? words) (<= 1 (length words) 512)) :word-budget)
+  (def slots (d :slotcount))
+  (need (natural slots 64) :slot-budget)
+  (need (natural (d :flags) 2147483647) :definition-shape)
+  (each k [:arity :min-arity :max-arity] (need (natural (d k) slots) :arity))
+  (need (= (d :arity) (d :min-arity) (d :max-arity)) :arity)
+  (need (false? (d :vararg)) :vararg)
+  (need (false? (d :structarg)) :structarg)
+  (need (nil? (d :namedargs)) :namedargs)
+  (need (and (indexed? (d :defs)) (empty? (d :defs))) :hasdefs)
+  (def envs (d :environments))
+  (need (and (indexed? envs) (<= (length envs) 512)) :environment-budget)
+  (def es @[])
+  (each e envs
+    (need (and (number? e) (= e (math/floor e)) (<= -2147483648 e 2147483647)) :environment-shape)
+    (array/push es e))
+  (def constants (d :constants))
+  (need (and (indexed? constants) (<= (length constants) 512)) :constant-budget)
+  (def cs @[])
+  (each c constants
+    (array/push cs (cond (number? c) [:number (string (buffer/push-float64 @"" :le c))]
+                         (boolean? c) [:boolean c] (nil? c) [:nil nil]
+                         (error :constant-identity-unavailable))))
+  (def ws @[])
+  (each w words
+    (need (natural w 4294967295) :invalid-word)
+    (array/push ws w))
+  # Exact immutable structured binding; no hash substitutes for equality.
+  {:format :stage-c1-definition-snapshot
+   :words (tuple ;ws) :flags (d :flags) :slotcount slots
+   :arity (d :arity) :min-arity (d :min-arity) :max-arity (d :max-arity)
+   :vararg false :structarg false :namedargs nil :defs []
+   :environments (tuple ;es) :constants (tuple ;cs)})
+(defn snapshot [f]
+  (def fiber (fiber/new (fn [] (extract f)) :ie))
+  (def result (resume fiber))
+  (if (= :dead (fiber/status fiber)) {:ok true :snapshot result}
+      {:ok false :reason (if (keyword? result) result :definition-shape)}))
