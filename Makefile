@@ -310,6 +310,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/vector.c \
 				   src/core/vm.c \
 				   src/core/vm_site_profile.c \
+				   src/core/callprof.c \
 				   src/core/wrap.c \
 				   src/core/superops.c \
 				   src/core/native_inline.c \
@@ -1136,3 +1137,33 @@ help:
 .PHONY: test-native-strict-fp
 test-native-strict-fp:
 	CC='$(CC)' sh test/suite-native-strict-fp.sh
+
+# AI-authored focused scaffold test; it uses enabled instrumentation only here.
+.PHONY: test-callprof-admission
+test-callprof-admission:
+	@mkdir -p build
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_CALLPROF -UNDEBUG -Isrc/core \
+		test/c/test-callprof-admission.c src/core/callprof.c -pthread -o build/test-callprof-admission
+	./build/test-callprof-admission
+	@echo "For VM integration, build with CFLAGS including -DBENDER_CALLPROF, then run test-callprof-runtime. Proc-level tests alone do not exercise launch hooks."
+
+.PHONY: test-callprof-runtime
+test-callprof-runtime: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_CALLPROF -DCALLPROF_RUNTIME_TEST -UNDEBUG -Isrc/core \
+		test/c/test-callprof-admission.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/test-callprof-runtime
+	./build/test-callprof-runtime
+
+# AI-authored test-only runtime routes; requires a BENDER_CALLPROF_TEST build.
+.PHONY: test-callprof-routes
+test-callprof-routes: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_CALLPROF -DBENDER_CALLPROF_TEST -UNDEBUG -Isrc/core \
+		test/c/test-callprof-routes.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/test-callprof-routes
+	./build/test-callprof-routes
+
+.PHONY: test-callprof-disabled
+test-callprof-disabled:
+	@mkdir -p build
+	$(HOSTCC) $(BUILD_CFLAGS) -UBENDER_CALLPROF -UNDEBUG -Isrc/core test/c/test-callprof-disabled.c -o build/test-callprof-disabled
+	./build/test-callprof-disabled
+	$(HOSTCC) $(BUILD_CFLAGS) -UBENDER_CALLPROF -Isrc/core -c src/core/callprof.c -o build/callprof-disabled.o
+	@if nm build/callprof-disabled.o | grep -E '[[:space:]]_?callprof_' >/dev/null; then echo 'unexpected callprof symbol' >&2; exit 1; fi

@@ -21,13 +21,13 @@
 */
 
 #ifndef BENDER_AMALG
+#include "callprof.h"
 #include "features.h"
 #include <bender.h>
 #include "state.h"
 #include "util.h"
 #include "gc.h"
 #endif
-
 #ifdef BENDER_WINDOWS
 #include <windows.h>
 #endif
@@ -55,7 +55,7 @@ void bender_vm_save(BenderVM *into) {
 }
 
 void bender_vm_load(BenderVM *from) {
-    bender_vm = *from;
+    BENDER_CALLPROF_NOTE(CALLPROF_VM_LOAD); bender_vm = *from;
 }
 
 /* AI-authored narrow Tier-A leaf authority, deliberately independent of the

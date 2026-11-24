@@ -12,6 +12,7 @@
  * no registry yet. */
 
 #ifndef BENDER_AMALG
+#include "callprof.h"
 #include "features.h"
 #include <stdio.h>
 #include <bender.h>
@@ -23,7 +24,6 @@
 #include "ev.h"
 #include "proc.h"
 #endif
-
 /* P-lanes platform includes: OUTSIDE the BENDER_AMALG guard — the
  * amalgam skips per-file includes but still needs these. */
 #ifdef BENDER_APPLE
@@ -2041,8 +2041,8 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
             L->owner = &bender_vm;
             pthread_mutex_init(&L->lock, NULL);
             pthread_cond_init(&L->cond, NULL);
-            bender_lane_launches[i] = L;
-            if (pthread_create(&L->thread, NULL, bender_lane_thread_body, L)) {
+            BENDER_CALLPROF_NOTE(CALLPROF_LANE_START); bender_lane_launches[i] = L;
+            if (BENDER_CALLPROF_CREATE(CALLPROF_LANE_START, pthread_create(&L->thread, NULL, bender_lane_thread_body, L), 1)) {
                 bender_lane_launches[i] = NULL;
                 pthread_mutex_destroy(&L->lock);
                 pthread_cond_destroy(&L->cond);

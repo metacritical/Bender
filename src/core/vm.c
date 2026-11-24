@@ -21,6 +21,7 @@
 */
 
 #ifndef BENDER_AMALG
+#include "callprof.h"
 #include "features.h"
 #include <bender.h>
 #include "state.h"
@@ -34,7 +35,6 @@
 #include <bender-native-private.h>
 #endif
 #include <bender-native-cfun.h>
-
 /* AI-authored compile-only collector snapshot seam; absent in production. */
 #ifndef BENDER_NATIVE_RETURN_GC_HOOK
 #define BENDER_NATIVE_RETURN_GC_HOOK(F, NATIVE, PHASE) ((void)0)
@@ -4129,7 +4129,7 @@ Bender bender_mcall(const char *name, int32_t argc, Bender *argv) {
 
 /* Setup VM */
 int bender_init(void) {
-    bender_vm.native_leaf_originals = NULL;
+    BENDER_CALLPROF_INIT(); bender_vm.native_leaf_originals = NULL;
     BENDER_SITE_INIT();
 
     {

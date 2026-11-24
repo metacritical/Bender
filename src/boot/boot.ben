@@ -7686,7 +7686,8 @@
      # AI-authored (bytecode increment 2): superinstruction support.
      "src/core/superops.h"
      "src/core/vm_superops.h"
-     "src/core/vm_site_profile.h"])
+     "src/core/vm_site_profile.h"
+     "src/core/callprof.h"])
 
   (def core-sources
     ["src/core/abstract.c"
@@ -7785,6 +7786,7 @@
      "src/core/util.c"
      "src/core/value.c"
      "src/core/vector.c"
+     "src/core/callprof.c"
      "src/core/vm_site_profile.c"
      "src/core/vm.c"
      "src/core/wrap.c"

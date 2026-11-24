@@ -21,6 +21,7 @@
 */
 
 #ifndef BENDER_AMALG
+#include "callprof.h"
 #include "features.h"
 #include <bender.h>
 #include "util.h"
@@ -29,7 +30,6 @@
 #include "fiber.h"
 #include "proc.h"
 #endif
-
 #ifdef BENDER_EV
 
 #include <math.h>
@@ -4186,11 +4186,11 @@ void bender_ev_threaded_call(BenderThreadedSubroutine fp, BenderEVGenericMessage
     }
     init->msg = arguments;
     init->subr = fp;
-    init->cb = cb;
+    init->cb = cb; BENDER_CALLPROF_NOTE(CALLPROF_THREADED_CALL);
 
 #ifdef BENDER_WINDOWS
     init->write_pipe = bender_vm.iocp;
-    HANDLE thread_handle = CreateThread(NULL, 0, bender_thread_body, init, 0, NULL);
+    HANDLE thread_handle = BENDER_CALLPROF_CREATE(CALLPROF_THREADED_CALL, CreateThread(NULL, 0, bender_thread_body, init, 0, NULL), NULL);
     if (NULL == thread_handle) {
         bender_free(init);
         bender_panic("failed to create thread");
@@ -4199,7 +4199,7 @@ void bender_ev_threaded_call(BenderThreadedSubroutine fp, BenderEVGenericMessage
 #else
     init->write_pipe = bender_vm.selfpipe[1];
     pthread_t waiter_thread;
-    int err = pthread_create(&waiter_thread, &bender_vm.new_thread_attr, bender_thread_body, init);
+    int err = BENDER_CALLPROF_CREATE(CALLPROF_THREADED_CALL, pthread_create(&waiter_thread, &bender_vm.new_thread_attr, bender_thread_body, init), EAGAIN);
     if (err) {
         bender_free(init);
         bender_panicf("%s", bender_strerror(err));
@@ -5629,9 +5629,9 @@ BENDER_CORE_FN(cfun_thread_new,
      * works if they complete (the completion path skips its dec). */
     if (!handle->is_daemon) {
         bender_ev_inc_refcount();
-    }
+    } BENDER_CALLPROF_NOTE(CALLPROF_THREAD_WORKER);
 #ifdef BENDER_WINDOWS
-    HANDLE wh = CreateThread(NULL, 0, bender_thread_new_worker, targs, 0, NULL);
+    HANDLE wh = BENDER_CALLPROF_CREATE(CALLPROF_THREAD_WORKER, CreateThread(NULL, 0, bender_thread_new_worker, targs, 0, NULL), NULL);
     if (NULL == wh) {
         bender_abstract_decref_maybe_free(handle);
         if (!handle->is_daemon) bender_ev_dec_refcount();
@@ -5643,7 +5643,7 @@ BENDER_CORE_FN(cfun_thread_new,
     CloseHandle(wh);
 #else
     pthread_t worker;
-    int err = pthread_create(&worker, &bender_vm.new_thread_attr, bender_thread_new_worker, targs);
+    int err = BENDER_CALLPROF_CREATE(CALLPROF_THREAD_WORKER, pthread_create(&worker, &bender_vm.new_thread_attr, bender_thread_new_worker, targs), EAGAIN);
     if (err) {
         bender_abstract_decref_maybe_free(handle);
         if (!handle->is_daemon) bender_ev_dec_refcount();
@@ -6455,12 +6455,12 @@ BENDER_CORE_FN(cfun_pool_spawn,
             goto pool_spawn_failed;
         }
         wargs->pool = pool;
-        wargs->index = i;
+        wargs->index = i; BENDER_CALLPROF_NOTE(CALLPROF_THREAD_POOL);
 #ifdef BENDER_WINDOWS
-        pool->threads[i] = CreateThread(NULL, 0, bender_pool_worker, wargs, 0, NULL);
+        pool->threads[i] = BENDER_CALLPROF_CREATE(CALLPROF_THREAD_POOL, CreateThread(NULL, 0, bender_pool_worker, wargs, 0, NULL), NULL);
         if (NULL == pool->threads[i]) goto pool_spawn_failed;
 #else
-        int err = pthread_create(&pool->threads[i], NULL, bender_pool_worker, wargs);
+        int err = BENDER_CALLPROF_CREATE(CALLPROF_THREAD_POOL, pthread_create(&pool->threads[i], NULL, bender_pool_worker, wargs), EAGAIN);
         if (err) goto pool_spawn_failed;
 #endif
         continue;
@@ -7592,7 +7592,7 @@ BENDER_CORE_FN(cfun_ev_deadline,
         }
         tto->sec = sec;
         tto->vm = &bender_vm;
-        tto->fiber = tocheck;
+        tto->fiber = tocheck; BENDER_CALLPROF_NOTE(CALLPROF_TIMEOUT_THREAD);
 #ifdef BENDER_WINDOWS
         HANDLE cancel_event = CreateEvent(NULL, TRUE, FALSE, NULL);
         if (NULL == cancel_event) {
@@ -7600,14 +7600,14 @@ BENDER_CORE_FN(cfun_ev_deadline,
             bender_panic("failed to create cancel event");
         }
         tto->cancel_event = cancel_event;
-        HANDLE worker = CreateThread(NULL, 0, bender_timeout_body, tto, CREATE_SUSPENDED, NULL);
+        HANDLE worker = BENDER_CALLPROF_CREATE(CALLPROF_TIMEOUT_THREAD, CreateThread(NULL, 0, bender_timeout_body, tto, CREATE_SUSPENDED, NULL), NULL);
         if (NULL == worker) {
             bender_free(tto);
             bender_panic("failed to create thread");
         }
 #else
         pthread_t worker;
-        int err = pthread_create(&worker, NULL, bender_timeout_body, tto);
+        int err = BENDER_CALLPROF_CREATE(CALLPROF_TIMEOUT_THREAD, pthread_create(&worker, NULL, bender_timeout_body, tto), EAGAIN);
         if (err) {
             bender_free(tto);
             bender_panicf("%s", bender_strerror(err));

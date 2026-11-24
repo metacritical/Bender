@@ -21,12 +21,12 @@
 */
 
 #ifndef BENDER_AMALG
+#include "callprof.h"
 #include "features.h"
 #include <bender.h>
 #include "util.h"
 #include "gc.h"
 #endif
-
 #include <stdlib.h>
 
 #ifndef BENDER_REDUCED_OS
@@ -1612,7 +1612,7 @@ BENDER_CORE_FN(os_posix_fork,
         proc->flags = BENDER_PROC_ALLOW_ZOMBIE;
         return bender_wrap_abstract(proc);
     }
-    return bender_wrap_nil();
+    BENDER_CALLPROF_NOTE(CALLPROF_FORK_CHILD); return bender_wrap_nil();
 #endif
 }
 

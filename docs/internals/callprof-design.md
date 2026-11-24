@@ -158,3 +158,32 @@ Before any reporting API, all intermediate enabled builds have an unbypassable i
 4. **Unbypassable incompleteness — specified, implementation unverified.** The process-level gate is hardwired before every possible output/status path; no reporting route exists in the scaffold until it is implemented. Stop is idempotent/sticky and never restarts; non-owner threads only update atomics, never owner TLS.
 5. **Acceptance and macro-off gates — specified, not executed.** Test every listed launch and `vm_load`, sequential/concurrent init, idempotent/reentrant stop, unsupported initial configuration and absence of false complete; compare immediate-parent macro-off executable sections with explained non-code deltas, non-evaluation/ABI/symbol checks, required outputs, `make test` and callgraph golden. No tests or builds have run.
 6. **Later-work preconditions — explicitly unsatisfied.** Commit 3 still needs live/foreign proof at every identity hook and validation-epoch/hash review; commit 4 needs fiber ABA/reset/swap tests, C setjmp/landing and journal proof; native work needs direct/deopt audit. The relaxed atomic stop is not a proof of operand liveness or immunity to invisible external activity.
+
+### AI-authored validation note: concurrent runtime TSAN races
+
+A macOS arm64 Clang ThreadSanitizer run of eight concurrent `bender_init`/
+`bender_deinit` calls in the callprof scaffold integration harness reported
+six races outside callprof state. The two access stacks for each were:
+
+| Access A | Access B |
+| --- | --- |
+| `bender_arena_budget_cap` (`arena.c:182`) → arena/slab allocation → `bender_init` | `bender_arena_atomic_load` (`arena.c:97`) → `bender_arena_budget_cap` (`:162`) → arena/slab allocation → `bender_init` |
+| `bender_arena_reg_find` (`arena.c:223`) → page/slab allocation → `bender_init` | `bender_arena_cas_ptr` (`arena.c:115`) → `bender_arena_reg_add` (`:212`) → arena/slab allocation → `bender_init` |
+| `bender_quantum_charge_init` (`vm.c:3879`) → `bender_init` | `bender_quantum_charge_init` (`vm.c:3881`) → `bender_init` |
+| `bender_arena_destroy` (`arena.c:615`) → slab teardown → `bender_deinit` | `bender_arena_cas_ptr` (`arena.c:115`) → `bender_arena_reg_add` (`:212`) → arena/slab allocation → `bender_init` |
+| `bender_arena_destroy` (`arena.c:600`) → slab teardown → `bender_deinit` | `bender_arena_destroy` (`arena.c:604`) → slab teardown → `bender_deinit` |
+| `bender_rare_guard_on` (`proc.c:4693`) → event teardown → `bender_deinit` | `bender_rare_guard_on` (`proc.c:4695`) → event teardown → `bender_deinit` |
+
+Neither access stack in any report accesses callprof code or its state. A clean
+HEAD archive built without callprof using `make -j4 BENDER_NO_AMALG=1
+CFLAGS='-O1 -g -fsanitize=thread' LDFLAGS='-fsanitize=thread' build/libbender.a`
+reproduced all six pairs in repeated runs of a standalone eight-thread
+init/deinit harness; the first run reproduced five, and the third repeat
+reproduced the destroy `:600`/`:604` pair. The runs also reported additional
+arena registry races and aborted. These findings are outside the callprof-state TSAN
+gate, not proof that concurrent VM initialization or teardown is safe. The
+standalone concurrent callprof-state harness passed TSAN; the full runtime
+concurrent test did not. Concurrent VMs remain outside the supported contract.
+
+**Platform coverage:** MSVC/Windows atomic branches and the Plan 9 fail-closed
+branch have not been compiled or tested in this validation; they remain unverified.
