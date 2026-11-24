@@ -1,0 +1,11 @@
+# AI-authored direct main-region opcode boundary regression.
+(import ../tools/native-main-region :as main)
+(each op '[div divim divd divf]
+  (def lines @[])
+  (def d {:bytecode [(tuple op 0 0 1)]})
+  (def p {:header 0 :latch 0 :calls {} :boundaries {0 true} :shifts {} :bitimm {}})
+  (assert (main/body (fn [& xs] (array/push lines (string/join xs ""))) d p 0))
+  (def result (string/join lines "\n"))
+  (assert (string/find "NX_BOUNDARY(0); /* VM owns effect/divide */" result))
+  (assert (nil? (string/find "nxdiv_" result))))
+(print "main-region divide opcodes are VM boundaries")

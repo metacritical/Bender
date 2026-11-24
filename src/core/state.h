@@ -28,6 +28,7 @@
 #include <bender.h>
 #include <stdint.h>
 #endif
+#include <bender-native-cfun.h>
 
 #ifdef BENDER_EV
 #ifdef BENDER_WINDOWS
@@ -170,6 +171,8 @@ struct BenderVM {
      * bender_init. One binary can then run both halves of an A/B with a
      * provably identical executor set, and it is an emergency disable. */
     int native_continuation;
+    int native_main_cfun; /* direct allowlisted CFUNCTION opt-in, init once */
+    uint64_t native_reason_counts[BENDER_NATIVE_REASON_COUNT];
     int native_main_region; /* explicit init-time opt-in, never per-call getenv */
 #ifdef BENDER_NATIVE_EXECUTORS
     /* A single predictable dispatch gate when no descriptor has been

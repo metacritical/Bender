@@ -32,6 +32,7 @@
 #include "native_return.h"
 #include <bender-native-private.h>
 #endif
+#include <bender-native-cfun.h>
 
 /* AI-authored compile-only collector snapshot seam; absent in production. */
 #ifndef BENDER_NATIVE_RETURN_GC_HOOK
@@ -767,6 +768,7 @@ BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, Bend
             bender_fiber_frame(f)->pc = *pc;
         }
         if (--budget <= 0) {
+            bender_native_reason_tick(BENDER_NATIVE_REASON_BUDGET);
             BENDER_NATIVE_PRIVATE_BUDGET_HOOK(f, *pc, BENDER_NATIVE_CHAIN_BUDGET);
             return BENDER_NATIVE_VM;
         }
@@ -4286,7 +4288,11 @@ int bender_init(void) {
      * binary can run both halves of an A/B with an identical executor set. */
     bender_vm.native_continuation = getenv("BENDER_NATIVE_NO_CONTINUATION") == NULL;
     { const char *main_region = getenv("BENDER_NATIVE_MAIN_REGION");
-      bender_vm.native_main_region = main_region && !strcmp(main_region,"1"); }
+      bender_vm.native_main_region = main_region && !strcmp(main_region,"1");
+      const char *cfun = getenv("BENDER_NATIVE_MAIN_CFUN");
+      const char *v2 = getenv("BENDER_NATIVE_MAIN_REGION_V2");
+      (void)cfun; (void)v2;
+      bender_vm.native_main_cfun = 0; /* contained even under old forced controls */ }
     bender_native_private_init();
     /* AI-authored run-time switches (S3-lite, S1-a). These are process-wide
      * ints that executors read without synchronization, so they are
@@ -4294,6 +4300,7 @@ int bender_init(void) {
      * that VM can run native code. Worker VMs initialized later (possibly
      * concurrently) see the claim already taken and never store. */
     native_switches_once();
+    memset(bender_vm.native_reason_counts, 0, sizeof(bender_vm.native_reason_counts));
     bender_vm.native_continuations = 0;
     bender_vm.native_continuation_refusals = 0;
     bender_vm.native_returns = 0;

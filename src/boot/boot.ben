@@ -7706,6 +7706,7 @@
      "src/core/native_return.c"
       "src/core/native_poll_view.c"
       "src/core/native_known_call.c"
+      "src/core/native_cfun.c"
      "src/core/native_private.c"
      "src/core/native_link.c"
      "src/core/capi.c"

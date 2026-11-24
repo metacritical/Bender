@@ -847,19 +847,8 @@ static inline int nx_checkint(Bender x) {
         (out "  else { NX_BOUNDARY(" (string k) "); }")
         (out "  s[" (string a) "] = ((nxi_ >= 0 && nxi_ < nxl_) ? bender_wrap_integer(nxi_) : bender_wrap_nil()); }"))
 
-      # AI-authored (S4b): number division, which this tier otherwise hands
-      # to the VM at every PC (nbody's advance exits ten times per call).
-      # JOP_DIVIDE / JOP_DIVIDE_IMMEDIATE on two numbers is exactly the
-      # double quotient (vm_binop); anything else -- and run-time bit 4 of
-      # bender_native_s4 clear -- is the VM's, before any effect.
-      (if call-ladder/s4b-on (if (= op 'div) true (= op 'divim)) false)
-      (do
-        (out "NX_TICK();")
-        (out "if (!(bender_native_s4 & 4)) { NX_BOUNDARY(" (string k) "); }")
-        (out "NX_NUM(" (string c) "," (string k) ");")
-        (if (= op 'div) (out "NX_NUM(" (string z) "," (string k) ");") nil)
-        (out "s[" (string a) "] = bender_wrap_number(bender_unwrap_number(s[" (string c) "]) / "
-             (if (= op 'divim) (string "(double)(" z ")") (string "bender_unwrap_number(s[" z "])")) ");"))
+      # Division always reaches the VM boundary below. Native S4b division
+      # is quarantined: C can change NaN sign/payload relative to the VM.
       # AI-authored (S1-b): a planned tail site (tools/native-inline-tree.ben)
       # carries its complete C, ending in this same boundary on refusal.
       (if (= op 'tcall) (if inline-sites (if (get inline-sites k) ((get inline-sites k) :tail-c) nil) nil) nil)

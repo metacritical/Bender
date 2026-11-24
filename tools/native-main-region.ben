@@ -1,4 +1,7 @@
 # AI-authored ordinary boxed natural-loop selector. No names or fixed PC map.
+(defn- div-on? [] (or (= "1" (os/getenv "BENDER_NATIVE_MAIN_DIV")) (= "1" (os/getenv "BENDER_NATIVE_MAIN_REGION_V2"))))
+# Direct-C is mechanically unavailable pending post-call PC correctness proof.
+(defn- cfun-on? [] false)
 (def- branches '{jmpif true jmpno true jmpni true jmpnn true})
 (defn enabled? [] (= "1" (os/getenv "BENDER_NATIVE_MAIN_REGION")))
 (defn- last-write [code slot start end]
@@ -64,13 +67,23 @@
   (def ins ((d :bytecode) k)) (def op (ins 0))
   (cond
     (if (< k (p :header)) true (> k (p :latch)))
-      (do (out "NX_BOUNDARY(" (string k) "); /* outside boxed interior */") true)
+      (do (when (or (div-on?) (cfun-on?)) (out "bender_native_reason_tick(BENDER_NATIVE_REASON_OUTSIDE);")) (out "NX_BOUNDARY(" (string k) "); /* outside boxed interior */") true)
     (get (p :calls) k)
       (do (out "NX_TICK(); { uint32_t *next_ = NULL; int argc_ = f->stacktop-f->stackstart;")
         (out "int state_ = bender_native_known_call_enter(f,d,s[" (string (ins 2)) "],argc_,2,d->bytecode+" (string k) ",&next_);")
         (out "if (state_ == 1) { NX_CONT(); *pc=next_; NX_FLUSH(); return BENDER_NATIVE_FRAME; }")
-        (out "if (state_ == 2) NX_EXIT(" (string k) ",BENDER_NATIVE_INTERRUPT); NX_EXIT(" (string k) ",BENDER_NATIVE_VM); }") true)
-    (get (p :boundaries) k) (do (out "NX_BOUNDARY(" (string k) "); /* VM owns effect/divide */") true)
+        (out "if (state_ == 2) { " (if (or (div-on?) (cfun-on?)) "bender_native_reason_tick(BENDER_NATIVE_REASON_CALL_POLL); " "") "NX_EXIT(" (string k) ",BENDER_NATIVE_INTERRUPT); } NX_EXIT(" (string k) ",BENDER_NATIVE_VM); }") true)
+    (if (cfun-on?) (= op 'call) false)
+      (do (out "NX_TICK(); NX_FLUSH(); { uint32_t *next_ = NULL;")
+          (out "int state_ = bender_native_cfun_call(f,d,d->bytecode+" (string k) ",&next_,BENDER_NATIVE_CFUN_APPEND_BYTES_V1);")
+          (out "if (state_ == BENDER_NATIVE_CFUN_INTERRUPT) NX_EXIT(" (string k) ",BENDER_NATIVE_INTERRUPT);")
+          (out "if (state_ == BENDER_NATIVE_CFUN_OK) { s=f->data+f->frame; goto L" (string (+ k 1)) "; }")
+          (out "if (state_ == BENDER_NATIVE_CFUN_POST_GC) { *pc=next_; NX_FLUSH(); return BENDER_NATIVE_VM; }")
+          (out "bender_native_reason_tick(BENDER_NATIVE_REASON_INTERIOR); NX_EXIT(" (string k) ",BENDER_NATIVE_VM); }") true)
+    (if (or (div-on?) (cfun-on?)) (if (= op 'jmp) (< (ins 1) 0) false) false)
+      (do (out "NX_TICK(); NX_EDGE(); if (bender_native_poll(1)) { bender_native_reason_tick(BENDER_NATIVE_REASON_BACKEDGE_POLL); NX_EXIT(" (string k) ",BENDER_NATIVE_INTERRUPT); }")
+          (out "goto L" (string (+ k (ins 1))) ";") true)
+    (get (p :boundaries) k) (do (when (or (div-on?) (cfun-on?)) (out "bender_native_reason_tick(BENDER_NATIVE_REASON_INTERIOR);")) (out "NX_BOUNDARY(" (string k) "); /* VM owns effect/divide */") true)
     (get (p :shifts) k)
       (do (if (if (= op 'slim) (= (ins 3) 1) false)
         (do (out "NX_TICK(); NX_INT32(" (string (ins 2)) "," (string k) ");")
@@ -86,6 +99,7 @@
   (out "extern int bender_native_known_call_enter(BenderFiber *,BenderFuncDef *,Bender,int32_t,int32_t,uint32_t *,uint32_t **);"))
 
 (defn capture-decl [out tag p length]
+  (when (or (div-on?) (cfun-on?)) (out "#include <bender-native-cfun.h>"))
   (def words (array/new-filled (math/ceil (/ length 64)) "0ULL"))
   (each pc (keys (p :calls))
     (def i (math/floor (/ pc 64)))

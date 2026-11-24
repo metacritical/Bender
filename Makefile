@@ -73,7 +73,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/bytecode-private-call-verify.ben tools/native-private-call.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben tools/native-tuple-read.ben tools/native-tuple-dot.ben \
-	tools/loop-executor.ben tools/loop-executor-call.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben \
+	tools/loop-executor.ben tools/loop-executor-call.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-divide.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben \
 	tools/profile-divergence.ben tools/work-profile-template.c \
 	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
@@ -199,7 +199,7 @@ endif
 ##### Name Files #####
 ######################
 
-BENDER_HEADERS=src/include/bender.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h $(BENDERCONF_HEADER)
+BENDER_HEADERS=src/include/bender.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/features.h \
 					src/core/util.h \
@@ -275,7 +275,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_registry.c \
 				   src/core/native_return.c \
 				   src/core/native_poll_view.c \
-				   src/core/native_known_call.c \
+				   src/core/native_known_call.c src/core/native_cfun.c \
 				   src/core/native_private.c \
 				   src/core/net.c \
 				   src/core/os.c \
@@ -658,7 +658,7 @@ NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 # the process-exit teardown and the AOT exit-time work/telemetry reports are
 # checked against a NATIVE_EXECUTORS=1 runtime (the suite then requires
 # native executor entries).
-test-executors: $(NATIVE_TEST_RUNTIME) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-fast-exit
+test-executors: $(NATIVE_TEST_RUNTIME) test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-divide test-native-cfun-contained test-fast-exit
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
@@ -679,6 +679,21 @@ test-native-op-cost: $(NATIVE_TEST_RUNTIME)
 	 CC='$(HOSTCC)' sh test/suite-native-op-cost.sh
 
 include test/native-pc0-entry.mk
+
+# AI-authored Track N3 gates. Direct C calls remain deliberately contained;
+# native division stays quarantined behind VM boundaries in production emitters.
+.PHONY: test-native-divide test-native-cfun-contained
+test-native-divide: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-divide requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-divide does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-divide.sh
+
+test-native-cfun-contained: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-cfun-contained requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-cfun-contained does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-cfun-contained.sh
 
 # AI-authored opt-in weighted-loop state/materialization differential matrix.
 .PHONY: test-native-weighted-loop
@@ -859,7 +874,7 @@ build/bender-%.tar.gz: $(BENDER_TARGET) \
 	cp $(BENDER_TARGET) build/$(BENDER_DIST_DIR)/bin/
 	strip $(STRIPFLAGS) 'build/$(BENDER_DIST_DIR)/bin/bender'
 	mkdir -p build/$(BENDER_DIST_DIR)/include
-	cp build/bender.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h build/$(BENDER_DIST_DIR)/include/
+	cp build/bender.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h build/$(BENDER_DIST_DIR)/include/
 	mkdir -p build/$(BENDER_DIST_DIR)/lib/
 	cp $(BENDER_STATIC_LIBRARY) build/$(BENDER_DIST_DIR)/lib/
 	cp $(BENDER_LIBRARY) build/$(BENDER_DIST_DIR)/lib/ || true
@@ -908,7 +923,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	strip $(STRIPFLAGS) '$(DESTDIR)$(BINDIR)/bender'
 	mkdir -p '$(DESTDIR)$(INCLUDEDIR)/bender'
 	cp -r build/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender'
-	cp src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
+	cp src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
 	ln -sf ./bender/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender.h'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
@@ -928,7 +943,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	cp $(BENDER_INSTALLED_TOOLS) '$(DESTDIR)$(LIBDIR)/bender/tools'
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/build'
 	cp build/bender.h '$(DESTDIR)$(LIBDIR)/bender/build/bender.h'
-	cp src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h '$(DESTDIR)$(LIBDIR)/bender/build/'
+	cp src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(LIBDIR)/bender/build/'
 	cp $(BENDER_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
 	mkdir -p '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)'
 	cp build/bender.pc '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'

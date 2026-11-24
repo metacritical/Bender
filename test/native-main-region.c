@@ -93,6 +93,26 @@ static void divide_reentry(BenderFunction *mainfn) {
  assert(f->stacktop-f->stackstart==2);bender_collect();
  bender_gcunroot(bender_wrap_fiber(f));bender_vm.quantum=0;
 }
+/* Compare the real generated divide boundary against VM-only resume, including
+ * NaN payloads, signed zero and infinities. */
+static void divide_exact_bits(BenderFunction *mainfn) {
+ const uint64_t values[]={0,UINT64_C(0x8000000000000000),UINT64_C(0x3ff0000000000000),UINT64_C(0xbff0000000000000),UINT64_C(0x7ff0000000000000),UINT64_C(0xfff0000000000000),UINT64_C(0x7ff8000000000001),UINT64_C(0xfff8000000000022)};
+ for(unsigned i=0;i<sizeof(values)/sizeof(*values);i++) for(unsigned j=0;j<sizeof(values)/sizeof(*values);j++) {
+  BenderFiber *f[2]; double a,b; memcpy(&a,&values[i],8);memcpy(&b,&values[j],8);
+  for(int n=0;n<2;n++) {f[n]=bender_fiber(mainfn,128,0,NULL);bender_gcroot(bender_wrap_fiber(f[n]));
+   Bender *s=f[n]->data+f[n]->frame;for(int k=0;k<16;k++)s[k]=bender_wrap_number(0);
+   s[0]=bender_wrap_buffer(bender_buffer(0));s[1]=bender_wrap_number(16);s[9]=bender_wrap_number(a);s[12]=bender_wrap_number(b);
+   uint32_t *pc=mainfn->def->bytecode+44;
+   if(n) assert(nx_2(f[n],mainfn->def,&pc)==BENDER_NATIVE_VM && pc==mainfn->def->bytecode+44);
+   bender_fiber_frame(f[n])->pc=pc;bender_vm.quantum=1;bender_vm.quantum_inherit=1;Bender result;
+   assert(bender_continue(f[n],bender_wrap_nil(),&result)==BENDER_SIGNAL_INTERRUPT);
+   assert(bender_fiber_frame(f[n])->pc==mainfn->def->bytecode+50);
+  }
+  for(int k=1;k<16;k++) assert(same(f[0]->data[f[0]->frame+k],f[1]->data[f[1]->frame+k]));
+  bender_gcunroot(bender_wrap_fiber(f[0]));bender_gcunroot(bender_wrap_fiber(f[1]));bender_vm.quantum=0;
+ }
+ puts("main-region divide boundary exact VM bits passed");
+}
 static void append_reentry(BenderFunction *mainfn,BenderFunction *callee) {
  BenderFiber *f=bender_fiber(mainfn,128,0,NULL);bender_gcroot(bender_wrap_fiber(f));
  Bender *s=f->data+f->frame;for(int k=0;k<16;k++)s[k]=bender_wrap_number(0);
@@ -141,7 +161,7 @@ int main(int argc,char **argv) {
 #ifndef BENDER_NO_INTERPRETER_INTERRUPT
  for(int ordinal=1;ordinal<=50;ordinal++)live_main(mainfn,callee,ordinal);
  append_reentry(mainfn,callee);
- divide_reentry(mainfn);
+ divide_reentry(mainfn);divide_exact_bits(mainfn);
 #endif
  puts("captured callee parked1..50: main roots0..15, pending args, major-GC, public/off refusal passed");bender_deinit();return 0;
 }
