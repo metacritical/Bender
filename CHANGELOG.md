@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file.
   before allowing upgraded writers to marshal such fibers**, including readers
   of queued or persisted data. Upgrading cannot recover arguments that were
   omitted from records written by older versions.
+- Speed up native AOT images: interpreted code no longer takes the native
+  registry lock on every instruction when native executors are present.
+  binary-trees runs about 2.3x faster and fasta, k-nucleotide and mandelbrot
+  about 1.4-1.6x faster as native images.
 - Fix a crash when passing fibers to `ev/thread` workers (uninitialized
   native-stack fields on unmarshalled fibers).
 - Fix a wild memory read in the generational collector's page lookup for

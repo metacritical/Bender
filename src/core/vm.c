@@ -32,6 +32,7 @@
 #include "vm_superops.h"
 #include "vm_site_profile.h"
 #include "native_return.h"
+#include "native_registry_internal.h"
 #include <bender-native-private.h>
 #endif
 #include <bender-native-cfun.h>
@@ -45,7 +46,6 @@
 #ifndef BENDER_NATIVE_PRIVATE_BUDGET_HOOK
 #define BENDER_NATIVE_PRIVATE_BUDGET_HOOK(F, PC, LIMIT) ((void)0)
 #endif
-
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -317,7 +317,7 @@ static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *
                     vm_return(BENDER_SIGNAL_INTERRUPT, bender_wrap_nil()); \
                 } \
             } \
-        } else if (bender_native_registry_count() && \
+        } else if (ndef_->native_attach_gen != bender_native_registry_generation_hint() && bender_native_registry_count() && \
                 ndef_->native_attach_gen != bender_native_registry_generation()) { \
             bender_native_try_attach(ndef_); \
         } \

@@ -10,6 +10,7 @@ typedef struct {
     int poisoned;
     int ambiguous;
 } BenderNativeRegistrySnapshot;
+uint32_t bender_native_registry_generation_hint(void);
 BenderNativeRegistrySnapshot bender_native_registry_snapshot(BenderFuncDef *d);
 #if defined(BENDER_NATIVE_REGISTRY_TESTING) && defined(BENDER_NATIVE_EXECUTORS)
 void bender_native_registry_test_near_wrap(void);

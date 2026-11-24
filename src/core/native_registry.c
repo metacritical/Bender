@@ -20,6 +20,8 @@
 * IN THE SOFTWARE.
 */
 
+#include <limits.h>
+
 /* Native executors require a verified registry synchronization backend on
  * platforms whose registry implementation has not been independently
  * validated. Keep these guards in the implementation so they cover both the
@@ -261,12 +263,33 @@ static uint32_t native_registry_gen;
 static int native_registry_poison;
 static int native_registry_warned;
 
+/* AI-authored skip-only mirror: all accesses are atomic. The ordinary
+ * generation remains protected by the registry mutex on every platform. */
+#if defined(_MSC_VER) && defined(_WIN32) && (defined(_M_IX86) || defined(_M_X64) || defined(_M_ARM64))
+#include <intrin.h>
+typedef char registry_long_is_32_bits[(sizeof(long) == 4) ? 1 : -1];
+__declspec(align(4)) static volatile long native_registry_hint;
+#define registry_publish_hint() ((void)_InterlockedExchange(&native_registry_hint, (long)native_registry_gen))
+#define registry_load_hint() ((uint32_t)_InterlockedOr(&native_registry_hint, 0))
+#elif (defined(__GNUC__) || defined(__clang__)) && defined(__GCC_ATOMIC_INT_LOCK_FREE) && __GCC_ATOMIC_INT_LOCK_FREE == 2 && UINT_MAX == UINT32_MAX
+typedef char registry_atomic_is_lock_free[__atomic_always_lock_free(sizeof(unsigned int), 0) ? 1 : -1];
+static unsigned int native_registry_hint __attribute__((aligned(4)));
+#define registry_publish_hint() __atomic_store_n(&native_registry_hint, native_registry_gen, __ATOMIC_RELEASE)
+#define registry_load_hint() __atomic_load_n(&native_registry_hint, __ATOMIC_ACQUIRE)
+#else
+/* No proven lock-free primitive: access the original generation under lock. */
+#define registry_publish_hint() ((void)0)
+#define registry_load_hint() bender_native_registry_generation()
+#endif
+
 #ifdef BENDER_NATIVE_REGISTRY_TESTING
 /* Test-only seam: use before publication, never in a production build. */
 void bender_native_registry_test_near_wrap(void) {
     registry_lock();
-    if (native_registry_len == 0 && native_registry_gen == 0 && !native_registry_poison)
+    if (native_registry_len == 0 && native_registry_gen == 0 && !native_registry_poison) {
         native_registry_gen = UINT32_MAX - 1;
+        registry_publish_hint();
+    }
     registry_unlock();
 }
 #endif
@@ -341,6 +364,7 @@ void bender_native_registry_add(const BenderNativeCode *n) {
         native_registry_poison = 1;
     }
     if (native_registry_gen != UINT32_MAX) native_registry_gen++;
+    registry_publish_hint();
     registry_unlock();
     if (warn) fprintf(stderr, "bender: native descriptor registry full (%d); "
                       "further executors cannot attach\n", BENDER_NATIVE_REGISTRY_MAX);
@@ -357,12 +381,31 @@ void bender_native_invalidate(void) {
     bender_vm.native_code_epoch++;
 }
 
+#if defined(BENDER_NATIVE_REGISTRY_TEST) && defined(BENDER_NATIVE_EXECUTORS)
+/* AI-authored one-shot test seam, invoked before the count lock. */
+void (*bender_native_registry_test_count_hook)(void);
+#endif
 int bender_native_registry_count(void) {
 #ifdef BENDER_NATIVE_EXECUTORS
+#ifdef BENDER_NATIVE_REGISTRY_TEST
+    if (bender_native_registry_test_count_hook) {
+        void (*hook)(void) = bender_native_registry_test_count_hook;
+        bender_native_registry_test_count_hook = NULL;
+        hook();
+    }
+#endif
     registry_lock();
     int count = native_registry_len;
     registry_unlock();
     return count;
+#else
+    return 0;
+#endif
+}
+
+uint32_t bender_native_registry_generation_hint(void) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    return registry_load_hint();
 #else
     return 0;
 #endif

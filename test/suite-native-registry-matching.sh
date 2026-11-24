@@ -14,3 +14,9 @@ make -j "${REGISTRY_TEST_JOBS:-4}" NATIVE_EXECUTORS=1 CC="${CC:-cc}" HOSTCC="${C
     test/c/test-native-registry-matching.c build/libbender.a ${REGISTRY_TEST_LDFLAGS:-} -lm -lpthread -o "$root/matching"
 "$root/matching"
 "$root/matching" wrap
+
+# The focused hint test uses the same independently instrumented runtime.
+# shellcheck disable=SC2086
+"${CC:-cc}" $flags -DBENDER_NATIVE_EXECUTORS -Isrc/include -Isrc/conf -Isrc/core -UNDEBUG \
+    test/c/test-native-registry-hint.c build/libbender.a ${REGISTRY_TEST_LDFLAGS:-} -lm -lpthread -o "$root/hint"
+"$root/hint"
