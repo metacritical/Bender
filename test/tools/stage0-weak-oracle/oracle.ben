@@ -1,0 +1,12 @@
+# AI-authored language-level control, deliberately not a root-exclusivity proof.
+(def weak (array/weak 1))
+(def holder @[])
+(defn setup []
+  (def b @[731])
+  (array/push holder b)
+  (array/push weak b))
+(setup)
+(put holder 0 nil)
+(gccollect)
+(assert (= nil (get weak 0)) "unheld referent must clear")
+(print "Bender weak holder control: ok")

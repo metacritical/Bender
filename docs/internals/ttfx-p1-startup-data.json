@@ -1,0 +1,1942 @@
+{
+  "head": "9e7e9f909205b78663b93e9cabcbcf7c17f363b9",
+  "root": "/private/tmp/ttfx-startup.Lup5vI",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "python": "3.14.2",
+  "sbcl_version": "SBCL 2.6.10",
+  "hashes": {
+    "/private/tmp/ttfx-startup.Lup5vI/src/build/bender": "04ae6e92a5955040d0c18387506f10027b5ce2983ece09dd55b052605d1c9033",
+    "/private/tmp/ttfx-startup.Lup5vI/p1-aot": "db3f1f82c7cebb05a89c9f4c0d19ecf6ef60024a1b73ecda8ab26a80135336b7",
+    "/private/tmp/ttfx-startup.Lup5vI/p1-native": "178c707766cce275b81a82cf1067bffce4ac42489c41c023572482d53324d5c9",
+    "/opt/homebrew/bin/sbcl": "637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e",
+    "/private/tmp/ttfx-startup.Lup5vI/src/bench/ttfx-kernels/p1.ben": "f2cc7bbd4a128fb32a622da9f55fdbbb57f9e89e7b1141b5f1b8162b88f38a0a",
+    "/private/tmp/ttfx-startup.Lup5vI/src/bench/ttfx-kernels/p1.lisp": "c297c15f870c41b7461fa0ffc3668c32d10bd035527269ffba63c73434d722c2",
+    "/private/tmp/ttfx-startup.Lup5vI/src/bench/ttfx-kernels/run_p1.py": "11adf6b84443b552093a211605552a772408eb9a4d3ad67a31e5fe0b60a90779",
+    "/private/tmp/ttfx-startup.Lup5vI/src/bench/ttfx-kernels/p1_oracle.py": "2dad99457cd160b1c63cdcc3dc18a600526e9d9bbaaf98f5c7da2752b28ced58",
+    "/private/tmp/ttfx-startup.Lup5vI/p1.fasl": "2d7e81fd8fa99eb733886b48001e1f1af287c95e31c90353035ccb6e39f8004b",
+    "/private/tmp/ttfx-startup.Lup5vI/faslfixture/bench/ttfx-kernels/run_p1.py": "11adf6b84443b552093a211605552a772408eb9a4d3ad67a31e5fe0b60a90779",
+    "/private/tmp/ttfx-startup.Lup5vI/faslfixture/bench/ttfx-kernels/p1.lisp": "9014161ea72b84a7800c3dd5c6fc2bb33ec023b0005a5add98d4e28b638b1529"
+  },
+  "rows": [
+    {
+      "block": -2,
+      "count": 1,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.479038,
+      "kernel": 2e-06
+    },
+    {
+      "block": -2,
+      "count": 1,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.5751235,
+      "kernel": 4e-06
+    },
+    {
+      "block": -2,
+      "count": 1,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.011459042,
+      "kernel": 1.9e-05
+    },
+    {
+      "block": -2,
+      "count": 1,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.028840125,
+      "kernel": 0.0
+    },
+    {
+      "block": -2,
+      "count": 1,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.022210875,
+      "kernel": 1e-06
+    },
+    {
+      "block": -2,
+      "count": 1000,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.005724833,
+      "kernel": 0.000204
+    },
+    {
+      "block": -2,
+      "count": 1000,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.005817125,
+      "kernel": 0.000316
+    },
+    {
+      "block": -2,
+      "count": 1000,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.00603225,
+      "kernel": 0.000361
+    },
+    {
+      "block": -2,
+      "count": 1000,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.01754,
+      "kernel": 9.2e-05
+    },
+    {
+      "block": -2,
+      "count": 1000,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.022864792,
+      "kernel": 9.2e-05
+    },
+    {
+      "block": -2,
+      "count": 10000,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.007724375,
+      "kernel": 0.001965
+    },
+    {
+      "block": -2,
+      "count": 10000,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.008435334,
+      "kernel": 0.002924
+    },
+    {
+      "block": -2,
+      "count": 10000,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.009205958,
+      "kernel": 0.003372
+    },
+    {
+      "block": -2,
+      "count": 10000,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.018157458,
+      "kernel": 0.00094
+    },
+    {
+      "block": -2,
+      "count": 10000,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.022637375,
+      "kernel": 0.000932
+    },
+    {
+      "block": -2,
+      "count": 100000,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.025379167,
+      "kernel": 0.019647
+    },
+    {
+      "block": -2,
+      "count": 100000,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.035028584,
+      "kernel": 0.029532
+    },
+    {
+      "block": -2,
+      "count": 100000,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.039498917,
+      "kernel": 0.033539
+    },
+    {
+      "block": -2,
+      "count": 100000,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.034288708,
+      "kernel": 0.010066
+    },
+    {
+      "block": -2,
+      "count": 100000,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.04094425,
+      "kernel": 0.009912
+    },
+    {
+      "block": -1,
+      "count": 100000,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.042896667,
+      "kernel": 0.010008
+    },
+    {
+      "block": -1,
+      "count": 100000,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.024803209,
+      "kernel": 0.019176
+    },
+    {
+      "block": -1,
+      "count": 100000,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.035554625,
+      "kernel": 0.029855
+    },
+    {
+      "block": -1,
+      "count": 100000,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.039673291,
+      "kernel": 0.033951
+    },
+    {
+      "block": -1,
+      "count": 100000,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.043152208,
+      "kernel": 0.010158
+    },
+    {
+      "block": -1,
+      "count": 10000,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.021212834,
+      "kernel": 0.000939
+    },
+    {
+      "block": -1,
+      "count": 10000,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.007429875,
+      "kernel": 0.001937
+    },
+    {
+      "block": -1,
+      "count": 10000,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.0082,
+      "kernel": 0.002915
+    },
+    {
+      "block": -1,
+      "count": 10000,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.008742625,
+      "kernel": 0.003329
+    },
+    {
+      "block": -1,
+      "count": 10000,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.017941292,
+      "kernel": 0.000933
+    },
+    {
+      "block": -1,
+      "count": 1000,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.020413209,
+      "kernel": 9.3e-05
+    },
+    {
+      "block": -1,
+      "count": 1000,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.005764625,
+      "kernel": 0.000208
+    },
+    {
+      "block": -1,
+      "count": 1000,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.005667833,
+      "kernel": 0.000314
+    },
+    {
+      "block": -1,
+      "count": 1000,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.005779125,
+      "kernel": 0.000359
+    },
+    {
+      "block": -1,
+      "count": 1000,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.016983375,
+      "kernel": 9.1e-05
+    },
+    {
+      "block": -1,
+      "count": 1,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.020207125,
+      "kernel": 0.0
+    },
+    {
+      "block": -1,
+      "count": 1,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.005480042,
+      "kernel": 1e-06
+    },
+    {
+      "block": -1,
+      "count": 1,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.005435,
+      "kernel": 2e-06
+    },
+    {
+      "block": -1,
+      "count": 1,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.00628425,
+      "kernel": 1.9e-05
+    },
+    {
+      "block": -1,
+      "count": 1,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.016540875,
+      "kernel": 0.0
+    },
+    {
+      "block": 0,
+      "count": 1,
+      "position": 0,
+      "arm": "source",
+      "wall": 0.005388333,
+      "kernel": 2e-05
+    },
+    {
+      "block": 0,
+      "count": 1,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.005402834,
+      "kernel": 2e-06
+    },
+    {
+      "block": 0,
+      "count": 1,
+      "position": 2,
+      "arm": "native",
+      "wall": 0.005527125,
+      "kernel": 1e-06
+    },
+    {
+      "block": 0,
+      "count": 1,
+      "position": 3,
+      "arm": "sbcl-script",
+      "wall": 0.0217565,
+      "kernel": 0.0
+    },
+    {
+      "block": 0,
+      "count": 1,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.017359083,
+      "kernel": 0.0
+    },
+    {
+      "block": 0,
+      "count": 1000,
+      "position": 0,
+      "arm": "source",
+      "wall": 0.005885292,
+      "kernel": 0.000375
+    },
+    {
+      "block": 0,
+      "count": 1000,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.005658167,
+      "kernel": 0.000303
+    },
+    {
+      "block": 0,
+      "count": 1000,
+      "position": 2,
+      "arm": "native",
+      "wall": 0.005776541,
+      "kernel": 0.000223
+    },
+    {
+      "block": 0,
+      "count": 1000,
+      "position": 3,
+      "arm": "sbcl-script",
+      "wall": 0.020067875,
+      "kernel": 9.5e-05
+    },
+    {
+      "block": 0,
+      "count": 1000,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.020435458,
+      "kernel": 9.4e-05
+    },
+    {
+      "block": 0,
+      "count": 10000,
+      "position": 0,
+      "arm": "source",
+      "wall": 0.008922125,
+      "kernel": 0.003352
+    },
+    {
+      "block": 0,
+      "count": 10000,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.008461083,
+      "kernel": 0.002955
+    },
+    {
+      "block": 0,
+      "count": 10000,
+      "position": 2,
+      "arm": "native",
+      "wall": 0.007369208,
+      "kernel": 0.001957
+    },
+    {
+      "block": 0,
+      "count": 10000,
+      "position": 3,
+      "arm": "sbcl-script",
+      "wall": 0.020958458,
+      "kernel": 0.000944
+    },
+    {
+      "block": 0,
+      "count": 10000,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.01974075,
+      "kernel": 0.001013
+    },
+    {
+      "block": 0,
+      "count": 100000,
+      "position": 0,
+      "arm": "source",
+      "wall": 0.039795625,
+      "kernel": 0.033912
+    },
+    {
+      "block": 0,
+      "count": 100000,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.035310791,
+      "kernel": 0.029561
+    },
+    {
+      "block": 0,
+      "count": 100000,
+      "position": 2,
+      "arm": "native",
+      "wall": 0.02539325,
+      "kernel": 0.019438
+    },
+    {
+      "block": 0,
+      "count": 100000,
+      "position": 3,
+      "arm": "sbcl-script",
+      "wall": 0.032243375,
+      "kernel": 0.009878
+    },
+    {
+      "block": 0,
+      "count": 100000,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.028263958,
+      "kernel": 0.009797
+    },
+    {
+      "block": 1,
+      "count": 100000,
+      "position": 0,
+      "arm": "plain",
+      "wall": 0.035368125,
+      "kernel": 0.029863
+    },
+    {
+      "block": 1,
+      "count": 100000,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.024621417,
+      "kernel": 0.019356
+    },
+    {
+      "block": 1,
+      "count": 100000,
+      "position": 2,
+      "arm": "sbcl-script",
+      "wall": 0.029768958,
+      "kernel": 0.00956
+    },
+    {
+      "block": 1,
+      "count": 100000,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.027397625,
+      "kernel": 0.009539
+    },
+    {
+      "block": 1,
+      "count": 100000,
+      "position": 4,
+      "arm": "source",
+      "wall": 0.039149333,
+      "kernel": 0.033792
+    },
+    {
+      "block": 1,
+      "count": 10000,
+      "position": 0,
+      "arm": "plain",
+      "wall": 0.008324792,
+      "kernel": 0.00294
+    },
+    {
+      "block": 1,
+      "count": 10000,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.007313334,
+      "kernel": 0.001943
+    },
+    {
+      "block": 1,
+      "count": 10000,
+      "position": 2,
+      "arm": "sbcl-script",
+      "wall": 0.020886042,
+      "kernel": 0.000941
+    },
+    {
+      "block": 1,
+      "count": 10000,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.017979959,
+      "kernel": 0.00094
+    },
+    {
+      "block": 1,
+      "count": 10000,
+      "position": 4,
+      "arm": "source",
+      "wall": 0.009017459,
+      "kernel": 0.003397
+    },
+    {
+      "block": 1,
+      "count": 1000,
+      "position": 0,
+      "arm": "plain",
+      "wall": 0.005604625,
+      "kernel": 0.00031
+    },
+    {
+      "block": 1,
+      "count": 1000,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.005347167,
+      "kernel": 0.000199
+    },
+    {
+      "block": 1,
+      "count": 1000,
+      "position": 2,
+      "arm": "sbcl-script",
+      "wall": 0.02049575,
+      "kernel": 0.000118
+    },
+    {
+      "block": 1,
+      "count": 1000,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.016479583,
+      "kernel": 8.9e-05
+    },
+    {
+      "block": 1,
+      "count": 1000,
+      "position": 4,
+      "arm": "source",
+      "wall": 0.005787208,
+      "kernel": 0.00037
+    },
+    {
+      "block": 1,
+      "count": 1,
+      "position": 0,
+      "arm": "plain",
+      "wall": 0.005302666,
+      "kernel": 2e-06
+    },
+    {
+      "block": 1,
+      "count": 1,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.005373875,
+      "kernel": 1e-06
+    },
+    {
+      "block": 1,
+      "count": 1,
+      "position": 2,
+      "arm": "sbcl-script",
+      "wall": 0.021016875,
+      "kernel": 0.0
+    },
+    {
+      "block": 1,
+      "count": 1,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.017238666,
+      "kernel": 1e-06
+    },
+    {
+      "block": 1,
+      "count": 1,
+      "position": 4,
+      "arm": "source",
+      "wall": 0.005564584,
+      "kernel": 2.1e-05
+    },
+    {
+      "block": 2,
+      "count": 1,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.005309458,
+      "kernel": 1e-06
+    },
+    {
+      "block": 2,
+      "count": 1,
+      "position": 1,
+      "arm": "sbcl-script",
+      "wall": 0.020084167,
+      "kernel": 1e-06
+    },
+    {
+      "block": 2,
+      "count": 1,
+      "position": 2,
+      "arm": "sbcl-fasl",
+      "wall": 0.016625042,
+      "kernel": 1e-06
+    },
+    {
+      "block": 2,
+      "count": 1,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.005512125,
+      "kernel": 2e-05
+    },
+    {
+      "block": 2,
+      "count": 1,
+      "position": 4,
+      "arm": "plain",
+      "wall": 0.005406375,
+      "kernel": 1e-06
+    },
+    {
+      "block": 2,
+      "count": 1000,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.005680208,
+      "kernel": 0.000205
+    },
+    {
+      "block": 2,
+      "count": 1000,
+      "position": 1,
+      "arm": "sbcl-script",
+      "wall": 0.020285792,
+      "kernel": 0.000113
+    },
+    {
+      "block": 2,
+      "count": 1000,
+      "position": 2,
+      "arm": "sbcl-fasl",
+      "wall": 0.016838625,
+      "kernel": 8.7e-05
+    },
+    {
+      "block": 2,
+      "count": 1000,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.006182209,
+      "kernel": 0.000357
+    },
+    {
+      "block": 2,
+      "count": 1000,
+      "position": 4,
+      "arm": "plain",
+      "wall": 0.005913833,
+      "kernel": 0.00031
+    },
+    {
+      "block": 2,
+      "count": 10000,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.007472334,
+      "kernel": 0.001929
+    },
+    {
+      "block": 2,
+      "count": 10000,
+      "position": 1,
+      "arm": "sbcl-script",
+      "wall": 0.021883208,
+      "kernel": 0.000996
+    },
+    {
+      "block": 2,
+      "count": 10000,
+      "position": 2,
+      "arm": "sbcl-fasl",
+      "wall": 0.017981375,
+      "kernel": 0.000963
+    },
+    {
+      "block": 2,
+      "count": 10000,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.008864125,
+      "kernel": 0.003367
+    },
+    {
+      "block": 2,
+      "count": 10000,
+      "position": 4,
+      "arm": "plain",
+      "wall": 0.008229416,
+      "kernel": 0.002942
+    },
+    {
+      "block": 2,
+      "count": 100000,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.024727833,
+      "kernel": 0.019362
+    },
+    {
+      "block": 2,
+      "count": 100000,
+      "position": 1,
+      "arm": "sbcl-script",
+      "wall": 0.030514458,
+      "kernel": 0.009615
+    },
+    {
+      "block": 2,
+      "count": 100000,
+      "position": 2,
+      "arm": "sbcl-fasl",
+      "wall": 0.027403917,
+      "kernel": 0.009275
+    },
+    {
+      "block": 2,
+      "count": 100000,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.0398995,
+      "kernel": 0.034038
+    },
+    {
+      "block": 2,
+      "count": 100000,
+      "position": 4,
+      "arm": "plain",
+      "wall": 0.034819708,
+      "kernel": 0.02926
+    },
+    {
+      "block": 3,
+      "count": 100000,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.03031475,
+      "kernel": 0.009612
+    },
+    {
+      "block": 3,
+      "count": 100000,
+      "position": 1,
+      "arm": "sbcl-fasl",
+      "wall": 0.026370666,
+      "kernel": 0.009364
+    },
+    {
+      "block": 3,
+      "count": 100000,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.039343083,
+      "kernel": 0.033547
+    },
+    {
+      "block": 3,
+      "count": 100000,
+      "position": 3,
+      "arm": "plain",
+      "wall": 0.035065584,
+      "kernel": 0.0296
+    },
+    {
+      "block": 3,
+      "count": 100000,
+      "position": 4,
+      "arm": "native",
+      "wall": 0.024589459,
+      "kernel": 0.019264
+    },
+    {
+      "block": 3,
+      "count": 10000,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.02120825,
+      "kernel": 0.000925
+    },
+    {
+      "block": 3,
+      "count": 10000,
+      "position": 1,
+      "arm": "sbcl-fasl",
+      "wall": 0.017781166,
+      "kernel": 0.000946
+    },
+    {
+      "block": 3,
+      "count": 10000,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.009059084,
+      "kernel": 0.003356
+    },
+    {
+      "block": 3,
+      "count": 10000,
+      "position": 3,
+      "arm": "plain",
+      "wall": 0.008411042,
+      "kernel": 0.002985
+    },
+    {
+      "block": 3,
+      "count": 10000,
+      "position": 4,
+      "arm": "native",
+      "wall": 0.007459,
+      "kernel": 0.001961
+    },
+    {
+      "block": 3,
+      "count": 1000,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.020430334,
+      "kernel": 9.1e-05
+    },
+    {
+      "block": 3,
+      "count": 1000,
+      "position": 1,
+      "arm": "sbcl-fasl",
+      "wall": 0.017420542,
+      "kernel": 9e-05
+    },
+    {
+      "block": 3,
+      "count": 1000,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.00582175,
+      "kernel": 0.000354
+    },
+    {
+      "block": 3,
+      "count": 1000,
+      "position": 3,
+      "arm": "plain",
+      "wall": 0.005791375,
+      "kernel": 0.000302
+    },
+    {
+      "block": 3,
+      "count": 1000,
+      "position": 4,
+      "arm": "native",
+      "wall": 0.005703125,
+      "kernel": 0.000199
+    },
+    {
+      "block": 3,
+      "count": 1,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.020090208,
+      "kernel": 0.0
+    },
+    {
+      "block": 3,
+      "count": 1,
+      "position": 1,
+      "arm": "sbcl-fasl",
+      "wall": 0.01807,
+      "kernel": 0.0
+    },
+    {
+      "block": 3,
+      "count": 1,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.006167875,
+      "kernel": 1.9e-05
+    },
+    {
+      "block": 3,
+      "count": 1,
+      "position": 3,
+      "arm": "plain",
+      "wall": 0.006378333,
+      "kernel": 2e-06
+    },
+    {
+      "block": 3,
+      "count": 1,
+      "position": 4,
+      "arm": "native",
+      "wall": 0.006446416,
+      "kernel": 0.0
+    },
+    {
+      "block": 4,
+      "count": 1,
+      "position": 0,
+      "arm": "sbcl-fasl",
+      "wall": 0.029365,
+      "kernel": 0.0
+    },
+    {
+      "block": 4,
+      "count": 1,
+      "position": 1,
+      "arm": "source",
+      "wall": 0.006406542,
+      "kernel": 2.2e-05
+    },
+    {
+      "block": 4,
+      "count": 1,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.00604125,
+      "kernel": 2e-06
+    },
+    {
+      "block": 4,
+      "count": 1,
+      "position": 3,
+      "arm": "native",
+      "wall": 0.006037375,
+      "kernel": 1e-06
+    },
+    {
+      "block": 4,
+      "count": 1,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.027133125,
+      "kernel": 0.0
+    },
+    {
+      "block": 4,
+      "count": 1000,
+      "position": 0,
+      "arm": "sbcl-fasl",
+      "wall": 0.019175166,
+      "kernel": 9.7e-05
+    },
+    {
+      "block": 4,
+      "count": 1000,
+      "position": 1,
+      "arm": "source",
+      "wall": 0.006009416,
+      "kernel": 0.000361
+    },
+    {
+      "block": 4,
+      "count": 1000,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.005781542,
+      "kernel": 0.000314
+    },
+    {
+      "block": 4,
+      "count": 1000,
+      "position": 3,
+      "arm": "native",
+      "wall": 0.005726,
+      "kernel": 0.000204
+    },
+    {
+      "block": 4,
+      "count": 1000,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.021701084,
+      "kernel": 9.1e-05
+    },
+    {
+      "block": 4,
+      "count": 10000,
+      "position": 0,
+      "arm": "sbcl-fasl",
+      "wall": 0.019290583,
+      "kernel": 0.001042
+    },
+    {
+      "block": 4,
+      "count": 10000,
+      "position": 1,
+      "arm": "source",
+      "wall": 0.008966167,
+      "kernel": 0.003324
+    },
+    {
+      "block": 4,
+      "count": 10000,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.008777834,
+      "kernel": 0.002966
+    },
+    {
+      "block": 4,
+      "count": 10000,
+      "position": 3,
+      "arm": "native",
+      "wall": 0.007794875,
+      "kernel": 0.001957
+    },
+    {
+      "block": 4,
+      "count": 10000,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.03585075,
+      "kernel": 0.000996
+    },
+    {
+      "block": 4,
+      "count": 100000,
+      "position": 0,
+      "arm": "sbcl-fasl",
+      "wall": 0.033849,
+      "kernel": 0.009733
+    },
+    {
+      "block": 4,
+      "count": 100000,
+      "position": 1,
+      "arm": "source",
+      "wall": 0.04109575,
+      "kernel": 0.034499
+    },
+    {
+      "block": 4,
+      "count": 100000,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.03617825,
+      "kernel": 0.030046
+    },
+    {
+      "block": 4,
+      "count": 100000,
+      "position": 3,
+      "arm": "native",
+      "wall": 0.026324542,
+      "kernel": 0.019815
+    },
+    {
+      "block": 4,
+      "count": 100000,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.039425083,
+      "kernel": 0.009987
+    },
+    {
+      "block": 5,
+      "count": 100000,
+      "position": 0,
+      "arm": "sbcl-fasl",
+      "wall": 0.029940292,
+      "kernel": 0.009782
+    },
+    {
+      "block": 5,
+      "count": 100000,
+      "position": 1,
+      "arm": "sbcl-script",
+      "wall": 0.03232625,
+      "kernel": 0.009786
+    },
+    {
+      "block": 5,
+      "count": 100000,
+      "position": 2,
+      "arm": "native",
+      "wall": 0.026710458,
+      "kernel": 0.020199
+    },
+    {
+      "block": 5,
+      "count": 100000,
+      "position": 3,
+      "arm": "plain",
+      "wall": 0.036449417,
+      "kernel": 0.030018
+    },
+    {
+      "block": 5,
+      "count": 100000,
+      "position": 4,
+      "arm": "source",
+      "wall": 0.041228333,
+      "kernel": 0.034807
+    },
+    {
+      "block": 5,
+      "count": 10000,
+      "position": 0,
+      "arm": "sbcl-fasl",
+      "wall": 0.019161125,
+      "kernel": 0.000955
+    },
+    {
+      "block": 5,
+      "count": 10000,
+      "position": 1,
+      "arm": "sbcl-script",
+      "wall": 0.022925875,
+      "kernel": 0.000972
+    },
+    {
+      "block": 5,
+      "count": 10000,
+      "position": 2,
+      "arm": "native",
+      "wall": 0.008126958,
+      "kernel": 0.002009
+    },
+    {
+      "block": 5,
+      "count": 10000,
+      "position": 3,
+      "arm": "plain",
+      "wall": 0.009441584,
+      "kernel": 0.003315
+    },
+    {
+      "block": 5,
+      "count": 10000,
+      "position": 4,
+      "arm": "source",
+      "wall": 0.00934875,
+      "kernel": 0.003467
+    },
+    {
+      "block": 5,
+      "count": 1000,
+      "position": 0,
+      "arm": "sbcl-fasl",
+      "wall": 0.01910025,
+      "kernel": 9.7e-05
+    },
+    {
+      "block": 5,
+      "count": 1000,
+      "position": 1,
+      "arm": "sbcl-script",
+      "wall": 0.023178875,
+      "kernel": 0.000113
+    },
+    {
+      "block": 5,
+      "count": 1000,
+      "position": 2,
+      "arm": "native",
+      "wall": 0.006655542,
+      "kernel": 0.000223
+    },
+    {
+      "block": 5,
+      "count": 1000,
+      "position": 3,
+      "arm": "plain",
+      "wall": 0.006334791,
+      "kernel": 0.000338
+    },
+    {
+      "block": 5,
+      "count": 1000,
+      "position": 4,
+      "arm": "source",
+      "wall": 0.006858083,
+      "kernel": 0.000384
+    },
+    {
+      "block": 5,
+      "count": 1,
+      "position": 0,
+      "arm": "sbcl-fasl",
+      "wall": 0.01869075,
+      "kernel": 0.0
+    },
+    {
+      "block": 5,
+      "count": 1,
+      "position": 1,
+      "arm": "sbcl-script",
+      "wall": 0.021549083,
+      "kernel": 0.0
+    },
+    {
+      "block": 5,
+      "count": 1,
+      "position": 2,
+      "arm": "native",
+      "wall": 0.006227709,
+      "kernel": 1e-06
+    },
+    {
+      "block": 5,
+      "count": 1,
+      "position": 3,
+      "arm": "plain",
+      "wall": 0.006547291,
+      "kernel": 2e-06
+    },
+    {
+      "block": 5,
+      "count": 1,
+      "position": 4,
+      "arm": "source",
+      "wall": 0.006061625,
+      "kernel": 2.1e-05
+    },
+    {
+      "block": 6,
+      "count": 1,
+      "position": 0,
+      "arm": "source",
+      "wall": 0.006256917,
+      "kernel": 2e-05
+    },
+    {
+      "block": 6,
+      "count": 1,
+      "position": 1,
+      "arm": "sbcl-fasl",
+      "wall": 0.018632917,
+      "kernel": 0.0
+    },
+    {
+      "block": 6,
+      "count": 1,
+      "position": 2,
+      "arm": "sbcl-script",
+      "wall": 0.021625667,
+      "kernel": 0.0
+    },
+    {
+      "block": 6,
+      "count": 1,
+      "position": 3,
+      "arm": "native",
+      "wall": 0.006260333,
+      "kernel": 1e-06
+    },
+    {
+      "block": 6,
+      "count": 1,
+      "position": 4,
+      "arm": "plain",
+      "wall": 0.006017375,
+      "kernel": 2e-06
+    },
+    {
+      "block": 6,
+      "count": 1000,
+      "position": 0,
+      "arm": "source",
+      "wall": 0.006660125,
+      "kernel": 0.000469
+    },
+    {
+      "block": 6,
+      "count": 1000,
+      "position": 1,
+      "arm": "sbcl-fasl",
+      "wall": 0.018641542,
+      "kernel": 9.4e-05
+    },
+    {
+      "block": 6,
+      "count": 1000,
+      "position": 2,
+      "arm": "sbcl-script",
+      "wall": 0.022011458,
+      "kernel": 9.5e-05
+    },
+    {
+      "block": 6,
+      "count": 1000,
+      "position": 3,
+      "arm": "native",
+      "wall": 0.00617825,
+      "kernel": 0.000199
+    },
+    {
+      "block": 6,
+      "count": 1000,
+      "position": 4,
+      "arm": "plain",
+      "wall": 0.006433625,
+      "kernel": 0.000304
+    },
+    {
+      "block": 6,
+      "count": 10000,
+      "position": 0,
+      "arm": "source",
+      "wall": 0.009840958,
+      "kernel": 0.003528
+    },
+    {
+      "block": 6,
+      "count": 10000,
+      "position": 1,
+      "arm": "sbcl-fasl",
+      "wall": 0.019705834,
+      "kernel": 0.00099
+    },
+    {
+      "block": 6,
+      "count": 10000,
+      "position": 2,
+      "arm": "sbcl-script",
+      "wall": 0.022435416,
+      "kernel": 0.000999
+    },
+    {
+      "block": 6,
+      "count": 10000,
+      "position": 3,
+      "arm": "native",
+      "wall": 0.007667417,
+      "kernel": 0.001965
+    },
+    {
+      "block": 6,
+      "count": 10000,
+      "position": 4,
+      "arm": "plain",
+      "wall": 0.008516,
+      "kernel": 0.002941
+    },
+    {
+      "block": 6,
+      "count": 100000,
+      "position": 0,
+      "arm": "source",
+      "wall": 0.039422583,
+      "kernel": 0.033403
+    },
+    {
+      "block": 6,
+      "count": 100000,
+      "position": 1,
+      "arm": "sbcl-fasl",
+      "wall": 0.033459834,
+      "kernel": 0.009751
+    },
+    {
+      "block": 6,
+      "count": 100000,
+      "position": 2,
+      "arm": "sbcl-script",
+      "wall": 0.033204583,
+      "kernel": 0.010717
+    },
+    {
+      "block": 6,
+      "count": 100000,
+      "position": 3,
+      "arm": "native",
+      "wall": 0.024759875,
+      "kernel": 0.019187
+    },
+    {
+      "block": 6,
+      "count": 100000,
+      "position": 4,
+      "arm": "plain",
+      "wall": 0.034615,
+      "kernel": 0.029235
+    },
+    {
+      "block": 7,
+      "count": 100000,
+      "position": 0,
+      "arm": "plain",
+      "wall": 0.035796709,
+      "kernel": 0.029811
+    },
+    {
+      "block": 7,
+      "count": 100000,
+      "position": 1,
+      "arm": "source",
+      "wall": 0.0393015,
+      "kernel": 0.033602
+    },
+    {
+      "block": 7,
+      "count": 100000,
+      "position": 2,
+      "arm": "sbcl-fasl",
+      "wall": 0.027573041,
+      "kernel": 0.009542
+    },
+    {
+      "block": 7,
+      "count": 100000,
+      "position": 3,
+      "arm": "sbcl-script",
+      "wall": 0.031040375,
+      "kernel": 0.00982
+    },
+    {
+      "block": 7,
+      "count": 100000,
+      "position": 4,
+      "arm": "native",
+      "wall": 0.024802042,
+      "kernel": 0.019334
+    },
+    {
+      "block": 7,
+      "count": 10000,
+      "position": 0,
+      "arm": "plain",
+      "wall": 0.030626458,
+      "kernel": 0.003287
+    },
+    {
+      "block": 7,
+      "count": 10000,
+      "position": 1,
+      "arm": "source",
+      "wall": 0.011632041,
+      "kernel": 0.003561
+    },
+    {
+      "block": 7,
+      "count": 10000,
+      "position": 2,
+      "arm": "sbcl-fasl",
+      "wall": 0.042419834,
+      "kernel": 0.00103
+    },
+    {
+      "block": 7,
+      "count": 10000,
+      "position": 3,
+      "arm": "sbcl-script",
+      "wall": 0.025661625,
+      "kernel": 0.001013
+    },
+    {
+      "block": 7,
+      "count": 10000,
+      "position": 4,
+      "arm": "native",
+      "wall": 0.007931792,
+      "kernel": 0.001946
+    },
+    {
+      "block": 7,
+      "count": 1000,
+      "position": 0,
+      "arm": "plain",
+      "wall": 0.006051833,
+      "kernel": 0.000321
+    },
+    {
+      "block": 7,
+      "count": 1000,
+      "position": 1,
+      "arm": "source",
+      "wall": 0.00669025,
+      "kernel": 0.000353
+    },
+    {
+      "block": 7,
+      "count": 1000,
+      "position": 2,
+      "arm": "sbcl-fasl",
+      "wall": 0.018601083,
+      "kernel": 9.2e-05
+    },
+    {
+      "block": 7,
+      "count": 1000,
+      "position": 3,
+      "arm": "sbcl-script",
+      "wall": 0.021687125,
+      "kernel": 0.000114
+    },
+    {
+      "block": 7,
+      "count": 1000,
+      "position": 4,
+      "arm": "native",
+      "wall": 0.005935583,
+      "kernel": 0.000205
+    },
+    {
+      "block": 7,
+      "count": 1,
+      "position": 0,
+      "arm": "plain",
+      "wall": 0.005461291,
+      "kernel": 1e-06
+    },
+    {
+      "block": 7,
+      "count": 1,
+      "position": 1,
+      "arm": "source",
+      "wall": 0.006034375,
+      "kernel": 2.1e-05
+    },
+    {
+      "block": 7,
+      "count": 1,
+      "position": 2,
+      "arm": "sbcl-fasl",
+      "wall": 0.016870291,
+      "kernel": 0.0
+    },
+    {
+      "block": 7,
+      "count": 1,
+      "position": 3,
+      "arm": "sbcl-script",
+      "wall": 0.020398792,
+      "kernel": 0.0
+    },
+    {
+      "block": 7,
+      "count": 1,
+      "position": 4,
+      "arm": "native",
+      "wall": 0.006290084,
+      "kernel": 1e-06
+    },
+    {
+      "block": 8,
+      "count": 1,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.008497416,
+      "kernel": 1e-06
+    },
+    {
+      "block": 8,
+      "count": 1,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.007076834,
+      "kernel": 1e-06
+    },
+    {
+      "block": 8,
+      "count": 1,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.008436125,
+      "kernel": 2.2e-05
+    },
+    {
+      "block": 8,
+      "count": 1,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.034108125,
+      "kernel": 1e-06
+    },
+    {
+      "block": 8,
+      "count": 1,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.027511042,
+      "kernel": 0.0
+    },
+    {
+      "block": 8,
+      "count": 1000,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.005741209,
+      "kernel": 0.000223
+    },
+    {
+      "block": 8,
+      "count": 1000,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.007226584,
+      "kernel": 0.000322
+    },
+    {
+      "block": 8,
+      "count": 1000,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.007329791,
+      "kernel": 0.000365
+    },
+    {
+      "block": 8,
+      "count": 1000,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.022723583,
+      "kernel": 0.000116
+    },
+    {
+      "block": 8,
+      "count": 1000,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.02280275,
+      "kernel": 9.5e-05
+    },
+    {
+      "block": 8,
+      "count": 10000,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.008159208,
+      "kernel": 0.001992
+    },
+    {
+      "block": 8,
+      "count": 10000,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.009258041,
+      "kernel": 0.002997
+    },
+    {
+      "block": 8,
+      "count": 10000,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.009572416,
+      "kernel": 0.003394
+    },
+    {
+      "block": 8,
+      "count": 10000,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.021190375,
+      "kernel": 0.001018
+    },
+    {
+      "block": 8,
+      "count": 10000,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.023852375,
+      "kernel": 0.000968
+    },
+    {
+      "block": 8,
+      "count": 100000,
+      "position": 0,
+      "arm": "native",
+      "wall": 0.025807625,
+      "kernel": 0.019755
+    },
+    {
+      "block": 8,
+      "count": 100000,
+      "position": 1,
+      "arm": "plain",
+      "wall": 0.03565125,
+      "kernel": 0.029665
+    },
+    {
+      "block": 8,
+      "count": 100000,
+      "position": 2,
+      "arm": "source",
+      "wall": 0.041444667,
+      "kernel": 0.034837
+    },
+    {
+      "block": 8,
+      "count": 100000,
+      "position": 3,
+      "arm": "sbcl-fasl",
+      "wall": 0.034577917,
+      "kernel": 0.00999
+    },
+    {
+      "block": 8,
+      "count": 100000,
+      "position": 4,
+      "arm": "sbcl-script",
+      "wall": 0.032046709,
+      "kernel": 0.009752
+    },
+    {
+      "block": 9,
+      "count": 100000,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.033700958,
+      "kernel": 0.010214
+    },
+    {
+      "block": 9,
+      "count": 100000,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.026591417,
+      "kernel": 0.019782
+    },
+    {
+      "block": 9,
+      "count": 100000,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.035427875,
+      "kernel": 0.029402
+    },
+    {
+      "block": 9,
+      "count": 100000,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.039925458,
+      "kernel": 0.033953
+    },
+    {
+      "block": 9,
+      "count": 100000,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.036603167,
+      "kernel": 0.011908
+    },
+    {
+      "block": 9,
+      "count": 10000,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.026488041,
+      "kernel": 0.001083
+    },
+    {
+      "block": 9,
+      "count": 10000,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.007651375,
+      "kernel": 0.001926
+    },
+    {
+      "block": 9,
+      "count": 10000,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.008590334,
+      "kernel": 0.002969
+    },
+    {
+      "block": 9,
+      "count": 10000,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.009431375,
+      "kernel": 0.003402
+    },
+    {
+      "block": 9,
+      "count": 10000,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.019249042,
+      "kernel": 0.001033
+    },
+    {
+      "block": 9,
+      "count": 1000,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.021837917,
+      "kernel": 9.4e-05
+    },
+    {
+      "block": 9,
+      "count": 1000,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.006260291,
+      "kernel": 0.000214
+    },
+    {
+      "block": 9,
+      "count": 1000,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.006365959,
+      "kernel": 0.000303
+    },
+    {
+      "block": 9,
+      "count": 1000,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.00715675,
+      "kernel": 0.000385
+    },
+    {
+      "block": 9,
+      "count": 1000,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.033610542,
+      "kernel": 0.000105
+    },
+    {
+      "block": 9,
+      "count": 1,
+      "position": 0,
+      "arm": "sbcl-script",
+      "wall": 0.030183833,
+      "kernel": 1e-06
+    },
+    {
+      "block": 9,
+      "count": 1,
+      "position": 1,
+      "arm": "native",
+      "wall": 0.006836959,
+      "kernel": 0.0
+    },
+    {
+      "block": 9,
+      "count": 1,
+      "position": 2,
+      "arm": "plain",
+      "wall": 0.006337375,
+      "kernel": 2e-06
+    },
+    {
+      "block": 9,
+      "count": 1,
+      "position": 3,
+      "arm": "source",
+      "wall": 0.006574875,
+      "kernel": 1.7e-05
+    },
+    {
+      "block": 9,
+      "count": 1,
+      "position": 4,
+      "arm": "sbcl-fasl",
+      "wall": 0.02728275,
+      "kernel": 1e-06
+    }
+  ]
+}

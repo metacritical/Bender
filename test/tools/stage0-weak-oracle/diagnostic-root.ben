@@ -1,0 +1,18 @@
+# AI-authored diagnostic: expected to fail on the observed build; not a CI test.
+# A prior weak read can retain the referent; do not use this as an oracle.
+# AI-authored language-level control, deliberately not a root-exclusivity proof.
+(def weak (array/weak 1))
+(def holder @[])
+(defn setup []
+  (def b @[731])
+  (array/push holder b)
+  (array/push weak b))
+(setup)
+(defn check-held []
+  (gccollect)
+  (assert (not= nil (get weak 0)) "strong holder must preserve weak referent"))
+(check-held)
+(put holder 0 nil)
+(gccollect)
+(assert (= nil (get weak 0)) "unheld referent must clear")
+(print "Bender weak holder control: ok")
