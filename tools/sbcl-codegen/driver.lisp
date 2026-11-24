@@ -29,7 +29,8 @@
                (when (and (eq (car form) 'inline) (every #'symbolp (cdr form)))
                  (setf inline-names (append (cdr form) inline-names)))
                (walk (car form)) (walk (cdr form)))))
-    (let ((*package* (find-package :cl-user)) (*read-eval* nil))
+    ;; The trusted source was already read with #. enabled by COMPILE-FILE.
+    (let ((*package* (find-package :cl-user)) (*read-eval* t))
       (with-open-file (in source)
         (loop for form = (read in nil :eof) until (eq form :eof) do
           (when (and (consp form) (eq (car form) 'in-package))
