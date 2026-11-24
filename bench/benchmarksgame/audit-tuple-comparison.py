@@ -12,8 +12,11 @@ root = Path(sys.argv[1])
 manifest = json.loads((root/'manifest.json').read_text())
 results = json.loads((root/'results.json').read_text())
 builds = json.loads((root/'builds.json').read_text())
-coverage = json.loads((root/'work-profile-summary.json').read_text())
-assert list(results) == list(manifest['cases']) == list(builds) == list(coverage)
+coverage_path = root/'work-profile-summary.json'
+coverage = json.loads(coverage_path.read_text()) if coverage_path.is_file() else None
+assert list(results) == list(manifest['cases']) == list(builds)
+if coverage is not None:
+    assert list(results) == list(coverage)
 
 rng = random.Random(manifest['seed'])
 pairs = manifest['pairs']
@@ -23,7 +26,8 @@ for case, pre in manifest['cases'].items():
     c = builds[case]
     assert all(c[a]['status']==0 and not c[a]['tuple_emitted'] for a in ('off','default'))
     assert c['off']['native_sha256']==c['default']['native_sha256']
-    assert coverage[case]['off']==coverage[case]['on']
+    if coverage is not None:
+        assert coverage[case]['off']==coverage[case]['on']
     assert not results[case]['failures']
     for arm in pre['valid']:
         assert pre['rows'][arm]['small']['status']==0
@@ -53,7 +57,10 @@ for case, pre in manifest['cases'].items():
         if a not in times or b not in times:
             continue
         logs = [math.log(y/x) for x,y in zip(times[a],times[b])]
-        samples = sorted(math.exp(statistics.mean([logs[int(rng.random()*pairs)] for _ in range(pairs)]))
+        # Match compare-tuples.py exactly: the seeded audit must consume the
+        # same PRNG operations as the producer, not merely draw from the same
+        # distribution with a different random-selection implementation.
+        samples = sorted(math.exp(statistics.mean(rng.choices(logs, k=pairs)))
                          for _ in range(10000))
         want[f'{b}/{a}'] = dict(control_ns=statistics.median(times[a]),
                                comparison_ns=statistics.median(times[b]),
@@ -62,4 +69,5 @@ for case, pre in manifest['cases'].items():
         comparisons += 1
     assert want==results[case]['comparisons']
 assert len(list((root/'trials').glob('*/*.json')))==observations
-print(f'Audited {observations} warm/retained runs, {comparisons} paired summaries, all output identities and nine coverage controls.')
+suffix = ' and nine coverage controls' if coverage is not None else ''
+print(f'Audited {observations} warm/retained runs, {comparisons} paired summaries, all output identities{suffix}.')

@@ -57,6 +57,33 @@ before timing anything if one does not match), then reports mean/min/max
 elapsed seconds. It builds `--aot --native` images for the three programs that
 had native builds before this suite existed.
 
+Matched Bender/SBCL study (requires SBCL; defaults to
+`/opt/homebrew/bin/sbcl`, override with `SBCL=/path/to/sbcl`):
+
+```sh
+root=$(mktemp -d "$PWD/build/benchmarksgame-nine-XXXXXXXX")
+mkdir -p "$root/checkout"
+ln -s "$PWD/bench" "$root/checkout/bench"
+ln -s "$PWD/build" "$root/checkout/build"
+ln -s "$PWD/tools" "$root/checkout/tools"
+python3 bench/benchmarksgame/compare-tuples.py build "$root"
+python3 bench/benchmarksgame/compare-tuples.py sbcl-build "$root"
+python3 bench/benchmarksgame/compare-tuples.py check "$root"
+python3 bench/benchmarksgame/compare-tuples.py measure "$root"
+python3 bench/benchmarksgame/audit-tuple-comparison.py "$root"
+```
+
+This records tool, binary, input, build-record, source, and output hashes and
+runs one warmup plus five balanced paired observations per arm. The offline
+auditor recomputes retained record structure and bootstrap summaries; it does
+not independently reopen every manifest file path and rehash every artifact, so
+keep the complete result root and verify its manifest paths separately when
+making a provenance claim. The SBCL ports use optimized
+Common Lisp representations; several are algorithm/output-equivalent rather
+than representation-identical to Bender. In particular regex-redux compares
+Bender PEGs with a fixed ANSI Common Lisp matcher, so it is program-level
+performance evidence rather than a regex-engine comparison.
+
 Individual native/PGO build, which the suite is expected to support:
 
 ```sh

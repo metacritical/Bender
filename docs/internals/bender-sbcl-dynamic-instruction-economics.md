@@ -1,0 +1,52 @@
+# Bender versus SBCL: dynamic instruction economics
+
+AI-authored study under user direction. **The available data do not measure a cross-runtime retired-instruction ratio.** The comparison combines a historical, small-input Bender work census with a separate later full-program timing study and a fresh macOS tooling probe. They answer different questions and must not be divided into each other or treated as a controlled same-build experiment.
+
+## Scope and provenance
+
+The [tuple rerun](benchmarks-game-tuple-results.md) used Apple M2 Pro, macOS 26.6.2, SBCL 2.6.10, and Bender unprofiled hybrid native AOT, based on `5f56e781`. Its small-reference-input telemetry files are under [`benchmarks-game-tuple-evidence/work-profiles/`](benchmarks-game-tuple-evidence/work-profiles/); input mapping is in `bench/benchmarksgame/compare-tuples.py` and original source/image hashes in `benchmarks-game-tuple-evidence/manifest.json`. The default and tuple-off deterministic vectors matched; that is a two-build check, not five same-binary repeatability trials. Telemetry was collected separately from wall timing. The binary-trees log reports `native executor registration refused id=3`; zero native work is observed for this build, not proof that binary trees cannot be compiled in general.
+
+The later [nine-program baseline](benchmarks-game-sbcl-nine-results.md) used a different working tree based on `f42bc2a2` plus outstanding changes, including AI-authored SBCL ports. Five sequential paired observations after warmup, alternating order, checked exact performance-size stdout and status. The SBCL programs implement matching output/algorithms but differ in data representations and implementation; this is full-process comparison, not an identical instruction stream. That study's local build evidence may not be portable; its reported summaries are reproduced below, not independently remeasured here. Output parity is not a proof of equal dynamic operations.
+
+## Bender small-input work vectors
+
+Values are full-process counts including setup. `D` is interpreted dispatches; `C` interpreted Bender-function calls; `N` Tier-B native ticks; `E` global native-to-VM exits; `B` generated native boundary exits. `A` is GC-object allocations, `bytes` requested allocation bytes, `bar` barrier calls. Collections are major / global-minor / fiber-minor / process-minor. The profiles contain **zero chained calls** in all four rows. `E` and `B` are distinct instrumentation sites, not additive or interchangeable.
+
+| Workload/input | D | C | N | Native entries | E | B | A | bytes | bar | Collections |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| fannkuch 7 | 20,254 | 5,044 | 1,101,967 | 25,246 | 18,741 | 5,041 | 7,725 | 582,897 | 154,280 | 0/0/0/0 |
+| nbody 1,000 | 4,071 | 1,016 | 744,592 | 3,231 | 1,020 | 1,005 | 7,764 | 584,366 | 88,180 | 0/0/0/0 |
+| binary-trees depth 10 | 2,588,848 | 271,710 | 0 | 0 | 0 | 0 | 143,579 | 4,930,469 | 147,634 | 1/0/2/0 |
+| fasta 1,000 | 286,046 | 16,185 | 432,369 | 59,642 | 59,317 | 25,245 | 8,481 | 631,127 | 13,448 | 0/0/0/0 |
+
+Counter definitions and limitations are specified in [work-counters.md](work-counters.md). A dispatch counts one interpreter opcode entry; an NX tick is a generated work tick, sometimes before guards or polls and sometimes covering fused PCs. **Neither is a CPU instruction**, nor are they mutually convertible. C excludes C-function calls and tail calls; chains, kernel invocations, helper calls and all CPU instructions are not captured by C. Global exits and per-executor boundary exits count different paths. GC requested bytes exclude fragmentation, external buffers and pressure; barriers count calls even when they immediately return. GC values are advisory and process-wide setup can dominate these small inputs. Instrumentation changes runtime costs; counters are not timing samples.
+
+Useful within-vector ratios, not CPU shares: fannkuch has 4.02 dispatches/interpreted call, 54.4 native ticks/dispatch and 19.97 barriers/allocation; nbody 4.01, 182.9 and 11.36 respectively; binary-trees 9.53 dispatches/call, no native ticks and 1.03 barriers/allocation; fasta 17.67, 1.51 and 1.59. These are descriptive ratios of different event counts, not cost conversion factors. Likewise global exits per native entry are 0.742, 0.316, undefined and 0.995 respectively: entries include resumes/chains, and exits need not pair one-for-one. Fasta's boundary exits per native entry are 0.423; no subtraction is justified as an exact count of a particular other mechanism.
+
+## Matched full-program elapsed time, separate experiment
+
+The following named inputs and paired geometric means are from the later nine-program baseline. Medians are shown separately; their quotient need not equal the paired geometric mean. Intervals are its bootstrap intervals, not uncertainty for counter ratios. Startup, output and teardown are included.
+
+| Workload/input | Bender median | SBCL median | Paired Bender/SBCL [95% interval] |
+|---|---:|---:|---:|
+| fannkuch 10 | 3,598.26 ms | 242.55 ms | 14.912 [14.606, 15.225] |
+| nbody 5,000,000 | 11,816.32 ms | 9,052.18 ms | 1.302 [1.284, 1.315] |
+| binary-trees depth 16 | 2,425.07 ms | 129.60 ms | 17.433 [15.414, 18.639] |
+| fasta 700,000 | 1,737.24 ms | 184.78 ms | 9.345 [9.105, 9.578] |
+
+No extrapolation from small counts to these larger timings is justified, particularly across builds and GC thresholds. The earlier [fannkuch artifact study](fannkuch-sbcl-artifact-analysis.md) provides a separate N=10 Bender profile: 1,229,541,492 native ticks, 15,225,862 dispatches, 3,628,804 interpreted calls, 13,492,902 global exits, 3,628,801 boundary exits, 177,235,270 barriers, 7,725 allocations and no GC cycles, **before** its immediate-value barrier-elision change. These are not the later nine-program image's counters. Its N=10 barrier A/B reduced calls to 13,142 and reported a 0.8785 median time ratio, a mechanism-specific result conditional on those builds and host conditions.
+
+## What the evidence supports
+
+* **Fannkuch:** small-input ticks concentrate in `count-flips` (739,198/1,101,967 = 67.1%) and `fannkuch-core` (32.9%). The earlier N=10 artifact study shows boxed frame slots, callable-array read/write helpers, polls and one count-flips boundary exit per permutation, while SBCL's fixnum arrays use direct indexed loads/stores and its inlined hot core has no allocation or function call in the inspected disassembly. Its sample found array stores/barrier helper and reads hot. This supports helper, representation and boundary work as concrete suspects; barrier A/B shows one material cost. It does not give a machine-instruction ratio or a complete time breakdown.
+* **Nbody:** 726,346/744,592 = 97.6% of ticks are in `advance`; 995 of its generated boundary exits occur there. Low dispatch count does not imply low CPU work: native executors can call helpers and manipulate boxed slots. Both ports use general vectors of double floats; boxing/unboxing and helper work are plausible, not quantified by this vector. The earlier fannkuch study reports an independent nbody barrier-elision median ratio of 0.9164 on its builds; do not transfer this effect numerically to the later timing baseline.
+* **Binary trees:** this profile is entirely interpreter-dispatched at this native tier, with 271,710 counted calls, 143,579 GC-object allocations and three observed collections, unlike the other small runs. This makes interpreter expansion, recursion and allocation/GC strong investigation targets, not proven time shares. SBCL's port uses one cons per node and recursive construction/checking; allocation is present on both sides, and representations/collectors differ. Zero Bender native ops follows the observed registration refusal and must not be generalized.
+* **FASTA:** 59,317 global exits and 59,642 entries indicate frequent transitions/resumes, while 252,566 ticks belong to `select-char` and 90,910 to `emit-repeat`. Per-executor boundary-exit counters attribute 17,240 to `emit-repeat` and 8,000 to `select-char`. Calls and selection/boundary overhead merit investigation; I/O is included in elapsed time. SBCL preallocates a byte output vector whereas Bender uses a bounded streaming buffer, so even equal bytes do not isolate compute, allocation, or write costs. The observed small-run GC counts do not establish large-input allocation or collection costs.
+
+## macOS retired-instruction availability
+
+A fresh unprivileged probe on this host ran `xctrace record --template 'CPU Counters' --output /tmp/bender-cpu-counter-probe.trace --launch -- /opt/homebrew/bin/sbcl --noinform --non-interactive --eval '(loop repeat 100000000 sum 1)'`; it exited successfully, as did the target. `xctrace export --input /tmp/bender-cpu-counter-probe.trace --toc` identified Instruments 27.2's guided CPU Bottlenecks mode, a 1,000 Hz sampling frequency, user-level sampled counter tables and bottleneck/cycle metrics. Thus **some** unprivileged counter-backed profiling works; success does not establish an exact process-wide retired-instruction count, including startup, kernel work, scheduling and all threads. No calibrated, validated retired-instruction total was obtained for either runtime. `powermetrics --samplers cpu_power -i 100 -n 1` returned `powermetrics must be invoked as the superuser`; this is a separate tool, not proof all Instruments modes require root. SBCL retired instructions and Bender/SBCL retired-instruction ratios are **unavailable**, not zero. Disassembly and statistical samples are qualitative evidence only; static instruction counts and sample counts are not retired instructions.
+
+## Follow-up measurement contract
+
+Rebuild matched source revisions into scratch paths, record hashes and commands; validate exact output at both counter and timing inputs. Run uninstrumented paired timing separately from telemetry, with repeated work-vector controls and equivalent environment; measure SBCL allocation/GC independently and distinguish startup. Capture sufficiently long symbolized samples for both arms, separating helpers, interpreter, GC and I/O. For hardware instruction ratios use a documented, calibrated per-process retired-instruction facility covering the same privilege, threads, kernel/user scope and interval on both arms; validate against a known loop and context switches. If no such facility is available, continue reporting those ratios as unavailable rather than scaling samples or bytecodes into instructions.

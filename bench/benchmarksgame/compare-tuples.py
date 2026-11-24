@@ -23,15 +23,15 @@ CASES = {
     'spectralnorm': (100, 2000, 'spectralnorm.100.out'),
     'fannkuch': (7, 10, 'fannkuch.7.out'),
 }
-SBCL_CASES = ('mandelbrot', 'nbody', 'spectralnorm')
+SBCL_CASES = tuple(CASES)
 PAIRS = 5
 ROOT = Path(sys.argv[2]).resolve()
 SRC = ROOT/'checkout/bench/benchmarksgame'
 BENDER = ROOT/'checkout/build/bender'
 ENV = {k:v for k,v in os.environ.items() if not k.startswith(('BENDER_', 'DYLD_', 'SBCL_'))}
 ENV.update(BENDER_NO_PROFILE='1', LC_ALL='C')
-CC = '/usr/bin/clang'
-SBCL = '/opt/homebrew/bin/sbcl'
+CC = os.environ.get('CC', '/usr/bin/clang')
+SBCL = os.environ.get('SBCL', '/opt/homebrew/bin/sbcl')
 
 
 def sha(path):
@@ -73,8 +73,9 @@ def image(case, mode):
 
 def command(case, mode, n):
     if mode == 'sbcl':
+        call = '(cl-user::game-main)' if n is None else f'(cl-user::game-main {n})'
         return [SBCL, '--noinform', '--no-sysinit', '--no-userinit', '--non-interactive',
-                '--load', ROOT/'sbcl'/f'{case}.fasl', '--eval', f'(cl-user::game-main {n})']
+                '--load', ROOT/'sbcl'/f'{case}.fasl', '--eval', call]
     if mode == 'source':
         return [BENDER, SRC/f'{case}.ben'] + ([] if n is None else [n])
     return [image(case, mode)] + ([] if n is None else [n])
@@ -128,7 +129,10 @@ def check():
     assert fasta['status'] == 0
     perf_input = ROOT/'input.stdout'
     results = {}
-    files = {str(p):sha(p) for p in (perf_input, Path(__file__).resolve(), ROOT/'checkout/tools/loop-executor.ben', BENDER)}
+    tool_sources = sorted((ROOT/'checkout/tools').glob('*.ben'))
+    files = {str(p):sha(p) for p in (perf_input, Path(__file__).resolve(), BENDER, *tool_sources)}
+    for record in (ROOT/'builds.json', ROOT/'sbcl-builds.json'):
+        files[str(record)] = sha(record)
     for case, (small, perf, ref) in CASES.items():
         gold = sha(SRC/'expected'/ref)
         modes = ['source'] + [m for m in ('off','default') if build_rows[case][m]['status']==0]
