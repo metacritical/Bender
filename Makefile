@@ -1086,6 +1086,11 @@ grammar-linguist: grammar/syntaxes/bender.tmLanguage.json
 grammar/syntaxes/bender.tmLanguage.json: tools/linguist_grammar.ben $(BENDER_TARGET)
 	$(RUN) $(BENDER_TARGET) $< > $@
 
+# AI-authored isolated SBCL code generation evidence.
+.PHONY: sbcl-codegen
+sbcl-codegen:
+	python3 tools/sbcl-codegen/capture.py --out '$(if $(OUT),$(OUT),docs/internals/sbcl-codegen-evidence)'
+
 compile-commands:
 	# Requires pip install compiledb
 	compiledb make
