@@ -1,0 +1,78 @@
+# Phase E: P1 resumable native loop design
+
+This design is AI-authored at the user's direction. **Implementation readiness: NO-GO** pending the admission/attachment and observer proofs below and an independent runtime review. Design only: no runtime code or build was changed or run for this document. The goal is a narrowly bounded, default-off experiment, not a general loop compiler or a claim that a native loop closes the SBCL gap.
+
+## Evidence: actual archived thunk
+
+The prior [ablation](ttfx-p1-loop-telemetry-ablation.md) archived fixture SHA-256 `f2cc7bbd4a128fb32a622da9f55fdbbb57f9e89e7b1141b5f1b8162b88f38a0a` and its native AOT image at `/private/tmp/ttfx-phase-e.sPru1S/p1-native.c` (temporary). The actual embedded bytecode was inspected directly: the first bytecode word is at image byte offset 475. PC means zero-based word offset within that thunk; the following are the actual four-byte words and decoded operations, not a reconstructed source loop. Register and constant operands are byte values; signed jumps are relative to their own PC. Check the exact function image/flags/constants again before using any descriptor: a different compilation or optimization generation may produce different PCs.
+
+| PC | Word bytes | Operation / successor |
+|---:|---|---|
+| 44 | `23 08 02 00` | less-than r8 = r2(i) < r0(n) |
+| 45 | `1e 08 0b 00` | jump-if-not r8 +11 to 56, else 46 |
+| 46 | `2b 06 00 00` | load integer r6(k) = 0 |
+| 47 | `24 05 06 09` | less-than-immediate r5 = r6 < 9 |
+| 48 | `1e 05 06 00` | jump-if-not r5 +6 to 54, else 49 |
+| 49 | `0b 07 06 08` | divide-immediate r7 = r6 / 8 |
+| 50 | `54 09 01 07` | call-one r9 = r1(r7) |
+| 51 | `3c 03 06 09` | put r3(values)[r6] = r9 |
+| 52 | `05 06 06 01` | add-immediate r6 += 1 |
+| 53 | `1c fa ff ff` | jump -6 to 47, **poll before jump** |
+| 54 | `05 02 02 01` | add-immediate r2 += 1 |
+| 55 | `1c f5 ff ff` | jump -11 to 44, **poll before jump** |
+
+PC 43 is the first `os/clock` call and PC 56 starts the second clock sequence; neither belongs to the candidate region. PC 50's call superinstruction also polls, before pushing the argument and before the effect, and its ordinary call path observes overflow, pending stack arguments, callable type, tracing, profiling, frame and exception semantics (`src/core/vm_superops.h`, `src/core/vm.c`). These are original VM poll sites, not merely two loop-backedge polls. Original instructions and source/debug PCs must remain available.
+
+`tools/callgraph-native-lib.ben` refuses any nonpositive unconditional or conditional jump, including a self-edge, with `loop requires resumable VM quantum polls`. Its classic hybrid wrapper replaces the definition; a C activation and its locals cannot be parked/resumed as a VM frame. Removing this veto, batching a fixed number of iterations, or polling only at the outer backedge would change observable scheduling and interrupt state. Existing opt-in VM-frame executor infrastructure (`docs/internals/native-loop-executors.md`, `tools/loop-executor*.ben`) is a more appropriate basis; it is not evidence that this particular top-level thunk currently attaches or executes.
+
+## Proposed minimal candidate
+
+A **PC-region frame executor**, not a replacement function or raw C loop: keep the original function and every boxed frame slot; only execute the side-effect-free control/arithmetic PCs 44–48 and 52–55 as native labels, with guarded VM fallback. Return to ordinary VM at the *unexecuted* 49 (division), 50 (call) and 51 (put); after each ordinary instruction a separately verified re-entry may start at the next eligible PC. In particular do not inline `out-quad`, assume its identity, retain a raw array pointer, hoist array stores, bypass a call, alter telemetry, or fuse FP operations. Leave setup, termination, clock, printing and returns in the VM. Re-entry after 49 and 50 may simply remain VM-owned because the next PC is another boundary. Re-entry at 52 is useful if the runtime supports exact per-PC entry; if it does not, this design is not implementable without separately reviewed integration.
+
+**Admission.** Request explicit emission and runtime opt-in; absent either, behavior and binary output stay baseline. Admit only one exact verified thunk/CFG for the experiment: original words including debug bits, arity, flags, slot count, constant descriptors, instruction boundaries, valid branch targets and the region's external predecessors and successors. Bind to the actual loaded definition with the existing structural validation and unique-match policy; no source name/path or profile type is identity. Opaque constants are live values, not embedded GC pointers; match primitive bits where required. Refuse ambiguous matches, altered bytecode, unsupported runtime/generation, or inability to attach the top-level image thunk. Account for debugger breakpoints, stepping, tracing and profiling by using the existing executor's proven gates, or stay boxed if any behavior cannot be mirrored. No inferred static type or profile observation is proof.
+
+**Live guards.** On entry/re-entry validate descriptor, fiber/frame and original PC with the runtime's epoch/invalidation protocol; reacquire the scanned slot base. Each arithmetic/comparison must use VM-equivalent boxed numeric checks and operations; check before effects and deopt at that very PC on any unsupported value, operator overload, invalid numeric representation or other mismatch. No cached `n`, `i`, `k`, callee, output pointer or result may survive a call, GC, suspension, or other exit. The bounds/array/type checks for `put` and the callee/arity checks are intentionally left to the original handlers. If the runtime cannot guarantee equivalent interrupt, profiling edge, overflow/error, GC and debug observations for a region, do not admit it. Concurrent mutation is supported only to the same extent as the underlying VM, not invented by this design.
+
+## State machine and publication
+
+* **Enter at 44, 45, 46, 47, 48, 52, 53, 54 or 55:** validate live definition and guards; each boxed slot write becomes visible in exactly bytecode order. Any externally reachable eligible PC must either have a legal label and equivalent state or be left in the VM. On guard failure publish the current original **unexecuted** PC and return to VM once, with no duplicated operation.
+* **49, 50, 51:** publish the current PC and all live slots, exit without performing the operation or pre-polling it. VM executes it exactly once. In particular, PC 50 materializes argument, checks native-stack overflow, polls once, then pushes/calls; interruption parks at PC 50 without a pushed argument. Generic call behavior, native wrapper checks/telemetry, GC, exceptions, dynamic callee rebinding, and fiber signals remain VM-owned. PC 51 retains `bender_put` commit, resume flags, barrier/GC and error behavior, including partial effects if the VM itself has them. Do not retry a store after it has committed.
+* **53/55:** execute the VM-equivalent nonpositive-edge poll before modifying PC. With auto-suspend set the VM's short circuit does not decrement quantum; otherwise enabled quantum decrements exactly once, and reaching zero interrupts. On interrupt publish the current jump PC and boxed slots, set the VM's `RESUME_NO_USEVAL | RESUME_NO_SKIP`, and return the same interrupt signal. On success take the edge, with matching profiling/edge behavior. Conditional forward branches 45/48 do not poll. There is no poll batching or invented poll on boundary exit. Budget 1 can repeatedly interrupt at the same backedge; preserving that behavior is required, not a progress bug to hide.
+* **56:** exit to ordinary VM at the unexecuted PC; never execute the second clock in native region. Resume/revalidation, cancel, debug, error/longjmp handling and GC rooting must remain owned by VM machinery. No C automatic variable is a continuation. Parked fibers and serialization must contain original PC and scanned slots only; any executor association must be safely reacquired or remain interpreted.
+
+A helper that performs multiple loop iterations between polls is **not** this candidate. A future chunked implementation is acceptable only if it still reproduces every original call and taken-backedge poll and exact pre-effect state, including auto-suspend arriving between them. A single budget reservation/consume is not equivalent to checking asynchronous suspend at each site. Polls inside callees must not be hidden or charged twice. On any post-effect failure resume at the actual next PC, not at the original effect; leave such paths in the VM until this is proven.
+
+## Floating point and expected work
+
+Preserving original PC 49 and the original call at 50 delegates `k / 8.0` and staged `1-p`, `a*a`, `1-b` to the exact baseline paths, including runtime FP environment and wrapper policy. The integer-looking loop slots are boxed numbers; guards and increments/comparisons must match VM behavior, not invoke C integer overflow or silently change rounding. If later adding native division or inlining, prove bitwise binary64 operation order and baseline FP environment, disable reassociation/fast-math and contraction, and test ties, signed zero, subnormals, infinities and NaNs; unsupported environments fall back. The [oracle review](ttfx-p1-exact-oracle-adversarial-review.md) notes that the nine dyadic P1 grid points alone cannot detect many FP mutants.
+
+No prior P1 per-PC dispatch profile was found: the prior telemetry records 90,000 wrapper hits at 10,000 outer iterations and zero wrapper arity/type failures, not opcode retirements. For the archived bytecode, **assuming N completed normal outer iterations, no guards fail, no instrumentation/debug disruption, and no extra dispatch from suspension**, a static execution model yields:
+
+* PCs 44–55: `70N + 2` bytecode executions: 44/45 each `N+1`, 46 `N`, 47/48 each `10N`, 49–53 each `9N`, 54/55 each `N`.
+* PC 49/50/51 boundaries total `27N`. If every eligible execution enters native successfully, **at most `43N + 2` candidate dispatches can be eliminated or replaced, while at least `27N` boundary instructions remain interpreted** before fallback or other extra dispatch. At N=100,000 this model is 7,000,002 baseline loop dispatches, with at most 4,300,002 candidates and 2,700,000 VM-owned boundaries. This is an instruction-count ceiling for this hypothetical candidate, not a prior measured reduction or a bound on elapsed time. Re-entry thresholds, exact runtime superops, guard failures, scheduler activity and execution outside the region can reduce or alter the observed difference. Baseline versus treatment work counters and preferably PC retirement evidence are mandatory.
+* Call-site polls = `9N`, inner backedge polls = `9N`, outer polls = `N`, before any callee polls. At N=100,000, 1.9 million such polls remain. This assumes uninterrupted completion, not poll attempts on repeated interrupted resumes.
+
+The prior paired native/SBCL ratio was 1.9374 and the matched ablation's baseline/C harness ratio was 11.0688; the latter also changes stores, representation and scheduling, so it is neither the native-loop effect nor its upper bound. Telemetry-off baseline ratio 1.0113 had an interval including no change. See [comparison](ttfx-p1-code-comparison.md) and [ablation](ttfx-p1-loop-telemetry-ablation.md). No timing improvement is predicted from the counts, and no P1 dispatch share is extrapolated from other workloads' profiles.
+
+## Differential and mutant gates before any release
+
+Compare independently built executor-off/on images using the same original bytecode, settings, input, FP mode and runtime; establish actual attachment, native entry, boundary and per-PC retirement/exit counts, not merely emitted descriptors. At each forced boundary compare original PC, all live slots and stack, signal/flags, observable effects and final output. Tests must include:
+
+| Differential dimension | Required cases |
+|---|---|
+| Poll and fiber | budgets 1, 2, normal and disabled; suspend at every call/backedge before/after effects, repeated resume, cancel, nested fibers/interleavings, saved quantum and auto-suspend short circuit; equal ordered PC/signal/effect traces and pending argument stack |
+| Calls | native and interpreted callee, dynamic rebinding, wrong arity/type, error and longjmp, trace/profile hooks, callee GC/yield/interrupt and stack overflow; exact call counts and wrapper telemetry when enabled |
+| Store | all nine stores in order and intermediate array snapshots, invalid receiver/key/bounds, mutated array, aliases, GC/barrier and errors around commit; no duplicate or lost stores |
+| Identity and debug | descriptor mismatch, changed word/flags/constants/shape, ambiguous and stale associations, image reload/marshal, GC between boundaries, breakpoint at each PC and stepping; refusal is boxed |
+| Numeric | exact grid words and rounding probes plus non-grid staged-oracle cases, signed zero, subnormal, NaN/infinity and exceptional numeric types; alternate supported FP modes or explicit fail-closed refusal; compare boxed bits/errors and all intermediates |
+| Configuration | default-off byte identity and behavior, opt-in on/off, portable and threaded dispatch, interrupt-disabled runtime, supported representations/platforms, sanitizer builds and existing VM/fiber/GC/native suites; report pre-existing shared-stack sanitizer limitations separately |
+
+Negative tests must show the suite kills deliberate mutants: omit/move/double a call or backedge poll; decrement despite auto-suspend; park at target instead of jump; poll fallback then poll again; push call argument before an interrupt; skip a store, hoist it or replay it after commit; cache a rebound callee/array/slot across GC; resume with stale pointer or wrong PC; allow a changed/ambiguous descriptor; suppress stepping; fuse/reassociate FP or substitute single-rounded polynomial. Demonstrate each mutant is actually activated and fails its intended assertion, not just that baseline passes.
+
+Before performance assessment, run the same validated fixture under paired, randomized or balanced order, retain per-run output and work profiles, report entry/exit/dispatch counts, compiler/flags/platform and confidence intervals. A successful numerical output or timing alone is not proof of intermediate state or interrupt equivalence. An independent strong-tier runtime review must examine attachment, guard ordering, all poll/commit paths and mutant effectiveness.
+
+## Relationship to blocked typed work and decision
+
+This is orthogonal to proving typed parameters/returns: the control region uses guarded boxed operations and VM boundaries, not an annotation, profile seed, typed array or unboxed ABI. Historical [ttfx type inventory](ttfx-unproven-type-inventory.md) reported 450 non-duplicate type refusals and separately 169 loop-poll refusals for a different CLI census; neither count is this fixture's dynamic hotness, and resolving one class does not unblock the other. Likewise this design neither authorizes the blocked typed inference work nor requires unsound type assumptions.
+
+**NO-GO to implementation now.** The exact archived loop and conservative continuation protocol are identified, but actual top-level descriptor attachment/re-entry coverage, live observer/profiler parity, deterministic per-PC interrupt/mutant harness and a P1 baseline dispatch census have not been established. First obtain those facts without changing runtime semantics and get independent agreement on the frame/PC contract; then separately authorize a small default-off prototype and its full differential matrix. Even a correct prototype earns a performance claim only after matched measurement.
