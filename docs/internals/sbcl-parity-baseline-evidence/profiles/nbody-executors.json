@@ -1,0 +1,10 @@
+{
+  "source": "/private/tmp/sbcl-parity-run/images/nbody/native-native/native-executors.txt",
+  "inventory": [
+    "1 make-vec",
+    "2 offset-momentum",
+    "3 advance",
+    "4 energy",
+    "5 main"
+  ]
+}

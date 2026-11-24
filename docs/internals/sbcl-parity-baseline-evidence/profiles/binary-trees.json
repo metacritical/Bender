@@ -1,0 +1,26 @@
+{
+  "schema":1,
+  "deterministic":{
+    "interpreted_dispatches":2588848,
+    "interpreted_calls":271710,
+    "chained_calls":0,
+    "native_ops":0,
+    "native_entries":0,
+    "vm_exits":0,
+    "native_boundary_exits":0,
+    "continuation_refusals":0
+  },
+  "advisory_gc":{
+    "allocations":143579,
+    "requested_bytes":4942488,
+    "barrier_calls":147634,
+    "major_cycles":1,
+    "minor_cycles":0,
+    "fiber_minor_cycles":2,
+    "process_minor_cycles":0
+  },
+  "top_native_ops":[
+  ],
+  "top_vm_exits":[
+  ]
+}

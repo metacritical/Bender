@@ -1,0 +1,8 @@
+{
+  "source": "/private/tmp/sbcl-parity-run/images/revcomp/native-native/native-executors.txt",
+  "inventory": [
+    "1 make-complement-table",
+    "2 emit-reverse-complement",
+    "3 main"
+  ]
+}

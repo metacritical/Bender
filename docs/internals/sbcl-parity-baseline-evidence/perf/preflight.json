@@ -1,0 +1,110 @@
+{
+  "fasta": {
+    "oracle": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+    "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/fasta.700000.sha256",
+    "valid": [
+      "source",
+      "plain",
+      "native",
+      "sbcl",
+      "sbcl-core",
+      "sbcl-best"
+    ]
+  },
+  "binary-trees": {
+    "oracle": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+    "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/binary-trees.16.out",
+    "valid": [
+      "source",
+      "plain",
+      "native",
+      "sbcl",
+      "sbcl-core",
+      "sbcl-best"
+    ]
+  },
+  "mandelbrot": {
+    "oracle": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/mandelbrot.1600.out",
+    "valid": [
+      "source",
+      "plain",
+      "native",
+      "sbcl",
+      "sbcl-core",
+      "sbcl-best"
+    ]
+  },
+  "revcomp": {
+    "oracle": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+    "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/revcomp.400000.sha256",
+    "valid": [
+      "source",
+      "plain",
+      "native",
+      "sbcl",
+      "sbcl-core",
+      "sbcl-best"
+    ]
+  },
+  "k-nucleotide": {
+    "oracle": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+    "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/k-nucleotide.400000.out",
+    "valid": [
+      "source",
+      "plain",
+      "native",
+      "sbcl",
+      "sbcl-core",
+      "sbcl-best"
+    ]
+  },
+  "regex-redux": {
+    "oracle": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+    "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/regex-redux.400000.out",
+    "valid": [
+      "source",
+      "plain",
+      "native",
+      "sbcl",
+      "sbcl-core",
+      "sbcl-best"
+    ]
+  },
+  "nbody": {
+    "oracle": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+    "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/nbody.5000000.out",
+    "valid": [
+      "source",
+      "plain",
+      "native",
+      "sbcl",
+      "sbcl-core",
+      "sbcl-best"
+    ]
+  },
+  "spectralnorm": {
+    "oracle": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+    "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/spectralnorm.5500.out",
+    "valid": [
+      "source",
+      "plain",
+      "native",
+      "sbcl",
+      "sbcl-core",
+      "sbcl-best"
+    ]
+  },
+  "fannkuch": {
+    "oracle": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+    "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/fannkuch.10.out",
+    "valid": [
+      "source",
+      "plain",
+      "native",
+      "sbcl",
+      "sbcl-core",
+      "sbcl-best"
+    ]
+  }
+}

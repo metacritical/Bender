@@ -1,0 +1,16 @@
+{
+  "argv": [
+    "/private/tmp/sbcl-parity-perf/images/spectralnorm/plain",
+    "5500"
+  ],
+  "stdin": null,
+  "status": 0,
+  "elapsed_ns": 73803132917,
+  "kernel_s": null,
+  "stdout_sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+  "stdout_bytes": 12,
+  "environment": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C"
+  }
+}

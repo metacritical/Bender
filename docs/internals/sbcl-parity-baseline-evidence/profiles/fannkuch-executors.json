@@ -1,0 +1,7 @@
+{
+  "source": "/private/tmp/sbcl-parity-run/images/fannkuch/native-native/native-executors.txt",
+  "inventory": [
+    "1 count-flips",
+    "2 fannkuch-core"
+  ]
+}

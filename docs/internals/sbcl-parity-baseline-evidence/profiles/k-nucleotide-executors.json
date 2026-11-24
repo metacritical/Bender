@@ -1,0 +1,9 @@
+{
+  "source": "/private/tmp/sbcl-parity-run/images/k-nucleotide/native-native/native-executors.txt",
+  "inventory": [
+    "2 count-kmers",
+    "5 count-specific",
+    "6 extract-three",
+    "7 main"
+  ]
+}

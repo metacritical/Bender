@@ -1,0 +1,832 @@
+{
+  "schema_version": 2,
+  "command_line": [
+    "bench/benchmarksgame/compare-tuples.py",
+    "measure",
+    "/private/tmp/sbcl-parity-perf",
+    "--arms",
+    "plain,native,sbcl,sbcl-core,sbcl-best",
+    "--size",
+    "perf",
+    "--pairs",
+    "10",
+    "--timeout",
+    "600"
+  ],
+  "cwd": "/Users/pankajdoharey/Development/Projects/janet",
+  "pairs": 10,
+  "warmups": 1,
+  "seed": 20261130,
+  "size": "perf",
+  "arms": [
+    "plain",
+    "native",
+    "sbcl",
+    "sbcl-core",
+    "sbcl-best"
+  ],
+  "cases": {
+    "fasta": {
+      "oracle": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+      "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/fasta.700000.sha256",
+      "valid": [
+        "plain",
+        "native",
+        "sbcl",
+        "sbcl-core",
+        "sbcl-best"
+      ]
+    },
+    "binary-trees": {
+      "oracle": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+      "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/binary-trees.16.out",
+      "valid": [
+        "plain",
+        "native",
+        "sbcl",
+        "sbcl-core",
+        "sbcl-best"
+      ]
+    },
+    "mandelbrot": {
+      "oracle": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+      "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/mandelbrot.1600.out",
+      "valid": [
+        "plain",
+        "native",
+        "sbcl",
+        "sbcl-core",
+        "sbcl-best"
+      ]
+    },
+    "revcomp": {
+      "oracle": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+      "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/revcomp.400000.sha256",
+      "valid": [
+        "plain",
+        "native",
+        "sbcl",
+        "sbcl-core",
+        "sbcl-best"
+      ]
+    },
+    "k-nucleotide": {
+      "oracle": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+      "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/k-nucleotide.400000.out",
+      "valid": [
+        "plain",
+        "native",
+        "sbcl",
+        "sbcl-core",
+        "sbcl-best"
+      ]
+    },
+    "regex-redux": {
+      "oracle": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+      "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/regex-redux.400000.out",
+      "valid": [
+        "plain",
+        "native",
+        "sbcl",
+        "sbcl-core",
+        "sbcl-best"
+      ]
+    },
+    "nbody": {
+      "oracle": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+      "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/nbody.5000000.out",
+      "valid": [
+        "plain",
+        "native",
+        "sbcl",
+        "sbcl-core",
+        "sbcl-best"
+      ]
+    },
+    "spectralnorm": {
+      "oracle": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+      "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/spectralnorm.5500.out",
+      "valid": [
+        "plain",
+        "native",
+        "sbcl",
+        "sbcl-core",
+        "sbcl-best"
+      ]
+    },
+    "fannkuch": {
+      "oracle": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+      "reference": "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/fannkuch.10.out",
+      "valid": [
+        "plain",
+        "native",
+        "sbcl",
+        "sbcl-core",
+        "sbcl-best"
+      ]
+    }
+  },
+  "files": {
+    "/private/tmp/sbcl-parity-perf/checkout/build/bender": "3b92816de2bfd557c1c5bfe953ee705dd73a8e6ae13a6038d44778284652fa6a",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/compare-tuples.py": "2bf15d42c2f9f47d120c4a7a51ed4684e863051193935c8d10d032f72b8d36b3",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/harness/sbcl-timed-main.lisp": "658ed9914faf1a0be1462dfe7a6a05ecd515d14c5f54e5fb29e2b480f8d1a8a7",
+    "/opt/homebrew/bin/sbcl": "637973b207995b0e191b0cb6d3a02692642c1370a4f143805d1cdfd10ccc4e5e",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/amalg.ben": "605c39482e76e3f7dba7a70a348bbb52075e2cf485348ae78a1b00bb9647ff69",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bender-diff.ben": "4f3c5fc4f5a2a2fcfefad3a3282b67094615155d245ab111e23b514f011bafb7",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bytecode-compat.ben": "850a2782684298af5773d37965eb8700949689aeedc28ca9519ec2af0ed61f2d",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bytecode-private-call-verify.ben": "44e9bf19c4ef08efd2cbd877b50977314d280217a72b2a76f86b4f4c92aff08c",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bytecode-range-verify.ben": "a13d9d55fcd69715f521df25d96828547486b4cee405bf03b3df79e9096a26d3",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bytecode-rep-snapshot.ben": "c9c88b7e08d75b584378e9609bb8327bef7c05f966cd6d4e94d2b16df0f68e7c",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bytecode-rep-verify-c1.ben": "d49009dda9214cc99f675296dddecbdd25e43acc3fb6d1335ac5efaae82d1c25",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bytecode-rep-verify-c2.ben": "2e6be261f40d24ef236526ffb034298fd08bc18238042803989b336800cae4ed",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bytecode-rep-verify-c3.ben": "8c0711bacdbc17770ef1797f3c5480db994340764b474b81b42b1c78cb8ee213",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bytecode-rep-verify.ben": "2d239b7e87a9b095e9f3a2bfe6a93e76eb3194137e0699a5d9566662e34f0a89",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bytecode-type-verify.ben": "62499e483dd2d6d1e866bcd780f210e626bed18f5ded8eea3ba2561f1aa01ee1",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bytecode-types.ben": "bfdb6ab7245b62dccc906306c2683b52166a8d7b06db0d1e678102c3a84f1c2b",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/bytecode-write-tags.ben": "64929d58a7083edee39d9438bc72a66fb9c4cc48d4edcc493212e193073d052c",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-cli.ben": "759abb4ae8b5ea7d6fc5810e9683ba71125fde29134552a8801bf642f6fd3600",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-ctypes.ben": "164af3481f072b86cdef4c4f719b2c1148bd220700a0df89e58735bb44d7dc56",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-dce.ben": "97c50f4c1f7aaa6ef789ee6e4d97db042d6c96cde4fefda0b0362c76089342ec",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-dispatch.ben": "f6b6d8d32ed558dee8c09a3b5b155f6bcc7b5c8ca7f8797e4afe3c07f137d768",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-emit-native.ben": "ff83807a6b8cb101fe9ac942106cc25b274b37ac6e27009ae45b95d379939379",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-executors.ben": "c46ffa7bd26d00f5ec9f272acfb9f5dd9d887979b360e191538d2f41eeb75b86",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-ffi-alias.ben": "223d366ba351f6e3a15a337717d9fd5dc7939cf9d2f5d68d198a74071cfe5ec7",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-ffi-census.ben": "d83f5c2de970dafa5e95c8774dfa9c44ad067b621872a476835f8e565b309482",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-graph.ben": "90af986852d743e71076e780b5193285664fccd85e6f5f40c4f62c36f23ae017",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-hints.ben": "fb3dbfc0cc0834c9bcc7318f6a944847b9ba806eed87fd373974809186c53925",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-inference.ben": "9907a15163a7eb558997af8e5590a33663fdefe526f35974eb3271f6e7557392",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-linkage.ben": "baac0cf8785fd1498bb93578d928822b2254b0e4a4dd7e900d894b6f9902aa11",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-native-lib.ben": "0169800a7d4c40462fbbb19ab7d95291ae575d99c3362de6b3a0ffede0c47dab",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-profile-identity.ben": "1d292fae13eeb3531bb6b6f519c11c1a3481cc3cb96d22ba7cfc1ee07290ebf5",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-profile.ben": "60696a75250a1a3720f3853d09bf1aac0ee37eacfc6cffbb9a4c2ffcc3c0d21d",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-registry.ben": "07a8b48244ea6d6076b6b371a459eee0ddf575582c6453aff5b17bace86eeed8",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-state.ben": "23d015192b644cd1e979aaa9cbaade51a47f46fc02b4a692c6cefe011efe8087",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-superops.ben": "5f0d832fa12ed11fb98f088bddafa6af64ab42cf0b8b2144c207542657ce6fd2",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-tier-a-flow.ben": "2b927aba7e29693465bb0163c02f1dea76f69a576679fd59ca208058a434f72c",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-tier-a-ops.ben": "51fdd5ded6de56fa6106d0cc7f16bec1e4fc19bdc0da391366d5a69921a01937",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-tier-a.ben": "983c069346d988a5937e814944a5adc25bf2801dcc66f123b64bf293983ef484",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-units.ben": "592ce7f9f358d862d8654ebf7ad246db37174a798a63ed8b507d1a2a23750f55",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-walk.ben": "a2d30bf3555fb6e03ecb5fa892f79a28df64e84dff762073f5e34645206545e1",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph-wrappers.ben": "8b31fcc4f6f2ce675a9019f4e9c52a7e43c9929b24b01777f4b034218f7529d4",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/callgraph.ben": "2735fced04ef39ac4e5ba8924ee9a1cbb3ad60f3ce1cd4f1787eba14526b56a7",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/dce-crosscheck.ben": "e75fbe66eb2640f492b15940388c6a042e8c15991bdb1c612f9f05326935b320",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/gendoc.ben": "043c7c1602bb6c7238acfa9f063f59cc42f1782c34e4ff6258703378ff44e75d",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/infer.ben": "398097b68f4c1b18abc21e69ce072596930da3c8bd4e619d3398b2f5bac7c2d4",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/linguist_grammar.ben": "f3a32c24bb42c64b2d79903e718d8aab0a97058074ac642fbdedd73a726af4c6",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/loop-executor-call.ben": "7c3b09abf32df196aed3e8c5296a322a78c78393d62f7445626e0f93c2003293",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/loop-executor.ben": "5098f72ec180082aba64961a12f01c33ea96dc91d76576646b44b8a1c3bac436",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/mkimage.ben": "0ef3c9aabecbb1a83997eb1f335c44f098d4d89a54063ed917d59e36fbfbb065",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-backend-arm64.ben": "15cf8d8514eef1b5a3cbf87b0b6ee1378bbe4feab836b5551aa6e4a43edff070",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-backend-c.ben": "74c390e8d20507d69c2c9c74baf4c1e1caf4c54f45a872512f38959909911b7c",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-backend-common.ben": "3bd6f5bf0a59a301d1e94d6f2742798f0190fb00a34922b0fead9f611b331dfa",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-backend-llvm.ben": "b18d4b7df14c18f8540666b7c7fc9653faedd1f6ccac0809ba97a230dfcba55f",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-bit-immediate.ben": "d4e6955014679c2983f346b0bbd8f4a32488eb8211012f693eb29f7e620b1814",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-captured-state-leaf.ben": "b48b9bf33a03e5362b755e003e654d8a6aa9b3896f758739e8ee1d9410651ead",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-captured-state-production.ben": "79a574848f47a3fab274b41c5f19bb90306efb09658658556ef9ac966022833f",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-divide.ben": "127ad860e3ddfb29320b641c139834d42cc9223ee9eaa3d69ba96130287d7a0c",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-inline-tree.ben": "97fbd30fde2dc62a6042e30dcf4e5669ae2bbde87d8cca7a02b6cd0c13ff8638",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-inline.ben": "398ebe3984934fa948f7316d0cd09a7b14b75ea7500355d2898d9ed35809e56d",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-known-call.ben": "704af7fd523282abbc09c790d54dabdb3a9c0e3ba8fc0ea1cb2ad39e20abdb4c",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-main-region.ben": "f17afeddbc85c5fb911eb707aaef2e7a61c91268d91a86f25f9ab926e71327d5",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-main-select.ben": "359dd8332f3f40d5490627495afc0158c65d91ae8203f59f2d91d83ec8539c45",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-mandel-region.ben": "e174b17c2036ffbfa933496b32d5b44c74a77548f0d97c6b29575f9d559580e5",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-numeric-loop.ben": "0e89e7dad3b65140b11a53cc098188bad329a23a5364d0d9aade4a711e9094cf",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-pc0-entry.ben": "7eaa847ccc1d74f14d447e976c605fdf3cd35ee690bee15d42ede8c5d55b819a",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-private-call.ben": "5f1fdb6501151c1829dde206e8cd44be2142233e34f905e8f406f4c3308c53dd",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-pure-leaf.ben": "694501f3490cf4ae5b3336f18ab324cd7c60181cc5a013f072732442e049b5fb",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-region-accumulate.ben": "944af9f8afdc13d573034818e48a7c9f083ee800bd7bb62ee61610927a3fb66d",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-region-core.ben": "0634f449c2f3eca4f5aa8462f26c9ab91a3aefd37492df141a62de4b38d96ac1",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-region-emit.ben": "c034829bf2ab22aaeb26d6c9cd6c47cd4329f273a9cb60b59f644d4eded28c62",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-region-loop.ben": "3ef2671abc37b967d473a5141fcd601328102dac58f079d681eafeb145ec4298",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-region-proof.ben": "7bcec95f8ec26b78ad050e8431a35c608b8b8f4b29a7964283132b74381c6a12",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-scalar-loop.ben": "2d81c41d0b18b1b2ccd7dece220db7b24f0a8437f15aa3f5c4881e1dea91728d",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-spec-cfun.ben": "ca1209ce867285de1b590e0b61e961b545224ddcc31c5ed96140a9943ac6a73b",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-spec.ben": "f759def440653995e3e57770a90089122cf84b838f8a98675a27363115c850c1",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-tuple-dot.ben": "ff5593b8e6ef1526a575c6765d7494d4376a035f45ff87a9395b9c3ae30de61c",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-tuple-read.ben": "9fc700427330c80e82db12bd2e63ec536ea0bb046f6d27b3faf7c135bd49dabe",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-typed-body.ben": "bd38d2cf90b07b3d5644587307f6bc2ebafafcf3519a16c0f88a5be14f38c03d",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-typed-c2.ben": "8c30f5e3d0353525bcf386c82bf055c9de4fafef79b57068162801f6534ad332",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-typed-c3.ben": "fde1359ccedcce6379a6f78f54ed81bc6d7b96bb61fcc27c740f9c7d3900fefc",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/native-typed-cfg.ben": "8a14b93ccba3fd572fa735b726626651b254c4f18926bdced6e075fd173b95ac",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/patch-header.ben": "57a8c1ad67078ffae1671c62b24f8305677c5fdbc93d66b37a17c1445426f6a5",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/profile-divergence.ben": "16fe84bfe1bb2ebae4dc5ade82d8885f8c63eb00783b3360d8dbaa8c7aa287ab",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/profile-merge.ben": "7c53f040a2be215398f218a8b986fcc4bcb86626d538a980b2c4224818aed187",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/removecr.ben": "0f73560d972ad6ca9a2b308412dc62daa6fd032ef288dec5271b37478d8f6dd0",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/tm_lang_gen.ben": "16266001a7dc37207bdbe79cdede93cbd5ae8aacd4b8052e181c4403a2c02ff7",
+    "/private/tmp/sbcl-parity-perf/checkout/tools/update_copyright.ben": "6254cab2fb69e20bc3dd5e542948a2564e33276ce8c62a5be4c881b07eb94034",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/fasta.700000.sha256": "667597dec208f0766aaf21af6cffa1344c568e59d1e3cda9d32a4ba0e302c849",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/fasta.ben": "fbdae179d88bd90e32922eb7eceff4838ec825c8615f4e238ba6eb3efae11f30",
+    "/private/tmp/sbcl-parity-perf/images/fasta/plain": "9aaa6d85a4d6d5149d2b51ecb3a5f9b2b4942611c48e81242113c254a7ea7169",
+    "/private/tmp/sbcl-parity-perf/images/fasta/native": "4839cd63dfdd51d49996cdbd098849f34531232d6415f2de4062bf0ee16f12e4",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl/fasta.lisp": "9a7ef6523c6203cf14ec5db61dc3391666a76f203489d0532b46740e72f40a5f",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl/fasta.fasl": "a163ee4757523ef766785dca4803fa40c5525986288b483b28dc524decc42cb5",
+    "/private/tmp/sbcl-parity-perf/sbcl/fasta.core": "262f5f7132ff85a31d2672db446e77f74af8a1083b2efce566b229db8137b7b0",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl-best/fasta.lisp": "a6b6053b93066b87a459d09c141afdfde90e1357f2d68745c08833b2566c4ece",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl-best/fasta.fasl": "ed3c5096420075423601efa0e24320a2cf51948a5f752d4a1191e231340b49f9",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/binary-trees.16.out": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/binary-trees.ben": "96434d1a4bea57a3d37d71416f8fac355f584400bb2f2fdbeb48e7491f9692e5",
+    "/private/tmp/sbcl-parity-perf/images/binary-trees/plain": "412df650323dd08c593cb2ff676f434e990b965c74172ea153d0af77d207b022",
+    "/private/tmp/sbcl-parity-perf/images/binary-trees/native": "74f13cfcea04183e4ab597a971cd2d4e40fc7d6bb0b3aaa06fa69fc5aa56f128",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl/binary-trees.lisp": "48993ceaece1fef088da578771e7641c1368ba00abfbc71122414d2df868af5d",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl/binary-trees.fasl": "a09ec090ca28e39b16cc8e7eb3f24f8ed124eb5ab3e6b214f747695198ed1170",
+    "/private/tmp/sbcl-parity-perf/sbcl/binary-trees.core": "b9ca59041b1b4a6b8a2d64d7ba75191d618aeb3b04244173042f2641a6f07935",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl-best/binary-trees.lisp": "c057287e35093f986c230793fe1286a6592cfa007bc0c300eae13f7194ed2a16",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl-best/binary-trees.fasl": "706a16db1fec00dccb044b7619cdfb35c0b7070e1d23950554996e48468eed17",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/mandelbrot.1600.out": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/mandelbrot.ben": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+    "/private/tmp/sbcl-parity-perf/images/mandelbrot/plain": "12658af0f31644f4c1ced00d1556d6e109ead08334e0d9f0975d981560ce0dc2",
+    "/private/tmp/sbcl-parity-perf/images/mandelbrot/native": "ea21592bad3f634816976ec99661b7e2340deb8d785c2151950570cf6a7a129c",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl/mandelbrot.lisp": "2f6bad42eaefb4aa47b2b497dbc8de72cef92f1dd10740f5d277c5373a29d0fb",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl/mandelbrot.fasl": "fdb1eb1ed52958bce2d44b122123e9636749c0860a1c2a37b7a5e48d1f127553",
+    "/private/tmp/sbcl-parity-perf/sbcl/mandelbrot.core": "305187dea6376fd81473371bc3f3acf0a4fc256b6ad858e0a61b4552b7d90287",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl-best/mandelbrot.lisp": "c32c199b9f9eed260a6ed1f6f119086cbb5c83d74c5899328708fdc6b0be14a9",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl-best/mandelbrot.fasl": "9511928fc4b750db92a3e89c03674166fe49d91308ee144543937ff12a4d08ef",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/revcomp.400000.sha256": "406fb0176f19f8270a4a1a5c9d07b897d6e5205027bf47b2af71f2180b446c20",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/revcomp.ben": "c6b3f68e2a5609ab6a83930b376e0fd8d5edf3777d027f7ea89ead2d7d450d72",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/input.400000.fa": "e625b0d3c6a3a83de6a9ba2b38c31010494539375c09096359e4286f56beaee0",
+    "/private/tmp/sbcl-parity-perf/images/revcomp/plain": "b207ae3ffb7421822685eceb66fd69ea6b95c775626ddb3e56db379376c5d265",
+    "/private/tmp/sbcl-parity-perf/images/revcomp/native": "49421d8ee293accabb788e0dd788b5e756cedd5ce035dd6f8a4fee2c43532527",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl/revcomp.lisp": "e1ec46e5f700e2e95038d895fb28d6934590021ac2767eaff212a1c317e43c8b",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl/revcomp.fasl": "5a014f123a0ce1df966d727ca0442859410a1eade11508f39748b4be451dc93b",
+    "/private/tmp/sbcl-parity-perf/sbcl/revcomp.core": "06388cd4a0c6251516c5289f659aa367324959700415c9a32590446e3b595cd4",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl-best/revcomp.lisp": "b5cac1761180cd0fc2a2491c93fd8504ba7e37d3c38d034d55fe89ba68f1b222",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl-best/revcomp.fasl": "50f802f0068df6f0f79bb64687d388a5825ee99faefca89f5f432361c878ea5d",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/k-nucleotide.400000.out": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/k-nucleotide.ben": "bdecc3363fa50bd0cb7f39139e2d6bed69cd46631d6ff4cc99cc1dccc880b86b",
+    "/private/tmp/sbcl-parity-perf/images/k-nucleotide/plain": "18007c7476b465e23705118477b4fc91039207ac9fc61f00440c26e8ffc53b2b",
+    "/private/tmp/sbcl-parity-perf/images/k-nucleotide/native": "3415143bc45adc3730f711e97a0e9796ca8627ac2cbc956407219385d7a80413",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl/k-nucleotide.lisp": "1d8a52e3714802b6d8bcc0168be10c907bc328ab332ceeb5670eef06b471dc53",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl/k-nucleotide.fasl": "87c927e84daf654f9564145de13854c1087125aade9b2b99ff42c1475a2f2e23",
+    "/private/tmp/sbcl-parity-perf/sbcl/k-nucleotide.core": "739cd1826de31b355d24ad7b832713a34f28a7ca9b6cef75daebd6b111328628",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl-best/k-nucleotide.lisp": "d4ccf29dae1c1fc72f908e3c1cec6fb2a80a46680aea55a466413e48029eb865",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl-best/k-nucleotide.fasl": "be812e5258efcc1e049d40426b83129c0a3563b93fc3b83421559139378c8ced",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/regex-redux.400000.out": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/regex-redux.ben": "1ea41c36524dfc51e829c71eee2cc5f34cdf093e8ff2cb2a63246b1bdf45181e",
+    "/private/tmp/sbcl-parity-perf/images/regex-redux/plain": "728f3c0a74858b73f3f864cc339718d099b94ce4207ba13c3120590b71710397",
+    "/private/tmp/sbcl-parity-perf/images/regex-redux/native": "8afa23022e924c76a69d0e464353facfae8ca535333ad469065c3642385e3810",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl/regex-redux.lisp": "f745195ca03afba2365a4f2300434a7e51449cdeec1506d23f3c23cf751a7bb0",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl/regex-redux.fasl": "17ab056550b668ca24e385e70e7f980fb4d7a318de1f08da5e1a600911524d0a",
+    "/private/tmp/sbcl-parity-perf/sbcl/regex-redux.core": "f02d947589aa9595c6832c55b47a25c07d6577da4b7ae9bf940f92bc51b77906",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl-best/regex-redux.lisp": "878e0a85ba106921a80557a369f523af9b2720ea4123bd7910556c5a2c447f87",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl-best/regex-redux.fasl": "3dcbdfb6f78dbc823a8f0bca7f55367cd2b0abe2103822dfc5425644296b9843",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/nbody.5000000.out": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/nbody.ben": "0422131ee696b259795dbcaf69bb0a9573e7e8e5cf55595e29669a11df0d2e69",
+    "/private/tmp/sbcl-parity-perf/images/nbody/plain": "55b5529d342cc4c709c90d0103ce8a54de6de640078a70f4a8e5b0fc7b0339bb",
+    "/private/tmp/sbcl-parity-perf/images/nbody/native": "21b2e22174aec2270de72cf05df020ad58bf798355e40be723a6968e6b7af067",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl/nbody.lisp": "c02f01a9b0d84e3594af7755b8d4de7a15c3fca79f12fb7601ff32f724239886",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl/nbody.fasl": "caab927e63726fef8d9422fb7c7b19fdf359760a822d5ad0a5f341c97a3da040",
+    "/private/tmp/sbcl-parity-perf/sbcl/nbody.core": "31fbd17343dbac3ed3401615a57aca622fb018889ac8a612a03a35ece6586e42",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl-best/nbody.lisp": "ddb6c1d0aacaf667b0370f6eda8abd85b9f920a4b7ae42702b2a1f4ee2eb5417",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl-best/nbody.fasl": "5571728793c7a7ce2dff0ddca0db29130c7f8fd6ba2653c551d64456d0a5a4ff",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/spectralnorm.5500.out": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/spectralnorm.ben": "67afa84b45bf3d9fe7a67d860331a945b6f5a968a1abc7e61d9fd5c4c42022ca",
+    "/private/tmp/sbcl-parity-perf/images/spectralnorm/plain": "8b8b25206ef07e2f90e11d1f2363a6f522c454d6b29f43a2f6d8c362142c32f6",
+    "/private/tmp/sbcl-parity-perf/images/spectralnorm/native": "6a9e67946dbbf6df3ca5db8e25d37156aa1a1e848d3b37cf3d51f069feb98e44",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl/spectralnorm.lisp": "2d3eb2abcb1f17e48683242278be9492f3f3c85dbecdb174f256f5fe7de067e3",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl/spectralnorm.fasl": "811d58921f0919130d7ba7b74efc57956ebfefc51e8c4e2d6ce7b2a5bbcbea34",
+    "/private/tmp/sbcl-parity-perf/sbcl/spectralnorm.core": "b06ada1982d4503edaba826177ca7905070c1a6b0e1aef4fc8e3449776c67436",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl-best/spectralnorm.lisp": "c62b3c9a33e66f7f6add37037f6d3fef47f5f6783cc4b933461f8fc270fc1758",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl-best/spectralnorm.fasl": "fc0c1ef0c37953cc1b9146bd980e7f88b721ca53551a949c138bf10f27308c06",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/expected/perf/fannkuch.10.out": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/fannkuch.ben": "eb1ba508dec95f6fdba7f3db3d7460472f11a8bb22396fe5fa612189129c06ab",
+    "/private/tmp/sbcl-parity-perf/images/fannkuch/plain": "35eea2c3c07d6e695742175157d8447ea6891ce5cdacafd00af49811daa8a646",
+    "/private/tmp/sbcl-parity-perf/images/fannkuch/native": "4fd208a27af2a7db52594e97db45b8e82e6f4fe13a7babc2ccb8491b34ca8614",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl/fannkuch.lisp": "d7228bcf7e1ff82422d1591866694f51daf810076483a0602fd2cc608e9bfdc1",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl/fannkuch.fasl": "21bb330afbcfdb5e19c09d5ca7e6e0875d82ac1a1942645265a81778acd7c6b9",
+    "/private/tmp/sbcl-parity-perf/sbcl/fannkuch.core": "fde68a6f2b61f274e1fdac3a8c61131c5957b7e9c35b09e7646f238eef421375",
+    "/private/tmp/sbcl-parity-perf/checkout/bench/benchmarksgame/sbcl-best/fannkuch.lisp": "4125f05883be7bb776bc747e468f70be793e415700752b64814f37e767830d45",
+    "/private/tmp/sbcl-parity-perf/sbcl/sbcl-best/fannkuch.fasl": "82b3d22a61c0e323e76316beb274dd57951e573924cead16908b3856819918e3"
+  },
+  "provenance": {
+    "cc_version": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+    "sbcl_version": "SBCL 2.6.10",
+    "git_head": "067ec92017259bd48c7f5004a98ba1b8dfe0bef6",
+    "cpu": "Apple M2 Pro",
+    "os": "macOS-26.6.2-arm64-arm-64bit-Mach-O"
+  },
+  "sbcl_options": [
+    "--dynamic-space-size",
+    "2048",
+    "--control-stack-size",
+    "8",
+    "--noinform",
+    "--no-sysinit",
+    "--no-userinit",
+    "--non-interactive"
+  ],
+  "pair_loads": {
+    "fasta": [
+      {
+        "pair": -1,
+        "before": "{ 4.97 4.92 4.87 }",
+        "after": "{ 4.98 4.92 4.87 }"
+      },
+      {
+        "pair": 0,
+        "before": "{ 4.98 4.92 4.87 }",
+        "after": "{ 4.98 4.92 4.87 }"
+      },
+      {
+        "pair": 1,
+        "before": "{ 4.98 4.92 4.87 }",
+        "after": "{ 6.02 5.14 4.94 }"
+      },
+      {
+        "pair": 2,
+        "before": "{ 6.02 5.14 4.94 }",
+        "after": "{ 5.78 5.10 4.93 }"
+      },
+      {
+        "pair": 3,
+        "before": "{ 5.78 5.10 4.93 }",
+        "after": "{ 5.79 5.11 4.94 }"
+      },
+      {
+        "pair": 4,
+        "before": "{ 5.79 5.11 4.94 }",
+        "after": "{ 5.81 5.13 4.94 }"
+      },
+      {
+        "pair": 5,
+        "before": "{ 5.81 5.13 4.94 }",
+        "after": "{ 6.07 5.19 4.97 }"
+      },
+      {
+        "pair": 6,
+        "before": "{ 6.07 5.19 4.97 }",
+        "after": "{ 6.07 5.19 4.97 }"
+      },
+      {
+        "pair": 7,
+        "before": "{ 6.07 5.19 4.97 }",
+        "after": "{ 5.74 5.14 4.95 }"
+      },
+      {
+        "pair": 8,
+        "before": "{ 5.74 5.14 4.95 }",
+        "after": "{ 5.68 5.14 4.95 }"
+      },
+      {
+        "pair": 9,
+        "before": "{ 5.68 5.14 4.95 }",
+        "after": "{ 5.47 5.10 4.94 }"
+      }
+    ],
+    "binary-trees": [
+      {
+        "pair": -1,
+        "before": "{ 5.47 5.10 4.94 }",
+        "after": "{ 5.17 5.05 4.92 }"
+      },
+      {
+        "pair": 0,
+        "before": "{ 5.17 5.05 4.92 }",
+        "after": "{ 4.92 5.00 4.90 }"
+      },
+      {
+        "pair": 1,
+        "before": "{ 4.92 5.00 4.90 }",
+        "after": "{ 4.56 4.92 4.88 }"
+      },
+      {
+        "pair": 2,
+        "before": "{ 4.56 4.92 4.88 }",
+        "after": "{ 4.59 4.92 4.88 }"
+      },
+      {
+        "pair": 3,
+        "before": "{ 4.59 4.92 4.88 }",
+        "after": "{ 4.57 4.90 4.87 }"
+      },
+      {
+        "pair": 4,
+        "before": "{ 4.57 4.90 4.87 }",
+        "after": "{ 4.60 4.90 4.87 }"
+      },
+      {
+        "pair": 5,
+        "before": "{ 4.60 4.90 4.87 }",
+        "after": "{ 4.74 4.92 4.88 }"
+      },
+      {
+        "pair": 6,
+        "before": "{ 4.74 4.92 4.88 }",
+        "after": "{ 4.31 4.83 4.84 }"
+      },
+      {
+        "pair": 7,
+        "before": "{ 4.31 4.83 4.84 }",
+        "after": "{ 4.05 4.76 4.82 }"
+      },
+      {
+        "pair": 8,
+        "before": "{ 4.05 4.76 4.82 }",
+        "after": "{ 4.35 4.80 4.83 }"
+      },
+      {
+        "pair": 9,
+        "before": "{ 4.35 4.80 4.83 }",
+        "after": "{ 5.13 4.96 4.89 }"
+      }
+    ],
+    "mandelbrot": [
+      {
+        "pair": -1,
+        "before": "{ 5.13 4.96 4.89 }",
+        "after": "{ 4.80 4.89 4.87 }"
+      },
+      {
+        "pair": 0,
+        "before": "{ 4.80 4.89 4.87 }",
+        "after": "{ 4.65 4.86 4.85 }"
+      },
+      {
+        "pair": 1,
+        "before": "{ 4.65 4.86 4.85 }",
+        "after": "{ 4.84 4.89 4.87 }"
+      },
+      {
+        "pair": 2,
+        "before": "{ 4.84 4.89 4.87 }",
+        "after": "{ 4.53 4.83 4.84 }"
+      },
+      {
+        "pair": 3,
+        "before": "{ 4.53 4.83 4.84 }",
+        "after": "{ 4.25 4.76 4.82 }"
+      },
+      {
+        "pair": 4,
+        "before": "{ 4.25 4.76 4.82 }",
+        "after": "{ 3.99 4.70 4.80 }"
+      },
+      {
+        "pair": 5,
+        "before": "{ 3.99 4.70 4.80 }",
+        "after": "{ 3.99 4.70 4.80 }"
+      },
+      {
+        "pair": 6,
+        "before": "{ 3.99 4.70 4.80 }",
+        "after": "{ 3.83 4.66 4.78 }"
+      },
+      {
+        "pair": 7,
+        "before": "{ 3.83 4.66 4.78 }",
+        "after": "{ 3.84 4.65 4.78 }"
+      },
+      {
+        "pair": 8,
+        "before": "{ 3.84 4.65 4.78 }",
+        "after": "{ 3.77 4.62 4.77 }"
+      },
+      {
+        "pair": 9,
+        "before": "{ 3.77 4.62 4.77 }",
+        "after": "{ 3.71 4.59 4.75 }"
+      }
+    ],
+    "revcomp": [
+      {
+        "pair": -1,
+        "before": "{ 3.71 4.59 4.75 }",
+        "after": "{ 3.71 4.59 4.75 }"
+      },
+      {
+        "pair": 0,
+        "before": "{ 3.71 4.59 4.75 }",
+        "after": "{ 3.66 4.56 4.74 }"
+      },
+      {
+        "pair": 1,
+        "before": "{ 3.66 4.56 4.74 }",
+        "after": "{ 3.66 4.56 4.74 }"
+      },
+      {
+        "pair": 2,
+        "before": "{ 3.66 4.56 4.74 }",
+        "after": "{ 3.66 4.56 4.74 }"
+      },
+      {
+        "pair": 3,
+        "before": "{ 3.66 4.56 4.74 }",
+        "after": "{ 3.66 4.56 4.74 }"
+      },
+      {
+        "pair": 4,
+        "before": "{ 3.66 4.56 4.74 }",
+        "after": "{ 3.68 4.55 4.74 }"
+      },
+      {
+        "pair": 5,
+        "before": "{ 3.68 4.55 4.74 }",
+        "after": "{ 3.68 4.55 4.74 }"
+      },
+      {
+        "pair": 6,
+        "before": "{ 3.68 4.55 4.74 }",
+        "after": "{ 3.68 4.55 4.74 }"
+      },
+      {
+        "pair": 7,
+        "before": "{ 3.68 4.55 4.74 }",
+        "after": "{ 3.63 4.53 4.73 }"
+      },
+      {
+        "pair": 8,
+        "before": "{ 3.63 4.53 4.73 }",
+        "after": "{ 3.63 4.53 4.73 }"
+      },
+      {
+        "pair": 9,
+        "before": "{ 3.63 4.53 4.73 }",
+        "after": "{ 3.63 4.53 4.73 }"
+      }
+    ],
+    "k-nucleotide": [
+      {
+        "pair": -1,
+        "before": "{ 3.63 4.53 4.73 }",
+        "after": "{ 3.59 4.49 4.71 }"
+      },
+      {
+        "pair": 0,
+        "before": "{ 3.59 4.49 4.71 }",
+        "after": "{ 3.51 4.44 4.69 }"
+      },
+      {
+        "pair": 1,
+        "before": "{ 3.51 4.44 4.69 }",
+        "after": "{ 3.35 4.38 4.67 }"
+      },
+      {
+        "pair": 2,
+        "before": "{ 3.35 4.38 4.67 }",
+        "after": "{ 3.31 4.33 4.65 }"
+      },
+      {
+        "pair": 3,
+        "before": "{ 3.31 4.33 4.65 }",
+        "after": "{ 3.25 4.29 4.63 }"
+      },
+      {
+        "pair": 4,
+        "before": "{ 3.25 4.29 4.63 }",
+        "after": "{ 3.30 4.26 4.61 }"
+      },
+      {
+        "pair": 5,
+        "before": "{ 3.30 4.26 4.61 }",
+        "after": "{ 3.64 4.30 4.62 }"
+      },
+      {
+        "pair": 6,
+        "before": "{ 3.64 4.30 4.62 }",
+        "after": "{ 3.68 4.29 4.62 }"
+      },
+      {
+        "pair": 7,
+        "before": "{ 3.68 4.29 4.62 }",
+        "after": "{ 3.50 4.23 4.59 }"
+      },
+      {
+        "pair": 8,
+        "before": "{ 3.50 4.23 4.59 }",
+        "after": "{ 3.56 4.23 4.58 }"
+      },
+      {
+        "pair": 9,
+        "before": "{ 3.56 4.23 4.58 }",
+        "after": "{ 3.36 4.17 4.56 }"
+      }
+    ],
+    "regex-redux": [
+      {
+        "pair": -1,
+        "before": "{ 3.36 4.17 4.56 }",
+        "after": "{ 4.08 4.30 4.60 }"
+      },
+      {
+        "pair": 0,
+        "before": "{ 4.08 4.30 4.60 }",
+        "after": "{ 3.91 4.26 4.59 }"
+      },
+      {
+        "pair": 1,
+        "before": "{ 3.91 4.26 4.59 }",
+        "after": "{ 4.24 4.32 4.61 }"
+      },
+      {
+        "pair": 2,
+        "before": "{ 4.24 4.32 4.61 }",
+        "after": "{ 4.57 4.39 4.63 }"
+      },
+      {
+        "pair": 3,
+        "before": "{ 4.57 4.39 4.63 }",
+        "after": "{ 4.77 4.44 4.64 }"
+      },
+      {
+        "pair": 4,
+        "before": "{ 4.77 4.44 4.64 }",
+        "after": "{ 4.47 4.38 4.62 }"
+      },
+      {
+        "pair": 5,
+        "before": "{ 4.47 4.38 4.62 }",
+        "after": "{ 4.35 4.35 4.61 }"
+      },
+      {
+        "pair": 6,
+        "before": "{ 4.35 4.35 4.61 }",
+        "after": "{ 4.15 4.31 4.59 }"
+      },
+      {
+        "pair": 7,
+        "before": "{ 4.15 4.31 4.59 }",
+        "after": "{ 3.97 4.27 4.57 }"
+      },
+      {
+        "pair": 8,
+        "before": "{ 3.97 4.27 4.57 }",
+        "after": "{ 3.74 4.22 4.55 }"
+      },
+      {
+        "pair": 9,
+        "before": "{ 3.74 4.22 4.55 }",
+        "after": "{ 3.71 4.19 4.54 }"
+      }
+    ],
+    "nbody": [
+      {
+        "pair": -1,
+        "before": "{ 3.71 4.19 4.54 }",
+        "after": "{ 2.78 3.91 4.42 }"
+      },
+      {
+        "pair": 0,
+        "before": "{ 2.78 3.91 4.42 }",
+        "after": "{ 2.85 3.79 4.35 }"
+      },
+      {
+        "pair": 1,
+        "before": "{ 2.85 3.79 4.35 }",
+        "after": "{ 3.01 3.71 4.29 }"
+      },
+      {
+        "pair": 2,
+        "before": "{ 3.01 3.71 4.29 }",
+        "after": "{ 4.45 3.97 4.36 }"
+      },
+      {
+        "pair": 3,
+        "before": "{ 4.45 3.97 4.36 }",
+        "after": "{ 4.42 3.97 4.33 }"
+      },
+      {
+        "pair": 4,
+        "before": "{ 4.42 3.97 4.33 }",
+        "after": "{ 4.70 4.07 4.35 }"
+      },
+      {
+        "pair": 5,
+        "before": "{ 4.70 4.07 4.35 }",
+        "after": "{ 3.89 4.01 4.32 }"
+      },
+      {
+        "pair": 6,
+        "before": "{ 3.89 4.01 4.32 }",
+        "after": "{ 3.42 3.89 4.26 }"
+      },
+      {
+        "pair": 7,
+        "before": "{ 3.42 3.89 4.26 }",
+        "after": "{ 3.61 3.86 4.23 }"
+      },
+      {
+        "pair": 8,
+        "before": "{ 3.61 3.86 4.23 }",
+        "after": "{ 3.75 3.91 4.23 }"
+      },
+      {
+        "pair": 9,
+        "before": "{ 3.75 3.91 4.23 }",
+        "after": "{ 2.93 3.69 4.13 }"
+      }
+    ],
+    "spectralnorm": [
+      {
+        "pair": -1,
+        "before": "{ 2.93 3.69 4.13 }",
+        "after": "{ 4.17 3.90 4.16 }"
+      },
+      {
+        "pair": 0,
+        "before": "{ 4.17 3.90 4.16 }",
+        "after": "{ 3.87 3.79 4.08 }"
+      },
+      {
+        "pair": 1,
+        "before": "{ 3.87 3.79 4.08 }",
+        "after": "{ 5.27 4.34 4.25 }"
+      },
+      {
+        "pair": 2,
+        "before": "{ 5.27 4.34 4.25 }",
+        "after": "{ 3.59 4.05 4.15 }"
+      },
+      {
+        "pair": 3,
+        "before": "{ 3.59 4.05 4.15 }",
+        "after": "{ 3.80 3.95 4.09 }"
+      },
+      {
+        "pair": 4,
+        "before": "{ 3.80 3.95 4.09 }",
+        "after": "{ 3.64 3.98 4.09 }"
+      },
+      {
+        "pair": 5,
+        "before": "{ 3.64 3.98 4.09 }",
+        "after": "{ 3.02 3.61 3.93 }"
+      },
+      {
+        "pair": 6,
+        "before": "{ 3.02 3.61 3.93 }",
+        "after": "{ 3.92 3.64 3.89 }"
+      },
+      {
+        "pair": 7,
+        "before": "{ 3.92 3.64 3.89 }",
+        "after": "{ 4.80 4.08 4.03 }"
+      },
+      {
+        "pair": 8,
+        "before": "{ 4.80 4.08 4.03 }",
+        "after": "{ 4.04 3.95 3.98 }"
+      },
+      {
+        "pair": 9,
+        "before": "{ 4.04 3.95 3.98 }",
+        "after": "{ 3.98 3.91 3.96 }"
+      }
+    ],
+    "fannkuch": [
+      {
+        "pair": -1,
+        "before": "{ 3.98 3.91 3.96 }",
+        "after": "{ 3.99 3.91 3.96 }"
+      },
+      {
+        "pair": 0,
+        "before": "{ 3.99 3.91 3.96 }",
+        "after": "{ 7.93 4.74 4.25 }"
+      },
+      {
+        "pair": 1,
+        "before": "{ 7.93 4.74 4.25 }",
+        "after": "{ 7.54 4.71 4.24 }"
+      },
+      {
+        "pair": 2,
+        "before": "{ 7.54 4.71 4.24 }",
+        "after": "{ 7.61 4.82 4.28 }"
+      },
+      {
+        "pair": 3,
+        "before": "{ 7.61 4.82 4.28 }",
+        "after": "{ 6.99 4.78 4.27 }"
+      },
+      {
+        "pair": 4,
+        "before": "{ 6.99 4.78 4.27 }",
+        "after": "{ 6.83 4.78 4.28 }"
+      },
+      {
+        "pair": 5,
+        "before": "{ 6.83 4.78 4.28 }",
+        "after": "{ 6.90 4.87 4.32 }"
+      },
+      {
+        "pair": 6,
+        "before": "{ 6.90 4.87 4.32 }",
+        "after": "{ 6.67 4.85 4.31 }"
+      },
+      {
+        "pair": 7,
+        "before": "{ 6.67 4.85 4.31 }",
+        "after": "{ 6.02 4.78 4.29 }"
+      },
+      {
+        "pair": 8,
+        "before": "{ 6.02 4.78 4.29 }",
+        "after": "{ 6.73 4.94 4.35 }"
+      },
+      {
+        "pair": 9,
+        "before": "{ 6.73 4.94 4.35 }",
+        "after": "{ 6.09 4.86 4.33 }"
+      }
+    ]
+  }
+}

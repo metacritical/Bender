@@ -1,0 +1,3 @@
+# Raw output symlinks point into machine-local /private/tmp result roots.
+*.stdout
+*.stderr

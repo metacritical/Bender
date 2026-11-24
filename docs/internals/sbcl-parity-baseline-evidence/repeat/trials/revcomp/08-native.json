@@ -1,0 +1,16 @@
+{
+  "argv": [
+    "/private/tmp/sbcl-parity-repeat/images/revcomp/native"
+  ],
+  "stdin": "/private/tmp/sbcl-parity-repeat/checkout/bench/benchmarksgame/expected/input.400000.fa",
+  "status": 0,
+  "elapsed_ns": 351752667,
+  "kernel_s": null,
+  "stdout_sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+  "stdout_bytes": 4066745,
+  "environment": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C",
+    "BENDER_NATIVE_EXECUTORS": "1"
+  }
+}

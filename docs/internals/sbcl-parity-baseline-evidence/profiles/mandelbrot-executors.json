@@ -1,0 +1,6 @@
+{
+  "source": "/private/tmp/sbcl-parity-run/images/mandelbrot/native-native/native-executors.txt",
+  "inventory": [
+    "1 mandel-iter"
+  ]
+}

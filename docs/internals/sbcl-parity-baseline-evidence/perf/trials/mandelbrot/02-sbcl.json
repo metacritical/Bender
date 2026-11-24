@@ -1,0 +1,27 @@
+{
+  "argv": [
+    "/opt/homebrew/bin/sbcl",
+    "--dynamic-space-size",
+    "2048",
+    "--control-stack-size",
+    "8",
+    "--noinform",
+    "--no-sysinit",
+    "--no-userinit",
+    "--non-interactive",
+    "--load",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/harness/sbcl-timed-main.lisp"
+  ],
+  "stdin": null,
+  "status": 0,
+  "elapsed_ns": 238731041,
+  "kernel_s": 0.174499,
+  "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+  "stdout_bytes": 320013,
+  "environment": {
+    "BENDER_NO_PROFILE": "1",
+    "LC_ALL": "C",
+    "BENCH_FASL": "/private/tmp/sbcl-parity-perf/sbcl/sbcl/mandelbrot.fasl",
+    "BENCH_ARGUMENT": "1600"
+  }
+}
