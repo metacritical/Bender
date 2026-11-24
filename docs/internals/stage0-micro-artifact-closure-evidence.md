@@ -1,0 +1,56 @@
+# Stage0 micro-artifact closure evidence
+
+**AI-authored, user-directed scratch experiment. Overall: UNSUPPORTED / NO-GO for audit implementation or promotion.** The baseline is the current dirty worktree at `f42bc2a24e8ca6ec3c4de4e04c5f97a9449056ae`, not a clean checkout. No production source was edited, no runtime was instrumented, no descriptor was registered, and no fixture was executed. This document narrows the claims of [the seam specification](stage0-baseline-pilot-closed-world-seams.md) and its [adversarial review](stage0-baseline-pilot-seams-adversarial-review.md); it does not supersede their deployment exclusions.
+
+## Frozen material and configuration
+
+The scratch directory is `/private/tmp/stage0-micro-closure-20261123`. `generate.py` generates `micro.c`; it is an AI-authored purpose-built generator, not the production generator. `micro.i`, `micro.o`, `disassembly.txt`, `symbols.txt`, `relocations.txt`, `compiler.txt`, `flags.txt`, and `SHA256SUMS` are frozen there. `numeric.c` is a separate AI-authored design specimen, not output of that generator; corresponding `numeric.i`, `numeric.o`, symbol, relocation and disassembly files are also frozen. SHA-256 is recorded in `SHA256SUMS` including the actual public header and `build/benderconf.h`. These files are local scratch evidence, not a durable distribution or linked-runtime certificate.
+
+Apple clang 21.0.0, arm64-apple-darwin25.6.0; both objects use `clang -std=c11 -O2 -fno-stack-protector -fno-sanitize=all -I build -I src/include -c`. No LTO, profiling or sanitizer flags were supplied; exact preprocessed files are retained. The 64-bit NaN-box representation is enforced with `#error`. This says nothing about compiler environment injection, linker flags, or uninspected runtime build flags. Important SHA-256 values:
+
+| Artifact | SHA-256 |
+|---|---|
+| generator | `a718fd768ddfc994c5f336499db132958ad67673cac0847746b41438bf38e2d0` |
+| nil C / preprocessed / object | `6441d51b0d2135edabe261009f3ec6d8d1f5784312293d684a0ec7b118741778` / `f5b265ab52e3a0199017a684ee076c5452a93b8c844deae3e2b9d845c7003f0f` / `a2b78dc2a29a117d0edba2118259a61128734a5b3f99ac501758f06c47ecbf96` |
+| nil disassembly / symbols / relocations | `6ebfbe1b38282755e26189b04a6c77313b7fb0da954525232e516cd173c756a3` / `20eddae3bf28cd849df9044c71c7aa91e072fb4d3f61633038ba7246bde08c24` / `6c7c2ecc180ba8fa7e41e3bec15759c82de12bb14e926d84ed77adc90596f457` |
+| numeric C / preprocessed / object | `accff118c2591600dade68c6a24cf6002b2442393c12e0186334c07322366978` / `e39b3c45b9b46e50cbeaa90b988647578748cfacf9dd0de8f284b82c67b76b6c` / `7fc9975b6efbd10551dca683100d993a9f28d659e529adc7f7c2c51a8ea62b91` |
+| numeric disassembly / symbols / relocations | `3ad1d7b792aabfbe2a095126107e6a3049e77d0151e454b25857117c3b04b43f` / `faf2fe745bc7a49da843cccff6dc6c648823f291076501e8cf904d3f33d2beb1` / `f69708ff8217517eb1082b4960b0bb0305bbbeabb59282ef412ca04644de9d8f` |
+| `src/include/bender.h` / `build/benderconf.h` | `dfea1d056ef389cf0f891a9887f7bbee5d7faa7daacaf62a9dfa52410804a9c7` / `847e7a299d78a2946619f57f03b8e1a26b163431d1db1b5fd059d14f80f300af` |
+
+## Exact words and object paths
+
+Nil descriptor words are `[0x00000028, 0xffffff1c]`, entries mask `0x3`, length 2, one slot and zero arity. The compile-time assertion verifies opcode numbers 40 and 28. `D=word>>8` is zero; jump DS is signed -1, from PC 1 to PC 0. `bender_verify`'s `JINT_S`, `JINT_L` and terminal-jump checks accept these fields in principle, conditional on the rest of the funcdef and symbol map; no actual verifier or attach invocation was run. Interpreter semantics are `vm.c` `JOP_LOAD_NIL`, `JOP_JUMP`, with poll before backedge.
+
+**PASS, local object CFG only:** nil entry PC 0 loads frame and data, invokes boxing helper, stores slot 0, then polls; PC 1 skips the slot store and polls. Any other entry returns VM without modifying the PC or polling, but this is *not* an admission rejection protocol and must never count as audited execution. At disassembly offsets `0x4c` and `0x58`, relocations identify the boxing helper and poll, respectively. After poll, offsets `0x5c–0x74` return interrupt (=1) and commit PC 1 for nonzero poll, or VM (=0) and commit PC 0 for zero poll. Entry PC 0's slot store precedes poll. The sole return instruction is at `0x84`; no indirect branch or other call appears in the object body. The ABI depends on valid `f`, `d`, `pc`, frame, backing slot and stable bytecode, which this specimen does not check.
+
+**FAIL, original no-helper assumption:** even though `bender_wrap_nil` is a macro, on this representation it calls `bender_nanbox_from_bits`. `nm` identifies two unresolved symbols, `_bender_nanbox_from_bits` and `_bender_native_poll`; `otool -rv` confirms both are direct branch relocations. `src/core/wrap.c` implements the former as a union bit assignment and return, but neither its compiled object nor final binding is examined here. There are no object-level TLS relocations or stack-protector/sanitizer calls in this specimen; this does not prove absence in either callee or final binary. Poll source in `vm.c` reads relaxed `auto_suspend`, short-circuits quantum decrement on suspension, otherwise decrements `quantum_remaining` when enabled; `BENDER_NO_INTERPRETER_INTERRUPT` instead always returns zero. Actual atomic lowering, runtime TLS accessor, loader stubs, symbol binding and interposition remain unexamined. Therefore full transitive no-allocation/callback/switch/try/assembler/longjmp closure is **UNSUPPORTED**, not PASS: direct call targets are known, their executed machine-code closures are not.
+
+`native_return.c` `native_ret_pop_impl` refuses a non-return opcode before pop; PC 0 is `LOAD_NIL`, so source predicts refusal after a nonfiring result. It may read state first and is outside the executor scope; actual runtime chaining and the interpreter/native interleave were not exercised. There is no signal edge in the specimen. A separately designed signal harness would require independent closure, and cannot be inferred from this object.
+
+## Raw numeric candidate and vacuity
+
+Nil directly writes authoritative storage; it has no deferred dirty-resident interval. It cannot prove dirty tracking, omitted-mark detection or pointer-root publication. A second minimal *design* replaces word 0 with `0x0001002b` (`LOAD_INTEGER slot 0, signed immediate 1`; opcode assertion 43), retaining the same jump word, mask and ABI. `vm.c` performs `bender_wrap_integer(ES)`. `numeric_execute` has raw local `double raw`, a source-level dirty flag at PC 0, calls poll once, then publishes `1.0` via `Bender.number` only if dirty before storing PC and returning. PC 1 polls without publishing. There are no generic opcode labels, callbacks, or configurable hook macros in that source. It uses no GC pointer, so even a successful witness would not prove pointer-root coverage.
+
+**PASS, bounded object inspection:** numeric relocations at `0x44` and `0x60` both target only `_bender_native_poll`; entry PC 0 calls poll, stores literal bits `0x3ff0000000000000` into frame slot at `0x54`, then commits the appropriate PC; PC 1 calls poll at `0x60` and skips the store. Invalid entry returns VM without polling. No other call or indirect branch appears in the object body. **UNSUPPORTED, actual dirty-resident witness:** optimization constant-folds the local and dirty flag; no physical dirty flag or register value persists across the call as an independently observable publication event. A raw semantic value is deferred until the store, but no diagnostic oracle, mutation test, runtime invocation or dynamic evidence exists. The unresolved poll/interposition closure applies equally. A future nonvacuous test must independently seed a different initial slot, distinguish both entries and poll outcomes, observe correct pre-handoff slot and PC against an independent reference, and show a deleted-store mutant fails; mark-omission detection additionally needs independent mark observation. Do not claim this design proves it.
+
+## Proposed deny-by-default ABI, not implemented
+
+The existing descriptor has no audit handshake. A future side registry must bind an immutable version/size, exact descriptor address, execute address, words, entry mask, representation/layout, source/preprocessed/object and linked-closure identities, compiler/options/features, and runtime audit-mode identity; unknown, mismatched, mutable, unloaded or duplicate/conflicting entries refuse before semantic effects. Do not read appended fields from legacy descriptors. Verify actual final linked symbols and bindings, prohibit unreviewed dynamic interposition/loading, and certify the poll's compiled atomic/TLS implementation, all helpers, their initialization and platform ABI. A digest or registry is not a security boundary against arbitrary C.
+
+Private dispatch must be disabled and checked **before** `bender_native_private_dispatch`; later enable via `bender_native_private_set_enabled` must be refused before effect throughout the audited mode, not merely ignored after private execution. Current `vm.c` can call private dispatch first, and `native_private.c` can call `s->execute`; its setter changes the enable state. No such refusal is implemented here. Ordinary fallback after private refusal independently requires admission and must not be counted as a private audited execution.
+
+Direct-entry policy: either prohibit and classify every direct C call to `execute` as unaudited by deployment contract, or require a generated-entry, single-use invocation-token handshake validated before even a frame store or poll. The frozen specimens have neither; calls can bypass any hypothetical trampoline wrapper. Per-call ordinary admission, active baseline handler lifetime, token ownership and retirement before return processing are future obligations. Compiler instrumentation, TLS resolver, symbol interposition and asynchronous foreign control transfer require explicit certification or exclusion; none are controlled by a source manifest alone.
+
+## Decision ledger
+
+| Question | Status and blocker |
+|---|---|
+| Exact scratch words, object CFG, direct relocation inventory | **PASS**, for these exact objects only. |
+| Nil macro has no helper call | **FAIL**, actual `_bender_nanbox_from_bits` call. |
+| Transitive executable closure; no allocation/callback/switch/try/asm/longjmp | **UNSUPPORTED**: linked helper, poll lowering/TLS and binding/interposition are not audited. |
+| Private disabled and direct-entry enforced | **UNSUPPORTED**: policy only; neither specimen has enforcement. |
+| Nonvacuous numeric dirty-store diagnostic | **UNSUPPORTED**: no executed witness, independent oracle, mutant, or observable dirty mark; optimized constant. |
+| Verifier/attach, poll parity, valid ABI, every entry/outcome, actual ret-pop, signal variant, and guard tests | **NOT RUN**. No runtime instrumentation or execution was authorized or performed. |
+| General GC roots, fiber/signal safety, or production promotion | **UNSUPPORTED / NO-GO**; this work proves none. |
+
+A fresh independent review and separately authorized implementation/test work are prerequisites to any promotion. In particular no claim follows for arbitrary generated executors, asynchronous signals, longjmp across a scope, foreign callbacks, or dynamic loader behavior.
