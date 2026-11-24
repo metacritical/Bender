@@ -74,13 +74,26 @@ def verifier_opcodes(source, assembler, contract=False):
     if unknown:
         raise ValueError(f"{ASSEMBLER}: missing mnemonic for {', '.join(sorted(unknown))}")
     admitted = {by_opcode[opcode] for opcode in opcodes}
+    # A captured-state leaf may store one upvalue, but this is not an
+    # opcode admitted to ordinary loop descriptors. Fail closed if its case
+    # is duplicated, grouped with another case, or its exact guard changes.
+    uncommented = re.sub(r"/\*.*?\*/|//[^\n]*", "", cases, flags=re.DOTALL)
+    store_case = r"case\s+JOP_SET_UPVALUE\s*:\s*if\s*\(i\s*!=\s*7\s*\|\|\s*!bender_native_captured_state_matches\(d,\s*n\)\)\s*return\s+0\s*;\s*break\s*;"
+    if (opcodes.count("JOP_SET_UPVALUE") != 1 or
+            not re.search(store_case, uncommented) or
+            not re.search(r"\A\s*(?:case\s+JOP_[A-Z0-9_]+\s*:\s*)+break\s*;\s*case\s+JOP_SET_UPVALUE\s*:", uncommented) or
+            re.search(r"case\s+JOP_[A-Z0-9_]+\s*:\s*case\s+JOP_SET_UPVALUE\s*:", uncommented)):
+        raise ValueError(f"{VERIFIER}: exact captured-state-only SET_UPVALUE guard required")
+    if by_opcode["JOP_SET_UPVALUE"] != "setu":
+        raise ValueError(f"{ASSEMBLER}: SET_UPVALUE must map to setu")
+    captured_only = {"setu"}
     guarded = set()
     for labels in re.findall(r"((?:case JOP_[A-Z0-9_]+:\s*)+)(?:(?!break;).)*?if \(!n->shift_boundary_contract\) return 0;\s*break;", cases, re.DOTALL):
         guarded.update(by_opcode[op] for op in re.findall(r"case (JOP_[A-Z0-9_]+):", labels))
     required = {"borim", "sl", "slim", "sr", "srim", "sru", "sruim"}
     if guarded != required:
         raise ValueError(f"{VERIFIER}: exact shift_boundary_contract guard required: {guarded}")
-    return admitted if contract else admitted - guarded
+    return admitted - captured_only if contract else admitted - guarded - captured_only
 
 
 def main():
