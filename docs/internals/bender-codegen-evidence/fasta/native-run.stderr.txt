@@ -1,0 +1,2 @@
+native_init: available 4 frame executors
+work-profile: interpreted=286046 native-ops=432369 vm-exits=59317 chained=0 (/private/tmp/bender-codegen-gexnt7jt/fasta-profile.json)

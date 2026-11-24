@@ -1,0 +1,2 @@
+mkimage: 1416 bytes, 854 registry names -> /private/tmp/bender-codegen-gexnt7jt/fannkuch-plain.c
+built /private/tmp/bender-codegen-gexnt7jt/fannkuch-plain

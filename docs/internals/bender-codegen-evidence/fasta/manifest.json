@@ -1,0 +1,99 @@
+{
+  "authorship": "AI-authored capture",
+  "git_head": "77a9e0f29aa815a5e1805612a6df314514385a94",
+  "cc_version": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "captured_utc": "2026-11-24T17:41:18.431003+00:00",
+  "temporary_root": "/private/tmp/bender-codegen-gexnt7jt",
+  "source": "bench/benchmarksgame/fasta.ben",
+  "source_sha256": "fbdae179d88bd90e32922eb7eceff4838ec825c8615f4e238ba6eb3efae11f30",
+  "bender_sha256": "7c7e7c6ab77b317d382b0e1a3464332836bdfda9fdb224d5408f8b0cf04fadaa",
+  "runtime_library_sha256": "169fe3c8706215a26457c1a2481c410a800a84a3dae7e5474d2e05bffef1a45a",
+  "runtime_root": "/private/tmp/bender-telemetry-src-uCrLMl",
+  "runtime_build_command": "make -j4 NATIVE_EXECUTORS=1",
+  "aot_environment": {
+    "BENDER_TOOLS": "/private/tmp/bender-telemetry-src-uCrLMl/tools"
+  },
+  "plain_binary_sha256": "c1f10a20497d796d3bf39eca1e0da43793258f40aff42abe49162cd1dab0e27e",
+  "native_binary_sha256": "6066575d4a557bb22044adc37c2bd03fa4b99e817583870bc0de80d9d7c05f10",
+  "stdin_sha256": null,
+  "expected_sha256": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73",
+  "stdout_sha256": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73",
+  "commands": [
+    {
+      "label": "disasm",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "tools/bender-codegen/disasm.ben",
+        "bench/benchmarksgame/fasta.ben"
+      ],
+      "environment": {}
+    },
+    {
+      "label": "callgraph",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "tools/callgraph.ben",
+        "bench/benchmarksgame/fasta.ben"
+      ],
+      "environment": {}
+    },
+    {
+      "label": "plain-build",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "--aot",
+        "bench/benchmarksgame/fasta.ben",
+        "-o",
+        "/private/tmp/bender-codegen-gexnt7jt/fasta-plain"
+      ],
+      "environment": {}
+    },
+    {
+      "label": "native-build",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "--aot",
+        "bench/benchmarksgame/fasta.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-codegen-gexnt7jt/fasta-native-bin"
+      ],
+      "environment": {
+        "BENDER_NATIVE_EXECUTORS": "1"
+      }
+    },
+    {
+      "label": "native-small",
+      "argv": [
+        "/private/tmp/bender-codegen-gexnt7jt/fasta-native-bin",
+        "--work-profile",
+        "/private/tmp/bender-codegen-gexnt7jt/fasta-profile.json",
+        "1000"
+      ],
+      "stdin": null,
+      "environment": {
+        "BENDER_NO_PROFILE": "1"
+      }
+    }
+  ],
+  "artifacts_sha256": {
+    "callgraph.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "callgraph.txt": "ac441053d3f9a44ee3ae8647b705be6d4b55f0788271d1725b9af0e4165e7847",
+    "census.json": "d86313b7cf2cfc9d94e3e45ff64b74580c094c50a372ee747370e97a2cd56a8b",
+    "disasm.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "disasm.txt": "aca93786b3aec2ee782492692bdc3019ee3cd43a440a0a1b6679b76758bacf15",
+    "native-build.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-build.txt": "0d7717366039f36d62c4263f6de5e83f92da058e0f21c9b366b61287bb48743b",
+    "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-executors.txt": "9efcd39dae25c01052f224728fcca47dd642c659f06326d3e3b71493914bd24e",
+    "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+    "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+    "native-run.stderr.txt": "5bea6db38dd5acddaad7a55602a5f912839fe26618fe144d550f6ab1b43de062",
+    "native.c": "ea428ca9c3f556688624e56f02717938a39269b081e2ef892d027e0d12f040c3",
+    "plain-build.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "plain-build.txt": "0337db5c266ba7d8e234a6fffd3149fef5f491b902c55fb7eca3a5148cf44bd7",
+    "work-profile.json": "48334fe9cca576300cacd81b5d554323dfb663ec677e6e39873c44238727c0f4"
+  }
+}

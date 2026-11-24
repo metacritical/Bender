@@ -1,0 +1,177 @@
+[
+  {
+    "name": "thunk",
+    "source": "bench/benchmarksgame/fasta.ben",
+    "opcodes": {
+      "ldi": 6,
+      "ldc": 6,
+      "clo": 9,
+      "callk": 3,
+      "call": 1,
+      "push": 1,
+      "tcall": 1
+    }
+  },
+  {
+    "name": "gen-random",
+    "source": "bench/benchmarksgame/fasta.ben",
+    "opcodes": {
+      "ldu": 6,
+      "mul": 2,
+      "add": 1,
+      "rem": 1,
+      "setu": 1,
+      "ldi": 1,
+      "div": 1,
+      "ret": 1
+    }
+  },
+  {
+    "name": "cumulative",
+    "source": "bench/benchmarksgame/fasta.ben",
+    "opcodes": {
+      "ldi": 1,
+      "mkarr": 1,
+      "ldn": 1,
+      "next": 2,
+      "jmpni": 1,
+      "in": 1,
+      "add": 1,
+      "push2": 1,
+      "ldc": 1,
+      "call": 1,
+      "jmp": 1,
+      "ret": 1
+    }
+  },
+  {
+    "name": "select-char",
+    "source": "bench/benchmarksgame/fasta.ben",
+    "opcodes": {
+      "ldu": 1,
+      "call": 1,
+      "ldi": 1,
+      "len": 1,
+      "lt": 2,
+      "jmpno": 3,
+      "call1": 2,
+      "ldc": 1,
+      "addim": 1,
+      "jmp": 1,
+      "eq": 1,
+      "subim": 1,
+      "push": 2,
+      "tcall": 2
+    }
+  },
+  {
+    "name": "flush-out",
+    "source": "bench/benchmarksgame/fasta.ben",
+    "opcodes": {
+      "ldc": 3,
+      "ldu": 3,
+      "push2": 1,
+      "call": 2,
+      "push": 1,
+      "ldi": 1,
+      "setu": 1,
+      "ret": 1
+    }
+  },
+  {
+    "name": "emit",
+    "source": "bench/benchmarksgame/fasta.ben",
+    "opcodes": {
+      "ldu": 4,
+      "push2": 1,
+      "ldc": 2,
+      "call": 1,
+      "len": 1,
+      "add": 1,
+      "setu": 1,
+      "gt": 1,
+      "jmpno": 1,
+      "tcall": 1,
+      "retn": 1
+    }
+  },
+  {
+    "name": "emit-header",
+    "source": "bench/benchmarksgame/fasta.ben",
+    "opcodes": {
+      "ldu": 3,
+      "callk": 1,
+      "call1": 1,
+      "ldc": 1,
+      "push": 1,
+      "tcall": 1
+    }
+  },
+  {
+    "name": "emit-repeat",
+    "source": "bench/benchmarksgame/fasta.ben",
+    "opcodes": {
+      "len": 1,
+      "mkarr": 1,
+      "ldi": 6,
+      "lt": 3,
+      "jmpno": 5,
+      "movn": 3,
+      "ldc": 9,
+      "calli": 1,
+      "ldu": 6,
+      "add": 3,
+      "rem": 3,
+      "call1": 7,
+      "push2": 5,
+      "call": 5,
+      "addim": 4,
+      "jmp": 4,
+      "gte": 1,
+      "sub": 1,
+      "gtim": 1,
+      "push": 1,
+      "tcall": 1,
+      "retn": 1
+    }
+  },
+  {
+    "name": "emit-random",
+    "source": "bench/benchmarksgame/fasta.ben",
+    "opcodes": {
+      "ldu": 5,
+      "push": 2,
+      "ldc": 7,
+      "call": 5,
+      "ldi": 5,
+      "lt": 1,
+      "jmpno": 3,
+      "push2": 4,
+      "addim": 2,
+      "eq": 1,
+      "call1": 4,
+      "jmp": 1,
+      "gtim": 1,
+      "tcall": 1,
+      "retn": 1
+    }
+  },
+  {
+    "name": "main",
+    "source": "bench/benchmarksgame/fasta.ben",
+    "opcodes": {
+      "ldc": 3,
+      "callk": 4,
+      "ldi": 4,
+      "get": 1,
+      "jmpnn": 1,
+      "call1": 1,
+      "ldu": 12,
+      "mul": 3,
+      "push2": 1,
+      "call": 3,
+      "push3": 2,
+      "tcall": 1
+    }
+  }
+]

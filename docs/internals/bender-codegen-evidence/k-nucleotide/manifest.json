@@ -1,0 +1,98 @@
+{
+  "authorship": "AI-authored capture",
+  "git_head": "77a9e0f29aa815a5e1805612a6df314514385a94",
+  "cc_version": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "captured_utc": "2026-11-24T17:41:19.569684+00:00",
+  "temporary_root": "/private/tmp/bender-codegen-gexnt7jt",
+  "source": "bench/benchmarksgame/k-nucleotide.ben",
+  "source_sha256": "bdecc3363fa50bd0cb7f39139e2d6bed69cd46631d6ff4cc99cc1dccc880b86b",
+  "bender_sha256": "7c7e7c6ab77b317d382b0e1a3464332836bdfda9fdb224d5408f8b0cf04fadaa",
+  "runtime_library_sha256": "169fe3c8706215a26457c1a2481c410a800a84a3dae7e5474d2e05bffef1a45a",
+  "runtime_root": "/private/tmp/bender-telemetry-src-uCrLMl",
+  "runtime_build_command": "make -j4 NATIVE_EXECUTORS=1",
+  "aot_environment": {
+    "BENDER_TOOLS": "/private/tmp/bender-telemetry-src-uCrLMl/tools"
+  },
+  "plain_binary_sha256": "c7649a0654ca749f9bcf8cba511380092dfe6eb26d26eb4d11fc46f9de29a053",
+  "native_binary_sha256": "161954d4884ab4b13955850b065c174d8a9450f0c9f28aae294c5d1300c59e84",
+  "stdin_sha256": "62d1e8d0df7938d2aefda9a37887e0389231ea72c099c29a51afb6edca1bdc73",
+  "expected_sha256": "baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500",
+  "stdout_sha256": "baa63c46addb89c63e68ea0055952847fbccf450e89997b2b62234c90e66f500",
+  "commands": [
+    {
+      "label": "disasm",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "tools/bender-codegen/disasm.ben",
+        "bench/benchmarksgame/k-nucleotide.ben"
+      ],
+      "environment": {}
+    },
+    {
+      "label": "callgraph",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "tools/callgraph.ben",
+        "bench/benchmarksgame/k-nucleotide.ben"
+      ],
+      "environment": {}
+    },
+    {
+      "label": "plain-build",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "--aot",
+        "bench/benchmarksgame/k-nucleotide.ben",
+        "-o",
+        "/private/tmp/bender-codegen-gexnt7jt/k-nucleotide-plain"
+      ],
+      "environment": {}
+    },
+    {
+      "label": "native-build",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "--aot",
+        "bench/benchmarksgame/k-nucleotide.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-codegen-gexnt7jt/k-nucleotide-native-bin"
+      ],
+      "environment": {
+        "BENDER_NATIVE_EXECUTORS": "1"
+      }
+    },
+    {
+      "label": "native-small",
+      "argv": [
+        "/private/tmp/bender-codegen-gexnt7jt/k-nucleotide-native-bin",
+        "--work-profile",
+        "/private/tmp/bender-codegen-gexnt7jt/k-nucleotide-profile.json"
+      ],
+      "stdin": "/Users/pankajdoharey/Development/Projects/janet/bench/benchmarksgame/expected/input.1000.fa",
+      "environment": {
+        "BENDER_NO_PROFILE": "1"
+      }
+    }
+  ],
+  "artifacts_sha256": {
+    "callgraph.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "callgraph.txt": "c80abd2b71c35b7d60ca585e46a0edc706a6b1caf86c68d26d317ea1c906f407",
+    "census.json": "e911980380def063f06eaa6ed41eda7c1f83e9b534dd1f88be9c524314ece420",
+    "disasm.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "disasm.txt": "689d029d0d890b15497c9d600e7186d077fcb9ae88c2a925b113f44b5ecc0369",
+    "native-build.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-build.txt": "ff156aab3ed382ff49511e345b9b97e9e927d601b0f934cfaddc3794697fd9f4",
+    "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-executors.txt": "cd0d6135ae78591b5dc567915d33e8f5778987e6ce416e1dfaf362bada9ec4c6",
+    "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+    "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+    "native-run.stderr.txt": "0a203ded39ed2a741fe5e7408fdea863ee7a9c4e97da5ca17c19620a3d28105c",
+    "native.c": "9f6b1aee4d06274c5cb521d9e54703556c75fae58e96be6772b9d5b100fb2ef5",
+    "plain-build.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "plain-build.txt": "6b72c565a504518796ba59518122fd7474774ed64c807e190eb2fddc6ed958d9",
+    "work-profile.json": "00382ee46b5b282f4bdd80e4e5ac2023b3b152dc9b5b20acc8d3e916adf31378"
+  }
+}

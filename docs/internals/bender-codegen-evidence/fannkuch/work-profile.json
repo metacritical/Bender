@@ -1,0 +1,30 @@
+{
+  "schema":1,
+  "deterministic":{
+    "interpreted_dispatches":20254,
+    "interpreted_calls":5044,
+    "chained_calls":0,
+    "native_ops":1101967,
+    "native_entries":25246,
+    "vm_exits":18741,
+    "native_boundary_exits":5041,
+    "continuation_refusals":0
+  },
+  "advisory_gc":{
+    "allocations":7725,
+    "requested_bytes":594884,
+    "barrier_calls":154280,
+    "major_cycles":0,
+    "minor_cycles":0,
+    "fiber_minor_cycles":0,
+    "process_minor_cycles":0
+  },
+  "top_native_ops":[
+    {"id":1,"name":"count-flips","entries":6119,"ops":739198,"vm_exits":5040,"chained_calls":0},
+    {"id":2,"name":"fannkuch-core","entries":19127,"ops":362769,"vm_exits":1,"chained_calls":0}
+  ],
+  "top_vm_exits":[
+    {"id":1,"name":"count-flips","entries":6119,"ops":739198,"vm_exits":5040,"chained_calls":0},
+    {"id":2,"name":"fannkuch-core","entries":19127,"ops":362769,"vm_exits":1,"chained_calls":0}
+  ]
+}

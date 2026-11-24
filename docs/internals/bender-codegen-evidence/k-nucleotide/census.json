@@ -1,0 +1,152 @@
+[
+  {
+    "name": "thunk",
+    "source": "bench/benchmarksgame/k-nucleotide.ben",
+    "opcodes": {
+      "clo": 6,
+      "call": 1,
+      "ldi": 1,
+      "push": 1,
+      "ldc": 1,
+      "tcall": 1
+    }
+  },
+  {
+    "name": "update-count",
+    "source": "bench/benchmarksgame/k-nucleotide.ben",
+    "opcodes": {
+      "get": 1,
+      "jmpnn": 1,
+      "ldi": 2,
+      "add": 1,
+      "put": 1,
+      "ret": 1
+    }
+  },
+  {
+    "name": "count-kmers",
+    "source": "bench/benchmarksgame/k-nucleotide.ben",
+    "opcodes": {
+      "ldi": 2,
+      "push": 1,
+      "ldc": 2,
+      "call": 3,
+      "len": 1,
+      "sub": 1,
+      "lte": 1,
+      "jmpno": 1,
+      "add": 1,
+      "push3": 1,
+      "push2": 1,
+      "ldu": 1,
+      "addim": 1,
+      "jmp": 1,
+      "ret": 1
+    }
+  },
+  {
+    "name": "print-frequencies",
+    "source": "bench/benchmarksgame/k-nucleotide.ben",
+    "opcodes": {
+      "mkarr": 1,
+      "ldn": 3,
+      "next": 6,
+      "jmpni": 3,
+      "in": 3,
+      "push2": 4,
+      "mktup": 1,
+      "ldc": 7,
+      "call": 4,
+      "jmp": 3,
+      "ldi": 2,
+      "calli": 3,
+      "add": 1,
+      "clo": 1,
+      "div": 1,
+      "mul": 1,
+      "push3": 1,
+      "call1": 1,
+      "retn": 1
+    }
+  },
+  {
+    "name": "<anon-4>",
+    "source": "bench/benchmarksgame/k-nucleotide.ben",
+    "opcodes": {
+      "calli": 6,
+      "eq": 1,
+      "jmpno": 1,
+      "lt": 1,
+      "ret": 2,
+      "gt": 1
+    }
+  },
+  {
+    "name": "count-specific",
+    "source": "bench/benchmarksgame/k-nucleotide.ben",
+    "opcodes": {
+      "ldc": 2,
+      "calli": 1,
+      "len": 2,
+      "sub": 1,
+      "ldi": 2,
+      "lte": 1,
+      "jmpno": 1,
+      "add": 1,
+      "push3": 1,
+      "call": 2,
+      "push2": 1,
+      "ldu": 1,
+      "addim": 1,
+      "jmp": 1,
+      "get": 1,
+      "jmpnn": 1,
+      "ret": 1
+    }
+  },
+  {
+    "name": "extract-three",
+    "source": "bench/benchmarksgame/k-nucleotide.ben",
+    "opcodes": {
+      "len": 1,
+      "ldc": 7,
+      "callk": 1,
+      "ldf": 3,
+      "ldi": 1,
+      "ldt": 2,
+      "jmpno": 8,
+      "gte": 1,
+      "jmp": 5,
+      "call1": 5,
+      "eqim": 1,
+      "movn": 3,
+      "lt": 1,
+      "neqim": 2,
+      "addim": 2,
+      "push3": 1,
+      "call": 3,
+      "push2": 2,
+      "push": 1,
+      "tcall": 1
+    }
+  },
+  {
+    "name": "main",
+    "source": "bench/benchmarksgame/k-nucleotide.ben",
+    "opcodes": {
+      "ldc": 9,
+      "push2": 4,
+      "call": 7,
+      "ldu": 6,
+      "call1": 4,
+      "ldi": 2,
+      "ldn": 1,
+      "next": 2,
+      "jmpni": 1,
+      "in": 1,
+      "push3": 1,
+      "jmp": 1,
+      "retn": 1
+    }
+  }
+]

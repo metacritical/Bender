@@ -1,0 +1,28 @@
+{
+  "schema":1,
+  "deterministic":{
+    "interpreted_dispatches":809171,
+    "interpreted_calls":40002,
+    "chained_calls":0,
+    "native_ops":17721946,
+    "native_entries":44779,
+    "vm_exits":40000,
+    "native_boundary_exits":40000,
+    "continuation_refusals":0
+  },
+  "advisory_gc":{
+    "allocations":7719,
+    "requested_bytes":594509,
+    "barrier_calls":13142,
+    "major_cycles":0,
+    "minor_cycles":0,
+    "fiber_minor_cycles":0,
+    "process_minor_cycles":0
+  },
+  "top_native_ops":[
+    {"id":1,"name":"mandel-iter","entries":44779,"ops":17721946,"vm_exits":40000,"chained_calls":0}
+  ],
+  "top_vm_exits":[
+    {"id":1,"name":"mandel-iter","entries":44779,"ops":17721946,"vm_exits":40000,"chained_calls":0}
+  ]
+}

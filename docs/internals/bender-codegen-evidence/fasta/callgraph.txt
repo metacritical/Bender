@@ -1,0 +1,97 @@
+def 0 thunk arity 0 slots 22 instrs 27
+def 1 gen-random arity 0 slots 4 instrs 14
+def 2 cumulative arity 1 slots 7 instrs 13
+def 3 select-char arity 2 slots 9 instrs 20
+def 4 flush-out arity 0 slots 3 instrs 13
+def 5 emit arity 1 slots 6 instrs 15
+def 6 emit-header arity 1 slots 4 instrs 8
+def 7 emit-repeat arity 2 slots 14 instrs 72
+def 8 emit-random arity 3 slots 12 instrs 43
+def 9 main arity 0 slots 9 instrs 36
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+contains 0 6
+contains 0 7
+contains 0 8
+contains 0 9
+calls 0 2
+calls 0 2
+extern 0 buffer/new
+calls 0 9
+extern 0 os/exit
+extern 2 array/push
+calls 3 1
+extern 3 cum
+extern 3 not
+extern 3 chars
+extern 3 chars
+extern 4 file/write
+extern 4 buffer/clear
+extern 5 buffer/push-string
+calls 5 4
+calls 6 5
+calls 6 5
+calls 6 5
+extern 7 buffer/new
+extern 7 s
+extern 7 buffer/push-byte
+extern 7 buffer/push-byte
+extern 7 string
+extern 7 array/push
+extern 7 slabs
+calls 7 5
+extern 7 buffer/new
+extern 7 s
+extern 7 buffer/push-byte
+extern 7 buffer/push-byte
+extern 7 string
+calls 7 5
+extern 8 buffer/new
+calls 8 3
+extern 8 buffer/push-byte
+extern 8 buffer/push-byte
+extern 8 string
+calls 8 5
+extern 8 buffer/clear
+extern 8 buffer/push-byte
+extern 8 string
+calls 8 5
+extern 9 dyn
+extern 9 scan-number
+calls 9 6
+calls 9 7
+calls 9 6
+calls 9 8
+calls 9 6
+calls 9 8
+calls 9 4
+stats 10 51 20 31 0
+reach 0 1 2 3 4 5 6 7 8 9
+callers 1 1 3
+callers 2 1 0
+callers 3 1 8
+callers 4 2 5 9
+callers 5 3 6 7 8
+callers 6 1 9
+callers 7 1 9
+callers 8 1 9
+callers 9 1 0
+fix 10 0 0
+called-as 1 0
+called-as 2 1
+called-as 3 2
+called-as 4 0
+called-as 5 1
+called-as 6 1
+called-as 7 2
+called-as 8 3
+called-as 9 0
+arity 0 0
+hints 0 0
+hint-call
+ret 1 double
+rets 0 1 0 rounds 2
+dce unsafe pattern 4 def 1 (gen-random) pc 7: unrecognized op setu -- stripping nothing

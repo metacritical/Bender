@@ -1,0 +1,39 @@
+def 0 thunk arity 0 slots 14 instrs 310
+def 1 count-patterns arity 2 slots 8 instrs 19
+def 2 main arity 0 slots 15 instrs 64
+contains 0 1
+contains 0 2
+calls 0 2
+arity-unknown 0
+extern 0 os/exit
+extern 1 p
+extern 1 p
+extern 1 peg/find-all
+extern 1 string
+extern 1 print
+extern 2 file/read
+extern 2 peg/replace-all
+arity-unknown 2
+extern 2 peg/replace-all
+arity-unknown 2
+extern 2 string
+calls 2 1
+extern 2 print
+extern 2 pair
+extern 2 pair
+extern 2 peg/replace-all
+extern 2 string
+extern 2 print
+extern 2 print
+extern 2 print
+stats 3 20 2 18 0
+reach 0 1 2
+callers 1 1 2
+callers 2 1 0
+fix 3 0 0
+called-as 1 2
+arity 0 3
+hints 0 0
+hint-call
+rets 0 0 0 rounds 2
+dce unsafe pattern 2 def 2 (main) pc 51: function value pending as call argument -- stripping nothing

@@ -1,0 +1,64 @@
+[
+  {
+    "name": "thunk",
+    "source": "bench/benchmarksgame/mandelbrot.ben",
+    "opcodes": {
+      "ldi": 3,
+      "clo": 2,
+      "call": 1,
+      "push": 1,
+      "ldc": 1,
+      "tcall": 1
+    }
+  },
+  {
+    "name": "mandel-iter",
+    "source": "bench/benchmarksgame/mandelbrot.ben",
+    "opcodes": {
+      "ldi": 4,
+      "ldu": 1,
+      "lt": 1,
+      "jmpno": 2,
+      "mul": 6,
+      "add": 3,
+      "sub": 1,
+      "gtim": 1,
+      "jmp": 2,
+      "addim": 1,
+      "ret": 1
+    }
+  },
+  {
+    "name": "main",
+    "source": "bench/benchmarksgame/mandelbrot.ben",
+    "opcodes": {
+      "ldc": 15,
+      "callk": 1,
+      "ldi": 12,
+      "get": 1,
+      "jmpnn": 1,
+      "call1": 2,
+      "ldu": 3,
+      "div": 3,
+      "add": 2,
+      "mul": 3,
+      "push2": 6,
+      "call": 6,
+      "push3": 1,
+      "push": 1,
+      "lt": 2,
+      "jmpno": 5,
+      "subim": 1,
+      "sub": 2,
+      "slim": 1,
+      "eq": 1,
+      "borim": 1,
+      "addim": 3,
+      "eqim": 1,
+      "jmp": 2,
+      "gtim": 1,
+      "sl": 1,
+      "tcall": 1
+    }
+  }
+]

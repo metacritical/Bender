@@ -1,0 +1,99 @@
+{
+  "authorship": "AI-authored capture",
+  "git_head": "77a9e0f29aa815a5e1805612a6df314514385a94",
+  "cc_version": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "captured_utc": "2026-11-24T17:41:20.465373+00:00",
+  "temporary_root": "/private/tmp/bender-codegen-gexnt7jt",
+  "source": "bench/benchmarksgame/mandelbrot.ben",
+  "source_sha256": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+  "bender_sha256": "7c7e7c6ab77b317d382b0e1a3464332836bdfda9fdb224d5408f8b0cf04fadaa",
+  "runtime_library_sha256": "169fe3c8706215a26457c1a2481c410a800a84a3dae7e5474d2e05bffef1a45a",
+  "runtime_root": "/private/tmp/bender-telemetry-src-uCrLMl",
+  "runtime_build_command": "make -j4 NATIVE_EXECUTORS=1",
+  "aot_environment": {
+    "BENDER_TOOLS": "/private/tmp/bender-telemetry-src-uCrLMl/tools"
+  },
+  "plain_binary_sha256": "42f69d9b81be1692817483142c3dd61b49102b8abbecbaadda5879caa03f732d",
+  "native_binary_sha256": "1112059c2e039c0a61685dbf2bde930c6bcc5dce022d76adaa1e81b174f538d2",
+  "stdin_sha256": null,
+  "expected_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+  "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+  "commands": [
+    {
+      "label": "disasm",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "tools/bender-codegen/disasm.ben",
+        "bench/benchmarksgame/mandelbrot.ben"
+      ],
+      "environment": {}
+    },
+    {
+      "label": "callgraph",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "tools/callgraph.ben",
+        "bench/benchmarksgame/mandelbrot.ben"
+      ],
+      "environment": {}
+    },
+    {
+      "label": "plain-build",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "--aot",
+        "bench/benchmarksgame/mandelbrot.ben",
+        "-o",
+        "/private/tmp/bender-codegen-gexnt7jt/mandelbrot-plain"
+      ],
+      "environment": {}
+    },
+    {
+      "label": "native-build",
+      "argv": [
+        "/private/tmp/bender-telemetry-src-uCrLMl/build/bender",
+        "--aot",
+        "bench/benchmarksgame/mandelbrot.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/tmp/bender-codegen-gexnt7jt/mandelbrot-native-bin"
+      ],
+      "environment": {
+        "BENDER_NATIVE_EXECUTORS": "1"
+      }
+    },
+    {
+      "label": "native-small",
+      "argv": [
+        "/private/tmp/bender-codegen-gexnt7jt/mandelbrot-native-bin",
+        "--work-profile",
+        "/private/tmp/bender-codegen-gexnt7jt/mandelbrot-profile.json",
+        "200"
+      ],
+      "stdin": null,
+      "environment": {
+        "BENDER_NO_PROFILE": "1"
+      }
+    }
+  ],
+  "artifacts_sha256": {
+    "callgraph.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "callgraph.txt": "e842c547ca7bc2b89c42d00ae9676296c276592f74a49a35843dca39e75369b1",
+    "census.json": "a56dd16ca1651684bb93affa358aaf5b32d44388fc094fb0f4157efefec9035f",
+    "disasm.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "disasm.txt": "a8d7a5bee921e2938bb75b5894afb18217016aadad850b87310b7870dec40d09",
+    "native-build.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-build.txt": "f8b641f828fefb6d3c509fa62a1fc7a055ee851b813c5948e70f580d695be353",
+    "native-continuations.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-executors.txt": "c867fa1edf217c1e1903aa526497be067f191265bfe68df95254e62ca5e47332",
+    "native-linked.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+    "native-names.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-protected.jdn": "0f66a6b235d19a1ea19230feb59fe79921cde63513c59ebb9342ffa311b45ca6",
+    "native-run.stderr.txt": "e52a28b2b5449ecb3642b896dd10f664c659b921529724fe965ae5cd8e4492fd",
+    "native.c": "d0743b9218c6c34d7cd85ef7373e51bd493a4e5698d94b88afaa66b735839153",
+    "plain-build.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "plain-build.txt": "c9f4e75506edb8a4becc22e5b018ebb05af227ea4ebc1c580c5a485999af4bab",
+    "work-profile.json": "7fa56475032e53b03aa19ea8ac3ad80c4a7a6daf5d9cdd1cac0e94a09439a1ff"
+  }
+}

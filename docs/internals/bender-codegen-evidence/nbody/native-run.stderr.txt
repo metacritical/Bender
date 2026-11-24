@@ -1,0 +1,2 @@
+native_init: available 5 frame executors
+work-profile: interpreted=33894 native-ops=714770 vm-exits=10992 chained=0 (/private/tmp/bender-codegen-gexnt7jt/nbody-profile.json)

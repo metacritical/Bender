@@ -1,0 +1,2 @@
+native_init: available 2 frame executors
+work-profile: interpreted=425 native-ops=197 vm-exits=33 chained=0 (/private/tmp/bender-codegen-gexnt7jt/regex-redux-profile.json)

@@ -1,0 +1,83 @@
+[
+  {
+    "name": "thunk",
+    "source": "bench/benchmarksgame/fannkuch.ben",
+    "opcodes": {
+      "clo": 3,
+      "call": 1,
+      "ldi": 1,
+      "push": 1,
+      "ldc": 1,
+      "tcall": 1
+    }
+  },
+  {
+    "name": "count-flips",
+    "source": "bench/benchmarksgame/fannkuch.ben",
+    "opcodes": {
+      "len": 1,
+      "ldi": 3,
+      "lt": 2,
+      "jmpno": 3,
+      "call1": 3,
+      "put": 3,
+      "addim": 3,
+      "jmp": 3,
+      "calli": 2,
+      "neqim": 1,
+      "movn": 1,
+      "subim": 1,
+      "ret": 1
+    }
+  },
+  {
+    "name": "fannkuch-core",
+    "source": "bench/benchmarksgame/fannkuch.ben",
+    "opcodes": {
+      "ldi": 5,
+      "lt": 2,
+      "jmpno": 9,
+      "put": 5,
+      "addim": 3,
+      "jmp": 7,
+      "movn": 4,
+      "ldt": 3,
+      "neqim": 1,
+      "subim": 2,
+      "push2": 1,
+      "ldu": 1,
+      "call": 1,
+      "gt": 1,
+      "mul": 1,
+      "add": 1,
+      "ldf": 2,
+      "ldc": 1,
+      "call1": 4,
+      "eq": 1,
+      "puti": 1,
+      "calli": 1,
+      "gtim": 1,
+      "mulim": 1,
+      "ret": 1
+    }
+  },
+  {
+    "name": "main",
+    "source": "bench/benchmarksgame/fannkuch.ben",
+    "opcodes": {
+      "ldc": 12,
+      "callk": 1,
+      "ldi": 6,
+      "get": 1,
+      "jmpnn": 1,
+      "call1": 2,
+      "push2": 5,
+      "call": 6,
+      "push3": 2,
+      "ldu": 1,
+      "calli": 1,
+      "push": 2,
+      "tcall": 1
+    }
+  }
+]

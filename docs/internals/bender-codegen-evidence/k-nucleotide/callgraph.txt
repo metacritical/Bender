@@ -1,0 +1,80 @@
+def 0 thunk arity 0 slots 7 instrs 11
+def 1 update-count arity 2 slots 5 instrs 7
+def 2 count-kmers arity 2 slots 9 instrs 19
+def 3 print-frequencies arity 1 slots 10 instrs 47
+def 4 <anon-4> arity 2 slots 6 instrs 12
+def 5 count-specific arity 2 slots 10 instrs 21
+def 6 extract-three arity 1 slots 14 instrs 51
+def 7 main arity 0 slots 11 instrs 40
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 5
+contains 0 6
+contains 0 7
+calls 0 7
+extern 0 os/exit
+extern 2 table/new
+extern 2 string/slice
+calls 2 1
+contains 3 4
+extern 3 array/push
+arity-unknown 3
+extern 3 e
+extern 3 sort
+extern 3 e
+extern 3 e
+extern 3 string/format
+extern 3 string
+extern 3 print
+extern 4 a
+extern 4 b
+extern 4 a
+extern 4 b
+extern 4 a
+extern 4 b
+extern 5 table/new
+extern 5 string/slice
+calls 5 1
+extern 6 buffer/new
+extern 6 data
+extern 6 data
+extern 6 string/slice
+extern 6 string/has-prefix?
+extern 6 data
+extern 6 data
+extern 6 buffer/push-byte
+extern 6 string
+extern 6 string/ascii-upper
+extern 7 file/read
+calls 7 6
+calls 7 2
+calls 7 3
+extern 7 print
+calls 7 2
+calls 7 3
+extern 7 print
+calls 7 5
+extern 7 string
+extern 7 print
+stats 8 43 9 34 0
+reach 0 1 2 3 4 5 6 7
+callers 1 2 2 5
+callers 2 1 7
+callers 3 1 7
+callers 5 1 7
+callers 6 1 7
+callers 7 1 0
+fix 8 0 0
+called-as 1 2
+called-as 2 2
+called-as 3 1
+called-as 5 2
+called-as 6 1
+called-as 7 0
+arity 0 1
+hints 0 0
+hint-call
+ret 5 long
+rets 1 0 0 rounds 2
+dce unsafe pattern 2 def 3 (print-frequencies) pc 24: function value pending as call argument -- stripping nothing

@@ -1,0 +1,74 @@
+[
+  {
+    "name": "thunk",
+    "source": "bench/benchmarksgame/binary-trees.ben",
+    "opcodes": {
+      "clo": 3,
+      "call": 1,
+      "ldi": 1,
+      "push": 1,
+      "ldc": 1,
+      "tcall": 1
+    }
+  },
+  {
+    "name": "bottom-up-tree",
+    "source": "bench/benchmarksgame/binary-trees.ben",
+    "opcodes": {
+      "lds": 1,
+      "eqim": 1,
+      "jmpno": 1,
+      "ldi": 2,
+      "ldn": 2,
+      "push2": 2,
+      "ldc": 2,
+      "tcall": 1,
+      "call": 1,
+      "subim": 1,
+      "call1": 2,
+      "puti": 2,
+      "ret": 1
+    }
+  },
+  {
+    "name": "item-check",
+    "source": "bench/benchmarksgame/binary-trees.ben",
+    "opcodes": {
+      "lds": 1,
+      "calli": 3,
+      "jmpno": 1,
+      "call1": 2,
+      "ldi": 2,
+      "add": 2,
+      "ret": 2
+    }
+  },
+  {
+    "name": "main",
+    "source": "bench/benchmarksgame/binary-trees.ben",
+    "opcodes": {
+      "ldc": 15,
+      "callk": 1,
+      "ldi": 5,
+      "get": 1,
+      "jmpnn": 1,
+      "call1": 9,
+      "gt": 1,
+      "jmpno": 3,
+      "movn": 3,
+      "jmp": 3,
+      "addim": 3,
+      "ldu": 6,
+      "push3": 3,
+      "push": 3,
+      "call": 3,
+      "lte": 1,
+      "sub": 1,
+      "add": 2,
+      "sl": 1,
+      "lt": 1,
+      "push2": 1,
+      "tcall": 1
+    }
+  }
+]

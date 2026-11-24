@@ -1,0 +1,432 @@
+DEF	"thunk"	"bench/benchmarksgame/k-nucleotide.ben"	@[(20 1) (28 1) (39 1) (57 1) (69 1) (97 1) (108 14) (108 1) (108 1) (108 1) (108 1)]
+
+INS	0	clo	(clo 0 0)
+
+INS	1	clo	(clo 1 1)
+
+INS	2	clo	(clo 2 2)
+
+INS	3	clo	(clo 3 3)
+
+INS	4	clo	(clo 4 4)
+
+INS	5	clo	(clo 5 5)
+
+INS	6	call	(call 6 5)
+
+INS	7	ldi	(ldi 6 0)
+
+INS	8	push	(push 6)
+
+INS	9	ldc	(ldc 6 0)
+
+INS	10	tcall	(tcall 6)
+
+DEF	"update-count"	"bench/benchmarksgame/k-nucleotide.ben"	@[(21 23) (21 23) (21 23) (21 18) (21 18) (21 3) (21 3)]
+
+INS	0	get	(get 2 0 1)
+
+INS	1	jmpnn	(jmpnn 2 2)
+
+INS	2	ldi	(ldi 2 0)
+
+INS	3	ldi	(ldi 3 1)
+
+INS	4	add	(add 4 3 2)
+
+INS	5	put	(put 0 1 4)
+
+INS	6	ret	(ret 0)
+
+DEF	"count-kmers"	"bench/benchmarksgame/k-nucleotide.ben"	@[(29 14) (29 14) (29 14) (29 14) (30 13) (30 10) (31 3) (32 10) (32 3) (33 47) (33 25) (33 25) (33 25) (33 5) (33 5) (33 5) (34 5) (32 3) (28 1)]
+
+INS	0	ldi	(ldi 2 4096)
+
+INS	1	push	(push 2)
+
+INS	2	ldc	(ldc 3 0)
+
+INS	3	call	(call 2 3)
+
+INS	4	len	(len 3 0)
+
+INS	5	sub	(sub 4 3 1)
+
+INS	6	ldi	(ldi 3 0)
+
+INS	7	lte	(lte 5 3 4)
+
+INS	8	jmpno	(jmpno 5 10)
+
+INS	9	add	(add 6 3 1)
+
+INS	10	push3	(push3 0 3 6)
+
+INS	11	ldc	(ldc 7 1)
+
+INS	12	call	(call 8 7)
+
+INS	13	push2	(push2 2 8)
+
+INS	14	ldu	(ldu 7 0 0)
+
+INS	15	call	(call 6 7)
+
+INS	16	addim	(addim 3 3 1)
+
+INS	17	jmp	(jmp -10)
+
+INS	18	ret	(ret 2)
+
+DEF	"print-frequencies"	"bench/benchmarksgame/k-nucleotide.ben"	@[(40 3) (41 3) (41 3) (41 3) (41 3) (42 25) (42 25) (42 5) (42 5) (42 5) (41 3) (41 3) (43 3) (44 3) (44 3) (44 3) (44 3) (44 29) (44 19) (44 3) (44 3) (48 9) (47 3) (47 3) (47 3) (52 3) (52 3) (52 3) (52 3) (53 20) (53 64) (53 61) (53 52) (53 52) (53 30) (53 30) (53 30) (53 30) (53 12) (53 12) (53 12) (53 12) (53 5) (53 5) (52 3) (52 3) (52 3)]
+
+INS	0	mkarr	(mkarr 1)
+
+INS	1	ldn	(ldn 2)
+
+INS	2	next	(next 3 0 2)
+
+INS	3	jmpni	(jmpni 3 9)
+
+INS	4	in	(in 2 0 3)
+
+INS	5	push2	(push2 3 2)
+
+INS	6	mktup	(mktup 4)
+
+INS	7	push2	(push2 1 4)
+
+INS	8	ldc	(ldc 5 0)
+
+INS	9	call	(call 6 5)
+
+INS	10	next	(next 3 0 3)
+
+INS	11	jmp	(jmp -8)
+
+INS	12	ldi	(ldi 3 0)
+
+INS	13	ldn	(ldn 7)
+
+INS	14	next	(next 2 1 7)
+
+INS	15	jmpni	(jmpni 2 6)
+
+INS	16	in	(in 7 1 2)
+
+INS	17	calli	(calli 4 7 1)
+
+INS	18	add	(add 3 3 4)
+
+INS	19	next	(next 2 1 2)
+
+INS	20	jmp	(jmp -5)
+
+INS	21	clo	(clo 2 0)
+
+INS	22	push2	(push2 1 2)
+
+INS	23	ldc	(ldc 4 1)
+
+INS	24	call	(call 7 4)
+
+INS	25	ldn	(ldn 4)
+
+INS	26	next	(next 2 1 4)
+
+INS	27	jmpni	(jmpni 2 19)
+
+INS	28	in	(in 4 1 2)
+
+INS	29	calli	(calli 6 4 0)
+
+INS	30	calli	(calli 5 4 1)
+
+INS	31	div	(div 8 5 3)
+
+INS	32	ldi	(ldi 9 100)
+
+INS	33	mul	(mul 5 9 8)
+
+INS	34	ldc	(ldc 8 2)
+
+INS	35	push2	(push2 8 5)
+
+INS	36	ldc	(ldc 9 3)
+
+INS	37	call	(call 8 9)
+
+INS	38	ldc	(ldc 5 4)
+
+INS	39	push3	(push3 6 5 8)
+
+INS	40	ldc	(ldc 9 5)
+
+INS	41	call	(call 5 9)
+
+INS	42	ldc	(ldc 8 6)
+
+INS	43	call1	(call1 6 8 5)
+
+INS	44	next	(next 2 1 2)
+
+INS	45	jmp	(jmp -18)
+
+INS	46	retn	(retn)
+
+DEF	"<anon-4>"	"bench/benchmarksgame/k-nucleotide.ben"	@[(49 18) (49 24) (49 15) (49 11) (50 16) (50 22) (50 13) (50 13) (51 16) (51 22) (51 13) (51 13)]
+
+INS	0	calli	(calli 2 0 1)
+
+INS	1	calli	(calli 3 1 1)
+
+INS	2	eq	(eq 4 2 3)
+
+INS	3	jmpno	(jmpno 4 5)
+
+INS	4	calli	(calli 2 0 0)
+
+INS	5	calli	(calli 3 1 0)
+
+INS	6	lt	(lt 5 2 3)
+
+INS	7	ret	(ret 5)
+
+INS	8	calli	(calli 2 0 1)
+
+INS	9	calli	(calli 3 1 1)
+
+INS	10	gt	(gt 5 2 3)
+
+INS	11	ret	(ret 5)
+
+DEF	"count-specific"	"bench/benchmarksgame/k-nucleotide.ben"	@[(58 14) (58 14) (59 10) (60 13) (60 10) (61 3) (62 10) (62 3) (63 47) (63 25) (63 25) (63 25) (63 5) (63 5) (63 5) (64 5) (62 3) (65 3) (65 3) (65 3) (65 3)]
+
+INS	0	ldc	(ldc 2 0)
+
+INS	1	calli	(calli 3 2 64)
+
+INS	2	len	(len 2 1)
+
+INS	3	len	(len 4 0)
+
+INS	4	sub	(sub 5 4 2)
+
+INS	5	ldi	(ldi 4 0)
+
+INS	6	lte	(lte 6 4 5)
+
+INS	7	jmpno	(jmpno 6 10)
+
+INS	8	add	(add 7 4 2)
+
+INS	9	push3	(push3 0 4 7)
+
+INS	10	ldc	(ldc 8 1)
+
+INS	11	call	(call 9 8)
+
+INS	12	push2	(push2 3 9)
+
+INS	13	ldu	(ldu 8 0 0)
+
+INS	14	call	(call 7 8)
+
+INS	15	addim	(addim 4 4 1)
+
+INS	16	jmp	(jmp -10)
+
+INS	17	get	(get 6 3 1)
+
+INS	18	jmpnn	(jmpnn 6 2)
+
+INS	19	ldi	(ldi 6 0)
+
+INS	20	ret	(ret 6)
+
+DEF	"extract-three"	"bench/benchmarksgame/k-nucleotide.ben"	@[(70 10) (71 14) (71 14) (72 3) (73 3) (74 3) (75 3) (76 9) (76 5) (77 7) (76 5) (78 14) (78 11) (78 7) (81 11) (82 11) (83 11) (84 11) (85 22) (85 17) (85 36) (85 30) (85 17) (86 15) (85 13) (87 15) (84 11) (88 23) (88 23) (88 23) (89 25) (89 25) (89 25) (89 25) (90 11) (78 7) (92 17) (92 37) (92 31) (92 17) (93 37) (93 13) (93 13) (93 13) (94 11) (75 3) (95 23) (95 23) (95 3) (95 3) (95 3)]
+
+INS	0	len	(len 1 0)
+
+INS	1	ldc	(ldc 2 1)
+
+INS	2	callk	(callk 3 2 0)
+
+INS	3	ldf	(ldf 2)
+
+INS	4	ldi	(ldi 4 0)
+
+INS	5	ldt	(ldt 5)
+
+INS	6	jmpno	(jmpno 5 40)
+
+INS	7	gte	(gte 6 4 1)
+
+INS	8	jmpno	(jmpno 6 3)
+
+INS	9	ldf	(ldf 5)
+
+INS	10	jmp	(jmp -4)
+
+INS	11	call1	(call1 7 0 4)
+
+INS	12	eqim	(eqim 8 7 62)
+
+INS	13	jmpno	(jmpno 8 23)
+
+INS	14	movn	(movn 7 4)
+
+INS	15	movn	(movn 9 7)
+
+INS	16	ldt	(ldt 10)
+
+INS	17	jmpno	(jmpno 10 10)
+
+INS	18	lt	(lt 11 9 1)
+
+INS	19	jmpno	(jmpno 11 6)
+
+INS	20	call1	(call1 12 0 9)
+
+INS	21	neqim	(neqim 13 12 10)
+
+INS	22	jmpno	(jmpno 13 3)
+
+INS	23	addim	(addim 9 9 1)
+
+INS	24	jmp	(jmp -7)
+
+INS	25	ldf	(ldf 10)
+
+INS	26	jmp	(jmp -9)
+
+INS	27	push3	(push3 0 7 9)
+
+INS	28	ldc	(ldc 12 2)
+
+INS	29	call	(call 11 12)
+
+INS	30	ldc	(ldc 12 3)
+
+INS	31	push2	(push2 12 11)
+
+INS	32	ldc	(ldc 12 4)
+
+INS	33	call	(call 2 12)
+
+INS	34	movn	(movn 4 9)
+
+INS	35	jmp	(jmp -29)
+
+INS	36	jmpno	(jmpno 2 8)
+
+INS	37	call1	(call1 7 0 4)
+
+INS	38	neqim	(neqim 9 7 10)
+
+INS	39	jmpno	(jmpno 9 5)
+
+INS	40	call1	(call1 7 0 4)
+
+INS	41	push2	(push2 3 7)
+
+INS	42	ldc	(ldc 10 5)
+
+INS	43	call	(call 9 10)
+
+INS	44	addim	(addim 4 4 1)
+
+INS	45	jmp	(jmp -39)
+
+INS	46	ldc	(ldc 7 6)
+
+INS	47	call1	(call1 6 7 3)
+
+INS	48	push	(push 6)
+
+INS	49	ldc	(ldc 7 7)
+
+INS	50	tcall	(tcall 7)
+
+DEF	"main"	"bench/benchmarksgame/k-nucleotide.ben"	@[(98 29) (98 29) (98 29) (98 29) (98 29) (98 14) (98 14) (99 22) (99 22) (99 22) (99 22) (99 3) (99 3) (100 3) (100 3) (101 22) (101 22) (101 22) (101 22) (101 3) (101 3) (102 3) (102 3) (103 3) (103 3) (103 3) (103 3) (103 3) (104 20) (104 20) (104 20) (104 12) (104 12) (104 12) (104 12) (104 5) (104 5) (103 3) (103 3) (103 3)]
+
+INS	0	ldc	(ldc 0 0)
+
+INS	1	ldc	(ldc 1 1)
+
+INS	2	push2	(push2 0 1)
+
+INS	3	ldc	(ldc 1 2)
+
+INS	4	call	(call 0 1)
+
+INS	5	ldu	(ldu 2 0 4)
+
+INS	6	call1	(call1 1 2 0)
+
+INS	7	ldi	(ldi 0 1)
+
+INS	8	push2	(push2 1 0)
+
+INS	9	ldu	(ldu 2 0 1)
+
+INS	10	call	(call 0 2)
+
+INS	11	ldu	(ldu 3 0 2)
+
+INS	12	call1	(call1 2 3 0)
+
+INS	13	ldc	(ldc 3 3)
+
+INS	14	call	(call 0 3)
+
+INS	15	ldi	(ldi 3 2)
+
+INS	16	push2	(push2 1 3)
+
+INS	17	ldu	(ldu 4 0 1)
+
+INS	18	call	(call 3 4)
+
+INS	19	ldu	(ldu 5 0 2)
+
+INS	20	call1	(call1 4 5 3)
+
+INS	21	ldc	(ldc 5 3)
+
+INS	22	call	(call 3 5)
+
+INS	23	ldc	(ldc 5 4)
+
+INS	24	ldn	(ldn 6)
+
+INS	25	next	(next 7 5 6)
+
+INS	26	jmpni	(jmpni 7 13)
+
+INS	27	in	(in 6 5 7)
+
+INS	28	push2	(push2 1 6)
+
+INS	29	ldu	(ldu 8 0 3)
+
+INS	30	call	(call 9 8)
+
+INS	31	ldc	(ldc 8 5)
+
+INS	32	push3	(push3 9 8 6)
+
+INS	33	ldc	(ldc 10 6)
+
+INS	34	call	(call 8 10)
+
+INS	35	ldc	(ldc 10 3)
+
+INS	36	call1	(call1 9 10 8)
+
+INS	37	next	(next 7 5 7)
+
+INS	38	jmp	(jmp -12)
+
+INS	39	retn	(retn)
+

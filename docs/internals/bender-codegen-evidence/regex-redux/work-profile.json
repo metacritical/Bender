@@ -1,0 +1,30 @@
+{
+  "schema":1,
+  "deterministic":{
+    "interpreted_dispatches":425,
+    "interpreted_calls":4,
+    "chained_calls":0,
+    "native_ops":197,
+    "native_entries":33,
+    "vm_exits":33,
+    "native_boundary_exits":5,
+    "continuation_refusals":0
+  },
+  "advisory_gc":{
+    "allocations":7998,
+    "requested_bytes":664156,
+    "barrier_calls":13355,
+    "major_cycles":0,
+    "minor_cycles":0,
+    "fiber_minor_cycles":0,
+    "process_minor_cycles":0
+  },
+  "top_native_ops":[
+    {"id":1,"name":"count-patterns","entries":19,"ops":111,"vm_exits":1,"chained_calls":0},
+    {"id":2,"name":"main","entries":14,"ops":86,"vm_exits":4,"chained_calls":0}
+  ],
+  "top_vm_exits":[
+    {"id":2,"name":"main","entries":14,"ops":86,"vm_exits":4,"chained_calls":0},
+    {"id":1,"name":"count-patterns","entries":19,"ops":111,"vm_exits":1,"chained_calls":0}
+  ]
+}

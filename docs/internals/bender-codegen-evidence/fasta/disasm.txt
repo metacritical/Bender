@@ -1,0 +1,542 @@
+DEF	"thunk"	"bench/benchmarksgame/fasta.ben"	@[(14 1) (16 1) (17 1) (18 1) (22 1) (27 1) (33 1) (41 1) (44 3) (46 1) (49 3) (50 1) (54 1) (63 10) (63 10) (64 1) (66 1) (71 1) (76 1) (84 1) (107 1) (122 1) (134 14) (134 1) (134 1) (134 1) (134 1)]
+
+INS	0	ldi	(ldi 0 60)
+
+INS	1	ldc	(ldc 1 0)
+
+INS	2	ldi	(ldi 2 3877)
+
+INS	3	ldi	(ldi 3 29573)
+
+INS	4	ldi	(ldi 4 42)
+
+INS	5	clo	(clo 5 0)
+
+INS	6	clo	(clo 6 1)
+
+INS	7	ldc	(ldc 7 1)
+
+INS	8	callk	(callk 8 6 2)
+
+INS	9	ldc	(ldc 9 3)
+
+INS	10	callk	(callk 10 6 4)
+
+INS	11	ldc	(ldc 11 5)
+
+INS	12	clo	(clo 12 2)
+
+INS	13	ldc	(ldc 14 7)
+
+INS	14	callk	(callk 13 14 6)
+
+INS	15	ldi	(ldi 14 0)
+
+INS	16	clo	(clo 15 3)
+
+INS	17	clo	(clo 16 4)
+
+INS	18	clo	(clo 17 5)
+
+INS	19	clo	(clo 18 6)
+
+INS	20	clo	(clo 19 7)
+
+INS	21	clo	(clo 20 8)
+
+INS	22	call	(call 21 20)
+
+INS	23	ldi	(ldi 21 0)
+
+INS	24	push	(push 21)
+
+INS	25	ldc	(ldc 21 8)
+
+INS	26	tcall	(tcall 21)
+
+DEF	"gen-random"	"bench/benchmarksgame/fasta.ben"	@[(28 19) (28 19) (28 19) (28 16) (28 16) (28 13) (28 13) (28 13) (29 6) (29 6) (29 6) (29 3) (29 3) (29 3)]
+
+INS	0	ldu	(ldu 0 0 4)
+
+INS	1	ldu	(ldu 1 0 2)
+
+INS	2	mul	(mul 2 0 1)
+
+INS	3	ldu	(ldu 1 0 3)
+
+INS	4	add	(add 0 2 1)
+
+INS	5	ldu	(ldu 1 0 1)
+
+INS	6	rem	(rem 2 0 1)
+
+INS	7	setu	(setu 2 0 4)
+
+INS	8	ldi	(ldi 1 1)
+
+INS	9	ldu	(ldu 3 0 4)
+
+INS	10	mul	(mul 0 1 3)
+
+INS	11	ldu	(ldu 3 0 1)
+
+INS	12	div	(div 1 0 3)
+
+INS	13	ret	(ret 1)
+
+DEF	"cumulative"	"bench/benchmarksgame/fasta.ben"	@[(34 3) (35 3) (36 3) (36 3) (36 3) (36 3) (37 5) (38 5) (38 5) (38 5) (36 3) (36 3) (33 1)]
+
+INS	0	ldi	(ldi 1 0)
+
+INS	1	mkarr	(mkarr 2)
+
+INS	2	ldn	(ldn 3)
+
+INS	3	next	(next 4 0 3)
+
+INS	4	jmpni	(jmpni 4 8)
+
+INS	5	in	(in 3 0 4)
+
+INS	6	add	(add 1 1 3)
+
+INS	7	push2	(push2 2 1)
+
+INS	8	ldc	(ldc 5 0)
+
+INS	9	call	(call 6 5)
+
+INS	10	next	(next 4 0 4)
+
+INS	11	jmp	(jmp -7)
+
+INS	12	ret	(ret 2)
+
+DEF	"select-char"	"bench/benchmarksgame/fasta.ben"	@[(55 10) (55 10) (56 3) (57 10) (58 15) (58 10) (58 33) (58 28) (58 23) (58 23) (58 10) (59 5) (58 3) (60 7) (60 3) (60 22) (60 15) (60 15) (60 31) (60 31)]
+
+INS	0	ldu	(ldu 2 0 5)
+
+INS	1	call	(call 3 2)
+
+INS	2	ldi	(ldi 2 0)
+
+INS	3	len	(len 4 0)
+
+INS	4	lt	(lt 5 2 4)
+
+INS	5	jmpno	(jmpno 5 8)
+
+INS	6	call1	(call1 6 0 2)
+
+INS	7	lt	(lt 7 3 6)
+
+INS	8	ldc	(ldc 8 0)
+
+INS	9	call1	(call1 6 8 7)
+
+INS	10	jmpno	(jmpno 6 3)
+
+INS	11	addim	(addim 2 2 1)
+
+INS	12	jmp	(jmp -8)
+
+INS	13	eq	(eq 5 2 4)
+
+INS	14	jmpno	(jmpno 5 4)
+
+INS	15	subim	(subim 6 4 1)
+
+INS	16	push	(push 6)
+
+INS	17	tcall	(tcall 1)
+
+INS	18	push	(push 2)
+
+INS	19	tcall	(tcall 1)
+
+DEF	"flush-out"	"bench/benchmarksgame/fasta.ben"	@[(67 3) (67 3) (67 3) (67 3) (67 3) (68 3) (68 3) (68 3) (68 3) (69 3) (69 3) (69 3) (69 3)]
+
+INS	0	ldc	(ldc 0 0)
+
+INS	1	ldu	(ldu 1 0 13)
+
+INS	2	push2	(push2 0 1)
+
+INS	3	ldc	(ldc 1 1)
+
+INS	4	call	(call 0 1)
+
+INS	5	ldu	(ldu 1 0 13)
+
+INS	6	push	(push 1)
+
+INS	7	ldc	(ldc 2 2)
+
+INS	8	call	(call 1 2)
+
+INS	9	ldi	(ldi 2 0)
+
+INS	10	setu	(setu 2 0 14)
+
+INS	11	ldu	(ldu 2 0 14)
+
+INS	12	ret	(ret 2)
+
+DEF	"emit"	"bench/benchmarksgame/fasta.ben"	@[(72 3) (72 3) (72 3) (72 3) (73 15) (73 3) (73 3) (73 3) (74 9) (74 9) (74 9) (74 3) (74 27) (74 27) (74 3)]
+
+INS	0	ldu	(ldu 1 0 13)
+
+INS	1	push2	(push2 1 0)
+
+INS	2	ldc	(ldc 2 0)
+
+INS	3	call	(call 1 2)
+
+INS	4	len	(len 2 0)
+
+INS	5	ldu	(ldu 3 0 14)
+
+INS	6	add	(add 4 3 2)
+
+INS	7	setu	(setu 4 0 14)
+
+INS	8	ldu	(ldu 3 0 14)
+
+INS	9	ldc	(ldc 5 1)
+
+INS	10	gt	(gt 2 3 5)
+
+INS	11	jmpno	(jmpno 2 3)
+
+INS	12	ldu	(ldu 3 0 15)
+
+INS	13	tcall	(tcall 3)
+
+INS	14	retn	(retn)
+
+DEF	"emit-header"	"bench/benchmarksgame/fasta.ben"	@[(77 3) (77 3) (78 3) (78 3) (79 3) (79 3) (79 3) (79 3)]
+
+INS	0	ldu	(ldu 1 0 16)
+
+INS	1	callk	(callk 2 1 0)
+
+INS	2	ldu	(ldu 3 0 16)
+
+INS	3	call1	(call1 1 3 0)
+
+INS	4	ldc	(ldc 3 1)
+
+INS	5	push	(push 3)
+
+INS	6	ldu	(ldu 3 0 16)
+
+INS	7	tcall	(tcall 3)
+
+DEF	"emit-repeat"	"bench/benchmarksgame/fasta.ben"	@[(85 10) (86 3) (87 3) (87 3) (87 3) (87 3) (88 12) (88 12) (89 5) (89 5) (89 5) (89 5) (90 33) (90 30) (90 27) (90 7) (90 7) (90 7) (89 5) (89 5) (91 5) (91 5) (91 5) (91 5) (92 23) (92 23) (92 5) (92 5) (92 5) (87 3) (87 3) (93 3) (94 3) (95 10) (95 10) (95 3) (96 11) (96 5) (96 5) (97 17) (97 17) (97 14) (98 5) (98 5) (95 3) (99 9) (99 3) (100 24) (100 12) (100 12) (101 5) (101 5) (101 5) (101 5) (102 33) (102 30) (102 27) (102 7) (102 7) (102 7) (101 5) (101 5) (103 5) (103 5) (103 5) (103 5) (104 11) (104 11) (104 5) (104 5) (104 5) (99 3)]
+
+INS	0	len	(len 2 0)
+
+INS	1	mkarr	(mkarr 3)
+
+INS	2	ldi	(ldi 4 0)
+
+INS	3	lt	(lt 5 4 2)
+
+INS	4	jmpno	(jmpno 5 27)
+
+INS	5	movn	(movn 6 4)
+
+INS	6	ldc	(ldc 7 0)
+
+INS	7	calli	(calli 8 7 61)
+
+INS	8	ldi	(ldi 7 0)
+
+INS	9	ldu	(ldu 9 0 0)
+
+INS	10	lt	(lt 10 7 9)
+
+INS	11	jmpno	(jmpno 10 9)
+
+INS	12	add	(add 11 6 7)
+
+INS	13	rem	(rem 12 11 2)
+
+INS	14	call1	(call1 11 0 12)
+
+INS	15	push2	(push2 8 11)
+
+INS	16	ldc	(ldc 13 1)
+
+INS	17	call	(call 12 13)
+
+INS	18	addim	(addim 7 7 1)
+
+INS	19	jmp	(jmp -9)
+
+INS	20	ldi	(ldi 7 10)
+
+INS	21	push2	(push2 8 7)
+
+INS	22	ldc	(ldc 9 1)
+
+INS	23	call	(call 7 9)
+
+INS	24	ldc	(ldc 9 2)
+
+INS	25	call1	(call1 7 9 8)
+
+INS	26	push2	(push2 3 7)
+
+INS	27	ldc	(ldc 10 3)
+
+INS	28	call	(call 9 10)
+
+INS	29	addim	(addim 4 4 1)
+
+INS	30	jmp	(jmp -27)
+
+INS	31	ldi	(ldi 4 0)
+
+INS	32	movn	(movn 5 1)
+
+INS	33	ldu	(ldu 8 0 0)
+
+INS	34	gte	(gte 6 5 8)
+
+INS	35	jmpno	(jmpno 6 10)
+
+INS	36	call1	(call1 8 3 4)
+
+INS	37	ldu	(ldu 9 0 16)
+
+INS	38	call1	(call1 7 9 8)
+
+INS	39	ldu	(ldu 7 0 0)
+
+INS	40	add	(add 8 4 7)
+
+INS	41	rem	(rem 4 8 2)
+
+INS	42	ldu	(ldu 8 0 0)
+
+INS	43	sub	(sub 5 5 8)
+
+INS	44	jmp	(jmp -11)
+
+INS	45	gtim	(gtim 6 5 0)
+
+INS	46	jmpno	(jmpno 6 25)
+
+INS	47	addim	(addim 8 5 1)
+
+INS	48	ldc	(ldc 9 0)
+
+INS	49	call1	(call1 7 9 8)
+
+INS	50	ldi	(ldi 8 0)
+
+INS	51	movn	(movn 9 5)
+
+INS	52	lt	(lt 10 8 9)
+
+INS	53	jmpno	(jmpno 10 9)
+
+INS	54	add	(add 11 4 8)
+
+INS	55	rem	(rem 12 11 2)
+
+INS	56	call1	(call1 11 0 12)
+
+INS	57	push2	(push2 7 11)
+
+INS	58	ldc	(ldc 13 1)
+
+INS	59	call	(call 12 13)
+
+INS	60	addim	(addim 8 8 1)
+
+INS	61	jmp	(jmp -9)
+
+INS	62	ldi	(ldi 8 10)
+
+INS	63	push2	(push2 7 8)
+
+INS	64	ldc	(ldc 9 1)
+
+INS	65	call	(call 8 9)
+
+INS	66	ldc	(ldc 9 2)
+
+INS	67	call1	(call1 8 9 7)
+
+INS	68	push	(push 8)
+
+INS	69	ldu	(ldu 9 0 16)
+
+INS	70	tcall	(tcall 9)
+
+INS	71	retn	(retn)
+
+DEF	"emit-random"	"bench/benchmarksgame/fasta.ben"	@[(108 13) (108 13) (108 13) (108 13) (109 3) (110 3) (110 3) (110 3) (111 28) (111 28) (111 28) (111 5) (111 5) (111 5) (112 5) (113 11) (113 11) (113 5) (114 7) (114 7) (114 7) (114 7) (115 13) (115 13) (115 7) (115 7) (116 7) (116 7) (117 7) (110 3) (110 3) (118 9) (118 3) (119 5) (119 5) (119 5) (119 5) (120 11) (120 11) (120 5) (120 5) (120 5) (118 3)]
+
+INS	0	ldu	(ldu 3 0 0)
+
+INS	1	push	(push 3)
+
+INS	2	ldc	(ldc 4 0)
+
+INS	3	call	(call 3 4)
+
+INS	4	ldi	(ldi 4 0)
+
+INS	5	ldi	(ldi 5 0)
+
+INS	6	lt	(lt 6 5 2)
+
+INS	7	jmpno	(jmpno 6 24)
+
+INS	8	push2	(push2 0 1)
+
+INS	9	ldu	(ldu 7 0 12)
+
+INS	10	call	(call 8 7)
+
+INS	11	push2	(push2 3 8)
+
+INS	12	ldc	(ldc 9 1)
+
+INS	13	call	(call 7 9)
+
+INS	14	addim	(addim 4 4 1)
+
+INS	15	ldu	(ldu 7 0 0)
+
+INS	16	eq	(eq 8 4 7)
+
+INS	17	jmpno	(jmpno 8 12)
+
+INS	18	ldi	(ldi 7 10)
+
+INS	19	push2	(push2 3 7)
+
+INS	20	ldc	(ldc 9 1)
+
+INS	21	call	(call 7 9)
+
+INS	22	ldc	(ldc 9 2)
+
+INS	23	call1	(call1 7 9 3)
+
+INS	24	ldu	(ldu 10 0 16)
+
+INS	25	call1	(call1 9 10 7)
+
+INS	26	ldc	(ldc 9 3)
+
+INS	27	call1	(call1 7 9 3)
+
+INS	28	ldi	(ldi 4 0)
+
+INS	29	addim	(addim 5 5 1)
+
+INS	30	jmp	(jmp -24)
+
+INS	31	gtim	(gtim 5 4 0)
+
+INS	32	jmpno	(jmpno 5 10)
+
+INS	33	ldi	(ldi 6 10)
+
+INS	34	push2	(push2 3 6)
+
+INS	35	ldc	(ldc 11 1)
+
+INS	36	call	(call 6 11)
+
+INS	37	ldc	(ldc 11 2)
+
+INS	38	call1	(call1 6 11 3)
+
+INS	39	push	(push 6)
+
+INS	40	ldu	(ldu 11 0 16)
+
+INS	41	tcall	(tcall 11)
+
+INS	42	retn	(retn)
+
+DEF	"main"	"bench/benchmarksgame/fasta.ben"	@[(123 28) (123 28) (123 23) (123 23) (123 23) (123 23) (123 10) (123 10) (124 3) (124 3) (125 20) (125 20) (125 3) (125 3) (125 3) (125 3) (126 3) (126 3) (127 34) (127 34) (127 3) (127 3) (127 3) (127 3) (127 3) (128 3) (128 3) (129 36) (129 36) (129 3) (129 3) (129 3) (129 3) (129 3) (130 3) (130 3)]
+
+INS	0	ldc	(ldc 0 1)
+
+INS	1	callk	(callk 1 0 0)
+
+INS	2	ldi	(ldi 2 1)
+
+INS	3	get	(get 0 1 2)
+
+INS	4	jmpnn	(jmpnn 0 2)
+
+INS	5	ldc	(ldc 0 2)
+
+INS	6	ldc	(ldc 2 3)
+
+INS	7	call1	(call1 1 2 0)
+
+INS	8	ldu	(ldu 2 0 17)
+
+INS	9	callk	(callk 0 2 4)
+
+INS	10	ldi	(ldi 3 2)
+
+INS	11	mul	(mul 2 3 1)
+
+INS	12	ldu	(ldu 3 0 7)
+
+INS	13	push2	(push2 3 2)
+
+INS	14	ldu	(ldu 4 0 18)
+
+INS	15	call	(call 3 4)
+
+INS	16	ldu	(ldu 4 0 17)
+
+INS	17	callk	(callk 2 4 5)
+
+INS	18	ldi	(ldi 5 3)
+
+INS	19	mul	(mul 4 5 1)
+
+INS	20	ldu	(ldu 5 0 8)
+
+INS	21	ldu	(ldu 6 0 9)
+
+INS	22	push3	(push3 5 6 4)
+
+INS	23	ldu	(ldu 6 0 19)
+
+INS	24	call	(call 5 6)
+
+INS	25	ldu	(ldu 6 0 17)
+
+INS	26	callk	(callk 4 6 6)
+
+INS	27	ldi	(ldi 7 5)
+
+INS	28	mul	(mul 6 7 1)
+
+INS	29	ldu	(ldu 7 0 10)
+
+INS	30	ldu	(ldu 8 0 11)
+
+INS	31	push3	(push3 7 8 6)
+
+INS	32	ldu	(ldu 8 0 19)
+
+INS	33	call	(call 7 8)
+
+INS	34	ldu	(ldu 6 0 15)
+
+INS	35	tcall	(tcall 6)
+

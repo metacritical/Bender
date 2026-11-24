@@ -1,0 +1,260 @@
+DEF	"thunk"	"bench/benchmarksgame/spectralnorm.ben"	@[(5 1) (9 1) (16 1) (23 1) (27 1) (44 14) (44 1) (44 1) (44 1) (44 1)]
+
+INS	0	clo	(clo 0 0)
+
+INS	1	clo	(clo 1 1)
+
+INS	2	clo	(clo 2 2)
+
+INS	3	clo	(clo 3 3)
+
+INS	4	clo	(clo 4 4)
+
+INS	5	call	(call 5 4)
+
+INS	6	ldi	(ldi 5 0)
+
+INS	7	push	(push 5)
+
+INS	8	ldc	(ldc 5 0)
+
+INS	9	tcall	(tcall 5)
+
+DEF	"A"	"bench/benchmarksgame/spectralnorm.ben"	@[(6 10) (7 21) (7 16) (7 13) (7 10) (7 10) (7 3) (7 3) (7 3)]
+
+INS	0	addd	(addd 2 0 1)
+
+INS	1	addim	(addim 3 2 1)
+
+INS	2	muld	(muld 4 2 3)
+
+INS	3	divim	(divim 3 4 2)
+
+INS	4	addd	(addd 4 3 0)
+
+INS	5	addim	(addim 4 4 1)
+
+INS	6	ldi	(ldi 5 1)
+
+INS	7	divd	(divd 3 5 4)
+
+INS	8	ret	(ret 3)
+
+DEF	"Au"	"bench/benchmarksgame/spectralnorm.ben"	@[(10 3) (10 3) (10 3) (10 3) (11 5) (12 5) (12 5) (12 5) (12 25) (12 25) (12 25) (12 33) (12 22) (12 16) (12 5) (12 5) (13 5) (10 3) (10 3) (9 1)]
+
+INS	0	ldi	(ldi 3 0)
+
+INS	1	lt	(lt 4 3 0)
+
+INS	2	jmpno	(jmpno 4 17)
+
+INS	3	movn	(movn 5 3)
+
+INS	4	ldi	(ldi 6 0)
+
+INS	5	ldi	(ldi 7 0)
+
+INS	6	lt	(lt 8 7 0)
+
+INS	7	jmpno	(jmpno 8 9)
+
+INS	8	push2	(push2 5 7)
+
+INS	9	ldu	(ldu 9 0 0)
+
+INS	10	call	(call 10 9)
+
+INS	11	call1	(call1 9 1 7)
+
+INS	12	mul	(mul 11 10 9)
+
+INS	13	add	(add 6 6 11)
+
+INS	14	addim	(addim 7 7 1)
+
+INS	15	jmp	(jmp -9)
+
+INS	16	put	(put 2 5 6)
+
+INS	17	addim	(addim 3 3 1)
+
+INS	18	jmp	(jmp -17)
+
+INS	19	ret	(ret 2)
+
+DEF	"Atu"	"bench/benchmarksgame/spectralnorm.ben"	@[(17 3) (17 3) (17 3) (17 3) (18 5) (19 5) (19 5) (19 5) (19 25) (19 25) (19 25) (19 33) (19 22) (19 16) (19 5) (19 5) (20 5) (17 3) (17 3) (16 1)]
+
+INS	0	ldi	(ldi 3 0)
+
+INS	1	lt	(lt 4 3 0)
+
+INS	2	jmpno	(jmpno 4 17)
+
+INS	3	movn	(movn 5 3)
+
+INS	4	ldi	(ldi 6 0)
+
+INS	5	ldi	(ldi 7 0)
+
+INS	6	lt	(lt 8 7 0)
+
+INS	7	jmpno	(jmpno 8 9)
+
+INS	8	push2	(push2 7 5)
+
+INS	9	ldu	(ldu 9 0 0)
+
+INS	10	call	(call 10 9)
+
+INS	11	call1	(call1 9 1 7)
+
+INS	12	mul	(mul 11 10 9)
+
+INS	13	add	(add 6 6 11)
+
+INS	14	addim	(addim 7 7 1)
+
+INS	15	jmp	(jmp -9)
+
+INS	16	put	(put 2 5 6)
+
+INS	17	addim	(addim 3 3 1)
+
+INS	18	jmp	(jmp -17)
+
+INS	19	ret	(ret 2)
+
+DEF	"AtAu"	"bench/benchmarksgame/spectralnorm.ben"	@[(24 3) (24 3) (24 3) (25 3) (25 3) (25 3)]
+
+INS	0	push3	(push3 0 1 3)
+
+INS	1	ldu	(ldu 4 0 1)
+
+INS	2	call	(call 5 4)
+
+INS	3	push3	(push3 0 3 2)
+
+INS	4	ldu	(ldu 4 0 2)
+
+INS	5	tcall	(tcall 4)
+
+DEF	"main"	"bench/benchmarksgame/spectralnorm.ben"	@[(28 28) (28 28) (28 23) (28 23) (28 23) (28 23) (28 10) (28 10) (29 10) (29 10) (29 10) (29 10) (30 10) (30 10) (30 10) (30 10) (31 12) (31 12) (31 12) (31 12) (32 3) (32 3) (32 3) (32 3) (33 5) (33 5) (33 5) (33 5) (34 5) (34 5) (34 5) (34 5) (32 3) (32 3) (35 3) (36 3) (37 3) (37 3) (37 3) (38 16) (38 22) (38 13) (38 5) (39 15) (39 21) (39 12) (39 5) (37 3) (37 3) (40 43) (40 32) (40 32) (40 10) (40 10) (40 10) (40 10) (40 3) (40 3) (40 3)]
+
+INS	0	ldc	(ldc 0 1)
+
+INS	1	callk	(callk 1 0 0)
+
+INS	2	ldi	(ldi 2 1)
+
+INS	3	get	(get 0 1 2)
+
+INS	4	jmpnn	(jmpnn 0 2)
+
+INS	5	ldc	(ldc 0 2)
+
+INS	6	ldc	(ldc 2 3)
+
+INS	7	call1	(call1 1 2 0)
+
+INS	8	ldi	(ldi 0 1)
+
+INS	9	push2	(push2 1 0)
+
+INS	10	ldc	(ldc 2 4)
+
+INS	11	call	(call 0 2)
+
+INS	12	ldi	(ldi 2 0)
+
+INS	13	push2	(push2 1 2)
+
+INS	14	ldc	(ldc 3 4)
+
+INS	15	call	(call 2 3)
+
+INS	16	ldi	(ldi 3 0)
+
+INS	17	push2	(push2 1 3)
+
+INS	18	ldc	(ldc 4 4)
+
+INS	19	call	(call 3 4)
+
+INS	20	ldi	(ldi 4 0)
+
+INS	21	ldi	(ldi 5 10)
+
+INS	22	lt	(lt 6 4 5)
+
+INS	23	jmpno	(jmpno 6 11)
+
+INS	24	push3	(push3 1 0 2)
+
+INS	25	push	(push 3)
+
+INS	26	ldu	(ldu 7 0 3)
+
+INS	27	call	(call 8 7)
+
+INS	28	push3	(push3 1 2 0)
+
+INS	29	push	(push 3)
+
+INS	30	ldu	(ldu 7 0 3)
+
+INS	31	call	(call 8 7)
+
+INS	32	addim	(addim 4 4 1)
+
+INS	33	jmp	(jmp -11)
+
+INS	34	ldi	(ldi 4 0)
+
+INS	35	ldi	(ldi 5 0)
+
+INS	36	ldi	(ldi 6 0)
+
+INS	37	lt	(lt 9 6 1)
+
+INS	38	jmpno	(jmpno 9 11)
+
+INS	39	call1	(call1 7 0 6)
+
+INS	40	call1	(call1 10 2 6)
+
+INS	41	mul	(mul 11 7 10)
+
+INS	42	add	(add 4 4 11)
+
+INS	43	call1	(call1 7 2 6)
+
+INS	44	call1	(call1 10 2 6)
+
+INS	45	mul	(mul 11 7 10)
+
+INS	46	add	(add 5 5 11)
+
+INS	47	addim	(addim 6 6 1)
+
+INS	48	jmp	(jmp -11)
+
+INS	49	div	(div 6 4 5)
+
+INS	50	ldc	(ldc 8 5)
+
+INS	51	call1	(call1 9 8 6)
+
+INS	52	ldc	(ldc 6 6)
+
+INS	53	push2	(push2 6 9)
+
+INS	54	ldc	(ldc 8 7)
+
+INS	55	call	(call 6 8)
+
+INS	56	push	(push 6)
+
+INS	57	ldc	(ldc 9 8)
+
+INS	58	tcall	(tcall 9)
+

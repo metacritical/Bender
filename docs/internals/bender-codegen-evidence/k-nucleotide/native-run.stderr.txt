@@ -1,0 +1,2 @@
+native_init: available 4 frame executors
+work-profile: interpreted=391583 native-ops=387179 vm-exits=39934 chained=0 (/private/tmp/bender-codegen-gexnt7jt/k-nucleotide-profile.json)

@@ -1,0 +1,2 @@
+mkimage: 1216 bytes, 854 registry names -> /private/tmp/bender-codegen-gexnt7jt/binary-trees-plain.c
+built /private/tmp/bender-codegen-gexnt7jt/binary-trees-plain

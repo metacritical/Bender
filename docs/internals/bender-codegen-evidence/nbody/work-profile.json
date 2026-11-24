@@ -1,0 +1,35 @@
+{
+  "schema":1,
+  "deterministic":{
+    "interpreted_dispatches":33894,
+    "interpreted_calls":1016,
+    "chained_calls":0,
+    "native_ops":714770,
+    "native_entries":13102,
+    "vm_exits":10992,
+    "native_boundary_exits":10976,
+    "continuation_refusals":0
+  },
+  "advisory_gc":{
+    "allocations":7764,
+    "requested_bytes":596385,
+    "barrier_calls":88180,
+    "major_cycles":0,
+    "minor_cycles":0,
+    "fiber_minor_cycles":0,
+    "process_minor_cycles":0
+  },
+  "top_native_ops":[
+    {"id":3,"name":"advance","entries":12050,"ops":696549,"vm_exits":10944,"chained_calls":0},
+    {"id":5,"name":"main","entries":1011,"ops":17053,"vm_exits":0,"chained_calls":0},
+    {"id":4,"name":"energy","entries":24,"ops":731,"vm_exits":22,"chained_calls":0},
+    {"id":1,"name":"make-vec","entries":14,"ops":343,"vm_exits":7,"chained_calls":0},
+    {"id":2,"name":"offset-momentum","entries":3,"ops":94,"vm_exits":3,"chained_calls":0}
+  ],
+  "top_vm_exits":[
+    {"id":3,"name":"advance","entries":12050,"ops":696549,"vm_exits":10944,"chained_calls":0},
+    {"id":4,"name":"energy","entries":24,"ops":731,"vm_exits":22,"chained_calls":0},
+    {"id":1,"name":"make-vec","entries":14,"ops":343,"vm_exits":7,"chained_calls":0},
+    {"id":2,"name":"offset-momentum","entries":3,"ops":94,"vm_exits":3,"chained_calls":0}
+  ]
+}

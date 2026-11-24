@@ -1,0 +1,2 @@
+native_init: available 3 frame executors
+work-profile: interpreted=20903 native-ops=274663 vm-exits=20186 chained=0 (/private/tmp/bender-codegen-gexnt7jt/revcomp-profile.json)

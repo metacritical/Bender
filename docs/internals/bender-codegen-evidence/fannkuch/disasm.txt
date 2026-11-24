@@ -1,0 +1,280 @@
+DEF	"thunk"	"bench/benchmarksgame/fannkuch.ben"	@[(9 1) (30 1) (65 1) (77 14) (77 1) (77 1) (77 1) (77 1)]
+
+INS	0	clo	(clo 0 0)
+
+INS	1	clo	(clo 1 1)
+
+INS	2	clo	(clo 2 2)
+
+INS	3	call	(call 3 2)
+
+INS	4	ldi	(ldi 3 0)
+
+INS	5	push	(push 3)
+
+INS	6	ldc	(ldc 3 0)
+
+INS	7	tcall	(tcall 3)
+
+DEF	"count-flips"	"bench/benchmarksgame/fannkuch.ben"	@[(13 10) (14 3) (14 3) (14 3) (14 23) (14 14) (14 3) (14 3) (15 3) (16 10) (17 10) (17 3) (18 5) (19 5) (20 12) (20 5) (21 14) (22 16) (22 7) (23 7) (24 7) (25 7) (20 5) (26 5) (27 12) (17 3) (9 1)]
+
+INS	0	len	(len 2 0)
+
+INS	1	ldi	(ldi 3 0)
+
+INS	2	lt	(lt 4 3 2)
+
+INS	3	jmpno	(jmpno 4 5)
+
+INS	4	call1	(call1 5 1 3)
+
+INS	5	put	(put 0 3 5)
+
+INS	6	addim	(addim 3 3 1)
+
+INS	7	jmp	(jmp -5)
+
+INS	8	ldi	(ldi 3 0)
+
+INS	9	calli	(calli 4 0 0)
+
+INS	10	neqim	(neqim 6 4 0)
+
+INS	11	jmpno	(jmpno 6 15)
+
+INS	12	ldi	(ldi 5 0)
+
+INS	13	movn	(movn 7 4)
+
+INS	14	lt	(lt 8 5 7)
+
+INS	15	jmpno	(jmpno 8 8)
+
+INS	16	call1	(call1 9 0 5)
+
+INS	17	call1	(call1 10 0 7)
+
+INS	18	put	(put 0 5 10)
+
+INS	19	put	(put 0 7 9)
+
+INS	20	addim	(addim 5 5 1)
+
+INS	21	subim	(subim 7 7 1)
+
+INS	22	jmp	(jmp -8)
+
+INS	23	addim	(addim 3 3 1)
+
+INS	24	calli	(calli 4 0 0)
+
+INS	25	jmp	(jmp -15)
+
+INS	26	ret	(ret 3)
+
+DEF	"fannkuch-core"	"bench/benchmarksgame/fannkuch.ben"	@[(33 3) (33 3) (33 3) (33 14) (33 3) (33 3) (34 3) (35 3) (36 3) (37 3) (38 3) (39 3) (40 12) (40 5) (41 18) (41 7) (42 7) (40 5) (43 16) (43 16) (43 16) (44 11) (44 5) (44 30) (45 18) (45 5) (46 5) (47 17) (47 17) (47 12) (47 12) (48 11) (48 7) (49 13) (50 11) (51 11) (48 7) (52 21) (53 11) (54 18) (54 11) (55 33) (55 26) (55 13) (56 13) (54 11) (57 11) (58 27) (58 24) (58 11) (59 18) (59 15) (59 11) (60 13) (59 11) (61 13) (47 5) (62 15) (39 3) (30 1)]
+
+INS	0	ldi	(ldi 5 0)
+
+INS	1	lt	(lt 6 5 3)
+
+INS	2	jmpno	(jmpno 6 4)
+
+INS	3	put	(put 0 5 5)
+
+INS	4	addim	(addim 5 5 1)
+
+INS	5	jmp	(jmp -4)
+
+INS	6	ldi	(ldi 5 0)
+
+INS	7	ldi	(ldi 6 1)
+
+INS	8	ldi	(ldi 7 0)
+
+INS	9	movn	(movn 8 3)
+
+INS	10	ldt	(ldt 9)
+
+INS	11	jmpno	(jmpno 9 48)
+
+INS	12	neqim	(neqim 10 8 1)
+
+INS	13	jmpno	(jmpno 10 5)
+
+INS	14	subim	(subim 11 8 1)
+
+INS	15	put	(put 1 11 8)
+
+INS	16	movn	(movn 8 11)
+
+INS	17	jmp	(jmp -5)
+
+INS	18	push2	(push2 2 0)
+
+INS	19	ldu	(ldu 11 0 0)
+
+INS	20	call	(call 10 11)
+
+INS	21	gt	(gt 11 10 5)
+
+INS	22	jmpno	(jmpno 11 2)
+
+INS	23	movn	(movn 5 10)
+
+INS	24	mul	(mul 11 6 10)
+
+INS	25	add	(add 7 7 11)
+
+INS	26	ldf	(ldf 11)
+
+INS	27	ldc	(ldc 12 0)
+
+INS	28	call1	(call1 13 12 11)
+
+INS	29	jmpno	(jmpno 13 28)
+
+INS	30	jmpno	(jmpno 9 27)
+
+INS	31	eq	(eq 13 8 3)
+
+INS	32	jmpno	(jmpno 13 5)
+
+INS	33	puti	(puti 4 5 0)
+
+INS	34	ldt	(ldt 11)
+
+INS	35	ldf	(ldf 9)
+
+INS	36	jmp	(jmp -9)
+
+INS	37	calli	(calli 12 0 0)
+
+INS	38	ldi	(ldi 14 0)
+
+INS	39	lt	(lt 15 14 8)
+
+INS	40	jmpno	(jmpno 15 6)
+
+INS	41	addim	(addim 16 14 1)
+
+INS	42	call1	(call1 17 0 16)
+
+INS	43	put	(put 0 14 17)
+
+INS	44	movn	(movn 14 16)
+
+INS	45	jmp	(jmp -6)
+
+INS	46	put	(put 0 8 12)
+
+INS	47	call1	(call1 15 1 8)
+
+INS	48	subim	(subim 16 15 1)
+
+INS	49	put	(put 1 8 16)
+
+INS	50	call1	(call1 15 1 8)
+
+INS	51	gtim	(gtim 16 15 0)
+
+INS	52	jmpno	(jmpno 16 3)
+
+INS	53	ldt	(ldt 11)
+
+INS	54	jmp	(jmp -27)
+
+INS	55	addim	(addim 8 8 1)
+
+INS	56	jmp	(jmp -29)
+
+INS	57	mulim	(mulim 6 6 -1)
+
+INS	58	jmp	(jmp -47)
+
+INS	59	ret	(ret 7)
+
+DEF	"main"	"bench/benchmarksgame/fannkuch.ben"	@[(66 28) (66 28) (66 23) (66 23) (66 23) (66 23) (66 10) (66 10) (67 14) (67 14) (67 14) (67 14) (68 14) (68 14) (68 14) (68 14) (69 10) (69 10) (69 10) (69 10) (70 12) (70 12) (70 12) (70 12) (70 12) (71 17) (71 17) (71 17) (71 17) (72 3) (72 3) (73 42) (73 10) (73 10) (73 10) (73 10) (73 10) (73 10) (73 3) (73 3) (73 3)]
+
+INS	0	ldc	(ldc 0 1)
+
+INS	1	callk	(callk 1 0 0)
+
+INS	2	ldi	(ldi 2 1)
+
+INS	3	get	(get 0 1 2)
+
+INS	4	jmpnn	(jmpnn 0 2)
+
+INS	5	ldc	(ldc 0 2)
+
+INS	6	ldc	(ldc 2 3)
+
+INS	7	call1	(call1 1 2 0)
+
+INS	8	ldi	(ldi 0 0)
+
+INS	9	push2	(push2 1 0)
+
+INS	10	ldc	(ldc 2 4)
+
+INS	11	call	(call 0 2)
+
+INS	12	ldi	(ldi 2 0)
+
+INS	13	push2	(push2 1 2)
+
+INS	14	ldc	(ldc 3 4)
+
+INS	15	call	(call 2 3)
+
+INS	16	ldi	(ldi 3 0)
+
+INS	17	push2	(push2 1 3)
+
+INS	18	ldc	(ldc 4 4)
+
+INS	19	call	(call 3 4)
+
+INS	20	ldi	(ldi 4 1)
+
+INS	21	ldi	(ldi 5 0)
+
+INS	22	push2	(push2 4 5)
+
+INS	23	ldc	(ldc 5 4)
+
+INS	24	call	(call 4 5)
+
+INS	25	push3	(push3 0 2 3)
+
+INS	26	push2	(push2 1 4)
+
+INS	27	ldu	(ldu 6 0 1)
+
+INS	28	call	(call 5 6)
+
+INS	29	ldc	(ldc 7 5)
+
+INS	30	call1	(call1 6 7 5)
+
+INS	31	calli	(calli 7 4 0)
+
+INS	32	ldc	(ldc 8 6)
+
+INS	33	ldc	(ldc 9 7)
+
+INS	34	push3	(push3 8 1 9)
+
+INS	35	push	(push 7)
+
+INS	36	ldc	(ldc 9 8)
+
+INS	37	call	(call 8 9)
+
+INS	38	push	(push 8)
+
+INS	39	ldc	(ldc 7 5)
+
+INS	40	tcall	(tcall 7)
+

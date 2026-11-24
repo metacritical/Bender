@@ -1,0 +1,2 @@
+mkimage: 3444 bytes, 854 registry names -> /private/tmp/bender-codegen-gexnt7jt/regex-redux-plain.c
+built /private/tmp/bender-codegen-gexnt7jt/regex-redux-plain

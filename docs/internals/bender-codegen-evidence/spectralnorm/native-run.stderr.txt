@@ -1,0 +1,4 @@
+native_init: registered 1 wrappers
+native_init: available 3 frame executors
+work-profile: interpreted=6278 native-ops=4041482 vm-exits=66 chained=0 (/private/tmp/bender-codegen-gexnt7jt/spectralnorm-profile.json)
+native-telemetry id=00000001 name=A calls=400000 arity-guard-failures=0 type-guard-failures=0

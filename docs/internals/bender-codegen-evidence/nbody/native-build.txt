@@ -1,0 +1,117 @@
+hint 2 array array array array -> array
+hint 3 double array array array array array array array -> array
+hint 4 array array array array array array array -> double
+def 0 thunk arity 0 slots 19 instrs 97
+def 1 make-vec arity 1 slots 7 instrs 16
+def 2 offset-momentum arity 4 slots 13 instrs 34
+def 3 advance arity 8 slots 23 instrs 89
+def 4 energy arity 7 slots 24 instrs 52
+def 5 main arity 0 slots 9 instrs 71
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 1
+calls 0 5
+extern 0 os/exit
+extern 1 array/new-filled
+extern 1 init-data
+unknown 1 6
+extern 2 vxs
+extern 2 ms
+extern 2 vys
+extern 2 ms
+extern 2 vzs
+extern 2 ms
+extern 3 xs
+extern 3 xs
+extern 3 ys
+extern 3 ys
+extern 3 zs
+extern 3 zs
+extern 3 math/sqrt
+extern 3 vxs
+extern 3 ms
+extern 3 vys
+extern 3 ms
+extern 3 vzs
+extern 3 ms
+extern 3 vxs
+extern 3 ms
+extern 3 vys
+extern 3 ms
+extern 3 vzs
+extern 3 ms
+extern 3 xs
+extern 3 vxs
+extern 3 ys
+extern 3 vys
+extern 3 zs
+extern 3 vzs
+extern 4 ms
+extern 4 vxs
+extern 4 vxs
+extern 4 vys
+extern 4 vys
+extern 4 vzs
+extern 4 vzs
+extern 4 xs
+extern 4 xs
+extern 4 ys
+extern 4 ys
+extern 4 zs
+extern 4 zs
+extern 4 ms
+extern 4 ms
+extern 4 math/sqrt
+extern 5 dyn
+extern 5 scan-number
+calls 5 2
+calls 5 4
+extern 5 string/format
+extern 5 print
+calls 5 3
+calls 5 4
+extern 5 string/format
+extern 5 print
+stats 6 69 12 56 1
+reach 0 1 2 3 4 5
+callers 1 1 0
+callers 2 1 5
+callers 3 1 5
+callers 4 1 5
+callers 5 1 0
+fix 6 0 0
+called-as 1 1
+called-as 2 4
+called-as 3 8
+called-as 4 7
+called-as 5 0
+arity 0 0
+hints 3 0
+hint-call 2 3 4
+ret 4 double
+ptypes 1 long
+rets 0 1 0 rounds 2
+dce safe reachable 0 1 2 3 4 5 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 1 make-vec loop requires resumable VM quantum polls
+native-skip 2 offset-momentum loop requires resumable VM quantum polls
+native-skip 3 advance loop requires resumable VM quantum polls
+native-skip 4 energy loop requires resumable VM quantum polls
+native-skip 5 main loop requires resumable VM quantum polls
+native-executor 1 make-vec
+native-executor 2 offset-momentum
+native-executor 3 advance
+native-executor 4 energy
+native-executor 5 main
+native-lib 0 kernels /private/tmp/bender-codegen-gexnt7jt/nbody-native-bin-native
+mkimage: 3911 bytes, 854 registry names -> /private/tmp/bender-codegen-gexnt7jt/nbody-native-bin.c
+built /private/tmp/bender-codegen-gexnt7jt/nbody-native-bin

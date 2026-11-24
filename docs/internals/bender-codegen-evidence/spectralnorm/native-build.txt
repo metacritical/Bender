@@ -1,0 +1,68 @@
+hint 1 double double -> double
+hint 2 long array array -> array
+hint 3 long array array -> array
+hint 4 long array array array -> array
+def 0 thunk arity 0 slots 6 instrs 10
+def 1 A arity 2 slots 6 instrs 9
+def 2 Au arity 3 slots 12 instrs 20
+def 3 Atu arity 3 slots 12 instrs 20
+def 4 AtAu arity 4 slots 6 instrs 6
+def 5 main arity 0 slots 12 instrs 59
+contains 0 1
+contains 0 2
+contains 0 3
+contains 0 4
+contains 0 5
+calls 0 5
+extern 0 os/exit
+calls 2 1
+extern 2 v
+calls 3 1
+extern 3 v
+calls 4 2
+calls 4 3
+extern 5 dyn
+extern 5 scan-number
+extern 5 array/new-filled
+extern 5 array/new-filled
+extern 5 array/new-filled
+calls 5 4
+calls 5 4
+extern 5 u
+extern 5 v
+extern 5 v
+extern 5 v
+extern 5 math/sqrt
+extern 5 string/format
+extern 5 print
+stats 6 22 7 15 0
+reach 0 1 2 3 4 5
+callers 1 2 2 3
+callers 2 1 4
+callers 3 1 4
+callers 4 1 5
+callers 5 1 0
+fix 6 0 0
+called-as 1 2
+called-as 2 3
+called-as 3 3
+called-as 4 4
+called-as 5 0
+arity 0 0
+hints 4 0
+hint-call 1 2 3 4
+ret 1 double
+ptypes 1 double double
+rets 0 1 0 rounds 1
+dce safe reachable 0 1 2 3 4 5 excluded -
+native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?
+native-skip 2 Au loop requires resumable VM quantum polls
+native-skip 3 Atu loop requires resumable VM quantum polls
+native-skip 5 main loop requires resumable VM quantum polls
+native-skip 4 AtAu call to non-native or type mismatch
+native-executor 2 Au
+native-executor 3 Atu
+native-executor 5 main
+native-lib 1 kernels /private/tmp/bender-codegen-gexnt7jt/spectralnorm-native-bin-native
+mkimage: 1606 bytes, 854 registry names -> /private/tmp/bender-codegen-gexnt7jt/spectralnorm-native-bin.c
+built /private/tmp/bender-codegen-gexnt7jt/spectralnorm-native-bin

@@ -1,0 +1,2 @@
+mkimage: 3556 bytes, 854 registry names -> /private/tmp/bender-codegen-gexnt7jt/nbody-plain.c
+built /private/tmp/bender-codegen-gexnt7jt/nbody-plain

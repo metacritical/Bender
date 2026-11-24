@@ -1,0 +1,2 @@
+mkimage: 1734 bytes, 854 registry names -> /private/tmp/bender-codegen-gexnt7jt/revcomp-plain.c
+built /private/tmp/bender-codegen-gexnt7jt/revcomp-plain

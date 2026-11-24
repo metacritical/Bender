@@ -1,0 +1,792 @@
+DEF	"thunk"	"bench/benchmarksgame/regex-redux.ben"	@[(17 1) (24 5) (24 5) ... (81 1) (81 1) (81 1)]
+
+INS	0	clo	(clo 0 0)
+
+INS	1	ldc	(ldc 2 0)
+
+INS	2	ldc	(ldc 3 1)
+
+INS	3	ldc	(ldc 4 2)
+
+INS	4	push3	(push3 2 3 4)
+
+INS	5	mktup	(mktup 1)
+
+INS	6	ldc	(ldc 2 3)
+
+INS	7	push2	(push2 2 1)
+
+INS	8	mktup	(mktup 1)
+
+INS	9	ldc	(ldc 3 4)
+
+INS	10	ldc	(ldc 4 5)
+
+INS	11	push2	(push2 3 4)
+
+INS	12	mktup	(mktup 2)
+
+INS	13	ldc	(ldc 4 6)
+
+INS	14	ldc	(ldc 5 7)
+
+INS	15	push3	(push3 4 2 5)
+
+INS	16	mktup	(mktup 3)
+
+INS	17	ldc	(ldc 4 4)
+
+INS	18	ldc	(ldc 5 8)
+
+INS	19	push2	(push2 4 5)
+
+INS	20	mktup	(mktup 2)
+
+INS	21	ldc	(ldc 5 6)
+
+INS	22	ldc	(ldc 6 9)
+
+INS	23	push3	(push3 5 6 2)
+
+INS	24	mktup	(mktup 4)
+
+INS	25	ldc	(ldc 5 0)
+
+INS	26	push3	(push3 5 3 4)
+
+INS	27	mktup	(mktup 2)
+
+INS	28	ldc	(ldc 3 10)
+
+INS	29	push2	(push2 3 2)
+
+INS	30	mktup	(mktup 2)
+
+INS	31	ldc	(ldc 4 4)
+
+INS	32	ldc	(ldc 5 11)
+
+INS	33	push2	(push2 4 5)
+
+INS	34	mktup	(mktup 3)
+
+INS	35	ldc	(ldc 5 6)
+
+INS	36	ldc	(ldc 6 12)
+
+INS	37	push3	(push3 5 6 3)
+
+INS	38	ldc	(ldc 5 13)
+
+INS	39	push	(push 5)
+
+INS	40	mktup	(mktup 4)
+
+INS	41	ldc	(ldc 5 4)
+
+INS	42	ldc	(ldc 6 14)
+
+INS	43	push2	(push2 5 6)
+
+INS	44	mktup	(mktup 3)
+
+INS	45	ldc	(ldc 6 6)
+
+INS	46	ldc	(ldc 7 15)
+
+INS	47	push3	(push3 6 7 3)
+
+INS	48	ldc	(ldc 6 16)
+
+INS	49	push	(push 6)
+
+INS	50	mktup	(mktup 5)
+
+INS	51	ldc	(ldc 6 0)
+
+INS	52	push3	(push3 6 4 5)
+
+INS	53	mktup	(mktup 3)
+
+INS	54	ldc	(ldc 4 17)
+
+INS	55	push2	(push2 4 3)
+
+INS	56	mktup	(mktup 3)
+
+INS	57	ldc	(ldc 5 4)
+
+INS	58	ldc	(ldc 6 11)
+
+INS	59	push2	(push2 5 6)
+
+INS	60	mktup	(mktup 4)
+
+INS	61	ldc	(ldc 6 6)
+
+INS	62	ldc	(ldc 7 18)
+
+INS	63	push3	(push3 6 7 4)
+
+INS	64	ldc	(ldc 6 19)
+
+INS	65	push	(push 6)
+
+INS	66	mktup	(mktup 5)
+
+INS	67	ldc	(ldc 6 4)
+
+INS	68	ldc	(ldc 7 14)
+
+INS	69	push2	(push2 6 7)
+
+INS	70	mktup	(mktup 4)
+
+INS	71	ldc	(ldc 7 6)
+
+INS	72	ldc	(ldc 8 20)
+
+INS	73	push3	(push3 7 8 4)
+
+INS	74	ldc	(ldc 7 21)
+
+INS	75	push	(push 7)
+
+INS	76	mktup	(mktup 6)
+
+INS	77	ldc	(ldc 7 0)
+
+INS	78	push3	(push3 7 5 6)
+
+INS	79	mktup	(mktup 4)
+
+INS	80	ldc	(ldc 5 22)
+
+INS	81	push2	(push2 5 4)
+
+INS	82	mktup	(mktup 4)
+
+INS	83	ldc	(ldc 6 4)
+
+INS	84	ldc	(ldc 7 11)
+
+INS	85	push2	(push2 6 7)
+
+INS	86	mktup	(mktup 5)
+
+INS	87	ldc	(ldc 7 6)
+
+INS	88	ldc	(ldc 8 23)
+
+INS	89	push3	(push3 7 8 5)
+
+INS	90	ldc	(ldc 7 24)
+
+INS	91	push	(push 7)
+
+INS	92	mktup	(mktup 6)
+
+INS	93	ldc	(ldc 7 4)
+
+INS	94	ldc	(ldc 8 14)
+
+INS	95	push2	(push2 7 8)
+
+INS	96	mktup	(mktup 5)
+
+INS	97	ldc	(ldc 8 6)
+
+INS	98	ldc	(ldc 9 25)
+
+INS	99	push3	(push3 8 9 5)
+
+INS	100	ldc	(ldc 8 26)
+
+INS	101	push	(push 8)
+
+INS	102	mktup	(mktup 7)
+
+INS	103	ldc	(ldc 8 0)
+
+INS	104	push3	(push3 8 6 7)
+
+INS	105	mktup	(mktup 5)
+
+INS	106	ldc	(ldc 6 27)
+
+INS	107	push2	(push2 6 5)
+
+INS	108	mktup	(mktup 5)
+
+INS	109	ldc	(ldc 7 4)
+
+INS	110	ldc	(ldc 8 8)
+
+INS	111	push2	(push2 7 8)
+
+INS	112	mktup	(mktup 6)
+
+INS	113	ldc	(ldc 8 6)
+
+INS	114	ldc	(ldc 9 28)
+
+INS	115	push3	(push3 8 9 6)
+
+INS	116	ldc	(ldc 8 29)
+
+INS	117	push	(push 8)
+
+INS	118	mktup	(mktup 7)
+
+INS	119	ldc	(ldc 8 4)
+
+INS	120	ldc	(ldc 9 5)
+
+INS	121	push2	(push2 8 9)
+
+INS	122	mktup	(mktup 6)
+
+INS	123	ldc	(ldc 9 6)
+
+INS	124	ldc	(ldc 10 30)
+
+INS	125	push3	(push3 9 10 6)
+
+INS	126	ldc	(ldc 9 31)
+
+INS	127	push	(push 9)
+
+INS	128	mktup	(mktup 8)
+
+INS	129	ldc	(ldc 9 0)
+
+INS	130	push3	(push3 9 7 8)
+
+INS	131	mktup	(mktup 6)
+
+INS	132	ldc	(ldc 7 32)
+
+INS	133	push2	(push2 7 6)
+
+INS	134	mktup	(mktup 6)
+
+INS	135	ldc	(ldc 8 4)
+
+INS	136	ldc	(ldc 9 5)
+
+INS	137	push2	(push2 8 9)
+
+INS	138	mktup	(mktup 7)
+
+INS	139	ldc	(ldc 9 6)
+
+INS	140	ldc	(ldc 10 33)
+
+INS	141	push3	(push3 9 10 7)
+
+INS	142	ldc	(ldc 9 34)
+
+INS	143	push	(push 9)
+
+INS	144	mktup	(mktup 8)
+
+INS	145	ldc	(ldc 9 4)
+
+INS	146	ldc	(ldc 10 8)
+
+INS	147	push2	(push2 9 10)
+
+INS	148	mktup	(mktup 7)
+
+INS	149	ldc	(ldc 10 6)
+
+INS	150	ldc	(ldc 11 35)
+
+INS	151	push3	(push3 10 11 7)
+
+INS	152	ldc	(ldc 10 36)
+
+INS	153	push	(push 10)
+
+INS	154	mktup	(mktup 9)
+
+INS	155	ldc	(ldc 10 0)
+
+INS	156	push3	(push3 10 8 9)
+
+INS	157	mktup	(mktup 7)
+
+INS	158	ldc	(ldc 8 37)
+
+INS	159	push2	(push2 8 7)
+
+INS	160	mktup	(mktup 7)
+
+INS	161	ldc	(ldc 9 4)
+
+INS	162	ldc	(ldc 10 5)
+
+INS	163	push2	(push2 9 10)
+
+INS	164	mktup	(mktup 8)
+
+INS	165	ldc	(ldc 10 6)
+
+INS	166	ldc	(ldc 11 38)
+
+INS	167	push3	(push3 10 11 8)
+
+INS	168	ldc	(ldc 10 12)
+
+INS	169	push	(push 10)
+
+INS	170	mktup	(mktup 9)
+
+INS	171	ldc	(ldc 10 4)
+
+INS	172	ldc	(ldc 11 8)
+
+INS	173	push2	(push2 10 11)
+
+INS	174	mktup	(mktup 8)
+
+INS	175	ldc	(ldc 11 6)
+
+INS	176	ldc	(ldc 12 16)
+
+INS	177	push3	(push3 11 12 8)
+
+INS	178	ldc	(ldc 11 39)
+
+INS	179	push	(push 11)
+
+INS	180	mktup	(mktup 10)
+
+INS	181	ldc	(ldc 11 0)
+
+INS	182	push3	(push3 11 9 10)
+
+INS	183	mktup	(mktup 8)
+
+INS	184	ldc	(ldc 9 40)
+
+INS	185	push2	(push2 9 8)
+
+INS	186	mktup	(mktup 8)
+
+INS	187	ldc	(ldc 10 4)
+
+INS	188	ldc	(ldc 11 5)
+
+INS	189	push2	(push2 10 11)
+
+INS	190	mktup	(mktup 9)
+
+INS	191	ldc	(ldc 11 6)
+
+INS	192	ldc	(ldc 12 41)
+
+INS	193	push3	(push3 11 12 9)
+
+INS	194	mktup	(mktup 10)
+
+INS	195	ldc	(ldc 11 4)
+
+INS	196	ldc	(ldc 12 8)
+
+INS	197	push2	(push2 11 12)
+
+INS	198	mktup	(mktup 9)
+
+INS	199	ldc	(ldc 12 6)
+
+INS	200	ldc	(ldc 13 42)
+
+INS	201	push3	(push3 12 9 13)
+
+INS	202	mktup	(mktup 11)
+
+INS	203	ldc	(ldc 12 0)
+
+INS	204	push3	(push3 12 10 11)
+
+INS	205	mktup	(mktup 9)
+
+INS	206	ldc	(ldc 10 43)
+
+INS	207	push2	(push2 10 9)
+
+INS	208	mktup	(mktup 9)
+
+INS	209	push3	(push3 1 2 3)
+
+INS	210	push3	(push3 4 5 6)
+
+INS	211	push3	(push3 7 8 9)
+
+INS	212	mktup	(mktup 1)
+
+INS	213	ldc	(ldc 3 4)
+
+INS	214	ldc	(ldc 4 44)
+
+INS	215	push2	(push2 3 4)
+
+INS	216	mktup	(mktup 2)
+
+INS	217	ldc	(ldc 4 6)
+
+INS	218	ldc	(ldc 5 45)
+
+INS	219	push3	(push3 4 5 2)
+
+INS	220	mktup	(mktup 3)
+
+INS	221	ldc	(ldc 2 46)
+
+INS	222	ldc	(ldc 4 47)
+
+INS	223	push3	(push3 2 4 3)
+
+INS	224	mktup	(mktup 2)
+
+INS	225	ldc	(ldc 4 4)
+
+INS	226	ldc	(ldc 5 48)
+
+INS	227	push2	(push2 4 5)
+
+INS	228	mktup	(mktup 3)
+
+INS	229	ldc	(ldc 5 6)
+
+INS	230	ldc	(ldc 6 49)
+
+INS	231	push3	(push3 5 6 3)
+
+INS	232	mktup	(mktup 4)
+
+INS	233	ldc	(ldc 5 0)
+
+INS	234	ldc	(ldc 6 50)
+
+INS	235	ldc	(ldc 7 51)
+
+INS	236	push3	(push3 5 6 7)
+
+INS	237	ldc	(ldc 5 52)
+
+INS	238	push2	(push2 4 5)
+
+INS	239	mktup	(mktup 3)
+
+INS	240	ldc	(ldc 4 53)
+
+INS	241	ldc	(ldc 5 54)
+
+INS	242	push3	(push3 4 5 3)
+
+INS	243	mktup	(mktup 3)
+
+INS	244	ldc	(ldc 5 4)
+
+INS	245	ldc	(ldc 6 55)
+
+INS	246	push2	(push2 5 6)
+
+INS	247	mktup	(mktup 4)
+
+INS	248	ldc	(ldc 6 6)
+
+INS	249	ldc	(ldc 7 12)
+
+INS	250	push3	(push3 6 7 4)
+
+INS	251	mktup	(mktup 5)
+
+INS	252	ldc	(ldc 6 0)
+
+INS	253	ldc	(ldc 7 56)
+
+INS	254	push3	(push3 6 5 7)
+
+INS	255	mktup	(mktup 4)
+
+INS	256	ldc	(ldc 5 57)
+
+INS	257	ldc	(ldc 6 58)
+
+INS	258	push3	(push3 5 6 4)
+
+INS	259	mktup	(mktup 4)
+
+INS	260	ldc	(ldc 6 59)
+
+INS	261	ldc	(ldc 7 60)
+
+INS	262	ldi	(ldi 8 1)
+
+INS	263	push3	(push3 6 7 8)
+
+INS	264	mktup	(mktup 5)
+
+INS	265	ldc	(ldc 7 61)
+
+INS	266	push2	(push2 7 5)
+
+INS	267	mktup	(mktup 6)
+
+INS	268	ldc	(ldc 7 6)
+
+INS	269	ldc	(ldc 8 62)
+
+INS	270	push3	(push3 7 8 6)
+
+INS	271	ldc	(ldc 7 60)
+
+INS	272	push	(push 7)
+
+INS	273	mktup	(mktup 5)
+
+INS	274	ldc	(ldc 6 63)
+
+INS	275	ldc	(ldc 7 64)
+
+INS	276	push3	(push3 6 7 5)
+
+INS	277	mktup	(mktup 5)
+
+INS	278	ldc	(ldc 7 59)
+
+INS	279	ldc	(ldc 8 64)
+
+INS	280	ldi	(ldi 9 1)
+
+INS	281	push3	(push3 7 8 9)
+
+INS	282	mktup	(mktup 6)
+
+INS	283	ldc	(ldc 8 59)
+
+INS	284	ldc	(ldc 9 64)
+
+INS	285	ldi	(ldi 10 1)
+
+INS	286	push3	(push3 8 9 10)
+
+INS	287	mktup	(mktup 7)
+
+INS	288	ldc	(ldc 9 61)
+
+INS	289	push2	(push2 9 7)
+
+INS	290	mktup	(mktup 8)
+
+INS	291	ldc	(ldc 9 6)
+
+INS	292	ldc	(ldc 10 64)
+
+INS	293	push3	(push3 9 10 6)
+
+INS	294	ldc	(ldc 9 64)
+
+INS	295	push2	(push2 8 9)
+
+INS	296	mktup	(mktup 7)
+
+INS	297	ldc	(ldc 6 65)
+
+INS	298	ldc	(ldc 8 66)
+
+INS	299	push3	(push3 6 8 7)
+
+INS	300	mktup	(mktup 6)
+
+INS	301	push3	(push3 2 3 4)
+
+INS	302	push2	(push2 5 6)
+
+INS	303	mktup	(mktup 2)
+
+INS	304	clo	(clo 3 1)
+
+INS	305	call	(call 4 3)
+
+INS	306	ldi	(ldi 4 0)
+
+INS	307	push	(push 4)
+
+INS	308	ldc	(ldc 4 67)
+
+INS	309	tcall	(tcall 4)
+
+DEF	"count-patterns"	"bench/benchmarksgame/regex-redux.ben"	@[(18 3) (18 3) (18 3) (18 3) (19 20) (19 52) (19 38) (19 38) (19 38) (19 30) (19 12) (19 12) (19 12) (19 12) (19 5) (19 5) (18 3) (18 3) (18 3)]
+
+INS	0	ldn	(ldn 2)
+
+INS	1	next	(next 3 1 2)
+
+INS	2	jmpni	(jmpni 3 16)
+
+INS	3	in	(in 2 1 3)
+
+INS	4	calli	(calli 4 2 0)
+
+INS	5	calli	(calli 5 2 1)
+
+INS	6	push2	(push2 5 0)
+
+INS	7	ldc	(ldc 6 0)
+
+INS	8	call	(call 7 6)
+
+INS	9	len	(len 5 7)
+
+INS	10	ldc	(ldc 7 1)
+
+INS	11	push3	(push3 4 7 5)
+
+INS	12	ldc	(ldc 6 2)
+
+INS	13	call	(call 7 6)
+
+INS	14	ldc	(ldc 5 3)
+
+INS	15	call1	(call1 4 5 7)
+
+INS	16	next	(next 3 1 3)
+
+INS	17	jmp	(jmp -15)
+
+INS	18	retn	(retn)
+
+DEF	"main"	"bench/benchmarksgame/regex-redux.ben"	@[(59 12) (59 12) (59 12) (59 12) (59 12) (60 19) (64 22) (64 22) (64 22) (64 22) (64 22) (64 22) (64 22) (64 22) (64 22) (64 22) (64 22) (64 22) (64 22) (64 22) (64 5) (64 5) (64 5) (64 5) (65 39) (65 39) (65 39) (65 39) (65 22) (65 22) (65 22) (65 22) (65 14) (65 14) (66 21) (68 3) (68 3) (68 3) (68 3) (69 3) (69 3) (71 3) (72 3) (72 3) (72 3) (72 3) (72 3) (73 40) (73 49) (73 23) (73 23) (73 23) (73 15) (73 15) (72 3) (72 3) (75 3) (75 3) (76 3) (76 3) (77 10) (77 3) (77 3) (77 3)]
+
+INS	0	ldc	(ldc 0 0)
+
+INS	1	ldc	(ldc 1 1)
+
+INS	2	push2	(push2 0 1)
+
+INS	3	ldc	(ldc 1 2)
+
+INS	4	call	(call 0 1)
+
+INS	5	len	(len 1 0)
+
+INS	6	ldc	(ldc 2 3)
+
+INS	7	ldc	(ldc 3 4)
+
+INS	8	ldi	(ldi 4 1)
+
+INS	9	push3	(push3 2 3 4)
+
+INS	10	mktup	(mktup 5)
+
+INS	11	ldc	(ldc 3 5)
+
+INS	12	push2	(push2 3 5)
+
+INS	13	mktup	(mktup 2)
+
+INS	14	ldc	(ldc 3 6)
+
+INS	15	ldc	(ldc 4 7)
+
+INS	16	push3	(push3 3 4 2)
+
+INS	17	ldc	(ldc 3 4)
+
+INS	18	push	(push 3)
+
+INS	19	mktup	(mktup 5)
+
+INS	20	ldc	(ldc 2 8)
+
+INS	21	push3	(push3 5 2 0)
+
+INS	22	ldc	(ldc 3 9)
+
+INS	23	call	(call 2 3)
+
+INS	24	ldc	(ldc 3 5)
+
+INS	25	ldc	(ldc 4 4)
+
+INS	26	push2	(push2 3 4)
+
+INS	27	mktup	(mktup 5)
+
+INS	28	ldc	(ldc 3 8)
+
+INS	29	push3	(push3 5 3 2)
+
+INS	30	ldc	(ldc 4 9)
+
+INS	31	call	(call 3 4)
+
+INS	32	ldc	(ldc 4 10)
+
+INS	33	call1	(call1 5 4 3)
+
+INS	34	len	(len 3 5)
+
+INS	35	ldu	(ldu 4 0 1)
+
+INS	36	push2	(push2 5 4)
+
+INS	37	ldu	(ldu 6 0 0)
+
+INS	38	call	(call 4 6)
+
+INS	39	ldc	(ldc 7 11)
+
+INS	40	call	(call 6 7)
+
+INS	41	movn	(movn 7 5)
+
+INS	42	ldu	(ldu 8 0 2)
+
+INS	43	ldn	(ldn 9)
+
+INS	44	next	(next 10 8 9)
+
+INS	45	jmpni	(jmpni 10 11)
+
+INS	46	in	(in 9 8 10)
+
+INS	47	calli	(calli 11 9 2)
+
+INS	48	calli	(calli 12 9 1)
+
+INS	49	push3	(push3 11 12 7)
+
+INS	50	ldc	(ldc 13 9)
+
+INS	51	call	(call 14 13)
+
+INS	52	ldc	(ldc 11 10)
+
+INS	53	call1	(call1 7 11 14)
+
+INS	54	next	(next 10 8 10)
+
+INS	55	jmp	(jmp -10)
+
+INS	56	ldc	(ldc 10 11)
+
+INS	57	call1	(call1 8 10 1)
+
+INS	58	ldc	(ldc 9 11)
+
+INS	59	call1	(call1 10 9 3)
+
+INS	60	len	(len 9 7)
+
+INS	61	push	(push 9)
+
+INS	62	ldc	(ldc 11 11)
+
+INS	63	tcall	(tcall 11)
+
