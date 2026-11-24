@@ -4,6 +4,20 @@ These registrations and the shared runner are AI-authored, implementing the
 user's request to execute existing integrated regressions rather than only list
 them. They make no optimization or asynchronous worker-completion claim.
 
+## Captured-state executor (opt-in)
+
+The AI-authored `make NATIVE_EXECUTORS=1 test-native-captured-state` gate
+checks default-off generation, exact admission and mutation rejection, explicit
+and lazy attachment, duplicate ambiguity, PC-specific forced exits, randomized
+VM differential, and FASTA N=1000 output with 8,000 observed PC7 commits. It
+is also included in `test-executors`. `executor-stats` retains its six fields;
+when the feature is selected `executor-captured-stats` reports commits and
+layout, pending, alias, and type/nonfinite guard refusals. This is a correctness
+gate, not a benchmark or a performance claim. After building the runtime,
+`sh test/suite-native-captured-state-matrix.sh` independently rebuilds and runs
+the same differential under portable dispatch, non-NaN-boxed values and
+ASan/UBSan with strict floating-point flags; it prints its evidence directory.
+
 ## Default tests
 
 `make` remains build-only. `make test` preserves callback-refresh and lane-stop
@@ -203,10 +217,10 @@ fails the test.
   (existing key natively; insertion, prototype-only key and nil removal exit),
   an abstract setter (exactly-once calls), error receivers (number, tuple,
   abstract without setter), and GC-barrier accounting: every case requires identical
-  `BENDER_NATIVE_STAT_BARRIER_CALLS` deltas in the VM and native runs, and an
-  explicit case requires exactly one `bender_gc_barrier` per native array
-  store (a missing or duplicated barrier fails; verified once on a scratch copy
-  with the barrier removed). A young-object survival check follows as a smoke
+  `BENDER_NATIVE_STAT_BARRIER_CALLS` deltas in the VM and native runs. In-range
+  immediate array overwrites (nil, boolean, number, cfunction and pointer) require
+  one full barrier call per store by default and with `BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE=1`; the test-only experimental `=0` requires zero. The explicit heap-value case requires exactly one
+  `bender_gc_barrier` per native array store. A young-object survival check follows as a smoke
   test only: the collector marks promoted pages dirty at promotion and clears
   the flag only at a major that also resets ages, so `bender_collect_minor()`
   cannot distinguish a missing barrier by survival. In-range

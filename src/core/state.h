@@ -162,6 +162,9 @@ struct BenderVM {
 #endif
     uint64_t work_allocations;
     uint64_t work_alloc_bytes;
+    /* AI-authored telemetry: actual full bender_gc_barrier invocations, not
+     * logical stores; incremented only when native executors are compiled and
+     * BENDER_NATIVE_TELEMETRY is enabled. */
     uint64_t work_barrier_calls;
     uint64_t work_gc_major;
     uint64_t work_gc_minor;
