@@ -228,3 +228,12 @@ ratios are paired median ratios with paired bootstrap 95% intervals. The
 summary includes only programs for which all selected arms ran. A one-pair
 smoke interval is degenerate and is not a performance claim. Use
 `report ROOT --append-history` only for a deliberate historical record.
+
+Every pair is also guarded by AI-authored one-second process-CPU sampling.
+The benchmark runner and its descendants are excluded from contamination;
+Anton, Blueant, c0ntext, WindowServer, and Anton-owned WebKit content/GPU
+processes are exempt. A pair with another process over 15% CPU is flagged and
+repeated once. Both attempts and their load readings are retained; the report
+uses the original attempts for statistics and labels absolute times as
+load-caveated. The manifest records the preflight mode separately from this
+always-on pair guard. Sampling cannot detect activity between samples.

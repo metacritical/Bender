@@ -12,6 +12,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -145,6 +146,57 @@ def quiet_check():
     return readings
 
 
+
+class PairSampler:
+    """Sample external CPU activity; benchmark descendants are not contamination."""
+    def __init__(self):
+        self.stop_event = threading.Event()
+        self.samples = []
+        self.error = None
+        self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self):
+        try:
+            while not self.stop_event.is_set():
+                output = subprocess.check_output(['ps', '-axo', 'pid=,ppid=,pcpu=,command='], text=True)
+                processes = []
+                for line in output.splitlines():
+                    fields = line.strip().split(None, 3)
+                    if len(fields) == 4:
+                        processes.append((int(fields[0]), int(fields[1]), float(fields[2]), fields[3]))
+                descendants = {os.getpid()}
+                while True:
+                    expanded = descendants | {pid for pid, ppid, _, _ in processes if ppid in descendants}
+                    if expanded == descendants:
+                        break
+                    descendants = expanded
+                rows = []
+                for pid, _, cpu, cmd in processes:
+                    if cpu <= 15 or pid in descendants:
+                        continue
+                    lower = cmd.lower()
+                    webkit = 'webkit' in lower and ('content' in lower or 'gpu' in lower)
+                    exempt = not webkit and any(x in lower for x in ('anton', 'blueant', 'c0ntext', 'windowserver'))
+                    if webkit:
+                        result = subprocess.run(['lsof', '-p', str(pid)], capture_output=True, text=True)
+                        exempt = 'dev.antoncode.anton' in result.stdout
+                    rows.append({'pid': pid, 'cpu_percent': cpu, 'command': cmd, 'exempt': exempt})
+                self.samples.append({'time_ns': time.time_ns(), 'processes_over_15_percent': rows})
+                self.stop_event.wait(1)
+        except Exception as exc:
+            self.error = str(exc)
+
+    def start(self):
+        self.thread.start()
+
+    def finish(self):
+        self.stop_event.set()
+        self.thread.join()
+        if self.error or not self.samples:
+            raise RuntimeError(f'pair CPU sampling failed: {self.error or "no samples"}')
+        return self.samples
+
+
 def command(root, manifest, case, arm, size):
     n = t.CASES[case][0 if size == 'small' else 1]
     arg = [] if n is None else [str(n)]
@@ -182,7 +234,8 @@ def measure(root, args, arms, cases):
     config = json.loads(Path(args.skip_config).read_text()) if args.skip_config else json.loads(DEFAULT_CONFIG)
     skip = config.get(args.size, {})
     manifest['measurement'] = {'size': args.size, 'arms': arms, 'programs': cases, 'pairs': args.pairs,
-        'warmups': 1, 'timeout_seconds': args.per_language_timeout, 'quiet_check_skipped': args.skip_quiet_check,
+        'warmups': 1, 'timeout_seconds': args.per_language_timeout,
+        'preflight_mode': 'pair-guarded' if args.skip_quiet_check else 'quiet-and-pair-guarded',
         'quiet_readings': [], 'skip_config': config, 'pair_loads': {}}
     t.save(root/'manifest.json', manifest)
     if not args.skip_quiet_check:
@@ -210,28 +263,45 @@ def measure(root, args, arms, cases):
                 skips[arm] = 'configured skip'
         print(case, 'skips:', skips, flush=True)
         active = [a for a in arms if a not in skips]
+        attempts = []
         for pair in range(-1, args.pairs):
-            load = {'pair': pair, 'before': os.getloadavg(), 'after': None}
-            order = active[pair % len(active):] + active[:pair % len(active)] if active else []
-            for arm in order:
-                cmd, env = command(root, manifest, case, arm, args.size)
-                t.TIMEOUT = args.per_language_timeout
-                stem = root/'trials'/case/f'{pair:03d}-{arm}'
-                row = t.run(stem, cmd, env, inp, timed=True)
-                out = stem.with_suffix('.stdout')
-                valid = row['status'] == 0 and row['stdout_sha256'] == digest
-                if path.suffix == '.out':
-                    valid = valid and out.read_bytes() == path.read_bytes()
-                if arm in ('sbcl', 'sbcl-best'):
-                    valid = valid and row['kernel_s'] is not None
-                if not valid:
-                    raise RuntimeError(f'output, exit, timeout or kernel timer check failed: {stem} (status {row["status"]})')
-                rows.append({'pair': pair, 'arm': arm, **row})
-            load['after'] = os.getloadavg()
-            manifest['measurement']['pair_loads'].setdefault(case, []).append(load)
-            t.save(root/'manifest.json', manifest)
-        results[case] = {'runs': rows, 'skips': skips, 'oracle': str(path), 'oracle_sha256': digest}
-        t.save(root/'results.json', results)
+            for attempt in range(2):
+                load = {'pair': pair, 'attempt': attempt, 'before': os.getloadavg(), 'after': None}
+                sampler = PairSampler()
+                sampler.start()
+                try:
+                    order = active[pair % len(active):] + active[:pair % len(active)] if active else []
+                    for arm in order:
+                        cmd, env = command(root, manifest, case, arm, args.size)
+                        t.TIMEOUT = args.per_language_timeout
+                        stem = root/'trials'/case/f'{pair:03d}-{attempt}-{arm}'
+                        row = t.run(stem, cmd, env, inp, timed=True)
+                        out = stem.with_suffix('.stdout')
+                        valid = row['status'] == 0 and row['stdout_sha256'] == digest
+                        if path.suffix == '.out':
+                            valid = valid and out.read_bytes() == path.read_bytes()
+                        if arm in ('sbcl', 'sbcl-best'):
+                            valid = valid and row['kernel_s'] is not None
+                        if not valid:
+                            raise RuntimeError(f'output, exit, timeout or kernel timer check failed: {stem} (status {row["status"]})')
+                        rows.append({'pair': pair, 'attempt': attempt, 'arm': arm, **row})
+                finally:
+                    samples = sampler.finish()
+                load['after'] = os.getloadavg()
+                load['samples'] = samples
+                load['flagged'] = any(not process['exempt'] for sample in samples
+                                      for process in sample['processes_over_15_percent'])
+                attempts.append(load)
+                manifest['measurement']['pair_loads'].setdefault(case, []).append(load)
+                results[case] = {'runs': rows, 'skips': skips, 'oracle': str(path),
+                                 'oracle_sha256': digest, 'pair_attempts': attempts}
+                t.save(root/'manifest.json', manifest)
+                t.save(root/'results.json', results)
+                if not load['flagged']:
+                    break
+                if attempt == 0:
+                    print(f'{case} pair {pair} flagged; repeating once', flush=True)
+
 
 
 def interval(numerator, denominator):
@@ -251,10 +321,17 @@ def report(root, append):
     summaries = {a: {'sbcl-best': [], 'c': []} for a in arms}
     history = []
     print('# Cross-language comparison (AI-authored)\n')
+    print('Absolute times are load-caveated. Original attempts are used for statistics; retries are retained for inspection.\n')
     for case, record in data.items():
-        times = {a: {r['pair']: r['elapsed_ns']/1e9 for r in record['runs'] if r['arm'] == a and r['pair'] >= 0} for a in arms}
+        times = {a: {r['pair']: r['elapsed_ns']/1e9 for r in record['runs'] if r['arm'] == a and r['pair'] >= 0 and r.get('attempt', 0) == 0} for a in arms}
         best = min((a for a in ('bender-plain', 'bender-native') if times.get(a)), key=lambda a: statistics.median(times[a].values()), default=None)
         print(f'## {case}\n\nBest Bender: {best or "unavailable"}\n')
+        attempts = record.get('pair_attempts', [])
+        flagged = sum(1 for x in attempts if x['flagged'])
+        print(f'Flagged attempts: {flagged}/{len(attempts)} (including warmups and retries).')
+        for item in attempts:
+            print(f"- Pair {item['pair']}, attempt {item['attempt']}: load before {item['before']}, after {item['after']}; flagged={item['flagged']}")
+        print()
         print('| Arm | Median wall (s) | / sbcl-best (95% CI) | / c (95% CI) |\n|---|---:|---:|---:|')
         all_ran = all(times[a] for a in arms)
         for arm in arms:
