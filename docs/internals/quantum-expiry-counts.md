@@ -291,3 +291,190 @@ Before monitoring, three new uninstrumented archive-HEAD checkouts were built in
 At the parent's direction, the same process criterion was retried for 15 minutes, approximately 10:31:46–10:46:46 local time. Of 15 sampled windows, **zero were quiet**; the final partial window had 51 samples. The first and last recorded `vm.loadavg` values were `{ 4.09 3.15 3.22 }` and `{ 3.23 3.46 3.32 }`. Intermittent Brave renderer activity continued alongside macOS services; the maximum observed nonexempt sample was `corespotlightd` at 239.0% CPU. The final window included `corespotlightd` at 206.4%, `mediaanalysisd` at 200.3%, and a Brave renderer at 83.7%. The full per-window offender records are in scratch `ablate/quiet-retry-windows.json`.
 
 **The ablations remain unrun.** The quiet criterion was never achieved, so the requested per-pair snapshot flag/retry procedure did not come into play. No paired timings, per-run top-five snapshots, or confidence intervals exist; none should be inferred from the prepared binaries.
+
+### Contamination-guarded timing campaign (2026-11-25)
+
+**AI-authored diagnostic measurement.** After the failed quiet checks, the user approved a different policy: measure immediately, use alternating paired arms, sample the top five processes at 1 Hz during each pair, flag a pair if any observed nonexempt process exceeds 15% CPU, and rerun that pair once. Both attempts are retained below. Anton/Blueant/c0ntext, Anton WebKit content/GPU, WindowServer, and the measured benchmark itself were exempt. Top-five sampling and 1 Hz cadence can miss short spikes or nonexempt processes obscured by higher-CPU exempt processes; flags do not certify clean runs. The guard detects contamination rather than removing it. Pairing does **not** guarantee ratios are trustworthy, especially when both attempts remain flagged. Absolute times are load-dependent, and ratios and bootstrap intervals are descriptive, not proof of causality.
+
+Three independent uninstrumented scratch checkouts of archive HEAD supplied default, **UNSAFE no-resume-epoch-bump**, and compile-time budget 2000 builds; off uses the identical default binary with `BENDER_TIMESLICE=0`. Generated native C was byte-identical across variants for each program. The unsafe variant breaks the runtime validation contract; budget 2000 and off change fairness. They are measurement-only, not recommended runtime changes. Each `--native --no-auto-pgo` image ran with `BENDER_NATIVE_EXECUTORS=1 BENDER_NO_PROFILE=1`; perf arguments were nbody 5000000, spectralnorm 5500, mandelbrot 1600. Every one of 164 runs exited zero and matched its independent `expected/perf` oracle. Per-run `/usr/bin/time -p` is real/user/sys.
+
+Five alternating-order pairs per treatment versus default were planned. Of 45 initial pairs, 37 were flagged and each was retried once; 30 of those retries were also flagged. All 82 pair attempts are recorded below. Campaign first/last `vm.loadavg`: `{ 2.39 2.11 2.26 }` → `{ 4.59 5.65 5.51 }`. Full 1 Hz top-five observations and timestamps: scratch `ablate/guarded/pairs.json`; raw timings and oracle hashes: `ablate/guarded/runs.json`. No sampling errors were recorded.
+
+The table selects the retry when an initial pair was flagged, even if the retry is flagged; otherwise it selects the original. This predetermined rule retains five pairs per comparison but does not erase contamination. Ratio = treatment/default per pair; the estimate is the median of five ratios, not ratio of medians. Intervals are 95% percentile bootstrap of that median from 20,000 paired resamples (fixed seed 20261125); with only five pairs and 0.01 s timer resolution they are coarse, do not account for systematic load or build differences, and can overstate certainty.
+
+| Program | Treatment | Default median s | Treatment median s | Median paired ratio | Bootstrap 95% CI | Initial flagged / 5 | Selected flagged / 5 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| nbody | unsafe | 10.75 | 9.89 | 0.916 | [0.909, 0.931] | 5 | 5 |
+| nbody | budget2000 | 10.76 | 8.91 | 0.830 | [0.811, 0.836] | 4 | 1 |
+| nbody | off | 10.79 | 8.53 | 0.790 | [0.783, 0.802] | 5 | 5 |
+| spectralnorm | unsafe | 23.61 | 23.15 | 0.981 | [0.977, 0.987] | 5 | 5 |
+| spectralnorm | budget2000 | 24.62 | 21.32 | 0.855 | [0.729, 1.008] | 5 | 5 |
+| spectralnorm | off | 24.21 | 20.10 | 0.826 | [0.821, 0.842] | 5 | 5 |
+| mandelbrot | unsafe | 0.91 | 0.91 | 1.011 | [0.978, 1.121] | 4 | 2 |
+| mandelbrot | budget2000 | 0.90 | 0.86 | 0.956 | [0.933, 0.978] | 3 | 2 |
+| mandelbrot | off | 0.90 | 0.82 | 0.910 | [0.899, 0.922] | 1 | 0 |
+
+These contrasts do not cleanly decompose round-trip cost: the no-epoch build also changes code generation and cache-validation behavior, the larger budget changes scheduling, and timeslice-off removes per-poll budget work as well as expiry turns. Spectralnorm budget 2000 includes especially variable flagged results; mandelbrot timings are short enough for rounding and noise to matter.
+
+#### All original and retry observations
+
+Times are default and treatment in `real/user/sys` seconds, regardless of execution order. Load entries are before → after each pair (`vm.loadavg`, 1/5/15 min). `F` means the observed top-five sampler flagged the pair. The `order` field states which arm ran first.
+
+| Program | Treatment | Pair | Attempt | Order | Flag | Default real/user/sys | Treatment real/user/sys | Load before → after |
+|---|---|---:|---:|---|---|---|---|---|
+| nbody | unsafe | 1 | 1 | default → unsafe | F | 11.19/10.39/0.12 | 10.26/9.58/0.12 | `{ 2.39 2.11 2.26 }` → `{ 2.48 2.15 2.27 }` |
+| nbody | unsafe | 1 | 2 | default → unsafe | F | 10.66/10.38/0.15 | 9.92/9.67/0.10 | `{ 2.48 2.15 2.27 }` → `{ 2.64 2.20 2.28 }` |
+| nbody | unsafe | 2 | 1 | unsafe → default | F | 10.79/10.53/0.12 | 9.85/9.62/0.11 | `{ 2.64 2.20 2.28 }` → `{ 2.58 2.22 2.29 }` |
+| nbody | unsafe | 2 | 2 | unsafe → default | F | 10.71/10.43/0.16 | 9.74/9.47/0.16 | `{ 2.58 2.22 2.29 }` → `{ 2.52 2.24 2.29 }` |
+| nbody | unsafe | 3 | 1 | default → unsafe | F | 10.96/10.60/0.12 | 9.95/9.68/0.11 | `{ 2.52 2.24 2.29 }` → `{ 3.50 2.48 2.38 }` |
+| nbody | unsafe | 3 | 2 | default → unsafe | F | 10.83/10.55/0.15 | 9.85/9.61/0.11 | `{ 3.50 2.48 2.38 }` → `{ 3.56 2.56 2.41 }` |
+| nbody | unsafe | 4 | 1 | unsafe → default | F | 10.80/10.51/0.14 | 9.92/9.67/0.11 | `{ 3.56 2.56 2.41 }` → `{ 4.08 2.75 2.48 }` |
+| nbody | unsafe | 4 | 2 | unsafe → default | F | 10.80/10.54/0.12 | 9.89/9.64/0.12 | `{ 4.08 2.75 2.48 }` → `{ 3.90 2.80 2.50 }` |
+| nbody | unsafe | 5 | 1 | default → unsafe | F | 10.72/10.43/0.16 | 9.94/9.67/0.12 | `{ 3.90 2.80 2.50 }` → `{ 3.64 2.81 2.51 }` |
+| nbody | unsafe | 5 | 2 | default → unsafe | F | 10.75/10.47/0.13 | 9.92/9.67/0.11 | `{ 3.64 2.81 2.51 }` → `{ 3.54 2.84 2.53 }` |
+| nbody | budget2000 | 1 | 1 | default → budget2000 | F | 10.88/10.61/0.12 | 9.40/8.75/0.09 | `{ 3.54 2.84 2.53 }` → `{ 3.38 2.85 2.54 }` |
+| nbody | budget2000 | 1 | 2 | default → budget2000 | — | 10.76/10.51/0.11 | 8.93/8.77/0.08 | `{ 3.38 2.85 2.54 }` → `{ 3.47 2.91 2.57 }` |
+| nbody | budget2000 | 2 | 1 | budget2000 → default | F | 10.82/10.53/0.12 | 8.94/8.77/0.09 | `{ 3.47 2.91 2.57 }` → `{ 3.72 2.99 2.60 }` |
+| nbody | budget2000 | 2 | 2 | budget2000 → default | — | 10.98/10.60/0.14 | 8.91/8.73/0.10 | `{ 3.72 2.99 2.60 }` → `{ 4.09 3.14 2.67 }` |
+| nbody | budget2000 | 3 | 1 | default → budget2000 | — | 10.76/10.48/0.13 | 8.98/8.79/0.11 | `{ 4.09 3.14 2.67 }` → `{ 4.25 3.24 2.71 }` |
+| nbody | budget2000 | 4 | 1 | budget2000 → default | F | 10.89/10.59/0.17 | 8.90/8.72/0.11 | `{ 4.25 3.24 2.71 }` → `{ 3.84 3.21 2.71 }` |
+| nbody | budget2000 | 4 | 2 | budget2000 → default | — | 10.65/10.37/0.16 | 8.90/8.72/0.11 | `{ 3.84 3.21 2.71 }` → `{ 3.73 3.23 2.73 }` |
+| nbody | budget2000 | 5 | 1 | default → budget2000 | F | 10.63/10.38/0.13 | 8.94/8.74/0.13 | `{ 3.73 3.23 2.73 }` → `{ 5.05 3.55 2.86 }` |
+| nbody | budget2000 | 5 | 2 | default → budget2000 | F | 10.75/10.50/0.10 | 8.72/8.63/0.02 | `{ 5.05 3.55 2.86 }` → `{ 6.42 3.95 3.02 }` |
+| nbody | off | 1 | 1 | default → off | F | 10.62/10.36/0.14 | 8.54/8.43/0.09 | `{ 6.42 3.95 3.02 }` → `{ 5.41 3.88 3.01 }` |
+| nbody | off | 1 | 2 | default → off | F | 10.89/10.60/0.12 | 8.53/8.43/0.08 | `{ 5.41 3.88 3.01 }` → `{ 5.60 4.01 3.08 }` |
+| nbody | off | 2 | 1 | off → default | F | 10.76/10.48/0.15 | 8.55/8.47/0.06 | `{ 5.60 4.01 3.08 }` → `{ 5.38 4.07 3.12 }` |
+| nbody | off | 2 | 2 | off → default | F | 10.81/10.53/0.12 | 8.54/8.44/0.08 | `{ 5.38 4.07 3.12 }` → `{ 5.21 4.12 3.16 }` |
+| nbody | off | 3 | 1 | default → off | F | 10.77/10.50/0.13 | 8.53/8.45/0.07 | `{ 5.21 4.12 3.16 }` → `{ 5.10 4.14 3.18 }` |
+| nbody | off | 3 | 2 | default → off | F | 10.69/10.42/0.16 | 8.57/8.49/0.06 | `{ 5.10 4.14 3.18 }` → `{ 4.43 4.05 3.17 }` |
+| nbody | off | 4 | 1 | off → default | F | 10.68/10.37/0.20 | 8.43/8.34/0.08 | `{ 4.43 4.05 3.17 }` → `{ 3.73 3.92 3.14 }` |
+| nbody | off | 4 | 2 | off → default | F | 10.73/10.45/0.15 | 8.46/8.31/0.13 | `{ 3.73 3.92 3.14 }` → `{ 3.33 3.81 3.12 }` |
+| nbody | off | 5 | 1 | default → off | F | 10.63/10.34/0.16 | 8.52/8.40/0.10 | `{ 3.33 3.81 3.12 }` → `{ 3.41 3.79 3.13 }` |
+| nbody | off | 5 | 2 | default → off | F | 10.79/10.49/0.15 | 8.52/8.41/0.09 | `{ 3.41 3.79 3.13 }` → `{ 3.77 3.85 3.17 }` |
+| spectralnorm | unsafe | 1 | 1 | default → unsafe | F | 23.56/22.90/0.24 | 23.69/22.48/0.37 | `{ 3.77 3.85 3.17 }` → `{ 3.06 3.66 3.13 }` |
+| spectralnorm | unsafe | 1 | 2 | default → unsafe | F | 23.61/23.00/0.34 | 23.15/22.54/0.35 | `{ 3.06 3.66 3.13 }` → `{ 3.42 3.65 3.16 }` |
+| spectralnorm | unsafe | 2 | 1 | unsafe → default | F | 23.94/23.17/0.32 | 23.19/22.68/0.23 | `{ 3.42 3.65 3.16 }` → `{ 3.41 3.62 3.17 }` |
+| spectralnorm | unsafe | 2 | 2 | unsafe → default | F | 23.73/23.12/0.32 | 23.29/22.71/0.22 | `{ 3.41 3.62 3.17 }` → `{ 3.51 3.63 3.20 }` |
+| spectralnorm | unsafe | 3 | 1 | default → unsafe | F | 25.67/24.11/0.30 | 25.47/23.93/0.22 | `{ 3.51 3.63 3.20 }` → `{ 6.88 4.48 3.53 }` |
+| spectralnorm | unsafe | 3 | 2 | default → unsafe | F | 23.59/22.92/0.39 | 23.04/22.29/0.48 | `{ 6.88 4.48 3.53 }` → `{ 4.51 4.19 3.47 }` |
+| spectralnorm | unsafe | 4 | 1 | unsafe → default | F | 23.53/22.78/0.49 | 22.99/22.22/0.52 | `{ 4.51 4.19 3.47 }` → `{ 3.42 3.94 3.42 }` |
+| spectralnorm | unsafe | 4 | 2 | unsafe → default | F | 23.36/22.71/0.39 | 22.97/22.24/0.49 | `{ 3.42 3.94 3.42 }` → `{ 2.89 3.74 3.37 }` |
+| spectralnorm | unsafe | 5 | 1 | default → unsafe | F | 23.58/22.92/0.38 | 23.42/22.76/0.30 | `{ 2.89 3.74 3.37 }` → `{ 3.16 3.69 3.37 }` |
+| spectralnorm | unsafe | 5 | 2 | default → unsafe | F | 24.08/23.36/0.35 | 23.77/23.03/0.33 | `{ 3.16 3.69 3.37 }` → `{ 4.30 3.92 3.47 }` |
+| spectralnorm | budget2000 | 1 | 1 | default → budget2000 | F | 25.24/24.18/0.33 | 22.11/20.78/0.26 | `{ 4.30 3.92 3.47 }` → `{ 7.31 4.70 3.78 }` |
+| spectralnorm | budget2000 | 1 | 2 | default → budget2000 | F | 29.23/24.28/0.42 | 21.32/20.59/0.43 | `{ 7.31 4.70 3.78 }` → `{ 9.83 5.93 4.29 }` |
+| spectralnorm | budget2000 | 2 | 1 | budget2000 → default | F | 24.35/23.53/0.43 | 21.07/20.43/0.36 | `{ 9.52 5.93 4.30 }` → `{ 6.67 5.69 4.30 }` |
+| spectralnorm | budget2000 | 2 | 2 | budget2000 → default | F | 24.62/23.72/0.41 | 21.04/20.41/0.35 | `{ 6.67 5.69 4.30 }` → `{ 5.67 5.56 4.32 }` |
+| spectralnorm | budget2000 | 3 | 1 | default → budget2000 | F | 25.48/24.15/0.42 | 20.89/20.30/0.21 | `{ 5.67 5.56 4.32 }` → `{ 9.40 6.36 4.67 }` |
+| spectralnorm | budget2000 | 3 | 2 | default → budget2000 | F | 24.62/23.63/0.34 | 24.82/21.16/0.42 | `{ 9.40 6.36 4.67 }` → `{ 13.82 7.72 5.25 }` |
+| spectralnorm | budget2000 | 4 | 1 | budget2000 → default | F | 28.77/24.77/0.58 | 25.90/21.81/0.61 | `{ 13.82 7.72 5.25 }` → `{ 14.21 8.95 5.86 }` |
+| spectralnorm | budget2000 | 4 | 2 | budget2000 → default | F | 24.12/23.40/0.22 | 21.81/20.67/0.19 | `{ 14.21 8.95 5.86 }` → `{ 9.98 8.60 5.90 }` |
+| spectralnorm | budget2000 | 5 | 1 | default → budget2000 | F | 23.91/23.28/0.20 | 21.23/20.48/0.29 | `{ 9.98 8.60 5.90 }` → `{ 7.98 8.26 5.91 }` |
+| spectralnorm | budget2000 | 5 | 2 | default → budget2000 | F | 23.98/23.26/0.29 | 20.28/19.83/0.25 | `{ 7.98 8.26 5.91 }` → `{ 5.51 7.60 5.79 }` |
+| spectralnorm | off | 1 | 1 | default → off | F | 23.38/22.79/0.33 | 19.66/19.40/0.21 | `{ 5.51 7.60 5.79 }` → `{ 4.30 6.99 5.65 }` |
+| spectralnorm | off | 1 | 2 | default → off | F | 23.94/23.14/0.33 | 19.78/19.41/0.31 | `{ 4.30 6.99 5.65 }` → `{ 3.73 6.47 5.53 }` |
+| spectralnorm | off | 2 | 1 | off → default | F | 23.99/23.27/0.31 | 20.05/19.57/0.31 | `{ 3.73 6.47 5.53 }` → `{ 4.50 6.37 5.54 }` |
+| spectralnorm | off | 2 | 2 | off → default | F | 23.99/23.25/0.31 | 19.99/19.66/0.23 | `{ 4.50 6.37 5.54 }` → `{ 5.12 6.28 5.55 }` |
+| spectralnorm | off | 3 | 1 | default → off | F | 23.93/23.28/0.24 | 20.04/19.73/0.20 | `{ 5.12 6.28 5.55 }` → `{ 5.39 6.20 5.56 }` |
+| spectralnorm | off | 3 | 2 | default → off | F | 24.58/23.63/0.30 | 20.19/19.93/0.15 | `{ 5.39 6.20 5.56 }` → `{ 5.13 6.04 5.54 }` |
+| spectralnorm | off | 4 | 1 | off → default | F | 24.10/23.44/0.30 | 20.36/19.88/0.20 | `{ 5.13 6.04 5.54 }` → `{ 5.42 6.00 5.55 }` |
+| spectralnorm | off | 4 | 2 | off → default | F | 24.21/23.58/0.25 | 20.39/20.11/0.10 | `{ 5.42 6.00 5.55 }` → `{ 6.05 6.15 5.63 }` |
+| spectralnorm | off | 5 | 1 | default → off | F | 24.28/23.55/0.26 | 20.21/19.88/0.13 | `{ 6.05 6.15 5.63 }` → `{ 6.47 6.18 5.66 }` |
+| spectralnorm | off | 5 | 2 | default → off | F | 24.43/23.66/0.25 | 20.10/19.75/0.21 | `{ 6.47 6.18 5.66 }` → `{ 5.27 5.92 5.59 }` |
+| mandelbrot | unsafe | 1 | 1 | default → unsafe | F | 1.48/0.90/0.01 | 1.34/0.88/0.01 | `{ 5.27 5.92 5.59 }` → `{ 5.33 5.93 5.59 }` |
+| mandelbrot | unsafe | 1 | 2 | default → unsafe | F | 0.93/0.89/0.01 | 0.96/0.90/0.01 | `{ 5.33 5.93 5.59 }` → `{ 5.33 5.93 5.59 }` |
+| mandelbrot | unsafe | 2 | 1 | unsafe → default | — | 0.91/0.88/0.01 | 0.89/0.87/0.01 | `{ 5.33 5.93 5.59 }` → `{ 5.33 5.93 5.59 }` |
+| mandelbrot | unsafe | 3 | 1 | default → unsafe | F | 0.94/0.90/0.01 | 0.91/0.88/0.00 | `{ 5.33 5.93 5.59 }` → `{ 5.22 5.89 5.58 }` |
+| mandelbrot | unsafe | 3 | 2 | default → unsafe | F | 0.91/0.88/0.00 | 1.02/0.93/0.01 | `{ 5.22 5.89 5.58 }` → `{ 5.22 5.89 5.58 }` |
+| mandelbrot | unsafe | 4 | 1 | unsafe → default | F | 0.91/0.88/0.00 | 0.90/0.87/0.00 | `{ 5.22 5.89 5.58 }` → `{ 5.13 5.86 5.58 }` |
+| mandelbrot | unsafe | 4 | 2 | unsafe → default | — | 0.90/0.88/0.00 | 0.89/0.86/0.00 | `{ 5.13 5.86 5.58 }` → `{ 5.13 5.86 5.58 }` |
+| mandelbrot | unsafe | 5 | 1 | default → unsafe | F | 0.90/0.88/0.00 | 0.90/0.87/0.01 | `{ 5.13 5.86 5.58 }` → `{ 5.13 5.86 5.58 }` |
+| mandelbrot | unsafe | 5 | 2 | default → unsafe | — | 0.90/0.87/0.01 | 0.91/0.88/0.01 | `{ 5.13 5.86 5.58 }` → `{ 4.96 5.81 5.56 }` |
+| mandelbrot | budget2000 | 1 | 1 | default → budget2000 | F | 0.89/0.87/0.00 | 1.40/0.81/0.01 | `{ 4.96 5.81 5.56 }` → `{ 4.96 5.81 5.56 }` |
+| mandelbrot | budget2000 | 1 | 2 | default → budget2000 | F | 0.89/0.86/0.01 | 0.83/0.81/0.01 | `{ 4.96 5.81 5.56 }` → `{ 4.72 5.75 5.54 }` |
+| mandelbrot | budget2000 | 2 | 1 | budget2000 → default | F | 0.89/0.86/0.01 | 0.83/0.80/0.01 | `{ 4.72 5.75 5.54 }` → `{ 4.72 5.75 5.54 }` |
+| mandelbrot | budget2000 | 2 | 2 | budget2000 → default | — | 0.90/0.87/0.01 | 0.86/0.83/0.01 | `{ 4.72 5.75 5.54 }` → `{ 4.72 5.75 5.54 }` |
+| mandelbrot | budget2000 | 3 | 1 | default → budget2000 | — | 0.90/0.87/0.01 | 0.88/0.83/0.01 | `{ 4.72 5.75 5.54 }` → `{ 4.66 5.72 5.53 }` |
+| mandelbrot | budget2000 | 4 | 1 | budget2000 → default | F | 0.97/0.92/0.01 | 0.86/0.84/0.01 | `{ 4.66 5.72 5.53 }` → `{ 4.66 5.72 5.53 }` |
+| mandelbrot | budget2000 | 4 | 2 | budget2000 → default | F | 0.93/0.89/0.01 | 0.89/0.85/0.01 | `{ 4.66 5.72 5.53 }` → `{ 4.53 5.68 5.51 }` |
+| mandelbrot | budget2000 | 5 | 1 | default → budget2000 | — | 0.90/0.88/0.00 | 0.84/0.82/0.00 | `{ 4.53 5.68 5.51 }` → `{ 4.53 5.68 5.51 }` |
+| mandelbrot | off | 1 | 1 | default → off | — | 0.91/0.88/0.01 | 0.82/0.80/0.00 | `{ 4.53 5.68 5.51 }` → `{ 4.53 5.68 5.51 }` |
+| mandelbrot | off | 2 | 1 | off → default | F | 0.90/0.87/0.00 | 0.81/0.80/0.00 | `{ 4.53 5.68 5.51 }` → `{ 4.65 5.68 5.52 }` |
+| mandelbrot | off | 2 | 2 | off → default | — | 0.90/0.87/0.01 | 0.83/0.80/0.00 | `{ 4.65 5.68 5.52 }` → `{ 4.65 5.68 5.52 }` |
+| mandelbrot | off | 3 | 1 | default → off | — | 0.91/0.89/0.01 | 0.83/0.81/0.01 | `{ 4.65 5.68 5.52 }` → `{ 4.59 5.65 5.51 }` |
+| mandelbrot | off | 4 | 1 | off → default | — | 0.89/0.87/0.00 | 0.81/0.80/0.00 | `{ 4.59 5.65 5.51 }` → `{ 4.59 5.65 5.51 }` |
+| mandelbrot | off | 5 | 1 | default → off | — | 0.89/0.87/0.00 | 0.80/0.79/0.00 | `{ 4.59 5.65 5.51 }` → `{ 4.59 5.65 5.51 }` |
+
+#### Process-sample evidence
+
+The table records every unique nonexempt offender detected among the sampled top-five processes during each flagged pair, with its maximum observed CPU percentage. The complete per-second top-five lists, including exempt processes and timestamps, are retained in `ablate/guarded/pairs.json`.
+
+| Program | Treatment | Pair | Attempt | Observed nonexempt top-five offenders (peak %CPU) |
+|---|---|---:|---:|---|
+| nbody | unsafe | 1 | 1 | `AppleSpell` 68.1 |
+| nbody | unsafe | 1 | 2 | `AppleSpell` 18.3, `contactsd` 16.5 |
+| nbody | unsafe | 2 | 1 | `AppleSpell` 43.3, `fileproviderd` 39.1 |
+| nbody | unsafe | 2 | 2 | `Finder` 29.8, `talagentd` 22.5, `fileproviderd` 16.3 |
+| nbody | unsafe | 3 | 1 | `ripwire` 100.0, `Finder` 21.2 |
+| nbody | unsafe | 3 | 2 | `fileproviderd` 20.5, `launchd` 20.4 |
+| nbody | unsafe | 4 | 1 | `searchpartyd` 43.2, `NotificationCenter` 19.4 |
+| nbody | unsafe | 4 | 2 | `mapssyncd` 17.0 |
+| nbody | unsafe | 5 | 1 | `mediaanalysisd` 65.0 |
+| nbody | unsafe | 5 | 2 | `PerfPowerServices` 85.5, `runningboardd` 24.7, `NotificationCenter` 17.5 |
+| nbody | budget2000 | 1 | 1 | `mdworker_shared` 19.1 |
+| nbody | budget2000 | 2 | 1 | `ld` 122.5, `swift-frontend` 30.6, `launchd` 28.1, `NotificationCenter` 17.9 |
+| nbody | budget2000 | 4 | 1 | `contactsd` 62.4, `sharingd` 30.4 |
+| nbody | budget2000 | 5 | 1 | `AssetMetricsExtension` 94.1, `launchd` 19.7, `extensionkitservice` 15.1 |
+| nbody | budget2000 | 5 | 2 | `corespotlightd` 235.6, `fileproviderd` 41.0, `airportd` 37.8, `mediaanalysisd` 20.5, `dasd` 17.7, `mapssyncd` 16.1 |
+| nbody | off | 1 | 1 | `corespotlightd` 150.7, `ripwire` 100.0, `mediaanalysisd` 73.3, `airportd` 28.8, `fileproviderd` 26.1, `pkd` 21.9, `NotificationCenter` 16.3 |
+| nbody | off | 1 | 2 | `ripwire` 93.2, `photolibraryd` 28.8, `launchd` 22.1, `mediaanalysisd` 21.1 |
+| nbody | off | 2 | 1 | `corespotlightd` 177.5, `mediaanalysisd` 66.2, `launchd` 32.1 |
+| nbody | off | 2 | 2 | `dasd` 22.0 |
+| nbody | off | 3 | 1 | `mediaanalysisd` 75.0, `com.apple.photos.ImageConversionService` 34.8, `MTLCompilerService` 32.9, `photolibraryd` 27.6 |
+| nbody | off | 3 | 2 | `mediaanalysisd` 66.7, `mds_stores` 46.6, `mapssyncd` 20.2 |
+| nbody | off | 4 | 1 | `mediaanalysisd` 86.1, `NotificationCenter` 33.7 |
+| nbody | off | 4 | 2 | `NotificationCenter` 34.2, `launchd` 22.6 |
+| nbody | off | 5 | 1 | `launchd` 19.7, `talagentd` 17.7 |
+| nbody | off | 5 | 2 | `mediaanalysisd` 83.6, `mapssyncd` 21.7 |
+| spectralnorm | unsafe | 1 | 1 | `mediaanalysisd` 99.2, `NotificationCenter` 15.1 |
+| spectralnorm | unsafe | 1 | 2 | `node` 68.6, `com.apple.Safari.SafeBrowsing.Service` 62.4, `mapssyncd` 19.8, `contactsd` 19.5, `NotificationCenter` 15.2 |
+| spectralnorm | unsafe | 2 | 1 | `corespotlightd` 233.2, `node` 176.7, `swift-frontend` 63.7, `mds_stores` 26.8, `esbuild` 22.6, `contactsd` 16.0 |
+| spectralnorm | unsafe | 2 | 2 | `node` 332.4, `esbuild` 209.9, `mds_stores` 136.5, `mediaanalysisd` 104.7, `mdworker_shared` 39.4, `mds` 36.6, `swift-frontend` 22.2, `(mdworker_shared)` 21.5, `mapssyncd` 18.6 |
+| spectralnorm | unsafe | 3 | 1 | `ripwire` 979.9, `git` 100.0, `tar` 99.1, `fseventsd` 78.6, `launchd` 22.5 |
+| spectralnorm | unsafe | 3 | 2 | `git` 99.3, `mapssyncd` 18.1 |
+| spectralnorm | unsafe | 4 | 1 | `launchd` 41.4, `NotificationCenter` 20.7, `mapssyncd` 17.3 |
+| spectralnorm | unsafe | 4 | 2 | `contactsd` 29.3, `launchd` 25.9, `sharingd` 19.6, `mapssyncd` 16.2 |
+| spectralnorm | unsafe | 5 | 1 | `corespotlightd` 177.9, `searchpartyd` 44.2, `fileproviderd` 28.9, `Finder` 22.9, `launchd` 20.4 |
+| spectralnorm | unsafe | 5 | 2 | `node` 215.3, `duetexpertd` 97.0, `swift-frontend` 79.4, `Antigravity` 52.7, `Antigravity Helper (Renderer)` 48.4, `NotificationCenter` 41.3, `language_server` 32.6, `intelligencecontextd` 30.5, `mdworker_shared` 21.9, `mapssyncd` 21.6, `launchd` 21.1, `WindowManager` 20.9 |
+| spectralnorm | budget2000 | 1 | 1 | `bun` 149.4, `Antigravity Helper (Renderer)` 109.3, `rsync` 95.1, `fseventsd` 88.0, `Antigravity` 75.0, `swift-frontend` 74.2, `node` 70.9, `language_server` 35.9, `corespotlightd` 33.4 |
+| spectralnorm | budget2000 | 1 | 2 | `XprotectService` 769.8, `esbuild` 141.4, `node` 112.6, `fseventsd` 101.1, `iconservicesagent` 96.6, `rsync` 83.7, `Antigravity Helper (Renderer)` 71.2, `mds_stores` 70.4, `MTLAssetUpgraderD` 66.8, `bun` 62.6, `mds` 53.2, `ospredictiond` 45.5, `mdbulkimport` 44.4, `language_server` 41.6, `ControlCenter` 36.8, `maild` 35.7, `mediaanalysisd` 35.2, `Antigravity Helper` 27.0 |
+| spectralnorm | budget2000 | 2 | 1 | `Antigravity Helper (Renderer)` 63.6, `mds_stores` 46.1, `language_server` 37.0, `Antigravity Helper` 26.7, `NotificationCenter` 17.7, `mdworker_shared` 16.5 |
+| spectralnorm | budget2000 | 2 | 2 | `codesign` 543.0, `bun` 57.9, `Antigravity Helper (Renderer)` 46.5, `language_server` 42.6, `contactsd` 40.1, `log` 26.1, `Antigravity Helper` 23.3, `NotificationCenter` 21.7, `sharingd` 19.5 |
+| spectralnorm | budget2000 | 3 | 1 | `codesign` 598.8, `MTLAssetUpgraderD` 97.3, `mds` 65.6, `Antigravity Helper (Renderer)` 58.3, `language_server` 50.3, `iconservicesagent` 36.6, `Spotlight` 32.4, `log` 24.9, `Antigravity Helper` 22.8, `launchd` 18.3 |
+| spectralnorm | budget2000 | 3 | 2 | `codesign` 610.8, `Brave Browser` 259.7, `mediaanalysisd` 148.2, `Brave Browser Helper (Aperitif Renderer)` 112.2, `ripwire` 100.0, `grep` 100.0, `syspolicyd` 79.4, `Brave Browser Helper (Aperitif)` 74.1, `AuthenticationServicesAgent` 63.6, `language_server` 51.6, `spotlightknowledged` 50.1, `launchd` 25.0, `Antigravity Helper (Renderer)` 24.2, `Antigravity Helper` 19.2 |
+| spectralnorm | budget2000 | 4 | 1 | `Brave Browser Helper (Aperitif Renderer)` 172.0, `Brave Browser` 108.9, `grep` 99.2, `swift-frontend` 81.9, `Antigravity Helper (Renderer)` 74.4, `mediaanalysisd` 68.4, `WeatherWidget` 67.0, `language_server` 60.2, `mds_stores` 57.0, `ControlCenter` 36.4 |
+| spectralnorm | budget2000 | 4 | 2 | `Brave Browser Helper (Aperitif Renderer)` 144.5, `swift-frontend` 97.2, `mediaanalysisd` 76.7, `storagekitd` 73.3, `iconservicesagent` 69.2, `CacheDeleteExtension` 66.0, `language_server` 61.8, `mobileassetd` 45.0, `opendirectoryd` 40.7, `CommCenter` 40.4, `mds` 36.6, `siriknowledged` 33.2, `launchd` 32.5, `AMPLibraryAgent` 29.3, `deleted` 28.9, `Antigravity Helper (Renderer)` 23.8, `Antigravity Helper` 21.4, `triald_system` 20.1, `mds_stores` 17.6 |
+| spectralnorm | budget2000 | 5 | 1 | `Brave Browser Helper (Aperitif Renderer)` 198.5, `swift-frontend` 99.2, `ld` 90.6, `iconservicesagent` 78.1, `Brave Browser` 52.7, `ControlCenter` 37.6, `swift-driver` 36.4, `language_server` 31.7, `clang` 27.8, `Antigravity Helper` 18.3 |
+| spectralnorm | budget2000 | 5 | 2 | `Brave Browser Helper (Aperitif Renderer)` 148.7, `Antigravity Helper (Renderer)` 67.6, `language_server` 57.2, `swift-frontend` 52.9, `mapssyncd` 24.0, `ControlCenter` 21.6, `Antigravity Helper` 19.2, `XprotectService` 16.5 |
+| spectralnorm | off | 1 | 1 | `Brave Browser Helper (Aperitif Renderer)` 124.4, `accountsd` 43.9, `contactsd` 40.3, `communicationtrustd` 36.8, `sharingd` 25.6, `mapssyncd` 23.3, `dataaccessd` 20.7, `NotificationCenter` 19.3 |
+| spectralnorm | off | 1 | 2 | `Brave Browser Helper (Aperitif Renderer)` 210.4, `dataaccessd` 43.6, `mdbulkimport` 37.5, `IMDPersistenceAgent` 36.9, `ControlCenter` 26.4, `mapssyncd` 24.1, `UniversalControl` 23.7, `ospredictiond` 19.5, `NotificationCenter` 18.9, `launchd` 15.4, `AppleSpell` 15.1 |
+| spectralnorm | off | 2 | 1 | `duetexpertd` 96.6, `Brave Browser Helper (Aperitif Renderer)` 91.3, `replicatord` 80.6, `mediaanalysisd` 39.5, `ControlCenter` 39.3, `Antigravity Helper (Renderer)` 38.7, `biomesyncd` 33.4, `airportd` 26.7, `naturallanguaged` 22.5, `BackgroundShortcutRunner` 15.2 |
+| spectralnorm | off | 2 | 2 | `Brave Browser Helper (Aperitif Renderer)` 79.0, `mobileassetd` 50.4, `git` 37.0, `IMTransferAgent` 36.7, `modelcatalogd` 34.5, `NotificationCenter` 34.1, `ControlCenter` 32.9, `screencaptureui` 22.9, `BatteriesAvocadoWidgetExtension` 16.0, `nfcd` 16.0 |
+| spectralnorm | off | 3 | 1 | `mobileassetd` 95.7, `Brave Browser Helper (Aperitif Renderer)` 95.5, `syspolicyd` 84.8, `ModelCatalogAgent` 71.2, `CoreLocationAgent` 47.2, `ospredictiond` 28.8, `launchd` 23.2, `mapssyncd` 22.9, `mds_stores` 21.9, `NotificationCenter` 19.1, `amsaccountsd` 16.8, `cloudd` 16.7 |
+| spectralnorm | off | 3 | 2 | `ripwire` 133.6, `Brave Browser Helper (Aperitif Renderer)` 61.2, `syspolicyd` 27.0, `launchd` 24.3 |
+| spectralnorm | off | 4 | 1 | `grep` 86.7, `tail` 82.6, `Brave Browser Helper (Aperitif Renderer)` 73.8, `find` 65.9, `WeatherWidget` 52.1, `codex` 26.6 |
+| spectralnorm | off | 4 | 2 | `tail` 92.7, `grep` 84.5, `Brave Browser Helper (Aperitif Renderer)` 71.0, `node` 70.8, `contactsd` 26.0 |
+| spectralnorm | off | 5 | 1 | `node` 147.3, `Brave Browser Helper (Aperitif Renderer)` 78.2, `replicatord` 69.3, `duetexpertd` 64.8, `MTLAssetUpgraderD` 57.9, `CarbonComponentScannerXPC` 55.1, `mobileassetd` 50.1, `ContextStoreAgent` 43.7, `LinkedNotesUIService` 43.4, `TrialArchivingService` 42.4, `swcd` 38.1, `GamePolicyAgent` 33.6, `(swift-frontend)` 32.6, `com.apple.geod` 27.7, `swift-frontend` 21.3, `appleaccountd` 19.2, `launchd` 18.1 |
+| spectralnorm | off | 5 | 2 | `Brave Browser Helper (Aperitif Renderer)` 115.8, `duetexpertd` 98.4, `replayd` 89.5, `iconservicesagent` 78.3, `mobileassetd` 77.3, `assetsubscriptiond` 75.4, `MTLAssetUpgraderD` 70.8, `node` 45.4, `searchpartyd` 37.1, `mdbulkimport` 36.1, `mds` 35.8, `replicatord` 35.4, `syncdefaultsd` 34.8, `BackgroundShortcutRunner` 34.0, `CoreLocationAgent` 32.2, `ControlCenter` 30.1, `swift-frontend` 24.0, `nfcd` 22.6, `corespotlightd` 21.4, `searchpartyuseragent` 20.1, `launchd` 19.2, `Finder` 17.6 |
+| mandelbrot | unsafe | 1 | 1 | `Brave Browser Helper (Aperitif Renderer)` 104.3, `node` 95.4, `XprotectService` 30.8 |
+| mandelbrot | unsafe | 1 | 2 | `Brave Browser Helper (Aperitif Renderer)` 80.2 |
+| mandelbrot | unsafe | 3 | 1 | `Brave Browser Helper (Aperitif Renderer)` 71.0, `swift-frontend` 41.6, `XprotectService` 30.9 |
+| mandelbrot | unsafe | 3 | 2 | `Brave Browser Helper (Aperitif Renderer)` 84.5, `AppleSpell` 40.5 |
+| mandelbrot | unsafe | 4 | 1 | `Brave Browser Helper (Aperitif Renderer)` 113.7 |
+| mandelbrot | unsafe | 5 | 1 | `PerfPowerServices` 44.2, `NotificationCenter` 21.4 |
+| mandelbrot | budget2000 | 1 | 1 | `Brave Browser Helper (Aperitif Renderer)` 46.6 |
+| mandelbrot | budget2000 | 1 | 2 | `ospredictiond` 18.3 |
+| mandelbrot | budget2000 | 2 | 1 | `assessmentagent` 17.1 |
+| mandelbrot | budget2000 | 4 | 1 | `ripwire` 88.9 |
+| mandelbrot | budget2000 | 4 | 2 | `ripwire` 324.5, `(git)` 32.5 |
+| mandelbrot | off | 2 | 1 | `AppleSpell` 37.4 |
