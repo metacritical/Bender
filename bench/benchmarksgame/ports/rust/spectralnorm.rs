@@ -1,0 +1,3 @@
+// AI-authored; algorithm: spectralnorm.ben power method; f64 vectors instead of boxed arrays.
+fn ata(v:&[f64],w:&mut[f64],t:&mut[f64]){let n=v.len();for i in 0..n{let mut s=0.0;for j in 0..n{let k=(i+j) as f64;s+=(1.0/(k*(k+1.0)/2.0+i as f64+1.0))*v[j];}t[i]=s;}for i in 0..n{let mut s=0.0;for j in 0..n{let k=(i+j) as f64;s+=(1.0/(k*(k+1.0)/2.0+j as f64+1.0))*t[j];}w[i]=s;}}
+fn main(){let n:usize=std::env::args().nth(1).unwrap_or("100".into()).parse().unwrap();let(mut u,mut v,mut t)=(vec![1.0;n],vec![0.0;n],vec![0.0;n]);for _ in 0..10{ata(&u,&mut v,&mut t);ata(&v,&mut u,&mut t);}let(mut uv,mut vv)=(0.0,0.0);for i in 0..n{uv+=u[i]*v[i];vv+=v[i]*v[i];}println!("{:.9}",(uv/vv).sqrt());}
