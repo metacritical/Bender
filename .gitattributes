@@ -7,3 +7,5 @@
 *.build text eol=lf
 *.txt text eol=lf
 *.sh text eol=lf
+# Embedded verbatim scratch patch; blank diff context lines keep their space.
+docs/internals/quantum-expiry-counts.md -whitespace
