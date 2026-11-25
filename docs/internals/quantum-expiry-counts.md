@@ -252,3 +252,27 @@ The patch below was applied only to the archived checkout. It is diagnostic rath
      bender_vm.p2_wakefd = (status == -1) ? -1 : 1;
  #endif
 ```
+
+## Follow-up: revalidation attribution (2026-11-25)
+
+**AI-authored scratch-only diagnostic.** The existing instrumented archived checkout was extended with fixed-size, allocation-free aggregation at each resume-epoch-attributed structural compare; all seven `bender_native_revalidate` caller sites were tagged. The site counts below identify the *caller of revalidate*, whose structural compare is at `native_registry.c:212` in the archived source. “VM entry” is `vm_native` (`vm.c:300`); “chain regate” is the trampoline (`vm.c:655`). All other tagged sites recorded zero. Source line is `def->sourcemap[0].line` (first mapped bytecode instruction, not necessarily the `defn` declaration). The bounded table did not overflow. Name/source/line collisions would coalesce; none are evident here.
+
+Each native perf-size run passed the independent `expected/perf` output oracle. Counts of resume-epoch-attributed revalidations exactly match the earlier runs despite intervening load; that is not a general guarantee of determinism. The attribution retains the earlier qualification: the latest epoch bump was a resume, not proof that an earlier publication or debugger invalidation could not contribute. Per-definition epochs count distinct matching resume epochs; “multiple” counts epochs in which that definition was compared more than once.
+
+| Program | Definition | First mapped line | VM entry | Chain regate | Other sites | Distinct epochs | Multiple |
+|---|---|---:|---:|---:|---:|---:|---:|
+| nbody | `energy` | 90 | 3 | 0 | 0 | 3 | 0 |
+| nbody | `main` | 104 | 50,252 | 4,974,876 | 0 | 5,025,128 | 0 |
+| nbody | `advance` | 67 | 6,080,403 | 0 | 0 | 6,080,403 | 0 |
+| spectralnorm | `Au` | 10 | 9,121,175 | 0 | 0 | 9,121,175 | 0 |
+| spectralnorm | `Atu` | 17 | 9,121,176 | 0 | 0 | 9,121,176 | 0 |
+| spectralnorm | `main` | 28 | 158 | 0 | 0 | 158 | 0 |
+| fannkuch | `count-flips` | 13 | 1,803,670 | 0 | 0 | 1,803,670 | 0 |
+| fannkuch | `fannkuch-core` | 33 | 305,341 | 1,486,636 | 0 | 1,791,977 | 0 |
+| mandelbrot | `mandel-iter` | 21 | 333,554 | 0 | 0 | 333,554 | 0 |
+
+**Nbody conclusion:** the claim “advance and main each revalidate once per resume” is false as a universal statement. Of 6,080,405 `run_vm` entries, `advance` revalidated in 6,080,403 distinct epochs and `main` in 5,025,128; neither did so twice in one epoch. `energy` added three comparisons. Aggregate counts cannot establish the exact overlap between the `advance` and `main` epoch sets, and initial entry and interpreter-only work prevent identifying the missing entries solely as one cause. The 11,105,534 comparisons total exactly the preceding count.
+
+**Timing ablations:** held at the parent’s explicit instruction while the separate port-verification work is running. No ablation has been run; the quiet monitor was stopped before its first 60-second window completed. It must be restarted, and the specified two consecutive quiet 60-second checks achieved, before any timing ablation.
+
+The complete second-stage scratch patch (relative to archive HEAD, including the prior counters) is saved in the scratch root as `attribution-combined.patch`.
