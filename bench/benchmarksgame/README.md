@@ -200,3 +200,31 @@ I/O choices; it is not a pure VM-versus-compiler speed ratio.
 
 Compiler notes outside the hot loops remain in initialization and formatting;
 measurements and algorithmic differences should accompany any published ratio.
+
+## Cross-language comparison
+
+The AI-authored `compare-languages.py` builds and compares the Bender plain and
+native images, SBCL and SBCL best, C, Rust, Node, Bun, Deno, Python, Chez,
+Lua, LuaJIT, and Ruby ports. It checks every warmup and timed stdout against the
+checked-in small or perf oracle before recording a result. Missing ports and
+configured skips are reported explicitly; a timeout or mismatch fails the run.
+
+```sh
+python3 bench/benchmarksgame/compare-languages.py build /tmp/bg-languages
+python3 bench/benchmarksgame/compare-languages.py measure /tmp/bg-languages --size small --pairs 1 --skip-quiet-check
+python3 bench/benchmarksgame/compare-languages.py report /tmp/bg-languages
+```
+
+Select subsets with `--arms` and `--programs` (comma-separated); build the same
+selection before measuring. Measurement defaults to perf, five pairs, one
+warmup, a 600-second per-invocation timeout, and two 60-second quiet-check
+windows. `--skip-quiet-check` is for smoke tests only and is recorded in the
+manifest. Override the timeout with `--per-language-timeout`. The embedded JSON
+skip configuration is `{"perf": {}}`; pass `--skip-config FILE` with a JSON
+mapping of sizes to program names to arm lists, e.g.
+`{"perf":{"spectralnorm":["python"]}}`. Update the configuration using the
+port-verification report when it records a run exceeding 600 seconds. Report
+ratios are paired median ratios with paired bootstrap 95% intervals. The
+summary includes only programs for which all selected arms ran. A one-pair
+smoke interval is degenerate and is not a performance claim. Use
+`report ROOT --append-history` only for a deliberate historical record.
