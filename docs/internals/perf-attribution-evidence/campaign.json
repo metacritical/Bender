@@ -1,0 +1,3154 @@
+{
+  "authorship": "AI-authored at user direction",
+  "head": "9becd458ee44179d96e17899a13790c8ca53954e",
+  "root": "/private/tmp/bender-attribution-campaign.W2ubRaht",
+  "programs": {
+    "fasta": {
+      "best": "plain",
+      "medians": {
+        "plain": 1.321386042,
+        "native": 1.64569075,
+        "sbcl-best": 0.130624041
+      },
+      "gap": 10.11594827325852,
+      "samples": 567,
+      "bucket_counts": {
+        "VM dispatch": 256,
+        "libc/libsystem": 183,
+        "arithmetic/boxing": 44,
+        "call/return ladder": 19,
+        "I/O/string/buffer": 8,
+        "other": 18,
+        "unreported (<5 per symbol)": 39
+      },
+      "bucket_percent": {
+        "VM dispatch": 45.14991181657848,
+        "native executors": 0.0,
+        "VM/native transitions": 0.0,
+        "call/return ladder": 3.3509700176366843,
+        "GC": 0.0,
+        "allocation": 0.0,
+        "write barriers": 0.0,
+        "arithmetic/boxing": 7.760141093474426,
+        "I/O/string/buffer": 1.4109347442680775,
+        "PEG engine": 0.0,
+        "libc/libsystem": 32.27513227513227,
+        "other": 3.1746031746031744,
+        "unreported (<5 per symbol)": 6.878306878306878
+      },
+      "top_symbols": [
+        [
+          "run_vm",
+          250
+        ],
+        [
+          "kevent",
+          177
+        ],
+        [
+          "fmod",
+          44
+        ],
+        [
+          "bender_fiber_funcframe",
+          19
+        ],
+        [
+          "cfun_buffer_u8",
+          8
+        ],
+        [
+          "bender_lengthv",
+          7
+        ],
+        [
+          "_tlv_get_addr",
+          6
+        ],
+        [
+          "bender_fiber_ctx_swap",
+          6
+        ],
+        [
+          "run_vm.cold.33",
+          6
+        ],
+        [
+          "bender_equals",
+          5
+        ]
+      ],
+      "profile": {
+        "schema": 1,
+        "deterministic": {
+          "interpreted_dispatches": 137876467,
+          "interpreted_calls": 11316685,
+          "chained_calls": 0,
+          "native_ops": 236101541,
+          "native_entries": 28879284,
+          "vm_exits": 28703203,
+          "native_boundary_exits": 5617245,
+          "continuation_refusals": 0
+        },
+        "advisory_gc": {
+          "allocations": 101681,
+          "requested_bytes": 8658503,
+          "barrier_calls": 13448,
+          "major_cycles": 1,
+          "minor_cycles": 1,
+          "fiber_minor_cycles": 4,
+          "process_minor_cycles": 0
+        },
+        "top_native_ops": [
+          {
+            "id": 3,
+            "name": "select-char",
+            "entries": 23116212,
+            "ops": 173705840,
+            "vm_exits": 5600000,
+            "chained_calls": 0
+          },
+          {
+            "id": 8,
+            "name": "emit-random",
+            "entries": 5721696,
+            "ops": 62095048,
+            "vm_exits": 1,
+            "chained_calls": 0
+          },
+          {
+            "id": 7,
+            "name": "emit-repeat",
+            "entries": 41353,
+            "ops": 300493,
+            "vm_exits": 17240,
+            "chained_calls": 0
+          },
+          {
+            "id": 2,
+            "name": "cumulative",
+            "entries": 23,
+            "ops": 160,
+            "vm_exits": 4,
+            "chained_calls": 0
+          }
+        ],
+        "top_vm_exits": [
+          {
+            "id": 3,
+            "name": "select-char",
+            "entries": 23116212,
+            "ops": 173705840,
+            "vm_exits": 5600000,
+            "chained_calls": 0
+          },
+          {
+            "id": 7,
+            "name": "emit-repeat",
+            "entries": 41353,
+            "ops": 300493,
+            "vm_exits": 17240,
+            "chained_calls": 0
+          },
+          {
+            "id": 2,
+            "name": "cumulative",
+            "entries": 23,
+            "ops": 160,
+            "vm_exits": 4,
+            "chained_calls": 0
+          },
+          {
+            "id": 8,
+            "name": "emit-random",
+            "entries": 5721696,
+            "ops": 62095048,
+            "vm_exits": 1,
+            "chained_calls": 0
+          }
+        ]
+      },
+      "timed_runs": [
+        {
+          "arm": "plain",
+          "iteration": 0,
+          "seconds": 1.799430375,
+          "status": 0,
+          "sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+          "state": {
+            "load": "{ 3.64 3.00 2.87 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              " 3792  52.6 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "    1  46.5 /sbin/launchd",
+              "29648  39.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "84507  39.3 /Applications/Anton.app/Contents/Resources/c0ntext/Contents/MacOS/c0ntext-engine",
+              "  470  30.9 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 0,
+          "seconds": 2.11977325,
+          "status": 0,
+          "sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+          "state": {
+            "load": "{ 3.66 3.02 2.87 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "84507 183.1 /Applications/Anton.app/Contents/Resources/c0ntext/Contents/MacOS/c0ntext-engine",
+              "  470  26.3 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   6.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.2 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 0,
+          "seconds": 0.130624041,
+          "status": 0,
+          "sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+          "state": {
+            "load": "{ 3.66 3.02 2.87 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "84507 183.8 /Applications/Anton.app/Contents/Resources/c0ntext/Contents/MacOS/c0ntext-engine",
+              "  470  27.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  700   7.0 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+              "29648   6.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 1,
+          "seconds": 0.13137175,
+          "status": 0,
+          "sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+          "state": {
+            "load": "{ 3.66 3.02 2.87 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "84507  73.9 /Applications/Anton.app/Contents/Resources/c0ntext/Contents/MacOS/c0ntext-engine",
+              "  470  30.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "37871  14.9 /usr/libexec/sysmond",
+              "37867  10.8 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+              "29648   5.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 1,
+          "seconds": 1.64569075,
+          "status": 0,
+          "sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+          "state": {
+            "load": "{ 3.66 3.02 2.87 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "84507  45.8 /Applications/Anton.app/Contents/Resources/c0ntext/Contents/MacOS/c0ntext-engine",
+              "  470  30.9 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "37871   9.2 /usr/libexec/sysmond",
+              "37867   9.1 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+              "29648   5.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 1,
+          "seconds": 1.30081775,
+          "status": 0,
+          "sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+          "state": {
+            "load": "{ 3.45 2.99 2.86 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  47.3 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  804  15.4 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "  700   9.5 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+              "29648   3.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 2,
+          "seconds": 1.321386042,
+          "status": 0,
+          "sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+          "state": {
+            "load": "{ 3.45 2.99 2.86 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.9 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.9 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "27829   2.8 /Users/pankajdoharey/.opencode/bin/opencode"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 2,
+          "seconds": 1.627121375,
+          "status": 0,
+          "sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+          "state": {
+            "load": "{ 3.45 2.99 2.86 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "37871   4.9 /usr/libexec/sysmond",
+              "29648   3.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 2,
+          "seconds": 0.128185667,
+          "status": 0,
+          "sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+          "state": {
+            "load": "{ 3.58 3.02 2.87 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "29346   1.7 /Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+            ]
+          }
+        }
+      ],
+      "profile_state": {
+        "load": "{ 3.58 3.02 2.87 }",
+        "processes": [
+          "  PID  %CPU COMM",
+          "  470  36.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+          "37867   6.4 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+          "29648   5.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+          "22722   3.5 /Users/pankajdoharey/.pyenv/versions/3.14.2/bin/python3",
+          "29646   3.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+        ]
+      },
+      "sample_runs": [
+        {
+          "state": {
+            "load": "{ 4.11 3.34 3.06 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "84507  90.1 /Applications/Anton.app/Contents/Resources/c0ntext/Contents/MacOS/c0ntext-engine",
+              "29648  54.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "  470  28.0 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "84514  14.8 /Applications/Anton.app/Contents/Resources/node/bin/node",
+              "29506  10.5 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24042 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24042 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/fasta-sample0.txt\n",
+          "sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/fasta-sample0.txt"
+        }
+      ]
+    },
+    "binary-trees": {
+      "best": "plain",
+      "medians": {
+        "plain": 2.168119708,
+        "native": 2.232057583,
+        "sbcl-best": 0.131424417
+      },
+      "gap": 16.497084464905786,
+      "samples": 1662,
+      "bucket_counts": {
+        "VM dispatch": 556,
+        "libc/libsystem": 495,
+        "allocation": 268,
+        "call/return ladder": 78,
+        "GC": 91,
+        "write barriers": 23,
+        "other": 100,
+        "unreported (<5 per symbol)": 51
+      },
+      "bucket_percent": {
+        "VM dispatch": 33.45367027677497,
+        "native executors": 0.0,
+        "VM/native transitions": 0.0,
+        "call/return ladder": 4.693140794223827,
+        "GC": 5.475330926594465,
+        "allocation": 16.125150421179303,
+        "write barriers": 1.3838748495788207,
+        "arithmetic/boxing": 0.0,
+        "I/O/string/buffer": 0.0,
+        "PEG engine": 0.0,
+        "libc/libsystem": 29.783393501805055,
+        "other": 6.016847172081829,
+        "unreported (<5 per symbol)": 3.068592057761733
+      },
+      "top_symbols": [
+        [
+          "run_vm",
+          529
+        ],
+        [
+          "kevent",
+          402
+        ],
+        [
+          "bender_slab_page_for",
+          117
+        ],
+        [
+          "bender_fiber_funcframe",
+          78
+        ],
+        [
+          "_xzm_free",
+          62
+        ],
+        [
+          "_tlv_get_addr",
+          53
+        ],
+        [
+          "bender_gcalloc",
+          43
+        ],
+        [
+          "bender_sweep_list",
+          34
+        ],
+        [
+          "bender_sweep",
+          29
+        ],
+        [
+          "bender_mark",
+          28
+        ],
+        [
+          "_malloc_zone_malloc",
+          23
+        ],
+        [
+          "bender_gc_barrier",
+          23
+        ],
+        [
+          "_xzm_xzone_malloc",
+          18
+        ],
+        [
+          "bender_fiber_ctx_swap",
+          16
+        ],
+        [
+          "<deduplicated_symbol>",
+          12
+        ]
+      ],
+      "profile": {
+        "schema": 1,
+        "deterministic": {
+          "interpreted_dispatches": 285370985,
+          "interpreted_calls": 29971806,
+          "chained_calls": 0,
+          "native_ops": 0,
+          "native_entries": 0,
+          "vm_exits": 0,
+          "native_boundary_exits": 0,
+          "continuation_refusals": 0
+        },
+        "advisory_gc": {
+          "allocations": 14993630,
+          "requested_bytes": 480144289,
+          "barrier_calls": 14911666,
+          "major_cycles": 3,
+          "minor_cycles": 1,
+          "fiber_minor_cycles": 7,
+          "process_minor_cycles": 0
+        },
+        "top_native_ops": [],
+        "top_vm_exits": []
+      },
+      "timed_runs": [
+        {
+          "arm": "plain",
+          "iteration": 0,
+          "seconds": 2.702816958,
+          "status": 0,
+          "sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+          "state": {
+            "load": "{ 3.58 3.02 2.87 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.8 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "29346   1.9 /Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 0,
+          "seconds": 2.783137708,
+          "status": 0,
+          "sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+          "state": {
+            "load": "{ 3.58 3.02 2.87 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  36.4 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "37867  12.8 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+              "37871   8.3 /usr/libexec/sysmond",
+              "29648   5.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 0,
+          "seconds": 0.131424417,
+          "status": 0,
+          "sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+          "state": {
+            "load": "{ 3.45 3.00 2.87 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.8 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "82774   5.8 /System/Library/PrivateFrameworks/SiriInference.framework/Versions/A/siriinferenced",
+              "29648   4.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "  448   4.1 /usr/libexec/dasd",
+              "29646   3.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 1,
+          "seconds": 0.130212834,
+          "status": 0,
+          "sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+          "state": {
+            "load": "{ 3.45 3.00 2.87 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   5.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.6 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "82774   2.1 /System/Library/PrivateFrameworks/SiriInference.framework/Versions/A/siriinferenced"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 1,
+          "seconds": 2.215364417,
+          "status": 0,
+          "sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+          "state": {
+            "load": "{ 3.45 3.00 2.87 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   5.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.6 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.9 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "29346   2.2 /Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 1,
+          "seconds": 2.168119708,
+          "status": 0,
+          "sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+          "state": {
+            "load": "{ 4.05 3.13 2.92 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              " 3792  66.7 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "  470  34.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "37871   9.0 /usr/libexec/sysmond",
+              "37867   8.6 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+              "29506   6.5 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 2,
+          "seconds": 2.127893542,
+          "status": 0,
+          "sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+          "state": {
+            "load": "{ 4.05 3.13 2.92 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              " 3567  25.9 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "29648   5.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.3 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 2,
+          "seconds": 2.232057583,
+          "status": 0,
+          "sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+          "state": {
+            "load": "{ 4.05 3.13 2.92 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  36.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   5.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "22815   4.1 /System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd",
+              "27829   3.8 /Users/pankajdoharey/.opencode/bin/opencode",
+              "29646   3.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 2,
+          "seconds": 0.132179,
+          "status": 0,
+          "sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+          "state": {
+            "load": "{ 3.97 3.13 2.92 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.4 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.7 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "22815   1.9 /System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd"
+            ]
+          }
+        }
+      ],
+      "profile_state": {
+        "load": "{ 3.97 3.13 2.92 }",
+        "processes": [
+          "  PID  %CPU COMM",
+          "  470  36.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+          "29506  18.6 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+          " 3792  17.9 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+          "29648   5.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+          "29646   3.7 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+        ]
+      },
+      "sample_runs": [
+        {
+          "state": {
+            "load": "{ 4.11 3.34 3.06 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "84507 182.2 /Applications/Anton.app/Contents/Resources/c0ntext/Contents/MacOS/c0ntext-engine",
+              "  470  29.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  700   7.4 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+              "29648   6.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   4.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24046 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24046 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/binary-trees-sample0.txt\n",
+          "sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/binary-trees-sample0.txt"
+        }
+      ]
+    },
+    "k-nucleotide": {
+      "best": "plain",
+      "medians": {
+        "plain": 2.112397042,
+        "native": 2.370513333,
+        "sbcl-best": 2.040105083
+      },
+      "gap": 1.0354354094808165,
+      "samples": 1551,
+      "bucket_counts": {
+        "VM dispatch": 420,
+        "allocation": 244,
+        "libc/libsystem": 314,
+        "other": 280,
+        "GC": 115,
+        "write barriers": 55,
+        "I/O/string/buffer": 39,
+        "call/return ladder": 34,
+        "unreported (<5 per symbol)": 50
+      },
+      "bucket_percent": {
+        "VM dispatch": 27.079303675048354,
+        "native executors": 0.0,
+        "VM/native transitions": 0.0,
+        "call/return ladder": 2.1921341070277243,
+        "GC": 7.414571244358479,
+        "allocation": 15.731785944551902,
+        "write barriers": 3.5460992907801416,
+        "arithmetic/boxing": 0.0,
+        "I/O/string/buffer": 2.514506769825919,
+        "PEG engine": 0.0,
+        "libc/libsystem": 20.245003223726627,
+        "other": 18.052869116698904,
+        "unreported (<5 per symbol)": 3.223726627981947
+      },
+      "top_symbols": [
+        [
+          "run_vm",
+          380
+        ],
+        [
+          "bender_slab_page_for",
+          181
+        ],
+        [
+          "kevent",
+          160
+        ],
+        [
+          "bender_equals",
+          104
+        ],
+        [
+          "_tlv_get_addr",
+          68
+        ],
+        [
+          "bender_mark",
+          64
+        ],
+        [
+          "bender_gcalloc",
+          63
+        ],
+        [
+          "bender_gc_barrier",
+          55
+        ],
+        [
+          "bender_sweep_list",
+          44
+        ],
+        [
+          "bender_dict_find",
+          42
+        ],
+        [
+          "cfun_string_slice",
+          39
+        ],
+        [
+          "bender_fiber_funcframe",
+          34
+        ],
+        [
+          "_platform_memcmp",
+          33
+        ],
+        [
+          "bender_getslice",
+          30
+        ],
+        [
+          "_platform_memmove",
+          23
+        ]
+      ],
+      "profile": {
+        "schema": 1,
+        "deterministic": {
+          "interpreted_dispatches": 150587972,
+          "interpreted_calls": 14000100,
+          "chained_calls": 0,
+          "native_ops": 154660019,
+          "native_entries": 16091282,
+          "vm_exits": 15979888,
+          "native_boundary_exits": 8,
+          "continuation_refusals": 0
+        },
+        "advisory_gc": {
+          "allocations": 14007784,
+          "requested_bytes": 446597846,
+          "barrier_calls": 28013139,
+          "major_cycles": 25,
+          "minor_cycles": 2,
+          "fiber_minor_cycles": 140,
+          "process_minor_cycles": 0
+        },
+        "top_native_ops": [
+          {
+            "id": 5,
+            "name": "count-specific",
+            "entries": 10050219,
+            "ops": 80049988,
+            "vm_exits": 5,
+            "chained_calls": 0
+          },
+          {
+            "id": 6,
+            "name": "extract-three",
+            "entries": 2041046,
+            "ops": 50609957,
+            "vm_exits": 0,
+            "chained_calls": 0
+          },
+          {
+            "id": 2,
+            "name": "count-kmers",
+            "entries": 4000003,
+            "ops": 24000012,
+            "vm_exits": 2,
+            "chained_calls": 0
+          },
+          {
+            "id": 7,
+            "name": "main",
+            "entries": 14,
+            "ops": 62,
+            "vm_exits": 1,
+            "chained_calls": 0
+          }
+        ],
+        "top_vm_exits": [
+          {
+            "id": 5,
+            "name": "count-specific",
+            "entries": 10050219,
+            "ops": 80049988,
+            "vm_exits": 5,
+            "chained_calls": 0
+          },
+          {
+            "id": 2,
+            "name": "count-kmers",
+            "entries": 4000003,
+            "ops": 24000012,
+            "vm_exits": 2,
+            "chained_calls": 0
+          },
+          {
+            "id": 7,
+            "name": "main",
+            "entries": 14,
+            "ops": 62,
+            "vm_exits": 1,
+            "chained_calls": 0
+          }
+        ]
+      },
+      "timed_runs": [
+        {
+          "arm": "plain",
+          "iteration": 0,
+          "seconds": 2.556980125,
+          "status": 0,
+          "sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+          "state": {
+            "load": "{ 3.97 3.13 2.92 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.8 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "22815   1.5 /System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 0,
+          "seconds": 2.884760958,
+          "status": 0,
+          "sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+          "state": {
+            "load": "{ 3.81 3.11 2.91 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.8 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   6.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   4.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   3.0 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "84500   1.9 /Applications/Anton.app/Contents/MacOS/Anton"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 0,
+          "seconds": 2.040105083,
+          "status": 0,
+          "sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+          "state": {
+            "load": "{ 3.81 3.11 2.91 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   6.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   4.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "27828   2.2 opencode"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 1,
+          "seconds": 2.033456709,
+          "status": 0,
+          "sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+          "state": {
+            "load": "{ 3.75 3.11 2.91 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.0 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29346   5.4 /Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+              "29648   4.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.8 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 1,
+          "seconds": 2.358254167,
+          "status": 0,
+          "sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+          "state": {
+            "load": "{ 3.75 3.11 2.91 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.8 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.8 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "27828   1.6 opencode"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 1,
+          "seconds": 2.109076917,
+          "status": 0,
+          "sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+          "state": {
+            "load": "{ 3.53 3.08 2.90 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              " 3792  70.1 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "  470  37.0 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29506   6.7 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "29648   6.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 2,
+          "seconds": 2.112397042,
+          "status": 0,
+          "sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+          "state": {
+            "load": "{ 3.53 3.08 2.90 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  36.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   6.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   4.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "  698   2.0 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 2,
+          "seconds": 2.370513333,
+          "status": 0,
+          "sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+          "state": {
+            "load": "{ 4.12 3.21 2.95 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29490  17.7 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "29648   7.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   4.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "37867   3.2 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 2,
+          "seconds": 2.077877459,
+          "status": 0,
+          "sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+          "state": {
+            "load": "{ 4.12 3.21 2.95 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.4 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   6.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   4.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.4 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "84500   2.1 /Applications/Anton.app/Contents/MacOS/Anton"
+            ]
+          }
+        }
+      ],
+      "profile_state": {
+        "load": "{ 3.95 3.19 2.94 }",
+        "processes": [
+          "  PID  %CPU COMM",
+          "  470  35.3 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+          "29648   4.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+          "29646   3.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+          "  804   2.3 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+          "62391   1.8 /Users/pankajdoharey/.opencode/bin/opencode"
+        ]
+      },
+      "sample_runs": [
+        {
+          "state": {
+            "load": "{ 4.11 3.34 3.06 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "84507 183.7 /Applications/Anton.app/Contents/Resources/c0ntext/Contents/MacOS/c0ntext-engine",
+              "  470  27.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   6.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   4.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "27828   2.8 opencode"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24051 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24051 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/k-nucleotide-sample0.txt\n",
+          "sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/k-nucleotide-sample0.txt"
+        }
+      ]
+    },
+    "mandelbrot": {
+      "best": "native",
+      "medians": {
+        "plain": 2.112890583,
+        "native": 0.882521917,
+        "sbcl-best": 0.184244083
+      },
+      "gap": 4.789960701207431,
+      "samples": 621,
+      "bucket_counts": {
+        "libc/libsystem": 390,
+        "native executors": 138,
+        "VM dispatch": 28,
+        "other": 32,
+        "VM/native transitions": 7,
+        "unreported (<5 per symbol)": 26
+      },
+      "bucket_percent": {
+        "VM dispatch": 4.508856682769726,
+        "native executors": 22.22222222222222,
+        "VM/native transitions": 1.1272141706924315,
+        "call/return ladder": 0.0,
+        "GC": 0.0,
+        "allocation": 0.0,
+        "write barriers": 0.0,
+        "arithmetic/boxing": 0.0,
+        "I/O/string/buffer": 0.0,
+        "PEG engine": 0.0,
+        "libc/libsystem": 62.80193236714976,
+        "other": 5.152979066022544,
+        "unreported (<5 per symbol)": 4.186795491143317
+      },
+      "top_symbols": [
+        [
+          "kevent",
+          369
+        ],
+        [
+          "nx_1",
+          138
+        ],
+        [
+          "run_vm",
+          28
+        ],
+        [
+          "_tlv_get_addr",
+          21
+        ],
+        [
+          "bender_native_poll",
+          18
+        ],
+        [
+          "bender_env_valid",
+          9
+        ],
+        [
+          "bender_native_trampoline",
+          7
+        ],
+        [
+          "native_structure_matches",
+          5
+        ]
+      ],
+      "profile": {
+        "schema": 1,
+        "deterministic": {
+          "interpreted_dispatches": 51613760,
+          "interpreted_calls": 2560002,
+          "chained_calls": 0,
+          "native_ops": 1133818616,
+          "native_entries": 2866388,
+          "vm_exits": 2560000,
+          "native_boundary_exits": 2560000,
+          "continuation_refusals": 0
+        },
+        "advisory_gc": {
+          "allocations": 7719,
+          "requested_bytes": 594603,
+          "barrier_calls": 13142,
+          "major_cycles": 0,
+          "minor_cycles": 0,
+          "fiber_minor_cycles": 0,
+          "process_minor_cycles": 0
+        },
+        "top_native_ops": [
+          {
+            "id": 1,
+            "name": "mandel-iter",
+            "entries": 2866388,
+            "ops": 1133818616,
+            "vm_exits": 2560000,
+            "chained_calls": 0
+          }
+        ],
+        "top_vm_exits": [
+          {
+            "id": 1,
+            "name": "mandel-iter",
+            "entries": 2866388,
+            "ops": 1133818616,
+            "vm_exits": 2560000,
+            "chained_calls": 0
+          }
+        ]
+      },
+      "timed_runs": [
+        {
+          "arm": "plain",
+          "iteration": 0,
+          "seconds": 2.7059725,
+          "status": 0,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "state": {
+            "load": "{ 3.95 3.19 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.9 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29654  30.1 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "29648   6.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   4.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "37867   3.3 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 0,
+          "seconds": 1.370541,
+          "status": 0,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "state": {
+            "load": "{ 3.72 3.15 2.93 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  36.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "37867   2.7 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 0,
+          "seconds": 0.186878292,
+          "status": 0,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "state": {
+            "load": "{ 3.72 3.15 2.93 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "76916  36.3 /System/Library/Frameworks/Contacts.framework/Support/contactsd",
+              "  470  31.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  789  20.2 /usr/libexec/sharingd",
+              "22903  11.8 /System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd",
+              "29648   4.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 1,
+          "seconds": 0.183002125,
+          "status": 0,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "state": {
+            "load": "{ 3.72 3.15 2.93 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "76916  58.9 /System/Library/Frameworks/Contacts.framework/Support/contactsd",
+              "  789  28.7 /usr/libexec/sharingd",
+              "  470  28.3 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "22903   7.3 /System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd",
+              "29648   4.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 1,
+          "seconds": 0.882521917,
+          "status": 0,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "state": {
+            "load": "{ 3.72 3.15 2.93 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "76916  64.7 /System/Library/Frameworks/Contacts.framework/Support/contactsd",
+              "  789  31.3 /usr/libexec/sharingd",
+              "  470  27.9 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 1,
+          "seconds": 2.112890583,
+          "status": 0,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "state": {
+            "load": "{ 3.72 3.15 2.93 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  33.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "76916   3.6 /System/Library/Frameworks/Contacts.framework/Support/contactsd",
+              "29646   3.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.6 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 2,
+          "seconds": 2.10279225,
+          "status": 0,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "state": {
+            "load": "{ 3.74 3.16 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.3 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "    1  12.6 /sbin/launchd",
+              "29648   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   2.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 2,
+          "seconds": 0.882331958,
+          "status": 0,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "state": {
+            "load": "{ 3.74 3.16 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.0 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.6 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "  804   2.8 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "29646   2.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "29346   1.7 /Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 2,
+          "seconds": 0.184244083,
+          "status": 0,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "state": {
+            "load": "{ 3.74 3.16 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  33.8 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "37871   3.4 /usr/libexec/sysmond",
+              "29646   3.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "37867   3.0 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor"
+            ]
+          }
+        }
+      ],
+      "profile_state": {
+        "load": "{ 3.74 3.16 2.94 }",
+        "processes": [
+          "  PID  %CPU COMM",
+          "  470  35.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+          "  700   5.5 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+          "29648   4.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+          "29646   3.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+          "  804   2.4 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+        ]
+      },
+      "sample_runs": [
+        {
+          "state": {
+            "load": "{ 4.02 3.34 3.06 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  37.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648  14.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "37867   7.2 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+              "37871   5.4 /usr/libexec/sysmond",
+              "29646   4.7 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24056 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24056 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/mandelbrot-sample0.txt\n",
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/mandelbrot-sample0.txt"
+        }
+      ]
+    },
+    "spectralnorm": {
+      "best": "native",
+      "medians": {
+        "plain": 70.54968725,
+        "native": 23.324105959,
+        "sbcl-best": 1.487588208
+      },
+      "gap": 15.679141467757589,
+      "samples": 20786,
+      "bucket_counts": {
+        "libc/libsystem": 14346,
+        "native executors": 3359,
+        "other": 2524,
+        "I/O/string/buffer": 345,
+        "VM dispatch": 104,
+        "VM/native transitions": 75,
+        "arithmetic/boxing": 16,
+        "unreported (<5 per symbol)": 17
+      },
+      "bucket_percent": {
+        "VM dispatch": 0.5003367651303762,
+        "native executors": 16.15991532762436,
+        "VM/native transitions": 0.3608197825459444,
+        "call/return ladder": 0.0,
+        "GC": 0.0,
+        "allocation": 0.0,
+        "write barriers": 0.0,
+        "arithmetic/boxing": 0.0769748869431348,
+        "I/O/string/buffer": 1.6597709997113441,
+        "PEG engine": 0.0,
+        "libc/libsystem": 69.01760800538824,
+        "other": 12.142788415279515,
+        "unreported (<5 per symbol)": 0.08178581737708072
+      },
+      "top_symbols": [
+        [
+          "kevent",
+          13368
+        ],
+        [
+          "nx_3",
+          1359
+        ],
+        [
+          "nx_2",
+          1336
+        ],
+        [
+          "bender_native_poll",
+          1211
+        ],
+        [
+          "_tlv_get_addr",
+          793
+        ],
+        [
+          "nx_s4_pure_cfun",
+          664
+        ],
+        [
+          "A_wrapper",
+          493
+        ],
+        [
+          "bender_native_buffer_push_string_ready",
+          345
+        ],
+        [
+          "bender_env_valid",
+          215
+        ],
+        [
+          "bender_fiber_ctx_swap",
+          190
+        ],
+        [
+          "native_structure_matches",
+          119
+        ],
+        [
+          "run_vm",
+          104
+        ],
+        [
+          "mach_absolute_time",
+          89
+        ],
+        [
+          "bender_loop1",
+          78
+        ],
+        [
+          "bender_continue_no_check_inner",
+          65
+        ]
+      ],
+      "profile": {
+        "schema": 1,
+        "deterministic": {
+          "interpreted_dispatches": 18243189,
+          "interpreted_calls": 45,
+          "chained_calls": 0,
+          "native_ops": 12102265768,
+          "native_entries": 18242516,
+          "vm_exits": 66,
+          "native_boundary_exits": 41,
+          "continuation_refusals": 0
+        },
+        "advisory_gc": {
+          "allocations": 7728,
+          "requested_bytes": 595229,
+          "barrier_calls": 233146,
+          "major_cycles": 0,
+          "minor_cycles": 0,
+          "fiber_minor_cycles": 0,
+          "process_minor_cycles": 0
+        },
+        "top_native_ops": [
+          {
+            "id": 3,
+            "name": "Atu",
+            "entries": 9121176,
+            "ops": 6051100061,
+            "vm_exits": 20,
+            "chained_calls": 0
+          },
+          {
+            "id": 2,
+            "name": "Au",
+            "entries": 9121176,
+            "ops": 6051100060,
+            "vm_exits": 20,
+            "chained_calls": 0
+          },
+          {
+            "id": 5,
+            "name": "main",
+            "entries": 164,
+            "ops": 65647,
+            "vm_exits": 1,
+            "chained_calls": 0
+          }
+        ],
+        "top_vm_exits": [
+          {
+            "id": 2,
+            "name": "Au",
+            "entries": 9121176,
+            "ops": 6051100060,
+            "vm_exits": 20,
+            "chained_calls": 0
+          },
+          {
+            "id": 3,
+            "name": "Atu",
+            "entries": 9121176,
+            "ops": 6051100061,
+            "vm_exits": 20,
+            "chained_calls": 0
+          },
+          {
+            "id": 5,
+            "name": "main",
+            "entries": 164,
+            "ops": 65647,
+            "vm_exits": 1,
+            "chained_calls": 0
+          }
+        ]
+      },
+      "timed_runs": [
+        {
+          "arm": "plain",
+          "iteration": 0,
+          "seconds": 70.54968725,
+          "status": 0,
+          "sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+          "state": {
+            "load": "{ 3.74 3.16 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29490   4.0 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "29648   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29346   3.7 /Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 0,
+          "seconds": 23.711983541,
+          "status": 0,
+          "sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+          "state": {
+            "load": "{ 2.81 3.03 2.90 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.6 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "  804   3.4 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "29646   3.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "23056   3.0 /System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 0,
+          "seconds": 1.487588208,
+          "status": 0,
+          "sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+          "state": {
+            "load": "{ 3.41 3.15 2.95 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "27828   3.8 opencode",
+              "  700   3.7 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 1,
+          "seconds": 1.487265417,
+          "status": 0,
+          "sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+          "state": {
+            "load": "{ 3.30 3.13 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  33.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "23137   4.0 /System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd",
+              "29648   3.7 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.2 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 1,
+          "seconds": 23.272944375,
+          "status": 0,
+          "sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+          "state": {
+            "load": "{ 3.30 3.13 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              " 3792  42.0 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "  470  34.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  476   5.2 /usr/libexec/runningboardd",
+              "29648   3.6 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   2.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 1,
+          "seconds": 71.096309208,
+          "status": 0,
+          "sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+          "state": {
+            "load": "{ 3.19 3.12 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.2 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              " 3567   1.5 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 2,
+          "seconds": 70.386317042,
+          "status": 0,
+          "sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+          "state": {
+            "load": "{ 2.42 2.91 2.88 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.6 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "27828   1.5 opencode"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 2,
+          "seconds": 23.324105959,
+          "status": 0,
+          "sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+          "state": {
+            "load": "{ 3.23 3.04 2.92 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  42.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  804   6.6 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "76503   4.7 /System/Applications/Weather.app/Contents/PlugIns/WeatherWidget.appex/Contents/MacOS/WeatherWidget",
+              "29648   3.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 2,
+          "seconds": 1.523141958,
+          "status": 0,
+          "sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+          "state": {
+            "load": "{ 3.09 3.02 2.92 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "82057  28.6 /System/Library/PrivateFrameworks/MediaAnalysis.framework/Versions/A/mediaanalysisd",
+              "  470  23.4 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   1.8 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        }
+      ],
+      "profile_state": {
+        "load": "{ 3.16 3.03 2.92 }",
+        "processes": [
+          "  PID  %CPU COMM",
+          "82057  94.5 /System/Library/PrivateFrameworks/MediaAnalysis.framework/Versions/A/mediaanalysisd",
+          "  470  27.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+          "  500   9.5 /usr/libexec/airportd",
+          "  444   8.5 /usr/libexec/locationd",
+          "29648   3.6 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+        ]
+      },
+      "sample_runs": [
+        {
+          "state": {
+            "load": "{ 4.02 3.34 3.06 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  38.8 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              " 3567   1.6 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24060 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24060 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/spectralnorm-sample0.txt\n",
+          "sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/spectralnorm-sample0.txt"
+        }
+      ]
+    },
+    "nbody": {
+      "best": "native",
+      "medians": {
+        "plain": 11.870040958,
+        "native": 10.674916292,
+        "sbcl-best": 0.313754292
+      },
+      "gap": 34.02317215791267,
+      "samples": 9327,
+      "bucket_counts": {
+        "libc/libsystem": 6380,
+        "native executors": 1280,
+        "other": 980,
+        "VM dispatch": 256,
+        "write barriers": 210,
+        "VM/native transitions": 110,
+        "arithmetic/boxing": 44,
+        "call/return ladder": 17,
+        "I/O/string/buffer": 12,
+        "unreported (<5 per symbol)": 38
+      },
+      "bucket_percent": {
+        "VM dispatch": 2.7447196311782998,
+        "native executors": 13.723598155891498,
+        "VM/native transitions": 1.1793717165219255,
+        "call/return ladder": 0.18226653800793396,
+        "GC": 0.0,
+        "allocation": 0.0,
+        "write barriers": 2.251527822450949,
+        "arithmetic/boxing": 0.47174868660877023,
+        "I/O/string/buffer": 0.1286587327114828,
+        "PEG engine": 0.0,
+        "libc/libsystem": 68.40355955827168,
+        "other": 10.507129838104428,
+        "unreported (<5 per symbol)": 0.40741932025302885
+      },
+      "top_symbols": [
+        [
+          "kevent",
+          6002
+        ],
+        [
+          "nx_3",
+          1223
+        ],
+        [
+          "bender_native_poll",
+          348
+        ],
+        [
+          "_tlv_get_addr",
+          297
+        ],
+        [
+          "native_structure_matches",
+          264
+        ],
+        [
+          "run_vm",
+          256
+        ],
+        [
+          "bender_gc_barrier",
+          210
+        ],
+        [
+          "bender_native_array_put_fast",
+          158
+        ],
+        [
+          "bender_fiber_ctx_swap",
+          58
+        ],
+        [
+          "bender_native_set_pc",
+          53
+        ],
+        [
+          "bender_native_trampoline",
+          52
+        ],
+        [
+          "_platform_memcmp",
+          39
+        ],
+        [
+          "bender_native_pure_math_cfun",
+          38
+        ],
+        [
+          "nx_5",
+          36
+        ],
+        [
+          "native_ret_pop_impl",
+          35
+        ]
+      ],
+      "profile": {
+        "schema": 1,
+        "deterministic": {
+          "interpreted_dispatches": 168316810,
+          "interpreted_calls": 5000016,
+          "chained_calls": 0,
+          "native_ops": 3567790161,
+          "native_entries": 65276427,
+          "vm_exits": 54748786,
+          "native_boundary_exits": 54723649,
+          "continuation_refusals": 0
+        },
+        "advisory_gc": {
+          "allocations": 7764,
+          "requested_bytes": 596479,
+          "barrier_calls": 375013180,
+          "major_cycles": 0,
+          "minor_cycles": 0,
+          "fiber_minor_cycles": 0,
+          "process_minor_cycles": 0
+        },
+        "top_native_ops": [
+          {
+            "id": 3,
+            "name": "advance",
+            "entries": 60251254,
+            "ops": 3482763815,
+            "vm_exits": 54723617,
+            "chained_calls": 0
+          },
+          {
+            "id": 5,
+            "name": "main",
+            "entries": 5025132,
+            "ops": 85025174,
+            "vm_exits": 0,
+            "chained_calls": 0
+          },
+          {
+            "id": 4,
+            "name": "energy",
+            "entries": 24,
+            "ops": 735,
+            "vm_exits": 22,
+            "chained_calls": 0
+          },
+          {
+            "id": 1,
+            "name": "make-vec",
+            "entries": 14,
+            "ops": 343,
+            "vm_exits": 7,
+            "chained_calls": 0
+          },
+          {
+            "id": 2,
+            "name": "offset-momentum",
+            "entries": 3,
+            "ops": 94,
+            "vm_exits": 3,
+            "chained_calls": 0
+          }
+        ],
+        "top_vm_exits": [
+          {
+            "id": 3,
+            "name": "advance",
+            "entries": 60251254,
+            "ops": 3482763815,
+            "vm_exits": 54723617,
+            "chained_calls": 0
+          },
+          {
+            "id": 4,
+            "name": "energy",
+            "entries": 24,
+            "ops": 735,
+            "vm_exits": 22,
+            "chained_calls": 0
+          },
+          {
+            "id": 1,
+            "name": "make-vec",
+            "entries": 14,
+            "ops": 343,
+            "vm_exits": 7,
+            "chained_calls": 0
+          },
+          {
+            "id": 2,
+            "name": "offset-momentum",
+            "entries": 3,
+            "ops": 94,
+            "vm_exits": 3,
+            "chained_calls": 0
+          }
+        ]
+      },
+      "timed_runs": [
+        {
+          "arm": "plain",
+          "iteration": 0,
+          "seconds": 12.423172834,
+          "status": 0,
+          "sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "state": {
+            "load": "{ 3.57 3.13 2.96 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  37.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "23454   4.0 /System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd",
+              "29648   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 0,
+          "seconds": 11.07340925,
+          "status": 0,
+          "sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "state": {
+            "load": "{ 3.53 3.14 2.96 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              " 3792  62.4 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "  470  37.8 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "27828   9.4 opencode",
+              "29506   9.0 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "29648   3.6 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 0,
+          "seconds": 0.313966375,
+          "status": 0,
+          "sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "state": {
+            "load": "{ 3.38 3.12 2.96 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "84514  63.7 /Applications/Anton.app/Contents/Resources/node/bin/node",
+              "  470  41.9 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.8 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 1,
+          "seconds": 0.267063208,
+          "status": 0,
+          "sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "state": {
+            "load": "{ 3.38 3.12 2.96 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  36.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "84514  25.4 /Applications/Anton.app/Contents/Resources/node/bin/node",
+              "37871   8.2 /usr/libexec/sysmond",
+              "29648   5.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 1,
+          "seconds": 10.674916292,
+          "status": 0,
+          "sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "state": {
+            "load": "{ 3.38 3.12 2.96 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  33.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "84514   9.4 /Applications/Anton.app/Contents/Resources/node/bin/node",
+              "37867   6.7 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+              "37871   6.6 /usr/libexec/sysmond",
+              "29648   4.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 1,
+          "seconds": 11.868526833,
+          "status": 0,
+          "sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "state": {
+            "load": "{ 3.09 3.06 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "84507 180.9 /Applications/Anton.app/Contents/Resources/c0ntext/Contents/MacOS/c0ntext-engine",
+              "  470  30.3 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "37871   8.3 /usr/libexec/sysmond",
+              "94241   7.7 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "37867   7.1 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 2,
+          "seconds": 11.870040958,
+          "status": 0,
+          "sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "state": {
+            "load": "{ 3.07 3.06 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  37.4 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   2.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.4 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "27829   2.0 /Users/pankajdoharey/.opencode/bin/opencode"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 2,
+          "seconds": 10.607710792,
+          "status": 0,
+          "sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "state": {
+            "load": "{ 3.13 3.07 2.95 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "29654  48.3 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "  470  38.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.8 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 2,
+          "seconds": 0.313754292,
+          "status": 0,
+          "sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "state": {
+            "load": "{ 3.03 3.05 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  771 164.5 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/corespotlightd",
+              "  470  23.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   2.7 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   1.9 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        }
+      ],
+      "profile_state": {
+        "load": "{ 3.03 3.05 2.94 }",
+        "processes": [
+          "  PID  %CPU COMM",
+          "  771 168.4 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/corespotlightd",
+          "  470  25.9 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+          "27828   8.5 opencode",
+          "29648   4.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+          "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+        ]
+      },
+      "sample_runs": [
+        {
+          "state": {
+            "load": "{ 3.41 3.25 3.03 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  39.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.9 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "  476   2.1 /usr/libexec/runningboardd"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24105 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24105 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/nbody-sample0.txt\n",
+          "sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/nbody-sample0.txt"
+        }
+      ]
+    },
+    "fannkuch": {
+      "best": "native",
+      "medians": {
+        "plain": 3.821547958,
+        "native": 3.132223083,
+        "sbcl-best": 0.2586675
+      },
+      "gap": 12.109070845776914,
+      "samples": 2645,
+      "bucket_counts": {
+        "libc/libsystem": 1869,
+        "native executors": 304,
+        "other": 260,
+        "write barriers": 78,
+        "VM dispatch": 40,
+        "VM/native transitions": 41,
+        "call/return ladder": 8,
+        "unreported (<5 per symbol)": 45
+      },
+      "bucket_percent": {
+        "VM dispatch": 1.5122873345935728,
+        "native executors": 11.493383742911153,
+        "VM/native transitions": 1.550094517958412,
+        "call/return ladder": 0.30245746691871456,
+        "GC": 0.0,
+        "allocation": 0.0,
+        "write barriers": 2.948960302457467,
+        "arithmetic/boxing": 0.0,
+        "I/O/string/buffer": 0.0,
+        "PEG engine": 0.0,
+        "libc/libsystem": 70.66162570888469,
+        "other": 9.829867674858223,
+        "unreported (<5 per symbol)": 1.7013232514177694
+      },
+      "top_symbols": [
+        [
+          "kevent",
+          1751
+        ],
+        [
+          "nx_1",
+          223
+        ],
+        [
+          "bender_native_poll",
+          112
+        ],
+        [
+          "_tlv_get_addr",
+          109
+        ],
+        [
+          "nx_2",
+          81
+        ],
+        [
+          "bender_gc_barrier",
+          78
+        ],
+        [
+          "bender_native_array_put_fast",
+          59
+        ],
+        [
+          "run_vm",
+          40
+        ],
+        [
+          "native_structure_matches",
+          34
+        ],
+        [
+          "bender_fiber_ctx_swap",
+          23
+        ],
+        [
+          "bender_native_trampoline",
+          23
+        ],
+        [
+          "bender_native_set_pc",
+          20
+        ],
+        [
+          "native_ret_pop_impl",
+          18
+        ],
+        [
+          "mach_absolute_time",
+          9
+        ],
+        [
+          "bender_fiber_funcframe",
+          8
+        ]
+      ],
+      "profile": {
+        "schema": 1,
+        "deterministic": {
+          "interpreted_dispatches": 15225862,
+          "interpreted_calls": 3628804,
+          "chained_calls": 0,
+          "native_ops": 1229541492,
+          "native_entries": 18857227,
+          "vm_exits": 13492902,
+          "native_boundary_exits": 3628801,
+          "continuation_refusals": 0
+        },
+        "advisory_gc": {
+          "allocations": 7725,
+          "requested_bytes": 594979,
+          "barrier_calls": 177235270,
+          "major_cycles": 0,
+          "minor_cycles": 0,
+          "fiber_minor_cycles": 0,
+          "process_minor_cycles": 0
+        },
+        "top_native_ops": [
+          {
+            "id": 1,
+            "name": "count-flips",
+            "entries": 5108732,
+            "ops": 968341407,
+            "vm_exits": 3628800,
+            "chained_calls": 0
+          },
+          {
+            "id": 2,
+            "name": "fannkuch-core",
+            "entries": 13748495,
+            "ops": 261200085,
+            "vm_exits": 1,
+            "chained_calls": 0
+          }
+        ],
+        "top_vm_exits": [
+          {
+            "id": 1,
+            "name": "count-flips",
+            "entries": 5108732,
+            "ops": 968341407,
+            "vm_exits": 3628800,
+            "chained_calls": 0
+          },
+          {
+            "id": 2,
+            "name": "fannkuch-core",
+            "entries": 13748495,
+            "ops": 261200085,
+            "vm_exits": 1,
+            "chained_calls": 0
+          }
+        ]
+      },
+      "timed_runs": [
+        {
+          "arm": "plain",
+          "iteration": 0,
+          "seconds": 4.316460125,
+          "status": 0,
+          "sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+          "state": {
+            "load": "{ 3.26 3.10 2.96 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  46.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "76503  23.1 /System/Applications/Weather.app/Contents/PlugIns/WeatherWidget.appex/Contents/MacOS/WeatherWidget",
+              "  804  20.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "29648   4.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 0,
+          "seconds": 3.71342175,
+          "status": 0,
+          "sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+          "state": {
+            "load": "{ 3.23 3.10 2.96 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  39.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.6 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "  700   2.5 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 0,
+          "seconds": 0.258986125,
+          "status": 0,
+          "sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+          "state": {
+            "load": "{ 3.14 3.08 2.95 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "37871   4.0 /usr/libexec/sysmond",
+              "37867   3.8 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+              "23636   3.5 /System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 1,
+          "seconds": 0.243325375,
+          "status": 0,
+          "sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+          "state": {
+            "load": "{ 3.14 3.08 2.95 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  36.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "27828   8.4 opencode",
+              "29648   4.7 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 1,
+          "seconds": 3.108830042,
+          "status": 0,
+          "sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+          "state": {
+            "load": "{ 3.14 3.08 2.95 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  36.9 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.6 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.6 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "27828   2.2 opencode"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 1,
+          "seconds": 3.821547958,
+          "status": 0,
+          "sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+          "state": {
+            "load": "{ 2.96 3.05 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  39.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              " 3567   1.5 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 2,
+          "seconds": 3.789203791,
+          "status": 0,
+          "sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+          "state": {
+            "load": "{ 2.97 3.05 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  36.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   2.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "37867   2.4 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 2,
+          "seconds": 3.132223083,
+          "status": 0,
+          "sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+          "state": {
+            "load": "{ 2.97 3.05 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  38.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "84500   1.9 /Applications/Anton.app/Contents/MacOS/Anton"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 2,
+          "seconds": 0.2586675,
+          "status": 0,
+          "sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+          "state": {
+            "load": "{ 2.97 3.04 2.94 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.9 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29346   5.4 /Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+              "29648   3.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.4 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        }
+      ],
+      "profile_state": {
+        "load": "{ 2.97 3.04 2.94 }",
+        "processes": [
+          "  PID  %CPU COMM",
+          "  470  35.0 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+          "29648   4.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+          "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+          "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+          "29346   2.0 /Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+        ]
+      },
+      "sample_runs": [
+        {
+          "state": {
+            "load": "{ 3.20 3.21 3.02 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  36.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "24118  14.2 /System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd",
+              "29648   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24121 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24121 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/fannkuch-sample0.txt\n",
+          "sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/fannkuch-sample0.txt"
+        }
+      ]
+    },
+    "revcomp": {
+      "best": "plain",
+      "medians": {
+        "plain": 0.361399458,
+        "native": 0.374123417,
+        "sbcl-best": 0.0900775
+      },
+      "gap": 4.0120946740306955,
+      "samples": 460,
+      "bucket_counts": {
+        "libc/libsystem": 269,
+        "VM dispatch": 134,
+        "other": 6,
+        "unreported (<5 per symbol)": 51
+      },
+      "bucket_percent": {
+        "VM dispatch": 29.130434782608695,
+        "native executors": 0.0,
+        "VM/native transitions": 0.0,
+        "call/return ladder": 0.0,
+        "GC": 0.0,
+        "allocation": 0.0,
+        "write barriers": 0.0,
+        "arithmetic/boxing": 0.0,
+        "I/O/string/buffer": 0.0,
+        "PEG engine": 0.0,
+        "libc/libsystem": 58.47826086956522,
+        "other": 1.3043478260869565,
+        "unreported (<5 per symbol)": 11.08695652173913
+      },
+      "top_symbols": [
+        [
+          "kevent",
+          269
+        ],
+        [
+          "run_vm",
+          134
+        ],
+        [
+          "bender_equals",
+          6
+        ]
+      ],
+      "profile": {
+        "schema": 1,
+        "deterministic": {
+          "interpreted_dispatches": 8288635,
+          "interpreted_calls": 8,
+          "chained_calls": 0,
+          "native_ops": 108815683,
+          "native_entries": 8127759,
+          "vm_exits": 8026583,
+          "native_boundary_exits": 5,
+          "continuation_refusals": 0
+        },
+        "advisory_gc": {
+          "allocations": 7784,
+          "requested_bytes": 4597443,
+          "barrier_calls": 13429,
+          "major_cycles": 2,
+          "minor_cycles": 0,
+          "fiber_minor_cycles": 0,
+          "process_minor_cycles": 0
+        },
+        "top_native_ops": [
+          {
+            "id": 2,
+            "name": "emit-reverse-complement",
+            "entries": 4086769,
+            "ops": 60192647,
+            "vm_exits": 3,
+            "chained_calls": 0
+          },
+          {
+            "id": 3,
+            "name": "main",
+            "entries": 4040955,
+            "ops": 48621438,
+            "vm_exits": 1,
+            "chained_calls": 0
+          },
+          {
+            "id": 1,
+            "name": "make-complement-table",
+            "entries": 35,
+            "ops": 1598,
+            "vm_exits": 1,
+            "chained_calls": 0
+          }
+        ],
+        "top_vm_exits": [
+          {
+            "id": 2,
+            "name": "emit-reverse-complement",
+            "entries": 4086769,
+            "ops": 60192647,
+            "vm_exits": 3,
+            "chained_calls": 0
+          },
+          {
+            "id": 1,
+            "name": "make-complement-table",
+            "entries": 35,
+            "ops": 1598,
+            "vm_exits": 1,
+            "chained_calls": 0
+          },
+          {
+            "id": 3,
+            "name": "main",
+            "entries": 4040955,
+            "ops": 48621438,
+            "vm_exits": 1,
+            "chained_calls": 0
+          }
+        ]
+      },
+      "timed_runs": [
+        {
+          "arm": "plain",
+          "iteration": 0,
+          "seconds": 0.825083292,
+          "status": 0,
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "state": {
+            "load": "{ 3.53 3.16 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  771 166.5 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/corespotlightd",
+              "  470  24.0 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  738   4.0 /usr/libexec/rapportd",
+              "29648   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 0,
+          "seconds": 0.374123417,
+          "status": 0,
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "state": {
+            "load": "{ 3.53 3.16 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  771 184.9 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/corespotlightd",
+              "  470  28.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "21314   9.4 /System/Library/PrivateFrameworks/XprotectFramework.framework/Versions/A/XPCServices/XprotectService.xpc/Contents/MacOS/XprotectService",
+              "29648   7.6 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   4.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 0,
+          "seconds": 0.089095584,
+          "status": 0,
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "state": {
+            "load": "{ 3.53 3.16 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  771  44.2 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/corespotlightd",
+              "  470  36.0 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   5.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.8 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 1,
+          "seconds": 0.0900775,
+          "status": 0,
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "state": {
+            "load": "{ 3.53 3.16 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  32.8 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  771  27.6 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/corespotlightd",
+              "29648   5.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "22722   2.7 /Users/pankajdoharey/.pyenv/versions/3.14.2/bin/python3"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 1,
+          "seconds": 0.36740125,
+          "status": 0,
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "state": {
+            "load": "{ 3.53 3.16 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  32.8 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  771  16.6 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/corespotlightd",
+              "29648   5.7 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "22722   3.5 /Users/pankajdoharey/.pyenv/versions/3.14.2/bin/python3",
+              "29646   3.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 1,
+          "seconds": 0.361399458,
+          "status": 0,
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "state": {
+            "load": "{ 3.53 3.16 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "23703   8.0 /System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd",
+              "29648   5.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  771   3.3 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/corespotlightd"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 2,
+          "seconds": 0.323002875,
+          "status": 0,
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "state": {
+            "load": "{ 3.53 3.16 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  38.3 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "27828   9.7 opencode",
+              "29648   4.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 2,
+          "seconds": 0.379544542,
+          "status": 0,
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "state": {
+            "load": "{ 3.53 3.16 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.6 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "78040   3.9 /usr/libexec/spotlightknowledged.updater",
+              "29646   3.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  448   3.3 /usr/libexec/dasd"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 2,
+          "seconds": 0.090114125,
+          "status": 0,
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "state": {
+            "load": "{ 3.53 3.16 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "37867   8.3 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+              "37871   7.1 /usr/libexec/sysmond",
+              "  700   5.5 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder",
+              "29648   4.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+            ]
+          }
+        }
+      ],
+      "profile_state": {
+        "load": "{ 3.53 3.16 2.98 }",
+        "processes": [
+          "  PID  %CPU COMM",
+          "  470  36.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+          "37867   5.1 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+          "29648   4.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+          "37871   4.4 /usr/libexec/sysmond",
+          "  700   3.5 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
+        ]
+      },
+      "sample_runs": [
+        {
+          "state": {
+            "load": "{ 3.10 3.19 3.01 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.9 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29654  16.9 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "29648   4.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24125 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24125 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/revcomp-sample0.txt\n",
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/revcomp-sample0.txt"
+        },
+        {
+          "state": {
+            "load": "{ 3.10 3.19 3.01 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  425  10.6 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds",
+              "  639   6.3 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores",
+              "29648   4.7 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29654   3.9 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24129 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24129 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/revcomp-sample1.txt\n",
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/revcomp-sample1.txt"
+        },
+        {
+          "state": {
+            "load": "{ 3.10 3.19 3.01 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  30.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  425  12.7 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds",
+              "  639   7.3 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores",
+              "29648   4.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "  437   4.0 /usr/libexec/opendirectoryd"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24133 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24133 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/revcomp-sample2.txt\n",
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/revcomp-sample2.txt"
+        },
+        {
+          "state": {
+            "load": "{ 3.10 3.19 3.01 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  30.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  425  13.0 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds",
+              "  639   7.6 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores",
+              "29648   5.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "  437   3.8 /usr/libexec/opendirectoryd"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24137 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24137 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/revcomp-sample3.txt\n",
+          "sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/revcomp-sample3.txt"
+        }
+      ]
+    },
+    "regex-redux": {
+      "best": "native",
+      "medians": {
+        "plain": 1.12693275,
+        "native": 1.122992458,
+        "sbcl-best": 0.615666791
+      },
+      "gap": 1.8240263636373395,
+      "samples": 727,
+      "bucket_counts": {
+        "PEG engine": 480,
+        "libc/libsystem": 204,
+        "other": 22,
+        "I/O/string/buffer": 13,
+        "unreported (<5 per symbol)": 8
+      },
+      "bucket_percent": {
+        "VM dispatch": 0.0,
+        "native executors": 0.0,
+        "VM/native transitions": 0.0,
+        "call/return ladder": 0.0,
+        "GC": 0.0,
+        "allocation": 0.0,
+        "write barriers": 0.0,
+        "arithmetic/boxing": 0.0,
+        "I/O/string/buffer": 1.7881705639614855,
+        "PEG engine": 66.02475928473177,
+        "libc/libsystem": 28.060522696011002,
+        "other": 3.0261348005502064,
+        "unreported (<5 per symbol)": 1.1004126547455295
+      },
+      "top_symbols": [
+        [
+          "peg_rule",
+          454
+        ],
+        [
+          "_platform_memcmp",
+          195
+        ],
+        [
+          "DYLD-STUB$$memcmp",
+          22
+        ],
+        [
+          "cfun_peg_find_all",
+          16
+        ],
+        [
+          "bender_core_string",
+          13
+        ],
+        [
+          "cfun_peg_replace_generic",
+          10
+        ],
+        [
+          "_platform_memmove",
+          9
+        ]
+      ],
+      "profile": {
+        "schema": 1,
+        "deterministic": {
+          "interpreted_dispatches": 425,
+          "interpreted_calls": 4,
+          "chained_calls": 0,
+          "native_ops": 197,
+          "native_entries": 33,
+          "vm_exits": 33,
+          "native_boundary_exits": 5,
+          "continuation_refusals": 0
+        },
+        "advisory_gc": {
+          "allocations": 7998,
+          "requested_bytes": 22794503,
+          "barrier_calls": 15022,
+          "major_cycles": 5,
+          "minor_cycles": 0,
+          "fiber_minor_cycles": 0,
+          "process_minor_cycles": 0
+        },
+        "top_native_ops": [
+          {
+            "id": 1,
+            "name": "count-patterns",
+            "entries": 19,
+            "ops": 111,
+            "vm_exits": 1,
+            "chained_calls": 0
+          },
+          {
+            "id": 2,
+            "name": "main",
+            "entries": 14,
+            "ops": 86,
+            "vm_exits": 4,
+            "chained_calls": 0
+          }
+        ],
+        "top_vm_exits": [
+          {
+            "id": 2,
+            "name": "main",
+            "entries": 14,
+            "ops": 86,
+            "vm_exits": 4,
+            "chained_calls": 0
+          },
+          {
+            "id": 1,
+            "name": "count-patterns",
+            "entries": 19,
+            "ops": 111,
+            "vm_exits": 1,
+            "chained_calls": 0
+          }
+        ]
+      },
+      "timed_runs": [
+        {
+          "arm": "plain",
+          "iteration": 0,
+          "seconds": 1.6150175,
+          "status": 0,
+          "sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+          "state": {
+            "load": "{ 3.53 3.16 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  34.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.4 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              " 3567   1.4 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 0,
+          "seconds": 1.583421125,
+          "status": 0,
+          "sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+          "state": {
+            "load": "{ 3.65 3.19 2.99 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              " 3792 100.8 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "  470  41.7 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29506   4.3 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "29648   3.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "  700   3.9 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 0,
+          "seconds": 0.66434575,
+          "status": 0,
+          "sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+          "state": {
+            "load": "{ 3.65 3.19 2.99 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.5 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.3 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              " 3567   1.5 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 1,
+          "seconds": 0.615666791,
+          "status": 0,
+          "sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+          "state": {
+            "load": "{ 3.65 3.19 2.99 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.2 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   4.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.4 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "84500   1.7 /Applications/Anton.app/Contents/MacOS/Anton"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 1,
+          "seconds": 1.122992458,
+          "status": 0,
+          "sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+          "state": {
+            "load": "{ 3.65 3.19 2.99 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  41.8 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "37871  15.1 /usr/libexec/sysmond",
+              "37867  13.7 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+              "29648   4.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.6 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 1,
+          "seconds": 1.113720666,
+          "status": 0,
+          "sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+          "state": {
+            "load": "{ 3.36 3.14 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  39.3 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.8 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "37867   3.6 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor",
+              "29646   2.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        },
+        {
+          "arm": "plain",
+          "iteration": 2,
+          "seconds": 1.12693275,
+          "status": 0,
+          "sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+          "state": {
+            "load": "{ 3.36 3.14 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.3 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.9 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              "84500   1.3 /Applications/Anton.app/Contents/MacOS/Anton"
+            ]
+          }
+        },
+        {
+          "arm": "native",
+          "iteration": 2,
+          "seconds": 1.1147235,
+          "status": 0,
+          "sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+          "state": {
+            "load": "{ 3.36 3.14 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.4 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29648   3.7 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.7 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+              " 3567   1.5 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)"
+            ]
+          }
+        },
+        {
+          "arm": "sbcl-best",
+          "iteration": 2,
+          "seconds": 0.614188209,
+          "status": 0,
+          "sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+          "state": {
+            "load": "{ 3.36 3.14 2.98 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  35.0 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "29506   8.3 /Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Aperitif Renderer)",
+              "29648   4.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "29646   3.1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+              "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+            ]
+          }
+        }
+      ],
+      "profile_state": {
+        "load": "{ 3.36 3.14 2.98 }",
+        "processes": [
+          "  PID  %CPU COMM",
+          "  470  39.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+          "37871   8.4 /usr/libexec/sysmond",
+          "29648   4.0 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+          "29646   3.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU",
+          "  804   2.5 /System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter"
+        ]
+      },
+      "sample_runs": [
+        {
+          "state": {
+            "load": "{ 3.10 3.19 3.01 }",
+            "processes": [
+              "  PID  %CPU COMM",
+              "  470  30.1 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer",
+              "  425  13.1 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds",
+              "  639   7.4 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores",
+              "29648   5.2 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent",
+              "  437   4.1 /usr/libexec/opendirectoryd"
+            ]
+          },
+          "status": 0,
+          "sample_status": 0,
+          "sample_stderr": "Sampling process 24160 for 30 seconds with 1 millisecond of run time between samples\nSampling completed, processing symbols...\nSample analysis of process 24160 written to file /private/tmp/bender-attribution-campaign.W2ubRaht/regex-redux-sample0.txt\n",
+          "sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+          "file": "/private/tmp/bender-attribution-campaign.W2ubRaht/regex-redux-sample0.txt"
+        }
+      ]
+    }
+  }
+}
