@@ -1153,7 +1153,7 @@ test-native-strict-fp:
 .PHONY: test-callprof-admission
 test-callprof-admission:
 	@mkdir -p build
-	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_CALLPROF -UNDEBUG -Isrc/core \
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_CALLPROF -DBENDER_CALLPROF_TEST -UNDEBUG -Isrc/core \
 		test/c/test-callprof-admission.c src/core/callprof.c -pthread -o build/test-callprof-admission
 	./build/test-callprof-admission
 	@echo "For VM integration, build with CFLAGS including -DBENDER_CALLPROF, then run test-callprof-runtime. Proc-level tests alone do not exercise launch hooks."

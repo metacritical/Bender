@@ -55,4 +55,20 @@ with tempfile.TemporaryDirectory(prefix='callprof-mutation-') as tmp:
         finally:
             path.write_text(original)
             obj.unlink(missing_ok=True)
+    # Every explicit mask member must be observable, not merely compile.
+    path = work/'src/core/callprof.h'
+    original = path.read_text()
+    for line in original.splitlines():
+        if not line.startswith('    CALLPROF_') or (' | ' not in line and not line.endswith(')')):
+            continue
+        name = line.strip().split()[0].rstrip(')')
+        try:
+            path.write_text(original.replace('    ' + name + (' | ' + chr(92) + chr(10) if line.endswith(chr(92)) else ')'), '    0)' if line.endswith(')') else '', 1))
+            rc = command(['make', 'test-callprof-admission'], work/'mask.log')
+            log = (work/'mask.log').read_text()
+            killed = rc != 0 and ('Assertion failed' in log or 'Assertion' in log)
+            print(f'mask_{name}: {"KILLED" if killed else "SURVIVED/BUILD ERROR"}', flush=True)
+            results.append(killed)
+        finally:
+            path.write_text(original)
     sys.exit(0 if all(results) else 1)

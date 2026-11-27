@@ -43,12 +43,19 @@ static void callprof_or(uint32_t bits) { (void)__atomic_fetch_or(&callprof_reaso
 
 #ifdef BENDER_CALLPROF_TEST
 /* Test-only: configure and invoke on one thread, never from a signal. */
+static callprof_atomic_word callprof_phase_state;
+static void callprof_stop(void) {
+    uint32_t old = callprof_load(&callprof_phase_state);
+    while (old != CALLPROF_STOPPED && !callprof_cas(&callprof_phase_state, &old, CALLPROF_STOPPED)) {}
+}
+static void (*callprof_test_begin_hook)(void);
+void callprof_test_set_begin_hook(void (*hook)(void)) { callprof_test_begin_hook = hook; }
 static void (*callprof_test_reentry_hook)(void);
 static int callprof_test_in_hook;
 void callprof_test_set_reentry_hook(void (*hook)(void)) { callprof_test_reentry_hook = hook; }
 #endif
 void callprof_note_unsupported(uint32_t reason) {
-    const uint32_t known = (CALLPROF_UNKNOWN << 1) - 1;
+    const uint32_t known = CALLPROF_KNOWN_MASK;
     if (!reason || (reason & ~known)) reason = (reason & known) | CALLPROF_UNKNOWN;
 #ifdef BENDER_CALLPROF_TEST
     if (callprof_test_reentry_hook && !callprof_test_in_hook) {
@@ -58,6 +65,9 @@ void callprof_note_unsupported(uint32_t reason) {
     }
 #endif
     callprof_or(reason);
+#ifdef BENDER_CALLPROF_TEST
+    callprof_stop();
+#endif
 }
 void callprof_admit_vm(void) {
     uint32_t old = callprof_load(&callprof_count_state);
@@ -69,6 +79,26 @@ uint32_t callprof_vm_count(void) { return callprof_load(&callprof_count_state); 
 int callprof_complete(void) { return 0; }
 const char *callprof_incomplete_reason(void) { return "implementation_not_validated"; }
 #ifdef BENDER_CALLPROF_TEST
+/* Test-only state, not an ownership/liveness check or recording admission.
+ * The caller must simulate the owner and satisfy the closed-world contract. */
+int callprof_begin_sealed(uint32_t token) {
+    uint32_t old = CALLPROF_PRE_ADMISSION;
+    if (token != CALLPROF_SEALED_TOKEN_V1 || callprof_vm_count() != 1 ||
+        callprof_reasons() || !callprof_cas(&callprof_phase_state, &old, CALLPROF_ACTIVE)) {
+        callprof_note_unsupported(CALLPROF_SCOPE_UNSEALED);
+        return 0;
+    }
+    if (callprof_test_begin_hook) callprof_test_begin_hook();
+    if (callprof_reasons()) {
+        callprof_note_unsupported(CALLPROF_SCOPE_UNSEALED);
+        return 0;
+    }
+    return 1;
+}
+CallprofPhase callprof_test_phase(void) {
+    if (callprof_reasons()) return CALLPROF_STOPPED;
+    return (CallprofPhase)callprof_load(&callprof_phase_state);
+}
 /* Test-only configuration and observations use the same lock-free primitives. */
 static callprof_atomic_word callprof_test_fail;
 static callprof_atomic_word callprof_test_bad_order;
