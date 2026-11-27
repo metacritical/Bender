@@ -56,6 +56,30 @@ static void borim_contract(BenderTable *env) {
  code.shift_boundary_contract=1;assert(bender_native_matches(f->def,&code));assert(bender_native_register(f,&code));f->def->native_code=NULL;f->def->native_verified=NULL;
  puts("borim-only descriptor: unflagged attachment refuses, explicit boundary contract accepts");bender_gcunroot(value);
 }
+/* Each descriptor contains only one shift and ret: borim cannot mask a
+ * broken shift gate. Test before any registration of this function. */
+static void shift_contracts(BenderTable *env) {
+ const char *sources[]={
+  "(asm {:arity 2 :slotcount 3 :bytecode '[(sl 2 0 1) (ret 2)]})",
+  "(asm {:arity 2 :slotcount 3 :bytecode '[(sr 2 0 1) (ret 2)]})",
+  "(asm {:arity 2 :slotcount 3 :bytecode '[(sru 2 0 1) (ret 2)]})",
+  "(asm {:arity 1 :slotcount 2 :bytecode '[(slim 1 0 1) (ret 1)]})",
+  "(asm {:arity 1 :slotcount 2 :bytecode '[(srim 1 0 1) (ret 1)]})",
+  "(asm {:arity 1 :slotcount 2 :bytecode '[(sruim 1 0 1) (ret 1)]})"
+ };
+ for (unsigned i=0;i<sizeof sources/sizeof *sources;i++) {
+  Bender value; assert(!bender_dostring(env,sources[i],"shift-contract",&value));
+  BenderFunction *f=bender_unwrap_function(value);bender_gcroot(value);
+  uint64_t mask=0;BenderNativeCode code={0};code.execute=boundary_only;
+  code.words=f->def->bytecode;code.region_mask=&mask;code.length=f->def->bytecode_length;
+  code.slotcount=f->def->slotcount;code.arity=f->def->arity;code.min_arity=f->def->min_arity;
+  code.max_arity=f->def->max_arity;code.flags=f->def->flags;code.region_mask_words=1;
+  assert(!bender_native_matches(f->def,&code));assert(!bender_native_register(f,&code));
+  code.shift_boundary_contract=1;assert(bender_native_matches(f->def,&code));assert(bender_native_register(f,&code));
+  f->def->native_code=NULL;f->def->native_verified=NULL;bender_gcunroot(value);
+ }
+ puts("six shift-only descriptors: unflagged refuse, boundary contract registers");
+}
 static void needsenv_refusal(BenderTable *env,BenderFunction *mainfn) {
  Bender value;const char *source="(fn [a b] (var local a) (def inner (fn [] local)) (+ (inner) b))";
  assert(!bender_dostring(env,source,"needsenv-refusal",&value));
@@ -151,13 +175,16 @@ int main(int argc,char **argv) {
  assert(argc==2);assert(!bender_init());assert(bender_vm.native_main_region);BenderTable *env=bender_core_env(NULL);bender_gcroot(bender_wrap_table(env));
  FILE *fp=fopen(argv[1],"rb");assert(fp);fseek(fp,0,SEEK_END);long size=ftell(fp);rewind(fp);char *s=malloc((size_t)size+1);assert(s);assert(fread(s,1,(size_t)size,fp)==(size_t)size);fclose(fp);s[size]=0;char *end=strstr(s,"(os/exit");assert(end);*end=0;char *unit=malloc((size_t)size+128);assert(unit);sprintf(unit,"(do %s (tuple main mandel-iter))",s);Bender loaded;assert(!bender_dostring(env,unit,argv[1],&loaded));free(unit);free(s);
  const Bender *exports=bender_unwrap_tuple(loaded);BenderFunction *mainfn=bender_unwrap_function(exports[0]),*callee=bender_unwrap_function(exports[1]);bender_gcroot(bender_wrap_function(mainfn));bender_gcroot(bender_wrap_function(callee));native_init(env);
- assert(mainfn->def->bytecode_length==79);assert(bender_native_register(mainfn,&nx_2_code));assert(bender_native_register(callee,&nx_1_code));
+ shift_contracts(env);
+ assert(mainfn->def->bytecode_length==79);
+ BenderNativeCode unmarked=nx_2_code;unmarked.shift_boundary_contract=0;assert(!bender_native_matches(mainfn->def,&unmarked));assert(!bender_native_register(mainfn,&unmarked));
+ assert(bender_native_register(mainfn,&nx_2_code));assert(bender_native_register(callee,&nx_1_code));
  printf("frozen callee descriptor flags=%08x NEEDSENV=%d HASENVS=%d envs=%d\n",(unsigned)nx_1_code.flags,!!(callee->def->flags&BENDER_FUNCDEF_FLAG_NEEDSENV),!!(callee->def->flags&BENDER_FUNCDEF_FLAG_HASENVS),callee->def->environments_length);
  assert(!(callee->def->flags&BENDER_FUNCDEF_FLAG_NEEDSENV)&&callee->def->environments_length==1);
  needsenv_refusal(env,mainfn);
  borim_contract(env);
  operation_boundaries(mainfn);
- BenderNativeCode unmarked=nx_2_code;unmarked.shift_boundary_contract=0;assert(!bender_native_matches(mainfn->def,&unmarked));assert(bender_native_matches(mainfn->def,&nx_2_code));
+ assert(bender_native_matches(mainfn->def,&nx_2_code));
 #ifndef BENDER_NO_INTERPRETER_INTERRUPT
  for(int ordinal=1;ordinal<=50;ordinal++)live_main(mainfn,callee,ordinal);
  append_reentry(mainfn,callee);

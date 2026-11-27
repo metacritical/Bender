@@ -53,3 +53,13 @@ These estimates exclude main, runtime/library execution, error paths and dynamic
 2. **Investigate generic recursive frame-executor eligibility.** Add a proven `LOAD_SELF` implementation that reads the *current function object* from the active frame, not a cached definition (`src/core/vm.c:2856–2858`); preserve closure identity and environments. Admit eligible hot straight-line recursive functions under an explicit measured policy. First permit correct VM boundaries; consider guarded native-to-native calls only after live callee identity, arity, stack limits, frame initialization, current epoch and GC proofs. Existing call chaining commits the caller PC and constructs a frame only on its guarded path (`tools/loop-executor-call.ben:297–307`). Recursion alone must never bypass VM stack overflow, errors, debugging or tracing.
 3. **Treat allocation as a separate generic contract.** With VM allocation boundaries first, correctness precedes native allocation optimization. If later adding native array constructors or C-function specialization, root all live values before GC, commit PC/argument/result state in VM order, reload fiber/frame pointers after anything that can move or resize state, preserve errors and barriers for array writes, and never replay an already committed allocation or mutation. The interpreter's array constructor consumes the argument stack, installs the result, then checks GC (`src/core/vm.c:3285–3298`). The benchmark's `array/new-filled` call needs its own generic supported call path, not an assumption that `mkarr` applies. Poll at the correct call/backedge/interrupt points and preserve fiber yields and resumptions, including post-effect PCs.
 4. Differentially test GC stress, barrier/minor and major collection, deep recursion and stack overflow, closures sharing definitions, invalid types and arities, tracing, interrupts/fibers, fallback before versus after effects, and exact verifier/descriptor mismatches. Measure representative no-PGO and PGO coverage, dispatches, correctness and speed independently. Do not reuse or reopen the stopped Fannkuch PC20 continuation experiment.
+
+## Pre-existing interpreter C shift issue
+
+The AI-authored follow-up found that `src/core/vm.c`'s immediate and register
+bitop macros apply raw C shifts (approximately lines 645–655 and 696–716).
+Negative or too-large counts, and signed left shift of negative or overflowing
+values, have undefined C behavior; signed right shift of negative values is
+implementation-defined. This interpreter correctness issue is separate from
+native admission and is not fixed by routing shifts to VM boundaries. It needs
+a separately reviewed language-semantics and VM correction.

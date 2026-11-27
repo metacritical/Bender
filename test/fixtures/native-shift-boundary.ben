@@ -1,0 +1,18 @@
+# AI-authored: loops force executor selection, operands remain dynamic.
+(defn left [a b] (var i 0) (var x 0) (while (< i 2) (set x (blshift a b)) (++ i)) x)
+(defn right [a b] (var i 0) (var x 0) (while (< i 2) (set x (brshift a b)) (++ i)) x)
+(defn unsigned [a b] (var i 0) (var x 0) (while (< i 2) (set x (brushift a b)) (++ i)) x)
+(defn left-imm [a] (var i 0) (var x 0) (while (< i 2) (set x (blshift a 1)) (++ i)) x)
+(defn right-imm [a] (var i 0) (var x 0) (while (< i 2) (set x (brshift a 1)) (++ i)) x)
+(defn unsigned-imm [a] (var i 0) (var x 0) (while (< i 2) (set x (brushift a 1)) (++ i)) x)
+(each f [left right unsigned]
+  (each a [0 1 -1 2147483647 -2147483648 4294967295 1.5 2147483648 :bad]
+    (each b [0 31 32 63 64 -1 1.5 2147483648 :bad]
+      (def fiber (fiber/new (fn [] (f a b)) :e))
+      (def result (resume fiber))
+      (print (fiber/status fiber) " " result))))
+(each f [left-imm right-imm unsigned-imm]
+  (each a [0 1 -1 2147483647 -2147483648 4294967295 1.5 2147483648 :bad]
+    (def fiber (fiber/new (fn [] (f a)) :e))
+    (def result (resume fiber))
+    (print (fiber/status fiber) " " result)))

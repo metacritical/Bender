@@ -16,8 +16,7 @@ EMITTER = ROOT / "tools/loop-executor.ben"
 VERIFIER = ROOT / "src/core/native_registry.c"
 ASSEMBLER = ROOT / "src/core/asm.c"
 COMPAT = ROOT / "tools/bytecode-compat.ben"
-EXCLUDED = {"sru", "sruim"}  # uint32 domain; no corresponding native guard yet.
-EMITTER_ONLY = {"sl", "slim", "sr", "srim"}  # VM signed-shift parity unprovable outside defined domain.
+SHIFTS = {"sl", "slim", "sr", "srim", "sru", "sruim"}
 
 
 def one(pattern, text, source):
@@ -101,19 +100,16 @@ def main():
         emitted = emitter_opcodes(EMITTER.read_text())
         verified = verifier_opcodes(VERIFIER.read_text(), ASSEMBLER.read_text())
         flagged = verifier_opcodes(VERIFIER.read_text(), ASSEMBLER.read_text(), contract=True)
-        assert not (verified & (EMITTER_ONLY | EXCLUDED | {"borim"}))
-        assert flagged - verified == EMITTER_ONLY | EXCLUDED | {"borim"}
+        assert not (verified & (SHIFTS | {"borim"}))
+        assert flagged - verified == SHIFTS | {"borim"}
     except ValueError as exc:
         print(f"native opcode contract: {exc}", file=sys.stderr)
         return 1
     failures = []
     for label, difference in (
-        ("unexpected emitter-only opcodes", (emitted - verified) - EMITTER_ONLY),
-        ("deliberately emitter-only signed shifts missing from emitter", EMITTER_ONLY - emitted),
-        ("deliberately emitter-only signed shifts admitted by verifier", EMITTER_ONLY & verified),
+        ("unexpected unguarded emitter opcodes", (emitted - verified) - SHIFTS),
+        ("missing shift boundaries", SHIFTS - emitted),
         ("verifier-only (emitter never admits)", verified - emitted),
-        ("excluded uint32 opcodes admitted by emitter", emitted & EXCLUDED),
-        ("excluded uint32 opcodes admitted by verifier", verified & EXCLUDED),
     ):
         if difference:
             failures.append(f"{label}: {', '.join(sorted(difference))}")
