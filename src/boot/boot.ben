@@ -7689,6 +7689,7 @@
      "src/core/vm_gc_gate_impl.h"
      "src/core/vm_superops.h"
      "src/core/vm_site_profile.h"
+     "src/core/vm_clock.h"
      "src/core/callprof.h"
      "src/core/callprof_ident.h"])
 
@@ -7790,6 +7791,7 @@
      "src/core/util.c"
      "src/core/value.c"
      "src/core/vector.c"
+     "src/core/vm_clock.c"
      "src/core/callprof.c"
      "src/core/callprof_ident.c"
      "src/core/vm_site_profile.c"

@@ -312,6 +312,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/vector.c \
 				   src/core/vm.c \
 				   src/core/vm_site_profile.c \
+				   src/core/vm_clock.c \
 				   src/core/callprof.c \
 				   src/core/wrap.c \
 				   src/core/callprof_ident.c \
@@ -1201,3 +1202,13 @@ verify-native-divide:
 .PHONY: test-native-divide-shared
 test-native-divide-shared: $(BENDER_TARGET)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} CC='$(HOSTCC)' sh test/suite-native-divide-shared.sh
+
+.PHONY: test-vm-clock
+test-vm-clock:
+	@mkdir -p build
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_CLOCK_TEST -UNDEBUG -Isrc/core test/c/test-vm-clock.c src/core/vm_clock.c -pthread -o build/test-vm-clock
+	./build/test-vm-clock
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_CLOCK_TEST -DBENDER_CLOCK_TEST_POSIX -UNDEBUG -Isrc/core test/c/test-vm-clock.c src/core/vm_clock.c -pthread -o build/test-vm-clock-posix
+	./build/test-vm-clock-posix
+	$(HOSTCC) $(BUILD_CFLAGS) -UBENDER_CLOCK_TEST -Isrc/core -c src/core/vm_clock.c -o build/vm-clock-default.o
+	@if nm build/vm-clock-default.o | grep -E '[[:space:]]_?bender_clock_test_' >/dev/null; then echo 'unexpected fake-clock symbol' >&2; exit 1; fi
