@@ -9,3 +9,5 @@
 *.sh text eol=lf
 # Embedded verbatim scratch patch; blank diff context lines keep their space.
 docs/internals/quantum-expiry-counts.md -whitespace
+
+docs/internals/native-boundary-exit-attribution.md -whitespace
