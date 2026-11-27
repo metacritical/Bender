@@ -15,7 +15,7 @@ for mode in 0 1 0; do
         grep -q 'BenderArray \*nxa_' "$out-native/native.c"
         cp "$out-native/native.c" "$root/on.c"
     else
-        ! grep -q 'BenderArray \*nxa_' "$out-native/native.c"
+        if grep -q 'BenderArray \*nxa_' "$out-native/native.c"; then echo "$out-native/native.c: unexpected match" >&2; exit 1; fi
         if [ -f "$root/off.c" ]; then cmp "$root/off.c" "$out-native/native.c"; else cp "$out-native/native.c" "$root/off.c"; fi
     fi
     BENDER_NO_PROFILE=1 "$out" >"$root/run-$mode.log" 2>&1

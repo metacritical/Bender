@@ -55,7 +55,7 @@ for kind in timed attribution; do
     nm -n "$out/$kind" > "$out/symbols-$kind.txt"
 done
 # Confirm measurement recompilation did not accidentally include the probes.
-! grep -E 'residual_(match_count|verify_count|hook)' "$out/symbols-timed.txt"
+if grep -E 'residual_(match_count|verify_count|hook)' "$out/symbols-timed.txt"; then echo "$out/symbols-timed.txt: unexpected match" >&2; exit 1; fi
 shasum -a 256 "$out/source.ben" "$out/driver.c" "$out/runtime.c" "$out/runtime-count.c" \
     "$out/generated/native.c" "$out/timed" "$out/attribution" >"$out/build.sha256"
 printf 'Build only: %s\n' "$out"

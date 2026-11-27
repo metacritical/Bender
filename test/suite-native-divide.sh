@@ -12,7 +12,7 @@ for flags in default strict all; do
  strict) BENDER_NO_PROFILE=1 BENDER_NATIVE_S4B=1 BENDER_NATIVE_STRICT_DIV=1 ./build/bender test/native-divide-emit.ben "$root/$flags.c" ;;
  all) BENDER_NO_PROFILE=1 BENDER_NATIVE_S4B=1 BENDER_NATIVE_STRICT_DIV=1 BENDER_NATIVE_MAIN_DIV=1 BENDER_NATIVE_MAIN_CFUN=1 BENDER_NATIVE_MAIN_REGION_V2=1 ./build/bender test/native-divide-emit.ben "$root/$flags.c" ;;
  esac
- ! grep -q 'nxdiv_right_' "$root/$flags.c"
+ if grep -q 'nxdiv_right_' "$root/$flags.c"; then echo "$root/$flags.c: unexpected match" >&2; exit 1; fi
  test "$(grep -c ': VM executes once' "$root/$flags.c")" -ge 5
  done
 cp "$root/default.c" "$root/divide.c"

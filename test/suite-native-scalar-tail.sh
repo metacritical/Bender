@@ -16,7 +16,7 @@ done
 BENDER_NATIVE_SCALAR_LOOP_TAIL=0 "$bender" test/native-scalar-tail-emit.ben "$root/loop.c" 810 >"$root/loop.log" 2>&1
 BENDER_NATIVE_SCALAR_LOOP_TAIL=1 "$bender" test/native-scalar-tail-emit.ben "$root/tail.c" 800 >"$root/tail.log" 2>&1
 BENDER_NATIVE_SCALAR_LOOP_TAIL=0 "$bender" test/native-scalar-tail-emit.ben "$root/off-cmp.c" 800 >"$root/off-cmp.log" 2>&1
-! grep -q BENDER_NATIVE_SCALAR_TAIL_HOOK "$root/loop.c"
+if grep -q BENDER_NATIVE_SCALAR_TAIL_HOOK "$root/loop.c"; then echo "$root/loop.c: unexpected match" >&2; exit 1; fi
 grep -q BENDER_NATIVE_SCALAR_TAIL_HOOK "$root/tail.c"
 for name in residency-tail-linear residency-tail-branch; do
     grep -q "$name" "$root/pipeline-1/native-executors.txt"

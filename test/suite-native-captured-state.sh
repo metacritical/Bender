@@ -11,12 +11,12 @@ for mode in unset off on; do
 done
 cmp "$tmp/unset/native.c" "$tmp/off/native.c"
 cmp "$tmp/unset/native-executors.txt" "$tmp/off/native-executors.txt"
-! grep -q ' gen-random$' "$tmp/off/native-executors.txt"
+if grep -q ' gen-random$' "$tmp/off/native-executors.txt"; then echo "$tmp/off/native-executors.txt: unexpected match" >&2; exit 1; fi
 grep -q '^1 gen-random$' "$tmp/on/native-executors.txt"
 # Generation-1 flags do not satisfy the exact reviewed definition predicate.
 BENDER_CODEGEN_SUPEROPS=0 BENDER_NATIVE_EXECUTORS=1 BENDER_NATIVE_CAPTURED_STATE_LEAF=1 \
   ./build/bender tools/callgraph.ben bench/benchmarksgame/fasta.ben --emit-native-lib "$tmp/gen1" >"$tmp/gen1.log" 2>&1
-! grep -q ' gen-random$' "$tmp/gen1/native-executors.txt"
+if grep -q ' gen-random$' "$tmp/gen1/native-executors.txt"; then echo "$tmp/gen1/native-executors.txt: unexpected match" >&2; exit 1; fi
 python3 - "$tmp/on/native.c" <<'PY'
 import pathlib, sys
 s=pathlib.Path(sys.argv[1]).read_text()

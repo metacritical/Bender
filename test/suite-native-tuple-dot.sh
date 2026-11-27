@@ -19,7 +19,7 @@ for i in 0 1; do
         test/fixtures/native-tuple-dot.ben --emit-native-lib "$root/pipeline-$i" >"$root/pipeline-$i.log" 2>&1
 done
 grep -q '^1 residency-tuple-dot$' "$root/pipeline-1/native-executors.txt"
-! grep -q BENDER_NATIVE_TUPLE_DOT_HOOK "$root/generic.c"
+if grep -q BENDER_NATIVE_TUPLE_DOT_HOOK "$root/generic.c"; then echo "$root/generic.c: unexpected match" >&2; exit 1; fi
 grep -q BENDER_NATIVE_TUPLE_DOT_HOOK "$root/pipeline-1/native.c"
 "$cc" -E -P -x c -DBENDER_NATIVE_TUPLE_DOT=0 "$root/resident.c" >"$root/kill.i"
 "$cc" -E -P -x c -DBENDER_NATIVE_TUPLE_DOT=0 "$root/off-cmp.c" >"$root/off.i"
