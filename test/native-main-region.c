@@ -57,7 +57,29 @@ static void borim_contract(BenderTable *env) {
  puts("borim-only descriptor: unflagged attachment refuses, explicit boundary contract accepts");bender_gcunroot(value);
 }
 /* Each descriptor contains only one shift and ret: borim cannot mask a
- * broken shift gate. Test before any registration of this function. */
+ * broken shift gate. The contract is versioned: 0 refuses every shift word,
+ * 1 (legacy boundaries) and 2 (masked native shifts) register, and any other
+ * value is refused, with or without shift words. Unknown versions and 0 are
+ * tried before any registration of the function they describe. */
+static const uint32_t unknown_shift_contracts[]={3,4,0x80000000u,UINT32_MAX};
+static BenderFunction *contract_descriptor(BenderTable *env,const char *source,BenderNativeCode *code,uint64_t *mask) {
+ Bender value;assert(!bender_dostring(env,source,"shift-contract",&value));
+ BenderFunction *f=bender_unwrap_function(value);bender_gcroot(value);
+ *mask=0;memset(code,0,sizeof *code);code->execute=boundary_only;
+ code->words=f->def->bytecode;code->region_mask=mask;code->length=f->def->bytecode_length;
+ code->slotcount=f->def->slotcount;code->arity=f->def->arity;code->min_arity=f->def->min_arity;
+ code->max_arity=f->def->max_arity;code->flags=f->def->flags;code->region_mask_words=1;
+ return f;
+}
+static void contract_refused(BenderFunction *f,BenderNativeCode *code,uint32_t version) {
+ code->shift_boundary_contract=version;assert(!bender_native_matches(f->def,code));
+ assert(!bender_native_register(f,code));assert(!f->def->native_code);
+}
+static void contract_registers(BenderFunction *f,BenderNativeCode *code,uint32_t version) {
+ code->shift_boundary_contract=version;assert(bender_native_matches(f->def,code));
+ assert(bender_native_register(f,code));assert(f->def->native_code==code);
+ f->def->native_code=NULL;f->def->native_verified=NULL;
+}
 static void shift_contracts(BenderTable *env) {
  const char *sources[]={
   "(asm {:arity 2 :slotcount 3 :bytecode '[(sl 2 0 1) (ret 2)]})",
@@ -67,18 +89,21 @@ static void shift_contracts(BenderTable *env) {
   "(asm {:arity 1 :slotcount 2 :bytecode '[(srim 1 0 1) (ret 1)]})",
   "(asm {:arity 1 :slotcount 2 :bytecode '[(sruim 1 0 1) (ret 1)]})"
  };
+ const unsigned nunknown=sizeof unknown_shift_contracts/sizeof *unknown_shift_contracts;
  for (unsigned i=0;i<sizeof sources/sizeof *sources;i++) {
-  Bender value; assert(!bender_dostring(env,sources[i],"shift-contract",&value));
-  BenderFunction *f=bender_unwrap_function(value);bender_gcroot(value);
-  uint64_t mask=0;BenderNativeCode code={0};code.execute=boundary_only;
-  code.words=f->def->bytecode;code.region_mask=&mask;code.length=f->def->bytecode_length;
-  code.slotcount=f->def->slotcount;code.arity=f->def->arity;code.min_arity=f->def->min_arity;
-  code.max_arity=f->def->max_arity;code.flags=f->def->flags;code.region_mask_words=1;
-  assert(!bender_native_matches(f->def,&code));assert(!bender_native_register(f,&code));
-  code.shift_boundary_contract=1;assert(bender_native_matches(f->def,&code));assert(bender_native_register(f,&code));
-  f->def->native_code=NULL;f->def->native_verified=NULL;bender_gcunroot(value);
+  uint64_t mask;BenderNativeCode code;BenderFunction *f=contract_descriptor(env,sources[i],&code,&mask);
+  contract_refused(f,&code,0);
+  for (unsigned u=0;u<nunknown;u++) contract_refused(f,&code,unknown_shift_contracts[u]);
+  contract_registers(f,&code,1);contract_registers(f,&code,2);
+  assert(bender_gcunroot(bender_wrap_function(f)));
  }
- puts("six shift-only descriptors: unflagged refuse, boundary contract registers");
+ /* A shift-free descriptor needs no contract, yet an unknown one still refuses. */
+ uint64_t mask;BenderNativeCode code;
+ BenderFunction *f=contract_descriptor(env,"(asm {:arity 2 :slotcount 3 :bytecode '[(add 2 0 1) (ret 2)]})",&code,&mask);
+ for (unsigned u=0;u<nunknown;u++) contract_refused(f,&code,unknown_shift_contracts[u]);
+ contract_registers(f,&code,0);contract_registers(f,&code,1);contract_registers(f,&code,2);
+ assert(bender_gcunroot(bender_wrap_function(f)));
+ puts("six shift-only descriptors: contract 0 and unknown versions refuse, 1 and 2 register; unknown refuses without shifts");
 }
 static void needsenv_refusal(BenderTable *env,BenderFunction *mainfn) {
  Bender value;const char *source="(fn [a b] (var local a) (def inner (fn [] local)) (+ (inner) b))";
@@ -178,6 +203,8 @@ int main(int argc,char **argv) {
  shift_contracts(env);
  assert(mainfn->def->bytecode_length==79);
  BenderNativeCode unmarked=nx_2_code;unmarked.shift_boundary_contract=0;assert(!bender_native_matches(mainfn->def,&unmarked));assert(!bender_native_register(mainfn,&unmarked));
+ /* The boxed main region stamps the legacy contract; unknown versions refuse. */
+ assert(nx_2_code.shift_boundary_contract==1);unmarked.shift_boundary_contract=3;assert(!bender_native_matches(mainfn->def,&unmarked));assert(!bender_native_register(mainfn,&unmarked));
  assert(bender_native_register(mainfn,&nx_2_code));assert(bender_native_register(callee,&nx_1_code));
  printf("frozen callee descriptor flags=%08x NEEDSENV=%d HASENVS=%d envs=%d\n",(unsigned)nx_1_code.flags,!!(callee->def->flags&BENDER_FUNCDEF_FLAG_NEEDSENV),!!(callee->def->flags&BENDER_FUNCDEF_FLAG_HASENVS),callee->def->environments_length);
  assert(!(callee->def->flags&BENDER_FUNCDEF_FLAG_NEEDSENV)&&callee->def->environments_length==1);

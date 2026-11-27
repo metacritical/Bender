@@ -102,6 +102,11 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
             d->defs_length || d->named_args_count ||
             (d->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_NEEDSENV |
                          BENDER_FUNCDEF_FLAG_STRUCTARG | BENDER_FUNCDEF_FLAG_NAMEDARGS))) return 0;
+    /* AI-authored: versioned shift contract (bender.h). 0 = none, 1 = legacy
+     * shift boundaries / narrow guarded boxed-main shifts, 2 = masked shifts
+     * under the VM's operand guards. A version this runtime does not know
+     * promises semantics it cannot check: refuse it, shifts or not. */
+    if (n->shift_boundary_contract > 2u) return 0;
     if (!n->region_mask || n->region_mask_words != (n->length + 63) / 64) return 0;
     if (memcmp(d->bytecode, n->words, (size_t)n->length * sizeof(uint32_t))) return 0;
     for (int32_t i = 0; i < n->constants_length; i++) {
@@ -171,9 +176,11 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
             case JOP_SHIFT_LEFT: case JOP_SHIFT_LEFT_IMMEDIATE:
             case JOP_SHIFT_RIGHT: case JOP_SHIFT_RIGHT_IMMEDIATE:
             case JOP_SHIFT_RIGHT_UNSIGNED: case JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE:
-                /* Only reviewed descriptor contract admits these words:
-                 * out-of-region shifts are boundaries; guarded in-region
-                 * shifts stay strictly within the VM's defined domain. */
+                /* Only a reviewed descriptor contract admits these words:
+                 * 1 (VM boundaries or the boxed main region's narrow guarded
+                 * slim, still exact under masked VM semantics) or 2 (masked
+                 * native shifts under VM operand guards). Zero, including
+                 * older unmarked descriptors, is refused. */
                 if (!n->shift_boundary_contract) return 0;
                 break;
             case JOP_DIVIDE: case JOP_DIVIDE_NUM:

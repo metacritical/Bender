@@ -53,3 +53,16 @@ Option A is adopted. Shift opcodes remain VM boundaries except for the existing
 guarded boxed-main in-region `slim 1` path, which executes natively within its
 validated nonnegative, non-overflowing domain and therefore agrees. Broader native
 lowering can be implemented and independently tested in a follow-up.
+
+**Native follow-up (AI-authored).** Ordinary frame executors now lower all six
+shift opcodes natively (`tools/loop-executor-shift.ben`): the same int32 / uint32
+operand guards as the VM, then exact copies of the `src/core/util.h` helpers. A
+non-number, non-integral or out-of-range operand exits before any effect at the
+shift's PC, so overload dispatch and errors stay with the VM. Such descriptors
+carry `shift_boundary_contract` 2; the boxed main region keeps its legacy shift
+handling and contract 1; the registry refuses any value other than 0, 1 and 2.
+`test/suite-native-shifts.sh` differentially tests the input-class matrix above
+against the interpreter and asserts that in-domain operands never exit at a
+shift. The abstract `int/s64` and `int/u64` shift methods
+(`src/core/inttypes.c` `OPMETHOD`) still shift in C without range or sign
+checks; that interpreter issue is separate and untouched here.

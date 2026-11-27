@@ -1,0 +1,87 @@
+# AI-authored native lowering of the six numeric shift opcodes (sl, sr, sru,
+# slim, srim, sruim) for the whole-function VM-frame executors emitted by
+# tools/loop-executor.ben.
+#
+# The VM defines shifts by masking the count to five bits (a78901c02,
+# src/core/util.h): signed left wraps modulo 2^32, signed right is
+# arithmetic, unsigned right is logical on uint32. Native code performs that
+# exact operation only inside the VM's own numeric operand domain: both
+# operands are numbers and integral, the lhs is within int32 (uint32 for the
+# unsigned opcodes) and a register count is within int32. Anything else --
+# overload dispatch (lhs :<< / :>>, rhs :r<< / :r>>), a missing method,
+# integrality or range errors -- exits before any effect at the original PC,
+# so the VM performs it exactly once. Executors that lower shifts this way
+# carry descriptor shift_boundary_contract 2 (src/core/native_registry.c).
+#
+# Written without gensym-producing macros (short-fn, each/for/seq/case,
+# and/or on non-symbols) so loading it does not renumber the analysed
+# program's gensyms.
+
+# Exact C copies of bender_shift_signed / bender_shl32 / bender_shr32 /
+# bender_ushr32 (src/core/util.h, not visible to generated code). The guard
+# keeps one shared definition per translation unit however many executors,
+# standalone or concatenated, emit it; executors without a lowered shift do
+# not emit it, so their bytes are unchanged.
+(def helpers
+  ``#ifndef NX_SHIFT32_HELPERS
+#define NX_SHIFT32_HELPERS 1
+static inline int32_t nx_shift_signed32(uint32_t u) {
+    return (int32_t)(u <= INT32_MAX ? (int64_t)u : (int64_t)u - INT64_C(4294967296));
+}
+static inline int32_t nx_shl32(int32_t x, int32_t n) {
+    return nx_shift_signed32((uint32_t)((uintmax_t)(uint32_t)x << ((uint32_t)n & 31u)));
+}
+static inline int32_t nx_shr32(int32_t x, int32_t n) {
+    uint32_t k = (uint32_t)n & 31u, u = (uint32_t)x;
+    uint32_t r = (uint32_t)((uintmax_t)u >> k);
+    if (x < 0 && k) r |= (uint32_t)((uintmax_t)UINT32_MAX << (32u - k));
+    return nx_shift_signed32(r);
+}
+static inline uint32_t nx_ushr32(uint32_t x, int32_t n) {
+    return (uint32_t)((uintmax_t)x >> ((uint32_t)n & 31u));
+}
+#endif``)
+
+# uint32-domain lhs guard for sru/sruim, the twin of NX_INT32 in
+# loop-executor.ben: number, integral and 0..UINT32_MAX (bender_checkuintrange),
+# else exit to the VM at the original PC. Defined and undefined per executor,
+# only where an unsigned shift uses it.
+(def uint32-guard
+  (string
+    "\n#define NX_UINT32(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } "
+    "{ double nxd_ = bender_unwrap_number(s[S]); "
+    "if (!(nxd_ >= 0.0 && nxd_ <= 4294967295.0 && nxd_ == (double)(uint32_t)nxd_)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } } while (0)"))
+
+(defn- unsigned-op? [op] (if (= op 'sru) true (= op 'sruim)))
+
+# nil when the bytecode has no shift (in the `shifts` opcode set), :unsigned
+# when some shift needs the uint32 guard, otherwise :signed.
+(defn census [shifts bytecode]
+  (var found nil)
+  (var i 0)
+  (while (< i (length bytecode))
+    (def op ((bytecode i) 0))
+    (if (get shifts op)
+      (if (unsigned-op? op) (set found :unsigned)
+        (if (nil? found) (set found :signed))))
+    (++ i))
+  found)
+
+# One guarded shift at PC k: (op a c z) with a the destination, c the lhs
+# slot and z the count slot or immediate. All guards precede the single
+# store. An immediate is the disassembled operand: slim/srim read it signed
+# (the VM's CS); sruim disassembles it unsigned (0..255) while the VM reads
+# the same byte through CS, and both have the same low five bits, which is
+# all the masked count uses.
+(defn emit [out k op a c z]
+  (def unsigned (unsigned-op? op))
+  (def imm (if (= op 'slim) true (if (= op 'srim) true (= op 'sruim))))
+  (def helper (if (if (= op 'sl) true (= op 'slim)) "nx_shl32"
+                (if unsigned "nx_ushr32" "nx_shr32")))
+  (out "NX_TICK();")
+  (out (if unsigned "NX_UINT32(" "NX_INT32(") (string c) "," (string k) ");")
+  (if imm nil (out "NX_INT32(" (string z) "," (string k) ");"))
+  (out "s[" (string a) "] = bender_wrap_number((double)" helper "(("
+       (if unsigned "uint32_t" "int32_t") ")bender_unwrap_number(s[" (string c) "]), "
+       (if imm (string "(int32_t)(" z ")") (string "(int32_t)bender_unwrap_number(s[" z "])"))
+       ")); NX_RETIRE(" (string k) ");"))

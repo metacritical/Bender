@@ -1360,7 +1360,12 @@ typedef struct BenderNativeCode {
     const uint64_t *region_mask; /* bit per instruction PC: native entry allowed */
     int32_t length, slotcount, arity, min_arity, max_arity, flags, constants_length;
     int32_t region_mask_words; /* == (length + 63) / 64 when length > 0 */
-    uint32_t shift_boundary_contract; /* shifts/borim guarded in defined domain or VM boundaries; default 0 */
+    /* Shift/borim contract version; the registry refuses any other value.
+     * 0: no shift or borim words admitted (default). 1: legacy -- shifts are
+     * VM boundaries or the boxed main region's narrow guarded slim/borim.
+     * 2: shifts may also run the VM's masked semantics natively under its
+     * operand guards (src/core/util.h; else a pre-effect VM exit). */
+    uint32_t shift_boundary_contract;
     const uint64_t *known_capture_mask; /* proven plain-call sites; same mask length */
 } BenderNativeCode;
 /* Explicitly attach one structurally matching descriptor to a function.

@@ -9,6 +9,7 @@
 (import ./native-main-select :as main-region)
 
 (import ./loop-executor-call :as call-ladder)
+(import ./loop-executor-shift :as shift-lower)
 (import ./native-numeric-loop :as numeric-loop)
 
 # Load verified scalar lowering only on explicit opt-in; disabled codegen keeps
@@ -111,9 +112,9 @@ static inline int nx_checkint(Bender x) {
                   'ltim "<" 'gtim ">" 'eqim "==" 'neqim "!="})
 (def immediate {'addim true 'subim true 'mulim true 'ltim true 'gtim true 'eqim true 'neqim true})
 (def branches {'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
-# Bitwise operations use guarded int32 lowering. Ordinary shifts exit before
-# effects: the VM uses C shifts with a narrower defined domain than masked/
-# wrapping operations. The opt-in boxed main region has its own guarded slim.
+# Bitwise operations use guarded int32 lowering. Ordinary shifts run the VM's
+# masked semantics under its operand guards (tools/loop-executor-shift.ben);
+# the opt-in boxed main region keeps its own boundaries and guarded slim.
 (def bitwise {'band "&" 'bor "|" 'bxor "^"})
 (def shifts {'sl true 'sr true 'slim true 'srim true 'sru true 'sruim true})
 (def simple {'noop true 'ret true 'retn true 'ldn true 'ldt true 'ldf true
@@ -450,6 +451,9 @@ static inline int nx_checkint(Bender x) {
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
   (def s3-used (if has-eq true (not (empty? field-pcs))))
+  # nil, :signed or :unsigned. The boxed main region lowers its own shifts.
+  (def shift-use (if main nil (shift-lower/census shifts (d :bytecode))))
+  (if shift-use (out shift-lower/helpers))
   (when numeric-loop? (out "#include <float.h>"))
   (if tuple-read? (out "#if !defined(BENDER_NATIVE_TUPLE_READ) || BENDER_NATIVE_TUPLE_READ\n#include <float.h>\n#include <math.h>\n#endif"))
   (if tuple-dot? (out "#if !defined(BENDER_NATIVE_TUPLE_DOT) || BENDER_NATIVE_TUPLE_DOT\n#include <float.h>\n#include <math.h>\n#endif"))
@@ -552,6 +556,7 @@ static inline int nx_checkint(Bender x) {
        # boxed op raises identically.
        "\n#define NX_INT32(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } { double nxd_ = bender_unwrap_number(s[S]); "
        "if (!(nxd_ >= -2147483648.0 && nxd_ <= 2147483647.0 && nxd_ == (double)(int32_t)nxd_)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } } while (0)"
+       (if (= shift-use :unsigned) shift-lower/uint32-guard "")
        "")
   (if main (((main 'entry-hook) :value) out main-plan))
   (def dispatch-start (- (length b) 1))
@@ -901,7 +906,8 @@ static inline int nx_checkint(Bender x) {
              "(bender_unwrap_number(s[" (string c) "]) " (or (get arithmetic op) (get comparisons op))
              " " (if (get immediate op) (string "(double)(" z ")")
                     (string "bender_unwrap_number(s[" z "])") ) ");"))
-      # Bitwise operations use int32-domain guards; shifts exit separately.
+      # Bitwise operations use int32-domain guards; shifts lower in
+      # tools/loop-executor-shift.ben under the same int32/uint32 guards.
       (get bitwise op)
       (do
         (out "NX_TICK();")
@@ -916,8 +922,7 @@ static inline int nx_checkint(Bender x) {
         (out "NX_INT32(" (string c) "," (string k) ");")
         (out "s[" (string a) "] = bender_wrap_number((double)(int32_t)(~"
              "(int32_t)bender_unwrap_number(s[" (string c) "])));"))
-      (get shifts op)
-      (out "NX_BOUNDARY(" (string k) "); /* VM owns shift semantics */")
+      (get shifts op) (shift-lower/emit out k op a c z)
       (or (= op 'jmp) (get branches op))
       (do
         (def delta (if (= op 'jmp) a c))
@@ -943,6 +948,7 @@ static inline int nx_checkint(Bender x) {
       (= op 'noop) nil
       (out "NX_BOUNDARY(" (string k) "); /* unsupported, before effects */")))
   (out "#undef NX_NUM\n#undef NX_EXIT\n#undef NX_BOUNDARY\n"
+       (if (= shift-use :unsigned) "#undef NX_UINT32\n" "")
        "#undef NX_RETIRE\n#undef NX_COMMIT_NONE\n#undef NX_ARRAY_PUT\n#undef NX_BUFFER_PUT\n#undef NX_TABLE_PUT\n#undef NX_ENTRY\n#undef NX_EDGE\n#undef NX_TICK\n#undef NX_FALLBACK\n#undef NX_VMEXIT\n#undef NX_CONT\n#undef NX_FLUSH\n}")
   (def function-end (length b))
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC pop_options\n#endif")
@@ -951,8 +957,12 @@ static inline int nx_checkint(Bender x) {
        (string/join (map string [(length (d :bytecode)) (d :slotcount) (d :arity)
                                  (d :min-arity) (d :max-arity) (d :flags)
                                  (length (or (d :constants) []))]) ",") ","
+       # shift_boundary_contract: 1 = legacy boxed-main shift handling,
+       # 2 = masked shifts under VM operand guards; omitted (0) without shifts.
+       # (Same test as shift-use; this spelling keeps the module's gensym
+       # count, which the analysed program's gensym names depend on.)
        (string (length mask)) (if main (string ",1," tag "_capture_mask};")
-         (if (some |(get shifts ($ 0)) (d :bytecode)) ",1,NULL};" "};")))
+         (if (some |(get shifts ($ 0)) (d :bytecode)) ",2,NULL};" "};")))
   (def pc0 (pc0-module))
   (if pc0
     (if (((pc0 'eligible?) :value) d (if numeric-sum? true (if numeric-loop? true (if tuple-read? true (if tuple-dot? true scalar-region)))))
