@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix='callprof-mutation-') as tmp:
     work = pathlib.Path(tmp)
     subprocess.run(f'git archive HEAD | tar -xf - -C "{work}"', cwd=root, shell=True, check=True)
     overlay = ['Makefile', 'meson.build', 'src/boot/boot.ben', 'src/core/callprof.c',
-               'src/core/callprof.h', 'src/core/vm.c', 'src/core/state.c', 'src/core/os.c',
+               'src/core/callprof.h', 'src/core/callprof_ident.c', 'src/core/callprof_ident.h', 'src/core/vm.c', 'src/core/state.c', 'src/core/os.c',
                'src/core/ev.c', 'src/core/proc.c', 'test/c/test-callprof-admission.c',
                'test/c/test-callprof-routes.c']
     for name in overlay:

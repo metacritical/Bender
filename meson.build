@@ -132,6 +132,8 @@ core_headers = [
   'src/core/compile.h',
   'src/core/gc_internal.h',
   'src/core/compile_internal.h',
+  'src/core/callprof.h',
+  'src/core/callprof_ident.h',
   'src/core/bytecode_internal.h',
   'src/core/bytecode_capture_model.h',
   'src/core/native_strict_fp.h',
@@ -231,6 +233,7 @@ core_src = [
   'src/core/callprof.c',
   'src/core/wrap.c',
   'src/core/superops.c',
+  'src/core/callprof_ident.c',
   'src/core/native_inline.c',
   'src/core/native_spec.c'
 ]

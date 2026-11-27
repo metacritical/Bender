@@ -312,6 +312,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/vm_site_profile.c \
 				   src/core/callprof.c \
 				   src/core/wrap.c \
+				   src/core/callprof_ident.c \
 				   src/core/superops.c \
 				   src/core/native_inline.c \
 				   src/core/native_spec.c
@@ -1176,3 +1177,14 @@ test-callprof-disabled:
 	./build/test-callprof-disabled
 	$(HOSTCC) $(BUILD_CFLAGS) -UBENDER_CALLPROF -Isrc/core -c src/core/callprof.c -o build/callprof-disabled.o
 	@if nm build/callprof-disabled.o | grep -E '[[:space:]]_?callprof_' >/dev/null; then echo 'unexpected callprof symbol' >&2; exit 1; fi
+
+# AI-authored standalone identity fixture; no VM instrumentation.
+.PHONY: test-callprof-ident test-callprof
+test-callprof-ident:
+	@mkdir -p build
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_CALLPROF -UNDEBUG -Isrc/core test/c/test-callprof-ident.c src/core/callprof_ident.c -o build/test-callprof-ident
+	./build/test-callprof-ident
+	python3 test/callprof-ident-mutation.py
+
+test-callprof: test-callprof-admission test-callprof-disabled test-callprof-ident
+	@if test -f $(BENDER_STATIC_LIBRARY) && nm $(BENDER_STATIC_LIBRARY) 2>/dev/null | grep -q 'callprof_test_before_create'; then $(MAKE) test-callprof-routes test-callprof-runtime; else echo 'ERROR: build library with BENDER_CALLPROF and BENDER_CALLPROF_TEST to run routes' >&2; exit 1; fi

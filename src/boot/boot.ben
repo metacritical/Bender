@@ -7687,7 +7687,8 @@
      "src/core/superops.h"
      "src/core/vm_superops.h"
      "src/core/vm_site_profile.h"
-     "src/core/callprof.h"])
+     "src/core/callprof.h"
+     "src/core/callprof_ident.h"])
 
   (def core-sources
     ["src/core/abstract.c"
@@ -7789,6 +7790,7 @@
      "src/core/callprof.c"
      "src/core/vm_site_profile.c"
      "src/core/vm.c"
+     "src/core/callprof_ident.c"
      "src/core/wrap.c"
      # AI-authored (bytecode increment 2). Last, so that no function before
      # it moves (layout-sensitive; see docs/internals/bytecode-module-map.md).
