@@ -63,6 +63,42 @@ carry `shift_boundary_contract` 2; the boxed main region keeps its legacy shift
 handling and contract 1; the registry refuses any value other than 0, 1 and 2.
 `test/suite-native-shifts.sh` differentially tests the input-class matrix above
 against the interpreter and asserts that in-domain operands never exit at a
-shift. The abstract `int/s64` and `int/u64` shift methods
-(`src/core/inttypes.c` `OPMETHOD`) still shift in C without range or sign
-checks; that interpreter issue is separate and untouched here.
+shift. The abstract `int/s64` and `int/u64` shift methods were a separate
+interpreter issue; see the next section.
+
+## 64-bit abstract integers (`int/s64`, `int/u64`)
+
+**AI-authored. The user chose Java's `long` rules.** The `:<<` and `:>>`
+methods of `int/s64` and `int/u64` used to compute `(T)(uint64_t)x << count`
+(`OPMETHOD` in `src/core/inttypes.c`), which was undefined for a negative
+`int/s64` left operand and for any count outside 0..63, and
+implementation-defined for a negative `int/s64` right shift. They are now
+`SHIFTMETHOD`s that call `bender_shl64`, `bender_shr64`, `bender_ushl64` and
+`bender_ushr64` in `src/core/util.h`:
+
+- only the low 6 bits of each count are used (-1 acts as 63, 64 as 0);
+- left shifts wrap modulo 2^64; `int/s64` maps the uint64 result back exactly
+  with `bender_shift_signed64`, not with an out-of-range cast;
+- `int/s64` right shifts are arithmetic (explicit sign fill) and `int/u64`
+  right shifts are logical;
+- only `uintmax_t` values are shifted, always by 0..63.
+
+These parts are unchanged. A count is converted like any other operand of the
+receiver's type (`bender_unwrap_s64` or `bender_unwrap_u64`). A number count
+must be an integer within plus or minus 2^53; for `int/u64` it must be within
+0..2^53, so a negative number count on `int/u64` is an error. A string count
+is parsed, and an `int/s64` or `int/u64` count supplies its bit pattern. The
+receiver decides the result type. The methods stay variadic and mask every
+count. There are no `:r<<` or `:r>>` methods, so a number left operand with an
+abstract count still raises "could not find method". `brushift`, `sru` and
+`sruim` dispatch to the same `:>>` method as `brshift`, so an `int/s64` stays
+arithmetic there. The LVN folder only folds small numeric constants, and the
+VM and native executors hand abstract operands to these methods. Generated
+callgraph u64 kernels (`tools/callgraph-tier-a.ben`) emit `x << (count & 63)`
+and abort on a negative count; for the counts they admit, this agrees with
+`int/u64`.
+
+`test/suite-shift-semantics-64.ben` checks every opcode, core function and
+method path against expectations generated with big integers, and `make
+test-shift-ubsan` runs it under UBSan. `test/fixtures/native-shift-boundary.ben`
+sends the same value and count classes through native shift exits.

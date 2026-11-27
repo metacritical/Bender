@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file.
 
 ## Unreleased
+- Define `int/s64` and `int/u64` shifts like Java's `long`: each count is
+  masked to 0..63 (-1 acts as 63, 64 as 0), left shifts wrap modulo 2^64,
+  `int/s64` right shifts sign-extend and `int/u64` right shifts are logical.
+  The methods previously used raw C shifts: undefined for counts outside
+  0..63 and for left shifts of negative `int/s64` values, and
+  implementation-defined for right shifts of negative values. Count
+  conversion and errors are unchanged.
 - Define numeric 32-bit shift counts by masking to 0..31; signed left shifts
   wrap and signed right shifts sign-extend.
 - Add `thread/new`, `thread/join`, and `thread/alive?` for value-returning

@@ -1219,6 +1219,7 @@ test-vm-clock:
 test-shift-ubsan: build/c/bender.c build/bender.h
 	$(HOSTCC) $(BUILD_CFLAGS) -fsanitize=undefined -fno-sanitize-recover=undefined -Ibuild $(LDFLAGS) -o build/bender-shift-ubsan build/c/bender.c src/mainclient/shell.c $(CLIBS)
 	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics.ben
+	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics-64.ben
 
 # AI-authored isolated internal poll scaffold checks.
 .PHONY: test-native-poll-v2

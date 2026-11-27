@@ -1361,19 +1361,24 @@ BenderTable *bender_core_env(BenderTable *replacements) {
     templatize_varop(env, BENDER_FUN_LSHIFT, "blshift", 1, 1, JOP_SHIFT_LEFT,
                      JDOC("(blshift & ns)\n\n"
                           "Left-fold 32-bit signed shifts; each count is masked to 0..31. "
-                          "Left shifts wrap modulo 2^32. With no arguments return 1; "
-                          "with one argument shift 1 by that argument."));
+                          "Left shifts wrap modulo 2^32. An `int/s64` or `int/u64` left "
+                          "operand shifts in 64 bits instead: its counts are masked to "
+                          "0..63 and the shift wraps modulo 2^64. With no arguments "
+                          "return 1; with one argument shift 1 by that argument."));
     templatize_varop(env, BENDER_FUN_RSHIFT, "brshift", 1, 1, JOP_SHIFT_RIGHT,
                      JDOC("(brshift & ns)\n\n"
                           "Left-fold arithmetic 32-bit signed right shifts; each count is "
-                          "masked to 0..31. With no arguments return 1; with one "
+                          "masked to 0..31. An `int/s64` left operand shifts "
+                          "arithmetically and an `int/u64` logically in 64 bits, with "
+                          "counts masked to 0..63. With no arguments return 1; with one "
                           "argument shift 1 by that argument."));
     templatize_varop(env, BENDER_FUN_RSHIFTU, "brushift", 1, 1, JOP_SHIFT_RIGHT_UNSIGNED,
                      JDOC("(brushift & ns)\n\n"
                           "Left-fold logical 32-bit unsigned right shifts; each count is "
                           "masked to 0..31. Numeric left operands must be unsigned 32-bit "
-                          "integers. With no arguments return 1; with one argument "
-                          "shift 1 by that argument."));
+                          "integers. An `int/s64` or `int/u64` left operand uses the "
+                          "same 64-bit right shift as `brshift`. With no arguments "
+                          "return 1; with one argument shift 1 by that argument."));
 
     /* Variadic comparators */
     templatize_comparator(env, BENDER_FUN_GT, ">", 0, JOP_GREATER_THAN,

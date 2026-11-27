@@ -439,6 +439,21 @@ static BENDER_CFUNCTION_ALIGN Bender cfun_it_##type##_##name##i(int32_t argc, Be
     return bender_wrap_abstract(box); \
 } \
 
+/*
+ * AI-authored: 64-bit shifts follow Java's long rules. Each count is
+ * converted like any other operand of the receiver's type, then only its
+ * low 6 bits are used; the helpers in util.h shift unsigned values only.
+ */
+#define SHIFTMETHOD(T, type, name, fn) \
+static BENDER_CFUNCTION_ALIGN Bender cfun_it_##type##_##name(int32_t argc, Bender *argv) { \
+    bender_arity(argc, 2, -1); \
+    T *box = bender_abstract(&bender_##type##_type, sizeof(T)); \
+    *box = bender_unwrap_##type(argv[0]); \
+    for (int32_t i = 1; i < argc; i++) \
+        *box = fn(*box, bender_unwrap_##type(argv[i])); \
+    return bender_wrap_abstract(box); \
+} \
+
 #define UNARYMETHOD(T, type, name, oper) \
 static BENDER_CFUNCTION_ALIGN Bender cfun_it_##type##_##name(int32_t argc, Bender *argv) { \
     bender_fixarity(argc, 1); \
@@ -564,8 +579,8 @@ OPMETHOD(int64_t, s64, and, &)
 OPMETHOD(int64_t, s64, or, |)
 OPMETHOD(int64_t, s64, xor, ^)
 UNARYMETHOD(int64_t, s64, not, ~)
-OPMETHOD(int64_t, s64, lshift, <<)
-OPMETHOD(int64_t, s64, rshift, >>)
+SHIFTMETHOD(int64_t, s64, lshift, bender_shl64)
+SHIFTMETHOD(int64_t, s64, rshift, bender_shr64)
 OPMETHOD(uint64_t, u64, add, +)
 OPMETHOD(uint64_t, u64, sub, -)
 OPMETHODINVERT(uint64_t, u64, sub, -)
@@ -580,10 +595,11 @@ OPMETHOD(uint64_t, u64, and, &)
 OPMETHOD(uint64_t, u64, or, |)
 OPMETHOD(uint64_t, u64, xor, ^)
 UNARYMETHOD(uint64_t, u64, not, ~)
-OPMETHOD(uint64_t, u64, lshift, <<)
-OPMETHOD(uint64_t, u64, rshift, >>)
+SHIFTMETHOD(uint64_t, u64, lshift, bender_ushl64)
+SHIFTMETHOD(uint64_t, u64, rshift, bender_ushr64)
 
 #undef OPMETHOD
+#undef SHIFTMETHOD
 #undef DIVMETHOD
 #undef DIVMETHOD_SIGNED
 #undef COMPMETHOD

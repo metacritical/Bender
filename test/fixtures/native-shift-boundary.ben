@@ -3,7 +3,8 @@
 # argument selects operands: "domain" (only the VM's numeric shift domain,
 # lowered natively), "edge" (only operands the VM dispatches or rejects, which
 # must exit to the VM before effects) or "all" (default: both, in that order).
-# Inputs follow test/suite-shift-semantics.ben. Under an AOT image the run
+# Inputs follow test/suite-shift-semantics.ben and, for int/s64 and int/u64,
+# test/suite-shift-semantics-64.ben. Under an AOT image the run
 # also reports VM exits per opcode on stderr (test/suite-native-shifts.sh).
 (def mode (get (dyn :args) 1 "all"))
 (unless (index-of mode ["all" "domain" "edge"]) (error (string "unknown mode " mode)))
@@ -90,13 +91,19 @@
                         4294967296 -4294967295 1e10 ;bad-operands])
 (def counts-edge [0.5 -1.5 math/nan math/inf (- math/inf) 2147483648
                   -2147483649 4294967296 ;bad-operands (int/s64 3) (int/u64 2)])
-# Abstract integer receivers run their own :<< / :>> methods. Those methods
-# shift in C without range checks (src/core/inttypes.c), so these operands
-# stay inside C's defined range: nonnegative values, counts 0..33.
-(def abstract-lhs [(int/s64 5) (int/u64 9)])
-(def abstract-counts [0 1 31 32 33])
-(def abstract-immediates [sl-0 sr-0 sru-0 sl-1 sr-1 sru-1 sl-31 sr-31 sru-31
-                          sl-32 sr-32 sru-32 sl-33 sr-33 sru-33])
+# Abstract integer receivers run their own 64-bit :<< / :>> methods, which
+# mask each count to 6 bits (src/core/inttypes.c, src/core/util.h), so every
+# value and count class applies: negative and extreme int/s64, UINT64_MAX,
+# and number, int/s64 and int/u64 counts (a negative number count is an
+# int/u64 conversion error). Inputs follow test/suite-shift-semantics-64.ben.
+(def abstract-lhs [(int/s64 5) (int/s64 -5) (int/s64 -1)
+                   (int/s64 "-9223372036854775808") (int/s64 "9223372036854775807")
+                   (int/u64 9) (int/u64 "9223372036854775808")
+                   (int/u64 "18446744073709551615")])
+(def abstract-counts [-128 -65 -64 -1 0 1 31 32 33 63 64 65 127 4294967297
+                      (int/s64 -1) (int/s64 65) (int/u64 64)
+                      (int/u64 "18446744073709551615")])
+(def abstract-immediates [;signed-immediates ;unsigned-immediates])
 
 (when domain?
   (each f [left right]

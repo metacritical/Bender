@@ -53,6 +53,34 @@ static inline uint32_t bender_ushr32(uint32_t x, int32_t n) {
     return (uint32_t)((uintmax_t)x >> ((uint32_t)n & 31u));
 }
 
+/* AI-authored 64-bit shift semantics for int/s64 and int/u64 (Java's long):
+ * the count's low 6 bits are used (-1 acts as 63, 64 as 0), left shifts
+ * wrap, s64 right shifts are arithmetic and u64 right shifts logical. Only
+ * uintmax_t values (unsigned, at least 64 bits, never promoted to a signed
+ * type) are shifted, always by 0..63; results return to int64_t only through
+ * the exact conversion in bender_shift_signed64. */
+static inline unsigned bender_shift_count64(uint64_t n) {
+    return (unsigned)(n & 63u);
+}
+static inline int64_t bender_shift_signed64(uint64_t u) {
+    return u <= (uint64_t)INT64_MAX ? (int64_t)u : -(int64_t)(UINT64_MAX - u) - 1;
+}
+static inline uint64_t bender_ushl64(uint64_t x, uint64_t n) {
+    return (uint64_t)((uintmax_t)x << bender_shift_count64(n));
+}
+static inline uint64_t bender_ushr64(uint64_t x, uint64_t n) {
+    return (uint64_t)((uintmax_t)x >> bender_shift_count64(n));
+}
+static inline int64_t bender_shl64(int64_t x, int64_t n) {
+    return bender_shift_signed64(bender_ushl64((uint64_t)x, (uint64_t)n));
+}
+static inline int64_t bender_shr64(int64_t x, int64_t n) {
+    unsigned k = bender_shift_count64((uint64_t)n);
+    uint64_t r = bender_ushr64((uint64_t)x, k);
+    if (x < 0 && k) r |= (uint64_t)((uintmax_t)UINT64_MAX << (64u - k));
+    return bender_shift_signed64(r);
+}
+
 #ifdef BENDER_EV
 #ifndef BENDER_WINDOWS
 #include <pthread.h>
