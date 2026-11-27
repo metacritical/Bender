@@ -1506,6 +1506,18 @@ BENDER_API int32_t bender_native_core_predicate_vm_polls(Bender callee);
  * `put table key nil` for a pure key (bender_table_put's removal);
  * _core_predicate_n evaluates a core predicate without polling and returns
  * the VM's poll count for the call (0: not handled, nothing done). */
+/* Shared divide requires supported FP barriers and always-lock-free atomics. */
+#if defined(BENDER_NATIVE_DIVIDE_SHARED) && BENDER_NATIVE_DIVIDE_SHARED && \
+    (defined(__clang__) || (defined(__GNUC__) && (__GNUC__ * 100 + __GNUC_MINOR__ >= 407))) && \
+    defined(__GCC_ATOMIC_INT_LOCK_FREE) && __GCC_ATOMIC_INT_LOCK_FREE == 2 && \
+    (defined(__aarch64__) || defined(__x86_64__)) && !defined(__plan9__) && !defined(BENDER_PLAN9)
+#define BENDER_NATIVE_DIVIDE_AVAILABLE 1
+BENDER_API int bender_native_divide_enabled(void);
+BENDER_API void bender_native_divide_init(void);
+BENDER_API Bender bender_numeric_divide_shared(double lhs, double rhs);
+#else
+#define BENDER_NATIVE_DIVIDE_AVAILABLE 0
+#endif
 BENDER_API extern int bender_native_s4;
 BENDER_API int bender_native_s4_enter_ok(BenderFiber *f, int32_t maxp);
 BENDER_API int32_t bender_native_s4_force_budget(void);

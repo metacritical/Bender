@@ -275,6 +275,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_link.c \
 				   src/core/native_predicates.c \
 				   src/core/native_strict_fp.c \
+				   src/core/native_divide.c \
 				   src/core/native_captured_state.c \
 				   src/core/native_registry.c \
 				   src/core/native_return.c \
@@ -1188,3 +1189,14 @@ test-callprof-ident:
 
 test-callprof: test-callprof-admission test-callprof-disabled test-callprof-ident
 	@if test -f $(BENDER_STATIC_LIBRARY) && nm $(BENDER_STATIC_LIBRARY) 2>/dev/null | grep -q 'callprof_test_before_create'; then $(MAKE) test-callprof-routes test-callprof-runtime; else echo 'ERROR: build library with BENDER_CALLPROF and BENDER_CALLPROF_TEST to run routes' >&2; exit 1; fi
+
+# AI-authored necessary-only inspection: intentionally fails until full admission exists.
+.PHONY: verify-native-divide
+verify-native-divide:
+	@test -n '$(NATIVE_DIVIDE_ARTIFACTS)' || { echo 'set NATIVE_DIVIDE_ARTIFACTS to unstripped linked images' >&2; exit 1; }
+	python3 tools/native-divide-verify.py $(NATIVE_DIVIDE_ARTIFACTS)
+
+# AI-authored opt-in old-VM differential; native execution is experimental.
+.PHONY: test-native-divide-shared
+test-native-divide-shared: $(BENDER_TARGET)
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} CC='$(HOSTCC)' sh test/suite-native-divide-shared.sh

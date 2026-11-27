@@ -36,6 +36,9 @@
 #include <bender-native-private.h>
 #endif
 #include <bender-native-cfun.h>
+#ifndef BENDER_AMALG
+#include "native_divide.h"
+#endif
 /* AI-authored compile-only collector snapshot seam; absent in production. */
 #ifndef BENDER_NATIVE_RETURN_GC_HOOK
 #define BENDER_NATIVE_RETURN_GC_HOOK(F, NATIVE, PHASE) ((void)0)
@@ -2254,6 +2257,9 @@ static void native_switches_once(void) {
     if (NULL != s1b) bender_native_s1b = atoi(s1b);
     const char *s4 = getenv("BENDER_NATIVE_S4");
     if (NULL != s4) bender_native_s4 = atoi(s4);
+#if BENDER_NATIVE_DIVIDE_AVAILABLE
+    bender_native_divide_init();
+#endif
 }
 
 /* AI-authored layout probe (inert by default; see src/core/layout.h). */
@@ -2649,33 +2655,26 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
      * never unchecked unboxing. Reuse the generic checks and overload path. */
     VM_OP(JOP_ADD_NUM)
     vm_binop(+);
-
     VM_OP(JOP_SUBTRACT_NUM)
     vm_binop(-);
-
     VM_OP(JOP_MULTIPLY_NUM)
     vm_binop(*);
-
     VM_OP(JOP_DIVIDE_NUM)
-    vm_binop(/);
-
+    vm_divide();
     VM_OP(JOP_SUBTRACT_IMMEDIATE)
     vm_binop_immediate(-);
-
     VM_OP(JOP_SUBTRACT)
     vm_binop(-);
-
     VM_OP(JOP_MULTIPLY_IMMEDIATE)
     vm_binop_immediate(*);
-
     VM_OP(JOP_MULTIPLY)
     vm_binop(*);
 
     VM_OP(JOP_DIVIDE_IMMEDIATE)
-    vm_binop_immediate( /);
+    vm_divide_immediate();
 
     VM_OP(JOP_DIVIDE)
-    vm_binop( /);
+    vm_divide();
 
     VM_OP(JOP_DIVIDE_FLOOR) {
         Bender op1 = stack[B];

@@ -1,0 +1,12 @@
+# AI-authored experimental shared-divide executor matrix.
+(import ../tools/loop-executor :as executor)
+(def out @"")
+(each i (range 257)
+  (def op (if (= i 0) 'div 'divim))
+  (def rhs (if (= i 0) 1 (- i 129)))
+  (def d (disasm (asm {:arity 2 :slotcount 2 :bytecode [(tuple op 0 0 rhs) '(ret 0) '(jmp 0)]})))
+  (buffer/push-string out (executor/emit (+ 12000 i) d) "\n"))
+(buffer/push-string out "static BenderNativeExecutor divide_executors[] = {\n")
+(each i (range 257) (buffer/push-string out "nx_" (string (+ 12000 i)) ",\n"))
+(buffer/push-string out "};\n")
+(spit ((dyn :args) 1) out)

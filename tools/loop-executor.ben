@@ -853,6 +853,18 @@ static inline int nx_checkint(Bender x) {
       # carries its complete C, ending in this same boundary on refusal.
       (if (= op 'tcall) (if inline-sites (if (get inline-sites k) ((get inline-sites k) :tail-c) nil) nil) nil)
       (out ((get inline-sites k) :tail-c))
+      (if (= op 'div) (= "1" (os/getenv "BENDER_NATIVE_DIVIDE" "0"))
+        (if (= op 'divim) (= "1" (os/getenv "BENDER_NATIVE_DIVIDE" "0")) false))
+      (do
+        (out "#if BENDER_NATIVE_DIVIDE_AVAILABLE")
+        (out "if (!bender_native_divide_enabled()) { NX_BOUNDARY(" (string k) "); }")
+        (out "NX_TICK(); NX_NUM(" (string c) "," (string k) ");")
+        (if (= op 'divim) nil (out "NX_NUM(" (string z) "," (string k) ");"))
+        (out "s[" (string a) "] = bender_numeric_divide_shared(bender_unwrap_number(s[" (string c) "]), "
+             (if (= op 'divim) (string "(double)(" z ")") (string "bender_unwrap_number(s[" z "])")) ");")
+        (out "#else")
+        (out "NX_BOUNDARY(" (string k) "); /* " (string op) ": VM executes once */")
+        (out "#endif"))
       (get boundaries op) (out "NX_BOUNDARY(" (string k) "); /* " (string op) ": VM executes once */")
 
       # Equality on primitive non-numbers. The generic comparison path below
