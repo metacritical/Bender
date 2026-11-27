@@ -260,26 +260,18 @@ static VN vn_const_prop(VNContext *ctx, uint32_t opcode, int32_t Bv, int32_t Cv)
             result = (int64_t)(b ^ c);
             break;
         case JOP_SHIFT_LEFT:
-        case JOP_SHIFT_LEFT_IMMEDIATE: {
-            if (c < 0 || c > 31) return zero;
-            result = (int32_t)b << c;
-        }
-        break;
+        case JOP_SHIFT_LEFT_IMMEDIATE:
+            result = bender_shl32(b, c);
+            break;
         case JOP_SHIFT_RIGHT:
-        case JOP_SHIFT_RIGHT_IMMEDIATE: {
-            if (c < 0 || c > 31) return zero;
-            int32_t iresult = b >> c;
-            result = iresult;
-        }
-        break;
+        case JOP_SHIFT_RIGHT_IMMEDIATE:
+            result = bender_shr32(b, c);
+            break;
         case JOP_SHIFT_RIGHT_UNSIGNED:
-        case JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE: {
-            if (c < 0 || c > 31) return zero;
-            int32_t b_sign_extend = (int32_t) b;
-            uint32_t b_unsigned = (uint32_t) b_sign_extend;
-            result = (int32_t)(b_unsigned >> c);
-        }
-        break;
+        case JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE:
+            if (b < 0) return zero; /* Preserve unsigned lhs validation. */
+            result = bender_ushr32((uint32_t)b, c);
+            break;
     }
     if (result <= INT16_MAX && result >= INT16_MIN) {
         VN result_vn;

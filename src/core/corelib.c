@@ -1359,22 +1359,21 @@ BenderTable *bender_core_env(BenderTable *replacements) {
                           "Returns bit-wise xor of all values in `ns`; "
                           "integers only."));
     templatize_varop(env, BENDER_FUN_LSHIFT, "blshift", 1, 1, JOP_SHIFT_LEFT,
-                     JDOC("(blshift n & shifts)\n\n"
-                          "Returns the value of integer `n` bit shifted "
-                          "left by the sum of all values in `shifts`; "
-                          "integers only."));
+                     JDOC("(blshift & ns)\n\n"
+                          "Left-fold 32-bit signed shifts; each count is masked to 0..31. "
+                          "Left shifts wrap modulo 2^32. With no arguments return 1; "
+                          "with one argument shift 1 by that argument."));
     templatize_varop(env, BENDER_FUN_RSHIFT, "brshift", 1, 1, JOP_SHIFT_RIGHT,
-                     JDOC("(brshift n & shifts)\n\n"
-                          "Returns the value of integer `n` bit shifted "
-                          "right by the sum of all values in `shifts`; "
-                          "integers only."));
+                     JDOC("(brshift & ns)\n\n"
+                          "Left-fold arithmetic 32-bit signed right shifts; each count is "
+                          "masked to 0..31. With no arguments return 1; with one "
+                          "argument shift 1 by that argument."));
     templatize_varop(env, BENDER_FUN_RSHIFTU, "brushift", 1, 1, JOP_SHIFT_RIGHT_UNSIGNED,
-                     JDOC("(brushift n & shifts)\n\n"
-                          "Returns the value of integer `n` bit shifted "
-                          "right by the sum of all values in `shifts`; "
-                          "integers only. The sign of `n` is not preserved, "
-                          "so for positive shifts the return value is "
-                          "always be positive."));
+                     JDOC("(brushift & ns)\n\n"
+                          "Left-fold logical 32-bit unsigned right shifts; each count is "
+                          "masked to 0..31. Numeric left operands must be unsigned 32-bit "
+                          "integers. With no arguments return 1; with one argument "
+                          "shift 1 by that argument."));
 
     /* Variadic comparators */
     templatize_comparator(env, BENDER_FUN_GT, ">", 0, JOP_GREATER_THAN,

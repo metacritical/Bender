@@ -1212,3 +1212,9 @@ test-vm-clock:
 	./build/test-vm-clock-posix
 	$(HOSTCC) $(BUILD_CFLAGS) -UBENDER_CLOCK_TEST -Isrc/core -c src/core/vm_clock.c -o build/vm-clock-default.o
 	@if nm build/vm-clock-default.o | grep -E '[[:space:]]_?bender_clock_test_' >/dev/null; then echo 'unexpected fake-clock symbol' >&2; exit 1; fi
+
+# AI-authored: use a separate executable, never replace the normal build.
+.PHONY: test-shift-ubsan
+test-shift-ubsan: build/c/bender.c build/bender.h
+	$(HOSTCC) $(BUILD_CFLAGS) -fsanitize=undefined -fno-sanitize-recover=undefined -Ibuild $(LDFLAGS) -o build/bender-shift-ubsan build/c/bender.c src/mainclient/shell.c $(CLIBS)
+	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics.ben

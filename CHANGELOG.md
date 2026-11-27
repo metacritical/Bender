@@ -2,6 +2,8 @@
 All notable changes to this project will be documented in this file.
 
 ## Unreleased
+- Define numeric 32-bit shift counts by masking to 0..31; signed left shifts
+  wrap and signed right shifts sign-extend.
 - Add `thread/new`, `thread/join`, and `thread/alive?` for value-returning
   OS threads: `(thread/new func &opt arg)` runs an isolated interpreter and
   returns a handle, `(thread/join handle &opt timeout)` waits for the return

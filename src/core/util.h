@@ -36,6 +36,23 @@
 #include <stdbool.h>
 #include <math.h>
 
+/* AI-authored 32-bit shift semantics: never shift signed values or by 32. */
+static inline int32_t bender_shift_signed(uint32_t u) {
+    return (int32_t)(u <= INT32_MAX ? (int64_t)u : (int64_t)u - INT64_C(4294967296));
+}
+static inline int32_t bender_shl32(int32_t x, int32_t n) {
+    return bender_shift_signed((uint32_t)((uintmax_t)(uint32_t)x << ((uint32_t)n & 31u)));
+}
+static inline int32_t bender_shr32(int32_t x, int32_t n) {
+    uint32_t k = (uint32_t)n & 31u, u = (uint32_t)x;
+    uint32_t r = (uint32_t)((uintmax_t)u >> k);
+    if (x < 0 && k) r |= (uint32_t)((uintmax_t)UINT32_MAX << (32u - k));
+    return bender_shift_signed(r);
+}
+static inline uint32_t bender_ushr32(uint32_t x, int32_t n) {
+    return (uint32_t)((uintmax_t)x >> ((uint32_t)n & 31u));
+}
+
 #ifdef BENDER_EV
 #ifndef BENDER_WINDOWS
 #include <pthread.h>

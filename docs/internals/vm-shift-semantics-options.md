@@ -1,6 +1,6 @@
 # VM shift semantics: options for a user decision
 
-**AI-authored analysis. Decision status: open; no language change is authorized by this document.** Scope: the three numeric 32-bit shift opcodes, their immediate forms, and the core functions built from them. Boxed/abstract integer overloads remain separate. Analysis uses the checked-out repository and locally available upstream ref; no network, builds, or test runs were used.
+**AI-authored analysis. The user selected option A; numeric shifts now mask counts.** Scope: the three numeric 32-bit shift opcodes, their immediate forms, and the core functions built from them. Boxed/abstract integer overloads remain separate. Analysis uses the checked-out repository and locally available upstream ref; no network, builds, or test runs were used.
 
 ## Current behavior and promises
 
@@ -46,3 +46,10 @@ Searches of `test/` and `bench/` for the three function names found `test/suite-
 ## Recommendation — user decision required
 
 **Recommend A (five-bit mask), subject to explicit user approval.** It totalizes all valid numeric int32 counts, best matches typical existing hardware results for out-of-range counts, is inexpensive, and permits straightforward native lowering. Explicit modulo-left and arithmetic-right remove the remaining C undefined/implementation-defined behavior; preserving dispatch keeps boxed 64-bit use separate. This is nevertheless a language semantics decision: user code relying on out-of-range behavior could change, including relative to the local upstream Janet snapshot. If surfacing mistakes is more valuable than hardware-style compatibility, choose C instead; B has a materially different negative-count meaning. Do not silently implement any option without the user's choice.
+
+## Implementation decision
+
+Option A is adopted. Shift opcodes remain VM boundaries except for the existing
+guarded boxed-main in-region `slim 1` path, which executes natively within its
+validated nonnegative, non-overflowing domain and therefore agrees. Broader native
+lowering can be implemented and independently tested in a follow-up.
