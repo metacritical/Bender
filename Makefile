@@ -220,6 +220,7 @@ BENDER_LOCAL_HEADERS=src/core/native_registry_internal.h \
 					src/core/emit.h \
 					src/core/symcache.h \
 					src/core/superops.h \
+					src/core/vm_gc_gate_impl.h \
 					src/core/vm_superops.h
 
 BENDER_CORE_SOURCES=src/core/abstract.c \

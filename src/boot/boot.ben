@@ -7686,6 +7686,7 @@
      "src/core/symcache.h"
      # AI-authored (bytecode increment 2): superinstruction support.
      "src/core/superops.h"
+     "src/core/vm_gc_gate_impl.h"
      "src/core/vm_superops.h"
      "src/core/vm_site_profile.h"
      "src/core/callprof.h"
