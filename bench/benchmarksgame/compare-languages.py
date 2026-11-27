@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """AI-authored, output-validated paired cross-language benchmark runner."""
 import argparse
+from datetime import datetime, timezone
 import importlib.util
 import json
 import math
@@ -226,26 +227,68 @@ def measure(root, args, arms, cases):
     manifest = json.loads((root/'manifest.json').read_text())
     if any(a not in manifest['arms'] for a in arms) or any(c not in manifest['programs'] for c in cases):
         raise RuntimeError('selection was not built')
-    if (root/'results.json').exists() or (root/'trials').exists():
-        raise RuntimeError('measurement already exists; use a fresh root')
+    results_file = root/'results.json'
+    if args.resume:
+        for arm, tool in manifest['toolchains'].items():
+            if arm in ('c', 'rust'):
+                continue  # Compiled binaries are verified separately.
+            path = Path(tool['path'])
+            if not path.is_file() or t.sha(path) != tool['sha256']:
+                raise RuntimeError(f'toolchain changed or missing for {arm}: {path}')
+        if not results_file.is_file() or not manifest.get('measurement'):
+            raise RuntimeError('resume requires an existing measurement')
+        measurement = manifest['measurement']
+        if (measurement['size'] != args.size or measurement['pairs'] != args.pairs or
+                measurement['arms'] != arms or measurement['programs'] != cases or
+                measurement['timeout_seconds'] != args.per_language_timeout or
+                measurement['preflight_mode'] != ('pair-guarded' if args.skip_quiet_check else 'quiet-and-pair-guarded')):
+            raise RuntimeError('resume settings differ from original measurement')
+        results = json.loads(results_file.read_text())
+        original_head = manifest['git_head']
+        changed = subprocess.check_output(['git', '-C', str(REPO), 'diff', '--name-only', original_head, 'HEAD', '--', 'bench/benchmarksgame', 'build/bender', 'tools'], text=True).strip()
+        if changed:
+            raise RuntimeError(f'benchmark sources changed since build: {changed}')
+        stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+        manifest['measurement'].setdefault('resumptions', []).append({
+            'at_utc': stamp, 'git_head': subprocess.check_output(['git', '-C', str(REPO), 'rev-parse', 'HEAD'], text=True).strip(),
+            'runner_sha256': t.sha(Path(__file__)), 'discarded_partial_programs': []})
+    else:
+        if results_file.exists() or (root/'trials').exists():
+            raise RuntimeError('measurement already exists; use a fresh root')
+        results = {}
+        stamp = None
     for path, digest in manifest['files'].items():
         if t.sha(path) != digest:
             raise RuntimeError(f'built artifact changed: {path}')
     config = json.loads(Path(args.skip_config).read_text()) if args.skip_config else json.loads(DEFAULT_CONFIG)
     skip = config.get(args.size, {})
-    manifest['measurement'] = {'size': args.size, 'arms': arms, 'programs': cases, 'pairs': args.pairs,
-        'warmups': 1, 'timeout_seconds': args.per_language_timeout,
-        'preflight_mode': 'pair-guarded' if args.skip_quiet_check else 'quiet-and-pair-guarded',
-        'quiet_readings': [], 'skip_config': config, 'pair_loads': {}}
+    if args.resume:
+        if config != manifest['measurement']['skip_config']:
+            raise RuntimeError('resume skip configuration differs')
+    else:
+        manifest['measurement'] = {'size': args.size, 'arms': arms, 'programs': cases, 'pairs': args.pairs,
+            'warmups': 1, 'timeout_seconds': args.per_language_timeout,
+            'preflight_mode': 'pair-guarded' if args.skip_quiet_check else 'quiet-and-pair-guarded',
+            'quiet_readings': [], 'skip_config': config, 'pair_loads': {}}
     t.save(root/'manifest.json', manifest)
     if not args.skip_quiet_check:
         readings = quiet_check()
-        manifest['measurement']['quiet_readings'] = readings
+        manifest['measurement']['quiet_readings'].extend(readings)
         t.save(root/'manifest.json', manifest)
         if any(not row['excluded'] for w in readings for row in w['processes_over_15_percent']):
             raise RuntimeError('quiet check failed; readings recorded in manifest')
-    results = {}
     for case in cases:
+        if args.resume and case in results:
+            attempts = results[case].get('pair_attempts', [])
+            complete = all(any(a['pair'] == pair and (not a['flagged'] or a['attempt'] == 1)
+                               for a in attempts) for pair in range(-1, args.pairs))
+            if complete:
+                print(case, 'already complete; preserving', flush=True)
+                continue
+            manifest['measurement']['resumptions'][-1]['discarded_partial_programs'].append(case)
+            manifest['measurement'].setdefault('interrupted_pair_loads', {})[case] = manifest['measurement']['pair_loads'].pop(case, [])
+            t.save(root/'interrupted'/f'{stamp}-{case}.json', results[case])
+            t.save(root/'manifest.json', manifest)
         path, digest = ref(case, args.size)
         inp = input_path(case, args.size)
         if inp and not inp.is_file():
@@ -274,7 +317,7 @@ def measure(root, args, arms, cases):
                     for arm in order:
                         cmd, env = command(root, manifest, case, arm, args.size)
                         t.TIMEOUT = args.per_language_timeout
-                        stem = root/'trials'/case/f'{pair:03d}-{attempt}-{arm}'
+                        stem = root/'trials'/case/(f'{stamp}-' if stamp else '') / f'{pair:03d}-{attempt}-{arm}' if stamp else root/'trials'/case/f'{pair:03d}-{attempt}-{arm}'
                         row = t.run(stem, cmd, env, inp, timed=True)
                         out = stem.with_suffix('.stdout')
                         valid = row['status'] == 0 and row['stdout_sha256'] == digest
@@ -326,16 +369,31 @@ def report(root, append):
         times = {a: {r['pair']: r['elapsed_ns']/1e9 for r in record['runs'] if r['arm'] == a and r['pair'] >= 0 and r.get('attempt', 0) == 0} for a in arms}
         best = min((a for a in ('bender-plain', 'bender-native') if times.get(a)), key=lambda a: statistics.median(times[a].values()), default=None)
         print(f'## {case}\n\nBest Bender: {best or "unavailable"}\n')
+        separate = record.get('separate_session_arms', [])
+        if separate:
+            print(f'Separate-session arms: {", ".join(separate)}; ratios involving them are unpaired median ratios without CI.\n')
         attempts = record.get('pair_attempts', [])
         flagged = sum(1 for x in attempts if x['flagged'])
         print(f'Flagged attempts: {flagged}/{len(attempts)} (including warmups and retries).')
         for item in attempts:
             print(f"- Pair {item['pair']}, attempt {item['attempt']}: load before {item['before']}, after {item['after']}; flagged={item['flagged']}")
+        replacement = record.get('separate_session_pair_attempts', [])
+        if replacement:
+            print(f'Separate-session flagged attempts: {sum(1 for x in replacement if x["flagged"])}/{len(replacement)}.')
+            for item in replacement:
+                print(f"- Separate pair {item['pair']}, attempt {item['attempt']}: load before {item['before']}, after {item['after']}; flagged={item['flagged']}")
         print()
         print('| Arm | Median wall (s) | / sbcl-best (95% CI) | / c (95% CI) |\n|---|---:|---:|---:|')
         all_ran = all(times[a] for a in arms)
         for arm in arms:
             def cell(base):
+                if arm in separate or base in separate:
+                    if times[arm] and times.get(base):
+                        ratio = statistics.median(times[arm].values()) / statistics.median(times[base].values())
+                        if all_ran:
+                            summaries[arm][base].append(ratio)
+                        return f'{ratio:.3f} (unpaired; no CI)'
+                    return '—'
                 result = interval(times[arm], times.get(base, {}))
                 if result and all_ran:
                     summaries[arm][base].append(result[0])
@@ -372,6 +430,7 @@ def main():
     p.add_argument('--skip-config', help='JSON mapping size -> program -> list of arms')
     p.add_argument('--skip-quiet-check', action='store_true')
     p.add_argument('--append-history', action='store_true')
+    p.add_argument('--resume', action='store_true', help='preserve completed programs and rerun incomplete ones')
     a = p.parse_args()
     if a.pairs < 1 or a.per_language_timeout < 1:
         p.error('pairs and timeout must be positive')
