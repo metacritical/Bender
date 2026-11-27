@@ -281,6 +281,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_registry.c \
 				   src/core/native_return.c \
 				   src/core/native_poll_view.c \
+				   src/core/native_poll_v2.c \
 				   src/core/native_known_call.c src/core/native_cfun.c \
 				   src/core/native_private.c \
 				   src/core/net.c \
@@ -603,7 +604,7 @@ test-capture-baseline: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-native-poll-v2 $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
@@ -1218,3 +1219,10 @@ test-vm-clock:
 test-shift-ubsan: build/c/bender.c build/bender.h
 	$(HOSTCC) $(BUILD_CFLAGS) -fsanitize=undefined -fno-sanitize-recover=undefined -Ibuild $(LDFLAGS) -o build/bender-shift-ubsan build/c/bender.c src/mainclient/shell.c $(CLIBS)
 	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics.ben
+
+# AI-authored isolated internal poll scaffold checks.
+.PHONY: test-native-poll-v2
+test-native-poll-v2: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Isrc/core test/c/test-native-poll-v2.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/test-native-poll-v2
+	BENDER_LANES=0 $(RUN) ./build/test-native-poll-v2
+	@if grep -R -n -E 'bender_poll_v2_(open|check)[[:space:]]*\(' src --include='*.c' --include='*.h' | grep -v '^src/core/native_poll_v2.[ch]:'; then echo 'unexpected runtime v2 caller' >&2; exit 1; fi

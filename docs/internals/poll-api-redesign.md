@@ -1,6 +1,20 @@
 # Public poll API redesign for time-based slices
 
-**AI-authored design; no implementation, builds, tests or timing in this work.** The user explicitly approved an intentional public poll API break to make the selected ~1 ms time slice feasible. That direction does not prove performance or concurrency correctness. This design chooses a **function-call-per-poll** baseline: no public live counter, borrowed pointer, generation-checked pointer or cached VM address. The clock/scheduler and native-compatibility problems documented in `docs/internals/time-based-quantum-adversarial-review.md:76-112` remain review gates, not permission to silently reinterpret old images.
+**AI-authored design; the original design work included no implementation, builds, tests or timing.** The user explicitly approved an intentional public poll API break to make the selected ~1 ms time slice feasible. That direction does not prove performance or concurrency correctness. This design chooses a **function-call-per-poll** baseline: no public live counter, borrowed pointer, generation-checked pointer or cached VM address. The clock/scheduler and native-compatibility problems documented in `docs/internals/time-based-quantum-adversarial-review.md:76-112` remain review gates, not permission to silently reinterpret old images.
+
+## Commit 1 scope
+
+The AI-authored internal count-only scaffold is not installed or used by runtime
+executors. It delegates each check to v1, and rejects invalid version, size or
+TLS generation before charging. IDs are issued lazily on open using a lock-free
+64-bit counter; unsupported targets and exhaustion fail closed. Init and load
+invalidate the TLS identity and mark the VM active; teardown invalidates it.
+Fixed-width result/token fields and layout assertions are deferred to the public
+API commit. Frame, descriptor and PC binding are **not**
+validated; typed causes are not authenticated or transported to the trampoline.
+The legacy interrupt result does not distinguish quantum from external requests.
+No request/ack, scheduler, time-mode, continuation or admission protocol is
+implemented. Migration requires a separately reviewed trampoline and executor ABI.
 
 ## Inventory of current users and contracts
 

@@ -38,6 +38,16 @@
 #endif
 #endif
 
+/* Override to 0 only for fail-closed capability testing. */
+#ifndef BENDER_POLL_V2_HAVE_ISSUE
+#if (defined(_MSC_VER) && defined(_WIN64)) || \
+    (defined(__GCC_ATOMIC_LLONG_LOCK_FREE) && __GCC_ATOMIC_LLONG_LOCK_FREE == 2)
+#define BENDER_POLL_V2_HAVE_ISSUE 1
+#else
+#define BENDER_POLL_V2_HAVE_ISSUE 0
+#endif
+#endif
+
 typedef int64_t BenderTimestamp;
 
 typedef struct BenderScratch {
@@ -462,9 +472,14 @@ struct BenderVM {
 #endif
 #endif
 
+    uint64_t poll_v2_generation; /* Lazily issued TLS incarnation. */
+    int poll_v2_active;
 };
 
 extern BENDER_THREAD_LOCAL BenderVM bender_vm;
+void bender_poll_v2_generation_activate(void);
+void bender_poll_v2_generation_clear(void);
+uint64_t bender_poll_v2_generation_issue(void);
 
 /* PGO type-profile collector (implemented in vm.c). */
 void bender_profile_start(void);

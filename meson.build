@@ -204,6 +204,7 @@ core_src = [
   'src/core/native_registry.c',
   'src/core/native_return.c',
   'src/core/native_poll_view.c',
+  'src/core/native_poll_v2.c',
   'src/core/native_known_call.c', 'src/core/native_cfun.c',
   'src/core/native_private.c',
   'src/core/net.c',

@@ -34,6 +34,45 @@
 
 BENDER_THREAD_LOCAL BenderVM bender_vm;
 
+/* IDs are allocated only when the internal scaffold is opened. Platforms
+ * without a lock-free 64-bit CAS fail closed rather than locking VM lifecycle. */
+#if BENDER_POLL_V2_HAVE_ISSUE && defined(_MSC_VER) && defined(_WIN64)
+static volatile LONG64 poll_generation_counter;
+uint64_t bender_poll_v2_generation_issue(void) {
+    LONG64 old = InterlockedCompareExchange64(&poll_generation_counter, 0, 0);
+    for (;;) {
+        uint64_t bits = (uint64_t) old;
+        LONG64 seen;
+        if (bits == UINT64_MAX) return 0;
+        seen = InterlockedCompareExchange64(&poll_generation_counter,
+                                             (LONG64)(bits + 1), old);
+        if (seen == old) return bits + 1;
+        old = seen;
+    }
+}
+#elif BENDER_POLL_V2_HAVE_ISSUE
+static uint64_t poll_generation_counter;
+uint64_t bender_poll_v2_generation_issue(void) {
+    uint64_t old = __atomic_load_n(&poll_generation_counter, __ATOMIC_RELAXED);
+    for (;;) {
+        if (old == UINT64_MAX) return 0;
+        if (__atomic_compare_exchange_n(&poll_generation_counter, &old, old + 1,
+                                        1, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+            return old + 1;
+    }
+}
+#else
+uint64_t bender_poll_v2_generation_issue(void) { return 0; }
+#endif
+void bender_poll_v2_generation_activate(void) {
+    bender_vm.poll_v2_generation = 0;
+    bender_vm.poll_v2_active = 1;
+}
+void bender_poll_v2_generation_clear(void) {
+    bender_vm.poll_v2_active = 0;
+    bender_vm.poll_v2_generation = 0;
+}
+
 BenderVM *bender_local_vm(void) {
     return &bender_vm;
 }
@@ -56,6 +95,7 @@ void bender_vm_save(BenderVM *into) {
 
 void bender_vm_load(BenderVM *from) {
     BENDER_CALLPROF_NOTE(CALLPROF_VM_LOAD); bender_vm = *from;
+    bender_poll_v2_generation_activate();
 }
 
 /* AI-authored narrow Tier-A leaf authority, deliberately independent of the
