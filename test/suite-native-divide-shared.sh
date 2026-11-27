@@ -16,7 +16,7 @@ git -C "$repo" cat-file -e "$commit:src/core/vm.c" || { echo 'oracle VM source m
 git -C "$repo" archive "$commit" > "$root/oracle.tar"
 tar -xf "$root/oracle.tar" -C "$root/old"
 printf 'oracle revision=%s vm_sha256=' "$commit"
-shasum -a 256 "$root/old/src/core/vm.c" | awk '{print $1}' 
+shasum -a 256 "$root/old/src/core/vm.c" | awk '{print $1}'
 make -C "$root/old" -j4 build/bender >"$root/old-build.log" 2>&1
 BENDER_NATIVE_DIVIDE=1 BENDER_NO_PROFILE=1 ./build/bender test/native-divide-shared-emit.ben "$root/native.c"
 flags='-O2 -g0 -ffp-contract=off -DBENDER_NATIVE_EXECUTORS'
