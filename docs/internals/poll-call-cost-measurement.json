@@ -1,0 +1,311 @@
+{
+  "A_median_s": 1.18880775,
+  "B_median_s": 1.07120725,
+  "median_paired_B_over_A": 0.9290386521755915,
+  "bootstrap_95": [
+    0.8108493644788952,
+    1.2200852613183144
+  ],
+  "initial_flagged": 5,
+  "selected_flagged": 5,
+  "native_polls_estimate": 61277600,
+  "median_paired_ns_saved_per_estimated_native_poll": 1.2202841168714156,
+  "selected_pairs": [
+    {
+      "case": "mandelbrot",
+      "pair": 1,
+      "attempt": 2,
+      "flag": true,
+      "runs": [
+        {
+          "arm": "A",
+          "seconds": 1.053757916,
+          "load_before": [
+            9.57763671875,
+            7.7109375,
+            7.51953125
+          ],
+          "load_after": [
+            9.53125,
+            7.73193359375,
+            7.52783203125
+          ],
+          "flags": {
+            "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal": 35.7,
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser": 17.1,
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent": 40.2,
+            "/System/Library/PrivateFrameworks/XprotectFramework.framework/Versions/A/XPCServices/XprotectService.xpc/Contents/MacOS/XprotectService": 21.1,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O2 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 62.2,
+            "/Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Ap": 16.7
+          },
+          "samples": 1,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+        },
+        {
+          "arm": "B",
+          "seconds": 0.978981834,
+          "load_before": [
+            9.53125,
+            7.73193359375,
+            7.52783203125
+          ],
+          "load_after": [
+            9.53125,
+            7.73193359375,
+            7.52783203125
+          ],
+          "flags": {
+            "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/Support/fseventsd": 52.8,
+            "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds": 21.0,
+            "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal": 36.5,
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent": 16.3,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O2 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 93.7,
+            "tar -cf - Makefile src tools test": 63.1,
+            "tar -xf -": 56.4
+          },
+          "samples": 1,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+        }
+      ]
+    },
+    {
+      "case": "mandelbrot",
+      "pair": 2,
+      "attempt": 2,
+      "flag": true,
+      "runs": [
+        {
+          "arm": "B",
+          "seconds": 1.217053459,
+          "load_before": [
+            9.48828125,
+            7.7529296875,
+            7.5361328125
+          ],
+          "load_after": [
+            9.48828125,
+            7.7529296875,
+            7.5361328125
+          ],
+          "flags": {
+            "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal": 53.7,
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent": 35.2,
+            "/private/tmp/poll-call-cost.IVgrJxf5/default/spectralnorm 5500": 84.2,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O2 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 72.9,
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser": 19.5,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O1 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 37.9
+          },
+          "samples": 2,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+        },
+        {
+          "arm": "A",
+          "seconds": 1.18880775,
+          "load_before": [
+            9.48828125,
+            7.7529296875,
+            7.5361328125
+          ],
+          "load_after": [
+            9.48828125,
+            7.7529296875,
+            7.5361328125
+          ],
+          "flags": {
+            "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal": 31.9,
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent": 20.9,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O2 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 95.5,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O1 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 95.4,
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser": 15.7,
+            "/Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Ap": 21.5
+          },
+          "samples": 2,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+        }
+      ]
+    },
+    {
+      "case": "mandelbrot",
+      "pair": 3,
+      "attempt": 2,
+      "flag": true,
+      "runs": [
+        {
+          "arm": "A",
+          "seconds": 1.321092791,
+          "load_before": [
+            9.20849609375,
+            7.7236328125,
+            7.52685546875
+          ],
+          "load_after": [
+            9.20849609375,
+            7.7236328125,
+            7.52685546875
+          ],
+          "flags": {
+            "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal": 29.6,
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent": 22.4,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O2 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 93.1,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O1 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 88.8,
+            "/Applications/Xcode.app/Contents/Developer/usr/bin/git archive HEAD": 17.5,
+            "tar -x -C /tmp/bender-poll-bench-gates": 69.7,
+            "opencode": 20.6,
+            "/sbin/launchd": 36.3,
+            "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/Support/fseventsd": 45.7,
+            "/Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Ap": 16.0
+          },
+          "samples": 2,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+        },
+        {
+          "arm": "B",
+          "seconds": 1.07120725,
+          "load_before": [
+            9.20849609375,
+            7.7236328125,
+            7.52685546875
+          ],
+          "load_after": [
+            9.3515625,
+            7.77783203125,
+            7.546875
+          ],
+          "flags": {
+            "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/Support/fseventsd": 32.3,
+            "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal": 34.1,
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser": 17.5,
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent": 20.0,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O2 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 61.6,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O1 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 59.1,
+            "tar -x -C /tmp/bender-poll-bench-gates": 57.9
+          },
+          "samples": 1,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+        }
+      ]
+    },
+    {
+      "case": "mandelbrot",
+      "pair": 4,
+      "attempt": 2,
+      "flag": true,
+      "runs": [
+        {
+          "arm": "B",
+          "seconds": 1.226366209,
+          "load_before": [
+            9.6435546875,
+            7.8642578125,
+            7.57861328125
+          ],
+          "load_after": [
+            9.6435546875,
+            7.8642578125,
+            7.57861328125
+          ],
+          "flags": {
+            "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal": 39.4,
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU": 15.6,
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent": 49.0,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O2 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 82.1,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O1 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 33.7,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O0 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 59.7,
+            "/Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Ap": 24.2,
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser": 22.0,
+            "/System/Library/PrivateFrameworks/XprotectFramework.framework/Versions/A/XPCServices/XprotectService.xpc/Contents/MacOS/XprotectService": 37.0,
+            "(clang)": 51.4
+          },
+          "samples": 2,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+        },
+        {
+          "arm": "A",
+          "seconds": 1.005147958,
+          "load_before": [
+            9.6435546875,
+            7.8642578125,
+            7.57861328125
+          ],
+          "load_after": [
+            9.6435546875,
+            7.8642578125,
+            7.57861328125
+          ],
+          "flags": {
+            "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal": 43.5,
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent": 47.0,
+            "/System/Library/PrivateFrameworks/XprotectFramework.framework/Versions/A/XPCServices/XprotectService.xpc/Contents/MacOS/XprotectService": 42.3,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O2 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 93.8
+          },
+          "samples": 1,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+        }
+      ]
+    },
+    {
+      "case": "mandelbrot",
+      "pair": 5,
+      "attempt": 2,
+      "flag": true,
+      "runs": [
+        {
+          "arm": "A",
+          "seconds": 1.21302725,
+          "load_before": [
+            9.431640625,
+            7.849609375,
+            7.5751953125
+          ],
+          "load_after": [
+            9.431640625,
+            7.849609375,
+            7.5751953125
+          ],
+          "flags": {
+            "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal": 38.1,
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser": 19.6,
+            "/Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif).app/Contents/MacOS/Brave Browser Helper (Aperitif) -": 16.6,
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent": 23.9,
+            "/Users/pankajdoharey/.pyenv/versions/3.11.9/bin/python3 experiments/stage1_probe/run_prompt_shaping.py": 36.9,
+            "/System/Library/PrivateFrameworks/XprotectFramework.framework/Versions/A/XPCServices/XprotectService.xpc/Contents/MacOS/XprotectService": 15.5,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O2 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 85.9,
+            "./build/bender --aot /var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/bender-multiseed-suite-72595/app.ben --native --pgo 7 -o /var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/bender-multiseed-suite-7": 19.8,
+            "/Applications/Brave Browser.app/Contents/Frameworks/Brave Browser Framework.framework/Versions/158.1.100.59/Helpers/Brave Browser Helper (Aperitif Renderer).app/Contents/MacOS/Brave Browser Helper (Ap": 48.9
+          },
+          "samples": 2,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+        },
+        {
+          "arm": "B",
+          "seconds": 1.019599875,
+          "load_before": [
+            9.431640625,
+            7.849609375,
+            7.5751953125
+          ],
+          "load_after": [
+            9.431640625,
+            7.849609375,
+            7.5751953125
+          ],
+          "flags": {
+            "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal": 42.6,
+            "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent": 19.9,
+            "/Users/pankajdoharey/.pyenv/versions/3.11.9/bin/python3 experiments/stage1_probe/run_prompt_shaping.py": 31.3,
+            "/System/Library/PrivateFrameworks/XprotectFramework.framework/Versions/A/XPCServices/XprotectService.xpc/Contents/MacOS/XprotectService": 23.5,
+            "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -cc1 -triple arm64-apple-macosx26.0.0 -O2 -Wundef-prefix=TARGET_OS_ -Wdeprecated-objc-isa-usage -Werror=dep": 92.8,
+            "build/bender_boot . BENDER_PATH /usr/local/lib/bender": 45.3
+          },
+          "samples": 1,
+          "sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1"
+        }
+      ]
+    }
+  ],
+  "source_sha256": {
+    "spectralnorm": "3ddca168b1c6976c4abbdb1852eff5ef7e00858553cfd274512d84437b84a95c",
+    "nbody": "6727e88578359b31100fd7346002eaf582cd4feae20ebef9322be2cbc2240057",
+    "fannkuch": "06c312f396025a44e877fabb2e86d1c99f726a0a878cf24c74d3452f0749b552"
+  }
+}
