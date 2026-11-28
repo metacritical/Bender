@@ -620,6 +620,18 @@ Gap shares below are fractions of the binary-trees gap, about 1.74 s
   gains anything on binary-trees, because 99.999% of its dead young objects
   carry a backing (§1.2).
 
+### Cell-pool compatibility with N5 (AI-authored clarification)
+
+A VM-owned pool of separately allocated small-array backing cells is a
+standalone sweep optimization, not the inline/self-pointer N5 representation.
+Each dead array must return its cell individually under the current collector;
+the pool alone does not make dead-young reclamation survivor-proportional.
+A future nursery could add nursery-region or epoch ownership and bulk cell
+reclamation, subject to a separate design and correctness review. The user has
+approved GC-owned small-array storage and the associated C ownership contract;
+that approval does not approve N5's inline/self-pointer object layout or bulk
+reclamation. Those remain separate future decisions.
+
 ### User decision points
 
 - **D1. Accept conservative stack scanning** with its B3 residual risk and
