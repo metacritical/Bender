@@ -77,6 +77,44 @@ NATIVE_OPS_STATS=1 "$root/ops-native" > "$root/ops-native.out" 2> "$root/ops-nat
 cmp "$root/ops-boxed.out" "$root/ops-native.out"
 grep 'native-ops-global' "$root/ops-native.err"
 echo "native geti/next/scratch/alias/GC image parity passed"
+# AI-authored: native FFI alias wrappers box :double/:float returns (scalar
+# and struct field) with the same NaN rule as bender_ffi_read_one. Every
+# NaN payload class must come back as a number, tag-free NaNs bit for bit,
+# and the interpreter and the native image must agree on every bit.
+${CC:-cc} -O2 -fPIC "$ops_link" test/fixtures/native-nan-alias-lib.c \
+    -o "$root/native-nan.$ops_ext"
+export BENDER_NATIVE_NAN_LIB="$root/native-nan.$ops_ext"
+BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot \
+    test/fixtures/native-nan-alias-main.ben --native --no-auto-pgo \
+    -o "$root/nan-native" > "$root/nan-native-build.log" 2>&1
+grep -q 'return bender_wrap_number_safe(r);' "$root/nan-native-native/native.c"
+grep -q 'return bender_wrap_number_safe((double) (r));' "$root/nan-native-native/native.c"
+grep -q 'tup\[0\] = bender_wrap_number_safe(in->f0);' "$root/nan-native-native/native.c"
+grep -q 'tup\[1\] = bender_wrap_number_safe((double) (in->f1));' "$root/nan-native-native/native.c"
+# Reference: the interpreter's own FFI marshaller (bender_ffi_read_one).
+./build/bender test/fixtures/native-nan-alias-main.ben > "$root/nan-vm.out"
+"$root/nan-native" > "$root/nan-native.out" 2> "$root/nan-native.err"
+grep -q '^nan-alias 192 ' "$root/nan-native.out"
+grep -q 'ffi aliases installable' "$root/nan-native.err"
+cmp "$root/nan-vm.out" "$root/nan-native.out"
+echo "native FFI alias NaN canonicalization parity passed"
+# AI-authored: ffi/defstruct :kernel getters lowered into tier-A kernels
+# load foreign :double/:float bits from native memory. The load applies the
+# same NaN rule (arithmetic would otherwise propagate a tag-nibble payload
+# into the boxed result), so the native image, where k-add-d and k-mul-f
+# run as C kernels, prints exactly the interpreter's bits for every class.
+./build/bender --aot test/fixtures/native-nan-struct.ben --native \
+    --no-auto-pgo -o "$root/nan-struct" > "$root/nan-struct-build.log" 2>&1
+grep -qx 'k-add-d' "$root/nan-struct-native/native-names.txt"
+grep -qx 'k-mul-f' "$root/nan-struct-native/native-names.txt"
+test "$(grep -c 'double nxpd_ = (double)' "$root/nan-struct-native/native.c")" = 2
+./build/bender test/fixtures/native-nan-struct.ben > "$root/nan-struct-vm.out"
+"$root/nan-struct" > "$root/nan-struct.out" 2> "$root/nan-struct.err"
+grep -q 'name=k_add_d calls=192 ' "$root/nan-struct.err"
+grep -q 'name=k_mul_f calls=192 ' "$root/nan-struct.err"
+grep -q '^nan-struct 192 ' "$root/nan-struct.out"
+cmp "$root/nan-struct-vm.out" "$root/nan-struct.out"
+echo "native defstruct kernel NaN canonicalization parity passed"
 # Native-to-native continuation: a 3-deep executor->executor chain, a
 # side-effecting callee (exactly-once), a callee that boundary-exits inside
 # its own body (stale-`func` detector), a panic three frames deep, recursion

@@ -1,0 +1,36 @@
+# AI-authored: every NaN payload class through native FFI alias returns.
+# The boxed and native images must print identical bits, every result must
+# be a number, and tag-free NaNs must keep their exact bits.
+(import ./native-nan-alias :as N)
+
+(defn- dbits [x] (ffi/read :u64 (ffi/write :double x (buffer/new 8))))
+(def canonical (dbits math/nan))
+(def mask (int/u64 "0x7FF0000000000000"))
+(defn- want [hi lo]
+  (def bits (bor (blshift (int/u64 hi) 32) (int/u64 lo)))
+  (if (and (= (band bits mask) mask)
+           (not= (band (brshift bits 47) (int/u64 0xF)) (int/u64 0)))
+    canonical bits))
+
+(def out @[])
+(var n 0)
+(each sign [0 0x80000000]
+  (each quiet [0 0x80000]
+    (for nibble 0 16
+      (each low [[0 0] [0 1] [0x7FFF 0xFFFFFFFF]]
+        (def hi (+ sign 0x7FF00000 quiet (* nibble 0x8000) (low 0)))
+        (def lo (low 1))
+        (def x (N/nan-double hi lo))
+        (assert (= :number (type x)) (string/format "nan-double %08X%08X type %v" hi lo (type x)))
+        (assert (= (want hi lo) (dbits x)) (string/format "nan-double %08X%08X bits" hi lo))
+        (def [pd pf] (N/nan-pair hi lo (+ sign 0x7F800000 (if (zero? quiet) 0 0x400000) (* nibble 0x40000) 1)))
+        (assert (= :number (type pd)) "nan-pair double field type")
+        (assert (= (want hi lo) (dbits pd)) "nan-pair double field bits")
+        (assert (= :number (type pf)) "nan-pair float field type")
+        (array/push out (string (dbits x)) (string (dbits pf)))
+        (++ n)))))
+(each fb [0x7FC00000 0x7FA00001 0xFFC40000 0x7F800001 0xFFFFFFFF 0x3FC00000]
+  (def f (N/nan-float fb))
+  (assert (= :number (type f)) (string/format "nan-float %08X type %v" fb (type f)))
+  (array/push out (string (dbits f))))
+(print "nan-alias " n " " (string/join out ","))

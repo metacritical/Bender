@@ -65,7 +65,22 @@
     # int widths as double -- the cast keeps the decl honest)
     (do (def fvt (get st dest :unknown))
       (def dct (emit-kernel-type fvt))
-      (break [[(string "    s" dest " = (" dct ")(" mem ");")]]))
+      (if (or (= kty :double) (= kty :float))
+        # Foreign memory: apply the boxed ffi/read NaN rule
+        # (bender_wrap_number_safe) at the load, since arithmetic would
+        # propagate a tag-nibble payload into the boxed result. Inline
+        # bit test, no call; only the 64-bit NaN box can be forged.
+        (break [[(string "    { double nxpd_ = (double)(" mem ");")
+                 "#if defined(BENDER_NANBOX_64)"
+                 "      uint64_t nxpb_; memcpy(&nxpb_, &nxpd_, sizeof nxpb_);"
+                 (string "      if ((nxpb_ & 0x7FF0000000000000ull) == 0x7FF0000000000000ull"
+                         " && (nxpb_ & 0x0007800000000000ull)) {"
+                         " nxpb_ = 0x7FF8000000000000ull; memcpy(&nxpd_, &nxpb_, sizeof nxpd_); }")
+                 "#elif defined(BENDER_NANBOX_32)"
+                 "      if (isnan(nxpd_)) nxpd_ = NAN;"
+                 "#endif"
+                 (string "      s" dest " = (" dct ")(nxpd_); }")]])
+        (break [[(string "    s" dest " = (" dct ")(" mem ");")]])))
     # store the value (cast to field width), dest is the stored value
     (do (def vslot (slots 1))
       (def vty (get st vslot :unknown))

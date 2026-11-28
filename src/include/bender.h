@@ -2574,6 +2574,13 @@ BENDER_API Bender bender_lengthv(Bender x);
 BENDER_API void bender_put(Bender ds, Bender key, Bender value);
 BENDER_API void bender_putindex(Bender ds, int32_t index, Bender value);
 #define bender_flag_at(F, I) ((F) & ((1ULL) << (I)))
+/* bender_wrap_number boxes its argument unchanged and is only sound for
+ * doubles Bender produced (arithmetic, libm on Bender numbers, integer
+ * conversions). Box doubles read from foreign memory, foreign return values
+ * or serialized bytes with bender_wrap_number_safe: a NaN whose bit pattern
+ * would decode as a non-number type becomes the canonical NaN, and every
+ * other value, every Bender-produced NaN included, keeps its exact bits.
+ * (BENDER_NANBOX_32 builds still map every NaN to the canonical NaN.) */
 BENDER_API Bender bender_wrap_number_safe(double x);
 BENDER_API int bender_keyeq(Bender x, const char *cstring);
 BENDER_API int bender_streq(Bender x, const char *cstring);

@@ -1,0 +1,11 @@
+# AI-authored fixture: native FFI aliases returning foreign double/float
+# bits (scalar and struct field). Their wrappers must box with the same
+# NaN rule as bender_ffi_read_one (bender_wrap_number_safe).
+(compwhen (dyn 'ffi/native)
+  (comptime (ffi/context (os/getenv "BENDER_NATIVE_NAN_LIB") :lazy true)))
+
+(def nan-pair-type (ffi/struct :double :float))
+(ffi/defbind-alias bender_test_nan_double nan-double :double [hi :uint32 lo :uint32])
+(ffi/defbind-alias bender_test_nan_float nan-float :float [bits :uint32])
+(ffi/defbind-alias bender_test_nan_pair nan-pair nan-pair-type
+  [hi :uint32 lo :uint32 fbits :uint32])

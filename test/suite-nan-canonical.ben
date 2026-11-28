@@ -1,0 +1,251 @@
+# AI-authored regression suite: doubles whose bits come from outside Bender
+# must never decode as a non-number NaN-box tag, and every NaN Bender can
+# produce must keep its exact bits through each entry point that boxes
+# external double bits (ffi/read, struct and array reads, FFI return values,
+# HFA struct returns, unmarshal, shared blobs).
+#
+# Rule under test (bender_wrap_number_safe): a NaN with a nonzero tag nibble
+# (bits 47-50) becomes the canonical NaN; every other double is boxed bit for
+# bit. Before the fix, ffi/read :double of 0xFFF9000000000001 returned a
+# boolean and 0xFFFA000000000001 segfaulted the process.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+# NaN-box layout: 64-bit NaN boxing keeps tag-free NaNs bit for bit,
+# 32-bit NaN boxing maps every NaN to the canonical NaN, and unboxed builds
+# store doubles unchanged.
+(def nanbox-mode
+  (cond (zero? (band bender/config-bits 1)) :none
+        (= 4 (ffi/size :ptr)) :nanbox32
+        :nanbox64))
+
+(defn- u64 [x] (int/u64 x))
+(defn- bits->buf [bits] (ffi/write :u64 bits (buffer/new 8)))
+(defn- dbits [x] (ffi/read :u64 (ffi/write :double x (buffer/new 8))))
+(defn- read-double [bits] (ffi/read :double (bits->buf bits)))
+(defn- bits-of-u32 [b] (ffi/read :u32 b))
+
+# The canonical NaN of bender_wrap_number_safe (64-bit NaN boxing writes the
+# quiet NaN bits directly; the 32-bit layout uses the C NAN macro).
+(def canonical (if (= nanbox-mode :nanbox64)
+                 (u64 "0x7FF8000000000000")
+                 (dbits math/nan)))
+(def exp-mask (u64 "0x7FF0000000000000"))
+(def tag-shift 47)
+
+(defn- unsafe-nan? [bits]
+  (and (= (band bits exp-mask) exp-mask)
+       (not= (band (brshift bits tag-shift) (u64 0xF)) (u64 0))))
+
+(defn- any-nan? [bits]
+  (and (= (band bits exp-mask) exp-mask)
+       (not= (band bits (u64 "0x000FFFFFFFFFFFFF")) (u64 0))))
+
+(defn- expected [bits]
+  (case nanbox-mode
+    :nanbox64 (if (unsafe-nan? bits) canonical bits)
+    :nanbox32 (if (any-nan? bits) canonical bits)
+    bits))
+
+# Every NaN payload class: sign x quiet bit x tag nibble (bits 47-50) x low
+# payload (bits 0-46). Infinity (quiet 0, nibble 0, payload 0) is included
+# as a non-NaN control.
+(def low-payloads [(u64 0) (u64 1) (u64 "0x7FFFFFFFFFFF") (u64 "0x2AAAAAAAAAAA")])
+(def classes @[])
+(each sign [0 1]
+  (each quiet [0 1]
+    (for nibble 0 16
+      (each low low-payloads
+        (array/push classes
+                    (bor (blshift (u64 sign) 63) exp-mask
+                         (blshift (u64 quiet) 51)
+                         (blshift (u64 nibble) tag-shift) low))))))
+# Ordinary values must be untouched as well.
+(each b ["0x0000000000000000" "0x8000000000000000" "0x0000000000000001"
+         "0x3FF8000000000000" "0x7FEFFFFFFFFFFFFF" "0xFFEFFFFFFFFFFFFF"
+         "0x7FF0000000000000" "0xFFF0000000000000"]
+  (array/push classes (u64 b)))
+
+# NaNs Bender itself produces on this machine (arithmetic and libm), plus
+# the x86 default NaN, all of which must round-trip bit for bit.
+(def zero (- 1 1))
+(def bender-nans
+  @[math/nan (/ zero zero) (- (/ zero zero)) (math/sqrt -1) (math/log -1)
+    (* math/inf zero) (- math/inf math/inf) (math/acos 2) (% 1 zero)
+    (math/pow -1 0.5)])
+(def bender-nan-bits (distinct (map dbits bender-nans)))
+(each b bender-nan-bits
+  (assert (not (unsafe-nan? b)) (string/format "bender NaN %v has a tag nibble" b)))
+(def preserved-bits (distinct [;bender-nan-bits (u64 "0xFFF8000000000000")
+                               (u64 "0x7FF8000000000000")]))
+
+(defn- check-boxed [what bits x]
+  (def want (expected bits))
+  (assert (= :number (type x)) (string/format "%s %v: type %v" what bits (type x)))
+  (assert (number? x) (string/format "%s %v: number?" what bits))
+  (assert (= want (dbits x))
+          (string/format "%s %v: got bits %v, want %v" what bits (dbits x) want)))
+
+# 1. ffi/read :double from a buffer, and at an offset.
+(each bits classes
+  (check-boxed "ffi/read :double" bits (read-double bits))
+  (def b (buffer/new 16))
+  (ffi/write :u64 (u64 0) b)
+  (ffi/write :u64 bits b)
+  (check-boxed "ffi/read :double offset" bits (ffi/read :double b 8)))
+
+# 2. ffi/read through a raw pointer (unsafe/poke + read).
+(compwhen (dyn 'unsafe/malloc)
+  (def p (unsafe/malloc 16))
+  (each bits classes
+    (unsafe/poke :u64 p bits 8)
+    (check-boxed "ffi/read :double pointer" bits (ffi/read :double p 8)))
+  (unsafe/free p))
+
+# 3. Struct fields and array elements, including nesting.
+# Field offsets come from the layout itself (double alignment differs
+# across ABIs, e.g. i386).
+(def st (ffi/struct :int :double @[:double 2] (ffi/struct :double)))
+(def st-offs (map |($ :offset) ((ffi/struct-info st) :fields)))
+(each bits classes
+  (def b (buffer/new-filled (ffi/size st) 0))
+  (ffi/write :int 7 b (st-offs 0))
+  (ffi/write :u64 bits b (st-offs 1))
+  (ffi/write :u64 bits b (st-offs 2))
+  (ffi/write :u64 bits b (+ (st-offs 2) 8))
+  (ffi/write :u64 bits b (st-offs 3))
+  (def [i d arr [inner]] (ffi/read st b))
+  (assert (= i 7) "struct int field")
+  (check-boxed "struct :double field" bits d)
+  (check-boxed "array :double element 0" bits (arr 0))
+  (check-boxed "array :double element 1" bits (arr 1))
+  (check-boxed "nested struct :double field" bits inner))
+
+# 4. :float reads widen to double; a float NaN whose mantissa bits 18-21 are
+# set widens into a tag nibble. Every float NaN class must box as a number,
+# and a nibble-free widening keeps its bits.
+(def float-classes @[])
+(each sign [0 1]
+  (each quiet [0 1]
+    (for nib 0 16
+      (each low [0 1 0x3FFFF]
+        (array/push float-classes
+                    (+ (* sign 0x80000000) 0x7F800000 (* quiet 0x400000)
+                       (* nib 0x40000) low))))))
+(defn- check-float [what fbits x]
+  (assert (= :number (type x)) (string/format "%s 0x%08X: type %v" what fbits (type x)))
+  (def ub (u64 fbits))
+  (def is-nan (and (= (u64 0x7F800000) (band ub (u64 0x7F800000)))
+                   (not= (u64 0) (band ub (u64 0x7FFFFF)))))
+  (if is-nan
+    (do
+      (assert (not= x x) (string/format "%s 0x%08X: not a NaN" what fbits))
+      (when (= nanbox-mode :nanbox64)
+        (assert (not (unsafe-nan? (dbits x))) (string/format "%s 0x%08X: tag nibble" what fbits))))
+    (assert (= x x) (string/format "%s 0x%08X: became NaN" what fbits))))
+(each fbits float-classes
+  (def b (ffi/write :u32 fbits (buffer/new 4)))
+  (check-float "ffi/read :float" fbits (ffi/read :float b))
+  (def fst (ffi/struct :float @[:float 1]))
+  (def b2 (ffi/write :u32 fbits (ffi/write :u32 fbits (buffer/new 8))))
+  (def [f0 [f1]] (ffi/read fst b2))
+  (check-float "struct :float field" fbits f0)
+  (check-float "array :float element" fbits f1))
+
+# 5. unmarshal: the LB_REAL payload of a marshalled number.
+(def template (marshal 1.5))
+(do
+  (each bits classes
+    (def m (buffer/slice template 0 1))
+    (buffer/push m (bits->buf bits))
+    (check-boxed "unmarshal" bits (unmarshal m))))
+
+# 5b. shared blobs: a blob is also rebuilt from unmarshalled bytes, so the
+# f64 payload it materializes is foreign too (scalar and tuple element).
+(compwhen (dyn 'shared/new)
+  (def one-five (ffi/write :double 1.5 (buffer/new 8)))
+  (defn- patched-blob [tmpl bits]
+    (def at (string/find one-five tmpl))
+    (assert at "shared blob carries the raw f64 bytes")
+    (def m (buffer tmpl))
+    (def nb (bits->buf bits))
+    (for i 0 8 (put m (+ at i) (get nb i)))
+    (unmarshal m))
+  (def scalar-template (marshal (shared/new 1.5)))
+  (def tuple-template (marshal (shared/new [1.5])))
+  (each bits classes
+    (check-boxed "shared blob scalar" bits
+                 (shared/materialize (patched-blob scalar-template bits)))
+    (check-boxed "shared blob tuple element" bits
+                 (shared/get (patched-blob tuple-template bits) 0))))
+
+# 6. Bender NaNs round-trip exactly: ffi write/read, marshal/unmarshal,
+# struct reads, shared blobs, and libm/arithmetic on them stay numbers.
+(each bits (if (= nanbox-mode :nanbox32) [] preserved-bits)
+  (def x (read-double bits))
+  (assert (= bits (dbits x)) (string/format "ffi round-trip %v" bits))
+  (assert (= bits (dbits (unmarshal (marshal x)))) (string/format "marshal round-trip %v" bits))
+  (assert (= bits (dbits ((ffi/read (ffi/struct :double) (bits->buf bits)) 0)))
+          (string/format "struct round-trip %v" bits))
+  (compwhen (dyn 'shared/new)
+    (assert (= bits (dbits (shared/get (shared/new [x]) 0)))
+            (string/format "shared round-trip %v" bits)))
+  (each y [(+ x 1) (* x 2) (- x) (/ x 3) (math/sin x) (math/pow x 2) (math/floor x)
+           (math/atan2 x 1) (% x 2) (math/abs x)]
+    (assert (= :number (type y)) (string/format "arith on %v" bits))
+    (assert (not (unsafe-nan? (dbits y))) (string/format "arith tag on %v" bits))))
+(each x (if (= nanbox-mode :nanbox32) [] bender-nans)
+  (def bits (dbits x))
+  (assert (= bits (dbits (unmarshal (marshal x)))) (string/format "marshal bender NaN %v" bits)))
+
+# 7. FFI return values: a few bytes of machine code load the return
+# register(s) from the pointer argument, so arbitrary foreign bits reach the
+# platform return paths (scalar :double/:float and two-element HFA structs).
+(def jit-code
+  (case (os/arch)
+    :aarch64
+    (let [w |(ffi/write :u32 $0 (buffer/new 4))]
+      {:double (buffer (w 0xFD400000) (w 0xD65F03C0))       # ldr d0,[x0]; ret
+       :float (buffer (w 0xBD400000) (w 0xD65F03C0))        # ldr s0,[x0]; ret
+       :hfa2d (buffer (w 0x6D400400) (w 0xD65F03C0))        # ldp d0,d1,[x0]; ret
+       :hfa2f (buffer (w 0x2D400400) (w 0xD65F03C0))})      # ldp s0,s1,[x0]; ret
+    :x64
+    (when (not= :windows (os/which))
+      {:double @"\xF2\x0F\x10\x07\xC3"                      # movsd xmm0,[rdi]; ret
+       :float @"\xF3\x0F\x10\x07\xC3"                       # movss xmm0,[rdi]; ret
+       :hfa2d @"\xF2\x0F\x10\x07\xF2\x0F\x10\x4F\x08\xC3"   # xmm0,xmm1 <- [rdi],[rdi+8]
+       :hfa2f @"\xF2\x0F\x10\x07\xC3"})                     # xmm0 <- 2 floats
+    nil))
+
+(compwhen (and (dyn 'ffi/native) (dyn 'unsafe/jitfn))
+  (when jit-code
+    (def fd (unsafe/jitfn (jit-code :double)))
+    (def ff (unsafe/jitfn (jit-code :float)))
+    (def fh (unsafe/jitfn (jit-code :hfa2d)))
+    (def fhf (unsafe/jitfn (jit-code :hfa2f)))
+    (def sig-d (ffi/signature :default :double :ptr))
+    (def sig-f (ffi/signature :default :float :ptr))
+    # Keep the struct return types referenced: a signature does not mark its
+    # struct return type (signature_mark only walks the arguments).
+    (def hfa2d (ffi/struct :double :double))
+    (def hfa2f (ffi/struct :float :float))
+    (def sig-h (ffi/signature :default hfa2d :ptr))
+    (def sig-hf (ffi/signature :default hfa2f :ptr))
+    (each bits classes
+      (def b (ffi/write :u64 bits (bits->buf bits)))
+      (check-boxed "ffi/call -> :double" bits (ffi/call fd sig-d b))
+      (def [h0 h1] (ffi/call fh sig-h b))
+      (check-boxed "ffi/call -> HFA [:double :double] 0" bits h0)
+      (check-boxed "ffi/call -> HFA [:double :double] 1" bits h1))
+    (each fbits float-classes
+      (def b (ffi/write :u32 fbits (ffi/write :u32 fbits (buffer/new 8))))
+      (check-float "ffi/call -> :float" fbits (ffi/call ff sig-f b))
+      (def [g0 g1] (ffi/call fhf sig-hf b))
+      (check-float "ffi/call -> HFA [:float :float] 0" fbits g0)
+      (check-float "ffi/call -> HFA [:float :float] 1" fbits g1))
+    (each bits (if (= nanbox-mode :nanbox32) [] preserved-bits)
+      (def b (bits->buf bits))
+      (assert (= bits (dbits (ffi/call fd sig-d b))) (string/format "ffi/call keeps %v" bits)))))
+
+(end-suite)

@@ -994,9 +994,9 @@ static Bender bender_ffi_read_one(const uint8_t *from, BenderFFIType type, int r
             return bender_wrap_tuple(bender_tuple_end(tup));
         }
         case BENDER_FFI_TYPE_DOUBLE:
-            return bender_wrap_number(((double *)(from))[0]);
+            return bender_wrap_number_safe(((double *)(from))[0]);
         case BENDER_FFI_TYPE_FLOAT:
-            return bender_wrap_number(((float *)(from))[0]);
+            return bender_wrap_number_safe(((float *)(from))[0]);
         case BENDER_FFI_TYPE_PTR: {
             void *ptr = ((void **)(from))[0];
             return (NULL == ptr) ? bender_wrap_nil() : bender_wrap_pointer(ptr);
@@ -1996,10 +1996,10 @@ static Bender bender_ffi_aapcs64(BenderFFISignature *signature, void *function_p
         for (uint32_t k = 0; k < st->field_count; k++) {
             BenderFFIType ft = st->fields[k].type;
             if (ft.prim == BENDER_FFI_TYPE_FLOAT) {
-                tup[k] = bender_wrap_number((double) fslots[2 * k]);
+                tup[k] = bender_wrap_number_safe((double) fslots[2 * k]);
             } else if (ft.prim == BENDER_FFI_TYPE_DOUBLE) {
                 double *dslots = (double *) &retu.sse_return;
-                tup[k] = bender_wrap_number(dslots[k]);
+                tup[k] = bender_wrap_number_safe(dslots[k]);
             } else {
                 bender_panic("unsupported mixed HFA return");
             }

@@ -186,9 +186,21 @@ void bender_memempty(BenderKV *mem, int32_t count) {
 
 #ifdef BENDER_NANBOX_64
 
+/* Box a double whose bits come from outside Bender (FFI memory, foreign
+ * return registers, f32 widening, serialized bytes). A NaN whose bits 47-50
+ * are nonzero would decode as a non-number type tag (bender_type reads that
+ * nibble from every NaN), so it becomes the canonical quiet NaN
+ * 0x7FF8000000000000. Every other double,
+ * including each NaN Bender arithmetic can produce (their tag nibble is always
+ * zero), is boxed bit for bit. The test is on the raw bits, so it holds even
+ * under -ffinite-math-only. */
 Bender bender_wrap_number_safe(double d) {
     Bender ret;
-    ret.number = isnan(d) ? NAN : d;
+    ret.number = d;
+    if ((ret.u64 & 0x7FF0000000000000llu) == 0x7FF0000000000000llu &&
+            (ret.u64 & 0x0007800000000000llu) != 0) {
+        ret.u64 = 0x7FF8000000000000llu; /* canonical quiet NaN */
+    }
     return ret;
 }
 

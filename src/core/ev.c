@@ -7141,7 +7141,8 @@ static Bender shared_decode(BenderSharedCursor *c, int depth) {
         case 3: {
             double d = 0;
             memcpy(&d, shared_rd_bytes(c, 8), 8);
-            return bender_wrap_number(d);
+            /* Blobs also arrive as unmarshalled bytes: never trust the bits. */
+            return bender_wrap_number_safe(d);
         }
         case 4: {
             uint32_t n = shared_rd_u32(c);

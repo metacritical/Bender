@@ -1,0 +1,43 @@
+# AI-authored: ffi/defstruct :kernel getters read foreign double/float
+# bits straight from native memory. Native tier-A kernels must apply the
+# boxed ffi/read NaN rule at the load (arithmetic would propagate a
+# tag-nibble payload), so the native image prints exactly what the VM does.
+(ffi/defstruct NanCell d :double f :float)
+
+(defn k-read-d {:hint {:params [:pointer] :returns :double}} [p]
+  (NanCell/d p))
+(defn k-read-f {:hint {:params [:pointer] :returns :double}} [p]
+  (NanCell/f p))
+(defn k-add-d {:hint {:params [:pointer :double] :returns :double}} [p x]
+  (+ (NanCell/d p) x))
+(defn k-mul-f {:hint {:params [:pointer :double] :returns :double}} [p x]
+  (* (NanCell/f p) x))
+
+(defn- dbits [x] (ffi/read :u64 (ffi/write :double x (buffer/new 8))))
+(def mask (int/u64 "0x7FF0000000000000"))
+(defn- tagged? [bits]
+  (and (= (band bits mask) mask)
+       (not= (band (brshift bits 47) (int/u64 0xF)) (int/u64 0))))
+
+(defn main [&]
+  (def p (NanCell/malloc 0 0))
+  (def out @[])
+  (var n 0)
+  (each sign [0 0x80000000]
+    (each quiet [0 0x80000]
+      (for nibble 0 16
+        (each low [[0 0] [0 1] [0x7FFF 0xFFFFFFFF]]
+          (def hi (+ sign 0x7FF00000 quiet (* nibble 0x8000) (low 0)))
+          (def bits (bor (blshift (int/u64 hi) 32) (int/u64 (low 1))))
+          (def fbits (+ sign 0x7F800000 (if (zero? quiet) 0 0x400000) (* nibble 0x40000) 1))
+          (unsafe/poke :u64 p bits (NanCell/offsets :d))
+          (unsafe/poke :u32 p fbits (NanCell/offsets :f))
+          (each x [(k-read-d p) (k-add-d p 1) (k-read-f p) (k-mul-f p 2)]
+            (unless (= :number (type x))
+              (error (string/format "%08X%08X/%08X boxed as %v" hi (low 1) fbits (type x))))
+            (when (tagged? (dbits x))
+              (error (string/format "%08X%08X/%08X keeps a tag nibble" hi (low 1) fbits)))
+            (array/push out (string (dbits x))))
+          (++ n)))))
+  (NanCell/free p)
+  (print "nan-struct " n " " (string/join out ",")))
