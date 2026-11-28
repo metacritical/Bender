@@ -205,6 +205,14 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
         default:
             return;
     }
+    /* C3 (AI-authored): same-page early exit. bender_slab_page_for only ever
+     * answers NULL or the page at its argument's page base (the arena case
+     * returns that base, a directory hit equals it), so a value on the
+     * container's own page gets pv == NULL or pv == page. NULL returns
+     * below; page reads own_v == own_o and returns too. Either way nothing
+     * after this point runs, so the lookup is skipped. The dirty mark above
+     * has already been made. */
+    if (((uintptr_t) vptr & BENDER_SLAB_PAGE_MASK) == (uintptr_t) page) return;
     BenderSlabPage *pv = bender_slab_page_for(vptr);
     if (NULL == pv) return;
     uint32_t own_v = pv->mixed ? 0 : pv->owner;

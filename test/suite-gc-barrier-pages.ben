@@ -1,0 +1,267 @@
+# AI-authored focused write-barrier tests for the same-page early exit in
+# bender_gc_barrier (src/core/gc_barrier.c). The barrier now returns before
+# its second page lookup when the stored value lies on the container's own
+# slab page, because that lookup can then only answer NULL or the container's
+# page, and both answers return with no further effect. These tests pin the
+# premise and the cases the exit must NOT swallow:
+#   1. objects on one page always report one owner and one mixed bit;
+#   2. a same-page store records nothing (and neither does a self store);
+#   3. a cross-page, cross-owner store records exactly one remembered edge;
+#   4. a young value on another page, stored into an old container, survives
+#      global minors and a major (the dirty mark still precedes the exit);
+#   5. a young value stored into a foreign-owned container survives its own
+#      fiber's scoped minor, which does free that fiber's unstored garbage.
+# Mutation check when this suite was written: an unconditional exit, a 64 KiB
+# exit mask and a dropped value-owner bucket append each fail it.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+# Object addresses, from the printed form `<array 0x...>`.
+(defn addr [x]
+  (def s (string x))
+  (scan-number (string/slice s (string/find "0x" s) -2)))
+(defn page-of [x] (math/floor (/ (addr x) 4096)))
+
+# A two-slot array on a page the calling fiber owns (the fiber first earns a
+# private cursor page; until then it draws from shared pages).
+(defn owned-array []
+  (def me (debug/fiber-owner))
+  (var a (array/new-filled 2 nil))
+  (var tries 0)
+  (while (and (< tries 100000) (not= me ((debug/page-info a) :sweep-owner)))
+    (set a (array/new-filled 2 nil))
+    (++ tries))
+  a)
+
+# 1. Same page => same owner and mixed bit. Births from several fibers,
+# compared pairwise for neighbours that share a page; the two page queries
+# run back to back, so no array-class slot reuse can flip a bit in between.
+(let [objs @[]]
+  (for k 0 6
+    (def f (fiber/new (fn []
+                        (def mine @[])
+                        (repeat 300 (array/push mine (array/new-filled 2 k)))
+                        mine)))
+    (array/concat objs (resume f)))
+  (array/concat objs (seq [i :range [0 300]] (array/new-filled 2 i)))
+  (var same 0)
+  (var crossed 0)
+  (var conflicts 0)
+  (for i 1 (length objs)
+    (def a (get objs (- i 1)))
+    (def b (get objs i))
+    (if (= (page-of a) (page-of b))
+      (let [ia (debug/page-info a)
+            ib (debug/page-info b)]
+        (++ same)
+        (unless (and (= (ia :owner) (ib :owner))
+                     (= (ia :mixed) (ib :mixed))
+                     (= (ia :sweep-owner) (ib :sweep-owner)))
+          (++ conflicts)))
+      (++ crossed)))
+  (assert (= conflicts 0) "one page, one owner and mixed bit")
+  (assert (> same 1000) "many same-page neighbours")
+  (assert (> crossed 6) "objects spread over several pages"))
+
+# 2. Same-page stores and self stores record nothing.
+(let [f (fiber/new
+          (fn []
+            (owned-array) # attach this fiber to its own pages
+            (var c (array/new-filled 2 nil))
+            (var v (array/new-filled 2 nil))
+            # Consecutive births share a page except across a page boundary.
+            (var tries 0)
+            (while (and (< tries 1000) (not= (page-of c) (page-of v)))
+              (set c (array/new-filled 2 nil))
+              (set v (array/new-filled 2 nil))
+              (++ tries))
+            (def before ((debug/slab-stats) :remembered))
+            (put c 0 v)
+            (put c 1 c)
+            (put v 0 c)
+            [(- ((debug/slab-stats) :remembered) before)
+             ((debug/page-info c) :sweep-owner)
+             (debug/fiber-owner)
+             (= (get c 0) v)
+             (= (page-of c) (page-of v))]))
+      [delta owner me stored same-page] (resume f)]
+  (assert same-page "container and value share a page")
+  (assert (= delta 0) "same-page stores record nothing")
+  (assert (and (pos? owner) (= owner me)) "same-page container privately owned")
+  (assert stored "same-page store landed"))
+
+# 3. Cross-page, cross-owner stores record exactly one edge each, for arrays
+# and tables. The pages are near each other in the arena, so an exit test
+# coarser than one page (a 64 KiB mask, say) fails here.
+(var cross-pairs 0)
+(repeat 8
+  (def target (resume (fiber/new owned-array)))
+  (def value (resume (fiber/new owned-array)))
+  (def towner ((debug/page-info target) :sweep-owner))
+  (def vowner ((debug/page-info value) :sweep-owner))
+  (assert (and (pos? towner) (pos? vowner) (not= towner vowner))
+          "distinct nonzero owners")
+  (assert (not= (page-of target) (page-of value)) "distinct pages")
+  (put target 0 42)
+  (def before ((debug/slab-stats) :remembered))
+  (put target 0 value)
+  (def after ((debug/slab-stats) :remembered))
+  (assert (= (+ before 1) after) "cross-page cross-owner array store records one edge")
+  (++ cross-pairs))
+(assert (= cross-pairs 8) "every cross-page trial ran")
+(let [mk-table (fn []
+                 (def me (debug/fiber-owner))
+                 (owned-array)
+                 (var t @{})
+                 (var tries 0)
+                 (while (and (< tries 100000) (not= me ((debug/page-info t) :sweep-owner)))
+                   (set t @{})
+                   (++ tries))
+                 t)
+      target (resume (fiber/new mk-table))
+      value (resume (fiber/new owned-array))]
+  (assert (not= ((debug/page-info target) :sweep-owner)
+                ((debug/page-info value) :sweep-owner)) "table and value owners differ")
+  (put target :seed 1)
+  (def before ((debug/slab-stats) :remembered))
+  (put target :k value)
+  (assert (= (+ before 1) ((debug/slab-stats) :remembered))
+          "cross-page cross-owner table store records one edge")
+  (assert (= value (get target :k)) "table store landed"))
+
+# 4 and 5 run in child processes: page ages advance only at global minors,
+# and the scoped-minor case needs narrow scoped marking; both settings are
+# read once per process. BENDER_NO_PROFILE=1 keeps the PGO profile table out
+# of the roots.
+(def child-code ``
+(defn addr [x]
+  (def s (string x))
+  (scan-number (string/slice s (string/find "0x" s) -2)))
+(defn page-of [x] (math/floor (/ (addr x) 4096)))
+(defn owned-array []
+  (def me (debug/fiber-owner))
+  (var a (array/new-filled 2 nil))
+  (var tries 0)
+  (while (and (< tries 100000) (not= me ((debug/page-info a) :sweep-owner)))
+    (set a (array/new-filled 2 nil))
+    (++ tries))
+  a)
+(defn recycle []
+  (repeat 4000 (array/new-filled 3 :recycle))
+  (repeat 4000 (array/new-filled 2 :recycle)))
+
+# 4. Under BENDER_GC_SCOPED_MODE=global every debug/collect-fiber is a
+# global minor, which ages pages. An old container keeps a young value born
+# on another page, and its old same-page neighbour, across minors and a
+# major; a lost value would be drained by the major and its slot recycled.
+(defn generational []
+  (def c (array/new-filled 2 nil))
+  (def w (array/new-filled 2 :old-neighbour))
+  (debug/collect-fiber (fiber/current))
+  (debug/collect-fiber (fiber/current))
+  (def c-old ((debug/page-info c) :old))
+  (defn store-young []
+    (def v (array/new-filled 3 nil))
+    (put v 0 (string "young-" 1))
+    (put v 1 (string "young-" 2))
+    (put v 2 (array/new-filled 2 :leaf))
+    (def info (debug/page-info v))
+    (put c 0 v)
+    [(info :old) (page-of v)])
+  (def [vold vpage] (store-young))
+  (put c 1 w)
+  (debug/collect-fiber (fiber/current))
+  (debug/collect-fiber (fiber/current))
+  (debug/collect-fiber (fiber/current))
+  (gccollect)
+  (recycle)
+  {:c-old c-old :vold vold :same-page (= vpage (page-of c))
+   :intact (deep= (get c 0) @["young-1" "young-2" @[:leaf :leaf]])
+   :neighbour (deep= (get c 1) @[:old-neighbour :old-neighbour])})
+
+# 5. Under BENDER_GC_SCOPED_FULLROOTS=0 a scoped minor marks the collecting
+# fiber, its remembered-set bucket and the C pin set, not the main fiber's
+# stack, the only holder of the container once the worker has stored into
+# it. The worker is a top-level function (a closure over a live frame of the
+# main fiber would mark that whole stack) and reaches the container only
+# through a holder that main clears before collecting, so only the
+# remembered edge can keep the young value. Unstored garbage of the worker
+# is freed by the same kind of collection (non-vacuity).
+(def holder @[nil])
+(defn worker []
+  # Earn private pages; the warm-up stays live.
+  (def junk (seq [i :range [0 2000]] @[i]))
+  (defn make-and-store []
+    (var v (array/new-filled 3 :scoped))
+    (var tries 0)
+    (while (and (< tries 100000)
+                (not= (debug/fiber-owner) ((debug/page-info v) :sweep-owner)))
+      (set v (array/new-filled 3 :scoped))
+      (++ tries))
+    (def info (debug/page-info v))
+    (put v 0 @[:inner 1])
+    (put (get holder 0) 0 v)
+    [(info :sweep-owner) (info :old) (page-of v)])
+  (defn make-garbage []
+    (repeat 500 (array/new-filled 3 :garbage))
+    nil)
+  (def r (make-and-store))
+  (yield r)
+  (make-garbage)
+  (yield :garbage)
+  (length junk))
+(defn scoped []
+  (def c (resume (fiber/new owned-array)))
+  (def cowner ((debug/page-info c) :sweep-owner))
+  (put holder 0 c)
+  (def w (fiber/new worker))
+  (def [vowner vold vpage] (resume w))
+  (put holder 0 nil)
+  (def b0 (debug/block-count))
+  (debug/collect-fiber w)
+  (def b1 (debug/block-count))
+  (resume w)
+  (def b2 (debug/block-count))
+  (debug/collect-fiber w)
+  (def b3 (debug/block-count))
+  (gccollect)
+  (recycle)
+  {:cowner cowner :vowner vowner :vold vold :same-page (= vpage (page-of c))
+   :first-freed (- b0 b1) :freed (- b2 b3)
+   :intact (deep= (get c 0) @[@[:inner 1] :scoped :scoped])
+   :done (resume w)})
+
+(print (string/format "%j" (if (= "scoped" (get (dyn :args) 1)) (scoped) (generational))))
+``)
+(def tmp-dir (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/")
+                     "/bender-gc-barrier-pages-" (os/getpid)))
+(os/mkdir tmp-dir)
+(def script (string tmp-dir "/child.ben"))
+(spit script child-code)
+(defn run-child [mode env]
+  (def out-file (string tmp-dir "/" mode ".out"))
+  (def f (file/open out-file :w))
+  (def status (os/execute [(dyn *executable*) script mode] :ep
+                          (merge (os/environ) {"BENDER_NO_PROFILE" "1"} env {:out f})))
+  (file/close f)
+  (assert (= 0 status) (string mode " child exits cleanly"))
+  (parse (string/trim (slurp out-file))))
+
+(let [r (run-child "generational" {"BENDER_GC_SCOPED_MODE" "global"})]
+  (assert (r :c-old) "container aged old by global minors")
+  (assert (not (r :vold)) "value young when stored")
+  (assert (not (r :same-page)) "young value on another page")
+  (assert (r :intact) "young cross-page value survived minors and a major")
+  (assert (r :neighbour) "old same-page value kept"))
+
+(let [r (run-child "scoped" {"BENDER_GC_SCOPED_FULLROOTS" "0"})]
+  (assert (and (pos? (r :cowner)) (pos? (r :vowner)) (not= (r :cowner) (r :vowner)))
+          "container and value owned by different fibers")
+  (assert (not (r :vold)) "value young when stored")
+  (assert (not (r :same-page)) "value and container on different pages")
+  (assert (>= (r :freed) 100) "the worker's scoped minor frees its unstored young blocks")
+  (assert (r :intact) "stored young value survived its owner's scoped minor")
+  (assert (= 2000 (r :done)) "worker finished"))
+(os/execute ["/bin/rm" "-rf" tmp-dir] :p)
+
+(end-suite)
