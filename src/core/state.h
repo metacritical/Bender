@@ -399,6 +399,9 @@ struct BenderVM {
     /* Slab allocator state (Phase 2b-iii): per-VM, gc.c-private.
      * NULL until the first slab-sized allocation. */
     void *slab_state;
+#if defined(BENDER_ARRAY_CELLS) && BENDER_ARRAY_CELLS
+    void *array_cells; /* Private per-VM backing-store pool. */
+#endif
 
     /* Active compilations for GC marking (Phase 2a root discipline).
      * Compilers stash values in C structs (scope consts/syms/defs) that

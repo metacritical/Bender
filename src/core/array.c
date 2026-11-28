@@ -62,7 +62,7 @@ static void bender_array_impl(BenderArray *array, int32_t capacity) {
     Bender *data = NULL;
     if (capacity > 0) {
         bender_vm.next_collection += capacity * sizeof(Bender);
-        data = (Bender *) array_allocate(sizeof(Bender), capacity);
+        data = (Bender *) bender_array_cells_alloc(capacity);
         if (NULL == data) {
             BENDER_OUT_OF_MEMORY;
         }
@@ -91,7 +91,7 @@ BenderArray *bender_array_n(const Bender *elements, int32_t n) {
     BenderArray *array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, sizeof(BenderArray));
     array->capacity = n;
     array->count = n;
-    array->data = array_allocate(sizeof(Bender), (size_t) n);
+    array->data = bender_array_cells_alloc((size_t) n);
     if (!array->data) {
         BENDER_OUT_OF_MEMORY;
     }
@@ -115,7 +115,7 @@ void bender_array_ensure(BenderArray *array, int32_t capacity, int32_t growth) {
     capacity = (int32_t) new_capacity;
 #ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
     if (array->gc.flags & BENDER_ARRAY_FLAG_INLINE8) {
-        newData = bender_malloc((size_t) capacity * sizeof(Bender));
+        newData = bender_array_cells_alloc((size_t) capacity);
         if (NULL == newData) {
             BENDER_OUT_OF_MEMORY;
         }
@@ -129,7 +129,7 @@ void bender_array_ensure(BenderArray *array, int32_t capacity, int32_t growth) {
         return;
     }
 #endif
-    newData = bender_realloc(old, (size_t) capacity * sizeof(Bender));
+    newData = bender_array_cells_resize(old, (size_t) (array->capacity > 0 ? array->capacity : 0) * sizeof(Bender), (size_t) capacity * sizeof(Bender));
     if (NULL == newData) {
         BENDER_OUT_OF_MEMORY;
     }
@@ -460,7 +460,7 @@ BENDER_CORE_FN(cfun_array_trim,
 #endif
     if (array->count) {
         if (array->count < array->capacity) {
-            Bender *newData = bender_realloc(array->data, array->count * sizeof(Bender));
+            Bender *newData = bender_array_cells_resize(array->data, (size_t) array->count * sizeof(Bender), array->count * sizeof(Bender));
             if (NULL == newData) {
                 BENDER_OUT_OF_MEMORY;
             }
@@ -469,7 +469,7 @@ BENDER_CORE_FN(cfun_array_trim,
         }
     } else {
         array->capacity = 0;
-        bender_free(array->data);
+        bender_array_cells_free(array->data);
         array->data = NULL;
     }
     return argv[0];

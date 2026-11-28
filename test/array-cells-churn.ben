@@ -1,0 +1,8 @@
+# AI-authored D2 empty-page reuse and discard stress.
+(for round 0 20
+  (var keep @[])
+  (for i 0 100000 (array/push keep @[i i]))
+  (assert (= (length keep) 100000))
+  (set keep nil)
+  (gccollect))
+(print "array cells churn passed")

@@ -2,6 +2,10 @@
 All notable changes to this project will be documented in this file.
 
 ## Unreleased
+- AI-authored D2 experimental small-array cell pool: compile with
+  `BENDER_ARRAY_CELLS=1` and set the same environment variable to opt in.
+  Array backing stores are runtime-owned; extensions must use array APIs,
+  never free or realloc the data pointer. The default allocator is unchanged.
 - Behavior change: `brushift` (the `sru` and `sruim` opcodes) on an
   `int/s64` is now a logical right shift like Java's `>>>` on `long`, so
   `(brushift (int/s64 -8) 1)` is 9223372036854775804 instead of -4. These

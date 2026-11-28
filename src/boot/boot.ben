@@ -7679,6 +7679,7 @@
      "src/core/gc_internal.h"
      # AI-authored (C4): inline bump fast path; needs gc_internal.h.
      "src/core/gc_alloc_fast.h"
+     "src/core/array_cells.h"
      "src/core/compile_internal.h"
      "src/core/bytecode_internal.h"
      "src/core/bytecode_capture_model.h"
@@ -7704,6 +7705,7 @@
     ["src/core/abstract.c"
      "src/core/arena.c"
      "src/core/array.c"
+     "src/core/array_cells.c"
      "src/core/asm.c"
      "src/core/buffer.c"
      "src/core/bytecode.c"

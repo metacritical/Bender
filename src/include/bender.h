@@ -1182,6 +1182,9 @@ struct BenderStackFrame {
 #define BENDER_FRAME_SIZE 4
 
 /* A dynamic array type.
+ * The runtime owns data. Extensions must not free() or realloc() data, adopt
+ * it, or replace it directly. Use the array APIs to grow and trim storage;
+ * direct element access is supported, but data alone is not a GC root.
  * Experimental BENDER_EXPERIMENTAL_ARRAY_INLINE8 builds reserve array gc.flags
  * bit 0x10000 for array types generally (including weak arrays), even after
  * runtime births are off; only strong VM n8 arrays are born with borrowed data.

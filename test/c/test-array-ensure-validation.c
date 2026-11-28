@@ -140,6 +140,12 @@ static void negative_constructor(void) {
     bender_gcunroot(bender_wrap_array(a));
 }
 int main(void) {
+    /* This harness intercepts realloc itself, not the backing-store API.
+     * Keep that allocator-failure contract on its original malloc arm;
+     * array-cells-parity.ben covers ensure with cells enabled. */
+#if defined(BENDER_ARRAY_CELLS) && BENDER_ARRAY_CELLS
+    unsetenv("BENDER_ARRAY_CELLS");
+#endif
     assert(!bender_init());bender_vm.quantum=0;
     sentinel=bender_wrap_abstract(bender_abstract(&sentinel_type,1));bender_gcroot(sentinel);
     printf("ABI Bender=%zu size_t=%zu byte_limit=%zu\n",sizeof(Bender),sizeof(size_t),SIZE_MAX/sizeof(Bender));

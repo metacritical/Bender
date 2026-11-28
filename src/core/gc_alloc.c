@@ -356,7 +356,7 @@ BENDERGC_PRIVATE void bender_slab_free_pages(void) {
     /* Every fiber has returned its stack before arena teardown. Raw C API
      * clients that omitted put are reclaimed with VM state as well. */
     if (ss->stack_pages || ss->stack_slots) abort();
-    while (ss->pool_runs) {
+    bender_array_cells_clear(); while (ss->pool_runs) {
         BenderLaneRun *r = ss->pool_runs;
         bender_lane_page_put(r->base, r->pages);
     }

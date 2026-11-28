@@ -402,3 +402,8 @@ void bender_schedule_runnext(BenderFiber *fiber, Bender value);
 #endif
 
 #endif
+
+/* AI-authored array backing-store ownership interface. */
+#ifndef BENDER_AMALG
+#include "array_cells.h"
+#endif

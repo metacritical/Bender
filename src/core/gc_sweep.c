@@ -109,7 +109,7 @@ BENDERGC_PRIVATE void bender_deinit_block(BenderGCObject *mem) {
 #ifdef BENDER_EXPERIMENTAL_ARRAY_INLINE8
             if (mem->flags & BENDER_ARRAY_FLAG_INLINE8) break;
 #endif
-            bender_free(((BenderArray *) mem)->data);
+            bender_array_cells_free(((BenderArray *) mem)->data);
             break;
         case BENDER_MEMORY_TABLE:
         case BENDER_MEMORY_TABLE_WEAKK:

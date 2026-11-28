@@ -209,6 +209,7 @@ BENDER_LOCAL_HEADERS=src/core/native_registry_internal.h \
 					src/core/state.h \
 					src/core/gc.h \
 					src/core/arena.h \
+                    src/core/array_cells.h \
 					src/core/vector.h \
 					src/core/fiber.h \
 					src/core/regalloc.h \
@@ -229,6 +230,7 @@ BENDER_LOCAL_HEADERS=src/core/native_registry_internal.h \
 BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/arena.c \
 				   src/core/array.c \
+                   src/core/array_cells.c \
 				   src/core/asm.c \
 				   src/core/buffer.c \
 				   src/core/bytecode.c \
@@ -495,6 +497,23 @@ test-lanes-matrix: $(BENDER_TARGET)
 # Use the same compiler/config/native ABI and compile/link flags as the runtime.
 # Keep C/Python assertions enabled and never silently skip unsupported input.
 PYTHON?=python3
+
+# AI-authored public extension ownership contract (no private headers).
+.PHONY: test-array-cells
+test-array-cells: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG $(LDFLAGS) test/c/test-array-cells.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-array-cells
+	BENDER_ARRAY_CELLS=1 $(RUN) ./build/test-array-cells
+
+.PHONY: test-array-cells-fork test-array-cells-poison
+test-array-cells-fork: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG $(LDFLAGS) test/c/test-array-cells-fork.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-array-cells-fork
+	BENDER_ARRAY_CELLS=1 $(RUN) ./build/test-array-cells-fork
+
+# Requires an ASan build and compile-time BENDER_ARRAY_CELLS=1.
+test-array-cells-poison: build/c/bender.c
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG $(LDFLAGS) -DARRAY_CELLS_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-array-cells-poison.c $(CLIBS) -o build/test-array-cells-poison
+	BENDER_ARRAY_CELLS=1 $(RUN) ./build/test-array-cells-poison
+
 .PHONY: test-callback-refresh
 test-callback-refresh: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) build/c/bender.c
 	$(PYTHON) test/callback-refresh-source-order.py

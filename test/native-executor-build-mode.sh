@@ -12,7 +12,7 @@ mkdir "$root/repo"
 git archive HEAD | tar -x -C "$root/repo"
 # Include the scoped build inputs being tested before they are committed.
 cp Makefile "$root/repo/Makefile"
-for path in src/core/state.c src/core/state.h src/core/vm.c src/core/vm_native_attach.h src/core/vm_ushr.h src/core/native_poll_v2.c src/core/native_poll_v2.h src/boot/boot.ben src/core/native_strict_fp.c src/core/native_strict_fp.h src/core/gc_fast.h src/core/value.c src/core/native_captured_state.c src/core/native_captured_state.h src/core/native_registry.c src/core/native_registry_internal.h src/include/bender.h; do
+for path in src/core/state.c src/core/state.h src/core/vm.c src/core/vm_native_attach.h src/core/vm_ushr.h src/core/native_poll_v2.c src/core/native_poll_v2.h src/boot/boot.ben src/core/native_strict_fp.c src/core/native_strict_fp.h src/core/gc_fast.h src/core/value.c src/core/native_captured_state.c src/core/native_captured_state.h src/core/native_registry.c src/core/native_registry_internal.h src/include/bender.h src/core/array_cells.c src/core/array_cells.h src/core/util.h src/core/array.c src/core/gc_alloc.c src/core/gc_sweep.c; do
     mkdir -p "$root/repo/$(dirname "$path")"
     cp "$path" "$root/repo/$path"
 done

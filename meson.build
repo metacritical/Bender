@@ -131,6 +131,7 @@ core_headers = [
   'src/core/regalloc.h',
   'src/core/compile.h',
   'src/core/gc_internal.h',
+  'src/core/array_cells.h',
   'src/core/gc_alloc_fast.h',
   'src/core/compile_internal.h',
   'src/core/vm_clock.h',
@@ -152,6 +153,7 @@ core_headers = [
 core_src = [
   'src/core/abstract.c',
   'src/core/array.c',
+  'src/core/array_cells.c',
   'src/core/asm.c',
   'src/core/buffer.c',
   'src/core/bytecode.c',
