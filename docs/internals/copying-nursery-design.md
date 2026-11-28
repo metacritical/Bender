@@ -718,3 +718,239 @@ Gap shares below are fractions of the binary-trees gap, about 1.74 s
 - The abstract-type and re-entry counts come from greps and may miss
   macro-generated definitions.
 - SBCL and Bartlett facts are background knowledge, not verified here.
+
+## 8. Fit with the per-fiber design (user question)
+
+**AI-authored answer** to a question the user asked through the
+orchestrating agent. The user has already approved D2 (GC-owned storage for
+small young arrays) and D6 (major trigger on promoted bytes). Before deciding
+D1, the user set a hard constraint: the current GC was designed to be fast
+and to let Bender reach Erlang-level performance with a million fibers, and
+no change may compromise that.
+
+The numbers below come from the same scratch build (HEAD `7b2708b18` plus the
+inert census patch, with `NC_TIME=1`). It ran on one VM: `(proc/lanes)` is 0
+by default [M].
+
+### 8.1 How the current design works
+
+**Each fiber owns its pages and its object lists.**
+
+- Every fiber has an owner id. Every 4 KiB slab page records its owner, a
+  `mixed` flag and an `isolated` flag
+  ([gc_internal.h](../../src/core/gc_internal.h):122–147).
+- New objects are filed on the allocating fiber's own heap lists
+  ([gc_barrier.c](../../src/core/gc_barrier.c):352–366;
+  [gc_alloc_fast.h](../../src/core/gc_alloc_fast.h):144).
+- A fiber does not get private pages until it has allocated 4 KiB in total.
+  Until then, it and every fiber being constructed share cursor pages
+  ([gc_alloc.c](../../src/core/gc_alloc.c):123–170). This "earned a page"
+  rule is what keeps a parked proc small.
+- Measured: 1M parked procs take 1.74 GB peak RSS, about 1.7 KB per proc
+  including the stack, and spawn in 1.97 s [M].
+
+**Each fiber is collected on its own schedule.**
+
+- A fiber's minor fires on that fiber's own allocation, scaled by its own
+  live-set snapshot
+  ([vm_gc_gate_impl.h](../../src/core/vm_gc_gate_impl.h):57–66). A fiber
+  that allocates little never collects.
+- A proc with nothing young to free returns at once
+  ([gc_collect_scoped.c](../../src/core/gc_collect_scoped.c):260–265).
+- Completion minors are skipped. A dead fiber's lists are handed to the
+  global lists instead ([ev.c](../../src/core/ev.c):2885–2899).
+- The **sweep** walks only the collecting fiber's own lists
+  ([gc_sweep_heaps.c](../../src/core/gc_sweep_heaps.c):474–476).
+
+**Correction: the mark is not proportional to one fiber's heap.**
+
+- By default, a scoped minor **marks the whole live world**: the full root
+  set, including every queued and parked fiber, traced deep
+  ([gc_collect_scoped.c](../../src/core/gc_collect_scoped.c):165–191,
+  280–291).
+- The old narrow mark was unsound, so it is now opt-in
+  (`BENDER_GC_SCOPED_FULLROOTS=0`).
+- The source states it directly: "The cost is O(live) per scoped collection,
+  which the proportional trigger amortizes."
+- The design scales to a million fibers because **minors are rare and
+  amortized**, not because each one is small.
+
+Measured on `bench/spawn-exit-scaling.ben 1000000 100000` [M]:
+
+- per-spawn cost is flat at 0.87–2.0 µs;
+- the exceptions are the buckets that contain a minor: 4.41 µs and 6.92 µs;
+- 7 fiber minors took 765 ms, of which marking was 680 ms, so about 110 ms
+  each at about 1M live procs;
+- 4 majors took 386 ms;
+- per-exit cost is 0.39–0.52 µs.
+
+On `bench/wave.ben 1000000` [M]:
+
+- total 2.22 s;
+- 6 minors took 317 ms, of which marking was 279 ms;
+- 4 majors took 452 ms.
+
+**Lanes and threads.**
+
+- Each lane is an OS thread with its own VM and its own heap
+  ([proc.c](../../src/core/proc.c):2045).
+- Values cross lanes by copy. A collection stops only its own thread, so
+  there is no global stop.
+- Inside one VM, fibers are green threads, so one fiber's minor pauses that
+  VM's other fibers for its duration. At 1M live procs on one VM that pause
+  is about 50–110 ms [M].
+
+**Strict procs.**
+
+- `proc/spawn-isolated` ([proc.c](../../src/core/proc.c):3506, 3522) gets
+  isolated, owner-pure pages.
+- A store that would let an isolated object escape panics in the barrier.
+- A strict proc has its own per-proc collection
+  ([gc_collect_scoped.c](../../src/core/gc_collect_scoped.c):565–683). It
+  also marks the full roots by default (626–628) and sweeps only its own
+  objects.
+- Plain `proc/spawn` is not strict (proc.c:1407, 1712).
+
+**What non-moving objects buy:**
+
+- C code may hold raw pointers between calls back into the VM;
+- a private fiber may freeze in the middle of a C call;
+- abstract types mark their children by value;
+- FFI keeps raw pointers;
+- identity hashes are plain addresses;
+- a fiber never needs spare "to-space" pages to copy into.
+
+### 8.2 The three options at a million fibers
+
+**Common ground for all three options.**
+
+- Each VM is still collected by itself and on one thread, so lanes and
+  threads behave as today.
+- Spawning does not change. Construction keeps using the shared cursor, and
+  fibers and closures keep today's allocation path.
+- None of the options changes the full-world marking that dominates scoped
+  minors at 1M procs (680 of 765 ms above). Only N9 could make a fiber
+  minor cost proportional to that fiber's own heap. N9 makes old objects
+  sticky and makes the narrow mark sound, and it depends on finishing N1.
+
+**Option 1: stop at non-moving page reclamation (N7a). Nothing moves.**
+
+- *Per-fiber memory.*
+  - Nothing is added to `BenderFiber`.
+  - Only fibers that already have private cursor pages (they have earned
+    4 KiB) allocate on nursery pages. Small fibers stay on shared pages,
+    exactly as today.
+  - The page header grows from 48 to 64 B: a per-page live count, plus a
+    link that chains a fiber's older nursery pages off its current cursor
+    page. That replaces a per-fiber list head.
+  - Slots per page stay identical in all 8 size classes: 126, 63, 42, 31,
+    21, 15, 10 and 7 [M, computed with the struct layout].
+- *Per-collection cost.*
+  - The mark is unchanged.
+  - The sweep goes from one visit per object on the fiber's own lists to
+    one reset per wholly dead page, plus a per-slot visit of each partially
+    live page.
+  - No other fiber, and no C stack, is scanned.
+- *Pauses.* Collections stay per fiber, and other lanes keep running.
+  Pauses within a VM can only get shorter, because the sweep part shrinks.
+- *A dead fiber's nursery pages* are handed over the same way its lists are
+  today (ev.c:2893), and the next global minor reclaims them page by page.
+- *Verdict.* Preserves the million-fiber property by construction, subject
+  to the gates in §8.3.
+
+**Option 2: conservative stack scanning with pinning (mostly-copying, N7b).**
+
+- *Per-collection cost.*
+  - Before it copies anything, an evacuating minor scans the current C
+    stack, the chain of fibers that resumed it, and every fiber frozen
+    inside a C call.
+  - Procs run on shared stacks by default
+    ([vm.c](../../src/core/vm.c):4158–4165), and a shared-stack fiber
+    cannot freeze inside C: that panics (vm.c:3727–3733). So frozen fibers
+    are only private coroutines suspended in C, such as callbacks from
+    `string/replace` or `peg/replace`.
+  - With a side registry of frozen fibers, populated where
+    `suspend_mode = 1` is set (vm.c:3705), the scan costs O(frozen
+    coroutines), **not** O(all fibers). The registry adds no per-fiber
+    field.
+  - Rewriting pointers in other fibers' stacks happens during the
+    full-world mark that already visits them. That is extra writes but no
+    extra walk.
+- *Per-fiber memory.*
+  - Survivors must be copied into pages owned by the same fiber, because
+    scoped sweeps and strict isolation need owner-pure pages. A fiber
+    cannot share a destination page with other fibers.
+  - The collecting fiber needs one extra page per size class while it
+    copies.
+  - With an aging step, a long-lived fiber that keeps allocating can hold
+    one more page per size class it uses than it does under option 1.
+    Across 1M fibers that have earned pages, that could be a large memory
+    regression.
+  - Copying non-strict survivors into *shared* old pages could pack them
+    across fibers and save memory, but that is unproven and adds
+    cross-fiber edge recording.
+  - The identity hash costs no bytes (§2.3).
+- *Pauses.* Collections stay per VM and per fiber; only the scan and the
+  copying are added.
+- *Verdict.* Can preserve the per-collection property. **Cannot be
+  guaranteed** to preserve per-fiber memory without measurement, and it
+  carries the B3 risk (pointers in compiled C that the scan cannot see).
+
+**Option 3: fully precise copying with a C-API break.**
+
+- Same as option 2 for memory, pauses and threads, but with no stack scan.
+- Every C function that holds heap values across a call back into the VM
+  must register them in a handle scope. That adds a small cost to those
+  call paths and breaks every C extension.
+- Million-fiber scaling would be no worse than option 2. **It is rejected
+  for the API break, not for scaling.**
+
+**D6 (major trigger on promoted bytes) with many fibers.**
+
+- Fibers are freed only by majors: minors never sweep a fiber
+  ([gc_sweep.c](../../src/core/gc_sweep.c):282–283).
+- Fibers, procs and closures are allocated directly old, never in the
+  nursery.
+- D6 must therefore be implemented as "**bytes allocated directly old plus
+  bytes promoted from the nursery**", excluding only the nursery bytes that
+  minors reclaim. With that definition, a spawn and exit workload sees the
+  same major schedule as today, and allocation-heavy code sees fewer majors.
+- A literal "promoted bytes only" trigger would let dead procs pile up until
+  memory runs out. **That would break the property.**
+
+### 8.3 Recommendation and gates
+
+**Recommendation.**
+
+- Do D2, D6 (as defined in §8.2), N1, N3, N4, N5 and **N7a**.
+- Do **not** make evacuation the default. That means answering D1 with
+  "stop at non-moving page reclamation" for now.
+- N7b may remain an off-by-default experiment, and should be revisited only
+  if it passes the gates below with no memory growth. If it cannot, drop it.
+- Option 3 is not recommended.
+
+**Gate for every GC commit: the before/after million-fiber panel.**
+
+- Use one VM, then `BENDER_LANES=4`.
+- Take the median of 5 rounds, with the load guard.
+
+| Run | Baseline at `7b2708b18` [M] | Pass condition |
+|---|---|---|
+| `bench/spawn-exit-scaling.ben 1000000 100000` | 0.87–6.92 µs per spawn by bucket; 0.39–0.52 µs per exit; 7 minors, 4 majors; 1.84 GB peak RSS | No bucket's µs per spawn above noise; the same counts of minors and majors (D6 check); peak RSS ≤ +2% |
+| `bench/wave.ben 1000000` | 2.22 s total; 1.85 GB peak RSS | Time and peak RSS within noise |
+| 1M parked spawn (`proc/spawn (fn [] (proc/recv))`, `/usr/bin/time -l`) | 1.97 s; 1.74 GB, about 1.7 KB per proc | Bytes per proc ≤ +1% |
+| The same with `proc/spawn-isolated` | (to record) | Same |
+| Scoped-minor pause (`proc/lanes-stats` `sm_max_ns`) | (to record) | Not higher |
+| `test/suite-gc-profile-scoped`, `suite-process-heaps`, `suite-gc-strict-slot-reuse` | Pass | Pass |
+
+`bench/proc-footprint.ben` blocked on its `ps` pipe under `env -i` in this
+session. Measuring peak RSS with `/usr/bin/time -l` is the reliable form.
+
+**Plainly.**
+
+- N7a can meet the constraint.
+- Option 2 might, but only measurement can show it, and its per-fiber copy
+  pages are the main risk.
+- Option 3 meets the scaling constraint but breaks the C API.
+- No option makes a scoped minor cheaper than today's full-world mark. That
+  remains the main pause cost at a million fibers, and only N9 addresses it.
