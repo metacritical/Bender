@@ -1,0 +1,88 @@
+# Copyright (c) 2026 Calvin Rose & contributors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to
+# deal in the Software without restriction, including without limitation the
+# rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+# sell copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+# FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+# IN THE SOFTWARE.
+
+# AI-authored regression tests: GC lifetime of the struct descriptors an
+# ffi signature owns (src/core/ffi.c signature_mark). Run under ASan in
+# both arena modes by tools/asan-arena.sh suite-ffi-gcmark.
+
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+# Collect repeatedly while allocating same-sized struct descriptors, so a
+# descriptor the GC wrongly freed is poisoned (arena mode) or its slot is
+# reused by a [:u8 :u8] descriptor (default mode) before the next call.
+(defn- churn []
+  (for _ 0 64
+    (gccollect)
+    (for _ 0 512 (ffi/struct :u8 :u8))))
+
+# compwhen evaluates in the boot environment (see suite-ffi.ben), so the
+# FFI gates below stay valid under one-thunk AOT.
+# 1. Inline-tuple struct RETURN type. The tuple decodes to a fresh struct
+# abstract reachable only through the signature; signature_mark used to
+# mark argument structs only, so this one was freed while the signature
+# lived (use-after-free in ffi/call's return read). div(3) returns div_t,
+# a struct {int quot; int rem;}.
+(compwhen (and (dyn 'ffi/native)
+               (when-let [entry (dyn 'ffi/calling-conventions)]
+                 (> (length ((entry :value))) 1))) # all arches support :none
+  (def divp (ffi/lookup (ffi/native) "div"))
+  (when divp
+    (def sig (ffi/signature :default [:int :int] :int :int))
+    (churn)
+    (assert (deep= [3 2] (ffi/call divp sig 17 5))
+            "inline struct return type survives gc")
+    (churn)
+    (assert (deep= [-3 -2] (ffi/call divp sig -17 5))
+            "inline struct return type survives repeated gc")))
+
+# 2. The reported symptom: an AAPCS64 float HFA return ([:float :float],
+# e.g. a Vector2) read element-wise from the freed descriptor panicked with
+# "unsupported mixed HFA return". The callee is a JIT stub:
+#   fmov s0, #1.0 ; fmov s1, #2.0 ; ret
+(compwhen (and (dyn 'ffi/native) (dyn 'unsafe/jitfn) (= :aarch64 (os/arch))
+               (when-let [entry (dyn 'ffi/calling-conventions)]
+                 (> (length ((entry :value))) 1)))
+  (def stub (protect
+              (unsafe/jitfn (buffer/from-bytes 0x00 0x10 0x2E 0x1E
+                                               0x01 0x10 0x20 0x1E
+                                               0xC0 0x03 0x5F 0xD6))))
+  (when (stub 0)
+    (def stub-fn (stub 1))
+    (def sig (ffi/signature :default [:float :float]))
+    (churn)
+    (assert (deep= [1 2] (ffi/call stub-fn sig)) "inline HFA return type survives gc")))
+
+# 3. Signatures hold at most 32 argument mappings. More used to overflow
+# cfun_ffi_signature's stack mappings[] (calling conventions that lay out
+# arguments) or build a :none signature whose signature_mark walked past
+# the end of args[] on every collection.
+(compwhen (dyn 'ffi/signature)
+  (def many (seq [_ :range [0 33]] :int))
+  (def most (seq [_ :range [0 32]] :int))
+  (assert-error "33 ffi arguments rejected (:none)"
+                (ffi/signature :none :int ;many))
+  (assert-error "33 ffi arguments rejected (:default)"
+                (ffi/signature :default :int ;many))
+  (def sig32 (ffi/signature :none [:int :int] ;most))
+  (churn)
+  (assert (= :core/ffi-signature (type sig32)) "32 ffi arguments accepted"))
+
+(end-suite)

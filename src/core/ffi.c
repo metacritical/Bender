@@ -195,9 +195,17 @@ typedef struct {
     BenderFFIMapping args[BENDER_FFI_MAX_ARGS];
 } BenderFFISignature;
 
+/* A signature owns every struct descriptor it was built from, the return
+ * type included: `(ffi/signature :default [:float :float] ...)` decodes the
+ * inline tuple into a fresh struct abstract that nothing else references,
+ * and the call path reads it (sig->ret.type.st) after every native call.
+ * Arrays of structs keep prim == STRUCT, so the same test covers them. */
 int signature_mark(void *p, size_t s) {
     (void) s;
     BenderFFISignature *sig = p;
+    if (sig->ret.type.prim == BENDER_FFI_TYPE_STRUCT) {
+        bender_mark(bender_wrap_abstract(sig->ret.type.st));
+    }
     for (uint32_t i = 0; i < sig->arg_count; i++) {
         BenderFFIType t = sig->args[i].type;
         if (t.prim == BENDER_FFI_TYPE_STRUCT) {
@@ -1233,6 +1241,12 @@ BENDER_CORE_FN(cfun_ffi_signature,
     uint32_t frame_size = 0;
     uint32_t variant = 0;
     uint32_t arg_count = argc - 2;
+    /* mappings[] and BenderFFISignature.args hold BENDER_FFI_MAX_ARGS
+     * entries; signature_mark walks args[0, arg_count). */
+    if (arg_count > BENDER_FFI_MAX_ARGS) {
+        bender_panicf("too many ffi arguments: %d, at most %d supported",
+                     (int32_t) arg_count, BENDER_FFI_MAX_ARGS);
+    }
     uint32_t stack_count = 0;
     BenderFFICallingConvention cc = decode_ffi_cc(bender_getkeyword(argv, 0));
     BenderFFIType ret_type = decode_ffi_type(argv[1]);

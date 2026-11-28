@@ -358,6 +358,7 @@ test_files = [
   'test/suite-ev.ben',
   'test/suite-ev2.ben',
   'test/suite-ffi.ben',
+  'test/suite-ffi-gcmark.ben',
   'test/suite-filewatch.ben',
   'test/suite-inttypes.ben',
   'test/suite-io.ben',
