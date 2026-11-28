@@ -131,6 +131,7 @@ core_headers = [
   'src/core/regalloc.h',
   'src/core/compile.h',
   'src/core/gc_internal.h',
+  'src/core/gc_alloc_fast.h',
   'src/core/compile_internal.h',
   'src/core/vm_clock.h',
   'src/core/callprof.h',

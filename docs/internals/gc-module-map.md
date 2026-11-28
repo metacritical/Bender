@@ -29,6 +29,7 @@ exported symbol changed.
 | `src/core/gc_collect.c` | 296 | the per-lane probe clock, the probed entry points, the major-census log, `bender_collect`, the minor and full collect bodies |
 | `src/core/gc_teardown.c` | 373 | the root array and identity comparison, the shadow roots, unrooting, the census splice, the process-exit finalizers, `bender_clear_memory`, the GC suspend primitives |
 | `src/core/gc_scratch.c` | 118 | the scratch memory API |
+| `src/core/gc_alloc_fast.h` | 163 | C4 (AI-authored, added after the split): `bender_gcalloc_fast`, the inline bump fast path for small objects on a fiber's own nursery cursor, and `bender_gcalloc_inline`, which the array, tuple and table constructors call; everything it declines goes to `bender_gcalloc_slow` in `gc_barrier.c`. Listed after `gc_internal.h` in the amalgamation headers |
 
 `gc_mark.c` (688) and `gc_collect_scoped.c` (676) are above the 500-line
 preference and well under the 1,000-line ceiling. Each is one cohesive family:
@@ -99,11 +100,11 @@ Keep this ordering when adding or renaming modules here.
 ## Hot text
 
 Six functions carry `BENDER_HOT`, and each kept its marker on its function as
-it moved: `bender_mark` (`gc_mark.c`), `bender_sweep_list` (`gc_sweep.c`),
+it moved (C4 later added a seventh, `bender_gcalloc_slow` in `gc_barrier.c`): `bender_mark` (`gc_mark.c`), `bender_sweep_list` (`gc_sweep.c`),
 `bender_slab_state` and `bender_slab_page_for` (`gc_slab.c`),
 `bender_gc_barrier` and `bender_gcalloc` (`gc_barrier.c`).
-`make test-layout` still reports 34 of 35 hot functions checked with `run_vm`
-at page offset 0.
+`make test-layout` reports 36 of 38 hot functions checked with `run_vm` at
+page offset 0 (after C4; 35 of 37 before it).
 
 ## Observable differences
 

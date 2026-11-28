@@ -26,6 +26,7 @@
 #include "symcache.h"
 #include "gc.h"
 #include "util.h"
+#include "gc_alloc_fast.h"
 #endif
 
 /* Create a new empty tuple of the given size. This will return memory
@@ -33,7 +34,7 @@
  * bender_tuple_end is called. */
 Bender *bender_tuple_begin(int32_t length) {
     size_t size = sizeof(BenderTupleHead) + ((size_t) length * sizeof(Bender));
-    BenderTupleHead *head = bender_gcalloc(BENDER_MEMORY_TUPLE, size);
+    BenderTupleHead *head = bender_gcalloc_inline(BENDER_MEMORY_TUPLE, size);
     head->sm_line = -1;
     head->sm_column = -1;
     head->length = length;

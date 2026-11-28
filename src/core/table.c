@@ -26,6 +26,7 @@
 #include "gc.h"
 #include "util.h"
 #include <math.h>
+#include "gc_alloc_fast.h"
 #endif
 
 #define BENDER_TABLE_FLAG_STACK 0x10000
@@ -89,7 +90,7 @@ void bender_table_deinit(BenderTable *table) {
 /* Create a new table */
 
 BenderTable *bender_table(int32_t capacity) {
-    BenderTable *table = bender_gcalloc(BENDER_MEMORY_TABLE, sizeof(BenderTable));
+    BenderTable *table = bender_gcalloc_inline(BENDER_MEMORY_TABLE, sizeof(BenderTable));
     return bender_table_init_impl(table, capacity, 0);
 }
 

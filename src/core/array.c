@@ -26,6 +26,7 @@
 #include "gc.h"
 #include "util.h"
 #include "state.h"
+#include "gc_alloc_fast.h"
 #endif
 
 #include <string.h>
@@ -73,7 +74,7 @@ static void bender_array_impl(BenderArray *array, int32_t capacity) {
 
 /* Creates a new array */
 BenderArray *bender_array(int32_t capacity) {
-    BenderArray *array = bender_gcalloc(BENDER_MEMORY_ARRAY, sizeof(BenderArray));
+    BenderArray *array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, sizeof(BenderArray));
     bender_array_impl(array, capacity);
     return array;
 }
@@ -87,7 +88,7 @@ BenderArray *bender_array_weak(int32_t capacity) {
 
 /* Creates a new array from n elements. */
 BenderArray *bender_array_n(const Bender *elements, int32_t n) {
-    BenderArray *array = bender_gcalloc(BENDER_MEMORY_ARRAY, sizeof(BenderArray));
+    BenderArray *array = bender_gcalloc_inline(BENDER_MEMORY_ARRAY, sizeof(BenderArray));
     array->capacity = n;
     array->count = n;
     array->data = array_allocate(sizeof(Bender), (size_t) n);

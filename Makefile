@@ -214,6 +214,7 @@ BENDER_LOCAL_HEADERS=src/core/native_registry_internal.h \
 					src/core/regalloc.h \
 					src/core/compile.h \
 					src/core/gc_internal.h \
+					src/core/gc_alloc_fast.h \
 					src/core/compile_internal.h \
 					src/core/bytecode_internal.h \
 					src/core/bytecode_capture_model.h \
@@ -530,6 +531,34 @@ test-array-ensure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		test/c/test-array-ensure-validation.c $(CLIBS) -o build/test-array-ensure-validation
 	BENDER_LANES=0 $(RUN) ./build/test-array-ensure-validation
 
+# AI-authored C4 parity gate: the same amalgamation built with the inline bump
+# fast path (default) and without it (-DBENDER_GC_ALLOC_FAST=0) must print
+# byte-identical allocation transcripts: headers, filing, page state and
+# every allocation counter. Also run under the heap verifier, and as a second
+# pair with -DBENDER_ALLOC_COUNT so the work-counter mirror is always checked.
+.PHONY: test-gc-alloc-fast-parity
+test-gc-alloc-fast-parity: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-fast-parity
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_ALLOC_FAST=0 -Isrc/core $(LDFLAGS) \
+		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-slow-parity
+	BENDER_LANES=0 $(RUN) ./build/test-gc-alloc-fast-parity > build/test-gc-alloc-fast-parity.out
+	BENDER_LANES=0 $(RUN) ./build/test-gc-alloc-slow-parity > build/test-gc-alloc-slow-parity.out
+	cmp build/test-gc-alloc-fast-parity.out build/test-gc-alloc-slow-parity.out
+	BENDER_LANES=0 BENDER_HEAP_VERIFY=1 $(RUN) ./build/test-gc-alloc-fast-parity > build/test-gc-alloc-fast-parity.verify.out
+	cmp build/test-gc-alloc-fast-parity.out build/test-gc-alloc-fast-parity.verify.out
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_ALLOC_COUNT -Isrc/core $(LDFLAGS) \
+		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-fast-parity-count
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_ALLOC_COUNT -DBENDER_GC_ALLOC_FAST=0 -Isrc/core $(LDFLAGS) \
+		-DGC_ALLOC_FAST_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-gc-alloc-fast-parity.c $(CLIBS) -o build/test-gc-alloc-slow-parity-count
+	BENDER_LANES=0 $(RUN) ./build/test-gc-alloc-fast-parity-count > build/test-gc-alloc-fast-parity-count.out
+	BENDER_LANES=0 $(RUN) ./build/test-gc-alloc-slow-parity-count > build/test-gc-alloc-slow-parity-count.out
+	cmp build/test-gc-alloc-fast-parity-count.out build/test-gc-alloc-slow-parity-count.out
+
 # AI-authored teardown contract: embedder bender_deinit frees everything,
 # bender_deinit_for_exit runs every finalizer (same order) without freeing,
 # and BENDER_FULL_TEARDOWN=1 restores the full teardown on the exit path.
@@ -606,7 +635,7 @@ test-capture-baseline: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-native-poll-v2 $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-native-poll-v2 $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 

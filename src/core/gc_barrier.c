@@ -44,6 +44,7 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#include "gc_alloc_fast.h"
 #endif
 
 /* Generational write barrier (Phase 2b-iii policy): record an old
@@ -286,7 +287,13 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
     }
 }
 
+/* C4 (AI-authored): the inline bump fast path first; every other route,
+ * unchanged, in bender_gcalloc_slow below. See gc_alloc_fast.h. */
 BENDER_HOT void *bender_gcalloc(enum BenderMemoryType type, size_t size) {
+    return bender_gcalloc_inline(type, size);
+}
+
+BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow(enum BenderMemoryType type, size_t size) {
     BenderGCObject *mem;
     BenderSlabPage *slab_page = NULL;
 

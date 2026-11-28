@@ -7677,6 +7677,8 @@
      "src/core/compile.h"
      # AI-authored module split: private interface of the gc.c modules.
      "src/core/gc_internal.h"
+     # AI-authored (C4): inline bump fast path; needs gc_internal.h.
+     "src/core/gc_alloc_fast.h"
      "src/core/compile_internal.h"
      "src/core/bytecode_internal.h"
      "src/core/bytecode_capture_model.h"

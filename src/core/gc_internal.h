@@ -473,6 +473,12 @@ BENDERGC_PRIVATE void bender_census_remove(BenderFiber *f);
 
 /* gc_barrier.c */
 BENDERGC_PRIVATE int bender_gc_minor_skip(BenderGCObject *mem);
+/* C4: everything bender_gcalloc_fast (gc_alloc_fast.h) declines. Kept out of
+ * line so the inline fast path and bender_gcalloc stay small. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+BENDERGC_PRIVATE void *bender_gcalloc_slow(enum BenderMemoryType type, size_t size);
 
 /* gc_roots.c */
 BENDERGC_PRIVATE void bender_mark_roots(void);
