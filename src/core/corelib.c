@@ -1167,6 +1167,7 @@ static void bender_load_libs(BenderTable *env) {
     bender_lib_array(env);
     bender_lib_tuple(env);
     bender_lib_buffer(env);
+    bender_lib_tvec(env);
     bender_lib_table(env);
     bender_lib_struct(env);
     bender_lib_fiber(env);

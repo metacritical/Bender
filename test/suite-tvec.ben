@@ -1,0 +1,88 @@
+# AI-authored typed vector runtime regression tests.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(each [kind lo hi] [[:u8 0 255] [:s8 -128 127] [:u16 0 65535]
+                    [:s16 -32768 32767] [:u32 0 4294967295]
+                    [:s32 -2147483648 2147483647]
+                    [:u64 0 9007199254740992] [:s64 -9007199254740992 9007199254740992]
+                    [:f32 -1 1] [:f64 -1 1]]
+  (def v (tvec/from kind [lo hi]))
+  (assert (= (tvec/kind v) kind) "kind")
+  (assert (= (tvec/length v) (length v) 2) "length")
+  (assert (= (tvec/get v 0) lo) "low")
+  (assert (= (v 1) hi) "high")
+  (assert (deep= (tvec/to-array v) @[lo hi]) "array")
+  (tvec/fill v 0)
+  (assert (= (in v 1) 0) "fill")
+  (tvec/set v 0 hi)
+  (assert (= (get v 0) hi) "set")
+  (def w (tvec/new kind 3))
+  (tvec/copy w 1 v 0 2)
+  (assert (= (tvec/get w 1) hi) "copy")
+  (assert (= (get v 2 :missing) :missing) "get default"))
+(assert-error "tvec: integer out of range" (tvec/new :u8 1 -1))
+(assert-error "tvec: integer out of range" (tvec/new :u8 1 256))
+(assert-error "tvec: integer out of range" (tvec/new :s8 1 -129))
+(assert-error "tvec: expected exact integer" (tvec/new :s32 1 0.5))
+(assert-error "tvec: index 2 out of bounds" (tvec/get (tvec/new :f64 2) 2))
+(assert-error "tvec: index -1 out of bounds" (tvec/set (tvec/new :f64 2) -1 0))
+(def u (tvec/from :u64 [(int/u64 "18446744073709551615")]))
+(assert (deep= (tvec/get64 u 0) (int/u64 "18446744073709551615")) "get64 u64")
+(assert-error "tvec: u64 exceeds 2^53; use tvec/get64" (tvec/get u 0))
+(def s (tvec/from :s64 [(int/s64 "-9223372036854775808")]))
+(assert (deep= (tvec/get64 s 0) (int/s64 "-9223372036854775808")) "get64 s64")
+(assert-error "tvec: s64 exceeds 2^53; use tvec/get64" (tvec/get s 0))
+(def overlap (tvec/from :u8 [1 2 3 4]))
+(tvec/copy overlap 1 overlap 0 3)
+(assert (deep= (tvec/to-array overlap) @[1 1 2 3]) "overlap")
+(assert (= (tvec/kind (tvec/new :double 0)) :f64) "alias")
+# Repeated collection while leaf payloads are live and dead.
+(def live (tvec/new :f64 200000 3))
+(repeat 20 (tvec/new :u8 300000) (gccollect))
+(assert (= (tvec/get live 199999) 3) "live after major GC")
+(each [kind below above] [[:u8 -1 256] [:s8 -129 128]
+                           [:u16 -1 65536] [:s16 -32769 32768]
+                           [:u32 -1 4294967296] [:s32 -2147483649 2147483648]
+                           [:u64 -1 (int/u64 "18446744073709551615")]
+                           [:s64 (int/s64 "-9223372036854775808") (int/s64 "9223372036854775807")]]
+  (def v (tvec/new kind 1))
+  (if (not (or (= kind :s64) (= kind :u64)))
+    (do (assert-error "tvec: integer out of range" (tvec/set v 0 below))
+        (assert-error "tvec: integer out of range" (tvec/set v 0 above))))
+  (assert-error "tvec: expected exact integer" (tvec/set v 0 0.25)))
+(assert-error "tvec: integer out of range" (tvec/set (tvec/new :u64 1) 0 -1))
+(assert-error "tvec: integer out of range" (tvec/set (tvec/new :s64 1) 0 (int/u64 "18446744073709551615")))
+(assert (= (type (tvec/get (tvec/from :f32 [(/ 0 0)]) 0)) :number) "f32 nan is number")
+(assert (= (type (tvec/get (tvec/from :f64 [(/ 0 0)]) 0)) :number) "f64 nan is number")
+(assert-error "tvec: integer out of range" (tvec/new :u8 0 -1))
+(assert-error "tvec: expected exact integer" (tvec/fill (tvec/new :s8 0) 0.5))
+# AI-authored edge cases for empty operations and float narrowing.
+(each kind [:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64]
+  (def empty (tvec/from kind []))
+  (def other (tvec/from kind @[]))
+  (assert (= (length empty) 0) "empty tuple")
+  (assert (deep= (tvec/to-array other) @[]) "empty array")
+  (tvec/copy other 0 empty 0 0))
+(def fv (tvec/from :f32 [1.00000006 1e100 -1e100]))
+(assert (= (tvec/get fv 0) 1.0000001192092896) "f32 rounds")
+(assert (= (tvec/get fv 1) (/ 1 0)) "f32 overflow positive")
+(assert (= (tvec/get fv 2) (- (/ 1 0))) "f32 overflow negative")
+(assert-error "tvec: invalid length" (tvec/new :f64 9007199254740992))
+(def signed-min (int/s64 "-9223372036854775808"))
+(def signed-max (int/s64 "9223372036854775807"))
+(def unsigned-max (int/u64 "18446744073709551615"))
+(assert-error "tvec: integer out of range" (tvec/set (tvec/new :s64 1) 0 (int/u64 "9223372036854775808")))
+(assert-error "tvec: integer out of range" (tvec/set (tvec/new :u64 1) 0 signed-min))
+(assert (deep= (tvec/get64 (tvec/from :s64 [signed-min]) 0) signed-min) "s64 min")
+(assert (deep= (tvec/get64 (tvec/from :s64 [signed-max]) 0) signed-max) "s64 max")
+(assert (deep= (tvec/get64 (tvec/from :u64 [unsigned-max]) 0) unsigned-max) "u64 max")
+# IEEE f32 overflow rounding boundary, both signs.
+(def threshold (- (math/pow 2 128) (math/pow 2 103)))
+(def step (math/pow 2 75))
+(def fmax (- (math/pow 2 128) (math/pow 2 104)))
+(each sign [1 -1]
+  (def v (tvec/from :f32 [(* sign (- threshold step)) (* sign threshold) (* sign (+ threshold step))]))
+  (assert (= (tvec/get v 0) (* sign fmax)) "f32 below overflow midpoint")
+  (assert (= (tvec/get v 1) (* sign (/ 1 0))) "f32 overflow midpoint")
+  (assert (= (tvec/get v 2) (* sign (/ 1 0))) "f32 above overflow midpoint"))
+(end-suite)

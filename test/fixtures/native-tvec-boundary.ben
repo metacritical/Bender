@@ -1,0 +1,7 @@
+# AI-authored: an abstract receiver must deopt to the VM boundary.
+(defn sum [v n]
+  (var acc 0)
+  (for i 0 n (set acc (+ acc (in v i))))
+  acc)
+(def v (tvec/new :f64 20 3))
+(print (sum v 20))

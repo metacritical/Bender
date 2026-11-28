@@ -1,0 +1,11 @@
+# AI-authored benchmark. Run each mode in a separate process, for example:
+# TVEC_BENCH_MODE=small /usr/bin/time -l build/bender bench/tvec/gc-cost.ben
+# TVEC_BENCH_MODE=large /usr/bin/time -l build/bender bench/tvec/gc-cost.ben
+# TVEC_BENCH_MODE=array /usr/bin/time -l build/bender bench/tvec/gc-cost.ben
+(def mode (or (os/getenv "TVEC_BENCH_MODE") "small"))
+(def n (if (= mode "small") 10 100000000))
+(def v (if (= mode "array") (array/new-filled n 0) (tvec/new :f64 n)))
+(def start (os/clock :monotonic))
+(repeat 10 (gccollect))
+(print mode " n=" n " seconds-per-major=" (/ (- (os/clock :monotonic) start) 10)
+       " live-length=" (length v))
