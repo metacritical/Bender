@@ -101,20 +101,48 @@
   (assert (>= (d2 :refs) 100) "actor and captured defs travel as REFs"))
 
 # --- 3. ctl backpressure: > 4096 same-def spawns pinned to one lane ---------
-# A blocker on the sink's lane holds that worker thread (os/sleep, not
-# ev/sleep), so the burst is guaranteed to fill the 4096-slot ctl: spawns park
-# on the :proc-spawn-write path, refused try-pushes are discarded on the
-# producer, and the lane meets thousands of DEFINEs before its first ack.
+# AI-authored barrier: keep the producer on the root VM. Pass the sink into
+# factories so it is a real captured PID (top-level defs are constants and do
+# not supply affinity). Both blocker and burst then target the sink's lane.
+# A lock blocks that entire worker thread, not just a fiber. The main VM owns
+# the lock and unlocks only after observing a parked spawn.
 (def bp-n 10000)
 (def bp-out (ev/thread-chan 1))
 (def b3 (proc/code-cache-stats))
 (def parked0 ((proc/lanes-stats) :spawn-parked))
 (def bp-sink (collector bp-n bp-out))
-(proc/spawn (fn [] (proc/send bp-sink 0) (os/sleep 0.3)))
+(def bp-ctl (proc/lane-ctl bp-sink))
+(def bp-lock (ev/lock))
+(def bp-ready (ev/thread-chan 1))
+(def bp-observed (ev/thread-chan 1))
+(ev/acquire-lock bp-lock)
+(defn bp-block [sink ready lock]
+  (proc/spawn (fn []
+                (proc/send sink 0)
+                (ev/give ready true)
+                (ev/acquire-lock lock)
+                (ev/release-lock lock))))
+(def bp-blocker (bp-block bp-sink bp-ready bp-lock))
+(assert (= (proc/lane bp-sink) (proc/lane bp-blocker)) "blocker pins to sink")
+(defn bp-send [sink k]
+  (proc/spawn (fn [] (proc/send sink k))))
+(ev/take bp-ready)
+(ev/go (fn []
+         # A broken parking path must fail rather than leave the lane locked.
+         (def deadline (+ (os/clock) 30))
+         (while (and (<= ((proc/lanes-stats) :spawn-parked) parked0)
+                     (< (os/clock) deadline))
+           (ev/sleep 0))
+         # The blocking give can already have appended its pending item beyond
+         # capacity when this observer runs; the refused try-push was full.
+         (def full (>= (ev/count bp-ctl) (ev/capacity bp-ctl)))
+         (ev/release-lock bp-lock)
+         (ev/give bp-observed full)))
 (for k 1 bp-n
   # capturing the sink handle pins every spawn to the sink's lane
-  (proc/spawn (fn [] (proc/send bp-sink k))))
+  (bp-send bp-sink k))
 (assert (= (/ (* bp-n (- bp-n 1)) 2) (ev/take bp-out)) "pinned burst past ctl cap")
+(assert (ev/take bp-observed) "the observer saw the target ctl full before unlocking")
 (def d3 (stats-delta b3 (proc/code-cache-stats)))
 (assert (> ((proc/lanes-stats) :spawn-parked) parked0)
         "the burst parked on a full ctl and repacked")
