@@ -1,0 +1,174 @@
+# suite-gc-strict-slot-reuse.ben -- strict procs reuse only their own slots
+#
+# AI-authored regression test. strict_free (gc_internal.h) is one freelist
+# shared by every strict (proc/spawn-isolated) fiber. A strict proc that popped
+# a slot freed by ANOTHER strict proc marked that page mixed, so bender_gcalloc
+# left BENDER_MEM_ISOLATED off the new object. The proc's own fresh container
+# then read as shared, and the first value it bumped on its own pure-strict page
+# tripped the export rule ("strict proc value escaping to a shared container").
+# The proc died at once, and its parent hung forever on the channel take.
+#
+# Whether it fired depended on how many foreign slots were left. With the arena
+# on, a major's trim purges the slots of emptied pages, so the reused and fresh
+# slots of one structure straddled the two and it panicked (the
+# suite-proc firewall case hung after an earlier strict proc's gccollect). In
+# directory mode the same happens once a structure outgrows the leftovers
+# (the 600-element case below).
+#
+# The child runs the scenario in each arena mode: strict proc 1 frees garbage
+# with gccollect, then really escapes a recycled slot (that must still panic).
+# Strict procs 2 and 3 then build boxes and must survive. Every take carries a
+# deadline and the child is killed after a wall-clock limit, so a regression
+# fails fast instead of hanging.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/")
+                     "/bender-gc-strict-slot-reuse-" (os/getpid)))
+(os/mkdir tmp-iso)
+# The child runs from tmp-iso, so it imports a copy of examples/proc.
+(each lib ["proc" "proc-lane"]
+  (spit (string tmp-iso "/" lib ".ben") (slurp (string "examples/" lib ".ben"))))
+
+(def part1-code ``
+(import ./proc :as procx)
+(def shared (table/getproto (curenv)))
+(def ch (ev/thread-chan 2))
+(put shared :sink @[nil])
+(def p (proc/spawn-isolated
+         (fn []
+           (defn addr [x]
+             (def s (string x))
+             (scan-number (string/slice s (string/find "0x" s) -2)))
+           (def garbage @{})
+           (defn mk []
+             (repeat 400 (put garbage (addr (array/new-filled 2 :g)) true)) nil)
+           (mk)
+           (gccollect)
+           (var hit nil)
+           (var n 0)
+           (while (and (nil? hit) (< n 2000))
+             (def a (array/new-filled 2 :fresh))
+             (when (get garbage (addr a)) (set hit a))
+             (++ n))
+           (put (get (table/getproto (curenv)) :sink) 0 hit)
+           :escaped)))
+(procx/monitor-chan p :m ch)
+(def first-down (ev/with-deadline 5 (ev/take ch)))
+(put shared :sink nil)
+(proc/kill p :done)
+``)
+
+# Part 2 (the suite-proc firewall case) as a TOP-LEVEL form, as in the original
+# reproducer: a thunk built inside a defn would capture that defn's live frame
+# for the spawn copy.
+(defn boxes [size]
+  (string/format ``
+(def fch%d (ev/thread-chan 1))
+(proc/spawn
+  (fn []
+    (def rch (ev/thread-chan 4))
+    (def mkbox (fn []
+                 (def box @[])
+                 (repeat %d (array/push box (array/new 4)))
+                 (proc/recv)
+                 (ev/give rch (length box))))
+    (def a (proc/spawn-isolated mkbox))
+    (def b (proc/spawn-isolated mkbox))
+    (ev/sleep 0.1)
+    (debug/collect-proc a)
+    (gccollect)
+    (proc/send a :go)
+    (proc/send b :go)
+    # No protect here: a proc may not await under it. A stuck take raises at
+    # the deadline, which ends this proc; the take on fch%d then times out.
+    (def got (ev/with-deadline 5 [(ev/take rch) (ev/take rch)]))
+    (proc/kill a :done) (proc/kill b :done)
+    (ev/give fch%d got))
+  16)
+(def r%d (let [r (protect (ev/with-deadline 10 (ev/take fch%d)))]
+           (if (r 0) (r 1) :timeout)))
+`` size size size size size size))
+
+(def child-code
+  (string part1-code (boxes 100) (boxes 600)
+          ``
+(print (string/format "%j" {:first (first-down 2) :r100 r100 :r600 r600}))
+(os/exit 0)
+``))
+
+# Residual case (probe by the AI reviewer agent): a LIVE strict proc A frees
+# slots on its own nursery cursor page; strict B pops them and re-files them to
+# young_free; the main fiber then pops those, marking A's page mixed. A must
+# abandon that cursor, or its new box is born without the strict bit and the
+# next fresh value it pushes trips the export rule.
+(def residual-code ``
+(def rch (ev/thread-chan 4))
+(def a (proc/spawn-isolated
+         (fn []
+           (def keep @[1 2])
+           (repeat 300 (array/new 4))
+           (gccollect)
+           (proc/recv)
+           (def box @[])
+           (array/push box keep)
+           (repeat 200 (array/push box (array/new 4)))
+           (ev/give rch [:a (length box)]))))
+(ev/sleep 0.1)
+(def b (proc/spawn-isolated
+         (fn []
+           (proc/recv)
+           (def x @[])
+           (repeat 300 (array/push x (array/new 4)))
+           (ev/give rch [:b (length x)])
+           (proc/recv))))
+(ev/sleep 0.05)
+(proc/send b :go)
+(def rb (protect (ev/with-deadline 5 (ev/take rch))))
+(def junk @[])
+(repeat 400 (array/push junk (array/new 4)))
+(proc/send a :go)
+(def ra (protect (ev/with-deadline 5 (ev/take rch))))
+(print (string/format "%j" {:b (if (rb 0) (rb 1) (string (rb 1)))
+                            :a (if (ra 0) (ra 1) (string (ra 1)))}))
+(os/exit 0)
+``)
+
+(defn run-child [name code mode]
+  (def script (string tmp-iso "/" name ".ben"))
+  (def out-file (string tmp-iso "/" name "-" mode ".out"))
+  (spit script code)
+  (def f (file/open out-file :w))
+  (def env (merge (os/environ) {"BENDER_NO_PROFILE" "1" "BENDER_GC_ARENA" mode}))
+  (def proc (os/spawn [(dyn *executable*) script] :ep (merge env {:out f :err f})))
+  # Wall-clock cap: a regression must fail, not hang the suite. On expiry the
+  # cancelled os/proc-wait still owns the wait, so kill without waiting.
+  (def waited (protect (ev/with-deadline 60 (os/proc-wait proc))))
+  (unless (waited 0) (protect (os/proc-kill proc)))
+  (file/close f)
+  (def text (string/trim (slurp out-file)))
+  (assert (waited 0) (string name " arena=" mode ": child finishes within the time limit"))
+  (assert (= 0 (waited 1)) (string name " arena=" mode ": child exits cleanly: " text))
+  (def parsed (protect (parse (last (string/split "\n" text)))))
+  (if (and (parsed 0) (dictionary? (parsed 1))) (parsed 1) @{}))
+
+(defer (os/execute ["/bin/rm" "-rf" tmp-iso] :p)
+  (each mode ["0" "1"]
+    (def r (run-child "firewall" child-code mode))
+    (assert (and (string? (r :first))
+                 (string/find "escaping to a shared container" (r :first)))
+            (string "arena=" mode ": a real escape of a recycled strict slot still panics"))
+    (assert (deep= [100 100] (r :r100))
+            (string "arena=" mode ": strict procs built after a strict gccollect survive ("
+                    (string/format "%j" (r :r100)) ")"))
+    (assert (deep= [600 600] (r :r600))
+            (string "arena=" mode ": a structure larger than the leftover slots survives ("
+                    (string/format "%j" (r :r600)) ")"))
+    (def q (run-child "residual" residual-code mode))
+    (assert (deep= [:b 300] (q :b))
+            (string "arena=" mode ": strict B builds over A's freed slots ("
+                    (string/format "%j" (q :b)) ")"))
+    (assert (deep= [:a 201] (q :a))
+            (string "arena=" mode ": live strict A survives its cursor page going mixed ("
+                    (string/format "%j" (q :a)) ")"))))
+(end-suite)

@@ -64,7 +64,8 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
     /* P3.3b: freelists segregate by strictness (see release). The
      * pop logic below is unchanged (young/old skip + mixed-marking
      * still apply within each list). */
-    BenderGCObject **freep = (NULL != req && req->heap_strict) ?
+    int req_strict = (NULL != req && req->heap_strict);
+    BenderGCObject **freep = req_strict ?
         &ss->strict_free[class_index] : &ss->young_free[class_index];
     /* Pop a young slot, skipping (to the old list) any slot whose page
      * has aged out since the slot was freed. Self-correcting: every pop
@@ -74,6 +75,27 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
         if (NULL == slot_obj) break;
         *freep = slot_obj->data.next;
         BenderSlabPage *page = bender_slab_page_for(slot_obj);
+        /* AI-authored fix: strict_free is one list shared by every strict
+         * fiber, but a strict fiber may reuse only its OWN pure-strict slots.
+         * Taking another strict owner's slot marks the page mixed (below),
+         * which strips BENDER_MEM_ISOLATED from the new object in
+         * bender_gcalloc, so the fiber's own container reads as shared and its
+         * next fresh-page value trips the export rule in bender_gc_barrier
+         * (a spurious "escaping to a shared container" panic once the foreign
+         * slots run out mid-structure). Such a slot is surrendered to
+         * young_free, where release would have filed a non-pure slot. A
+         * non-strict pop from there rightly gives its NEW object no bit, but
+         * it also marks the page mixed, and that page may be a LIVE strict
+         * owner's nursery cursor; the bump-path guard below makes that owner
+         * abandon a mixed cursor, so its later objects keep the bit (objects
+         * already on the page keep theirs). Each slot moves at most once, so
+         * the pop stays amortized O(1). */
+        if (req_strict && NULL != page && page->age < BENDER_SLAB_OLD_AGE &&
+                (page->owner != reqid || page->mixed || !page->isolated)) {
+            slot_obj->data.next = (BenderGCObject *) ss->young_free[class_index];
+            ss->young_free[class_index] = slot_obj;
+            continue;
+        }
         if (NULL != page && page->age < BENDER_SLAB_OLD_AGE) {
             if (0 != page->owner && page->owner != reqid) page->mixed = 1;
             page->live++;
@@ -166,8 +188,14 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
         shared_page = 0;
     }
     BenderSlabPage *page = *curp;
+    /* AI-authored: a strict fiber abandons a cursor page that became mixed (a
+     * non-strict pop of one of its slots re-filed to young_free above, or
+     * merged there from old_free at a major): bumping on it would birth its
+     * objects without BENDER_MEM_ISOLATED (bender_gcalloc reads mixed as
+     * shared) and trip the export rule on its next store of a fresh value. */
     if (NULL == page || page->age >= BENDER_SLAB_OLD_AGE ||
-            (size_t) page->bump + slot > (size_t) BENDER_SLAB_USABLE) {
+            (size_t) page->bump + slot > (size_t) BENDER_SLAB_USABLE ||
+            (NULL != req && req->heap_strict && page->mixed)) {
         page = bender_slab_page_alloc(ss);
         if (NULL == page) {
             return NULL;

@@ -28,7 +28,7 @@ fi
 if [ $# -gt 0 ]; then suites="$*"; else
 suites="suite-gc-arena suite-gc-stress suite-gc-minor suite-gc-slab-pages
 suite-gc-owner0-barrier suite-gc-queued-fiber-mark suite-gc-lazy-attach
-suite-process-heaps suite-fiber-capture suite-marsh suite-lazy suite-proc
+suite-gc-strict-slot-reuse suite-process-heaps suite-fiber-capture suite-marsh suite-lazy suite-proc
 suite-lanes suite-lane-stop-wake suite-ev"
 fi
 export BENDER_NO_PROFILE=1 ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=0:abort_on_error=0}
