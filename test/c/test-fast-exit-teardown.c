@@ -21,7 +21,46 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+/* AI-authored exact accounting for weak backing storage, also under ASan. */
+#define MAX_WEAK 4096
+static void *weak_data[MAX_WEAK];
+static int weak_freed[MAX_WEAK], weak_n, weak_free_n;
+static void weak_tracking_free(void *p) {
+    if (p) {
+        for (int i = 0; i < weak_n; i++) {
+            if (weak_data[i] == p && !weak_freed[i]) {
+                weak_freed[i] = 1;
+                weak_free_n++;
+                break;
+            }
+        }
+    }
+    free(p);
+}
+#define bender_free(P) weak_tracking_free(P)
 #include FAST_EXIT_AMALGAMATION
+
+static void track_weak(void *p) {
+    assert(p && weak_n < MAX_WEAK);
+    weak_data[weak_n++] = p;
+}
+
+static Bender cfun_weak_backing(int32_t argc, Bender *argv) {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    BenderArray *a = bender_array_weak(32);
+    track_weak(a->data);
+    bender_array_push(a, bender_wrap_integer(42));
+    bender_gcroot(bender_wrap_array(a));
+    BenderTable *tables[] = {bender_table_weakk(32),
+                            bender_table_weakv(32), bender_table_weakkv(32)};
+    for (int i = 0; i < 3; i++) {
+        track_weak(tables[i]->data);
+        bender_table_put(tables[i], bender_wrap_integer(1), bender_wrap_integer(42));
+        bender_gcroot(bender_wrap_table(tables[i]));
+    }
+    return bender_wrap_nil();
+}
 
 #if defined(__APPLE__)
 #include <malloc/malloc.h>
@@ -54,6 +93,8 @@ static int gc_log[MAXID], pt_log[MAXID], gc_n, pt_n;
 static BenderAbstractType counted_type;
 
 static int counted_gc(void *p, size_t n) {
+    /* Weak backing must outlive the abstract-finalizer phase. */
+    assert(weak_free_n == 0);
     int id = *(int *) p;
     (void) n;
     assert(id >= 0 && id < MAXID);
@@ -102,12 +143,14 @@ static Bender cfun_counted(int32_t argc, Bender *argv) {
 }
 
 static const char *workload =
+    "(weak-backing)\n"
     "(def keep @[])\n"
     "(for i 0 200 (array/push keep (counted i)))\n"
     /* ~16 MB of malloc'd array storage: the byte signal for freeing. */
     "(def bulk @[])\n"
     "(for i 0 20000 (array/push bulk (array/new-filled 100 i)))\n"
     "(def suspended (fiber/new (fn [] (for i 200 400 (array/push keep (counted i)))\n"
+    "                                 (weak-backing)\n"
     "                                 (yield :parked)\n"
     "                                 (array/push keep (counted 3000)))))\n"
     "(resume suspended)\n"
@@ -121,6 +164,8 @@ static const char *workload =
 
 static void reset_counts(void) {
     created = gc_n = pt_n = 0;
+    weak_n = weak_free_n = 0;
+    memset(weak_freed, 0, sizeof(weak_freed));
     ch_gc_n = ch_pt_n = 0;
     memset(ch_finalized, 0, sizeof(ch_finalized));
     memset(ch_perthread, 0, sizeof(ch_perthread));
@@ -131,6 +176,9 @@ static void reset_counts(void) {
 static BenderTable *setup(void) {
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
+    bender_def(env, "weak-backing", bender_wrap_cfunction(cfun_weak_backing), NULL);
+    /* No current fiber: cover the global weak list as well. */
+    cfun_weak_backing(0, NULL);
     bender_def(env, "counted", bender_wrap_cfunction(cfun_counted), NULL);
     return env;
 }
@@ -166,8 +214,11 @@ static void print_order(void) {
 }
 
 static void check_heap_gone(void) {
+    fprintf(stderr, "weak backing: allocated=%d freed=%d\n", weak_n, weak_free_n);
+    assert(weak_n == 12 && weak_free_n == weak_n);
     assert(NULL == bender_vm.blocks);
     assert(NULL == bender_vm.string_blocks);
+    assert(NULL == bender_vm.weak_blocks);
     assert(NULL == bender_vm.slab_state);
     assert(0 == bender_vm.gc_quarantine_count);
 }
@@ -211,6 +262,7 @@ int main(int argc, char **argv) {
         else assert(kept < grown / 10);                 /* everything freed */
     }
     if (expect_fast) {
+        assert(weak_n == 12 && weak_free_n == 0);
         /* Lists are detached so nothing can finalize twice; the heap
          * itself stays mapped for the exiting process. The string heap
          * (no finalizers) is never walked: still listed only on this

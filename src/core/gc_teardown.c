@@ -359,6 +359,19 @@ BENDERGC_PRIVATE void bender_clear_memory_impl(int for_exit) {
         current = next;
     }
     bender_vm.string_blocks = NULL;
+    /* AI-authored: the splice also gathered weak arrays and tables. Their
+     * headers may be slab-backed, but their backing storage still needs
+     * deinit before the pages go away. Keep this after the main-list walk
+     * so abstract finalizers run before weak storage is freed. No weak
+     * referent filtering is needed when the entire VM is being destroyed. */
+    current = bender_vm.weak_blocks;
+    while (NULL != current) {
+        bender_deinit_block(current);
+        BenderGCObject *next = current->data.next;
+        bender_gc_release(current);
+        current = next;
+    }
+    bender_vm.weak_blocks = NULL;
     /* With no live objects left, drop the slab pages themselves (frees
      * directory + freelists with them; fresh pages on next use). */
     bender_slab_free_pages();
