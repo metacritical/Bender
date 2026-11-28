@@ -21,7 +21,8 @@ def callback_contract(text):
     assert len(returned.findall(call)) == 1, 'CALL must hold result, refresh, then store without intervening callback/poll'
     assert 'stack[A] = call_nonfn' not in call
     assert re.search(r'retreg = call_nonfn\(fiber, callee\);\s*}\s*bender_fiber_popframe\(fiber\);', tail)
-    assert re.search(r'vm_restore\(\);\s*stack\[A\] = retreg;\s*vm_checkgc_pcnext\(\);', tail)
+    # AI-authored C1: the GC check precedes the caller's lazy-attach probe.
+    assert re.search(r'vm_restore\(\);\s*stack\[A\] = retreg;\s*maybe_collect\(\); vm_attach_pcnext\(\);', tail)
     return call, tail
 
 

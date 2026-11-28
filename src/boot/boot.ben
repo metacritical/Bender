@@ -7689,6 +7689,8 @@
      "src/core/superops.h"
      "src/core/vm_gc_gate_impl.h"
      "src/core/vm_superops.h"
+     # AI-authored (C1): frame-install lazy native-attach probe for run_vm.
+     "src/core/vm_native_attach.h"
      "src/core/vm_site_profile.h"
      "src/core/vm_clock.h"
      "src/core/callprof.h"

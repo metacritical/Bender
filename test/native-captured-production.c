@@ -161,9 +161,11 @@ int main(void) {
     bender_native_registry_add(&nx_1_code);
     initcells(lazy->envs[0],139968,3877,29573,42);
     uint64_t before = nx_1_commits;
-    (void)call(lazy); /* discovery occurs at PC0, execution starts next call */
-    assert(lazy->def->native_code == &nx_1_code && nx_1_commits == before);
-    (void)call(lazy); STAT_ASSERT(nx_1_commits == before + 1);
+    /* C1: discovery occurs at run_vm entry, so execution starts at PC0 of
+     * the same call (formerly the per-dispatch probe at PC0 ran it next call). */
+    (void)call(lazy);
+    assert(lazy->def->native_code == &nx_1_code); STAT_ASSERT(nx_1_commits == before + 1);
+    (void)call(lazy); STAT_ASSERT(nx_1_commits == before + 2);
     BenderNativeCode duplicate = nx_1_code;
     bender_native_registry_add(&duplicate);
     (void)call(ambiguous);

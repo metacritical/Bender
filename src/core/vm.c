@@ -33,6 +33,7 @@
 #include "vm_site_profile.h"
 #include "native_return.h"
 #include "native_registry_internal.h"
+#include "vm_native_attach.h"
 #include <bender-native-private.h>
 #endif
 #include <bender-native-cfun.h>
@@ -228,8 +229,8 @@ static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *
  * (bumped at every resume entry, breakpoint write and publication),
  * so a long run pays full validation once per definition per resume
  * while any change to a definition between resumes is re-detected.
- * Lazy attachment tries the unique key-matching registered descriptor
- * once per registry generation per definition. */
+ * Lazy attachment is probed at frame-install points instead, never per
+ * dispatch (C1): see vm_native_attach.h. */
 #define vm_native() do { \
     if (BENDER_UNLIKELY(bender_vm.native_possible) && !native_stepping) { \
         BenderFuncDef *ndef_ = func->def; \
@@ -244,10 +245,11 @@ static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *
                 pc = npc; \
                 stack = fiber->data + fiber->frame; \
                 /* The trampoline can leave us in a DIFFERENT frame (it \
-                 * chains calls and returns). `func` must be reloaded or \
-                 * the interpreter would run the new frame's bytecode \
-                 * against the old definition's constants. */ \
+                 * chains calls and returns). Reload `func` so bytecode \
+                 * and constants agree, and probe the frame it returned \
+                 * into: a return is a lazy-attach point (C1). */ \
                 func = bender_stack_frame(stack)->func; \
+                bender_native_attach_probe(func->def); \
                 vm_commit(); \
                 if (result == BENDER_NATIVE_VM) { \
                     bender_vm.native_vm_exits++; \
@@ -257,9 +259,6 @@ static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *
                     vm_return(BENDER_SIGNAL_INTERRUPT, bender_wrap_nil()); \
                 } \
             } \
-        } else if (ndef_->native_attach_gen != bender_native_registry_generation_hint() && bender_native_registry_count() && \
-                ndef_->native_attach_gen != bender_native_registry_generation()) { \
-            bender_native_try_attach(ndef_); \
         } \
     } \
 } while (0)
@@ -2525,6 +2524,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     int native_debug_bypass = fiber->flags & BENDER_FIBER_BREAKPOINT;
 #endif
     fiber->flags &= ~BENDER_FIBER_FLAG_MASK;
+    vm_native_attach(); /* C1: every resume and C-to-VM call enters here */
 #ifdef BENDER_NATIVE_EXECUTORS
     if (!native_debug_bypass) {
         vm_native();
@@ -2563,7 +2563,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
         BENDER_NATIVE_RETURN_GC_HOOK(fiber, 0, 0);
         maybe_collect();
         BENDER_NATIVE_RETURN_GC_HOOK(fiber, 0, 1);
-        vm_pcnext();
+        vm_attach_pcnext();
     }
 
     VM_OP(JOP_RETURN_NIL) {
@@ -2579,7 +2579,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
         BENDER_NATIVE_RETURN_GC_HOOK(fiber, 0, 0);
         maybe_collect();
         BENDER_NATIVE_RETURN_GC_HOOK(fiber, 0, 1);
-        vm_pcnext();
+        vm_attach_pcnext();
     }
 
     VM_OP(JOP_ADD_IMMEDIATE)
@@ -2731,14 +2731,14 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     vm_pcnext();
 
     VM_OP(JOP_JUMP)
-    vm_maybe_auto_suspend(DS <= 0);
+    vm_backedge_poll(DS <= 0);
     vm_profile_edge(1);
     pc += DS;
     vm_next();
 
     VM_OP(JOP_JUMP_IF)
     if (bender_truthy(stack[A])) {
-        vm_maybe_auto_suspend(ES <= 0);
+        vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
         pc += ES;
     } else {
@@ -2752,7 +2752,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
         vm_profile_edge(0);
         pc++;
     } else {
-        vm_maybe_auto_suspend(ES <= 0);
+        vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
         pc += ES;
     }
@@ -2760,7 +2760,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
 
     VM_OP(JOP_JUMP_IF_NIL)
     if (bender_checktype(stack[A], BENDER_NIL)) {
-        vm_maybe_auto_suspend(ES <= 0);
+        vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
         pc += ES;
     } else {
@@ -2774,7 +2774,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
         vm_profile_edge(0);
         pc++;
     } else {
-        vm_maybe_auto_suspend(ES <= 0);
+        vm_backedge_poll(ES <= 0);
         vm_profile_edge(1);
         pc += ES;
     }
@@ -3039,7 +3039,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
             BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 0);
             maybe_collect();
             BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, 1, 1);
-            vm_next();
+            vm_attach_next();
         } else if (bender_checktype(callee, BENDER_CFUNCTION)) {
             vm_commit();
             int32_t argc = fiber->stacktop - fiber->stackstart;
@@ -3104,7 +3104,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
             }
             stack = fiber->data + fiber->frame;
             pc = func->def->bytecode;
-            vm_checkgc_next();
+            maybe_collect(); vm_attach_next();
         } else {
             Bender retreg;
             int entrance_frame = bender_stack_frame(stack)->flags & BENDER_STACKFRAME_ENTRANCE;
@@ -3126,7 +3126,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
             }
             vm_restore();
             stack[A] = retreg;
-            vm_checkgc_pcnext();
+            maybe_collect(); vm_attach_pcnext();
         }
     }
 

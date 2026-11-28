@@ -143,7 +143,8 @@ core_headers = [
   'src/core/symcache.h',
   'src/core/superops.h',
   'src/core/vm_gc_gate_impl.h',
-  'src/core/vm_superops.h'
+  'src/core/vm_superops.h',
+  'src/core/vm_native_attach.h'
 ]
 
 core_src = [

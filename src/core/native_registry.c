@@ -243,8 +243,10 @@ int bender_native_register(BenderFunction *f, const BenderNativeCode *n) {
 /* ---- Stage 2: descriptor registry and lazy structural attachment ----
  * Linked descriptors are published once at module init. Definitions
  * encountered by the VM (imported image constants, unmarshaled closures,
- * later evaluation) attach lazily: the first dispatch after publication
- * tries the unique structurally-matching descriptor once per generation.
+ * later evaluation) attach lazily: the first VM attach point after
+ * publication (frame entry, return into the frame, a taken backward
+ * branch, run_vm entry; src/core/vm_native_attach.h) tries the unique
+ * structurally-matching descriptor once per generation.
  * The registry is indexed by a cheap exact key (scalar shape fields plus
  * a rolling hash over every bytecode word, computed once at publish), so
  * an attach attempt hashes the definition once and runs the full
@@ -517,6 +519,20 @@ int bender_native_try_attach(BenderFuncDef *d) {
     return 0;
 #endif
 }
+
+#ifdef BENDER_NATIVE_EXECUTORS
+/* AI-authored (C1): the locked half of the VM's lazy-attach probe. The
+ * inline half (src/core/vm_native_attach.h) has seen no descriptor and a
+ * stale generation hint; the rest of the former per-dispatch condition
+ * follows verbatim. Cold and out of line so an attach point stays small. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline, cold))
+#endif
+void bender_native_attach_recheck(BenderFuncDef *d) {
+    if (bender_native_registry_count() && d->native_attach_gen != bender_native_registry_generation())
+        bender_native_try_attach(d);
+}
+#endif
 
 uint64_t bender_native_stat(int which) {
 #ifdef BENDER_NATIVE_EXECUTORS

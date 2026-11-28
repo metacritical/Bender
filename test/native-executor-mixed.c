@@ -394,8 +394,9 @@ int main(int argc, char **argv) {
 #endif
 
     /* 7. Lazy attachment: publish after the fact, then compile a NEW
-     * function identical to an emitted one; its first dispatch attaches
-     * and executes natively. Explicit registration still wins. */
+     * function identical to an emitted one; it attaches at its first
+     * attach point (run_vm entry or call) and executes natively. Explicit
+     * registration still wins. */
     {
         bender_native_registry_add(&nx_10_code);
         bender_native_registry_add(&nx_2_code);

@@ -19,3 +19,9 @@ make -j "${REGISTRY_TEST_JOBS:-4}" NATIVE_EXECUTORS=1 CC="${CC:-cc}" HOSTCC="${C
 "$root/hint-loop" frame
 "$root/hint-loop" park
 "$root/hint-loop" recheck
+# AI-authored C1 attach points: frame installs, returns, resumes, back edges.
+# shellcheck disable=SC2086
+"${CC:-cc}" $flags -DBENDER_NATIVE_EXECUTORS -Isrc/include -Isrc/conf -Isrc/core -UNDEBUG test/c/test-native-attach-points.c build/libbender.a ${REGISTRY_TEST_LDFLAGS:-} -lm -lpthread -o "$root/attach-points"
+for mode in call tail return recursion fiber trampoline backedge deferred; do
+    "$root/attach-points" "$mode"
+done
