@@ -431,6 +431,51 @@ BENDERGC_PRIVATE void bender_sweep_weak_drop_list(BenderGCObject *current);
 /* gc_slab.c */
 BENDERGC_PRIVATE BenderSlabState *bender_slab_state(void);
 BENDERGC_PRIVATE BenderSlabPage *bender_slab_page_for(void *ptr);
+
+/* AI-authored (e1, docs/internals/gc-sweep-drain-design.md): the sweep
+ * filter, the string heap's immediate free and the quarantine drain reuse
+ * the previous object's page instead of looking it up again. The cache holds
+ * the last non-NULL bender_slab_page_for answer and its base; a NULL answer
+ * (a large object) is never cached. Exact: within one list walk or one
+ * drain nothing frees a slab page or clears its magic (only trim does, after
+ * the drain), `bump` only grows, and an object sharing the cached base is a
+ * slot of that same page, still counted in its `live`. Only the pointer is
+ * reused; callers read age, mixed and owner from the header, live.
+ * BENDER_GC_SWEEP_PAGE_CACHE=0 looks up every time (the parity gate);
+ * BENDER_GC_SWEEP_PAGE_COUNT counts queries and real lookups per thread. */
+#ifndef BENDER_GC_SWEEP_PAGE_CACHE
+#define BENDER_GC_SWEEP_PAGE_CACHE 1
+#endif
+#ifdef BENDER_GC_SWEEP_PAGE_COUNT
+BENDERGC_EXTERN BENDER_THREAD_LOCAL uint64_t bender_gc_sweep_page_queries;
+BENDERGC_EXTERN BENDER_THREAD_LOCAL uint64_t bender_gc_sweep_page_lookups;
+#define BENDER_GC_SWEEP_PAGE_TICK(counter) (++(counter))
+BENDERGC_PRIVATE void bender_gc_sweep_page_report(void);
+#else
+#define BENDER_GC_SWEEP_PAGE_TICK(counter) ((void) 0)
+#endif
+typedef struct {
+    uintptr_t base; /* 0: empty (no object lives in the first page) */
+    BenderSlabPage *page;
+} BenderSweepPageCache;
+static inline BenderSlabPage *bender_sweep_page_for(BenderSweepPageCache *c, void *ptr) {
+    BENDER_GC_SWEEP_PAGE_TICK(bender_gc_sweep_page_queries);
+#if BENDER_GC_SWEEP_PAGE_CACHE
+    uintptr_t base = (uintptr_t) ptr & BENDER_SLAB_PAGE_MASK;
+    if (base == c->base) return c->page;
+#else
+    (void) c;
+#endif
+    BENDER_GC_SWEEP_PAGE_TICK(bender_gc_sweep_page_lookups);
+    BenderSlabPage *page = bender_slab_page_for(ptr);
+#if BENDER_GC_SWEEP_PAGE_CACHE
+    if (NULL != page) {
+        c->base = base;
+        c->page = page;
+    }
+#endif
+    return page;
+}
 BENDERGC_PRIVATE int bender_slab_class_for(size_t size);
 BENDERGC_PRIVATE void *bender_slab_page_alloc(BenderSlabState *ss);
 BENDERGC_PRIVATE void bender_slab_page_free(BenderSlabState *ss, void *page);
@@ -444,7 +489,7 @@ BENDERGC_PRIVATE void bender_stack_pool_verify(BenderSlabState *ss, const char *
 /* gc_owner.c */
 BENDERGC_PRIVATE int bender_slab_obj_old(void *ptr);
 BENDERGC_PRIVATE uint32_t bender_slab_obj_owner(void *ptr);
-BENDERGC_PRIVATE int bender_slab_obj_sweepable(void *ptr, int is_minor, uint32_t only_owner);
+BENDERGC_PRIVATE int bender_slab_page_sweepable(BenderSlabPage *page, int is_minor, uint32_t only_owner);
 BENDERGC_PRIVATE void bender_gc_pin_obj_shared(void *obj);
 BENDERGC_EXTERN BENDER_THREAD_LOCAL size_t bender_gc_pin_flipped_pages;
 
@@ -453,6 +498,8 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
 BENDERGC_PRIVATE void bender_fiber_drop_cursors(BenderFiber *f);
 BENDERGC_PRIVATE void bender_slab_free_pages(void);
 BENDERGC_PRIVATE void bender_slab_merge_free(void);
+BENDERGC_PRIVATE void bender_gc_release_on(BenderSlabState *ss, BenderGCObject *mem,
+                                           BenderSlabPage *page);
 
 /* gc_trim.c */
 BENDERGC_PRIVATE void bender_slab_major_reset(void);

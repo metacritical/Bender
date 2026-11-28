@@ -559,6 +559,38 @@ test-gc-alloc-fast-parity: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	BENDER_LANES=0 $(RUN) ./build/test-gc-alloc-slow-parity-count > build/test-gc-alloc-slow-parity-count.out
 	cmp build/test-gc-alloc-fast-parity-count.out build/test-gc-alloc-slow-parity-count.out
 
+# AI-authored e1 parity gate (docs/internals/gc-sweep-drain-design.md §4):
+# the same amalgamation built with the sweep and drain page cache (default)
+# and without it (-DBENDER_GC_SWEEP_PAGE_CACHE=0) must print byte-identical
+# transcripts of block_count, the quarantine, every page's state and every
+# free list, also under the heap verifier and with the arena off. A second
+# pair with -DBENDER_GC_SWEEP_PAGE_COUNT checks the lookup counts.
+SWEEP_PAGE_PARITY_SRC = -DSWEEP_PAGE_CACHE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+	test/c/test-gc-sweep-page-cache-parity.c
+.PHONY: test-gc-sweep-page-cache-parity
+test-gc-sweep-page-cache-parity: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-on
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_SWEEP_PAGE_CACHE=0 -Isrc/core $(LDFLAGS) \
+		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-off
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_SWEEP_PAGE_COUNT -Isrc/core $(LDFLAGS) \
+		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-on-count
+	$(HOSTCC) -Ibuild $(BUILD_CFLAGS) -UNDEBUG -DBENDER_GC_SWEEP_PAGE_COUNT -DBENDER_GC_SWEEP_PAGE_CACHE=0 -Isrc/core $(LDFLAGS) \
+		$(SWEEP_PAGE_PARITY_SRC) $(CLIBS) -o build/test-gc-sweep-page-cache-off-count
+	for arena in 1 0; do \
+		for v in on off on-count off-count; do \
+			BENDER_LANES=0 BENDER_GC_ARENA=$$arena $(RUN) ./build/test-gc-sweep-page-cache-$$v \
+				> build/test-gc-sweep-page-cache-$$v.a$$arena.out || exit 1; \
+			BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 $(RUN) ./build/test-gc-sweep-page-cache-$$v \
+				> build/test-gc-sweep-page-cache-$$v.a$$arena.verify.out || exit 1; \
+		done; \
+		cmp build/test-gc-sweep-page-cache-on.a$$arena.out build/test-gc-sweep-page-cache-off.a$$arena.out || exit 1; \
+		cmp build/test-gc-sweep-page-cache-on.a$$arena.out build/test-gc-sweep-page-cache-on.a$$arena.verify.out || exit 1; \
+		cmp build/test-gc-sweep-page-cache-on.a$$arena.out build/test-gc-sweep-page-cache-off.a$$arena.verify.out || exit 1; \
+		cmp build/test-gc-sweep-page-cache-on-count.a$$arena.out build/test-gc-sweep-page-cache-off-count.a$$arena.out || exit 1; \
+		cmp build/test-gc-sweep-page-cache-on-count.a$$arena.out build/test-gc-sweep-page-cache-off-count.a$$arena.verify.out || exit 1; \
+	done
+
 # AI-authored teardown contract: embedder bender_deinit frees everything,
 # bender_deinit_for_exit runs every finalizer (same order) without freeing,
 # and BENDER_FULL_TEARDOWN=1 restores the full teardown on the exit path.
@@ -635,7 +667,7 @@ test-capture-baseline: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-native-poll-v2 $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-native-poll-v2 $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 

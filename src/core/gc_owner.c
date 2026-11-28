@@ -97,12 +97,17 @@ BENDERGC_PRIVATE uint32_t bender_slab_obj_owner(void *ptr) {
 /* C2 (AI-authored): the page half of bender_sweep_list's free filter,
  *   (!is_minor || !bender_slab_obj_old(ptr)) &&
  *   (0 == only_owner || bender_slab_obj_owner(ptr) == only_owner)
- * with one page lookup instead of one per query, and none when neither
- * query is asked (a global major). Both queries read the same page and
- * nothing writes it in between, so the answer is identical. */
-BENDERGC_PRIVATE int bender_slab_obj_sweepable(void *ptr, int is_minor, uint32_t only_owner) {
-    if (!is_minor && 0 == only_owner) return 1;
-    BenderSlabPage *page = bender_slab_page_for(ptr);
+ * with one page lookup instead of one per query. Both queries read the same
+ * page and nothing writes it in between, so the answer is identical.
+ * e1 (docs/internals/gc-sweep-drain-design.md): the caller passes
+ * page == bender_slab_page_for(ptr) (NULL for a large object), which it may
+ * reuse from the previous object (BenderSweepPageCache); age, mixed and
+ * owner are always read here, live. The caller asks only when a query is
+ * asked (is_minor || only_owner): a global major needs no page at all. The
+ * pointer-taking wrapper this replaced (bender_slab_obj_sweepable) had no
+ * other caller. */
+BENDERGC_PRIVATE int bender_slab_page_sweepable(BenderSlabPage *page, int is_minor,
+                                                uint32_t only_owner) {
     if (is_minor && (NULL == page || page->age >= BENDER_SLAB_OLD_AGE)) return 0;
     if (0 != only_owner) {
         uint32_t owner = (NULL == page || page->mixed) ? 0 : page->owner;

@@ -273,36 +273,45 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
     return out;
 }
 
-/* Release a whole GC object: slab slot back to the free list matching
- * its page's current age, or plain free for large-path objects. All
- * whole-object frees route here. */
-void bender_gc_release(BenderGCObject *mem) {
-    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
-    if (NULL != ss) {
-        BenderSlabPage *page = bender_slab_page_for(mem);
-        if (NULL != page) {
-            int cls = page->class_index;
-            page->live--;
-            if (BENDER_SLAB_IN_ARENA(ss, page))
-                BENDER_SLAB_POISON((char *) mem + sizeof(BenderGCObject),
-                                   bender_slab_classes[cls] - sizeof(BenderGCObject));
-            if (page->age < BENDER_SLAB_OLD_AGE) {
-                /* P3.3b: pure-strict young slots segregate (see state). */
-                if (!page->mixed && page->isolated && 0 != page->owner) {
-                    mem->data.next = (BenderGCObject *) ss->strict_free[cls];
-                    ss->strict_free[cls] = mem;
-                } else {
-                    mem->data.next = (BenderGCObject *) ss->young_free[cls];
-                    ss->young_free[cls] = mem;
-                }
+/* The one filing rule for a released whole GC object (AI-authored split, e1
+ * in docs/internals/gc-sweep-drain-design.md). `page` must be
+ * bender_slab_page_for(mem) and `ss` the VM's slab state: a slab slot goes
+ * back to the free list matching its page's current age and strictness,
+ * and a large-path object (page NULL) is plain freed. The sweep and the
+ * quarantine drain call it with a page they reused from the previous
+ * object; every other caller goes through bender_gc_release below. */
+BENDERGC_PRIVATE void bender_gc_release_on(BenderSlabState *ss, BenderGCObject *mem,
+                                           BenderSlabPage *page) {
+    if (NULL != page) {
+        int cls = page->class_index;
+        page->live--;
+        if (BENDER_SLAB_IN_ARENA(ss, page))
+            BENDER_SLAB_POISON((char *) mem + sizeof(BenderGCObject),
+                               bender_slab_classes[cls] - sizeof(BenderGCObject));
+        if (page->age < BENDER_SLAB_OLD_AGE) {
+            /* P3.3b: pure-strict young slots segregate (see state). */
+            if (!page->mixed && page->isolated && 0 != page->owner) {
+                mem->data.next = (BenderGCObject *) ss->strict_free[cls];
+                ss->strict_free[cls] = mem;
             } else {
-                mem->data.next = (BenderGCObject *) ss->old_free[cls];
-                ss->old_free[cls] = mem;
+                mem->data.next = (BenderGCObject *) ss->young_free[cls];
+                ss->young_free[cls] = mem;
             }
-            return;
+        } else {
+            mem->data.next = (BenderGCObject *) ss->old_free[cls];
+            ss->old_free[cls] = mem;
         }
+        return;
     }
     bender_free(mem);
+}
+
+/* Release a whole GC object: slab slot back to the free list matching
+ * its page's current age, or plain free for large-path objects. All
+ * whole-object frees route here (or through bender_gc_release_on). */
+void bender_gc_release(BenderGCObject *mem) {
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    bender_gc_release_on(ss, mem, NULL != ss ? bender_slab_page_for(mem) : NULL);
 }
 
 /* G1b: a dying fiber's nursery pages stop being cursors (plan §3.2). Its

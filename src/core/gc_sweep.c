@@ -45,6 +45,23 @@
 #include "arena.h"
 #endif
 
+#ifdef BENDER_GC_SWEEP_PAGE_COUNT
+/* e1 count build: page queries by the sweep filter, the string heap's free
+ * and the drain, and how many of them reached bender_slab_page_for. */
+BENDERGC_PRIVATE BENDER_THREAD_LOCAL uint64_t bender_gc_sweep_page_queries = 0;
+BENDERGC_PRIVATE BENDER_THREAD_LOCAL uint64_t bender_gc_sweep_page_lookups = 0;
+
+/* With BENDER_GC_SWEEP_PAGE_COUNT=1 in the environment, one line on stderr
+ * per VM teardown (before the teardown's own drain). */
+BENDERGC_PRIVATE void bender_gc_sweep_page_report(void) {
+    if (NULL == getenv("BENDER_GC_SWEEP_PAGE_COUNT")) return;
+    fprintf(stderr, "gc-sweep-page cache=%d queries=%llu lookups=%llu\n",
+            (int) BENDER_GC_SWEEP_PAGE_CACHE,
+            (unsigned long long) bender_gc_sweep_page_queries,
+            (unsigned long long) bender_gc_sweep_page_lookups);
+}
+#endif
+
 /* Run an abstract block's finalizers. Shared by the full deinit below and
  * the process-exit teardown (bender_clear_memory_for_exit), so both paths
  * apply identical single-shot/tombstone semantics. */
@@ -259,6 +276,12 @@ BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int he
                              uint32_t only_owner) {
     BenderGCObject *previous = NULL;
     BenderGCObject *current = *head;
+    /* e1: the previous object's page (see BenderSweepPageCache). Pages are
+     * queried exactly where they were before: the free filter when
+     * is_minor || only_owner (a global major asks none), and the string
+     * heap's immediate free. */
+    BenderSweepPageCache pc = {0, NULL};
+    int page_query = is_minor || 0 != only_owner;
     while (NULL != current) {
         BenderGCObject *next = current->data.next;
         if (heap_kind == 0) {
@@ -279,7 +302,9 @@ BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int he
              * the wrap never resurrects, no wipe needed. */
             current->flags &= ~BENDER_MEM_EPOCH_MASK;
             previous = current;
-        } else if (bender_slab_obj_sweepable(current, is_minor, only_owner) &&
+        } else if ((!page_query ||
+                    bender_slab_page_sweepable(bender_sweep_page_for(&pc, current),
+                                               is_minor, only_owner)) &&
                 !(is_minor && BENDER_MEMORY_FIBER == bender_gc_type(current))) {
             bender_vm.block_count--;
             if (NULL != previous) {
@@ -301,7 +326,8 @@ BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int he
              * this, deterministically). */
             if (heap_kind == 1) {
                 bender_deinit_block(current);
-                bender_gc_release(current);
+                bender_gc_release_on((BenderSlabState *) bender_vm.slab_state, current,
+                                     bender_sweep_page_for(&pc, current));
             } else {
                 /* Zero the epoch stamp on the way into quarantine: the
                  * verdict "dead" must persist into the next weak-drop
@@ -349,11 +375,17 @@ BENDERGC_PRIVATE void bender_quarantine_drain(void) {
     int kind;
     for (kind = 0; kind < 3; kind++) {
         BenderGCObject *cur = bender_vm.gc_quarantine[kind];
+        /* e1: reuse the previous block's page in the release. Every block
+         * on this detached chain was allocated before the drain began and
+         * stays counted in its page's live until its own release, so a
+         * cached page is never trimmed under a later block on it. */
+        BenderSweepPageCache pc = {0, NULL};
         bender_vm.gc_quarantine[kind] = NULL;
         while (NULL != cur) {
             BenderGCObject *next = cur->data.next;
             bender_deinit_block(cur);
-            bender_gc_release(cur);
+            bender_gc_release_on((BenderSlabState *) bender_vm.slab_state, cur,
+                                 bender_sweep_page_for(&pc, cur));
             cur = next;
         }
     }

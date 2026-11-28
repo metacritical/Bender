@@ -268,6 +268,9 @@ BENDERGC_PRIVATE void bender_clear_memory_impl(int for_exit) {
     /* Threaded teardowns run inline from here on: the loop is gone,
      * so routed posts would block forever on the dead self-pipe. */
     bender_vm.gc_teardown_inline = 1;
+#ifdef BENDER_GC_SWEEP_PAGE_COUNT
+    bender_gc_sweep_page_report();
+#endif
     /* Drain the lane-homed quarantine (BUG 2 density pinning): run
      * finalizers, poison, and free. These blocks are malloc'd and
      * unlinked from the GC heaps, so plain release is safe. */
