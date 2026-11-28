@@ -1,0 +1,53 @@
+# AI-authored strict free-list recycle regression. A slot popped from
+# strict_free (a pure-strict young slot freed by a major) must still read the
+# isolated bit from its page (bender_slab_alloc hands the page back through
+# *page_out on the free-list path), so a strict value born on a recycled slot
+# cannot be exported into a shared container. The proc body first proves, by
+# address, that a recycled slot came back, then stores exactly that array.
+# Mutation check: dropping the free-list `*page_out = page` in
+# bender_slab_alloc leaves the bit unset and this suite fails; every other
+# suite survived that mutation.
+# (The proc body deliberately uses `unless`/`error`, not the suite assert: the
+# assert helper call made the recycle check pass vacuously under the mutation.)
+# Kept in its own file: a strict-slot recycle ahead of the debug/collect-proc
+# firewall case in suite-proc.ben hangs that case under BENDER_GC_ARENA=1
+# (pre-existing; repro kept by the orchestrating agent: gc-arena-hang-repro).
+(import ./helper :prefix "" :exit true)
+(import ../examples/proc :as procx)
+(start-suite)
+
+((fn []
+(let [shared (table/getproto (curenv))
+      ch (ev/thread-chan 2)]
+  (put shared :agent-recycle-sink @[nil])
+  (def p (proc/spawn-isolated
+           (fn []
+             (defn addr [x]
+               (def s (string x))
+               (scan-number (string/slice s (string/find "0x" s) -2)))
+             (def garbage @{})
+             (defn make-garbage []
+               (repeat 400 (put garbage (addr (array/new-filled 2 :g)) true))
+               nil)
+             (make-garbage)
+             (gccollect)
+             (var hit nil)
+             (var n 0)
+             (while (and (nil? hit) (< n 2000))
+               (def a (array/new-filled 2 :fresh))
+               (when (get garbage (addr a)) (set hit a))
+               (++ n))
+             (unless hit (error "no strict free-list slot was recycled"))
+             (put (get (table/getproto (curenv)) :agent-recycle-sink) 0 hit)
+             :escaped)))
+  (procx/monitor-chan p :m-recycle ch)
+  (ev/sleep 0.5)
+  (def d (ev/take ch))
+  (assert (= :down (d 0)) "recycle export down arrives")
+  (assert (string/has-prefix? "strict proc value escaping" (d 2))
+          "recycled strict slot still refuses export")
+  (put shared :agent-recycle-sink nil)
+  (proc/kill p :done)))
+)
+
+(end-suite)

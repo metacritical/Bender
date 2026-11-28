@@ -11,6 +11,7 @@
 #      global minors and a major (the dirty mark still precedes the exit);
 #   5. a young value stored into a foreign-owned container survives its own
 #      fiber's scoped minor, which does free that fiber's unstored garbage.
+# Test 3b pins the adjacent-page case (an 8 KiB exit mask fails it).
 # Mutation check when this suite was written: an unconditional exit, a 64 KiB
 # exit mask and a dropped value-owner bucket append each fail it.
 (import ./helper :prefix "" :exit true)
@@ -128,6 +129,54 @@
   (assert (= (+ before 1) ((debug/slab-stats) :remembered))
           "cross-page cross-owner table store records one edge")
   (assert (= value (get target :k)) "table store landed"))
+
+# 3b. Adjacent pages: a container on page P and a value of another owner on
+# page P+1, P even, so both lie in one 8 KiB block and an 8 KiB exit mask
+# would swallow the store. Pages of one fiber's different size classes and of
+# successive fibers sit next to each other in the arena, so many fibers each
+# birth arrays, tables and closures of several sizes; the ones on the
+# fiber's own pages are kept alive and scanned for such a pair. Both objects
+# are young (never aged): the cross-owner edge is recorded regardless of age.
+(defn mine? [x] (= (debug/fiber-owner) ((debug/page-info x) :sweep-owner)))
+(defn born []
+  (def objs @[])
+  (repeat 400
+    (each x (let [a 1 b 2 c 3 d 4 e 5]
+              [@[nil] @{} (fn [] a) (fn [] (+ a b c)) (fn [] (+ a b c d e))
+               (fn [] [a b c d e a b c d e])])
+      (when (mine? x) (array/push objs x))))
+  objs)
+(let [pool @[]]
+  (repeat 100 (array/concat pool (resume (fiber/new born))))
+  (def any-on @{})
+  (def cont-on @{})
+  (each x pool
+    (def pg (page-of x))
+    (put any-on pg x)
+    (when (or (array? x) (table? x)) (put cont-on pg x)))
+  (defn owner [x] ((debug/page-info x) :sweep-owner))
+  (defn ok? [c v] (and c v (pos? (owner c)) (pos? (owner v)) (not= (owner c) (owner v))))
+  (var pair nil)
+  (eachk pg any-on
+    (when (and (nil? pair) (even? pg))
+      (cond
+        (ok? (get cont-on pg) (get any-on (+ pg 1))) (set pair [(get cont-on pg) (get any-on (+ pg 1))])
+        (ok? (get cont-on (+ pg 1)) (get any-on pg)) (set pair [(get cont-on (+ pg 1)) (get any-on pg)]))))
+  # Without the arena (BENDER_GC_ARENA=0, or an unset variable on a build where
+  # it defaults off, e.g. ASan) malloc'd pages are rarely adjacent, so finding
+  # no pair is only an error when the arena is explicitly on.
+  (when (or pair (= "1" (os/getenv "BENDER_GC_ARENA")))
+    (assert pair "found adjacent-page cross-owner objects in one 8 KiB block"))
+  (when pair
+    (def [target value] pair)
+    (assert (= 1 (math/abs (- (page-of target) (page-of value)))) "adjacent pages")
+    (if (array? target) (put target 0 42) (put target :seed 1))
+    (def before ((debug/slab-stats) :remembered))
+    (def k (if (array? target) 0 :k))
+    (put target k value)
+    (assert (= (+ before 1) ((debug/slab-stats) :remembered))
+            "adjacent-page cross-owner store records one edge")
+    (assert (= value (get target k)) "adjacent-page store landed")))
 
 # 4 and 5 run in child processes: page ages advance only at global minors,
 # and the scoped-minor case needs narrow scoped marking; both settings are
