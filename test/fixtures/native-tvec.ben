@@ -1,0 +1,48 @@
+# AI-authored core/tvec native-executor fixture (flat-typed-vectors-design.md
+# commit 1). A tvec receiver has no executor fast path yet: every element
+# access must take the existing generic path and give the VM's results,
+# including its errors. test/suite-native-tvec.sh runs this file in the VM
+# and as a BENDER_NATIVE_EXECUTORS=1 native image and compares the output.
+(defn tvec-in-sum [v n]
+  (var s 0) (var i 0)
+  (while (< i n) (+= s (in v i)) (++ i)) s)
+(defn tvec-get-sum [v n]
+  (var s 0) (var i 0)
+  (while (< i n) (+= s (get v i 0)) (++ i)) s)
+(defn tvec-call-sum [v n]
+  (var s 0) (var i 0)
+  (while (< i n) (+= s (v i)) (++ i)) s)
+(defn tvec-put-loop [v n]
+  (var i 0)
+  (while (< i n) (put v i (* 3 i)) (++ i)) v)
+(defn tvec-length-loop [v]
+  (var s 0) (var i 0)
+  (while (< i (length v)) (+= s i) (++ i)) s)
+
+(def n 2000)
+(def f (tvec/new :f64 n 0.5))
+(def s (tvec/new :s32 n))
+(def u (tvec/from :u64 [1 2 (int/u64 "18446744073709551615")]))
+(print "in-sum f64 " (tvec-in-sum f n))
+(tvec-put-loop s n)
+(print "put-loop s32 " (tvec/get s 1999) " " (tvec-in-sum s n))
+(print "get-sum s32 " (tvec-get-sum s (+ n 5)))
+(print "call-sum f64 " (tvec-call-sum f n))
+(print "length-loop " (tvec-length-loop s))
+(print "u64 small " (tvec-in-sum u 2))
+(print "u64 big " (string/format "%q" (protect (tvec-in-sum u 3))))
+(print "oob " (string/format "%q" (protect (tvec-call-sum f (+ n 1)))))
+(print "put range " (string/format "%q" (protect (tvec-put-loop (tvec/new :u8 300) 300))))
+(print "put oob " (string/format "%q" (protect (tvec-put-loop (tvec/new :s32 3) 4))))
+(print "array still fast " (tvec-in-sum (array/new-filled 10 2) 10))
+
+# Executor ids 1-5 are the five loops above, in order; the runner checks the
+# manifest. Each must be entered and must leave native code at tvec access
+# (a VM exit for in/get/put/length; the generic call ladder for (v i)).
+(when (get (curenv) 'executor-stats)
+  (def stats ((get (curenv) 'executor-stats) :value))
+  (for id 1 6
+    (def counts (stats id))
+    (print "image-executor " id " entries=" (counts 0) " vmexits=" (counts 4))
+    (assert (> (counts 0) 0) (string "tvec executor " id " never entered"))
+    (assert (> (counts 4) 0) (string "tvec executor " id " never left native code"))))

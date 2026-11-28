@@ -199,7 +199,7 @@ The canonical names follow the user's request and `int/s64`. The aliases accept 
 | convert | `(tvec/->array v)` | boxed elements |
 | | `(tvec/bytes v)` | buffer copy |
 | | `(tvec/bits v kind)` | same-size reinterpret copy |
-| | `(tvec/get64 v i)` | always `int/s64`/`int/u64` for 64-bit kinds |
+| | `(tvec/get64 v i)` | returns `int/s64`/`int/u64` for all integer kinds; floats raise |
 | iterate | `each`, `eachp`, `map`, `reduce` | abstract `next` yields indices `0..n-1`, as for arrays |
 | print | `<tvec :f64 1000000 [0.5 0.5 0.5 ... 0.5]>` | first and last few elements |
 | equality | `=` | identity; mutable, like arrays and buffers. No `compare` hook, because `=` on abstracts calls `compare` (`value.c:243-264`) |
@@ -219,7 +219,7 @@ The canonical names follow the user's request and `int/s64`. The aliases accept 
 | C. number when exact, otherwise **raise**, plus `tvec/get64` for full range | number, or the error "u64 element exceeds 2^53; use tvec/get64" | type-stable, allocation-free, exact; matches `int/to-number` and the Tier-A "exact for \|v\| ≤ 2^53" convention (`callgraph-tier-a-flow.ben:282`); native lowering is one range check, then exit to the VM, which raises at the original PC | full-range consumers must use `get64` (boxed) or native code with raw u64 |
 | D. truncate to double | rounded number | fast | silent precision loss; rejected |
 
-**Recommendation: C (decision D2).** Hashing, RNG and bitset code that needs full-range u64 either uses `get64` in the VM or stays raw inside native regions. Raw u64 arithmetic in regions is outside the minimal subset (§5.6). `:s64` is symmetric: it raises when |x| > 2^53. `:u32` and narrower kinds always fit exactly.
+**Recommendation: C (decision D2).** Hashing, RNG and bitset code that needs full-range u64 either uses `get64` in the VM or stays raw inside native regions. Raw u64 arithmetic in regions is outside the minimal subset (§5.6). `:s64` is symmetric: values with magnitude at most 2^53 are returned as numbers; larger values raise and require `tvec/get64`. `:u32` and narrower kinds always fit exactly.
 
 ## 4. Marshal, threads and lanes
 

@@ -1,81 +1,307 @@
-# AI-authored typed vector runtime regression tests.
+# Copyright (c) 2026 Calvin Rose & contributors
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to
+# deal in the Software without restriction, including without limitation the
+# rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+# sell copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+# FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+# IN THE SOFTWARE.
+
+# AI-authored: flat typed vectors (core/tvec), commit 1 of
+# docs/internals/flat-typed-vectors-design.md. Raw NaN payloads that no Bender
+# number can carry are covered by test/c/test-tvec.c.
+
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(each [kind lo hi] [[:u8 0 255] [:s8 -128 127] [:u16 0 65535]
-                    [:s16 -32768 32767] [:u32 0 4294967295]
-                    [:s32 -2147483648 2147483647]
-                    [:u64 0 9007199254740992] [:s64 -9007199254740992 9007199254740992]
-                    [:f32 -1 1] [:f64 -1 1]]
-  (def v (tvec/from kind [lo hi]))
-  (assert (= (tvec/kind v) kind) "kind")
-  (assert (= (tvec/length v) (length v) 2) "length")
-  (assert (= (tvec/get v 0) lo) "low")
-  (assert (= (v 1) hi) "high")
-  (assert (deep= (tvec/to-array v) @[lo hi]) "array")
-  (tvec/fill v 0)
-  (assert (= (in v 1) 0) "fill")
-  (tvec/set v 0 hi)
-  (assert (= (get v 0) hi) "set")
-  (def w (tvec/new kind 3))
-  (tvec/copy w 1 v 0 2)
-  (assert (= (tvec/get w 1) hi) "copy")
-  (assert (= (get v 2 :missing) :missing) "get default"))
-(assert-error "tvec: integer out of range" (tvec/new :u8 1 -1))
-(assert-error "tvec: integer out of range" (tvec/new :u8 1 256))
-(assert-error "tvec: integer out of range" (tvec/new :s8 1 -129))
-(assert-error "tvec: expected exact integer" (tvec/new :s32 1 0.5))
-(assert-error "tvec: index 2 out of bounds" (tvec/get (tvec/new :f64 2) 2))
-(assert-error "tvec: index -1 out of bounds" (tvec/set (tvec/new :f64 2) -1 0))
-(def u (tvec/from :u64 [(int/u64 "18446744073709551615")]))
-(assert (deep= (tvec/get64 u 0) (int/u64 "18446744073709551615")) "get64 u64")
-(assert-error "tvec: u64 exceeds 2^53; use tvec/get64" (tvec/get u 0))
-(def s (tvec/from :s64 [(int/s64 "-9223372036854775808")]))
-(assert (deep= (tvec/get64 s 0) (int/s64 "-9223372036854775808")) "get64 s64")
-(assert-error "tvec: s64 exceeds 2^53; use tvec/get64" (tvec/get s 0))
-(def overlap (tvec/from :u8 [1 2 3 4]))
-(tvec/copy overlap 1 overlap 0 3)
-(assert (deep= (tvec/to-array overlap) @[1 1 2 3]) "overlap")
-(assert (= (tvec/kind (tvec/new :double 0)) :f64) "alias")
-# Repeated collection while leaf payloads are live and dead.
-(def live (tvec/new :f64 200000 3))
-(repeat 20 (tvec/new :u8 300000) (gccollect))
-(assert (= (tvec/get live 199999) 3) "live after major GC")
-(each [kind below above] [[:u8 -1 256] [:s8 -129 128]
-                           [:u16 -1 65536] [:s16 -32769 32768]
-                           [:u32 -1 4294967296] [:s32 -2147483649 2147483648]
-                           [:u64 -1 (int/u64 "18446744073709551615")]
-                           [:s64 (int/s64 "-9223372036854775808") (int/s64 "9223372036854775807")]]
+
+(def two53 9007199254740992)
+# A var: a def of -0 is inlined as an integer constant and loses its sign.
+(var neg0 (/ -1 math/inf))
+
+(defn errmsg [f]
+  (def [ok v] (protect (f)))
+  (if ok :no-error v))
+
+(defn raises? [f] (not= :no-error (errmsg f)))
+
+(defn roundtrip [kind x]
   (def v (tvec/new kind 1))
-  (if (not (or (= kind :s64) (= kind :u64)))
-    (do (assert-error "tvec: integer out of range" (tvec/set v 0 below))
-        (assert-error "tvec: integer out of range" (tvec/set v 0 above))))
-  (assert-error "tvec: expected exact integer" (tvec/set v 0 0.25)))
-(assert-error "tvec: integer out of range" (tvec/set (tvec/new :u64 1) 0 -1))
-(assert-error "tvec: integer out of range" (tvec/set (tvec/new :s64 1) 0 (int/u64 "18446744073709551615")))
-(assert (= (type (tvec/get (tvec/from :f32 [(/ 0 0)]) 0)) :number) "f32 nan is number")
-(assert (= (type (tvec/get (tvec/from :f64 [(/ 0 0)]) 0)) :number) "f64 nan is number")
-(assert-error "tvec: integer out of range" (tvec/new :u8 0 -1))
-(assert-error "tvec: expected exact integer" (tvec/fill (tvec/new :s8 0) 0.5))
-# AI-authored edge cases for empty operations and float narrowing.
-(each kind [:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64]
-  (def empty (tvec/from kind []))
-  (def other (tvec/from kind @[]))
-  (assert (= (length empty) 0) "empty tuple")
-  (assert (deep= (tvec/to-array other) @[]) "empty array")
-  (tvec/copy other 0 empty 0 0))
-(def fv (tvec/from :f32 [1.00000006 1e100 -1e100]))
-(assert (= (tvec/get fv 0) 1.0000001192092896) "f32 rounds")
-(assert (= (tvec/get fv 1) (/ 1 0)) "f32 overflow positive")
-(assert (= (tvec/get fv 2) (- (/ 1 0))) "f32 overflow negative")
-(assert-error "tvec: invalid length" (tvec/new :f64 9007199254740992))
-(def signed-min (int/s64 "-9223372036854775808"))
-(def signed-max (int/s64 "9223372036854775807"))
-(def unsigned-max (int/u64 "18446744073709551615"))
+  (tvec/set v 0 x)
+  (tvec/get v 0))
+
+# Kind names, aliases and shape
+(each [k alias] [[:u8 :uint8] [:s8 :i8] [:s8 :int8] [:u16 :uint16]
+                 [:s16 :i16] [:s16 :int16] [:u32 :uint32] [:s32 :i32]
+                 [:s32 :int] [:s32 :int32] [:u64 :uint64] [:s64 :i64]
+                 [:s64 :long] [:s64 :int64] [:f32 :float] [:f64 :double]]
+  (assert (= k (tvec/kind (tvec/new k 1))) (string "kind " k))
+  (assert (= k (tvec/kind (tvec/new alias 1))) (string "alias " alias)))
+(assert-error "unknown kind" (tvec/new :u128 1))
+(assert-error "kind must be a keyword" (tvec/new "u8" 1))
+(def v10 (tvec/new :f64 10))
+(assert (= 10 (length v10)) "length")
+(assert (= 10 (tvec/length v10)) "tvec/length")
+(assert (= :core/tvec (type v10)) "type")
+(assert (= 0 (tvec/get v10 9)) "zero-filled")
+(def empty (tvec/new :s16 0))
+(assert (= 0 (length empty)) "empty length")
+(assert (= "<core/tvec <tvec :s16 0>>" (string/format "%q" empty)) "empty print")
+(assert-error "negative length" (tvec/new :u8 -1))
+(assert-error "fractional length" (tvec/new :u8 1.5))
+(assert-error "length beyond 2^53" (tvec/new :u8 (* 2 two53)))
+(assert-error "unallocatable length" (tvec/new :f64 (- two53 1)))
+
+# Integer kinds: boundaries, out of range and fractional values raise
+(each [k lo hi] [[:u8 0 255] [:s8 -128 127] [:u16 0 65535] [:s16 -32768 32767]
+                 [:u32 0 4294967295] [:s32 -2147483648 2147483647]
+                 [:u64 0 two53] [:s64 (- two53) two53]]
+  (assert (= lo (roundtrip k lo)) (string k " min"))
+  (assert (= hi (roundtrip k hi)) (string k " max"))
+  (assert (= 7 (roundtrip k 7)) (string k " small"))
+  (assert (= 0 (roundtrip k neg0)) (string k " negative zero"))
+  (when (> lo (- two53))
+    (assert-error (string k " below min") (roundtrip k (- lo 1))))
+  (when (< hi two53)
+    (assert-error (string k " above max") (roundtrip k (+ hi 1))))
+  (assert-error (string k " fractional") (roundtrip k 1.5))
+  (assert-error (string k " tiny fraction") (roundtrip k 0.0000001))
+  (assert-error (string k " nan") (roundtrip k math/nan))
+  (assert-error (string k " inf") (roundtrip k math/inf))
+  (assert-error (string k " -inf") (roundtrip k (- math/inf)))
+  (assert-error (string k " keyword") (roundtrip k :a))
+  (assert-error (string k " nil") (roundtrip k nil)))
+(assert-error "range message" (roundtrip :u8 256))
+(assert-error "fraction message" (roundtrip :s32 1.5))
+(let [v (tvec/from :u8 [1 2 3])]
+  (assert-error "failed store" (tvec/set v 1 300))
+  (assert (= 2 (tvec/get v 1)) "a failed store leaves the element unchanged"))
+
+# Boxed 64-bit integers in and out
+(def u64max (int/u64 "18446744073709551615"))
+(def s64min (int/s64 "-9223372036854775808"))
+(def s64max (int/s64 "9223372036854775807"))
+(let [u (tvec/new :u64 4) s (tvec/new :s64 4)]
+  (tvec/set u 0 u64max)
+  (tvec/set u 1 (+ (int/u64 two53) 1))
+  (tvec/set u 2 (int/s64 5))
+  (tvec/set u 3 two53)
+  (assert (= u64max (tvec/get64 u 0)) "u64 max via get64")
+  (assert (= :core/u64 (type (tvec/get64 u 2))) "get64 u64 box")
+  (assert (= 5 (tvec/get u 2)) "small u64 is a number")
+  (assert (= two53 (tvec/get u 3)) "2^53 is a number")
+  (assert-error "u64 max raises in tvec/get" (tvec/get u 0))
+  (assert-error "2^53+1 raises" (tvec/get u 1))
+  (assert-error "in raises" (in u 1))
+  (assert-error "get raises" (get u 1))
+  (assert-error "call raises" (u 1))
+  (assert-error "to-array raises" (tvec/to-array u))
+  (assert-error "negative s64 box into u64" (tvec/set u 0 (int/s64 -1)))
+  (assert-error "negative number into u64" (tvec/set u 0 -1))
+  (assert-error "number beyond 2^53 needs a box" (tvec/set u 0 (* 4 two53)))
+  (tvec/set s 0 s64min)
+  (tvec/set s 1 s64max)
+  (tvec/set s 2 (- two53))
+  (tvec/set s 3 (int/u64 9))
+  (assert (= s64min (tvec/get64 s 0)) "s64 min via get64")
+  (assert (= s64max (tvec/get64 s 1)) "s64 max via get64")
+  (assert (= :core/s64 (type (tvec/get64 s 2))) "get64 s64 box")
+  (assert (= (- two53) (tvec/get s 2)) "-2^53 is a number")
+  (assert (= 9 (tvec/get s 3)) "u64 box into s64")
+  (assert-error "s64 min raises" (tvec/get s 0))
+  (assert-error "u64 max into s64" (tvec/set s 0 u64max))
+  (assert (= "<core/tvec <tvec :s64 4>>" (string/format "%q" s)) "print summary"))
+(assert (= (int/u64 255) (tvec/get64 (tvec/new :u8 1 255) 0)) "get64 u8")
+(assert (= (int/s64 -128) (tvec/get64 (tvec/new :s8 1 -128) 0)) "get64 s8")
+(assert (= :core/s64 (type (tvec/get64 (tvec/new :s32 1) 0))) "get64 signed kind boxes s64")
+(assert (= :core/u64 (type (tvec/get64 (tvec/new :u16 1) 0))) "get64 unsigned kind boxes u64")
+(assert-error "get64 on a float kind" (tvec/get64 (tvec/new :f64 1) 0))
+(assert-error "u64 box into u8 out of range" (roundtrip :u8 (int/u64 256)))
+(assert (= 200 (roundtrip :u8 (int/u64 200))) "u64 box into u8")
+(assert (= -3 (roundtrip :s16 (int/s64 -3))) "s64 box into s16")
+
+# Float kinds
+(assert (= 0.5 (roundtrip :f64 0.5)) "f64 exact")
+(assert (= 0.1 (roundtrip :f64 0.1)) "f64 keeps doubles")
+(assert (= math/inf (roundtrip :f64 math/inf)) "f64 inf")
+(assert (= (- math/inf) (/ 1 (roundtrip :f64 neg0))) "f64 keeps -0")
+(assert (= (- math/inf) (/ 1 (roundtrip :f32 neg0))) "f32 keeps -0")
+(assert (not= 0.1 (roundtrip :f32 0.1)) "f32 rounds")
+(assert (< (math/abs (- 0.1 (roundtrip :f32 0.1))) 1e-8) "f32 rounds to nearest")
+(assert (= 16777216 (roundtrip :f32 16777217)) "f32 rounds integers")
+(def flt-max 3.4028234663852886e38)
+(assert (= flt-max (roundtrip :f32 flt-max)) "f32 max")
+(assert (= flt-max (roundtrip :f32 3.4028235677973362e38)) "below half an ulp rounds to max")
+(assert (= math/inf (roundtrip :f32 3.4028235677973366e38)) "half an ulp above max is inf")
+(assert (= math/inf (roundtrip :f32 1e39)) "f32 overflow is inf")
+(assert (= (- math/inf) (roundtrip :f32 -1e300)) "f32 negative overflow is -inf")
+(assert (= 0 (roundtrip :f32 1e-50)) "f32 underflow is 0")
+(assert-error "f64 needs a number" (roundtrip :f64 :a))
+(assert-error "f32 rejects an int box" (roundtrip :f32 (int/s64 1)))
+
+# NaN: stored and loaded as a number; sign survives
+(each k [:f32 :f64]
+  (def x (roundtrip k math/nan))
+  (assert (= :number (type x)) (string k " nan is a number"))
+  (assert (nan? x) (string k " nan"))
+  (def y (roundtrip k (- math/nan)))
+  (assert (nan? y) (string k " negative nan"))
+  (assert (= :number (type (+ y 1))) (string k " nan arithmetic")))
+
+# Bounds and keys
+(let [v (tvec/from :s32 [10 20 30])]
+  (assert-error "tvec/get bounds" (tvec/get v 3))
+  (each bad [-1 3 1.5 math/nan :a nil (* 4 two53)]
+    (assert-error (string/format "tvec/get %q" bad) (tvec/get v bad))
+    (assert-error (string/format "tvec/set %q" bad) (tvec/set v bad 1))
+    (assert-error (string/format "put %q" bad) (put v bad 1))
+    (assert-error (string/format "in %q" bad) (in v bad))
+    (assert-error (string/format "call %q" bad) (v bad))
+    (assert (= nil (get v bad)) (string/format "get %q is nil" bad))
+    (assert (= :d (get v bad :d)) (string/format "get %q default" bad)))
+  (assert (= 20 (in v 1)) "in")
+  (assert (= 30 (get v 2)) "get")
+  (assert (= 10 (v 0)) "call")
+  (put v 0 11)
+  (assert (= 11 (v 0)) "put")
+  (assert (= v (tvec/set v 1 21)) "tvec/set returns v")
+  (assert (deep= @[11 21 30] (tvec/to-array v)) "to-array")
+  (assert-error "tvec/get on an array" (tvec/get @[1] 0))
+  (assert-error "arity" (tvec/get v)))
+
+# Iteration
+(let [v (tvec/from :u16 [5 6 7]) acc @[]]
+  (each x v (array/push acc x))
+  (assert (deep= @[5 6 7] acc) "each")
+  (def ks @[])
+  (eachk k v (array/push ks k))
+  (assert (deep= @[0 1 2] ks) "eachk")
+  (assert (deep= @[10 12 14] (map |(* 2 $) v)) "map")
+  (assert (= 18 (reduce + 0 v)) "reduce")
+  (assert (= nil (next v 2)) "next ends")
+  (assert (= 0 (next v -1)) "next after -1 matches arrays")
+  (assert (= nil (next v :bad)) "next invalid key")
+  (assert (= nil (next v 1.5)) "next fractional key")
+  (assert (= nil (next empty)) "next on empty"))
+
+# fill
+(let [v (tvec/new :s8 6)]
+  (assert (= v (tvec/fill v -5)) "fill returns v")
+  (assert (deep= @[-5 -5 -5 -5 -5 -5] (tvec/to-array v)) "fill all")
+  (tvec/fill v 9 2 4)
+  (assert (deep= @[-5 -5 9 9 -5 -5] (tvec/to-array v)) "fill range")
+  (tvec/fill v 1 5)
+  (assert (deep= @[-5 -5 9 9 -5 1] (tvec/to-array v)) "fill from start")
+  (tvec/fill v 0 6 6)
+  (assert-error "fill value out of range" (tvec/fill v 128))
+  (assert (deep= @[-5 -5 9 9 -5 1] (tvec/to-array v)) "failed fill leaves v unchanged")
+  (assert-error "fill start beyond" (tvec/fill v 1 7))
+  (assert-error "fill end beyond" (tvec/fill v 1 0 7))
+  (assert-error "fill end before start" (tvec/fill v 1 4 2)))
+(each k [:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64]
+  (def v (tvec/new k 5 3))
+  (assert (deep= @[3 3 3 3 3] (tvec/to-array v)) (string k " new with fill"))
+  (tvec/fill v 0)
+  (assert (deep= @[0 0 0 0 0] (tvec/to-array v)) (string k " fill zero")))
+(assert-error "new with a bad fill" (tvec/new :u8 4 -1))
+(assert (deep= @[-0 -0] (tvec/to-array (tvec/new :f64 2 neg0))) "new with -0 fill")
+(assert (= (- math/inf) (/ 1 (tvec/get (tvec/new :f64 2 neg0) 1))) "-0 fill is not skipped")
+(assert (= (- math/inf) (/ 1 (tvec/get (tvec/new :f32 200000 neg0) 199999))) "-0 fill on a mapped f32 payload")
+
+# copy
+(let [a (tvec/from :u32 [1 2 3 4 5 6])
+      b (tvec/new :u32 4)]
+  (assert (= b (tvec/copy b 1 a 2 3)) "copy returns dst")
+  (assert (deep= @[0 3 4 5] (tvec/to-array b)) "copy")
+  (tvec/copy a 2 a 0 4)
+  (assert (deep= @[1 2 1 2 3 4] (tvec/to-array a)) "overlapping copy forward")
+  (tvec/copy a 0 a 1 5)
+  (assert (deep= @[2 1 2 3 4 4] (tvec/to-array a)) "overlapping copy backward")
+  (tvec/copy b 4 a 6 0)
+  (assert-error "copy kind mismatch" (tvec/copy (tvec/new :s32 4) 0 a 0 1))
+  (assert-error "copy too many for dst" (tvec/copy b 2 a 0 3))
+  (assert-error "copy too many for src" (tvec/copy b 0 a 4 3))
+  (assert-error "copy dpos beyond" (tvec/copy b 5 a 0 0))
+  (assert-error "copy negative count" (tvec/copy b 0 a 0 -1)))
+
+# from and to-array
+(each k [:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64]
+  (def xs [0 1 2 100 127])
+  (assert (deep= (array ;xs) (tvec/to-array (tvec/from k xs))) (string k " from tuple"))
+  (assert (deep= (array ;xs) (tvec/to-array (tvec/from k (array ;xs)))) (string k " from array")))
+(assert (deep= @[-1.5 0.25] (tvec/to-array (tvec/from :f64 @[-1.5 0.25]))) "from f64")
+(assert (= 0 (length (tvec/from :f64 [])))) "from empty"
+(assert-error "from with a bad element" (tvec/from :u8 [1 2 300]))
+(assert-error "from a non-indexed value" (tvec/from :u8 {:a 1}))
+(assert-error "from with a non-number" (tvec/from :f64 [1 :b]))
+
+# Printing and identity
+(assert (= "<core/tvec <tvec :f64 3>>" (string/format "%q" (tvec/from :f64 [1 2.5 -3]))) "print")
+(assert (= "<tvec :u8 3>" (string (tvec/from :u8 [1 2 3]))) "string")
+(assert (= "<core/tvec <tvec :s32 20>>" (string/format "%q" (tvec/new :s32 20 7))) "long print")
+(let [v (tvec/from :u8 [1 2])]
+  (assert (= v v) "identity")
+  (assert (not= v (tvec/from :u8 [1 2])) "equality is identity for now"))
+
+# The mmap path (payloads of 256 KiB or more): lazily zeroed, writable
+(let [n 100000 v (tvec/new :f64 n)]
+  (assert (= 0 (tvec/get v (- n 1))) "mapped payload is zero")
+  (for i 0 n (tvec/set v i i))
+  (assert (= (/ (* n (- n 1)) 2) (reduce + 0 v)) "mapped payload sum")
+  (def w (tvec/new :f64 n))
+  (tvec/copy w 0 v 0 n)
+  (assert (= (- n 1) (tvec/get w (- n 1))) "copy between mapped payloads"))
+(assert (= 65536 (length (tvec/new :u32 65536 1))) "exactly the threshold")
+(assert (= 65535 (length (tvec/new :u32 65535 1))) "just below the threshold")
+
+# Collection: many finalized vectors of both allocation paths
+(for i 0 200
+  (tvec/new :u8 (if (even? i) 300000 64) 1))
+(gccollect)
+(gccollect)
+(assert true "survived finalizing vectors")
+
+# GC stress: a tiny interval, so minor and major collections run while live
+# vectors (both payload paths) are referenced from young and old holders
+(let [interval (gcinterval) kept @[] holder @{}]
+  (gcsetinterval 4096)
+  (for i 0 400
+    (def n (if (= 0 (% i 7)) 40000 (+ 1 (% i 13))))
+    (def v (tvec/new :s32 n i))
+    (when (= 0 (% i 3)) (array/push kept v))
+    (when (= 0 (% i 5)) (put holder i v))
+    (array/new-filled 16 i))
+  (gccollect)
+  (var ok true)
+  (eachp [j v] kept
+    (def i (* 3 j))
+    (unless (and (= i (tvec/get v 0)) (= i (tvec/get v (- (length v) 1)))) (set ok false)))
+  (eachp [i v] holder
+    (unless (= i (tvec/get v 0)) (set ok false)))
+  (gcsetinterval interval)
+  (assert ok "live vectors keep their payloads across collections"))
+
+# Not marshallable yet (commit 3): a clean error, not a crash
+(assert-error "marshal" (marshal (tvec/new :u8 2)))
+
+# Empty fill validates even without writes.
+(assert-error "empty new fill" (tvec/new :u8 0 -1))
+(assert-error "empty fill" (tvec/fill (tvec/new :s8 0) 0.5))
 (assert-error "tvec: integer out of range" (tvec/set (tvec/new :s64 1) 0 (int/u64 "9223372036854775808")))
-(assert-error "tvec: integer out of range" (tvec/set (tvec/new :u64 1) 0 signed-min))
-(assert (deep= (tvec/get64 (tvec/from :s64 [signed-min]) 0) signed-min) "s64 min")
-(assert (deep= (tvec/get64 (tvec/from :s64 [signed-max]) 0) signed-max) "s64 max")
-(assert (deep= (tvec/get64 (tvec/from :u64 [unsigned-max]) 0) unsigned-max) "u64 max")
+(assert-error "tvec: integer out of range" (tvec/set (tvec/new :u64 1) 0 s64min))
+(assert (deep= (tvec/get64 (tvec/from :s64 [s64min]) 0) s64min) "s64 min")
+(assert (deep= (tvec/get64 (tvec/from :s64 [s64max]) 0) s64max) "s64 max")
+(assert (deep= (tvec/get64 (tvec/from :u64 [u64max]) 0) u64max) "u64 max")
 # IEEE f32 overflow rounding boundary, both signs.
 (def threshold (- (math/pow 2 128) (math/pow 2 103)))
 (def step (math/pow 2 75))
@@ -85,4 +311,5 @@
   (assert (= (tvec/get v 0) (* sign fmax)) "f32 below overflow midpoint")
   (assert (= (tvec/get v 1) (* sign (/ 1 0))) "f32 overflow midpoint")
   (assert (= (tvec/get v 2) (* sign (/ 1 0))) "f32 above overflow midpoint"))
+
 (end-suite)
