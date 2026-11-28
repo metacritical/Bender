@@ -31,8 +31,10 @@ Evidence labels: **[S]** static reading of the source at the cited lines,
 - **Barrier bypasses exist.** Two stores into reused, possibly old *arrays*
   skip the barrier: `JOP_MAKE_SCRATCH_TUPLE` and the native `mkscr` emission.
   Arrays are exactly the type the gate prunes. Other bypasses write into
-  non-array holders: upvalue set, environment detach, FFI alias rewrite, fiber
-  stacks, abstract payloads, and large immutables that are old from birth.
+  non-array holders: upvalue set, environment detach, fiber stacks, abstract
+  payloads, and large immutables that are old from birth. The FFI alias
+  rewrite cannot create a GC edge under its validated cfunction-only
+  contract (§2.4).
   See §2.4.
 - **The stake on binary-trees is small.** Minor collections are 138 ms of
   1.88 s (7.3%) [M]. About half of that is marking (68 ms) [M]. The emulation
@@ -361,7 +363,13 @@ closure creation and tuple or struct construction.
    `FUNCENV` receives a fresh `values` array copied from the stack, which can
    hold young values.
 6. **FFI alias rewrite**: `d->constants[0] = wrapper` into an existing,
-   possibly old `FUNCDEF` ([ffi.c](../../src/core/ffi.c):854).
+   possibly old `FUNCDEF` ([ffi.c](../../src/core/ffi.c)). Correction at
+   HEAD `cd0b201c`: `bender_ffi_alias_install` rejects any `wrapper` not of
+   type `BENDER_CFUNCTION` before the store. Cfunctions are immediate for
+   GC purposes (`bender_gc_barrier` returns for that type), so this store
+   cannot create an old → young GC edge. A barrier here would be a no-op; a
+   meaningful old → young mutation test cannot be constructed without
+   changing or bypassing the API contract.
 7. **Fiber stacks and fields**: every VM register write, push, `fiber->env`
    (`fiber.c`:1198, 1238), `child`, `last_value`. This is by design; fibers
    are never gate candidates.
@@ -390,12 +398,21 @@ closure creation and tuple or struct construction.
 
 **For "clean" to be sound:**
 
-- items 1, 2, 4, 5 and 6 need barriers;
+- items 1, 2, 4 and 5 need barriers or an explicitly sound always-scan
+  treatment; item 6 needs no barrier under the validated cfunction-only
+  contract;
 - 7 and 8 need their types treated as always-dirty (rescanned in S), as the
   scratch arm did;
 - 9 needs a list of large ref-holding objects that S always scans;
 - 3 needs either a public barrier or a documented rule that extensions use
   the mutators.
+
+**N9 prerequisite, not implemented by N1:** the always-scan root scan S
+described in §2.2 must explicitly enumerate fibers, abstracts and large
+reference-holding objects. Current full reachability tracing is not such a
+scan: it traverses only holders reached from roots, and dirty pages are not
+independently enumerated as roots. N1 must not claim these holders are
+covered for future pruning until S actually exists and is tested.
 
 ## 3. What is at stake
 
@@ -459,17 +476,20 @@ case.**
 ## 4. Test plan
 
 1. **Barrier-bypass audit: a shadow remembered set under `BENDER_GC_VERIFY`.**
-   - After every minor, run the precise rescan and record a per-page
-     verify-only `shadow_clean` bit.
-   - The barrier and `bender_gc_touch` clear it alongside the real `dirty`
-     store.
-   - At the next minor start, before marking, find every old slab object
-     holding a pointer to a young page whose page is `shadow_clean` and whose
-     type is not in the always-scan set (fiber, funcenv, funcdef, abstract),
-     and report it by type.
+   - Maintain independent verify-only per-holder (or per-slot) shadow
+     coverage, fed by all barrier and `bender_gc_touch` paths. Rebuild it
+     across minors without losing coverage of existing old-to-young edges.
+   - At each minor, inspect old holders for young edges not covered by that
+     holder's shadow record, and report holder, type and edge precisely.
+     Audit `FUNCENV` stores rather than exempting them if they are barriered.
    - Production behavior does not change, because pruning never reads the
-     shadow bit. Each report is an unbarriered store. Today this catches
-     bypasses 1, 2, 4, 5 and 6.
+     shadow state. Each report identifies an uncovered edge. The shadow
+     implementation and
+     tests must distinguish barriered holders sharing a page, or isolate
+     each tested holder on its own page; a page-wide mark can mask a missing
+     barrier. This can catch bypasses 1, 2, 4 and 5 if their types are
+     audited rather than exempted as always-scan. Item 6 cannot produce a
+     GC edge under its current API contract.
 2. **Old-to-young edges from every store path, each surviving a minor.** Run
    in a child under `BENDER_GC_SCOPED_MODE=global`, with `BENDER_GC_VERIFY=1`
    and `BENDER_GC_VERIFY_OLD_HOLDERS=1`.
@@ -485,7 +505,8 @@ case.**
        `JOP_MAKE_SCRATCH_TUPLE`), run under both the VM and `--native`;
      - an upvalue `set`;
      - a closure environment detached after its frame returns;
-     - `ffi` alias rewrite;
+     - `ffi` alias rewrite: verify the cfunction-only guard instead of
+       constructing an impossible GC edge;
      - a fiber resumed after it aged;
      - `ev` channel give and take;
      - the native table and array puts (`--native`);
@@ -494,8 +515,10 @@ case.**
      - unmarshal into a fresh graph held by an old table.
    - **Born old.** A large tuple of young strings (> 512 B) held only by an
      old array.
-   - Each case should fail under a mutation that drops its barrier (the
-     method `suite-gc-barrier-pages.ben` documents in lines 14–15).
+   - Each barriered case should fail under a mutation that drops its barrier
+     (the method `suite-gc-barrier-pages.ben` documents in lines 14–15).
+     Root-scan cases instead require mutations to that scan when implemented;
+     the FFI cfunction-only case has no edge and no barrier to mutate.
 3. **`GC_VERIFY` cross-checks.**
    - Run the GC suites and `suite-ev`, `suite-marsh`, `suite-array` and
      `suite-table` with `BENDER_GC_VERIFY=1 BENDER_GC_VERIFY_OLD_HOLDERS=1`
@@ -523,7 +546,8 @@ table-heavy GC suite. The work it needs is:
 
 - a minor-start root scan with per-slot liveness;
 - a large-object remembered list;
-- six barrier fixes, including one in generated native code;
+- barrier fixes or demonstrably sound always-scan handling for the actual
+  bypasses, including the generated native code;
 - an always-scan type class;
 - a precise post-minor rescan.
 
@@ -542,8 +566,8 @@ which mark pruning cannot reach. Spend that effort on the gap study's option
    Keep this as an expected-failure check until S exists.
 3. `test(gc): shadow remembered-set audit under BENDER_GC_VERIFY` (§4.1),
    with the per-store-path cases (§4.2). Commit the cases that currently
-   report (scratch tuple, `mkscr`, upvalue set, environment detach, FFI alias)
-   as known failures with their file:line.
+   report (scratch tuple, `mkscr`, upvalue set, environment detach)
+   as known failures with their file:line; FFI alias is not a GC edge.
 4. `docs(gc): describe the minor gate as inert and why`. Correct
    `gc_collect.c`:48–53, `gc_roots.c`:85–87, `gc_census.c`:181–189 and
    `gc_barrier.c`:51–57. Name the missing root scan, so nobody repeats the
