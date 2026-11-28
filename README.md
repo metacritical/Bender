@@ -84,9 +84,8 @@ space, delete that one directory, for example
 Bender is a dynamic language, so it is slower than C. The design has headroom:
 fully specialised native code can in principle approach C or Rust speeds.
 Where Bender stands today is measured, not assumed: see
-[Benchmarks](#benchmarks-where-bender-stands-today) below. On the measured
-cross-runtime workload, a prebuilt Bender image runs at about plain-Lua speed,
-while native AOT still covers too little of the hot code to approach Rust.
+[Benchmarks](#benchmarks-where-bender-stands-today) below. Native AOT covers
+selected hot regions, not whole programs; results depend on the workload.
 
 <br>
 
@@ -132,80 +131,100 @@ Bender, running 200,000 RNG draws... boxed.
 *This section and the measurements behind it are AI-authored, run by AI
 agents under the project owner's direction.*
 
-Bender is compared against Rust, Lua 5.5, LuaJIT and Chez Scheme on one real
-program: **ttfx**, a terminal text-effects renderer ported to each language.
-It has five effects (wipe, highlight, expand, randomsequence, scattered), seed
-42, the same logo input, and 400 frames. **Every engine's output is checked
-byte-for-byte against Rust before anything is timed.** Each number is the
+### ttfx
+
+**ttfx** is a terminal text-effects renderer ported to each language: five
+effects, seed 42, the same logo input, 400 frames. Every engine's output is
+checked byte-for-byte against Rust before anything is timed. Each number is the
 median of 7 rotated rounds after a warm-up, for a whole process, startup
-included. The machine was an Apple Silicon Mac that was not otherwise idle, so
-treat small differences as noise.
+included, at commit `b08173f0a` on an Apple Silicon Mac that was not idle (load
+average about 6–10), so treat small differences as noise. "Native AOT" is the
+PGO-trained `--aot --native` build.
 
 Median milliseconds per run (lower is better):
 
 | Effect | Rust | Bender from source | Bender image (`--aot`) | Bender native AOT | Lua 5.5 | LuaJIT | Chez compiled |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| wipe | 4.6 | 99.3 | 50.2 | 50.3 | 51.5 | 23.8 | 55.4 |
-| highlight | 4.6 | 96.9 | 50.9 | 50.9 | 56.8 | 23.2 | 63.0 |
-| expand | 5.5 | 132.7 | 87.0 | 87.1 | 70.1 | 31.6 | 59.9 |
-| randomsequence | 4.8 | 120.7 | 73.2 | 70.6 | 79.1 | 29.3 | 63.8 |
-| scattered | 5.5 | 151.6 | 104.4 | 93.4 | 99.6 | 45.6 | 79.8 |
+| wipe | 4.6 | 73.7 | 41.6 | 36.8 | 56.4 | 26.7 | 62.2 |
+| highlight | 4.6 | 74.8 | 43.0 | 37.8 | 61.5 | 26.5 | 68.2 |
+| expand | 5.4 | 97.4 | 68.1 | 65.0 | 73.9 | 35.5 | 65.5 |
+| randomsequence | 5.2 | 93.8 | 60.4 | 48.1 | 85.5 | 33.6 | 73.2 |
+| scattered | 6.1 | 116.9 | 86.5 | 71.4 | 101.4 | 49.3 | 79.7 |
 
-Bender, Rust and the two Bender AOT columns come from one batch at commit
-`8a1d0d8c`. Lua, LuaJIT and Chez come from an earlier batch on the same
-machine, so compare them loosely. "Native AOT" is the PGO-trained
-`--aot --native` build.
+Native AOT Bender now beats Lua 5.5 on every effect and Chez on all five
+(expand is a near tie), while LuaJIT stays ahead and Rust is still 8–12×
+faster. Against the previous README table (commit `8a1d0d8c`), the native
+build improved 24–32% per effect (e.g. wipe 50.3 → 36.8 ms, scattered
+93.4 → 71.4 ms). Details:
+[ttfx results](docs/internals/ttfx-results-2026-11-28-b08173f0a.md).
+
+### Benchmarks Game
+
+The cross-language suite compares plain and native Bender with SBCL, C, Rust
+and Node across several programs. Results depend strongly on the program and
+implementation; see the [AI-authored reports](docs/internals/cross-language-results-2026-11-28.md)
+for methodology and earlier measurements.
+
+Best Bender time (plain or native AOT) as a multiple of SBCL's best port and
+of C, at commit `b08173f0a`, at the Benchmarks Game perf sizes with every
+output checked against the reference (lower is better; 1.0 means parity):
+
+| Program | Bender / SBCL-best | Bender / C |
+|---|---:|---:|
+| k-nucleotide | 1.01 | 10.37 |
+| regex-redux | 1.77 | 0.80 |
+| revcomp | 3.96 | 2.12 |
+| mandelbrot | 4.70 | 6.29 |
+| fasta | 10.78 | 14.40 |
+| fannkuch | 14.23 | 19.14 |
+| spectralnorm | 15.60 | 21.39 |
+| binary-trees | 16.41 | 8.06 |
+| nbody | 39.28 | 48.52 |
+| **geometric mean** | **7.19** | **8.59** |
+
+This run was heavily contaminated: other applications pushed the one-minute
+load average from about 3 up to 30 during the numeric programs, and every
+pair was flagged and re-run once. The previous refresh the same day under
+lighter load (commit `7b2708b18`, load about 4–5) measured a geometric mean
+of 6.58 against SBCL-best, so read these as ranges rather than exact
+figures. The pattern is stable across runs: Bender is near SBCL on string
+and regex work, and far behind on numeric and allocation-heavy kernels. That
+gap is what typed vectors (Track F) and the GC work (Track N) target. See the
+[full report](docs/internals/cross-language-results-2026-11-28-b08173f0a.md)
+and the [history](docs/internals/cross-language-history.md).
 
 ### What these numbers taught us
 
-- **About half of a source run is startup, not your program.** Re-reading and
-  re-compiling 48 modules costs about 41 ms on every run. A prebuilt image
-  skips it and lands at roughly plain-Lua speed, about 14× Rust.
-- **Automatic profiling was the biggest everyday cost.** By default, every
-  source run started the profiler, which slows the whole VM. Scripts that ended
-  normally also waited for a second Bender process to merge profile data, and
-  that merge got slower with every past run. Measured cost: about 59 ms on
-  scattered, 12–15 ms on tiny scripts, and up to 0.65–1.25 s per run once 100
-  profile runs had accumulated. **Profiling is now opt-in**
-  (`BENDER_PROFILE=1`), the merge never runs during a script run, and at most
-  32 profile runs are kept per script. Median ms per default run, before →
-  after: hello-world 15.3 → 4.9, a small loop 18.2 → 5.4, scattered
-  200.3 → 146.0, wipe 110.9 → 91.2. Output stayed byte-identical and no other
-  configuration got slower. (Local evidence:
-  `tmp/cheap-gate/sessions/20261113T064643Z`.)
-- **Native AOT barely helps yet, because almost none of the hot code runs
-  natively.** On scattered, only two random-number kernels ran fully native.
-  The hottest function ran native but dropped back to the VM about 73,000
-  times per run, mostly because the native table lookup rejected array keys.
-  Four other hot functions used an unsupported instruction (`puti`) and ran
-  entirely in the VM. Fixing exactly these blockers is the current native-AOT
-  work.
-- **Small interpreter tweaks are measured, not assumed.** A guarded fast path
-  for callable array indexing hit all 1.3 million array accesses it targeted,
-  but made runs only about 1.1% faster. It missed the 3% bar set before
-  measuring and was not merged.
+- Startup matters for short programs; prebuilt images skip source compilation.
+  Script profiling is now opt-in (`BENDER_PROFILE=1`).
+- Native AOT compiles selected regions: typed kernels, VM-frame executors and
+  mixed-operation regions coexist with interpreted code. Guards, unsupported
+  operations and VM transitions have costs, so native can be slower than plain
+  AOT on some workloads. Shift lowering and a frame-transition attach probe
+  have improved coverage and overhead, not eliminated those costs. See
+  [native executors](docs/internals/native-loop-executors.md).
+- Flat `tvec/` numeric storage avoids scanning each element during GC; native
+  access still crosses the VM boundary. Agent measurements and design tradeoffs
+  are in [flat typed vectors](docs/internals/flat-typed-vectors-design.md).
+- Sweep and drain cost matters for allocation-heavy programs. A non-moving
+  collector also supports the million-fiber design, where collections are
+  rare and amortized, rather than promising every collection is small.
 
 ### The plan these benchmarks set
 
-1. **Native AOT toward Rust:** remove the ranked blockers so the hot functions
-   run natively, then keep values unboxed through whole functions and loops.
-   This is ahead-of-time and signed, so it works on iOS too.
-2. **An interpreter well beyond Lua for everyday use:** opt-in profiling
-   (done), then cheaper startup and shutdown, then specialised instruction
-   handlers guided by profiles.
-3. **Optional JIT later**, only on platforms that allow runtime code generation
-   (macOS, Linux, Windows, Android). It will never be required, and never on
-   iOS.
-
-Every optimisation must keep output byte-identical, pass the full test suite,
-and beat a speed threshold fixed *before* it is measured. Changes that miss
-the threshold are recorded and not merged. Raw evidence is kept locally
-alongside the private harness copies; it is not committed here.
+1. **Track F:** build on typed vectors with native direct loads and stores.
+2. **Track N:** improve sweep/drain and non-moving page reclamation, preserving
+   the million-fiber property; see the [GC design](docs/internals/copying-nursery-design.md#8-fit-with-the-per-fiber-design-user-question).
+3. **Scheduling:** work toward a time-based ~1 ms slice through the
+   [poll API redesign](docs/internals/poll-api-redesign.md); today the default
+   remains count-based.
+4. **Native coverage:** reduce costly VM boundaries and extend hot-region
+   coverage, checking correctness and measuring each change.
 
 ## Goals (imported from the original Bender attempt, ticked as landed)
 
 - [x] Nimble startup times, no JIT by default (AOT images, fast binaries)
-- [~] As fast as or faster than Lua (faster than CRuby measured; Lua next)
+- [~] As fast as or faster than Lua (native AOT beats Lua 5.5 on every ttfx effect; LuaJIT still ahead)
 - [x] Type inference: call-site widening + fixpoint over `{:hint}` contracts (not Hindley-Milner — no unification-based principal types; the PGO loop supplies what widening alone cannot)
 - [x] Immutable data structures (tuple/struct)
 - [x] Tail call optimisation
@@ -214,7 +233,7 @@ alongside the private harness copies; it is not committed here.
 - [x] Compiled to native code (`bender-aot.sh --native`, hybrid binaries)
 - [x] Interpreted while developing (REPL + scripts, boxed tier)
 - [x] Linked with C/C++ libs (built-in FFI, extern declarations)
-- [x] Efficient GC (generational slab collector + promotion barrier)
+- [~] Efficient GC (non-moving slab mark-sweep with scoped minors; sweep/drain work continues)
 - [x] Designed with game development in mind (raylib proven end to end)
 - [~] Cross platform (macOS/Linux/Windows build; mobile/consoles later)
 - [~] Smallest JIT available (`ffi/jitfn`, `unsafe/exec-alloc`, trampolines; full JIT later)
@@ -224,10 +243,10 @@ alongside the private harness copies; it is not committed here.
 - [x] Easier function names over stdlib dogma
 - [x] Ease of use above performance, performance above backward compatibility
 - [x] Erlang-styled concurrency (threads, mailboxes, monitors, shared structs)
-  - Fairness: `ev/timeslice` is the only quantum API and is ON by default —
-    compute hogs cannot starve sleepers; `BENDER_TIMESLICE=0` (or
-    `(ev/timeslice false)`) opts out for run-to-completion atomicity. See
-    `docs/internals/messaging-guide.md` §9.
+  - Fairness: `ev/timeslice` is on by default, with a quantum of 200
+    back-edge/call polls; unpolled native or C work cannot be preempted.
+    `BENDER_TIMESLICE=0` (or `(ev/timeslice false)`) opts out. See
+    [messaging](docs/internals/messaging-guide.md#9-fairness-evtimeslice-step-2-on-by-default).
 - [ ] Use ML to detect types
 - [~] Automatic deterministic memory management (GC exists; optional/deterministic modes later)
 - [x] Inferred static types for speed (native kernels)
@@ -339,21 +358,39 @@ See the examples directory for all provided example programs.
 * First-class green threads (continuations) as well as OS threads
 * Erlang-style supervision trees that integrate with the event loop
 * First-class closures
-* Garbage collection
+* Non-moving mark-sweep GC: slab pages carry owner, mixed and isolated state;
+  per-fiber scoped minors coexist with global minors and majors. Small-object
+  allocation has an inline bump fast path, and sweeping reuses a page lookup
+  cache. Strict-proc slot reuse preserves isolation. An experimental small-array
+  backing cell pool is opt-in at build and runtime with `BENDER_ARRAY_CELLS=1`.
+  The generational minor-skip gate is currently inert, not an effective
+  generational tracing optimization; see the [GC module map](docs/internals/gc-module-map.md)
+  and [minor-skip analysis](docs/internals/gc-generational-minor-skip-design.md).
 * Distributed as bender.c and bender.h for embedding into a larger program.
 * Python-style generators (implemented as a plain macro)
-* Mutable and immutable arrays (array/tuple)
+* Mutable and immutable arrays (array/tuple); flat, fixed-length `tvec/`
+  vectors support signed and unsigned 8–64-bit integers and f32/f64. They are
+  GC-opaque: an AI-authored measurement found a major GC of a live 100M-element
+  f64 vector took 0.25 ms versus 497 ms for a boxed array (commit `263264c25`).
+  Native direct loads/stores are planned; access currently crosses the VM boundary.
+* Defined shifts: number counts are masked to 5 bits, `int/s64` and `int/u64`
+  counts to 6 bits. `brushift` on `int/s64` now shifts logically (a behavior
+  change); see [shift semantics](docs/internals/vm-shift-semantics-options.md).
 * Mutable and immutable hashtables (table/struct)
 * Mutable and immutable strings (buffer/string)
 * Tail recursion
 * Interface with C functions and dynamically load plugins ("natives").
-* Built-in C FFI for when the native bindings are too much work
+* Built-in C FFI for when the native bindings are too much work; `ffi/signature`
+  accepts at most 32 arguments. Signature return-struct lifetime and foreign
+  NaN handling have been fixed: foreign double bits, including shared-blob
+  reads, are canonicalized when NaN so they cannot masquerade as tagged values.
 * REPL development with debugger and inspectable runtime
 
 ## Documentation
 
-* For a quick tutorial, see [the introduction](https://bender-lang.org/docs/index.html) for more details.
-* For the full API for all functions in the core library, see [the core API doc](https://bender-lang.org/api/index.html).
+* Upstream Janet's [introduction](https://janet-lang.org/docs/index.html) and
+  [core API](https://janet-lang.org/api/index.html) are useful starting points;
+  Bender differs where its implementation and APIs have evolved.
 
 Documentation is also available locally in the REPL.
 Use the `(doc symbol-name)` macro to get API
@@ -370,35 +407,18 @@ to show bound symbols.
 
 ## Source
 
-You can get the source on [GitHub](https://github.com/bender-lang/bender) or
-[SourceHut](https://git.sr.ht/~bakpakin/bender). While the GitHub repo is the official repo,
-the SourceHut mirror is actively maintained.
+The Bender fork is available on [GitHub](https://github.com/metacritical/Bender).
+Its upstream is [Janet](https://github.com/janet-lang/janet).
 
 ## Spork and JPM
 
-Spork and JPM are two companion projects to Bender. They are optional, especially in an embedding use case.
+Spork and JPM are optional upstream Janet companion projects; compatibility
+with this fork is not guaranteed. The Makefile's optional installation targets
+still reference Bender-specific hosting and may not work.
 
-Spork is a collection of common utility modules, and several packaged scripts
-like `bender-format` for code formatting, `bender-netrepl` for a socket-based
-REPL, and `bender-pm` for a comprehensive Bender project manager tool. The
-modules in `spork` are less stable than the interfaces in core Bender, although
-we try to prevent breaking changes to existing modules, with a preference to
-add new modules and functions. Spork requires a C compiler to build and install
-various extenstion components such as miniz and JSON utilities. Many spork
-sub-modules, for example spork/path, are independent and can be manually
-vendored in programmer projects without fully installing spork.
-
-When install Spork, scripts will be installed to $BENDER_PATH/bin/ on POSIX systems by default.
-This likely needs to be added to the path to use these scripts.
-
-JPM is the older, more opinionated, project manager tool, which has it's pros
-and cons. It does not require a C compiler to build and install, but is less
-flexible and is not receiving many changes and improvements going forward. It
-may also be harder to configure correctly on new systems. In that sense, it may
-be more stable.
-
-JPM will install to /usr/local/bin/ on posix systems by default, which may or
-may not be on your PATH.
+Upstream [Spork](https://github.com/janet-lang/spork) provides utility
+modules and tools; [JPM](https://github.com/janet-lang/jpm) is Janet's older
+package manager. Consult those projects for their current requirements.
 
 ## Building
 
@@ -418,8 +438,6 @@ make
 make test
 make repl
 make install
-make install-spork-git # optional
-make install-jpm-git # optional
 ```
 
 Find out more about the available make targets by running `make help`.
@@ -434,13 +452,11 @@ install or needing to customize the default install.
 ```sh
 docker run -it --rm alpine /bin/ash
 $ apk add make gcc musl-dev git
-$ git clone https://github.com/bender-lang/bender.git
+$ git clone https://github.com/metacritical/Bender.git bender
 $ cd bender
 $ make -j10
 $ make test
 $ make install
-$ make install-spork-git # optional
-$ make install-jpm-git # optional
 ```
 
 Note that for a true statically-linked binary with MUSL, one needs to add `-static` to the Makefile flags. This
@@ -457,14 +473,12 @@ make CC=gcc-x86
 make test
 make repl
 make install
-make install-spork-git # optional
-make install-jpm-git # optional
 ```
 
 ### FreeBSD
 
 FreeBSD build instructions are the same as the UNIX-like build instructions,
-but you need `gmake` to compile. Alternatively, install the package directly with `pkg install lang/bender`.
+but you need `gmake` to compile.
 
 ```sh
 cd somewhere/my/projects/bender
@@ -472,14 +486,11 @@ gmake
 gmake test
 gmake repl
 gmake install
-gmake install-spork-git # optional
-gmake install-jpm-git # optional
 ```
 
 ### NetBSD
 
 NetBSD build instructions are the same as the FreeBSD build instructions.
-Alternatively, install the package directly with `pkgin install bender`.
 
 ### illumos
 
@@ -511,7 +522,7 @@ For the impatient, building with Meson is as follows. The options provided to
 `meson setup` below emulate Bender's Makefile.
 
 ```sh
-git clone https://github.com/bender-lang/bender.git
+git clone https://github.com/metacritical/Bender.git bender
 cd bender
 meson setup build \
           --buildtype release \
@@ -538,7 +549,8 @@ setup.
 If you just want to try out the language, you don't need to install anything.
 In this case you can also move the `bender` executable wherever you want on
 your system and run it.  However, for a fuller setup, please see the
-[Introduction](https://bender-lang.org/docs/index.html) for more details.
+[upstream Janet introduction](https://janet-lang.org/docs/index.html) for background,
+noting that Bender differs from Janet.
 
 ## Usage
 
@@ -550,7 +562,7 @@ by entering the command `(all-bindings)` into the REPL.
 
 ```
 $ bender
-Bender 1.7.1-dev-951e10f  Copyright (C) 2017-2020 Calvin Rose
+Bender 1.43.0-dev ... - '(doc)' for help
 bender:1:> (+ 1 2 3)
 6
 bender:2:> (print "Hello, World!")
@@ -559,26 +571,7 @@ nil
 bender:3:> (os/exit)
 $ bender -h
 usage: bender [options] script args...
-Options are:
-  -h : Show this help
-  -v : Print the version string
-  -s : Use raw stdin instead of getline like functionality
-  -e code : Execute a string of bender
-  -E code arguments... : Evaluate an expression as a short-fn with arguments
-  -d : Set the debug flag in the REPL
-  -r : Enter the REPL after running all scripts
-  -R : Disables loading profile.ben when BENDER_PROFILE is present
-  -p : Keep on executing if there is a top-level error (persistent)
-  -q : Hide logo (quiet)
-  -k : Compile scripts but do not execute (flycheck)
-  -m syspath : Set system path for loading global modules
-  -c source output : Compile bender source code into an image
-  -i : Load the script argument as an image file instead of source code
-  -n : Disable ANSI color output in the REPL
-  -l lib : Use a module before processing more arguments
-  -w level : Set the lint warning level - default is "normal"
-  -x level : Set the lint error level - default is "none"
-  -- : Stop handling options
+...
 ```
 
 If installed, you can also run `man bender` to get usage information.
@@ -595,34 +588,28 @@ the dynamic linker, `-ldl`, if one wants to be able to load dynamic modules. If
 there is no need for dynamic modules, add the define
 `-DBENDER_NO_DYNAMIC_MODULES` to the compiler options.
 
-See the [Embedding Section](https://bender-lang.org/capi/embedding.html) on the website for more information.
+See the [upstream Janet embedding guide](https://janet-lang.org/capi/embedding.html)
+for background, accounting for Bender's API and implementation differences.
 
 ## Discussion
 
-Feel free to ask questions and join the discussion on the [Bender Zulip Instance](https://bender.zulipchat.com/)
+For this fork, use the [Bender repository](https://github.com/metacritical/Bender).
 
 ## FAQ
 
 ### How fast is it?
 
-The runtime is a hybrid: the interpreter tier is about the same speed as other
-interpreted languages without a JIT, while ahead-of-time compilation (PGO-driven)
-turns numeric hot paths into native C kernels that are unboxed and competitive
-with hand-written C on kernel-shaped code — with byte-parity verification against
-the interpreter. Programs tend to run a bit faster than Python due to the
-discouragement of slow Object-Oriented abstraction with lots of hash-table
-lookups, and making late-binding explicit. On the interpreter tier, values are
-boxed in an 8-byte representation by default and allocated on the heap, with the
-exception of numbers, nils and booleans; AOT kernels unbox arrays of numbers
-when the profile proves the types stable. The PEG engine is a specialized
-interpreter that can efficiently process string and buffer data. For measured
-cross-runtime numbers, see
-[Benchmarks](#benchmarks-where-bender-stands-today).
+It depends on the workload. Bender combines an interpreter with optional PGO
+and native AOT for selected hot kernels and regions, not whole programs.
+Native code can lose to plain AOT when guards, VM exits or unsupported operations
+outweigh its savings. See [Benchmarks](#benchmarks-where-bender-stands-today)
+for comparisons rather than assuming a universal speedup.
 
-The GC is stop-the-world per collector, but separate threads (and isolated
-procs) have their own heaps and garbage collectors, so collection cost scales
-with activity rather than world size. Data that is shared between threads is
-reference counted.
+The non-moving collector has per-fiber scoped minors as well as global minors
+and majors within a VM; separate lane VMs have separate heaps. Scoped
+collection does not imply that every collection is independent of the global
+live set. Cross-lane captured values are generally copied, while explicit
+threaded carriers provide sharing; see [lanes and captured state](docs/internals/lanes-and-captured-state.md).
 
 YMMV.
 
@@ -634,7 +621,8 @@ of 5 others by making the language more complicated.
 
 ### Is there a language spec?
 
-There is not currently a spec besides the documentation at <https://bender-lang.org>.
+There is no separate formal Bender language specification; see the repository
+and the upstream Janet documentation, noting fork differences.
 
 ### Is this Scheme/Common Lisp? Where are the cons cells?
 
@@ -690,4 +678,4 @@ ensue.
 
 ## Why is it called "Bender"?
 
-Bender is named after the almost omniscient and friendly artificial being in [The Good Place](https://en.wikipedia.org/wiki/The_Good_Place).
+Bender is named after Bender Bending Rodríguez from *Futurama*.
