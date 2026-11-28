@@ -46,7 +46,11 @@
 #include "arena.h"
 #endif
 
-BENDERGC_PRIVATE void *bender_slab_alloc(int class_index) {
+/* C2 (AI-authored): on success *page_out is the slot's page -- the page the
+ * free-list pop already looked up, or the bump cursor -- which is exactly
+ * what bender_slab_page_for(slot) returns, so bender_gcalloc reads its
+ * isolated bit without a second lookup. Untouched when NULL is returned. */
+BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_out) {
     BenderSlabState *ss = bender_slab_state();
     size_t slot = bender_slab_classes[class_index];
     /* Step 1.2 requester: the running fiber (possibly NULL on host)
@@ -88,6 +92,7 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index) {
              * uninitialized-field reads. */
             BENDER_SLAB_UNPOISON(slot_obj, slot);
             memset(slot_obj, 0, slot);
+            *page_out = page;
             return slot_obj;
         }
         slot_obj->data.next = (BenderGCObject *) ss->old_free[class_index];
@@ -236,6 +241,7 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index) {
          * plain-fiber bump still counts. */
         bender_vm.gc_young_bytes += slot;
     }
+    *page_out = page;
     return out;
 }
 

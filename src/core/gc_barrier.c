@@ -280,6 +280,7 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
 
 BENDER_HOT void *bender_gcalloc(enum BenderMemoryType type, size_t size) {
     BenderGCObject *mem;
+    BenderSlabPage *slab_page = NULL;
 
     /* Make sure everything is inited */
     bender_assert(NULL != bender_vm.cache, "please initialize bender before use");
@@ -287,7 +288,7 @@ BENDER_HOT void *bender_gcalloc(enum BenderMemoryType type, size_t size) {
      * path otherwise. Either way the object joins a heap list below. */
     int slab_class = bender_slab_class_for(size);
     if (slab_class >= 0) {
-        mem = bender_slab_alloc(slab_class);
+        mem = bender_slab_alloc(slab_class, &slab_page);
     } else {
         mem = bender_malloc(size);
     }
@@ -314,9 +315,11 @@ BENDER_HOT void *bender_gcalloc(enum BenderMemoryType type, size_t size) {
      * export rule); fresh pages carry the claimer's flag; malloc-
      * large objects (never recycled) take the allocating fiber's
      * flag (P3.5c: attribution override included). Single funnel:
-     * every birth passes here. */
+     * every birth passes here. C2: the page is the one bender_slab_alloc
+     * handed the slot out from, which is bender_slab_page_for(mem), so it
+     * is not looked up again. */
     if (slab_class >= 0) {
-        BenderSlabPage *pg = bender_slab_page_for(mem);
+        BenderSlabPage *pg = slab_page;
         if (NULL != pg && !pg->mixed && pg->isolated) {
             mem->flags |= BENDER_MEM_ISOLATED;
         }

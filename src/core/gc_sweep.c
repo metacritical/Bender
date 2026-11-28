@@ -279,8 +279,7 @@ BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int he
              * the wrap never resurrects, no wipe needed. */
             current->flags &= ~BENDER_MEM_EPOCH_MASK;
             previous = current;
-        } else if ((!is_minor || !bender_slab_obj_old(current)) &&
-                (0 == only_owner || bender_slab_obj_owner(current) == only_owner) &&
+        } else if (bender_slab_obj_sweepable(current, is_minor, only_owner) &&
                 !(is_minor && BENDER_MEMORY_FIBER == bender_gc_type(current))) {
             bender_vm.block_count--;
             if (NULL != previous) {

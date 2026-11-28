@@ -94,6 +94,23 @@ BENDERGC_PRIVATE uint32_t bender_slab_obj_owner(void *ptr) {
     return page->owner;
 }
 
+/* C2 (AI-authored): the page half of bender_sweep_list's free filter,
+ *   (!is_minor || !bender_slab_obj_old(ptr)) &&
+ *   (0 == only_owner || bender_slab_obj_owner(ptr) == only_owner)
+ * with one page lookup instead of one per query, and none when neither
+ * query is asked (a global major). Both queries read the same page and
+ * nothing writes it in between, so the answer is identical. */
+BENDERGC_PRIVATE int bender_slab_obj_sweepable(void *ptr, int is_minor, uint32_t only_owner) {
+    if (!is_minor && 0 == only_owner) return 1;
+    BenderSlabPage *page = bender_slab_page_for(ptr);
+    if (is_minor && (NULL == page || page->age >= BENDER_SLAB_OLD_AGE)) return 0;
+    if (0 != only_owner) {
+        uint32_t owner = (NULL == page || page->mixed) ? 0 : page->owner;
+        if (owner != only_owner) return 0;
+    }
+    return 1;
+}
+
 /* P-lanes code cache pinning (proc.c). A cached funcdef graph is immutable:
  * the producer refuses to cache any def that reaches mutable state, and the
  * lane installs exactly what the producer vetted. Instead of re-marking the
