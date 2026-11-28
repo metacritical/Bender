@@ -94,6 +94,11 @@ static void garbage(BenderFiber *owner, int n) {
 
 int main(void) {
     bender_init();
+    if (bender_gc_scoped_mode() == BENDER_GC_SCOPED_GLOBAL) {
+        puts("skip stale-stamp: global mode has no scoped sweep");
+        bender_deinit();
+        return 0;
+    }
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
     Bender value;
