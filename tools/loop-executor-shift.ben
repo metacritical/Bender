@@ -8,7 +8,8 @@
 # exact operation only inside the VM's own numeric operand domain: both
 # operands are numbers and integral, the lhs is within int32 (uint32 for the
 # unsigned opcodes) and a register count is within int32. Anything else --
-# overload dispatch (lhs :<< / :>>, rhs :r<< / :r>>), a missing method,
+# overload dispatch (lhs :<< / :>>, rhs :r<< / :r>>; sru and sruim use
+# :>>> / :r>>> with a :>> / :r>> fallback), a missing method,
 # integrality or range errors -- exits before any effect at the original PC,
 # so the VM performs it exactly once. Executors that lower shifts this way
 # carry descriptor shift_boundary_contract 2 (src/core/native_registry.c).

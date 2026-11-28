@@ -443,6 +443,7 @@ static BENDER_CFUNCTION_ALIGN Bender cfun_it_##type##_##name##i(int32_t argc, Be
  * AI-authored: 64-bit shifts follow Java's long rules. Each count is
  * converted like any other operand of the receiver's type, then only its
  * low 6 bits are used; the helpers in util.h shift unsigned values only.
+ * :>> is arithmetic for s64; :>>> (sru, sruim, brushift) is Java's >>>.
  */
 #define SHIFTMETHOD(T, type, name, fn) \
 static BENDER_CFUNCTION_ALIGN Bender cfun_it_##type##_##name(int32_t argc, Bender *argv) { \
@@ -581,6 +582,7 @@ OPMETHOD(int64_t, s64, xor, ^)
 UNARYMETHOD(int64_t, s64, not, ~)
 SHIFTMETHOD(int64_t, s64, lshift, bender_shl64)
 SHIFTMETHOD(int64_t, s64, rshift, bender_shr64)
+SHIFTMETHOD(int64_t, s64, urshift, bender_lshr64)
 OPMETHOD(uint64_t, u64, add, +)
 OPMETHOD(uint64_t, u64, sub, -)
 OPMETHODINVERT(uint64_t, u64, sub, -)
@@ -629,6 +631,7 @@ static BenderMethod it_s64_methods[] = {
     {"<<", cfun_it_s64_lshift},
     {">>", cfun_it_s64_rshift},
     {"compare", cfun_it_s64_compare},
+    {">>>", cfun_it_s64_urshift}, /* last: compare and misses skip it */
     {NULL, NULL}
 };
 
@@ -657,6 +660,7 @@ static BenderMethod it_u64_methods[] = {
     {"<<", cfun_it_u64_lshift},
     {">>", cfun_it_u64_rshift},
     {"compare", cfun_it_u64_compare},
+    {">>>", cfun_it_u64_rshift}, /* logical, as :>>; last like s64's */
     {NULL, NULL}
 };
 

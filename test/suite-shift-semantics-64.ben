@@ -1,10 +1,13 @@
 # AI-authored regression tests for int/s64 and int/u64 shifts, which follow
 # Java's long: only a count's low 6 bits are used (-1 acts as 63, 64 as 0),
-# left shifts wrap modulo 2^64, int/s64 right shifts are arithmetic and
-# int/u64 right shifts are logical. The expected values below were generated
-# with Python big integers, independently of src/core/util.h: with k = n mod
-# 64, left is (x * 2^k) mod 2^64 (read back as signed for int/s64) and right
-# is floor(x / 2^k). A count is
+# left shifts wrap modulo 2^64, int/s64 right shifts (:>>, sr, srim,
+# brshift) are arithmetic, the logical right shifts (:>>>, sru, sruim,
+# brushift) are Java's >>>, and every int/u64 right shift is logical. The
+# expected values below were generated with Python big integers,
+# independently of src/core/util.h: with k = n mod 64, left is
+# (x * 2^k) mod 2^64 (read back as signed for int/s64), right is
+# floor(x / 2^k) and logical is floor((x mod 2^64) / 2^k), read back as
+# signed for int/s64; for int/u64 logical equals right. A count is
 # converted like any other operand of the receiver's type: a negative number
 # count is an error for int/u64, while an int/s64 or int/u64 count of either
 # kind contributes its bit pattern. 32-bit numeric shifts are covered by
@@ -27,138 +30,140 @@
    [64 "64"]
    [65 "65"]
    [127 "127"]])
-# [lhs count expected-left expected-right], all decimal strings but count.
+# [lhs count expected-left expected-right expected-logical], all decimal
+# strings but count.
 (def s64-rows
-  [["-9223372036854775808" -128 "-9223372036854775808" "-9223372036854775808"]
-   ["-9223372036854775808" -65 "0" "-1"]
-   ["-9223372036854775808" -64 "-9223372036854775808" "-9223372036854775808"]
-   ["-9223372036854775808" -1 "0" "-1"]
-   ["-9223372036854775808" 0 "-9223372036854775808" "-9223372036854775808"]
-   ["-9223372036854775808" 1 "0" "-4611686018427387904"]
-   ["-9223372036854775808" 31 "0" "-4294967296"]
-   ["-9223372036854775808" 32 "0" "-2147483648"]
-   ["-9223372036854775808" 33 "0" "-1073741824"]
-   ["-9223372036854775808" 63 "0" "-1"]
-   ["-9223372036854775808" 64 "-9223372036854775808" "-9223372036854775808"]
-   ["-9223372036854775808" 65 "0" "-4611686018427387904"]
-   ["-9223372036854775808" 127 "0" "-1"]
-   ["-9223372036854775807" -128 "-9223372036854775807" "-9223372036854775807"]
-   ["-9223372036854775807" -65 "-9223372036854775808" "-1"]
-   ["-9223372036854775807" -64 "-9223372036854775807" "-9223372036854775807"]
-   ["-9223372036854775807" -1 "-9223372036854775808" "-1"]
-   ["-9223372036854775807" 0 "-9223372036854775807" "-9223372036854775807"]
-   ["-9223372036854775807" 1 "2" "-4611686018427387904"]
-   ["-9223372036854775807" 31 "2147483648" "-4294967296"]
-   ["-9223372036854775807" 32 "4294967296" "-2147483648"]
-   ["-9223372036854775807" 33 "8589934592" "-1073741824"]
-   ["-9223372036854775807" 63 "-9223372036854775808" "-1"]
-   ["-9223372036854775807" 64 "-9223372036854775807" "-9223372036854775807"]
-   ["-9223372036854775807" 65 "2" "-4611686018427387904"]
-   ["-9223372036854775807" 127 "-9223372036854775808" "-1"]
-   ["-81985529216486895" -128 "-81985529216486895" "-81985529216486895"]
-   ["-81985529216486895" -65 "-9223372036854775808" "-1"]
-   ["-81985529216486895" -64 "-81985529216486895" "-81985529216486895"]
-   ["-81985529216486895" -1 "-9223372036854775808" "-1"]
-   ["-81985529216486895" 0 "-81985529216486895" "-81985529216486895"]
-   ["-81985529216486895" 1 "-163971058432973790" "-40992764608243448"]
-   ["-81985529216486895" 31 "4263247521557512192" "-38177488"]
-   ["-81985529216486895" 32 "8526495043115024384" "-19088744"]
-   ["-81985529216486895" 33 "-1393753987479502848" "-9544372"]
-   ["-81985529216486895" 63 "-9223372036854775808" "-1"]
-   ["-81985529216486895" 64 "-81985529216486895" "-81985529216486895"]
-   ["-81985529216486895" 65 "-163971058432973790" "-40992764608243448"]
-   ["-81985529216486895" 127 "-9223372036854775808" "-1"]
-   ["-2" -128 "-2" "-2"]
-   ["-2" -65 "0" "-1"]
-   ["-2" -64 "-2" "-2"]
-   ["-2" -1 "0" "-1"]
-   ["-2" 0 "-2" "-2"]
-   ["-2" 1 "-4" "-1"]
-   ["-2" 31 "-4294967296" "-1"]
-   ["-2" 32 "-8589934592" "-1"]
-   ["-2" 33 "-17179869184" "-1"]
-   ["-2" 63 "0" "-1"]
-   ["-2" 64 "-2" "-2"]
-   ["-2" 65 "-4" "-1"]
-   ["-2" 127 "0" "-1"]
-   ["-1" -128 "-1" "-1"]
-   ["-1" -65 "-9223372036854775808" "-1"]
-   ["-1" -64 "-1" "-1"]
-   ["-1" -1 "-9223372036854775808" "-1"]
-   ["-1" 0 "-1" "-1"]
-   ["-1" 1 "-2" "-1"]
-   ["-1" 31 "-2147483648" "-1"]
-   ["-1" 32 "-4294967296" "-1"]
-   ["-1" 33 "-8589934592" "-1"]
-   ["-1" 63 "-9223372036854775808" "-1"]
-   ["-1" 64 "-1" "-1"]
-   ["-1" 65 "-2" "-1"]
-   ["-1" 127 "-9223372036854775808" "-1"]
-   ["0" -128 "0" "0"]
-   ["0" -65 "0" "0"]
-   ["0" -64 "0" "0"]
-   ["0" -1 "0" "0"]
-   ["0" 0 "0" "0"]
-   ["0" 1 "0" "0"]
-   ["0" 31 "0" "0"]
-   ["0" 32 "0" "0"]
-   ["0" 33 "0" "0"]
-   ["0" 63 "0" "0"]
-   ["0" 64 "0" "0"]
-   ["0" 65 "0" "0"]
-   ["0" 127 "0" "0"]
-   ["1" -128 "1" "1"]
-   ["1" -65 "-9223372036854775808" "0"]
-   ["1" -64 "1" "1"]
-   ["1" -1 "-9223372036854775808" "0"]
-   ["1" 0 "1" "1"]
-   ["1" 1 "2" "0"]
-   ["1" 31 "2147483648" "0"]
-   ["1" 32 "4294967296" "0"]
-   ["1" 33 "8589934592" "0"]
-   ["1" 63 "-9223372036854775808" "0"]
-   ["1" 64 "1" "1"]
-   ["1" 65 "2" "0"]
-   ["1" 127 "-9223372036854775808" "0"]
-   ["81985529216486895" -128 "81985529216486895" "81985529216486895"]
-   ["81985529216486895" -65 "-9223372036854775808" "0"]
-   ["81985529216486895" -64 "81985529216486895" "81985529216486895"]
-   ["81985529216486895" -1 "-9223372036854775808" "0"]
-   ["81985529216486895" 0 "81985529216486895" "81985529216486895"]
-   ["81985529216486895" 1 "163971058432973790" "40992764608243447"]
-   ["81985529216486895" 31 "-4263247521557512192" "38177487"]
-   ["81985529216486895" 32 "-8526495043115024384" "19088743"]
-   ["81985529216486895" 33 "1393753987479502848" "9544371"]
-   ["81985529216486895" 63 "-9223372036854775808" "0"]
-   ["81985529216486895" 64 "81985529216486895" "81985529216486895"]
-   ["81985529216486895" 65 "163971058432973790" "40992764608243447"]
-   ["81985529216486895" 127 "-9223372036854775808" "0"]
-   ["4611686018427387904" -128 "4611686018427387904" "4611686018427387904"]
-   ["4611686018427387904" -65 "0" "0"]
-   ["4611686018427387904" -64 "4611686018427387904" "4611686018427387904"]
-   ["4611686018427387904" -1 "0" "0"]
-   ["4611686018427387904" 0 "4611686018427387904" "4611686018427387904"]
-   ["4611686018427387904" 1 "-9223372036854775808" "2305843009213693952"]
-   ["4611686018427387904" 31 "0" "2147483648"]
-   ["4611686018427387904" 32 "0" "1073741824"]
-   ["4611686018427387904" 33 "0" "536870912"]
-   ["4611686018427387904" 63 "0" "0"]
-   ["4611686018427387904" 64 "4611686018427387904" "4611686018427387904"]
-   ["4611686018427387904" 65 "-9223372036854775808" "2305843009213693952"]
-   ["4611686018427387904" 127 "0" "0"]
-   ["9223372036854775807" -128 "9223372036854775807" "9223372036854775807"]
-   ["9223372036854775807" -65 "-9223372036854775808" "0"]
-   ["9223372036854775807" -64 "9223372036854775807" "9223372036854775807"]
-   ["9223372036854775807" -1 "-9223372036854775808" "0"]
-   ["9223372036854775807" 0 "9223372036854775807" "9223372036854775807"]
-   ["9223372036854775807" 1 "-2" "4611686018427387903"]
-   ["9223372036854775807" 31 "-2147483648" "4294967295"]
-   ["9223372036854775807" 32 "-4294967296" "2147483647"]
-   ["9223372036854775807" 33 "-8589934592" "1073741823"]
-   ["9223372036854775807" 63 "-9223372036854775808" "0"]
-   ["9223372036854775807" 64 "9223372036854775807" "9223372036854775807"]
-   ["9223372036854775807" 65 "-2" "4611686018427387903"]
-   ["9223372036854775807" 127 "-9223372036854775808" "0"]])
+  [["-9223372036854775808" -128 "-9223372036854775808" "-9223372036854775808" "-9223372036854775808"]
+   ["-9223372036854775808" -65 "0" "-1" "1"]
+   ["-9223372036854775808" -64 "-9223372036854775808" "-9223372036854775808" "-9223372036854775808"]
+   ["-9223372036854775808" -1 "0" "-1" "1"]
+   ["-9223372036854775808" 0 "-9223372036854775808" "-9223372036854775808" "-9223372036854775808"]
+   ["-9223372036854775808" 1 "0" "-4611686018427387904" "4611686018427387904"]
+   ["-9223372036854775808" 31 "0" "-4294967296" "4294967296"]
+   ["-9223372036854775808" 32 "0" "-2147483648" "2147483648"]
+   ["-9223372036854775808" 33 "0" "-1073741824" "1073741824"]
+   ["-9223372036854775808" 63 "0" "-1" "1"]
+   ["-9223372036854775808" 64 "-9223372036854775808" "-9223372036854775808" "-9223372036854775808"]
+   ["-9223372036854775808" 65 "0" "-4611686018427387904" "4611686018427387904"]
+   ["-9223372036854775808" 127 "0" "-1" "1"]
+   ["-9223372036854775807" -128 "-9223372036854775807" "-9223372036854775807" "-9223372036854775807"]
+   ["-9223372036854775807" -65 "-9223372036854775808" "-1" "1"]
+   ["-9223372036854775807" -64 "-9223372036854775807" "-9223372036854775807" "-9223372036854775807"]
+   ["-9223372036854775807" -1 "-9223372036854775808" "-1" "1"]
+   ["-9223372036854775807" 0 "-9223372036854775807" "-9223372036854775807" "-9223372036854775807"]
+   ["-9223372036854775807" 1 "2" "-4611686018427387904" "4611686018427387904"]
+   ["-9223372036854775807" 31 "2147483648" "-4294967296" "4294967296"]
+   ["-9223372036854775807" 32 "4294967296" "-2147483648" "2147483648"]
+   ["-9223372036854775807" 33 "8589934592" "-1073741824" "1073741824"]
+   ["-9223372036854775807" 63 "-9223372036854775808" "-1" "1"]
+   ["-9223372036854775807" 64 "-9223372036854775807" "-9223372036854775807" "-9223372036854775807"]
+   ["-9223372036854775807" 65 "2" "-4611686018427387904" "4611686018427387904"]
+   ["-9223372036854775807" 127 "-9223372036854775808" "-1" "1"]
+   ["-81985529216486895" -128 "-81985529216486895" "-81985529216486895" "-81985529216486895"]
+   ["-81985529216486895" -65 "-9223372036854775808" "-1" "1"]
+   ["-81985529216486895" -64 "-81985529216486895" "-81985529216486895" "-81985529216486895"]
+   ["-81985529216486895" -1 "-9223372036854775808" "-1" "1"]
+   ["-81985529216486895" 0 "-81985529216486895" "-81985529216486895" "-81985529216486895"]
+   ["-81985529216486895" 1 "-163971058432973790" "-40992764608243448" "9182379272246532360"]
+   ["-81985529216486895" 31 "4263247521557512192" "-38177488" "8551757104"]
+   ["-81985529216486895" 32 "8526495043115024384" "-19088744" "4275878552"]
+   ["-81985529216486895" 33 "-1393753987479502848" "-9544372" "2137939276"]
+   ["-81985529216486895" 63 "-9223372036854775808" "-1" "1"]
+   ["-81985529216486895" 64 "-81985529216486895" "-81985529216486895" "-81985529216486895"]
+   ["-81985529216486895" 65 "-163971058432973790" "-40992764608243448" "9182379272246532360"]
+   ["-81985529216486895" 127 "-9223372036854775808" "-1" "1"]
+   ["-2" -128 "-2" "-2" "-2"]
+   ["-2" -65 "0" "-1" "1"]
+   ["-2" -64 "-2" "-2" "-2"]
+   ["-2" -1 "0" "-1" "1"]
+   ["-2" 0 "-2" "-2" "-2"]
+   ["-2" 1 "-4" "-1" "9223372036854775807"]
+   ["-2" 31 "-4294967296" "-1" "8589934591"]
+   ["-2" 32 "-8589934592" "-1" "4294967295"]
+   ["-2" 33 "-17179869184" "-1" "2147483647"]
+   ["-2" 63 "0" "-1" "1"]
+   ["-2" 64 "-2" "-2" "-2"]
+   ["-2" 65 "-4" "-1" "9223372036854775807"]
+   ["-2" 127 "0" "-1" "1"]
+   ["-1" -128 "-1" "-1" "-1"]
+   ["-1" -65 "-9223372036854775808" "-1" "1"]
+   ["-1" -64 "-1" "-1" "-1"]
+   ["-1" -1 "-9223372036854775808" "-1" "1"]
+   ["-1" 0 "-1" "-1" "-1"]
+   ["-1" 1 "-2" "-1" "9223372036854775807"]
+   ["-1" 31 "-2147483648" "-1" "8589934591"]
+   ["-1" 32 "-4294967296" "-1" "4294967295"]
+   ["-1" 33 "-8589934592" "-1" "2147483647"]
+   ["-1" 63 "-9223372036854775808" "-1" "1"]
+   ["-1" 64 "-1" "-1" "-1"]
+   ["-1" 65 "-2" "-1" "9223372036854775807"]
+   ["-1" 127 "-9223372036854775808" "-1" "1"]
+   ["0" -128 "0" "0" "0"]
+   ["0" -65 "0" "0" "0"]
+   ["0" -64 "0" "0" "0"]
+   ["0" -1 "0" "0" "0"]
+   ["0" 0 "0" "0" "0"]
+   ["0" 1 "0" "0" "0"]
+   ["0" 31 "0" "0" "0"]
+   ["0" 32 "0" "0" "0"]
+   ["0" 33 "0" "0" "0"]
+   ["0" 63 "0" "0" "0"]
+   ["0" 64 "0" "0" "0"]
+   ["0" 65 "0" "0" "0"]
+   ["0" 127 "0" "0" "0"]
+   ["1" -128 "1" "1" "1"]
+   ["1" -65 "-9223372036854775808" "0" "0"]
+   ["1" -64 "1" "1" "1"]
+   ["1" -1 "-9223372036854775808" "0" "0"]
+   ["1" 0 "1" "1" "1"]
+   ["1" 1 "2" "0" "0"]
+   ["1" 31 "2147483648" "0" "0"]
+   ["1" 32 "4294967296" "0" "0"]
+   ["1" 33 "8589934592" "0" "0"]
+   ["1" 63 "-9223372036854775808" "0" "0"]
+   ["1" 64 "1" "1" "1"]
+   ["1" 65 "2" "0" "0"]
+   ["1" 127 "-9223372036854775808" "0" "0"]
+   ["81985529216486895" -128 "81985529216486895" "81985529216486895" "81985529216486895"]
+   ["81985529216486895" -65 "-9223372036854775808" "0" "0"]
+   ["81985529216486895" -64 "81985529216486895" "81985529216486895" "81985529216486895"]
+   ["81985529216486895" -1 "-9223372036854775808" "0" "0"]
+   ["81985529216486895" 0 "81985529216486895" "81985529216486895" "81985529216486895"]
+   ["81985529216486895" 1 "163971058432973790" "40992764608243447" "40992764608243447"]
+   ["81985529216486895" 31 "-4263247521557512192" "38177487" "38177487"]
+   ["81985529216486895" 32 "-8526495043115024384" "19088743" "19088743"]
+   ["81985529216486895" 33 "1393753987479502848" "9544371" "9544371"]
+   ["81985529216486895" 63 "-9223372036854775808" "0" "0"]
+   ["81985529216486895" 64 "81985529216486895" "81985529216486895" "81985529216486895"]
+   ["81985529216486895" 65 "163971058432973790" "40992764608243447" "40992764608243447"]
+   ["81985529216486895" 127 "-9223372036854775808" "0" "0"]
+   ["4611686018427387904" -128 "4611686018427387904" "4611686018427387904" "4611686018427387904"]
+   ["4611686018427387904" -65 "0" "0" "0"]
+   ["4611686018427387904" -64 "4611686018427387904" "4611686018427387904" "4611686018427387904"]
+   ["4611686018427387904" -1 "0" "0" "0"]
+   ["4611686018427387904" 0 "4611686018427387904" "4611686018427387904" "4611686018427387904"]
+   ["4611686018427387904" 1 "-9223372036854775808" "2305843009213693952" "2305843009213693952"]
+   ["4611686018427387904" 31 "0" "2147483648" "2147483648"]
+   ["4611686018427387904" 32 "0" "1073741824" "1073741824"]
+   ["4611686018427387904" 33 "0" "536870912" "536870912"]
+   ["4611686018427387904" 63 "0" "0" "0"]
+   ["4611686018427387904" 64 "4611686018427387904" "4611686018427387904" "4611686018427387904"]
+   ["4611686018427387904" 65 "-9223372036854775808" "2305843009213693952" "2305843009213693952"]
+   ["4611686018427387904" 127 "0" "0" "0"]
+   ["9223372036854775807" -128 "9223372036854775807" "9223372036854775807" "9223372036854775807"]
+   ["9223372036854775807" -65 "-9223372036854775808" "0" "0"]
+   ["9223372036854775807" -64 "9223372036854775807" "9223372036854775807" "9223372036854775807"]
+   ["9223372036854775807" -1 "-9223372036854775808" "0" "0"]
+   ["9223372036854775807" 0 "9223372036854775807" "9223372036854775807" "9223372036854775807"]
+   ["9223372036854775807" 1 "-2" "4611686018427387903" "4611686018427387903"]
+   ["9223372036854775807" 31 "-2147483648" "4294967295" "4294967295"]
+   ["9223372036854775807" 32 "-4294967296" "2147483647" "2147483647"]
+   ["9223372036854775807" 33 "-8589934592" "1073741823" "1073741823"]
+   ["9223372036854775807" 63 "-9223372036854775808" "0" "0"]
+   ["9223372036854775807" 64 "9223372036854775807" "9223372036854775807" "9223372036854775807"]
+   ["9223372036854775807" 65 "-2" "4611686018427387903" "4611686018427387903"]
+   ["9223372036854775807" 127 "-9223372036854775808" "0" "0"]])
+# [lhs count expected-left expected-right]; logical is the right column.
 (def u64-rows
   [["0" -128 "0" "0"]
    ["0" -65 "0" "0"]
@@ -265,23 +270,33 @@
    ["18446744073709551615" 65 "18446744073709551614" "9223372036854775807"]
    ["18446744073709551615" 127 "9223372036854775808" "1"]])
 
-(defn- check [want got what]
-  (assert (= want got) (string/format "%s: want %q, got %q" what want got)))
+# check and check-deep evaluate `got` under try: an unexpected error is a
+# failed assertion (got [:error msg]), not an aborted suite.
+(defmacro- check [want got what]
+  (with-syms [w g]
+    ~(let [,w ,want ,g (try ,got ([e] [:error e]))]
+       (assert (= ,w ,g) (string/format "%s: want %q, got %q" ,what ,w ,g)))))
+(defmacro- check-deep [want got what]
+  (with-syms [w g]
+    ~(let [,w ,want ,g (try ,got ([e] [:error e]))]
+       (assert (deep= ,w ,g) (string/format "%s: want %q, got %q" ,what ,w ,g)))))
 (defn- check-error [msg thunk what]
   (def got (try (do (thunk) :no-error) ([e] e)))
   (assert (= msg got) (string/format "%s: want error %q, got %q" what msg got)))
 
 # Every path to the 64-bit methods: register opcodes, immediate opcodes
 # (assembled, and chosen by the compiler for a constant count), the core
-# functions and direct method calls. sru and brushift reach the same :>>
-# method as sr and brshift, so an int/s64 receiver still shifts arithmetically.
+# functions and direct method calls. sr and brshift reach :>>, while sru,
+# sruim and brushift reach :>>>, so an int/s64 receiver shifts arithmetically
+# through the first and logically through the second.
 (def left (asm '{:arity 2 :bytecode [(sl 2 0 1) (ret 2)]}))
 (def right (asm '{:arity 2 :bytecode [(sr 2 0 1) (ret 2)]}))
 (def unsigned (asm '{:arity 2 :bytecode [(sru 2 0 1) (ret 2)]}))
 (def binary-paths
   {:left [["sl" left] ["blshift" blshift] [":<<" (fn [a b] (:<< a b))]]
-   :right [["sr" right] ["sru" unsigned] ["brshift" brshift] ["brushift" brushift]
-           [":>>" (fn [a b] (:>> a b))]]})
+   :right [["sr" right] ["brshift" brshift] [":>>" (fn [a b] (:>> a b))]]
+   :logical [["sru" unsigned] ["brushift" brushift] [":>>>" (fn [a b] (:>>> a b))]]})
+(def arrows {:left "<<" :right ">>" :logical ">>>"})
 (defn- assembled [op n]
   [(string op) (asm {:arity 1 :bytecode [[op 1 0 n] '(ret 1)]})])
 (defn- compiled [f op n]
@@ -295,20 +310,21 @@
   (put u64-pattern n pattern)
   (put immediate-paths n
        {:left [(assembled 'slim n) (compiled 'blshift 'slim n)]
+        :right [(assembled 'srim n) (compiled 'brshift 'srim n)]
         # sruim encodes its signed count byte as unsigned (see disasm).
-        :right [(assembled 'srim n) (assembled 'sruim (% (+ n 256) 256))
-                (compiled 'brshift 'srim n) (compiled 'brushift 'sruim n)]}))
+        :logical [(assembled 'sruim (% (+ n 256) 256)) (compiled 'brushift 'sruim n)]}))
 
 (defn- check-rows [ctor rows]
-  (each [lhs n l r] rows
+  (each [lhs n l r u] rows
     (def x (ctor lhs))
     (def kind (type x))
-    (def want {:left (ctor l) :right (ctor r)})
+    # int/u64 rows carry no logical column: :>>> is its logical :>>.
+    (def want {:left (ctor l) :right (ctor r) :logical (ctor (if (= kind :core/u64) r u))})
     (def count-forms [[:number n] [:s64 (int/s64 n)] [:u64 (int/u64 (u64-pattern n))]])
-    (each dir [:left :right]
+    (each dir [:left :right :logical]
       (defn- shift-once [pname f cnt cnt-kind]
         (def what (string/format "%s %s %s %d (%s count) via %s" kind lhs
-                                 (if (= dir :left) "<<" ">>") n cnt-kind pname))
+                                 (arrows dir) n cnt-kind pname))
         (if (and (= kind :core/u64) (number? cnt) (neg? n))
           (check-error (string/format "can not convert number %d to a 64 bit unsigned integer" n)
                        |(f x cnt) what)
@@ -348,12 +364,21 @@
 (assert (= 2 (blshift 1 (int/to-number (int/s64 65)))) "a to-number count masks to 5 bits")
 (check (int/s64 2) (blshift one (int/to-number (int/s64 65))) "a to-number count masks to 6 bits")
 (check s64-min (blshift one (brshift (int/s64 -1) 1)) "an s64 shift result as count")
+(check s64-max (unsigned (int/s64 -1) 4294967297) "logical s64 count 2^32+1 is not masked to 5 bits")
+(check (int/s64 -1) (unsigned (int/s64 -1) (math/pow 2 53)) "logical s64 count 2^53 acts as 0")
+(check (int/s64 15) (unsigned (int/s64 -1) "60") "logical s64 string count")
+(check (int/s64 1) (unsigned s64-min u64-max) "logical s64 receiver, u64 count UINT64_MAX acts as 63")
+(check s64-min (unsigned s64-min s64-min) "logical s64 count INT64_MIN acts as 0")
+(check (int/s64 2) (unsigned (int/s64 4) u-one) "logical: the receiver decides the result type: s64")
+(check (int/u64 2) (unsigned (int/u64 4) one) "logical: the receiver decides the result type: u64")
 
 # Results feed int/to-number like any other int/s64 or int/u64.
 (assert (= 9007199254740992 (int/to-number (blshift one 53))) "to-number 2^53")
 (assert (= -9007199254740992 (int/to-number (blshift (int/s64 -1) 53))) "to-number -2^53")
-(assert (= 9007199254740991 (int/to-number (brushift u64-max 11))) "to-number 2^53-1")
-(assert (= -1 (int/to-number (brushift (int/s64 -8) 67))) "to-number sign-extended")
+(check 9007199254740991 (int/to-number (brushift u64-max 11)) "to-number 2^53-1")
+(check -1 (int/to-number (brshift (int/s64 -8) 67)) "to-number sign-extended")
+(check 9007199254740991 (int/to-number (brushift (int/s64 -8) 11)) "to-number logical s64")
+(assert-error "to-number range logical s64" (int/to-number (brushift (int/s64 -8) 67)))
 (assert-error "to-number range s64" (int/to-number (blshift one 54)))
 (assert-error "to-number range u64" (int/to-number (brshift u64-max 10)))
 
@@ -364,16 +389,27 @@
 (check (int/s64 -1) (:>> s64-min 1 -1) "variadic :>>")
 (check (int/u64 0) (:>> u64-max 1 (int/s64 -1)) "variadic u64 :>>")
 (check (int/u64 1) (brushift u64-max 32 31) "brushift fold u64")
+(check (int/u64 0) (:>>> u64-max 1 (int/s64 -1)) "variadic u64 :>>>")
+(check (int/s64 0) (brushift s64-min 1 -1) "brushift fold s64")
+(check (int/s64 0) (:>>> s64-min 1 -1) "variadic s64 :>>>")
+(check (int/s64 1) (brushift (int/s64 -1) 1 62) "brushift fold of negative s64")
 (check one (blshift one 64 -64 128) "fold of counts that all act as 0")
-(check (int/s64 -4) (brushift (int/s64 -8) 1) "brushift on int/s64 uses its arithmetic :>>")
+(check s64-min (brushift s64-min 64 -64 128) "logical fold of counts that all act as 0")
+# By user decision brushift on int/s64 is Java's >>>: (-8L) >>> 1.
+(check (int/s64 "9223372036854775804") (brushift (int/s64 -8) 1) "brushift on int/s64 is logical")
+(check (int/s64 -4) (brshift (int/s64 -8) 1) "brshift on int/s64 stays arithmetic")
 
 # An abstract constant receiver is never folded; the method runs.
 (def const-left (eval ~(fn [] (blshift ,(int/s64 -1) 63))))
 (check s64-min (const-left) "constant abstract receiver")
 (assert (find |(= 'slim ($ 0)) ((disasm const-left) :bytecode)) "abstract constant shift not folded")
+(def const-logical (eval ~(fn [] (brushift ,(int/s64 -1) 63))))
+(check one (const-logical) "constant abstract logical receiver")
+(assert (find |(= 'sruim ($ 0)) ((disasm const-logical) :bytecode)) "abstract constant sruim not folded")
 
 # Existing errors are unchanged: count conversion, the missing reverse
-# methods for a number receiver, and method arity.
+# methods for a number receiver, and method arity. The logical right shifts
+# name :>>> and :r>>> when no method (and no :>> or :r>> fallback) exists.
 (check-error "can not convert number 1.5 to 64 bit signed integer" |(left one 1.5) "fractional s64 count")
 (check-error "can not convert number nan to 64 bit signed integer" |(right one math/nan) "nan s64 count")
 (check-error "can not convert number inf to 64 bit signed integer" |(left one math/inf) "inf s64 count")
@@ -386,19 +422,62 @@
 (check-error "can not convert number 1.5 to 64 bit signed integer" |(:<< one 1 1.5) "variadic error midway")
 (check-error "could not find method :<< for 1 or :r<< for <core/s64 3>" |(left 1 (int/s64 3)) "number << s64")
 (check-error "could not find method :>> for 1 or :r>> for <core/s64 3>" |(right 1 (int/s64 3)) "number >> s64")
-(check-error "could not find method :>> for 1 or :r>> for <core/u64 3>" |(unsigned 1 (int/u64 3)) "number >>> u64")
+(check-error "could not find method :>>> for 1 or :r>>> for <core/u64 3>" |(unsigned 1 (int/u64 3)) "number >>> u64")
+(check-error "could not find method :>>> for 1 or :r>>> for <core/s64 3>" |(brushift 1 (int/s64 3)) "brushift number s64")
+(def sruim-3 ((compiled 'brushift 'sruim 3) 1))
+(check-error "could not find method :>>> for :k" |(sruim-3 :k) "sruim missing method")
+(check-error "can not convert number 1.5 to 64 bit signed integer" |(unsigned one 1.5) "fractional logical s64 count")
+(check-error "can not convert number -1 to a 64 bit unsigned integer" |(:>>> u-one -1) "negative :>>> u64 count")
+(check-error "arity mismatch, expected at least 2, got 1" |(:>>> one) ":>>> arity")
 (check-error "could not find method :<< for -1 or :r<< for <core/u64 3>" |(blshift -1 (int/u64 3)) "blshift number u64")
 (check-error "arity mismatch, expected at least 2, got 1" |(:<< one) ":<< arity")
 (check-error "arity mismatch, expected at least 2, got 1" |(:>> u-one) ":>> arity")
 
-# Overloads are unchanged: a table receiver sees abstract counts as is, and
-# an abstract receiver tries to convert a table count.
+# Overloads: a table receiver sees abstract counts as is, and an abstract
+# receiver tries to convert a table count. The logical right shifts (sru,
+# sruim, brushift) look up :>>> on the lhs and :r>>> on the count; a
+# receiver without that method (none on it or its prototypes) uses its own
+# :>> or :r>> instead, and the lhs and its fallback come before the count.
+# So a table written before :>>> existed, defining only :>> and :r>>, keeps
+# working. Explicit (:>>> x n) method calls do not fall back.
 (def overload @{:<< (fn [_ n] [:left n]) :>> (fn [_ n] [:right n])
                 :r<< (fn [_ n] [:reverse-left n]) :r>> (fn [_ n] [:reverse-right n])})
-(assert (deep= [:left one] (left overload one)) "overload receives an s64 count")
-(assert (deep= [:right u64-max] (right overload u64-max)) "overload receives a u64 count")
-(assert (deep= [:right s64-min] (unsigned overload s64-min)) "unsigned overload receives an s64 count")
-(each [what thunk] [["s64 << table" |(left one overload)] ["u64 >> table" |(right u-one overload)]]
+(def logical @{:>> (fn [_ n] [:right n]) :>>> (fn [_ n] [:logical n])
+               :r>> (fn [_ n] [:reverse-right n]) :r>>> (fn [_ n] [:reverse-logical n])})
+(check-deep [:left one] (left overload one) "overload receives an s64 count")
+(check-deep [:right u64-max] (right overload u64-max) "overload receives a u64 count")
+(check-deep [:right s64-min] (unsigned overload s64-min) "unsigned overload falls back with an s64 count")
+(check-deep [:logical s64-min] (unsigned logical s64-min) "unsigned overload receives an s64 count")
+(def sru-asm-33 ((assembled 'sruim 33) 1))
+(def sruim-33 ((compiled 'brushift 'sruim 33) 1))
+(each [pname f] [["sru" unsigned] ["brushift" brushift] ["sruim" (fn [x _] (sru-asm-33 x))]
+                 ["brushift immediate" (fn [x _] (sruim-33 x))]]
+  (check-deep [:right 33] (f overload 33) (string "a :>>-only table falls back via " pname))
+  (check-deep [:logical 33] (f logical 33) (string "a :>>> table gets :>>> via " pname)))
+(each [pname f] [["sru" unsigned] ["brushift" brushift]]
+  (check-deep [:reverse-right 17] (f 17 overload) (string "an :r>>-only count falls back via " pname))
+  (check-deep [:reverse-logical 17] (f 17 logical) (string "an :r>>> count gets :r>>> via " pname))
+  (check-deep [:right logical] (f overload logical) (string "lhs :>> fallback before rhs :r>>> via " pname))
+  (check-deep [:logical overload] (f logical overload) (string "lhs :>>> before rhs via " pname)))
+(check-deep [:right 33] (right logical 33) "sr keeps :>> when :>>> exists")
+(check-deep [:right 33] (brshift logical 33) "brshift keeps :>> when :>>> exists")
+(def child (table/setproto @{:>> (fn [_ n] [:child-right n])} logical))
+(check-deep [:logical 33] (brushift child 33) "an inherited :>>> comes before an own :>>")
+(def plain-child (table/setproto @{} overload))
+(check-deep [:right 33] (brushift plain-child 33) "an inherited :>> is the fallback")
+(def got-explicit (try (:>>> overload 1) ([e] e)))
+(assert (and (string? got-explicit)
+             (string/has-prefix? "unknown method :>>> invoked on <table" got-explicit))
+        "explicit :>>> does not fall back")
+# Any non-nil :>>> is the method, even one that is not callable: it is
+# invoked and fails rather than falling back to :>>.
+(def non-callable @{:>>> 5 :>> (fn [_ n] [:right n])})
+(check-error "5 called with 2 arguments, possibly expected 1" |(brushift non-callable 1)
+             "a non-callable :>>> takes precedence over :>> via brushift")
+(check-error "5 called with 2 arguments, possibly expected 1" |(sruim-33 non-callable)
+             "a non-callable :>>> takes precedence over :>> via sruim")
+(each [what thunk] [["s64 << table" |(left one overload)] ["u64 >> table" |(right u-one overload)]
+                    ["s64 >>> table" |(unsigned one logical)] ["u64 >>> table" |(brushift u-one overload)]]
   (def got (try (thunk) ([e] e)))
   (assert (and (string? got) (string/has-prefix? "can not convert table" got)) what))
 (end-suite)

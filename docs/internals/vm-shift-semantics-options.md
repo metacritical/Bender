@@ -7,7 +7,7 @@
 - `src/core/vm.c:2707–2723` maps `JOP_SHIFT_LEFT`/`_IMMEDIATE` to signed `<<`, `JOP_SHIFT_RIGHT`/`_IMMEDIATE` to signed `>>`, and `JOP_SHIFT_RIGHT_UNSIGNED`/`_IMMEDIATE` to unsigned `>>`. Register forms use `_vm_bitop` (`src/core/vm.c:704–726`); immediates use `_vm_bitop_immediate` (`:641–657`, `:684–685`). The signed 8-bit immediate is `CS` (`:78`), nominally -128..127; the decoding itself uses signed right shift. The compiler may choose register or immediate forms, so both must agree.
 - With two numbers, left/right require an integral, finite int32 lhs; unsigned right requires an integral uint32 lhs; the register count must be an integral int32. `bender_checkintrange` and `bender_checkuintrange` are at `src/include/bender.h:962–963`. These are IEEE double *values*, not a separate integer type: integral doubles pass, fractions, NaN, infinities and out-of-range numbers error. Validation checks lhs first. Immediate counts are already integer bytecode operands. All results are boxed as numbers; unsigned results are 0..4294967295.
 - Count <0 or >=32 invokes C undefined behavior (UB). Signed left of any negative lhs, including by zero, or of a nonnegative lhs whose shifted value is not representable in signed 32 bits invokes UB. Signed right of a negative lhs is implementation-defined in the C versions relevant here; common targets sign-extend. Valid unsigned right and nonnegative signed right are defined. UB is not merely an unspecified result: optimization may affect surrounding execution. CS decoding and unusual C integer-promotion targets warrant a portability audit too.
-- If either register operand is nonnumeric, numeric checks are bypassed: `bender_binop_call` first tries lhs `:<<` or `:>>`, then rhs `:r<<` or `:r>>` with reversed argument order; failure raises an error (`src/core/vm.c:717–723, 861–876`). Unsigned and signed right share `:>>`/`:r>>`. Immediate form invokes the lhs `:<<` or `:>>` method with the numeric immediate (`:641–650`); it has no nonnumeric RHS. Overloaded implementations define their own semantics.
+- If either register operand is nonnumeric, numeric checks are bypassed: `bender_binop_call` first tries lhs `:<<` or `:>>`, then rhs `:r<<` or `:r>>` with reversed argument order; failure raises an error (`src/core/vm.c:717–723, 861–876`). Unsigned and signed right share `:>>`/`:r>>` (superseded: unsigned right now dispatches `:>>>`/`:r>>>` with a `:>>`/`:r>>` fallback; see the last section). Immediate form invokes the lhs `:<<` or `:>>` method with the numeric immediate (`:641–650`); it has no nonnumeric RHS. Overloaded implementations define their own semantics.
 - There are **no separate shift cfunctions** in `src/core/math.c`: `src/core/corelib.c:1361–1377` registers `blshift`, `brshift`, `brushift` as VM bytecode functions via `templatize_varop` (`:901–962`). Calls through those function values execute the same register opcodes; compiler-emitted operations may use immediate forms. The template returns 1 for zero arguments, computes `1 op x` for one argument, and left-folds successive operands for two or more (`:917–948`). The docs at `:1362–1376` say integer-only and shifting by the sum of shifts, and describe unsigned right as not preserving sign; they do not specify width, invalid counts, overflow, negative right, or errors. The sum wording is not generally equivalent to repeated shifts: e.g. reversal or masked counts can change the result. Preserve the actual fold unless a separate user decision changes the API; update docs accordingly. No separate exact edge-case promise was identified in the in-repo manual/docs search.
 - Native shifts are currently VM boundaries, not an independent numeric implementation: see `docs/internals/binary-trees-native-refusal-analysis.md` and `test/suite-native-shifts.sh:8–9`. A comparison with a boundary tests routing/equivalence, not native shift semantics.
 
@@ -89,10 +89,11 @@ must be an integer within plus or minus 2^53; for `int/u64` it must be within
 0..2^53, so a negative number count on `int/u64` is an error. A string count
 is parsed, and an `int/s64` or `int/u64` count supplies its bit pattern. The
 receiver decides the result type. The methods stay variadic and mask every
-count. There are no `:r<<` or `:r>>` methods, so a number left operand with an
-abstract count still raises "could not find method". `brushift`, `sru` and
-`sruim` dispatch to the same `:>>` method as `brshift`, so an `int/s64` stays
-arithmetic there. The LVN folder only folds small numeric constants, and the
+count. There are no `:r<<`, `:r>>` or `:r>>>` methods, so a number left
+operand with an abstract count still raises "could not find method".
+`brushift`, `sru` and `sruim` used to dispatch to the same `:>>` method as
+`brshift`, so an `int/s64` stayed arithmetic there; they now use `:>>>` (see
+the next section). The LVN folder only folds small numeric constants, and the
 VM and native executors hand abstract operands to these methods. Generated
 callgraph u64 kernels (`tools/callgraph-tier-a.ben`) emit `x << (count & 63)`
 and abort on a negative count; for the counts they admit, this agrees with
@@ -102,3 +103,69 @@ and abort on a negative count; for the counts they admit, this agrees with
 method path against expectations generated with big integers, and `make
 test-shift-ubsan` runs it under UBSan. `test/fixtures/native-shift-boundary.ben`
 sends the same value and count classes through native shift exits.
+
+## Logical right shift on `int/s64` (`:>>>`)
+
+**AI-authored. The user chose Java's `>>>` on `long`.** `brushift`, `sru` and
+`sruim` now shift an `int/s64` logically: `(brushift (int/s64 -8) 1)` is
+`0x7FFFFFFFFFFFFFFC` (9223372036854775804), not -4. `brshift`, `sr` and
+`srim` stay arithmetic.
+
+- The two opcodes dispatch their own method name. `JOP_SHIFT_RIGHT_UNSIGNED`
+  and its immediate form pass `>>>` to `_vm_bitop` and `_vm_bitop_immediate`
+  in `src/core/vm.c`, together with their own non-number call functions
+  (`bender_ushr_binop_call` and `bender_ushr_mcall` in `src/core/vm_ushr.h`,
+  where every other user of the macros passes `bender_binop_call` or
+  `bender_mcall`). A non-number operand calls `:>>>` on the lhs, then
+  `:r>>>` on the count. Number operands are unchanged and still take the
+  32-bit `bender_ushr32` path.
+- The `int/s64` method `:>>>` is a `SHIFTMETHOD` over `bender_lshr64`
+  (`src/core/util.h`). It shifts the uint64 bit pattern right with
+  `bender_ushr64`, the count masked to 0..63, and converts back with
+  `bender_shift_signed64`. A negative value therefore gives a nonnegative
+  result for any count 1..63, and count 0 returns it unchanged. Arity,
+  variadic fold, receiver-typed count conversion and result type are the
+  same as for `:>>`. The `int/u64` method `:>>>` is its `:>>`, so `int/u64`
+  results do not change. Both `:>>>` rows come last in the method tables,
+  after `compare`, so other lookups scan no extra entry; method iteration
+  gains `:>>>` as its last key.
+- **Fallback decision.** User tables written before `:>>>` existed define only
+  `:>>` and `:r>>`, so the two `vm_ushr.h` helpers fall back. When looking up
+  `:>>>` (or `:r>>>`) on a value finds nothing, on the value or its
+  prototypes, they use that same value's `:>>` (or `:r>>`). The order is lhs
+  `:>>>`, lhs `:>>`, rhs `:r>>>`, rhs `:r>>`. The fallback lives only at these
+  two dispatch sites. An earlier draft wrapped the shared
+  `bender_method_lookup` instead, which put a measurable cost on every C-level
+  method call. `bender_method_lookup`, `bender_binop_call` and `bender_mcall`
+  are therefore unchanged, and a C caller of `bender_mcall(">>>", ...)` gets
+  no fallback. The fallback is per receiver, not "try
+  `:>>>` on both sides first", for two reasons. First, it keeps the left
+  operand's priority, as for every other binary operator. Second, a program
+  that never defines `:>>>` makes exactly the method calls it made before.
+  A table that defines only `:>>` keeps working through `brushift`. A table
+  that defines `:>>>` gets it, and `brshift` never looks at `:>>>`. An
+  inherited `:>>>` comes before the table's own `:>>`. Any non-nil `:>>>` is
+  the method, even one that is not callable: it is invoked and fails rather
+  than falling back. Explicit method calls such as `(:>>> x n)` resolve the
+  keyword directly and do not fall back. When no method is found, the error
+  names `:>>>` and `:r>>>` (previously `:>>` and `:r>>`).
+- Native executors lower `sru` and `sruim` only for number operands. Any other
+  operand exits to the original PC before any effect
+  (`tools/loop-executor-shift.ben`), and the interpreter then performs the
+  dispatch above. `test/fixtures/native-shift-boundary.ben` sends `int/s64`
+  and `int/u64` receivers, a table with only `:>>` (the fallback) and a table
+  with `:>>>`/`:r>>>` through these exits. `test/suite-native-shifts.sh`
+  compares the output with the interpreter byte for byte.
+- Callgraph tier A still refuses `sru` and `sruim` on a u64-typed operand
+  (`bit-join-reg` and `bit-join-im` in `tools/infer.ben`, and "u64 bitwise
+  shape unsupported" in `tools/callgraph-tier-a.ben`), so such code stays on
+  the boxed path, where these methods run. Lowering it would be possible,
+  because for `int/u64` it equals `sr`. It would also have to reproduce the
+  VM's signed reading of the `sruim` count byte and the `int/u64` error for
+  negative number counts, so it is left for a separate change.
+
+`test/suite-shift-semantics-64.ben` checks `sru`, `sruim`, `brushift`, the
+compiled immediate and `:>>>` against a Python-derived logical column for
+every `int/s64` row and count class. It also checks that `int/u64` matches
+`:>>`, and covers folds, conversion errors, the fallback order, prototypes
+and explicit calls.

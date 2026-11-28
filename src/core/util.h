@@ -80,6 +80,11 @@ static inline int64_t bender_shr64(int64_t x, int64_t n) {
     if (x < 0 && k) r |= (uint64_t)((uintmax_t)UINT64_MAX << (64u - k));
     return bender_shift_signed64(r);
 }
+/* Java's >>> on long: a logical right shift of the int64 bit pattern, so a
+ * negative x gives a nonnegative result for any masked count 1..63. */
+static inline int64_t bender_lshr64(int64_t x, int64_t n) {
+    return bender_shift_signed64(bender_ushr64((uint64_t)x, (uint64_t)n));
+}
 
 #ifdef BENDER_EV
 #ifndef BENDER_WINDOWS

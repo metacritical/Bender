@@ -77,13 +77,17 @@
 (def counts [-2147483648 -128 -64 -33 -32 -31 -1 -0.0 0 1 2 30 31 32 33 63 64
              100 2147483647])
 
-# Outside it: VM overload dispatch (lhs :<< / :>>, rhs :r<< / :r>>), missing
-# methods, abstract integers, and integrality/range errors.
+# Outside it: VM overload dispatch (lhs :<< / :>>, rhs :r<< / :r>>; the
+# logical sru/sruim try :>>> / :r>>> first and fall back to :>> / :r>>, so
+# `overload` exercises the fallback and `logical-overload` the new methods),
+# missing methods, abstract integers, and integrality/range errors.
 (var hits 0)
 (defn- seen [tag self n] (++ hits) [tag (if (= n self) :self n)])
 (def overload @{:<< (fn [self n] (seen :left self n)) :>> (fn [self n] (seen :right self n))
                 :r<< (fn [self n] (seen :reverse-left self n))
                 :r>> (fn [self n] (seen :reverse-right self n))})
+(def logical-overload @{:>>> (fn [self n] (seen :logical self n))
+                        :r>>> (fn [self n] (seen :reverse-logical self n))})
 (def bad-operands [:bad "str" nil overload])
 (def signed-lhs-edge [0.5 1.5 -1.5 math/nan math/inf (- math/inf) 2147483648
                       -2147483649 4294967295 1e10 ;bad-operands])
@@ -91,7 +95,8 @@
                         4294967296 -4294967295 1e10 ;bad-operands])
 (def counts-edge [0.5 -1.5 math/nan math/inf (- math/inf) 2147483648
                   -2147483649 4294967296 ;bad-operands (int/s64 3) (int/u64 2)])
-# Abstract integer receivers run their own 64-bit :<< / :>> methods, which
+# Abstract integer receivers run their own 64-bit :<< / :>> / :>>> methods
+# (:>>> is logical for int/s64), which
 # mask each count to 6 bits (src/core/inttypes.c, src/core/util.h), so every
 # value and count class applies: negative and extreme int/s64, UINT64_MAX,
 # and number, int/s64 and int/u64 counts (a negative number count is an
@@ -124,7 +129,10 @@
   (each f unsigned-immediates (each a unsigned-lhs-edge (show f a)))
   (each a abstract-lhs
     (each f [left right unsigned] (each b abstract-counts (show f a b)))
-    (each f abstract-immediates (show f a))))
+    (each f abstract-immediates (show f a)))
+  (each b [0 1 -1 33 (int/s64 -1) overload] (show unsigned logical-overload b))
+  (each a [1 4294967295 overload] (show unsigned a logical-overload))
+  (each f unsigned-immediates (show f logical-overload)))
 
 (print "overload calls " hits)
 (print "shift calls " calls)

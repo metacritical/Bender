@@ -34,6 +34,7 @@
 #include "native_return.h"
 #include "native_registry_internal.h"
 #include "vm_native_attach.h"
+#include "vm_ushr.h"
 #include <bender-native-private.h>
 #endif
 #include <bender-native-cfun.h>
@@ -637,13 +638,13 @@ BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, Bend
             vm_pcnext();\
         }\
     }
-#define _vm_bitop_immediate(op, type1, rangecheck, msg, calc)\
+#define _vm_bitop_immediate(op, mcall, type1, rangecheck, msg, calc)\
     {\
         Bender op1 = stack[B];\
         if (BENDER_UNLIKELY(!bender_checktype(op1, BENDER_NUMBER))) {\
             vm_commit();\
             Bender _argv[2] = { op1, bender_wrap_number(CS) };\
-            Bender a = bender_mcall(#op, 2, _argv);\
+            Bender a = mcall(#op, 2, _argv);\
             stack = fiber->data + fiber->frame;\
             stack[A] = a;\
             vm_checkgc_pcnext();\
@@ -680,8 +681,8 @@ BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, Bend
         }\
     }
 #define vm_bitop_uimmediate(op) _vm_bitop_uimmediate(op, int32_t, bender_checkintrange, "32-bit signed integers");
-#define vm_bitop_immediate(op) _vm_bitop_immediate(op, int32_t, bender_checkintrange, "32-bit signed integers", (int32_t)(x1 op CS));
-#define vm_bitopu_immediate(op) _vm_bitop_immediate(op, uint32_t, bender_checkuintrange, "32-bit unsigned integers", (uint32_t)(x1 op CS));
+#define vm_bitop_immediate(op) _vm_bitop_immediate(op, bender_mcall, int32_t, bender_checkintrange, "32-bit signed integers", (int32_t)(x1 op CS));
+#define vm_bitopu_immediate(op) _vm_bitop_immediate(op, bender_mcall, uint32_t, bender_checkuintrange, "32-bit unsigned integers", (uint32_t)(x1 op CS));
 #define _vm_binop(op, wrap)\
     {\
         Bender op1 = stack[B];\
@@ -700,7 +701,7 @@ BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, Bend
         }\
     }
 #define vm_binop(op) _vm_binop(op, bender_wrap_number)
-#define _vm_bitop(op, type1, rangecheck, msg, calc)\
+#define _vm_bitop(op, call, type1, rangecheck, msg, calc)\
     {\
         Bender op1 = stack[B];\
         Bender op2 = stack[C];\
@@ -715,14 +716,14 @@ BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, Bend
             vm_pcnext();\
         } else {\
             vm_commit();\
-            Bender a = bender_binop_call(#op, "r" #op, op1, op2);\
+            Bender a = call(#op, "r" #op, op1, op2);\
             stack = fiber->data + fiber->frame;\
             stack[A] = a;\
             vm_checkgc_pcnext();\
         }\
     }
-#define vm_bitop(op) _vm_bitop(op, int32_t, bender_checkintrange, "32-bit signed integers", (int32_t)(x1 op x2))
-#define vm_bitopu(op) _vm_bitop(op, uint32_t, bender_checkuintrange, "32-bit unsigned integers", (uint32_t)(x1 op x2))
+#define vm_bitop(op) _vm_bitop(op, bender_binop_call, int32_t, bender_checkintrange, "32-bit signed integers", (int32_t)(x1 op x2))
+#define vm_bitopu(op) _vm_bitop(op, bender_binop_call, uint32_t, bender_checkuintrange, "32-bit unsigned integers", (uint32_t)(x1 op x2))
 #define vm_compop(op) \
     {\
         Bender op1 = stack[B];\
@@ -2705,22 +2706,22 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     }
 
     VM_OP(JOP_SHIFT_RIGHT_UNSIGNED)
-    _vm_bitop(>>, uint32_t, bender_checkuintrange, "32-bit unsigned integers", bender_ushr32(x1, x2));
+    _vm_bitop(>>>, bender_ushr_binop_call, uint32_t, bender_checkuintrange, "32-bit unsigned integers", bender_ushr32(x1, x2));
 
     VM_OP(JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE)
-    _vm_bitop_immediate(>>, uint32_t, bender_checkuintrange, "32-bit unsigned integers", bender_ushr32(x1, CS));
+    _vm_bitop_immediate(>>>, bender_ushr_mcall, uint32_t, bender_checkuintrange, "32-bit unsigned integers", bender_ushr32(x1, CS));
 
     VM_OP(JOP_SHIFT_RIGHT)
-    _vm_bitop(>>, int32_t, bender_checkintrange, "32-bit signed integers", bender_shr32(x1, x2));
+    _vm_bitop(>>, bender_binop_call, int32_t, bender_checkintrange, "32-bit signed integers", bender_shr32(x1, x2));
 
     VM_OP(JOP_SHIFT_RIGHT_IMMEDIATE)
-    _vm_bitop_immediate(>>, int32_t, bender_checkintrange, "32-bit signed integers", bender_shr32(x1, CS));
+    _vm_bitop_immediate(>>, bender_mcall, int32_t, bender_checkintrange, "32-bit signed integers", bender_shr32(x1, CS));
 
     VM_OP(JOP_SHIFT_LEFT)
-    _vm_bitop(<<, int32_t, bender_checkintrange, "32-bit signed integers", bender_shl32(x1, x2));
+    _vm_bitop(<<, bender_binop_call, int32_t, bender_checkintrange, "32-bit signed integers", bender_shl32(x1, x2));
 
     VM_OP(JOP_SHIFT_LEFT_IMMEDIATE)
-    _vm_bitop_immediate(<<, int32_t, bender_checkintrange, "32-bit signed integers", bender_shl32(x1, CS));
+    _vm_bitop_immediate(<<, bender_mcall, int32_t, bender_checkintrange, "32-bit signed integers", bender_shl32(x1, CS));
 
     VM_OP(JOP_MOVE_NEAR)
     stack[A] = stack[E];

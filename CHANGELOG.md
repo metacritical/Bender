@@ -2,6 +2,18 @@
 All notable changes to this project will be documented in this file.
 
 ## Unreleased
+- Behavior change: `brushift` (the `sru` and `sruim` opcodes) on an
+  `int/s64` is now a logical right shift like Java's `>>>` on `long`, so
+  `(brushift (int/s64 -8) 1)` is 9223372036854775804 instead of -4. These
+  shifts dispatch the new `:>>>` method (reversed `:r>>>`): `int/s64`'s is
+  logical with counts masked to 0..63 and `int/u64`'s equals its `:>>`. A
+  receiver without `:>>>` falls back to its own `:>>` (`:r>>`), so overloads
+  that only define `:>>` keep working; any non-nil `:>>>`, even one that is
+  not callable, takes precedence over `:>>`. If no method is found the error
+  now names `:>>>` and `:r>>>`. `brshift` and number operands are unchanged.
+  Method iteration on `int/s64` and `int/u64` gains one entry, `:>>>`. The
+  fallback belongs to these shift opcodes only: the C API
+  `bender_mcall(">>>", ...)` does not fall back to `:>>`.
 - Define `int/s64` and `int/u64` shifts like Java's `long`: each count is
   masked to 0..63 (-1 acts as 63, 64 as 0), left shifts wrap modulo 2^64,
   `int/s64` right shifts sign-extend and `int/u64` right shifts are logical.

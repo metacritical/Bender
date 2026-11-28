@@ -90,8 +90,10 @@
 # oracle: the int/u64 abstract; semantics measured and matched):
 #   band/bor/bxor u64xu64 -> u64; shifts u64 by int-family -> u64 with
 #   count masked & 63 (negative count aborts at emission, like boxed
-#   erroring); brushift has no boxed u64 semantics -> refuse; any other
-#   u64 mix -> refuse.
+#   erroring); brushift (sru/sruim) -> refuse: its boxed int/u64 :>>> equals
+#   :>>, but lowering it would also have to match the VM's signed sruim
+#   byte and the boxed error for negative number counts; any other u64 mix
+#   -> refuse.
 (defn bit-join-reg [t1 t2 op]
   (cond
     (and (= t1 :u64) (= t2 :u64))

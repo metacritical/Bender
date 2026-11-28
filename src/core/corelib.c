@@ -1376,9 +1376,11 @@ BenderTable *bender_core_env(BenderTable *replacements) {
                      JDOC("(brushift & ns)\n\n"
                           "Left-fold logical 32-bit unsigned right shifts; each count is "
                           "masked to 0..31. Numeric left operands must be unsigned 32-bit "
-                          "integers. An `int/s64` or `int/u64` left operand uses the "
-                          "same 64-bit right shift as `brshift`. With no arguments "
-                          "return 1; with one argument shift 1 by that argument."));
+                          "integers. An `int/s64` or `int/u64` left operand shifts its "
+                          "64-bit pattern logically like Java's `>>>`, with counts masked "
+                          "to 0..63. Other operands dispatch `:>>>` (`:r>>>` on the count); "
+                          "an operand without that method uses its `:>>` (`:r>>`). With no "
+                          "arguments return 1; with one argument shift 1 by that argument."));
 
     /* Variadic comparators */
     templatize_comparator(env, BENDER_FUN_GT, ">", 0, JOP_GREATER_THAN,
