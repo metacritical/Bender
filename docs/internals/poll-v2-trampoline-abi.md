@@ -1,238 +1,219 @@
-# Proposed count-only poll v2 trampoline ABI
+# Proposed count-only poll v2 trampoline ABI — revised recovery contract
 
-**AI-authored design, not implemented or approved ABI.** Evidence is archive
-`4cce8193664e681aa73c86d70d939703cd22290b`. User direction selects eventual
-~1 ms slices and permits a public poll redesign; it does not approve the concrete
-choices below. This document resolves the missing implementation choices in
-`poll-api-redesign.md:13-17,49-51` and
-`time-based-quantum-adversarial-review.md:158`. Independent review and the user
-choices at the end are prerequisites to implementation. No builds, tests or new
-cost measurements were performed for this document.
+**AI-authored design; not implemented and not an approved public ABI.** User direction selects an eventual approximately 1 ms timeslice and permits poll API redesign; it does not approve the concrete decisions in section 10. This revision replaces the proposal associated with commit `9ba90353a`. Inspection used a fresh isolated `git archive HEAD` tree, HEAD `a10159ed2860b991c062f806630a2e31cd9df745`. All source citations below refer to that snapshot, not to the older line numbers in the context documents. No code, builds, tests or measurements accompany this document.
 
-## Scope and evidence
+## 1. Scope, existing behavior and non-goals
 
-Step 2 introduces bound internal polling and explicit executor exit transport,
-with the count default and v1 ABI intact. It does not implement request tokens,
-time policy, scheduler cause propagation, already-charged continuation, or image
-admission for time mode. Count-mode retries retain existing charging, including
-budget-1 behavior; do not import the future continuation protocol prematurely.
+This is a separate executor ABI with bound, out-of-line, count-only polls and explicit exit transport. v1 remains unchanged, and mixed v1/v2 execution is count-only. Time mode is unavailable process-wide in this step. There is no request/ack migration, clock sampling, scheduler cause propagation or already-charged continuation. Existing count-mode retry charging, including budget 1, is retained rather than importing a future continuation protocol.
 
-Today `src/include/bender.h:1353-1354` returns an enum with no token space.
-`tools/loop-executor.ben:484,550` emits that signature and publishes `*pc` in
-NX_EXIT; its specialized interrupt path materializes a slot at `:592` and its
-generic backedge polls at `:937`. `tools/native-region-emit.ben:51-53` has separate
-publication and poll emission. `tools/native-pc0-entry.ben:65-78` emits separate
-entry/resume signatures. These are module edits, not new logic in vm.c.
+Existing facts relevant to this design:
 
-`src/core/native_registry.c:225-239` explicitly attaches after structural proof;
-`:351-359` accepts unversioned registry entries; `:481-510` attaches only the
-unique matching lazy candidate and seeds the validation epoch. Re-entry is
-structural proof plus definition/descriptor and current epoch (`:211-223`), not
-just a hash or registration generation. The region mask (`:347-350`) controls
-entry, not every legal poll exit. Private dispatch currently selects by attached
-descriptor and returns an enum through an output pointer
-(`src/core/native_private.c:232-252`). The trampoline invokes either route and
-chains frames (`src/core/vm.c:555-595`).
+* The public executor returns an enum and takes `(fiber, definition, pc-pointer)`; its descriptor has no version header (`src/include/bender.h:1353-1377`). FRAME means a new real frame at PC 0, and consumers must reload stack, PC and function (`src/include/bender.h:1349-1352`).
+* The native trampoline selects private or public execution and chains frames, including a collection seam and epoch/region re-gating (`src/core/vm.c:555-595`). Current native interrupt results become the VM interrupt signal (`src/core/vm.c:243-260`).
+* The legacy predicate short-circuits external suspension before count decrement; no-interrupt builds return false (`src/core/vm.c:270-280`). The old room/consume API supports batching (`src/core/vm.c:293-309`). New v2 has neither a live counter view nor room/consume.
+* Structural matching, verification and current-epoch identity remain necessary, not just registry IDs (`src/core/native_registry.c:195-223`). Direct attach proves structure (`:226-240`); lazy attach refuses ambiguity and seeds the proof cache (`:481-510`). Region permission is an entry mask, not a list of poll sites (`:347-350`).
+* The current internal scaffold is explicitly unbound, does not authenticate tokens and must not be used by executors (`src/core/native_poll_v2.h:43-51`); its check ignores fiber/descriptor (`src/core/native_poll_v2.c:22-43`). It is not this public ABI.
 
-## Chosen transport: status return plus caller-owned fixed output
+Every rule below is a proposed requirement, unless identified as an existing fact with a source citation. These checks govern cooperative native code, not hostile machine code or memory corruption.
 
-Choose a new symbol family; never change `BenderNativeExecutor` or append fields
-to `BenderNativeCode`. New executor type, in a separately versioned header:
+## 2. Installed API, types and exact signatures
+
+Install a new `<bender-native-v2.h>` alongside, not inside or in place of, v1. It includes `<bender.h>` and `<stdint.h>`, uses existing `BENDER_API` linkage, the platform C calling convention, and C/C++ linkage guards. It defines ABI major 2. It does not install the internal scaffold header. Rename the internal experimental symbols on implementation to avoid collision; no compatibility promise is made for that internal header (`src/core/native_poll_v2.h:1-5`). No public struct is extended, including `BenderNativeCode`, `BenderTryState`, `BenderFiber`, `BenderStackFrame` or `BenderFuncDef`. v2 attachments, frame serials, try records and parked authority live in runtime sidecars.
+
+The following declarations are normative proposed C signatures (not implementation):
+
+```c
+typedef struct BenderNativeInvocationV2 BenderNativeInvocationV2;
+typedef uint32_t (*BenderNativeExecutorV2)(BenderNativeInvocationV2 *,
+                                         BenderNativeExitV2 *);
+BENDER_API uint32_t bender_native_v2_open(BenderNativeInvocationV2 *inv,
+                                         BenderNativeHandleV2 *out);
+BENDER_API uint32_t bender_native_v2_check(BenderNativeHandleV2 handle,
+    uint32_t condition_kind, int condition, uint32_t pc,
+    BenderNativeTokenV2 *out);
+BENDER_API uint32_t bender_native_v2_poll(BenderNativeInvocationV2 *inv,
+    uint32_t condition_kind, int condition, uint32_t pc,
+    BenderNativeTokenV2 *out);
+BENDER_API uint32_t bender_native_v2_view(BenderNativeInvocationV2 *inv,
+                                         BenderNativeViewV2 *out);
+BENDER_API uint32_t bender_native_v2_exit(BenderNativeInvocationV2 *inv,
+    uint32_t reason, uint32_t pc, const BenderNativeTokenV2 *token,
+    BenderNativeExitV2 *out);
+BENDER_API uint32_t bender_native_v2_call_enter(BenderNativeInvocationV2 *inv,
+    Bender callee, int32_t argc, uint32_t call_pc);
+BENDER_API uint32_t bender_native_v2_suspend(BenderNativeInvocationV2 *inv,
+    uint32_t pc, BenderNativeSuspendV2 *out);
+BENDER_API uint32_t bender_native_v2_resume(BenderNativeSuspendV2 cookie,
+    BenderNativeHandleV2 *out);
+BENDER_API uint32_t bender_native_register_v2(BenderFunction *function,
+    const BenderNativeCodeV2 *code, uint64_t *descriptor_id);
+BENDER_API uint32_t bender_native_registry_add_v2(const BenderNativeCodeV2 *code,
+    uint64_t *descriptor_id);
+BENDER_API uint32_t bender_native_private_register_v2(
+    const BenderNativePrivateSpecV2 *spec, uint64_t *private_id);
+```
+
+Types are defined before use in the installed header. Apart from explicitly named status families below, `uint32_t` functions return OK=0, STALE=1, ERROR=2, UNAVAILABLE=3. Registration returns OK or ERROR/UNAVAILABLE, never STALE. Executor returns 0 only after one complete exit; return 1 means fatal protocol failure; all other returns are fatal. No C enum is embedded in public records.
+
+Value records, in member order:
+
+* `BenderNativeHandleV2`: five `uint64_t`: `vm_id, generation, owner_id, invocation_id, activation_id`. Size 40, alignment 8. All-zero is invalid. IDs have meaning only in this process lineage.
+* `BenderNativeTokenV2`: six `uint64_t`: `invocation_id, generation, frame_serial, descriptor_id, sequence, activation_id`. Size 48, alignment 8; sequence is 1 for this one-pending-token protocol. Zero record means no token. The ledger, not these bytes, supplies authority.
+* `BenderNativeSuspendV2`: three `uint64_t`: `vm_id, activation_id, suspension_id`. Size 24, alignment 8. Opaque value, single-use; not a C-stack pointer.
+* `BenderNativeViewV2`: native C fields `BenderFiber *fiber; BenderFuncDef *definition; uint32_t entry_pc; uint32_t reserved; uint64_t frame_serial; uint64_t descriptor_id;`. Reserved is zero. This is a borrowed observation, not a poll view; no live counter or VM address is exposed. It is invalid after any suspension, allocating operation, call-enter or exit. The fiber/definition references confer no independent mutation permission.
+
+`BenderNativeExitV2` is fixed native-endian layout: alignment exactly 8, size exactly 80. Fields: offset 0 `uint32_t abi` (=2), 4 `size` (=80), 8 `reason`, 12 `pc`; offsets 16/24/32/40/48 are `uint64_t invocation_id, generation, frame_serial, descriptor_id, token_sequence`; offsets 56/60 are `uint32_t cause, flags`; offset 64 is `uint64_t reserved[2]`. Flags and reserved are zero. Reasons: VM=0, FRAME=1, POLL=2, CUSTOM_INTERRUPT=3. Causes: NONE=0, LEGACY_INTERRUPT=1; reject all others. QUANTUM/EXTERNAL are not admitted by this count-only version. VM/FRAME/CUSTOM have zero token_sequence and NONE; POLL has sequence 1 and LEGACY_INTERRUPT. Static assertions cover every offset, size and alignment. Unsupported targets refuse v2 at build/configuration time and keep v1 count-only. No packed pointer casts or portable disk-format claim.
+
+### Value handle versus invocation pointer
+
+The public value-handle direction in `docs/internals/poll-api-redesign.md:34-51` is retained: `check` resolves TLS and compares all five handle integers before touching bound execution state. The executor receives an opaque *temporary identity pointer*, not a VM/counter pointer. `open`, `poll`, `view` and `exit` compare that pointer with the current runtime top **before dereferencing it**. `poll` is exactly open/resolve plus the same check operation, not a second decrement. The pointer cannot be retained or accessed as a struct. Copies of handles carry no lifetime pin and cannot resolve in another owner, activation or generation. This revision supersedes the earlier proposed public names/layouts; the internal scaffold's output behavior is not inherited.
+
+### Output and failure rules
+
+Every output argument must point to a writable full object of its declared type; arbitrary/dangling non-NULL memory is outside C's contract. Null required output returns ERROR, without charging or changing authority. A supplied output is completely zeroed first on every ordinary API result, including invalid/null invocation, malformed input, STALE, false conditions and registration failure. `view` uses zero-initialized native fields. Optional registration ID output may be NULL; other outputs are required. An exit token argument is required only for POLL, must be NULL for other reasons, and is read only after validating invocation and reason. This is not a version/size-negotiated output buffer API: there is no caller-supplied short buffer to inspect.
+
+`check`/`poll` statuses: CONTINUE=0, EXIT=1, STALE=2, ERROR=3. False means `condition == 0`; any nonzero is true. Invalid kind/PC, null token output or non-current invocation is ERROR; a well-shaped handle with mismatching identity is STALE. Both leave accounting untouched. Valid false polls perform full identity, metadata and state validation but do not charge or issue a token. A valid true poll calls the existing predicate exactly once; CONTINUE has zero token, EXIT returns the exact ledger token. No helper allocates, collects, calls user code, obtains registry locks, switches stacks or formats diagnostics in check/open/view/exit/resume failure paths. They are not async-signal-handler APIs. A false poll after pending EXIT is an error, not an escape from the terminal phase.
+
+Pre-effect STALE permits only published VM deopt via the still-live activation's exit helper: it verifies actual frame and committed PC and emits that activation's current identity, not the stale handle. An abandoned/frozen activation cannot deopt through this escape hatch. Unverifiable state, post-effect misuse, executor error return, missing output or unmatched exit is a nonallocating fatal ABI diagnostic. ERROR from a helper never licenses continuing effects.
+
+### Conditions and no-interrupt builds
+
+Condition kinds: CALL=1 (unexecuted call checkpoint), BACKEDGE=2 (unexecuted branch checkpoint with supplied branch-taken condition), EXPLICIT=3 (declared explicit pre-effect checkpoint). No other kinds; metadata declares each `(pc, kind)` independently of entry permissions. EXPLICIT is not permission to insert or omit conceptual polls when migrating a generator: differential count traces must prove equivalence. Every conceptual poll is checked individually, including false conditions; no v2 batching or borrowed-counter fast path.
+
+Proposed no-interrupt protocol: keep *all* authority, metadata and output validation. A valid poll always returns CONTINUE with zero token and does not read external suspension or change count. Thus POLL exits are impossible; fabricated ones remain fatal. CUSTOM_INTERRUPT remains an explicit custom executor exit, not a poll. This chooses validation rather than compiling out the public v2 call; it requires user approval. v1's compiled-out behavior is unchanged (`src/core/vm.c:274-280`).
+
+## 3. Descriptors, capabilities and immutable registration
+
+`BenderNativeCodeV2` has exactly these fields in this order, with native pointer alignment:
 
 ```
-uint32_t execute_v2(BenderNativeInvocationV2 *inv, BenderNativeExitV2 *out);
+uint32_t abi, size, capabilities, reserved;
+BenderNativeExecutorV2 execute;
+const uint32_t *words;
+const BenderNativeConstant *constants;
+const uint64_t *region_mask;
+const uint64_t *known_capture_mask;
+const BenderNativePollSiteV2 *poll_sites;
+int32_t length, slotcount, arity, min_arity, max_arity, flags;
+int32_t constants_length, region_mask_words;
+uint32_t shift_boundary_contract, poll_sites_length;
 ```
 
-The return is 0 for a fully written result, 1 for protocol failure; no other
-value is valid. The invocation is opaque and provides checked accessors for the
-fiber, definition and entry PC; it is not retained. All ordinary exits, not only
-polls, use the following output. Fields are unsigned fixed-width native-endian
-integers (not a file format), offsets in bytes:
+`BenderNativePollSiteV2` is three uint32 fields `pc, kind, reserved` (size 12, alignment 4). Header abi=2, size=exact platform `sizeof`, reserved=0. Capability bits: BOUND_POLL=1 mandatory, CHECKED_FRAME=2 permits call-enter/FRAME, CALLBACK=4 permits suspend/resume and allocating/callback helpers, PRIVATE=8 permits private registration. No other bits; reject unknown bits before inspecting trailing fields. A capability advertises an enforceable permission, not proof that machine code obeys it. Native header assertions publish descriptor and view offsets/size for each supported target; no variable-tail descriptor negotiation in major 2.
 
-| Offset | Field | Type |
-|---:|---|---|
-| 0 | abi (=2) | uint32_t |
-| 4 | size (=80) | uint32_t |
-| 8 | reason | uint32_t |
-| 12 | pc | uint32_t |
-| 16 | invocation_id | uint64_t |
-| 24 | generation | uint64_t |
-| 32 | frame_serial | uint64_t |
-| 40 | descriptor_id | uint64_t |
-| 48 | token_sequence | uint64_t |
-| 56 | cause | uint32_t |
-| 60 | flags (=0) | uint32_t |
-| 64 | reserved[2] (=0) | uint64_t[2] |
+Limits: `1 <= length <= 1048576`, `1 <= slotcount <= 65535`, `0 <= constants_length <= 1048576`, `0 <= arity <= 65535`, `0 <= min_arity <= arity`, and `min_arity <= max_arity <= 65535`. Descriptors requiring values outside these admission limits remain interpreted. `flags` must match the definition exactly and may contain only `BENDER_NATIVE_V2_FUNC_FLAGS_MASK = 0x7fffffff`; bit 31 is rejected. This admits the currently defined tag and flag bit positions (`src/include/bender.h:1288-1330`), not every associated native behavior: the existing structural restrictions, including rejection of unsupported vararg/environment/structarg/named-argument shapes, remain additional gates (`src/core/native_registry.c:100-104`). New flag semantics require a separately reviewed major-2 contract revision or new major, not automatic admission. `shift_boundary_contract` admits 0, 1 or 2 with the existing semantic meaning (`src/include/bender.h:1370-1375`).
 
-Alignment is exactly 8; size is exactly 80. Use compiler-supported alignment
-wrappers and static assertions for every offset/size/alignment. Refuse v2 at
-build/configuration time on targets unable to express this contract; retain v1
-there. No packed pointer casts or compiler enums in the wire. C calling
-convention is the platform's existing BENDER_API convention, not a portable
-cross-ISA ABI. No pointers cross in the output.
+`region_mask_words == ceil(length/64)`; both masks contain exactly that many words, with zero unused high bits; masks are required even if all zero. `poll_sites_length <= 3 * length`; required pointer unless length is zero; sorted strictly by `(pc,kind)`, no duplicates, PC in range, reserved zero, kind 1..3. Check CALL/BACKEDGE against decoded opcode/control-flow shape; EXPLICIT requires a verifier-admitted instruction boundary. Regions need not include poll PCs. Constants admit only NUMBER (exact double bits), BOOLEAN (number exactly 0 or 1), NIL (number zero), or OPAQUE type 100 (number zero, live pool load); no other types. This narrows boolean encoding while preserving the existing matching model of number bit comparison, boolean/nil and opaque loads (`src/core/native_registry.c:112-129`). Reject null execute/words, null constants when count is positive, invalid constants, inconsistent arity/flags, arithmetic overflow, metadata total greater than 64 MiB, unreadable-object obligations violated by the caller, or bytecode verification failure. Copy lengths only after checked multiplication/addition; run the full structural verifier against copied metadata before publishing. Metadata contains no GC-owned pointers; constants retain the existing numeric/type-only representation (`src/include/bender.h:1355-1362`). Never trust a hash instead of structure.
 
-Reasons: VM=0, FRAME=1, POLL=2, CUSTOM_INTERRUPT=3. Cause: NONE=0,
-LEGACY_INTERRUPT=1; reserve 2/3 for future separately reviewed quantum/external
-semantics but reject them in step 2. VM/FRAME/CUSTOM require zero token and NONE.
-POLL requires nonzero issued token and LEGACY_INTERRUPT. The count adapter must
-not pretend v1's boolean identifies quantum versus external. CUSTOM preserves
-an executor-defined interrupt without acquiring a poll tag.
+Registration returns a fresh record ID. Each successful call creates a runtime-owned immutable copy and descriptor ID; there is no deduplication of identities. Direct registration changes attachment only after success; failed registration leaves old attachment unchanged. Lazy lookup considers v1 and v2, preserves ambiguity refusal across both families, and attaches only after full structural proof. Attachments have separate ABI tags and current-epoch caches in sidecars. No v2 pointer is invoked as v1. All current invalidation/region/debug/GC gates remain required, including re-proof after collection (`src/core/vm.c:575-595`).
 
-VM/POLL/CUSTOM pc is the exact original unexecuted instruction of the bound
-frame; FRAME pc is 0 of the newly pushed frame. All are instruction indices,
-not addresses. No generic payload or arbitrary user signal is introduced.
-The runtime derives frame pointers/definitions from verified invocation state,
-not output integers. FRAME is authorized only by the existing checked native
-call-enter helper, which records the target frame and a fresh frame serial.
+`BenderNativePrivateSpecV2` fields: `uint32_t abi,size,capabilities,reserved; uint64_t descriptor_id; BenderNativeExecutorV2 execute;`. ABI/size exact; capabilities must equal PRIVATE=8 and reserved=0. It references an already-admitted record with PRIVATE permission. The supplied private execute uses exactly that descriptor's structural/poll metadata and the same invocation/output protocol, with a separate private registration ID used only for dispatch selection. No unversioned private spec gets authority. Specialized/PC0/backend paths follow the same binding, checked-call and terminal-phase rules; no pure-loop exemption.
 
-A struct return would add platform-dependent hidden-return conventions and
-larger return copies. A TLS-only cause slot would silently authenticate unrelated
-legacy enum exits and complicate nesting. The explicit output plus runtime
-ledger makes missing/fabricated tokens detectable without either assumption.
+Copied metadata does **not** pin executable code. The caller must retain execute pointers, their owning DSO and all transitive called native code until process exit; no unregister/unload API is offered. Registration neither calls a loader nor promises automatic pinning. This explicitly preserves the existing executable-lifetime obligation (`src/include/bender.h:1378-1381`) while removing metadata lifetime burden only after a successful copy. Installing a header or copying a function pointer is not loader admission proof.
 
-## Invocation, poll binding and lifetime
+## 4. Ledger, publication and FRAME identities
 
-The trampoline owns an automatic invocation object for each executor call;
-TLS holds only the current object's pointer. It records VM generation, unique
-invocation id, fiber, frame offset AND never-reused frame serial, definition,
-registered descriptor identity, entry epoch, and one pending exit record. IDs
-are process-wide never-reused uint64 values, issued at entry, not per poll;
-exhaustion refuses native entry and falls back before effects. Frame serials
-are assigned on frame creation and must not be inferred from reused offsets.
+A runtime-owned activation sidecar, allocated before executor entry, records VM incarnation/generation/owner, activation identity, invocation identity, frame offset **and** never-reused frame serial, definition, admitted descriptor record, epoch, entry PC and pending ledger. The automatic invocation object is just a pointer-identity facade; TLS top refers to the activation, and recovery never dereferences a dead automatic object.
 
-Polling takes this invocation, condition, original pc and an output token.
-Validate TLS top identity, current VM generation, fiber/frame serial, current
-definition/descriptor and declared poll site before charging. Descriptor poll
-metadata lists (pc, condition-kind) separately from region entry masks. A false
-condition still validates the invocation but does not charge or issue a token.
-Exactly one legacy predicate call performs accounting for a true check; no
-second decrement occurs in the trampoline. On interrupt the invocation ledger
-records exact frame/descriptor/pc, LEGACY_INTERRUPT and sequence 1. Further
-polls or effects after EXIT are forbidden. Only one pending exit is possible
-per invocation. A runtime exit helper copies the ledger identity into the caller
-output; it cannot turn a custom return into POLL.
+Activation phases: READY -> PENDING -> CONSUMED -> RETIRED, or READY -> RETURNED -> RETIRED. Suspension is allowed only from READY. Unwind can transition any nonretired phase to ABANDONED (pending -> CANCELLED exactly once). State and terminal outcome remain in the sidecar until all try/cookie references are detached; pointer reuse cannot revive authority.
 
-On normal return restore the previous TLS top. Before arbitrary callback,
-collection/finalizer or VM reentry, suspend invocation authority; after it,
-validate generation/frame/descriptor/epoch and reacquire a new invocation id
-before further native effects, or publish and deopt. Nested executors push their
-own contexts and cannot consume an ancestor token. Suspension and nonlocal
-unwind must clear TLS before the automatic object dies: use a scoped hook in the
-existing VM recovery boundary for every longjmp/frozen-stack path, restoring
-the saved top only when its C activation is still live. Do not rely on a C
-cleanup destructor. Active save/load is refused before overwrite for v2
-invocations; this new restriction requires explicit approval below. Precise
-recovery-hook coverage is an implementation review gate, not an assertion that
-current recovery already provides it.
+Before *any* true poll, generated code must flush telemetry that might allocate/callback, materialize every live GC-visible slot and exact original unexecuted frame PC, and drop cached stack-data pointers. Publication that may allocate must occur under suspension **before** the poll, followed by resume and complete revalidation. The check itself cannot allocate. On EXIT, only nonallocating stores of already-materialized state, bounded telemetry with no callbacks, the exit helper, and C return are legal. No allocation, collection, callback, nested VM entry, frame push/pop, other poll or suspension after pending creation. This deliberately chooses the prohibition alternative: a pending token is never rekeyed, never parked and never preserved across a callback. There is no contradictory post-poll allocating materialization requirement.
 
-## Publication, validity and failure
+The ledger records origin activation/invocation/generation/frame serial/descriptor/PC/cause/sequence. `exit(POLL)` copies it and does not consume it. The trampoline checks exact output constants, ledger identity, actual frame and committed PC, consumes exactly once and retires the activation before returning the existing VM interrupt. A copied/fabricated/wrong-PC token, duplicate result, or nonzero token on another reason is fatal. VM/CUSTOM/FRAME combined with pending is fatal, not precedence selection, implicit cancellation or VM fallback. A real nonlocal unwind may cancel pending only if it actually abandons that activation; callback-local catch does not authorize cancellation. An OS asynchronous unwind into arbitrary code is outside this cooperative protocol.
 
-Before returning, flush existing telemetry and materialize live slots, frame pc,
-GC-visible state and caller `*pc` equivalent, preserving existing per-emitter
-ordering. Do not retain stack-data pointers across an allocating helper. Write
-output last using the runtime helper. This is owner-thread synchronous
-publication: C sequencing suffices; no cross-thread release/acquire or concurrent
-reader is promised. Cross-thread interrupt ordering remains v1's contract.
+For VM/CUSTOM/POLL output identity is the origin invocation and origin frame/descriptor, PC is that frame's exact unexecuted instruction. VM/CUSTOM are legal only from READY; custom has NONE and no token and is never authenticated as a poll.
 
-The trampoline poisons/zeros output before entry and verifies return status,
-all constants/reserved fields, invocation identities, actual current frame/pc,
-and the pending ledger. Consume a matching POLL token exactly once and retire
-the invocation before turning it into the existing VM interrupt. A copied token
-from another call/frame/descriptor, missing output, duplicate consumption, wrong
-pc or mismatched ledger is a diagnosed fatal native ABI violation, not a guessed
-quantum, transparent retry or unsafe interpreter fallback after unknown effects.
-Diagnostic failure must neither allocate nor execute Bender callbacks. A stale
-handle detected *before effects* instead causes published VM deopt with no poll
-charge; if state has already become unverifiable, use the fatal protocol path.
-These are cooperative-code correctness checks, not a machine-code sandbox.
+For FRAME, checked `call_enter` first validates READY, CHECKED_FRAME, exact declared call PC, argument/stack publication, callee and call semantics. It reserves the target frame serial before effects and uses the existing all-or-nothing call-enter semantics as the behavioral reference (`src/include/bender.h:1439-1456`). A successful enter makes origin activation FRAME_READY: only FRAME exit is legal. It records **both** origin `(invocation_id, generation, origin frame_serial, origin descriptor_id, call_pc)` and target `(frame_serial, definition, attached descriptor_id-or-zero, pc=0)` in a transition ledger. A target without native attachment is legal and has descriptor ID zero; interpreter takes over.
 
-## Versioned descriptors, registration, lazy and private routes
+FRAME output retains **origin** invocation_id/generation but its frame_serial/descriptor_id/pc are **target** values. Trampoline validates the origin against its saved activation and transition ledger, not against the output frame fields or the now-current frame as if it were still origin. It validates target against the actual current frame, consumes the transition, retires origin, and creates a fresh invocation if target native entry is allowed. Output token_sequence=0 and cause=NONE. No further origin polling, view access or VM/CUSTOM exit after successful call-enter. Failed pre-effect enter leaves READY with no transition and allows VM exit at original call PC; exhaustion is handled before push. A call helper's collection/reentry seam must use the suspension/recovery hooks below before installing FRAME_READY.
 
-Introduce `BenderNativeCodeV2`, `bender_native_register_v2` and
-`bender_native_registry_add_v2`. Its leading header is four uint32 fields at
-0/4/8/12: abi=2, exact native sizeof, capability bits, reserved=0. Remaining
-fields use native C pointer alignment: execute_v2, immutable structural metadata
-matching v1, immutable poll-site metadata, and its lengths. Publish architecture
-specific sizeof/offset assertions with the header; it is intentionally not a
-fixed portable disk record. Unknown bits/version/size fail registration without
-reading trailing fields. No reinterpretation of v1 memory is permitted.
+## 5. Exact recovery design without changing public try state
 
-Registration creates a runtime-owned immutable record with fresh descriptor id,
-ABI kind and copied validated metadata, retaining trusted executable-lifetime
-code storage. Direct and lazy routes share validation and ownership rules.
-Definition attachments refer to the record, with a separately tagged ABI kind;
-never call a v2 pointer as v1. Lazy snapshots search both kinds, preserve
-existing ambiguity refusal, and seed caches only after full structural proof.
-Registry generation is a search invalidation hint, not authority to execute.
-Current means attached record identity plus structural match at current native
-epoch, region permission and live debug/GC gates. Preserve all existing epoch
-bumps; an output token is not a replacement for revalidation.
+Existing `BenderTryState` contains a fixed set of old registers and an embedded jmp_buf (`src/include/bender.h:1833-1845`); the public macro calls `bender_try_init` then setjmp directly (`:2564-2570`). Appending a saved pointer would corrupt stack-allocated old clients. Choose a **runtime side-stack**, not a new try family. This requires user approval as a concrete ABI-preserving runtime policy, but no new public try ABI.
 
-Private specifications receive their own versioned registration and reference
-an admitted v2 descriptor record/id; private execute uses the SAME invocation
-and output protocol. Unknown private/v1 specs never receive v2 invocation
-capability. Private transitions record expected frame changes through checked
-helpers just like public calls; otherwise deopt before effects. PC0 clones,
-backend-specific executors and specialized regions all declare poll-site
-metadata and use the same helpers; no exception for an apparently pure loop.
+### Side records and hooks
 
-## v1 compatibility and incremental migration
+Each owner has a running recovery chain plus parked chains keyed by `(VM incarnation, fiber lifetime serial)` or host activation serial. A try record is keyed by `&state->buf`, an internal nonreused try serial, stack depth and owning stack activation. It contains the previous try record and a watermark of activation/cookie identities with their phases; not merely an unchecked saved top pointer. Allocate/reserve a side record *before* changing legacy registers in `bender_try_init`; failure is a nonallocating fatal resource diagnostic, not a panic to a not-yet-installed target. While no v2 execution exists the implementation may elide empty watermark storage, but must still know all live recovery boundaries that enclose later v2 entry. Balanced `bender_restore` removes exactly the matching top record on both normal and catch paths; incorrect nesting is fatal under v2. No return from a try scope without restore is supported.
 
-Existing public structs, symbols, inline view, enum executors, registry and
-private entry remain byte-for-byte compatible in count-only processes. The
-runtime discriminates registration families, runs v1 through the old trampoline
-path and never accepts its enum as authenticated POLL. New static artifacts
-have hard v2 symbol references: old runtimes fail link. Dynamic v2 artifacts
-require those symbols under eager linking; no pre-constructor rejection claim
-is made. Rebuild in-tree generators and fixtures when opting into v2; no shim
-can authenticate a precompiled v1 inline poll. Mixed v1/v2 count execution is
-allowed and tested. Time mode stays unavailable process-wide; future admission
-work must solve unknown images and constructors before enabling it. Metadata
-checks here are not an immutable-file loader protocol.
+Exact internal hooks to introduce in a separate recovery module:
 
-## Cost and acceptance obligations
+* `native_v2_try_push(state)` at the start of `bender_try_init`, before `src/core/vm.c:3630-3638`; `native_v2_try_pop(state)` before restoring registers at `:3642-3647`.
+* `native_v2_unwind_to(signal_buf)` in `bender_signalv`, **after** the existing GC-boundary fatal guard (`src/core/capi.c:73-76`) and after coercion/message work, immediately before the longjmp at `:95-99`. If there is no return register, retire the running chain before top-level termination (`:100-103`). Panic funnels through signal (`:106-108`). The hook performs no allocation, code callbacks or register restoration.
+* `native_v2_park(fiber-or-host)` and `native_v2_load(fiber-or-host)` paired with every `bender_vmregs_save/load` and base equivalent (`src/core/vm.c:3657-3690`). Save detaches the running chain, marks it FROZEN and stores only sidecar identities in the party's private sidecar. Load requires the matching stack activation and exclusive owner, marks that chain RUNNING and installs its try chain. No frozen chain is left in TLS while another party runs.
+* `native_v2_stack_retire(fiber)` before a mapping can be reused/retired after normal completion (`src/core/vm.c:3994-3998`), and on every fiber reset/destruction path in implementation. Retire all cookies/activations/try records for that stack incarnation before reuse. An implementation audit must enumerate those creation/reset/free sites, not infer death from a frame offset.
+* Trampoline entry/normal exit push/pop activation records; every arbitrary callback, allocating helper that can collect/finalize, and nested VM entry is bracketed by `suspend`/`resume`. Instrument *before* potentially panicking argument preparation, not just immediately before invoking the callback.
 
-`poll-call-cost-measurement.md:5-20` (commit `817f1f017`) finds existing default
-native calls already out of line in spectralnorm/nbody/fannkuch; it does not
-measure this validation. Its contaminated mandelbrot 1.22 ns/estimated-poll
-comparison confounds entry splitting and has a ratio CI including slowdown.
-Do not use it as a v2 overhead prediction or prove no regression from call count.
+These are precise hook obligations, not claims that existing code has them.
 
-Chosen design: one out-of-line check per true poll, TLS lookup plus identity/PC
-checks and existing predicate. No allocation, lock, ID issuance or clock read per
-poll. **Unmeasured estimates:** several extra loads/comparisons, potentially a
-TLS resolver and metadata search; actual instructions depend on ABI/compiler.
-Per executor entry: ID issuance, invocation setup and output initialization;
-per exit: 80 output bytes written/checked, ledger comparison and TLS restoration.
-POLL additionally writes/consumes one bounded ledger record; no heap token.
-A separate checked poll-site bitmap can make PC admission O(1). These costs
-can regress versus v1 and are not accepted as neutral. Measure instructions per
-poll with consumed results and identical compiler/linking plus whole workloads;
-report entry/exit separately. If the required nonregression gate fails, stop and
-review alternatives rather than silently add a borrowed-counter fast path.
+### Suspension cookie and live activation
 
-Implementation acceptance includes count 1/2/200, external-priority and false
-polls, all emitter frame/pc/slot traces, callback/GC/longjmp/private/FRAME paths,
-stale and forged tokens, old compiled v1 coexistence, and no-interrupt builds.
-Run the requested differential counter matrix, overhead and all runtime gates
-before any implementation lands. This documentation commit establishes none
-of that execution evidence.
+A live activation is one whose C executor call has not returned or been crossed by a real longjmp, and whose stack incarnation still exists. It can be RUNNING or FROZEN and READY, SUSPENDED or FRAME_READY; only RUNNING READY TLS top has poll authority. `suspend(inv, pc)` requires READY/CALLBACK and fully committed state; it removes authority, records SUSPENDED, invalidates the invocation ID, and returns a single-use cookie bound to activation and suspension serial. Ancestors stay linked but none becomes implicitly active merely because a child suspends. Nested executors receive their own activations. Callback-local try push captures the suspended ancestor and live cookies in its watermark.
 
-## Explicit decisions requiring user approval
+`resume(cookie)` first validates owner, running stack incarnation, single-use suspension serial and live activation. Only then compare actual VM, fiber/frame serial, definition/descriptor and current epoch, rerunning structural/region/debug/GC checks as needed. Success mints a fresh invocation ID, marks READY, updates the facade binding and returns a new value handle; old handles are STALE. Failure before effects leaves the activation live but without native authority; caller must return via checked VM exit using fully published actual state. No retry with old cached registers. A cookie for ABANDONED, RETIRED, wrong-stack or FROZEN activation is rejected and never installs a top. Exhaustion at resume does not return authority; see section 7.
 
-1. New public executor signature, exact 80-byte output layout/status/reasons,
-   native-endian/alignment requirement and separate header/symbol family.
-2. Separate v2 descriptor/direct/lazy/private registration ABI, runtime-owned
-   metadata and executable-lifetime code requirement; no in-place v1 extension.
-3. Fatal diagnostic for malformed/post-effect stale exits instead of attempting
-   recovery; pre-effect stale checks deopt without charging.
-4. Release-build refusal of active save/load with v2 execution, including the
-   legacy void API (proposed diagnosed fatal refusal before copying), and
-   mandatory callback suspension/reacquisition of invocation authority.
-5. Preserve v1 compiled executors only in count mode, require rebuild for v2,
-   require hard new symbols, and defer all time-mode/image admission work.
-6. Unsupported exact-layout targets remain v1 count-only, rather than introducing
-   a second v2 wire layout. Performance nonregression remains a measured gate,
-   not waived by approval of the ABI.
+At signal, locate the exact running try record by current signal_buf and stack incarnation. Cancel/abandon only activations, cookies and deeper try records created after that target watermark which longjmp crosses. Preserve live ancestor suspended activations/cookies captured by the target; do not globally clear TLS or mint new authority in the hook. Preserve valid READY authority at a target inside that same activation only if no suspension boundary was crossed and its committed state remains verifiable. On catch, `restore` pops the target and recomputes the running top from surviving live phases, never blindly reinstalls a saved pointer. Suspended ancestors remain suspended until their explicit resume. Stale watermark entries are ignored only when recorded as retired/abandoned; otherwise inconsistency is fatal. This prevents restoration from resurrecting returned, abandoned or frozen C frames.
 
-These are proposed choices, not delegated permission to change public behavior.
+### Required path coverage
+
+* **Panic/signal:** use unwind-to immediately before longjmp. Coercion can allocate (`src/core/capi.c:80-90`), so native callers must already be suspended before entering it. A directly signaled native activation may be abandoned and its pending token cancelled only on a genuine crossing; the hook does not authorize raising from the terminal pending phase.
+* **Callback catches its own error:** suspend ancestor, callback installs try, signal unwinds to callback-local watermark, restore keeps ancestor/cookie live, callback returns, explicit resume revalidates and rekeys. Inner activations are abandoned, not the ancestor. Callback errors caught outside the executor abandon the executor. A try created before a native call preserves only its pre-entry watermark.
+* **GC:** retain the exact current guard comparing signal_buf with gc_signal_boundary (`src/core/capi.c:73-76`). Callback-local try/catch during collection remains allowed; only an unwind crossing the collection boundary aborts. Do not replace this with `if (gc_active) abort`. Recovery hooks run only after that guard; they neither clear gc_active nor make a forbidden collection unwind recoverable.
+* **Await:** `bender_await` flushes then signals EVENT (`src/core/ev.c:1061-1067`). Native authority must be suspended before entering await/its flushing operation; unwind-to handles actual C frames crossed. If a nested VM signal is converted into freeze of still-live ancestors, those ancestors were not crossed and remain suspended/live.
+* **Nested C freeze:** the loop freezes live C frames with suspend_swap and later reenters run_vm (`src/core/vm.c:3524-3550`). Park/load at the register hooks moves all surviving try/activation/cookie chains; no rekey is attempted while frozen. After normal resume the original explicit cookie resume revalidates before effects. Actual nonlocal crossing and physical stack freeze are distinct transitions.
+* **Fiber and host parking:** cover all save/load variants (`src/core/vm.c:3657-3690`), suspend_swap (`:3697-3714`), trampoline result switch (`:3786-3794`) and continue's caller/target exchange (`:3956-3988`). No fallible allocation is inserted after registers/chains are exchanged and before the corresponding context swap. Sidecars needed for first resume are reserved before the exchange.
+* **Cancel injection:** continue_signal marks the deepest child for signal delivery (`src/core/vm.c:4018-4030`); do not invalidate ancestor chains there. Load the target's suspended chain first. Error injected at raw yield raises through panic (`:3733-3742`) and uses exact unwind-to; error detected in the nested-call freeze loop (`:3529-3544`) cancels only activations actually abandoned as that call unwinds. Non-error injected suspension re-parks the same chain; it must not resume native authority. All injection exits require checked cookie handling before subsequent native effects.
+
+## 6. Save/load, teardown and ownership
+
+Existing snapshots copy the entire TLS VM before load refreshes the scaffold generation (`src/core/state.c:92-98`). The public API already restricts switching to quiescent exclusive owners and promises no cross-thread migration (`src/include/bender.h:2613-2623`). Proposed enforcement is stronger and explicit: before **either** copy, inspect an independent current-thread execution registry as well as source and destination VM sidecars. Refuse if any v2 activation exists (READY, SUSPENDED, FROZEN, FRAME_READY or pending), any parked fiber/host chain contains a native activation, or any outstanding v2 cookie/transition exists. Checking just TLS top or `bender_vm.fiber` is insufficient. The legacy void save/load calls produce a nonallocating fatal refusal before any state overwrite; no debug-only assert and no silent fallback. Saved snapshots cannot own active native records.
+
+Quiescent save/load invalidates old value handles and transfers a single heap-sidecar ownership ticket; load logically consumes the snapshot authority and assigns a new generation. Duplicate/stale tickets are rejected before copy. This sidecar enforcement does not extend the public BenderVM layout or make copying opaque snapshots by arbitrary C supported. Deinit refuses active native execution/parked native chains before destroying their storage; quiescent teardown retires incarnation and records. Metadata records and code lifetime remain process-long.
+
+Each VM has exactly one execution owner `(thread identity, lane identity, owner generation)`; every API verifies it via current TLS. No concurrent entry, check, mutation, save/load or destruction. Cross-lane/thread transfer is **not supported in v2**, even at a frozen checkpoint; attempts fail before ownership mutation. Independent VMs/lanes have independent chains and never share handles. A future quiescent transfer API would require drained producers, empty chains, a new owner ID/generation and synchronized handoff; it is not implied by using atomic ID counters. Existing external interrupt producers are not granted executor authority by these rules.
+
+## 7. IDs, exhaustion and fork
+
+Existing generation issuance uses a process-wide lock-free CAS counter, stops at UINT64_MAX and does not wrap (`src/core/state.c:54-65`); the internal header says a child continues the inherited counter (`src/core/native_poll_v2.h:1-5`). Extend that *policy*, not necessarily that exact allocator, to VM incarnations, owner/stack/frame/try/activation/invocation/suspension/descriptor/private IDs. Zero is invalid, no reuse within a process lineage, no issuing per ordinary poll. Bounded side storage allocation/resource failure is handled before effects.
+
+Reserve frame serial and all side storage before every frame creation that could be native-visible, including interpreter-created frames before v2 attachment. If serial exhaustion would prevent a new frame identity, refuse creation before stack mutation with a VM resource error, not an untracked frame. First native entry without IDs deopts before effects. Callback resume that cannot mint a fresh invocation ID stays suspended and returns STALE/zero handle, permitting checked published VM exit; never resumes old authority. If a failed checked call-enter has already crossed a fallible VM seam, its actual unwind is handled by section 5; it must not report a fictitious pre-effect failure after pushing. Existing frame serials remain usable after issuer exhaustion; no new identity may wrap. Resource errors arising under collection obey the GC crossing rule, not an exception to it.
+
+**Proposed fork decision: process-local lineage, no child rekey.** Parent and child retain inherited live activation/try/frame identities and counters; identity scope is explicitly `(OS process lineage, numeric ID)`, not globally unique across processes. Tokens/cookies are not serializable, transferable by IPC or valid across an exec. There is no cross-process shared authority table; duplicated numeric IDs cannot authenticate in the other process. Child counters continue inherited values without reset. This lets a caller suspended around a fork callback return and explicitly resume in both processes: its live C stack, sidecar, try watermarks and owner identities were duplicated together, so no stale-pointer child repair or ancestor resurrection is needed. Child logical thread owner identity is retained for the one surviving thread, not compared to a cached parent OS thread ID.
+
+Only a verified single-threaded, quiescent-with-respect-to-runtime-locks fork is supported. Native activations may exist but must be SUSPENDED, with no pending ledger or mutation transaction, and only the calling thread's stack chains may be live. All runtime registry/sidecar locks must be known unlocked before fork; signal masking and event backend preparation are paired with this check. The v2 ID allocator must be lock-free; no inherited mutex is taken merely to issue IDs. A threaded fork is rejected before syscall on supported runtime fork paths; an embedder directly forking a multithreaded process then entering the runtime in the child is unsupported (child may exec/_exit only). Do not pretend a child-side mutex reset repairs lost owners or half-mutated tables. A complete lock/worker inventory and rejection test is an implementation gate.
+
+This is consistent in direction with the current documented single-threaded fork restriction (`src/core/os.c:1587-1594`), but adds v2 activation/lock checks. The current supported path checks/prepares event state, forks, and rebuilds the child backend while continuing execution (`:1603-1620`); this is why simply invalidating all child invocations would strand a live caller. Fork failure preserves suspended cookies normally. Plan 9 or embedding paths lacking equivalent single-thread/lock proof refuse fork while v2 is initialized until that proof exists. This is an explicit user decision, not an already-approved change to fork semantics.
+
+## 8. Compatibility and remaining boundaries
+
+Preserve every v1 public layout/symbol and old count/no-interrupt path; never reinterpret an old descriptor's trailing memory. Public try and frame/fiber sizes are unchanged (public definitions include `src/include/bender.h:1018` and `:1176`; fixed try layout at `:1833-1845`). Sidecars add runtime bookkeeping and fatal active-snapshot restrictions, which must be called out in embedder migration notes. No separately versioned try family is required by this proposal; adding one later is a separate public ABI decision.
+
+New static objects have hard v2 symbol references: old runtimes fail link. Dynamic artifacts require eager symbol resolution; no claim that this blocks constructors before they run. Install major-2 headers and a runtime feature/version marker together; unsupported builds provide deterministic UNAVAILABLE registration/API results (except that targets unable to express the fixed layout cannot compile v2 artifacts). Existing v1 artifacts remain count-only; mixed count execution must be tested with truly precompiled v1 objects, not just regenerated source. No thunk can authenticate an old inline counter access. Unknown/native image admission and executable provenance remain separate prerequisites to eventual time-mode enablement.
+
+Prior independent-review open items (`docs/internals/time-based-quantum-adversarial-review.md:159-163`) remain deferred as follows: already-charged continuation and its future-turn identity (:159), request selection/ack linearizability and signal-safe transport (:160), producer/control-block lifetime and draining (:162), and nested/runnext scheduler slice ownership/cause propagation (:163). Section 6 resolves only native-active snapshot refusal/owner restrictions, not producer lifetime. Count-only LEGACY_INTERRUPT deliberately does not distinguish external versus quantum. No guarantee of hard 1 ms response, progress for unpolled C or preemption is introduced.
+
+## 9. Measurement and acceptance plan — no overhead claim
+
+There is no prediction of loads, nanoseconds, ratio, throughput neutrality or net scheduler savings. Architecture, compiler, TLS model and linking can change all of them. Approval of this design does not waive a measured regression gate.
+
+1. Build consumed-result microbenchmarks for **each** VM, FRAME, POLL and CUSTOM exit, plus CONTINUE true/false and rejected/stale checks. The caller must consume and validate all result fields in a checksum outside the timed region; prevent dead-code elimination, inspect generated assembly, separate harness cost, and test real call/return rather than a constant-folded mock. Measure entry, check, publication, exit validation/consumption and recovery separately. Record cycles, retired instructions, cache misses (L1/LLC where supported), branch events and TLS access/resolver activity. Report unavailable counters explicitly, not inferred values.
+2. Exercise direct attached, lazy attach (cold and warm), private dispatch, and nested callback/VM/frozen-stack paths. Include TLS local/initial/general-dynamic models as supported, static and DSO links, PIC/non-PIC where applicable, cold/warm descriptor metadata and registry sizes. Distinguish one-time attach/copy work from steady execution. Measure every exit reason on every applicable route, including FRAME with native and interpreter targets.
+3. Instrument dynamic conceptual true/false polls, poll function calls, exit counts by reason, executor entries, callback suspensions/rekeys, frame chains, actual scheduler trips and instructions between polls. Counters used for explanation run separately from uncontaminated timing binaries unless their cost is quantified. Do not divide total wall-time difference by an estimated static poll count and label that isolated cost.
+4. Run randomized paired v1/v2 same-workload throughput and response-latency trials at count budgets **1, 2 and 200**, with identical compiler/flags/linking/ISA, valid outputs and equivalent input. Include representative numeric loops, calls, nested callbacks, GC-heavy/private/PC0 paths, event/timer/I/O/cancel contention and mixed v1/v2 processes. Report distributions, paired confidence intervals, throughput plus median/p95/p99/max service and cancellation latency, dynamic poll/exit frequencies, host load, affinity, thermal/clock controls, warmup and repetitions. No result at budget 200 substitutes for 1/2, and no microbenchmark substitutes for whole-workload latency.
+5. Before implementation acceptance, agree numerical throughput/latency tolerances with the user, run clean baseline/revised pairs, retain raw data and scripts, and obtain independent review. If the agreed gate fails, stop for design review; do not silently introduce batching or a counter pointer.
+
+Correctness acceptance additionally requires a state-machine trace matrix covering all section 5 paths; callback-local catch during GC versus forbidden crossing; same-offset frame reuse; normal and injected frozen resumes; host/fiber nested parking; terminal-phase allocation refusal; pending plus every conflicting exit; real unwind cancellation exactly once; FRAME origin/target distinction; cookie replay/false/stale/null outputs; ID/resource exhaustion at every issuance boundary; save/load with only parked native ancestors; single-thread fork caller survival and threaded-fork refusal; unsupported/no-interrupt builds; direct/lazy/private ambiguity; DSO lifetime contract; and old precompiled v1 coexistence. Test all emitter PC/slot/effect traces, debugger/mutation invalidation and count differential behavior at 1/2/200. A missing hook audit or incomplete metadata validation blocks implementation acceptance even if tests happen to pass.
+
+## 10. Explicit user decisions still required
+
+These are proposals awaiting approval, not silently exercised authority:
+
+1. Accept the separate major-2 symbol/header family, pointer-scoped invocation plus value handle, exact 80-byte result, statuses, descriptor fields/limits/capabilities and unsupported-target policy.
+2. **Callback authority:** require suspension before arbitrary callback/allocating/finalizer/VM seams, explicit cookie resume with fresh invocation ID, and strict terminal pending phase with all potentially allocating publication before polling. Callback-local catches remain legal; crossing a GC boundary remains fatal.
+3. **Try ABI:** approve ABI-preserving side-stack hooks and resource-failure policy with *no* new public try family/layout change. If a separately versioned public try family is desired instead, this design must be revised; do not append to BenderTryState.
+4. **Fork policy:** approve process-local lineage and preserved live suspended caller in a proven single-thread/lock-quiescent fork; reject threaded/runtime-unsafe fork rather than child rekey or inherited-lock repair.
+5. **No-interrupt protocol:** retain validation calls and prohibit POLL tokens even though legacy accounting is compiled out; preserve distinct CUSTOM exits.
+6. **Per-poll/false validation:** validate every conceptual poll including false conditions, with no batching or public live counter. Any later optimization requires a separate measured and reviewed contract.
+7. Accept nonallocating fatal post-effect/protocol failure and active save/load refusal, including parked activations; quiescent exclusive ownership only, no v2 lane/thread transfer. Accept explicit process-long DSO/code retention rather than automatic pinning.
+8. Accept mixed v1/v2 count-only migration, hard symbols and continued deferral of time policy, continuation, request/ack, producer lifetime, scheduler ownership and pre-load image admission. User selection of approximately 1 ms does not itself approve any of these hidden choices.
+
+This revision establishes a reviewable document, not runtime correctness evidence or permission to implement unapproved public behavior.
