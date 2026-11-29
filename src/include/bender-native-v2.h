@@ -20,7 +20,8 @@ extern "C" {
 #define BENDER_NATIVE_V2_BACKEDGE 2u
 #define BENDER_NATIVE_V2_EXPLICIT 3u
 #define BENDER_NATIVE_V2_FUNC_FLAGS_MASK 0x7fffffffu
-/* Environment-dependent code returns ERROR; no environment metadata exists. */
+/* Existing v1 attachments refuse v2 registration without replacement. */
+#define BENDER_NATIVE_V2_CONFLICT 4u
 typedef struct BenderNativeInvocationV2 BenderNativeInvocationV2;
 typedef struct { uint64_t vm_id, generation, owner_id, invocation_id, activation_id; } BenderNativeHandleV2;
 typedef struct { uint64_t invocation_id, generation, frame_serial, descriptor_id, sequence, activation_id; } BenderNativeTokenV2;
@@ -40,7 +41,7 @@ typedef struct {
 typedef uint32_t (*BenderNativeExecutorV2)(BenderNativeInvocationV2 *, BenderNativeExitV2 *);
 typedef struct { uint32_t pc, kind, reserved; } BenderNativePollSiteV2;
 typedef struct {
-    uint32_t abi, size, capabilities, reserved;
+    uint32_t abi, size, capabilities, environments_length;
     BenderNativeExecutorV2 execute;
     const uint32_t *words;
     const BenderNativeConstant *constants;
@@ -100,7 +101,7 @@ BNV2_OFF(BenderNativeViewV2, descriptor_id, 32);
 BNV2_OFF(BenderNativeCodeV2, abi, 0);
 BNV2_OFF(BenderNativeCodeV2, size, 4);
 BNV2_OFF(BenderNativeCodeV2, capabilities, 8);
-BNV2_OFF(BenderNativeCodeV2, reserved, 12);
+BNV2_OFF(BenderNativeCodeV2, environments_length, 12);
 BNV2_OFF(BenderNativeCodeV2, slotcount, 68);
 BNV2_OFF(BenderNativeCodeV2, arity, 72);
 BNV2_OFF(BenderNativeCodeV2, min_arity, 76);

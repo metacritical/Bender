@@ -31,6 +31,7 @@
 #include "features.h"
 #include <bender.h>
 #include "state.h"
+#include "native_registry_v2.h"
 #include <unistd.h>
 #include <execinfo.h>
 #include "symcache.h"
@@ -208,6 +209,7 @@ BENDERGC_PRIVATE void bender_deinit_block(BenderGCObject *mem) {
             BenderFuncDef *def = (BenderFuncDef *)mem;
             /* The profiler's fast-path cache must not outlive its def. */
             bender_profile_def_freed(def);
+            bender_native_v2_def_freed(def);
             /* TODO - get this all with one alloc and one free */
             bender_free(def->defs);
             bender_free(def->environments);

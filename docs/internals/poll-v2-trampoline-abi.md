@@ -91,9 +91,27 @@ Proposed no-interrupt protocol: keep *all* authority, metadata and output valida
 Increment 2a installs the value/descriptor types and registration symbols, copies
 and fully verifies metadata before assigning a fresh process-local ID, and
 supports private record registration and prospective lazy candidate proofs.
-`bender_native_register_v2` proves the supplied function but does **not** attach
-it. GC-safe direct/lazy attachments, epoch caches, invocation and execution APIs
-are deferred to 2b. No v2 executor is dispatched in 2a; existing v1 paths are
+Increment 2b-i adds GC-safe direct registration attachment and the environment
+count below. Lazy attachment, epoch execution caches, invocation and execution
+APIs remain deferred. Direct v2 registration refuses an existing v1 attachment
+with CONFLICT=4, zeroes the optional ID, and leaves v1 untouched. There is no
+public detach API. Attachments are definition-scoped, as v1 stores native_code
+on the definition (`src/core/native_registry.c:226-235`), and contain a weak
+funcdef key plus a process-long immutable record. The function's normal GC edge
+keeps the definition alive; the attachment does not root either object or any
+environment. Definition destruction removes the sidecar before address reuse
+(`src/core/gc_sweep.c`, BENDER_MEMORY_FUNCDEF), including VM teardown. An
+internal destruction hook supplies detached-state tests. Marshal/image data
+never includes the sidecar: a newly loaded definition starts unattached and
+requires fresh explicit registration. Every attachment observation reruns full
+live structural and symbolmap verification; there is no execution lease or
+cached environment authority. Generated code must still use the per-instance
+validity, captured-slot bound and backing-storage guards below before access.
+V1 registration remains untouched: if it subsequently sets native_code, the
+next v2 attachment observation discards the sidecar. Before 2c emitter migration,
+reverse-family exclusion must either make v1 registration refuse an existing
+v2 sidecar or route each definition's registration to exactly one family.
+No v2 executor runs in this increment. No v2 executor is dispatched in 2a; existing v1 paths are
 unchanged. The internal candidate query refuses an existing v1 attachment or
 matching/ambiguous/poisoned v1 registry snapshot and refuses multiple v2 matches.
 It is prospective evidence only, not an atomic execution lease. Registration

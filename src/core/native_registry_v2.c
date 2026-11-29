@@ -36,6 +36,16 @@ typedef struct NativeV2Private {
 static NativeV2Record *nv2_records;
 static NativeV2Private *nv2_privates;
 static uint64_t nv2_next_id = 1;
+/* Weak definition keys: the function's normal GC edge keeps its definition
+ * alive, exactly as v1's def-owned native_code (native_registry.c:226-235).
+ * Sweep removes this sidecar before address reuse; records remain process-long.
+ * There are no environment pointers or captured values in the sidecar. */
+typedef struct NativeV2Attachment {
+    BenderFuncDef *definition;
+    NativeV2Record *record;
+    struct NativeV2Attachment *next;
+} NativeV2Attachment;
+static NativeV2Attachment *nv2_attachments;
 /* Never called: supplies only the non-null v1 structural-verifier field. */
 static BenderNativeStep nv2_proof_executor(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
     (void)f; (void)d; (void)pc; abort();
@@ -53,7 +63,7 @@ static int nv2_site(uint32_t w, uint32_t kind) {
            ((int32_t)w >> 16) <= 0;
 }
 static int nv2_header(const BenderNativeCodeV2 *n) {
-    if (!n || n->abi != 2 || n->size != sizeof(*n) || n->reserved ||
+    if (!n || n->abi != 2 || n->size != sizeof(*n) || n->environments_length > 256 ||
             !(n->capabilities & 1) || (n->capabilities & ~15u)) return 0;
     if (!n->execute || !n->words || n->length < 1 || n->length > 1048576 ||
             n->slotcount < 1 || n->slotcount > 65535 ||
@@ -73,10 +83,6 @@ static int nv2_metadata(const BenderNativeCodeV2 *n) {
     uint32_t tail = (uint32_t)n->length & 63;
     if (tail && ((n->region_mask[n->region_mask_words - 1] |
                   n->known_capture_mask[n->region_mask_words - 1]) >> tail)) return 0;
-    for (int32_t i = 0; i < n->length; i++) {
-        unsigned op = n->words[i] & 255;
-        if (op == JOP_LOAD_UPVALUE || op == JOP_SET_UPVALUE) return 0;
-    }
     for (int32_t i = 0; i < n->constants_length; i++) {
         const BenderNativeConstant *c = n->constants + i;
         if (c->type == BENDER_NUMBER) continue;
@@ -94,7 +100,8 @@ static int nv2_metadata(const BenderNativeCodeV2 *n) {
     return 1;
 }
 static int nv2_matches(BenderFuncDef *d, NativeV2Record *r) {
-    return d && !d->environments_length && !d->defs_length &&
+    return d && d->environments_length >= 0 &&
+           (uint32_t)d->environments_length == r->code.environments_length && !d->defs_length &&
            bender_native_matches(d, &r->proof);
 }
 static void nv2_free(NativeV2Record *r) {
@@ -155,6 +162,7 @@ static NativeV2Record *nv2_create(const BenderNativeCodeV2 *input) {
     d.slotcount = n.slotcount; d.arity = n.arity; d.min_arity = n.min_arity;
     d.max_arity = n.max_arity; d.flags = n.flags;
     d.constants = constants; d.constants_length = n.constants_length;
+    d.environments_length = (int32_t)n.environments_length;
     int valid = nv2_matches(&d, r);
     free(constants);
     if (!valid) { nv2_free(r); return NULL; }
@@ -162,13 +170,23 @@ static NativeV2Record *nv2_create(const BenderNativeCodeV2 *input) {
 }
 static uint32_t nv2_add(BenderFunction *f, const BenderNativeCodeV2 *n, uint64_t *out, int lazy) {
     if (out) *out = 0;
+    if (f && f->def->native_code) return BENDER_NATIVE_V2_CONFLICT;
     NativeV2Record *r = nv2_create(n);
     if (!r) return 2;
     if (f && !nv2_matches(f->def, r)) { nv2_free(r); return 2; }
+    NativeV2Attachment *a = f ? malloc(sizeof(*a)) : NULL;
+    if (f && !a) { nv2_free(r); return 2; }
     nv2_acquire();
-    if (nv2_next_id == UINT64_MAX) { nv2_release(); nv2_free(r); return 3; }
+    if (nv2_next_id == UINT64_MAX) { nv2_release(); free(a); nv2_free(r); return 3; }
     r->id = nv2_next_id++; r->lazy = lazy;
     r->next = nv2_records; nv2_records = r;
+    if (a) {
+        NativeV2Attachment **link = &nv2_attachments;
+        while (*link && (*link)->definition != f->def) link = &(*link)->next;
+        if (*link) { NativeV2Attachment *old = *link; *link = old->next; free(old); }
+        a->definition = f->def; a->record = r;
+        a->next = nv2_attachments; nv2_attachments = a;
+    }
     nv2_release();
     if (out) *out = r->id;
     return 0;
@@ -215,6 +233,48 @@ uint32_t bender_native_private_register_v2(const BenderNativePrivateSpecV2 *s, u
     return 0;
 #else
     (void)s; return 3;
+#endif
+}
+/* Re-prove every observation. No execution or cached environment authority. */
+uint64_t bender_native_v2_attached(BenderFuncDef *d) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    uint64_t id = 0;
+    nv2_acquire();
+    NativeV2Attachment **link = &nv2_attachments;
+    while (*link && (*link)->definition != d) link = &(*link)->next;
+    if (*link) {
+        NativeV2Attachment *a = *link;
+        if (!d->native_code && nv2_matches(d, a->record)) id = a->record->id;
+        else { *link = a->next; free(a); }
+    }
+    nv2_release();
+    return id;
+#else
+    (void)d; return 0;
+#endif
+}
+/* Internal diagnostic seam: inspect sidecar nodes without dereferencing keys. */
+size_t bender_native_v2_attachment_count(void) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    size_t count = 0;
+    nv2_acquire();
+    for (NativeV2Attachment *a = nv2_attachments; a; a = a->next) count++;
+    nv2_release();
+    return count;
+#else
+    return 0;
+#endif
+}
+/* GC destruction hook. */
+void bender_native_v2_def_freed(BenderFuncDef *d) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    nv2_acquire();
+    NativeV2Attachment **link = &nv2_attachments;
+    while (*link && (*link)->definition != d) link = &(*link)->next;
+    if (*link) { NativeV2Attachment *a = *link; *link = a->next; free(a); }
+    nv2_release();
+#else
+    (void)d;
 #endif
 }
 int bender_native_v2_admitted(BenderFuncDef *d, uint64_t id) {
