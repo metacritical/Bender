@@ -191,6 +191,7 @@ static const char *tv_try_store(BenderTVec *v, int64_t i, Bender x) {
     } else return "tvec: expected integer";
     return tv_try_store_integer(v, i, u, neg);
 }
+#include "tvec_fast.h"
 static void tv_store(BenderTVec *v, int64_t i, Bender x) {
     const char *error = tv_try_store(v, i, x);
     if (error) bender_panic(error);

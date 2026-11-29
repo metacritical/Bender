@@ -30,6 +30,7 @@
 #include "symcache.h"
 #include "util.h"
 #include "vm_superops.h"
+#include "vm_tvec.h"
 #include "vm_site_profile.h"
 #include "native_return.h"
 #include "native_registry_internal.h"
@@ -3213,6 +3214,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     }
 
     VM_OP(JOP_PUT)
+    vm_tvec_write(stack[A], stack[B], stack[C]);
     vm_commit();
     fiber->flags |= BENDER_FIBER_RESUME_NO_USEVAL;
     bender_put(stack[A], stack[B], stack[C]);
@@ -3221,6 +3223,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     vm_checkgc_pcnext();
 
     VM_OP(JOP_PUT_INDEX)
+    vm_tvec_write(stack[A], bender_wrap_integer(C), stack[B]);
     vm_commit();
     fiber->flags |= BENDER_FIBER_RESUME_NO_USEVAL;
     bender_putindex(stack[A], C, stack[B]);
@@ -3230,6 +3233,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
 
     VM_OP(JOP_IN)
     vm_profile_receiver(stack[B]);
+    vm_tvec_read(stack[B], stack[C], stack[A]);
     vm_commit();
     {
         Bender a = bender_in(stack[B], stack[C]);
@@ -3246,6 +3250,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
      * (and therefore JOP_GET_INDEX) would instead yield nil. */
     VM_OP(JOP_IN_IMMEDIATE)
     vm_profile_receiver(stack[B]);
+    vm_tvec_read(stack[B], bender_wrap_integer((int32_t)(uint8_t) C), stack[A]);
     vm_commit();
     {
         Bender a = bender_in(stack[B], bender_wrap_integer((int32_t)(uint8_t) C));
@@ -3256,6 +3261,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
 
     VM_OP(JOP_GET)
     vm_profile_receiver(stack[B]);
+    vm_tvec_read(stack[B], stack[C], stack[A]);
     vm_commit();
     {
         Bender a = bender_get(stack[B], stack[C]);
@@ -3266,6 +3272,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
 
     VM_OP(JOP_GET_INDEX)
     vm_profile_receiver(stack[B]);
+    vm_tvec_read(stack[B], bender_wrap_integer(C), stack[A]);
     vm_commit();
     {
         Bender a = bender_getindex(stack[B], C);
@@ -3275,6 +3282,7 @@ BENDER_HOT BENDER_HOT_ENTRY static BenderSignal run_vm(BenderFiber *fiber, Bende
     vm_pcnext();
 
     VM_OP(JOP_LENGTH)
+    vm_tvec_len(stack[E], stack[A]);
     vm_commit();
     {
         Bender a = bender_lengthv(stack[E]);

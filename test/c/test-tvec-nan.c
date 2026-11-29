@@ -9,7 +9,9 @@ int main(void) {
     const uint64_t inputs[] = {UINT64_C(0x7ff0000000000001), UINT64_C(0xfff9000000000001), UINT64_C(0xfffa000000000001), UINT64_C(0x3ff0000000000000)};
     for (size_t i = 0; i < sizeof(inputs)/sizeof(*inputs); i++) {
         memcpy(v->data, &inputs[i], 8);
-        Bender x = tv_load(v, 0, 0);
+        Bender x = tv_load(v, 0, 0), fast;
+        assert(bender_tvec_fast_get(bender_wrap_abstract(v), bender_wrap_integer(0), &fast));
+        assert(!memcmp(&x, &fast, sizeof x));
         assert(bender_checktype(x, BENDER_NUMBER));
 #ifdef BENDER_NANBOX_64
         uint64_t expected = i == 1 || i == 2 ? UINT64_C(0x7ff8000000000000) : inputs[i];

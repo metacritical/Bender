@@ -1,0 +1,14 @@
+# AI-authored internal repeated-median benchmark; 100M access pairs per arm.
+(def count 100000000)
+(defn run [v]
+  (def begin (os/clock))
+  (var sum 0)
+  (for i 0 count (put v 0 i) (+= sum (in v 0)))
+  (print "checksum=" sum)
+  (- (os/clock) begin))
+(each kind [:f64 :s32 :array]
+  (def v (if (= kind :array) @[0] (tvec/new kind 1)))
+  (def times @[])
+  (dotimes rep 3 (array/push times (run v)))
+  (sort times)
+  (print kind " " times " median-seconds=" (times 1)))

@@ -1,0 +1,34 @@
+# AI-authored explicit-opcode differential corpus. Compare stdout byte-for-byte
+# between normal and -DBENDER_TEST_TVEC_SLOW builds. protect captures errors.
+(defn op [word]
+  (asm {:arity 3 :slotcount 4 :bytecode [word '(ret 3)]}))
+(def reads [(op '(in 3 0 1)) (op '(get 3 0 1))])
+(def putter (asm {:arity 3 :slotcount 3 :bytecode ['(put 0 1 2) '(ret 0)]}))
+(def len (op '(len 3 0)))
+(defn emit [f v i x]
+  (def [ok result] (protect (f v i x)))
+  (print (string/format "%q" [ok result])))
+(each k [:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64]
+  (print k)
+  (def v (tvec/new k 3))
+  (emit len v 0 0)
+  (each i [-1 0 2 3 0.5 9007199254740992 math/nan nil :bad]
+    (each f reads (emit f v i 0))
+    (each x [-9007199254740992 -4294967296 -2147483649 -32769 -129 -1 0 1 127 128 255 256 32767 32768 65535 65536 2147483647 2147483648 4294967295 4294967296 9007199254740992 1.5 math/nan math/inf nil :bad]
+      (emit putter v i x)
+      (each f reads (emit f v i 0))))
+  (each i [0 2 3 255]
+    (each name ['geti 'inim]
+      (def f (op (tuple name 3 0 i)))
+      (emit f v 0 0))
+    (def p (asm {:arity 3 :slotcount 3 :bytecode [(tuple 'puti 0 2 i) '(ret 0)]}))
+    (each x [0 1.5 -1 256 math/nan nil] (emit p v 0 x)))
+  (when (or (= k :u64) (= k :s64))
+    (put v 0 (if (= k :u64) (int/u64 "18446744073709551615") (int/s64 "-9223372036854775808")))
+    (each f reads (emit f v 0 0))
+    (emit (op '(geti 3 0 0)) v 0 0)
+    (emit (op '(inim 3 0 0)) v 0 0)))
+(each v [nil @[] @[1 2 3] "abc" @{}]
+  (emit len v 0 0)
+  (each f reads (emit f v 0 0))
+  (emit putter v 0 1))
