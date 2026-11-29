@@ -581,6 +581,7 @@ BenderStream *bender_stream_ext(BenderHandle handle, uint32_t flags, const Bende
     if (methods == NULL) methods = ev_default_stream_methods;
     stream->methods = methods;
     stream->index = 0;
+    bender_fork_stream_track(stream);
     bender_register_stream(stream);
     return stream;
 }
@@ -590,6 +591,7 @@ BenderStream *bender_stream(BenderHandle handle, uint32_t flags, const BenderMet
 }
 
 static void bender_stream_close_impl(BenderStream *stream) {
+    bender_fork_stream_remove(stream);
     stream->flags |= BENDER_STREAM_CLOSED;
     int canclose = !(stream->flags & BENDER_STREAM_NOT_CLOSEABLE);
     /* If we are positive that the stream is the last instance of the underlying file description (such that "dup" was never called on the file description)
@@ -711,6 +713,7 @@ static void *bender_stream_unmarshal(BenderMarshalContext *ctx) {
 #else
     p->handle = (BenderHandle) bender_unmarshal_int(ctx);
 #endif
+    bender_fork_stream_track(p);
 #ifdef BENDER_EV_POLL
     bender_register_stream(p);
 #endif
@@ -3360,10 +3363,12 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp to) {
 }
 
 void bender_stream_edge_triggered(BenderStream *stream) {
+    bender_fork_stream_mode(stream, 0);
     (void) stream;
 }
 
 void bender_stream_level_triggered(BenderStream *stream) {
+    bender_fork_stream_mode(stream, 1);
     (void) stream;
 }
 
@@ -3405,10 +3410,12 @@ static void bender_register_stream(BenderStream *stream) {
 }
 
 void bender_stream_edge_triggered(BenderStream *stream) {
+    bender_fork_stream_mode(stream, 0);
     bender_register_stream_impl(stream, 1, 1);
 }
 
 void bender_stream_level_triggered(BenderStream *stream) {
+    bender_fork_stream_mode(stream, 1);
     bender_register_stream_impl(stream, 1, 0);
 }
 
@@ -3517,8 +3524,7 @@ static void bender_evq_signal(BenderVM *vm) {
     while (write(vm->p2_wakefd, &one, sizeof(one)) == -1 && errno == EINTR);
 }
 
-void bender_ev_init(void) {
-    bender_ev_init_common();
+static void bender_ev_init_backend(void) {
     bender_ev_setup_selfpipe();
     bender_evq_init();
     bender_vm.epoll = epoll_create1(EPOLL_CLOEXEC);
@@ -3619,10 +3625,12 @@ void bender_register_stream(BenderStream *stream) {
 }
 
 void bender_stream_edge_triggered(BenderStream *stream) {
+    bender_fork_stream_mode(stream, 0);
     bender_register_stream_impl(stream, 1);
 }
 
 void bender_stream_level_triggered(BenderStream *stream) {
+    bender_fork_stream_mode(stream, 1);
     /* On macos, we seem to need to delete any registered events before re-registering without
      * EV_CLEAR, otherwise the new event will still have EV_CLEAR set erroneously. This could be a
      * kernel bug, but unfortunately the specification is vague here, esp. in regards to where and when
@@ -3761,8 +3769,7 @@ static void bender_evq_signal(BenderVM *vm) {
     bender_ev_post_event(vm, NULL, m);
 }
 
-void bender_ev_init(void) {
-    bender_ev_init_common();
+static void bender_ev_init_backend(void) {
     /* The self-pipe stays for signal handlers, the public post API and
      * thread-pool completions; internal posts use the P2 queue + EVFILT_USER
      * wake (bender_ev_post_internal). */
@@ -3849,10 +3856,12 @@ void bender_unregister_stream(BenderStream *stream) {
 }
 
 void bender_stream_edge_triggered(BenderStream *stream) {
+    bender_fork_stream_mode(stream, 0);
     (void) stream;
 }
 
 void bender_stream_level_triggered(BenderStream *stream) {
+    bender_fork_stream_mode(stream, 1);
     (void) stream;
 }
 
@@ -3951,8 +3960,7 @@ static void bender_evq_signal(BenderVM *vm) {
     bender_ev_post_event(vm, NULL, m);
 }
 
-void bender_ev_init(void) {
-    bender_ev_init_common();
+static void bender_ev_init_backend(void) {
     bender_vm.fds = NULL;
     bender_ev_setup_selfpipe();
     bender_evq_init();
@@ -3979,6 +3987,67 @@ void bender_ev_deinit(void) {
     bender_vm.streams = NULL;
 }
 
+#endif
+
+/* AI-authored: preserve queues, tasks, timer heap and VM identity; replace only
+ * kernel-facing machinery. Never close the stale kqueue number: macOS already
+ * closed it at fork, and that number may have been reused by an atfork hook. */
+#ifndef BENDER_WINDOWS
+void bender_ev_init(void) {
+    bender_ev_init_common();
+    bender_ev_init_backend();
+}
+
+/* Move pipe callbacks to private memory before fork so both processes inherit
+ * them. No callbacks run here and listener_count remains unchanged. Caller
+ * must block signals; supported fork callers have no other producer threads. */
+void bender_ev_fork_prepare(void) {
+    BenderSelfPipeEvent event;
+    ssize_t n;
+    for (;;) {
+        do { n = read(bender_vm.selfpipe[0], &event, sizeof(event)); }
+        while (n < 0 && errno == EINTR);
+        if (n <= 0) break;
+        bender_assert(n == sizeof(event), "partial self-pipe event at fork");
+        BenderEvqNode *node = bender_malloc(sizeof(*node));
+        if (!node) { BENDER_OUT_OF_MEMORY; }
+        node->ev = event;
+        bender_evq_push_node((BenderEvq *) bender_vm.p2_evq, node);
+    }
+}
+
+void bender_ev_fork_backend(void) {
+    sigset_t all, previous;
+    sigfillset(&all);
+    bender_assert(!sigprocmask(SIG_BLOCK, &all, &previous), "block signals at fork");
+    bender_ev_fork_prepare();
+    BenderEvq *inherited = (BenderEvq *) bender_vm.p2_evq;
+    bender_ev_cleanup_selfpipe();
+#ifdef BENDER_EV_EPOLL
+    close(bender_vm.epoll);
+    close(bender_vm.timerfd);
+    if (bender_vm.p2_wakefd >= 0) close(bender_vm.p2_wakefd);
+#elif defined(BENDER_EV_POLL)
+    bender_free(bender_vm.fds);
+    bender_free(bender_vm.streams);
+#endif
+    bender_ev_init_backend();
+    bender_free(bender_vm.p2_evq);
+    bender_vm.p2_evq = inherited;
+    inherited->sleeping = 0;
+    bender_assert(!sigprocmask(SIG_SETMASK, &previous, NULL), "restore signals at fork");
+}
+
+void bender_ev_fork_register(BenderStream *stream, int level) {
+#ifdef BENDER_EV_EPOLL
+    bender_register_stream_impl(stream, 0, !level);
+#elif defined(BENDER_EV_KQUEUE)
+    bender_register_stream_impl(stream, !level);
+#else
+    (void) level;
+    bender_register_stream(stream);
+#endif
+}
 #endif
 
 /*

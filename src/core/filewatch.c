@@ -116,6 +116,7 @@ static void bender_watcher_init(BenderWatcher *watcher, BenderChannel *channel, 
     watcher->default_flags = default_flags;
     watcher->is_watching = 0;
     watcher->stream = bender_stream(fd, BENDER_STREAM_READABLE, NULL);
+    watcher->stream->fork_watcher = 1;
 }
 
 static void bender_watcher_add(BenderWatcher *watcher, const char *path, uint32_t flags) {
@@ -598,6 +599,7 @@ static void bender_watcher_init(BenderWatcher *watcher, BenderChannel *channel, 
     watcher->default_flags = default_flags;
     watcher->is_watching = 0;
     watcher->stream = bender_stream(kq, BENDER_STREAM_READABLE, NULL);
+    watcher->stream->fork_watcher = 1;
     bender_stream_level_triggered(watcher->stream);
 }
 

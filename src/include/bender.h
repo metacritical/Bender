@@ -659,6 +659,10 @@ struct BenderStream {
     BenderFiber *read_fiber;
     BenderFiber *write_fiber;
     const void *methods; /* Methods for this stream */
+    BenderStream *fork_prev, *fork_next; /* Non-owning per-VM list. */
+    int fork_level;
+    int fork_tracked;
+    int fork_watcher;
 };
 
 typedef void (*BenderEVCallback)(BenderFiber *fiber, BenderAsyncEvent event);

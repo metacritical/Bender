@@ -1,0 +1,104 @@
+# AI-authored fork/event-loop regressions. Run in both GC arena modes.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(when (and (not= :windows (os/which)) (dyn :executable))
+  # A child exits normally, not via _exit, so teardown is exercised too.
+  (defn fork-case [body expected description &opt parent-cleanup]
+    (def p (os/posix-fork))
+    (if p
+      (do
+        (when parent-cleanup (parent-cleanup))
+        (assert (= expected (ev/with-deadline 1 (os/proc-wait p))) description))
+      (do
+        (try (ev/with-deadline 0.5 (body))
+          ([err] (eprint "fork case failed: " description ": " err) (os/exit 99)))
+        (os/exit expected))))
+
+  (fork-case (fn []) 17 "fork then exit control")
+  (fork-case (fn [] (ev/sleep 0.01)) 23 "fork then sleep")
+  (fork-case (fn [] (os/posix-exec @["/bin/sh" "-c" "exit 31"]))
+             31 "fork then exec")
+  (fork-case (fn []
+               (def ch (ev/chan))
+               (ev/go (fn [] (ev/sleep 0.01) (ev/give ch 42)))
+               (assert (= 42 (ev/take ch)) "child timer/channel result"))
+             24 "fork then timer and channel")
+
+  # The pipe is registered before fork; a child timer writes after its reader
+  # parks. This cannot pass by only fixing timers or newly created streams.
+  (let [[reader writer] (os/pipe)]
+    (fork-case (fn []
+                 (ev/go (fn [] (ev/sleep 0.01) (ev/write writer "ok")))
+                 (assert (= "ok" (string (ev/read reader 2))) "inherited fd result"))
+               26 "fork preserves watched descriptors")
+    (ev/close reader)
+    (ev/close writer))
+
+  # Park a read before fork. Only the child writes, avoiding competition for
+  # the shared pipe between the two copies of the parked reader.
+  (let [[reader writer] (os/pipe)
+        done (ev/chan)]
+    (def task (ev/go (fn [] (ev/give done (string (ev/read reader 2)))) nil (ev/chan 1)))
+    (ev/sleep 0)
+    (fork-case (fn []
+                 (ev/write writer "rd")
+                 (assert (= "rd" (ev/take done)) "parked read resumes"))
+               27 "fork preserves pending read"
+               (fn [] (ev/cancel task "parent cleanup")))
+    (ev/close reader)
+    (ev/close writer))
+
+  # An oversized pipe write parks until the child drains the pipe.
+  (let [[reader writer] (os/pipe)
+        done (ev/chan)
+        payload (string/repeat "w" 1048576)]
+    (def task (ev/go (fn [] (ev/write writer payload) (ev/give done true)) nil (ev/chan 1)))
+    (ev/sleep 0)
+    (fork-case (fn []
+                 (ev/go (fn []
+                          (var total 0)
+                          (while (< total (length payload))
+                            (+= total (length (ev/read reader 65536))))))
+                 (assert (ev/take done) "parked write resumes"))
+               28 "fork preserves pending write"
+               (fn [] (ev/cancel task "parent cleanup")))
+    (ev/close reader)
+    (ev/close writer))
+
+  (let [server (net/listen "127.0.0.1" 0)
+        address (net/localname server)
+        done (ev/chan)]
+    (def task (ev/go (fn [] (ev/give done (net/accept server))) nil (ev/chan 1)))
+    (ev/sleep 0)
+    (fork-case (fn []
+                 (def client (net/connect "127.0.0.1" (get address 1)))
+                 (ev/close (ev/take done))
+                 (ev/close client))
+               29 "fork preserves pending accept"
+               (fn [] (ev/cancel task "parent cleanup")))
+    (ev/close server))
+
+  # Reviewer watcher reproducer: reject before fork, with parent unchanged.
+  (when (get (curenv) 'filewatch/new)
+    (def watcher (filewatch/new (ev/chan)))
+    (assert-error-value "unlistened filewatch rejected before fork"
+                        "cannot fork with a live filewatch; create watchers after fork"
+                        (os/posix-fork))
+    (filewatch/listen watcher)
+    (assert-error-value "live filewatch rejected before fork"
+                        "cannot fork with a live filewatch; create watchers after fork"
+                        (os/posix-fork))
+    (filewatch/unlisten watcher)
+    (ev/with-deadline 0.5 (ev/sleep 0.01)))
+
+  # Preserve an already scheduled timer and parked channel reader.
+  (def ch (ev/chan))
+  (ev/go (fn [] (ev/sleep 0.03) (ev/give ch 73)))
+  (ev/sleep 0) # Let the producer enter the timeout heap before fork.
+  (fork-case (fn []
+               (assert (= 73 (ev/take ch)) "inherited child timer result"))
+             25 "fork preserves pending timer and channel")
+  (assert (= 73 (ev/with-deadline 0.5 (ev/take ch))) "parent timer remains independent"))
+
+(end-suite)

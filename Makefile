@@ -254,6 +254,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/debug.c \
 				   src/core/emit.c \
 				   src/core/ev.c \
+                   src/core/ev_fork.c \
 				   src/core/ffi.c \
 				   src/core/fiber.c \
 				   src/core/filewatch.c \
@@ -523,6 +524,13 @@ test-callback-refresh: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) 
 		-DCALLBACK_REFRESH_AMALGAMATION='"$(abspath build/c/bender.c)"' \
 		test/c/test-vm-callback-refresh.c $(CLIBS) -o build/test-vm-callback-refresh
 	BENDER_LANES=0 BENDER_LANE_PAGES=1 $(RUN) ./build/test-vm-callback-refresh
+
+# AI-authored POSIX signal callback inheritance regression.
+.PHONY: test-fork-signals
+test-fork-signals: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -Ibuild -Isrc/include -Isrc/core $(LDFLAGS) \
+		test/c/test-fork-signals.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-fork-signals
+	BENDER_LANES=0 $(RUN) ./build/test-fork-signals
 
 # AI-authored parked CALL argument marshal regression.
 .PHONY: test-fiber-pending-marshal

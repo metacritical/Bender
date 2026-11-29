@@ -1587,7 +1587,11 @@ BENDER_CORE_FN(os_posix_exec,
 BENDER_CORE_FN(os_posix_fork,
               "(os/posix-fork)",
               "Make a `fork` system call and create a new process. Return nil if in the new process, otherwise a core/process object (as returned by os/spawn). "
-              "Not supported on all systems (POSIX and Plan 9 only).") {
+              "Not supported on all systems (POSIX and Plan 9 only). "
+              "On POSIX the child's event backend is rebuilt, preserving local tasks, timers and streams. "
+              "Fork only from a single-threaded VM with no live lanes, workers or cross-thread operations; "
+              "other OS threads and interrupt deadline workers are not recreated. Live filewatch objects reject fork; "
+              "create watchers after fork. Prefer os/spawn in threaded programs.") {
     bender_sandbox_assert(BENDER_SANDBOX_SUBPROCESS);
     bender_fixarity(argc, 0);
     (void) argv;
@@ -1595,12 +1599,27 @@ BENDER_CORE_FN(os_posix_fork,
     bender_panic("not supported on Windows");
 #else
     pid_t result;
+#if defined(BENDER_EV) && !defined(BENDER_PLAN9)
+    bender_ev_fork_check();
+    sigset_t fork_all, fork_previous;
+    sigfillset(&fork_all);
+    if (sigprocmask(SIG_BLOCK, &fork_all, &fork_previous))
+        bender_panic("could not block signals at fork");
+    bender_ev_fork_prepare();
+#endif
 #ifdef BENDER_PLAN9
     result = fork();
 #else
     do {
         result = fork();
     } while (result == -1 && errno == EINTR);
+#endif
+#if defined(BENDER_EV) && !defined(BENDER_PLAN9)
+    int fork_errno = errno;
+    if (!result) bender_ev_fork_child();
+    if (sigprocmask(SIG_SETMASK, &fork_previous, NULL))
+        bender_panic("could not restore signals at fork");
+    errno = fork_errno;
 #endif
     if (result == -1) {
         bender_panic(bender_strerror(errno));

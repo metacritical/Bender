@@ -178,6 +178,7 @@ core_src = [
   'src/core/debug.c',
   'src/core/emit.c',
   'src/core/ev.c',
+  'src/core/ev_fork.c',
   'src/core/ffi.c',
   'src/core/fiber.c',
   'src/core/filewatch.c',

@@ -437,6 +437,7 @@ struct BenderVM {
     size_t tq_count;
     size_t tq_capacity;
     BenderQueue spawn;
+    BenderStream *fork_streams; /* Non-owning stream registry. */
     BenderTimeout *tq;
     BenderRNG ev_rng;
     volatile BenderAtomicInt listener_count; /* used in signal handler, must be volatile */
@@ -522,6 +523,14 @@ void bender_net_deinit(void);
 #ifdef BENDER_EV
 void bender_abstract_home_register(void);
 void bender_abstract_home_unregister(void);
+void bender_fork_stream_track(BenderStream *stream);
+void bender_fork_stream_remove(BenderStream *stream);
+void bender_fork_stream_mode(BenderStream *stream, int level);
+void bender_ev_fork_check(void);
+void bender_ev_fork_prepare(void);
+void bender_ev_fork_child(void);
+void bender_ev_fork_backend(void);
+void bender_ev_fork_register(BenderStream *stream, int level);
 void bender_ev_init(void);
 void bender_ev_deinit(void);
 #endif

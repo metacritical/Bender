@@ -2,6 +2,16 @@
 All notable changes to this project will be documented in this file.
 
 ## Unreleased
+- AI-authored fix: a child created with `os/posix-fork` can keep using the
+  event loop. Its backend (kqueue or epoll, the self-pipe, timer and wakeup
+  descriptors) is rebuilt and live streams are re-registered; signal
+  callbacks pending at fork time reach both parent and child. Supported for
+  single-OS-thread or quiescent programs; lanes, threads and pools are not
+  recreated in the child, and `os/posix-fork` refuses while a filewatch
+  stream exists. See docs/internals/posix-fork.md. ABI: `BenderStream` in
+  `bender.h` gains trailing fields; offsets of existing fields are
+  unchanged, but extensions that embed or allocate it by value must be
+  rebuilt.
 - AI-authored D2 experimental small-array cell pool: compile with
   `BENDER_ARRAY_CELLS=1` and set the same environment variable to opt in.
   Array backing stores are runtime-owned; extensions must use array APIs,

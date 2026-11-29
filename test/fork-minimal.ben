@@ -1,0 +1,7 @@
+# AI-authored minimal fork/event-loop reproducer.
+# At HEAD the child prints `failed to poll events` and the parent exits 134.
+# Replace the child do form with (os/exit 0) for the passing exit-only control.
+(def child (os/posix-fork))
+(if child
+  (do (def status (os/proc-wait child)) (print "child status: " status) (os/exit status))
+  (do (ev/sleep 0.01) (os/exit 23)))
