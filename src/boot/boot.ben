@@ -7830,7 +7830,10 @@
       (print "\n/* " fname " */")
       (print "#line 0 \"" fname "\"\n")
       (def source (slurp fname))
-      (print (string/replace-all "\r" "" source))))
+      (def expanded (if (= fname "src/core/tvec.c")
+                        (string/replace-all "#include \"tvec_lib.h\"" (slurp "src/core/tvec_lib.h") source)
+                        source))
+      (print (string/replace-all "\r" "" expanded))))
 
   (do-one-file feature-header)
 

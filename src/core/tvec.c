@@ -106,6 +106,11 @@ static BenderTVec *tv_new(int kind, int64_t n) {
     bender_gcpressure(bytes);
     return v;
 }
+#ifdef BENDER_INT_TYPES
+#define TV_WIDE_ADVICE "; use tvec/get64"
+#else
+#define TV_WIDE_ADVICE "; cannot represent exactly as a number"
+#endif
 static Bender tv_load(BenderTVec *v, int64_t i, int boxed) {
 #ifdef BENDER_INT_TYPES
     if (boxed && v->kind < TV_U64) {
@@ -129,21 +134,36 @@ static Bender tv_load(BenderTVec *v, int64_t i, int boxed) {
 #else
             (void)boxed;
 #endif
-            if (x > UINT64_C(9007199254740992)) bender_panic("tvec: u64 exceeds 2^53; use tvec/get64");
+            if (x > UINT64_C(9007199254740992)) bender_panic("tvec: u64 exceeds 2^53" TV_WIDE_ADVICE);
             return bender_wrap_number((double)x); }
         case TV_S64: { int64_t x = ((int64_t *)v->data)[i];
 #ifdef BENDER_INT_TYPES
             if (boxed) return bender_wrap_s64(x);
 #endif
-            if (x < -INT64_C(9007199254740992) || x > INT64_C(9007199254740992)) bender_panic("tvec: s64 exceeds 2^53; use tvec/get64");
+            if (x < -INT64_C(9007199254740992) || x > INT64_C(9007199254740992)) bender_panic("tvec: s64 exceeds 2^53" TV_WIDE_ADVICE);
             return bender_wrap_number((double)x); }
         case TV_F32: return bender_wrap_number_safe((double)((float *)v->data)[i]);
         default: return bender_wrap_number_safe(((double *)v->data)[i]);
     }
 }
-static void tv_store(BenderTVec *v, int64_t i, Bender x) {
+/* Shared magnitude/sign checks also work without optional integer boxes. */
+static const char *tv_try_store_integer(BenderTVec *v, int64_t i, uint64_t u, int neg) {
+    unsigned bits = 8u * tv_sizes[v->kind];
+    int sign = v->kind & 1;
+    uint64_t limit = sign ? (UINT64_C(1) << (bits - 1)) : (bits == 64 ? UINT64_MAX : (UINT64_C(1) << bits) - 1);
+    if ((!sign && neg) || u > (sign && !neg ? limit - 1 : limit)) return "tvec: integer out of range";
+    uint64_t raw = neg ? (uint64_t)0 - u : u;
+    switch (v->kind) {
+#define STORE(K,T) case K: ((T *)v->data)[i] = (T)raw; break;
+        STORE(TV_U8,uint8_t) STORE(TV_S8,int8_t) STORE(TV_U16,uint16_t) STORE(TV_S16,int16_t)
+        STORE(TV_U32,uint32_t) STORE(TV_S32,int32_t) STORE(TV_U64,uint64_t) STORE(TV_S64,int64_t)
+#undef STORE
+    }
+    return NULL;
+}
+static const char *tv_try_store(BenderTVec *v, int64_t i, Bender x) {
     if (v->kind >= TV_F32) {
-        if (!bender_checktype(x, BENDER_NUMBER)) bender_panic("tvec: expected number");
+        if (!bender_checktype(x, BENDER_NUMBER)) return "tvec: expected number";
         double d = bender_unwrap_number(x);
         if (v->kind == TV_F32) {
             /* IEEE binary32 round-to-nearest overflow threshold: FLT_MAX + half ulp. */
@@ -154,12 +174,12 @@ static void tv_store(BenderTVec *v, int64_t i, Bender x) {
             else if (d < -FLT_MAX) ((float *)v->data)[i] = -FLT_MAX;
             else ((float *)v->data)[i] = (float)d;
         } else ((double *)v->data)[i] = d;
-        return;
+        return NULL;
     }
     uint64_t u = 0; int neg = 0;
     if (bender_checktype(x, BENDER_NUMBER)) {
         double d = bender_unwrap_number(x);
-        if (!bender_checkint64range(d)) bender_panic("tvec: expected exact integer");
+        if (!bender_checkint64range(d)) return "tvec: expected exact integer";
         int64_t s = (int64_t)d; neg = s < 0; u = neg ? (uint64_t)(-(s + 1)) + 1 : (uint64_t)s;
 #ifdef BENDER_INT_TYPES
     } else if (bender_is_int(x) == BENDER_INT_U64) {
@@ -168,17 +188,12 @@ static void tv_store(BenderTVec *v, int64_t i, Bender x) {
         int64_t s = *(int64_t *)bender_unwrap_abstract(x); neg = s < 0;
         u = neg ? (uint64_t)(-(s + 1)) + 1 : (uint64_t)s;
 #endif
-    } else bender_panic("tvec: expected integer");
-    unsigned bits = 8u * tv_sizes[v->kind]; int sign = v->kind & 1;
-    uint64_t limit = sign ? (UINT64_C(1) << (bits - 1)) : (bits == 64 ? UINT64_MAX : (UINT64_C(1) << bits) - 1);
-    if ((!sign && neg) || u > (sign && !neg ? limit - 1 : limit)) bender_panic("tvec: integer out of range");
-    uint64_t raw = neg ? (uint64_t)0 - u : u;
-    switch (v->kind) {
-#define STORE(K,T) case K: ((T *)v->data)[i] = (T)raw; break;
-        STORE(TV_U8,uint8_t) STORE(TV_S8,int8_t) STORE(TV_U16,uint16_t) STORE(TV_S16,int16_t)
-        STORE(TV_U32,uint32_t) STORE(TV_S32,int32_t) STORE(TV_U64,uint64_t) STORE(TV_S64,int64_t)
-#undef STORE
-    }
+    } else return "tvec: expected integer";
+    return tv_try_store_integer(v, i, u, neg);
+}
+static void tv_store(BenderTVec *v, int64_t i, Bender x) {
+    const char *error = tv_try_store(v, i, x);
+    if (error) bender_panic(error);
 }
 static int tv_get(void *p, Bender key, Bender *out) {
     BenderTVec *v = p;
@@ -218,7 +233,7 @@ BENDER_CORE_FN(tv_cnew,"(tvec/new kind n &opt fill)","Create a fixed-size typed 
 }
 BENDER_CORE_FN(tv_ckind,"(tvec/kind v)","Return the canonical element kind.") { bender_fixarity(argc,1); return bender_ckeywordv(tv_names[TV(0)->kind]); }
 BENDER_CORE_FN(tv_clength,"(tvec/length v)","Return the vector length.") { bender_fixarity(argc,1); return bender_wrap_number((double)TV(0)->length); }
-BENDER_CORE_FN(tv_cget,"(tvec/get v i)","Read an element; 64-bit integers outside [-2^53, 2^53] raise; use tvec/get64.") { bender_fixarity(argc,2); BenderTVec *v=TV(0); return tv_load(v,tv_index(v,argv[1]),0); }
+BENDER_CORE_FN(tv_cget,"(tvec/get v i)","Read an element; 64-bit integers outside [-2^53, 2^53] raise; use tvec/get64 when int types are enabled.") { bender_fixarity(argc,2); BenderTVec *v=TV(0); return tv_load(v,tv_index(v,argv[1]),0); }
 BENDER_CORE_FN(tv_cget64,"(tvec/get64 v i)","Read an integer as a signed or unsigned 64-bit box; raises for floats or when int types are disabled.") {
 #ifndef BENDER_INT_TYPES
     (void)argv; bender_fixarity(argc,2); bender_panic("tvec/get64: int types unavailable");
@@ -242,15 +257,19 @@ BENDER_CORE_FN(tv_ccopy,"(tvec/copy dst dpos src spos n)","Copy elements with ov
     if(d->kind!=s->kind || di<0 || si<0 || n<0 || di>d->length || si>s->length || n>d->length-di || n>s->length-si) bender_panic("tvec/copy: incompatible kind or invalid bounds");
     size_t z=tv_sizes[d->kind]; memmove((char *)d->data+(size_t)di*z,(char *)s->data+(size_t)si*z,(size_t)n*z); return argv[0];
 }
-BENDER_CORE_FN(tv_cfrom,"(tvec/from kind xs)","Copy an array or tuple into a typed vector.") {
-    bender_fixarity(argc,2); int k=tv_kind(argv[0]); BenderView a=bender_getindexed(argv,1); BenderTVec *v=tv_new(k,a.len);
+static BenderTVec *tv_convert(BenderTVec *v,int k);
+BENDER_CORE_FN(tv_cfrom,"(tvec/from kind xs)","Copy an array, tuple or typed vector using store conversion rules.") {
+    bender_fixarity(argc,2); int k=tv_kind(argv[0]);
+    if(bender_checkabstract(argv[1],&tv_type)) return bender_wrap_abstract(tv_convert(TV(1),k));
+    BenderView a=bender_getindexed(argv,1); BenderTVec *v=tv_new(k,a.len);
     for(int32_t i=0;i<a.len;i++) tv_store(v,i,a.items[i]); return bender_wrap_abstract(v);
 }
 BENDER_CORE_FN(tv_carray,"(tvec/to-array v)","Copy elements into an array.") {
     bender_fixarity(argc,1); BenderTVec *v=TV(0); if(v->length>INT32_MAX) bender_panic("tvec/to-array: vector too long");
     BenderArray *a=bender_array((int32_t)v->length); for(int64_t i=0;i<v->length;i++) bender_array_push(a,tv_load(v,i,0)); return bender_wrap_array(a);
 }
+#include "tvec_lib.h"
 void bender_lib_tvec(BenderTable *env) {
-    BenderRegExt r[]={BENDER_CORE_REG("tvec/new",tv_cnew),BENDER_CORE_REG("tvec/kind",tv_ckind),BENDER_CORE_REG("tvec/length",tv_clength),BENDER_CORE_REG("tvec/get",tv_cget),BENDER_CORE_REG("tvec/get64",tv_cget64),BENDER_CORE_REG("tvec/set",tv_cset),BENDER_CORE_REG("tvec/fill",tv_cfill),BENDER_CORE_REG("tvec/copy",tv_ccopy),BENDER_CORE_REG("tvec/from",tv_cfrom),BENDER_CORE_REG("tvec/to-array",tv_carray),BENDER_REG_END};
+    BenderRegExt r[]={BENDER_CORE_REG("tvec/new",tv_cnew),BENDER_CORE_REG("tvec/kind",tv_ckind),BENDER_CORE_REG("tvec/length",tv_clength),BENDER_CORE_REG("tvec/get",tv_cget),BENDER_CORE_REG("tvec/get64",tv_cget64),BENDER_CORE_REG("tvec/set",tv_cset),BENDER_CORE_REG("tvec/fill",tv_cfill),BENDER_CORE_REG("tvec/copy",tv_ccopy),BENDER_CORE_REG("tvec/from",tv_cfrom),BENDER_CORE_REG("tvec/to-array",tv_carray),BENDER_CORE_REG("tvec/slice",tv_cslice),BENDER_CORE_REG("tvec/reverse!",tv_creverse),BENDER_CORE_REG("tvec/sort!",tv_csort),BENDER_CORE_REG("tvec/index-of",tv_cindex),BENDER_CORE_REG("tvec/to-tuple",tv_ctuple),BENDER_CORE_REG("tvec/convert",tv_cconvert),BENDER_CORE_REG("tvec/to-buffer",tv_cbuffer),BENDER_CORE_REG("tvec/from-buffer",tv_cfrombuffer),BENDER_CORE_REG("double-array",tv_double),BENDER_CORE_REG("float-array",tv_float),BENDER_CORE_REG("long-array",tv_long),BENDER_CORE_REG("int-array",tv_int),BENDER_CORE_REG("short-array",tv_short),BENDER_CORE_REG("byte-array",tv_byte),BENDER_REG_END};
     bender_core_cfuns_ext(env,NULL,r); bender_register_abstract_type(&tv_type);
 }

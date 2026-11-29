@@ -126,6 +126,7 @@ core_headers = [
   'src/core/state.h',
   'src/core/gc.h',
   'src/core/gc_fast.h',
+  'src/core/tvec_lib.h',
   'src/core/vector.h',
   'src/core/fiber.h',
   'src/core/regalloc.h',

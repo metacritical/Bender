@@ -1,0 +1,23 @@
+# AI-authored raw integer conversion regressions; also runs without int boxes.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(defn raises? [f]
+  (def [ok value] (protect (f)))
+  (not ok))
+(each bytes [@"\x01\x00\x00\x00\x00\x00\x20\x00"
+             @"\xff\xff\xff\xff\xff\xff\xff\x7f"]
+  (def unsigned (tvec/from-buffer :u64 bytes))
+  (each signed [(tvec/convert unsigned :s64)
+                (tvec/from :s64 unsigned)
+                (long-array unsigned)]
+    (assert (deep= bytes (tvec/to-buffer signed)) "wide unsigned to signed exact bytes")
+    (assert (deep= bytes (tvec/to-buffer (tvec/convert signed :u64))) "wide signed to unsigned exact bytes")
+    (assert (deep= bytes (tvec/to-buffer (tvec/from :u64 signed))) "wide signed from exact bytes")
+    (assert (raises? (fn [] (tvec/to-tuple signed))) "wide tuple rejects inexact numbers")))
+(def negative (tvec/from-buffer :s64 @"\xff\xff\xff\xff\xff\xff\xff\xff"))
+(assert (raises? (fn [] (tvec/convert negative :u64))) "negative to unsigned rejects")
+(def overflow (tvec/from-buffer :u64 @"\x00\x00\x00\x00\x00\x00\x00\x80"))
+(assert (raises? (fn [] (tvec/convert overflow :s64))) "unsigned overflow rejects")
+(assert (raises? (fn [] (tvec/from :s64 overflow))) "unsigned from overflow rejects")
+(assert (raises? (fn [] (long-array overflow))) "constructor overflow rejects")
+(end-suite)
