@@ -30,6 +30,7 @@
 #endif
 #include <bender-native-cfun.h>
 #ifndef BENDER_AMALG
+#include "native_activation_v2.h"
 #include "gc_nursery.h"
 #endif
 #line 32 "src/core/state.h"
@@ -493,11 +494,14 @@ struct BenderVM {
 #endif
 #endif
 
+    void *native_v2_activations; /* Internal live/parked registry; never snapshot. */
+    uint64_t native_v2_vm_id; /* Stable, lazily issued VM identity. */
     uint64_t poll_v2_generation; /* Lazily issued TLS incarnation. */
     int poll_v2_active;
 };
 
 extern BENDER_THREAD_LOCAL BenderVM bender_vm;
+
 void bender_poll_v2_generation_activate(void);
 void bender_poll_v2_generation_clear(void);
 uint64_t bender_poll_v2_generation_issue(void);

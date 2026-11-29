@@ -20,7 +20,10 @@ typedef struct BenderNativeActivationV2 BenderNativeActivationV2;
 /* Automatic facade: recovery must retain the sidecar, never this pointer. */
 struct BenderNativeInvocationV2 { unsigned char identity; };
 struct BenderNativeActivationV2 {
-    BenderNativeActivationV2 *previous;
+    BenderNativeActivationV2 *previous, *registry_next;
+    void *thread;
+    uint64_t suspension;
+    int parked;
     BenderNativeInvocationV2 *facade;
     BenderNativeObservationV2 origin, target;
     uint64_t activation, invocation, last_invocation, last_generation;
@@ -44,9 +47,29 @@ void bender_native_activation_v2_pending(BenderNativeInvocationV2 *,
     const BenderNativeObservationV2 *, BenderNativeTokenV2 *);
 void bender_native_activation_v2_frame(BenderNativeInvocationV2 *,
     const BenderNativeObservationV2 *, const BenderNativeObservationV2 *);
-/* Re-key is internal plumbing for later resume; no suspension API yet. */
-int bender_native_activation_v2_rekey(BenderNativeInvocationV2 *,
+/* Explicitly suspend before any allocating, callback, finalizer or VM seam.
+ * Value cookies are single-use and never contain dereferenceable authority. */
+typedef struct { uint64_t activation, serial; } BenderNativeCookieV2;
+uint64_t bender_native_activation_v2_vm(void);
+BenderNativeCookieV2 bender_native_activation_v2_suspend(BenderNativeInvocationV2 *,
     const BenderNativeObservationV2 *);
+int bender_native_activation_v2_resume(BenderNativeCookieV2,
+    BenderNativeInvocationV2 *, const BenderNativeObservationV2 *);
+void bender_native_activation_v2_park(void);
+void bender_native_activation_v2_unpark(BenderNativeActivationV2 *);
+void bender_native_activation_v2_abandon(BenderNativeActivationV2 *);
+#ifdef BENDER_NATIVE_EXECUTORS
+void bender_native_activation_v2_snapshot(BenderVM *);
+void bender_native_activation_v2_init(void);
+void bender_native_activation_v2_deinit(void);
+#else
+#define bender_native_activation_v2_snapshot(other) ((void)0)
+#define bender_native_activation_v2_init() ((void)0)
+#define bender_native_activation_v2_deinit() ((void)0)
+#endif
+#ifdef BENDER_NATIVE_V2_TEST
+void bender_native_activation_v2_test_exhaust(int);
+#endif
 void bender_native_activation_v2_emit(BenderNativeInvocationV2 *, uint32_t,
     const BenderNativeObservationV2 *, const BenderNativeTokenV2 *, BenderNativeExitV2 *);
 void bender_native_activation_v2_finish(BenderNativeActivationV2 *, uint32_t,

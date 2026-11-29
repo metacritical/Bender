@@ -4074,6 +4074,7 @@ Bender bender_mcall(const char *name, int32_t argc, Bender *argv) {
 
 /* Setup VM */
 int bender_init(void) {
+    bender_native_activation_v2_init();
     bender_poll_v2_generation_clear();
     BENDER_CALLPROF_INIT(); bender_vm.native_leaf_originals = NULL;
     BENDER_SITE_INIT();
@@ -4535,6 +4536,7 @@ void bender_deinit_for_exit(void) {
 }
 
 static void bender_deinit_impl(int for_exit) {
+    bender_native_activation_v2_deinit();
     bender_poll_v2_generation_clear();
 #ifdef BENDER_ALLOC_COUNT
     /* Debug-only exact per-VM GC births, without backtrace/census overhead. */

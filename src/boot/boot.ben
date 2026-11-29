@@ -7666,6 +7666,7 @@
      "src/core/gc_nursery.h"
      "src/core/state.h"
      "src/core/native_poll_v2.h"
+     "src/core/native_activation_v2.h"
      "src/core/util.h"
      # AI-authored: code-placement controls (docs/internals/code-layout.md).
      "src/core/layout.h"
@@ -7733,6 +7734,7 @@
      "src/core/native_return.c"
       "src/core/native_poll_view.c"
       "src/core/native_poll_v2.c"
+      "src/core/native_activation_v2.c"
       "src/core/native_known_call.c"
       "src/core/native_cfun.c"
      "src/core/native_private.c"

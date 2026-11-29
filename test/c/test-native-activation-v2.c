@@ -1,5 +1,4 @@
-/* AI-authored synthetic runtime driver. No public executor is invoked.
- * Include the engine to inject ID exhaustion without a production reset seam. */
+/* AI-authored synthetic runtime driver linked to the real amalgamated engine. */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -7,20 +6,27 @@
 #include <unistd.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <pthread.h>
 #include "../../src/core/features.h"
 #include "../../src/core/state.h"
-static uint64_t issued;
-static uint64_t test_issue(void) { return issued == UINT64_MAX ? 0 : ++issued; }
-#define bender_poll_v2_generation_issue test_issue
-#include "../../src/core/native_activation_v2.c"
-#undef bender_poll_v2_generation_issue
+#include "../../src/core/native_activation_v2.h"
 static BenderFuncDef definition;
 static BenderNativeObservationV2 observation(void) {
     BenderNativeObservationV2 o;
     memset(&o, 0, sizeof(o));
-    o.definition = &definition; o.vm = 1; o.owner = 2; o.generation = 3;
+    o.definition = &definition; o.vm = bender_native_activation_v2_vm(); o.owner = 2; o.generation = 3;
     o.stack = 4; o.frame = 5; o.descriptor = 6; o.epoch = 7;
     return o;
+}
+static void *fresh_vm(void *p) {
+    bender_init();
+    *(uint64_t *)p = bender_native_activation_v2_vm();
+    bender_deinit();
+    return NULL;
+}
+static void *foreign(void *a) {
+    bender_native_activation_v2_unpark(a);
+    return NULL;
 }
 static void scenario(int mode) {
     BenderNativeActivationV2 a = {0}, child = {0};
@@ -28,16 +34,41 @@ static void scenario(int mode) {
     BenderNativeObservationV2 o = observation(), t = o;
     BenderNativeExitV2 e;
     BenderNativeTokenV2 token;
-    issued = 0; nv2_top = NULL;
+    BenderNativeCookieV2 cookie;
+    BenderVM snapshot = {0};
+    bender_native_activation_v2_test_exhaust(0);
     assert(bender_native_activation_v2_begin(&a, &i, &o));
     assert(bender_native_activation_v2_authority(&i));
     o.pc = 1;
     bender_native_activation_v2_publish(&i, &o);
-    if (mode == 20 || mode == 21) {
+    if (mode == 61) { bender_deinit(); _exit(0); }
+    if (mode >= 50) {
+        uint64_t old = a.invocation;
+        cookie = bender_native_activation_v2_suspend(&i, &o);
+        if (mode == 60) {
+            pthread_t thread;
+            bender_native_activation_v2_park();
+            assert(!pthread_create(&thread, NULL, foreign, &a));
+            assert(!pthread_join(thread, NULL));
+            _exit(0);
+        }
+        if (mode == 62) { bender_native_activation_v2_park(); bender_deinit(); _exit(0); }
+        if (mode == 51) cookie.serial++;
+        if (mode == 52) bender_native_activation_v2_abandon(&a);
+        if (mode == 53 || mode == 54) bender_native_activation_v2_park();
+        if (mode == 53 || mode == 55) { bender_vm_save(&snapshot); _exit(0); }
+        if (mode == 54 || mode == 56) { bender_vm_load(&snapshot); _exit(0); }
+        if (mode == 57) assert(bender_native_activation_v2_begin(&child, &j, &o));
+        if (mode == 58) { bender_native_activation_v2_park(); bender_native_activation_v2_unpark(&a); }
+        assert(bender_native_activation_v2_resume(cookie, &i, &o));
+        assert(a.invocation && a.invocation != old);
+        if (mode == 59) bender_native_activation_v2_resume(cookie, &i, &o);
+        bender_native_activation_v2_emit(&i, 0, &o, NULL, &e);
+    } else if (mode == 20 || mode == 21) {
         uint64_t saved = a.invocation;
-        a.phase = NV2_SUSPENDED; a.invocation = 0;
-        issued = UINT64_MAX;
-        assert(!bender_native_activation_v2_rekey(&i, &o));
+        cookie = bender_native_activation_v2_suspend(&i, &o);
+        bender_native_activation_v2_test_exhaust(1);
+        assert(!bender_native_activation_v2_resume(cookie, &i, &o));
         assert(!bender_native_activation_v2_authority(&i));
         assert(a.phase == NV2_DEOPT_ONLY && a.last_invocation == saved);
         if (mode == 21) bender_native_activation_v2_pending(&i, &o, &token);
@@ -51,40 +82,41 @@ static void scenario(int mode) {
         if (mode == 31) e.frame_serial = o.frame;
         o = t;
     } else if (mode == 43) {
-        a.phase = NV2_SUSPENDED;
+        cookie = bender_native_activation_v2_suspend(&i, &o);
         assert(bender_native_activation_v2_begin(&child, &j, &o));
-        child.phase = NV2_SUSPENDED;
+        (void)bender_native_activation_v2_suspend(&j, &o);
         assert(bender_native_activation_v2_begin(&child, &i, &o));
     } else if (mode == 42 || mode == 47) {
         /* Exact reviewer repro, plus an alias that only the chain check catches. */
-        a.phase = NV2_SUSPENDED;
+        cookie = bender_native_activation_v2_suspend(&i, &o);
         if (mode == 47) { a.phase = NV2_RETIRED; a.running = 0; }
         assert(bender_native_activation_v2_begin(&a, &j, &o));
         bender_native_activation_v2_emit(&j, 0, &o, NULL, &e);
         bender_native_activation_v2_finish(&a, 0, &o, &e);
-        assert(nv2_top == &a && !a.running);
+        assert(bender_vm.native_v2_activations == &a && !a.running);
     } else if (mode == 44) {
-        a.phase = NV2_SUSPENDED;
+        cookie = bender_native_activation_v2_suspend(&i, &o);
         assert(bender_native_activation_v2_begin(&child, &j, &o));
-        child.phase = NV2_SUSPENDED;
+        (void)bender_native_activation_v2_suspend(&j, &o);
         assert(bender_native_activation_v2_begin(&a, &i, &o));
     } else if (mode == 45 || mode == 46) {
         /* Simulate a detached record that has not been retired. */
-        nv2_top = NULL;
+        (void)bender_native_activation_v2_suspend(&i, &o);
+        bender_native_activation_v2_park();
         if (mode == 45) a.phase = NV2_RETIRED;
         else a.running = 0;
         assert(bender_native_activation_v2_begin(&a, &j, &o));
     } else if (mode == 40) {
-        a.phase = NV2_SUSPENDED;
+        cookie = bender_native_activation_v2_suspend(&i, &o);
         assert(bender_native_activation_v2_begin(&child, &j, &o));
         assert(!bender_native_activation_v2_authority(&i)); /* fatal: not top */
     } else if (mode == 41) {
-        a.phase = NV2_SUSPENDED;
+        cookie = bender_native_activation_v2_suspend(&i, &o);
         assert(bender_native_activation_v2_begin(&child, &j, &o));
         bender_native_activation_v2_emit(&j, 0, &o, NULL, &e);
         bender_native_activation_v2_finish(&child, 0, &o, &e);
-        assert(nv2_top == &a && !bender_native_activation_v2_authority(&i));
-        assert(bender_native_activation_v2_rekey(&i, &o));
+        assert(bender_vm.native_v2_activations == &a && !bender_native_activation_v2_authority(&i));
+        assert(bender_native_activation_v2_resume(cookie, &i, &o));
         bender_native_activation_v2_emit(&i, 3, &o, NULL, &e);
     } else {
         bender_native_activation_v2_pending(&i, &o, &token);
@@ -111,13 +143,13 @@ static void scenario(int mode) {
         }
     }
     bender_native_activation_v2_finish(&a, 0, &o, &e);
-    assert(!nv2_top && a.phase == NV2_RETIRED && !a.pending.sequence);
+    assert(!bender_vm.native_v2_activations && a.phase == NV2_RETIRED && !a.pending.sequence);
     if (mode == 9) bender_native_activation_v2_finish(&a, 0, &o, &e);
     if (mode == 48) {
         assert(bender_native_activation_v2_begin(&a, &i, &o));
         bender_native_activation_v2_emit(&i, 0, &o, NULL, &e);
         bender_native_activation_v2_finish(&a, 0, &o, &e);
-        assert(!nv2_top && a.phase == NV2_RETIRED);
+        assert(!bender_vm.native_v2_activations && a.phase == NV2_RETIRED);
     }
 }
 static void dies(int mode) {
@@ -140,11 +172,35 @@ static void dies(int mode) {
         assert(strstr(text, "native v2 activation already in TLS chain"));
 }
 int main(void) {
+    uint64_t first, second;
+    bender_init(); first = bender_native_activation_v2_vm(); bender_deinit();
+    bender_init(); second = bender_native_activation_v2_vm();
+    assert(first && second && first != second);
+    {
+        pthread_t threads[3]; uint64_t ids[3] = {0};
+        for (int n = 0; n < 3; n++) assert(!pthread_create(&threads[n], NULL, fresh_vm, &ids[n]));
+        for (int n = 0; n < 3; n++) assert(!pthread_join(threads[n], NULL));
+        for (int n = 0; n < 3; n++) {
+            assert(ids[n] && ids[n] != first && ids[n] != second);
+            for (int m = 0; m < n; m++) assert(ids[n] != ids[m]);
+        }
+    }
+    printf("VM identity first=%llu second=%llu\n", (unsigned long long)first, (unsigned long long)second);
+    fflush(stdout);
     definition.bytecode_length = 2;
     scenario(0); scenario(20); scenario(30); scenario(32); scenario(41); scenario(48);
     for (int i = 1; i <= 19; i++) dies(i);
     dies(21); dies(22); dies(31); dies(40);
     for (int i = 42; i <= 47; i++) dies(i);
+    scenario(50); scenario(58);
+    for (int i = 51; i <= 57; i++) dies(i);
+    dies(59); dies(60); dies(61); dies(62);
+    {
+        BenderVM saved = {0};
+        bender_vm_save(&saved);
+        bender_vm_load(&saved);
+        assert(!bender_vm.native_v2_activations);
+    }
     puts("native v2 activation ledger passed");
     return 0;
 }

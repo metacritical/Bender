@@ -90,10 +90,12 @@ void bender_vm_free(BenderVM *vm) {
 }
 
 void bender_vm_save(BenderVM *into) {
+    bender_native_activation_v2_snapshot(NULL);
     *into = bender_vm;
 }
 
 void bender_vm_load(BenderVM *from) {
+    bender_native_activation_v2_snapshot(from);
     BENDER_CALLPROF_NOTE(CALLPROF_VM_LOAD); bender_vm = *from;
     bender_poll_v2_generation_activate();
 }
