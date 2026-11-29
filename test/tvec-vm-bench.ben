@@ -9,6 +9,6 @@
 (each kind [:f64 :s32 :array]
   (def v (if (= kind :array) @[0] (tvec/new kind 1)))
   (def times @[])
-  (dotimes rep 3 (array/push times (run v)))
+  (for rep 0 3 (array/push times (run v)))
   (sort times)
   (print kind " " times " median-seconds=" (times 1)))
