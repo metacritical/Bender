@@ -18,6 +18,8 @@
 # gensym-producing macros, so loading it does not renumber the analysed
 # program's gensyms (test-callgraph-golden).
 
+(import ./loop-executor-tvec :as tvec-lower)
+
 # AI-authored (S4, part b): emit-time switch for direct calls of pure C
 # functions (tools/native-spec-cfun.ben): on with S4 unless
 # BENDER_NATIVE_S4_CFUN=0; BENDER_NATIVE_S4=0 restores the earlier ladder byte
@@ -274,6 +276,7 @@
       (out "      goto L" (string (+ k 1)) ";")
       (out "    }")
       (out "    break; }")
+      (tvec-lower/callable out k a argv0)
       (out "  default: break;")
       (out "  }")
       (out "  if (nxfn_) {")

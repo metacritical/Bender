@@ -1,0 +1,34 @@
+# AI-authored default-off typed-vector access lowering; no raw locals escape.
+# Avoid gensym-producing macros even when disabled (golden identity).
+(def enabled (= "1" (os/getenv "BENDER_NATIVE_TVEC" "0")))
+(def reads @{'in true 'inim true 'get true 'geti true})
+(def writes @{'put true 'puti true})
+(def immediates @{'inim true 'geti true 'puti true})
+(defn declarations [out]
+  (if enabled
+    (out "extern int bender_tvec_native_get(Bender, Bender, Bender *);\nextern int bender_tvec_native_put(Bender, Bender, Bender);\nextern int bender_tvec_native_length(Bender, Bender *);\n#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\nextern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeCommitHook, void *);\n#define NX_TVEC_PUT(x,k,v) bender_tvec_native_put_probe(x,k,v,0,0)\n#else\n#define NX_TVEC_PUT bender_tvec_native_put\n#endif")))
+(defn finish [out]
+  (if enabled (out "#undef NX_TVEC_PUT")))
+(defn callable [out k a argv0]
+  (if enabled (do
+    (out "  case BENDER_ABSTRACT: {")
+    (out "    Bender nxtv_; if (nxargc_ == 1 && bender_tvec_native_get(nxcallee_, " argv0 ", &nxtv_)) {")
+    (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+    (out "      s[" (string a) "] = nxtv_; f->stacktop = f->stackstart; goto L" (string (+ k 1)) "; }")
+    (out "    break; }"))))
+(defn emit [out k op a c z]
+  (if enabled
+    (if (if (reads op) true (if (writes op) true (= op 'len))) (do
+      (def receiver (string "s[" (if (writes op) a c) "]"))
+      (def key (if (immediates op) (string "bender_wrap_integer(" z ")")
+                  (string "s[" (if (= op 'put) c z) "]")))
+      (def probe
+        (if (= op 'len) (string "bender_tvec_native_length(" receiver ", &nxtv_)")
+          (if (writes op)
+            (string "NX_TVEC_PUT(" receiver ", " key ", s[" (if (= op 'put) z c) "])")
+            (string "bender_tvec_native_get(" receiver ", " key ", &nxtv_)"))))
+      (out "{ Bender nxtv_;")
+      (if (writes op) (out "bender_native_set_pc(f, d->bytecode + " (string k) ");"))
+      (out "if (" probe ") {")
+      (if (writes op) nil (out "s[" (string a) "] = nxtv_;"))
+      (out "NX_TICK(); NX_RETIRE(" (string k) "); goto L" (string (+ k 1)) "; } }")))))

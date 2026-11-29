@@ -1,0 +1,51 @@
+# AI-authored first-step executor differential and count microbenchmark.
+(defn access-in [v key n]
+  (var result nil) (var i 0)
+  (while (< i n) (set result (in v key)) (++ i)) result)
+(defn access-get [v key n]
+  (var result nil) (var i 0)
+  (while (< i n) (set result (get v key)) (++ i)) result)
+(defn access-put [v key value n]
+  (var i 0)
+  (while (< i n) (put v key value) (++ i)) (get v 0))
+(defn access-immediate [v n]
+  (var result nil) (var i 0)
+  (while (< i n) (put v 0 (get v 0)) (set result (in v 0)) (++ i)) result)
+(defn access-call [v key n]
+  (var result nil) (var i 0)
+  (while (< i n) (set result (v key)) (++ i)) result)
+(defn access-length [v n]
+  (var result nil) (var i 0)
+  (while (< i n) (set result (length v)) (++ i)) result)
+(defn dot [a b n]
+  (var i 0) (var sum 0)
+  (while (< i n) (+= sum (* (in a i) (in b i))) (++ i)) sum)
+(defn report [name thunk]
+  (print name " " (string/format "%q" (protect (thunk)))))
+(each kind [:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64]
+  (def v (tvec/new kind 2 1))
+  (each key [0 1 2 -1 0.5 math/nan math/inf (- math/inf) "bad"]
+    (report (string kind " in " key) (fn [] (access-in v key 5)))
+    (report (string kind " get " key) (fn [] (access-get v key 5)))
+    (report (string kind " call " key) (fn [] (access-call v key 5)))
+    (report (string kind " key-put " key) (fn [] (access-put v key 1 5))))
+  (each value [0 -1 0.5 math/nan math/inf (- math/inf) 255 256 32767 -32768
+               65535 65536 2147483647 -2147483648 4294967295 4294967296
+               9007199254740992 -9007199254740992 (int/u64 "18446744073709551615")
+               (int/s64 "-9223372036854775808") "bad"]
+    (report (string kind " value " value) (fn [] (access-put v 0 value 5)))
+    (report (string kind " after " value) (fn [] (access-in v 0 5))))
+  (report (string kind " immediate") (fn [] (access-immediate (tvec/new kind 2 1) 5)))
+  (report (string kind " length") (fn [] (access-length v 5))))
+(each v [nil 3 "abc" @[] @{}]
+  (report (string "wrong in " (type v)) (fn [] (access-in v 0 5)))
+  (report (string "wrong get " (type v)) (fn [] (access-get v 0 5)))
+  (report (string "wrong put " (type v)) (fn [] (access-put v 0 1 5)))
+  (report (string "wrong len " (type v)) (fn [] (access-length v 5))))
+(def n 20000)
+(print "dot " (dot (tvec/new :f64 n 0.5) (tvec/new :f64 n 2) n))
+(when (get (curenv) 'executor-stats)
+  (def stats ((get (curenv) 'executor-stats) :value))
+  (for id 1 8
+    (def c (stats id))
+    (print "image-executor " id " entries=" (c 0) " vmexits=" (c 4))))
