@@ -1,4 +1,4 @@
-/* AI-authored debug-only recorder and independent completeness oracle. No census.
+/* AI-authored debug-only recorder, completeness oracle and reporting census.
  * Sessions own raw storage per VM; replay observes dispatch-time values, never
  * calls callbacks or marks. Callers must replay before sweep and end before
  * object reuse. Destructive callback mutation is unsupported. */
@@ -11,7 +11,8 @@
 #ifdef NDEBUG
 #error BENDER_NURSERY_COUNT requires a debug build
 #endif
-#define BENDER_NURSERY_FIELD void *nursery_record; uint64_t nursery_collection;
+#define BENDER_NURSERY_FIELD void *nursery_record; uint64_t nursery_collection; int nursery_weak_hazard;
+#define BN_WEAK_BIRTH(t) do { if ((t) >= BENDER_MEMORY_TABLE_WEAKK) bender_vm.nursery_weak_hazard = 1; } while (0)
 void bender_nursery_stamp(void *head);
 #define BN_STAMP(h) bender_nursery_stamp(h)
 /* Exactly when the oracle suppresses the production minor pruning gate. */
@@ -50,6 +51,7 @@ BenderNurseryStats bender_nursery_stats(void);
 #define BN_RETURN() do { if (bender_vm.nursery_record) { fprintf(stderr, "nursery scaffolding: destructive object return\n"); abort(); } } while (0)
 #else
 #define BENDER_NURSERY_FIELD
+#define BN_WEAK_BIRTH(t) ((void)0)
 #define BN_STAMP(h) ((void)0)
 #define BN_VERIFY(f,s) ((void)0)
 #define BN_BEGIN() ((void)0)

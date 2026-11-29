@@ -35,6 +35,11 @@ static int check(void *holder, int kind) {
     return seen[0] == 1 && seen[1] == 1 && seen[2] == 1;
 }
 int main(int argc, char **argv) {
+    /* AI-authored cap probe: permit control storage, deny the first table. */
+    if (argc > 1 && !strcmp(argv[1], "cap")) {
+        char cap[32]; snprintf(cap, sizeof cap, "%zu", sizeof(BNState));
+        assert(!setenv("BENDER_NURSERY_CAP", cap, 1));
+    }
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
     Bender fn;

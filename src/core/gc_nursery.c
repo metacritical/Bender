@@ -24,6 +24,7 @@ typedef struct {
     BNMark *marks;
     size_t mc, mn;
     uint64_t collection;
+    size_t census_partition[4], census_reasons[7], census_occupied;
     BNDispatch *dispatch;
     BNRecord *edge;
     size_t dc, ec, current, root_count;

@@ -129,6 +129,9 @@ static inline void *bender_gcalloc_fast(enum BenderMemoryType type, size_t size)
     if (type == BENDER_MEMORY_BUFFER) bender_vm.alloc_count_buffers++;
 #endif
     mem->flags = type;
+#ifndef BENDER_NURSERY_TEST_FAST_WEAK
+    BN_WEAK_BIRTH(type);
+#endif
     if (!page->mixed && page->isolated) {
         mem->flags |= BENDER_MEM_ISOLATED;
     }

@@ -369,7 +369,8 @@ build/.amalgamation-mode: amalgamation-mode-check
 	 fi
 
 # Now the reason we bootstrap in the first place
-build/c/bender.c: $(BENDER_BOOT) src/boot/boot.ben build/.amalgamation-mode
+build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
+build/c/bender.c: $(BENDER_BOOT) src/boot/boot.ben src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
 
@@ -722,7 +723,7 @@ test-gc-nursery: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	@for arena in 0 1; do \
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=0 ./build/test-gc-nursery off || exit 1; \
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery || exit 1; \
-		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 BENDER_NURSERY_CAP=256 ./build/test-gc-nursery cap || exit 1; \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery cap || exit 1; \
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-mutant; status=$$?; test $$status -eq 2 || exit 1; \
 	done
 
@@ -732,6 +733,18 @@ test-gc-nursery-walk: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) -DBENDER_NURSERY_COUNT=1 test/c/test-gc-nursery-walk.c $(CLIBS) -o build/test-gc-nursery-walk
 	@for arena in 0 1; do \
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-walk || exit 1; \
+	done
+
+.PHONY: test-gc-nursery-census
+# AI-authored physical page partition and weak-birth fixture.
+test-gc-nursery-census: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) -DBENDER_NURSERY_COUNT=1 test/c/test-gc-nursery-census-real.c $(CLIBS) -o build/test-gc-nursery-census-real
+	@for arena in 0 1; do \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-census-real || exit 1; \
+	done
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) -DBENDER_NURSERY_COUNT=1 test/c/test-gc-nursery-census.c $(CLIBS) -o build/test-gc-nursery-census
+	@for arena in 0 1; do \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-census || exit 1; \
 	done
 
 .PHONY: test-gc-nursery-ledger

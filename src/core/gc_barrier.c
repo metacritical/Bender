@@ -323,6 +323,7 @@ BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow(enum BenderMemoryType type
 #endif
     /* Configure block */
     mem->flags = type;
+    BN_WEAK_BIRTH(type);
     /* P3.3 strict bit: slab objects follow their page's quarantine
      * (mixed pages read shared for owner AND bit — a non-strict
      * reuse of a strict slot must not inherit strictness, or

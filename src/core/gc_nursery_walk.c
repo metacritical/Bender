@@ -283,6 +283,7 @@ static void bn_visit(BNWalk *w, BNNode n) {
         }
     }
 }
+#include "gc_nursery_census.c"
 void bender_nursery_verify(BenderFiber *target, int scope) {
     BNState *s = bender_vm.nursery_record;
     if (!s) return;
@@ -302,6 +303,7 @@ void bender_nursery_verify(BenderFiber *target, int scope) {
         fprintf(stderr, "nursery oracle: ledger unexpected first-stamp object=%p\n", s->marks[i].head);
         w.errors++;
     }
+    bn_census(&w);
     if (w.errors || s->stats.incomplete) {
         fprintf(stderr, "nursery oracle: FAIL errors=%d incomplete=%d\n", w.errors, s->stats.incomplete); abort();
     }
