@@ -22,10 +22,15 @@
   (put base-env k nil))
 (def dev-env (merge @{} base-env {"BENDER_PROFILE" "1"}))
 (defn capture [argv env]
-  (def p (os/spawn argv :ep (merge @{} env {:out :pipe :err :pipe})))
+  # AI-authored: file-backed stderr cannot fill a pipe while stdout drains.
+  (def err-path (path "capture.err"))
+  (def err-file (file/open err-path :w))
+  (def p (os/spawn argv :ep (merge @{} env {:out :pipe :err err-file})))
   (def out (string (:read (p :out) :all)))
-  (def err (string (:read (p :err) :all)))
-  [(os/proc-wait p) out err])
+  (def status (os/proc-wait p))
+  (:close (p :out))
+  (file/close err-file)
+  [status out (string (slurp err-path))])
 (defn run-files [dir]
   (sort (filter (fn [name] (and (string/has-prefix? "run-" name)
                                 (string/has-suffix? ".jdn" name)))

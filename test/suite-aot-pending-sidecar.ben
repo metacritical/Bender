@@ -19,10 +19,14 @@
          "BENDER_AUTO_PGO_MIN_CALLS" "BENDER_AUTO_PGO_ACTIVE" "BENDER_PROFILE_STATS"]
   (put base-env k nil))
 (defn capture [argv env]
-  (def p (os/spawn argv :ep (merge @{} env {:out :pipe :err :pipe})))
+  # AI-authored: discarded stderr must not block a child before stdout EOF.
+  (def err-file (file/open (path "capture.err") :w))
+  (def p (os/spawn argv :ep (merge @{} env {:out :pipe :err err-file})))
   (def out (string (:read (p :out) :all)))
-  (:read (p :err) :all)
-  [(os/proc-wait p) out])
+  (def status (os/proc-wait p))
+  (:close (p :out))
+  (file/close err-file)
+  [status out])
 
 (spit (path "tiny.ben") "(print \"tiny\")\n")
 (def build-log (file/open (path "build.log") :w))

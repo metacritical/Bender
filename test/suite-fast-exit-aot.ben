@@ -36,12 +36,26 @@
     (put env "ASAN_OPTIONS" (string (if asan (string asan ":") "") "detect_leaks=0")))
   env)
 
+# AI-authored: spool stderr to a file. Reading stdout to EOF before a
+# stderr pipe deadlocks when a diagnostic compiler fills that pipe.
 (defn capture [argv env]
+  (def err-path (path "capture.err"))
+  (def err-file (file/open err-path :w))
   (def p (os/spawn ["perl" "-e" "alarm 120; exec @ARGV" ;argv] :ep
-                   (merge @{} env {:out :pipe :err :pipe})))
+                   (merge @{} env {:out :pipe :err err-file})))
   (def out (string (:read (p :out) :all)))
-  (def err (string (:read (p :err) :all)))
-  [(os/proc-wait p) out err])
+  (def status (os/proc-wait p))
+  (:close (p :out))
+  (file/close err-file)
+  [status out (string (slurp err-path))])
+
+# AI-authored regression: exceed pipe capacity before writing any stdout.
+(def noisy-size (* 1024 1024))
+(def [noisy-status noisy-out noisy-err]
+  (capture ["perl" "-e" "print STDERR 'x' x (1024 * 1024); print STDOUT qq(ok\\n)"] base-env))
+(assert (= 0 noisy-status) "chatty subprocess exits without capture deadlock")
+(assert (= "ok\n" noisy-out) "chatty subprocess stdout captured separately")
+(assert (= noisy-size (length noisy-err)) "chatty subprocess stderr fully drained")
 
 (def body
   ``

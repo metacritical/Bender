@@ -68,13 +68,16 @@
 (defn run-script [name code mode &opt extra]
   (def file (path name))
   (spit file code)
+  # AI-authored: diagnostic builds can write more than a stderr pipe holds.
+  (def err-path (path "capture.err"))
+  (def err-file (file/open err-path :w))
   (def p (os/spawn ["perl" "-e" "alarm 60; exec @ARGV" (dyn :executable) file] :ep
-                   (merge @{} (mode-env mode extra) {:out :pipe :err :pipe})))
-  # Scripts here write little to stderr, so reading stdout first cannot
-  # stall on a full stderr pipe.
+                   (merge @{} (mode-env mode extra) {:out :pipe :err err-file})))
   (def out (string (:read (p :out) :all)))
-  (def err (strip-sanitizer-noise (string (:read (p :err) :all))))
-  [(os/proc-wait p) out err])
+  (def status (os/proc-wait p))
+  (:close (p :out))
+  (file/close err-file)
+  [status out (strip-sanitizer-noise (string (slurp err-path)))])
 
 (defn run-all [name code &opt extra]
   (map (fn [mode] (run-script (string name "-" (or mode "default") ".ben") code mode extra))
