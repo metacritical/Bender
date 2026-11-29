@@ -199,7 +199,7 @@ endif
 ##### Name Files #####
 ######################
 
-BENDER_HEADERS=src/include/bender.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
+BENDER_HEADERS=src/include/bender.h src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/features.h \
@@ -288,6 +288,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_divide.c \
 				   src/core/native_captured_state.c \
 				   src/core/native_registry.c \
+                   src/core/native_registry_v2.c \
 				   src/core/native_return.c \
 				   src/core/native_poll_view.c \
 				   src/core/native_poll_v2.c \
@@ -1142,7 +1143,7 @@ build/bender-%.tar.gz: $(BENDER_TARGET) \
 	cp $(BENDER_TARGET) build/$(BENDER_DIST_DIR)/bin/
 	strip $(STRIPFLAGS) 'build/$(BENDER_DIST_DIR)/bin/bender'
 	mkdir -p build/$(BENDER_DIST_DIR)/include
-	cp build/bender.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h build/$(BENDER_DIST_DIR)/include/
+	cp build/bender.h src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h build/$(BENDER_DIST_DIR)/include/
 	mkdir -p build/$(BENDER_DIST_DIR)/lib/
 	cp $(BENDER_STATIC_LIBRARY) build/$(BENDER_DIST_DIR)/lib/
 	cp $(BENDER_LIBRARY) build/$(BENDER_DIST_DIR)/lib/ || true
@@ -1191,7 +1192,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	strip $(STRIPFLAGS) '$(DESTDIR)$(BINDIR)/bender'
 	mkdir -p '$(DESTDIR)$(INCLUDEDIR)/bender'
 	cp -r build/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender'
-	cp src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
+	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
 	ln -sf ./bender/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender.h'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
@@ -1211,7 +1212,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	cp $(BENDER_INSTALLED_TOOLS) '$(DESTDIR)$(LIBDIR)/bender/tools'
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/build'
 	cp build/bender.h '$(DESTDIR)$(LIBDIR)/bender/build/bender.h'
-	cp src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(LIBDIR)/bender/build/'
+	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(LIBDIR)/bender/build/'
 	cp $(BENDER_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
 	mkdir -p '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)'
 	cp build/bender.pc '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
@@ -1382,6 +1383,14 @@ test-shift-ubsan: build/c/bender.c build/bender.h
 	$(HOSTCC) $(BUILD_CFLAGS) -fsanitize=undefined -fno-sanitize-recover=undefined -Ibuild $(LDFLAGS) -o build/bender-shift-ubsan build/c/bender.c src/mainclient/shell.c $(CLIBS)
 	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics.ben
 	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics-64.ben
+
+# AI-authored admission-only major-2 registry checks.
+.PHONY: test-native-registration-v2
+test-native-registration-v2: $(BENDER_STATIC_LIBRARY)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-registration-v2 requires NATIVE_EXECUTORS=1 on this make invocation' >&2; exit 1; }
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Isrc/include test/c/test-native-registration-v2.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/test-native-registration-v2
+	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-registration-v2
+	BENDER_LANES=0 BENDER_GC_ARENA=1 $(RUN) ./build/test-native-registration-v2
 
 # AI-authored isolated internal poll scaffold checks.
 .PHONY: test-native-poll-v2

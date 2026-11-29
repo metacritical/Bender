@@ -7661,7 +7661,8 @@
   (def feature-header "src/core/features.h")
 
   (def local-headers
-    ["src/include/bender-native-private.h"
+    ["src/include/bender-native-v2.h"
+     "src/include/bender-native-private.h"
      "src/core/gc_nursery.h"
      "src/core/state.h"
      "src/core/native_poll_v2.h"
@@ -7728,6 +7729,7 @@
      "src/core/native_divide.c"
      "src/core/native_captured_state.c"
      "src/core/native_registry.c"
+     "src/core/native_registry_v2.c"
      "src/core/native_return.c"
       "src/core/native_poll_view.c"
       "src/core/native_poll_v2.c"

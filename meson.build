@@ -218,6 +218,7 @@ core_src = [
   'src/core/native_divide.c',
   'src/core/native_captured_state.c',
   'src/core/native_registry.c',
+  'src/core/native_registry_v2.c',
   'src/core/native_return.c',
   'src/core/native_poll_view.c',
   'src/core/native_poll_v2.c',
@@ -425,7 +426,7 @@ endif
 
 # Installation
 install_man('bender.1')
-install_headers('src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
+install_headers('src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 patched_bender = custom_target('patched-benderh',
   input : ['tools/patch-header.ben', 'src/include/bender.h', jconf],

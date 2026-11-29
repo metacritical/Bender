@@ -84,6 +84,40 @@ Proposed no-interrupt protocol: keep *all* authority, metadata and output valida
 
 ## 3. Descriptors, capabilities and immutable registration
 
+### AI-implemented increment 2a: admission only
+
+Increment 2a installs the value/descriptor types and registration symbols, copies
+and fully verifies metadata before assigning a fresh process-local ID, and
+supports private record registration and prospective lazy candidate proofs.
+`bender_native_register_v2` proves the supplied function but does **not** attach
+it. GC-safe direct/lazy attachments, epoch caches, invocation and execution APIs
+are deferred to 2b. No v2 executor is dispatched in 2a; existing v1 paths are
+unchanged. The internal candidate query refuses an existing v1 attachment or
+matching/ambiguous/poisoned v1 registry snapshot and refuses multiple v2 matches.
+It is prospective evidence only, not an atomic execution lease. Registration
+failure is ERROR=2 (including unsupported closure metadata); unsupported runtime
+builds return UNAVAILABLE=3. ID outputs are optional and zeroed on failure.
+
+The normative CALL predicate is exactly `JOP_CALL`, `JOP_TAILCALL`, `JOP_CALL_K`,
+`JOP_CALL_I`, and `JOP_CALL_1`. Sources: `src/core/vm.c:2959-2961,3071-3073`
+and `src/core/vm_superops.h:70-79,105-114` (the superinstruction fallback skips
+the base CALL poll, so there is one charge, not two).
+The normative BACKEDGE predicate is `JOP_JUMP` with signed DS <= 0, and
+`JOP_JUMP_IF`, `JOP_JUMP_IF_NOT`, `JOP_JUMP_IF_NIL`, `JOP_JUMP_IF_NOT_NIL`
+with signed ES <= 0, charging only when taken. Thus target **<= pc**, not
+strictly less, admits self-loops. Sources: `src/core/vm.c:2734-2780`;
+corroboration: `src/core/native_predicates.c:82-91,117-131`.
+Forward branches are not BACKEDGE sites. `JOP_RESUME` polls at
+`src/core/vm.c:3134-3137` but remains structurally inadmissible, as in v1's
+allowlist (`src/core/native_registry.c:131-189`); it is not a v2 CALL kind.
+
+Environment-dependent code is conservatively refused, including LOAD_UPVALUE
+and SET_UPVALUE; direct proofs also refuse nonzero environments_length/defs_length.
+The verifier checks environment indexes against environments_length
+(`src/core/bytecode.c:241-246`, `src/core/native_registry.c:101,141-145`),
+which the descriptor does not carry. Known gap: **BenderNativeCodeV2 must carry
+environment metadata before emitter migration admits closures**.
+
 `BenderNativeCodeV2` has exactly these fields in this order, with native pointer alignment:
 
 ```
