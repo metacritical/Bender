@@ -1,0 +1,152 @@
+/* AI-authored, dormant v2 activation and one-pending-exit ledger. */
+#ifndef BENDER_AMALG
+#include "features.h"
+#include <bender.h>
+#include "state.h"
+#include "native_activation_v2.h"
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#endif
+static BENDER_THREAD_LOCAL BenderNativeActivationV2 *nv2_top;
+static void nv2_fatal(void) {
+    fputs("native v2 activation protocol failure\n", stderr);
+    abort();
+}
+static int nv2_same(const BenderNativeObservationV2 *a,
+                    const BenderNativeObservationV2 *b) {
+    return a->fiber == b->fiber && a->definition == b->definition &&
+        a->frame_offset == b->frame_offset && a->pc == b->pc &&
+        a->vm == b->vm && a->owner == b->owner && a->generation == b->generation &&
+        a->stack == b->stack && a->frame == b->frame &&
+        a->descriptor == b->descriptor && a->epoch == b->epoch;
+}
+static BenderNativeActivationV2 *nv2_resolve(BenderNativeInvocationV2 *i) {
+    /* Pointer comparison precedes every facade access (none is needed). */
+    if (!nv2_top || !i || nv2_top->facade != i || !nv2_top->running)
+        nv2_fatal();
+    return nv2_top;
+}
+static void nv2_origin(BenderNativeActivationV2 *a,
+                       const BenderNativeObservationV2 *o) {
+    if (!o || !nv2_same(&a->origin, o)) nv2_fatal();
+}
+int bender_native_activation_v2_begin(BenderNativeActivationV2 *a,
+        BenderNativeInvocationV2 *i, const BenderNativeObservationV2 *o) {
+    uint64_t activation, invocation;
+    BenderNativeActivationV2 *cursor;
+    for (cursor = nv2_top; cursor; cursor = cursor->previous)
+        if (cursor == a) {
+            fputs("native v2 activation already in TLS chain\n", stderr);
+            nv2_fatal();
+        }
+    if (a && (a->running || (a->phase != NV2_FRESH && a->phase != NV2_RETIRED)))
+        nv2_fatal();
+    if (nv2_top && nv2_top->phase != NV2_SUSPENDED) nv2_fatal();
+    if (!a || !i || !o || !o->vm || !o->owner || !o->generation ||
+        !o->stack || !o->frame || !o->descriptor || !o->definition ||
+        o->pc >= (uint32_t)o->definition->bytecode_length) return 0;
+    activation = bender_poll_v2_generation_issue();
+    invocation = bender_poll_v2_generation_issue();
+    if (!activation || !invocation) return 0;
+    memset(a, 0, sizeof(*a));
+    a->previous = nv2_top; a->facade = i; a->origin = *o;
+    a->activation = activation; a->invocation = a->last_invocation = invocation;
+    a->last_generation = o->generation; a->phase = NV2_READY; a->running = 1;
+    nv2_top = a;
+    return 1;
+}
+int bender_native_activation_v2_authority(BenderNativeInvocationV2 *i) {
+    BenderNativeActivationV2 *a = nv2_resolve(i);
+    return a->phase == NV2_READY && a->invocation != 0 && !a->emitted;
+}
+void bender_native_activation_v2_publish(BenderNativeInvocationV2 *i,
+        const BenderNativeObservationV2 *o) {
+    BenderNativeActivationV2 *a = nv2_resolve(i);
+    BenderNativeObservationV2 prior = a->origin;
+    if (!o || o->definition != a->origin.definition || a->phase != NV2_READY || a->emitted ||
+        o->pc >= (uint32_t)o->definition->bytecode_length) nv2_fatal();
+    prior.pc = o->pc;
+    if (!nv2_same(&prior, o)) nv2_fatal();
+    a->origin.pc = o->pc;
+}
+void bender_native_activation_v2_pending(BenderNativeInvocationV2 *i,
+        const BenderNativeObservationV2 *o, BenderNativeTokenV2 *out) {
+    BenderNativeActivationV2 *a = nv2_resolve(i);
+    nv2_origin(a, o);
+    if (!out || a->phase != NV2_READY || !a->invocation || a->emitted) nv2_fatal();
+    a->pending.invocation_id = a->invocation;
+    a->pending.generation = a->last_generation;
+    a->pending.frame_serial = o->frame; a->pending.descriptor_id = o->descriptor;
+    a->pending.sequence = 1; a->pending.activation_id = a->activation;
+    a->pending_pc = o->pc; a->phase = NV2_PENDING;
+    *out = a->pending;
+}
+void bender_native_activation_v2_frame(BenderNativeInvocationV2 *i,
+        const BenderNativeObservationV2 *origin, const BenderNativeObservationV2 *target) {
+    BenderNativeActivationV2 *a = nv2_resolve(i);
+    nv2_origin(a, origin);
+    if (a->phase != NV2_READY || a->emitted || !target || !target->frame || target->pc ||
+        !target->definition || target->frame == origin->frame ||
+        target->vm != origin->vm || target->owner != origin->owner ||
+        target->generation != origin->generation || target->stack != origin->stack)
+        nv2_fatal();
+    a->target = *target; a->phase = NV2_FRAME_READY;
+}
+int bender_native_activation_v2_rekey(BenderNativeInvocationV2 *i,
+        const BenderNativeObservationV2 *o) {
+    BenderNativeActivationV2 *a = nv2_resolve(i);
+    uint64_t id;
+    nv2_origin(a, o);
+    if (a->phase != NV2_SUSPENDED) nv2_fatal();
+    id = bender_poll_v2_generation_issue();
+    a->invocation = id;
+    if (!id) { a->phase = NV2_DEOPT_ONLY; return 0; }
+    a->last_invocation = id; a->last_generation = o->generation;
+    a->phase = NV2_READY;
+    return 1;
+}
+static void nv2_record(BenderNativeActivationV2 *a, uint32_t reason,
+        const BenderNativeObservationV2 *o, const BenderNativeTokenV2 *token,
+        BenderNativeExitV2 *out) {
+    const BenderNativeObservationV2 *expected = &a->origin;
+    if (reason > 3) nv2_fatal();
+    if (reason == 2) {
+        if (a->phase != NV2_PENDING || !token ||
+            memcmp(token, &a->pending, sizeof(*token))) nv2_fatal();
+    } else {
+        if (token || a->phase == NV2_PENDING) nv2_fatal();
+        if (reason == 1) {
+            if (a->phase != NV2_FRAME_READY) nv2_fatal();
+            expected = &a->target;
+        } else if (a->phase != NV2_READY &&
+                   !(reason == 0 && a->phase == NV2_DEOPT_ONLY)) nv2_fatal();
+    }
+    if (!o || !nv2_same(o, expected)) nv2_fatal();
+    memset(out, 0, sizeof(*out));
+    out->abi = 2; out->size = sizeof(*out); out->reason = reason; out->pc = o->pc;
+    out->invocation_id = a->last_invocation; out->generation = a->last_generation;
+    out->frame_serial = o->frame; out->descriptor_id = o->descriptor;
+    if (reason == 2) { out->token_sequence = 1; out->cause = 1; }
+}
+void bender_native_activation_v2_emit(BenderNativeInvocationV2 *i, uint32_t reason,
+        const BenderNativeObservationV2 *o, const BenderNativeTokenV2 *token,
+        BenderNativeExitV2 *out) {
+    BenderNativeActivationV2 *a = nv2_resolve(i);
+    if (!out || a->emitted) nv2_fatal();
+    nv2_record(a, reason, o, token, out);
+    a->emitted_exit = *out; a->emitted = 1;
+    /* POLL remains pending until the trampoline, not the helper, consumes. */
+}
+void bender_native_activation_v2_finish(BenderNativeActivationV2 *a, uint32_t status,
+        const BenderNativeObservationV2 *o, const BenderNativeExitV2 *out) {
+    BenderNativeExitV2 expected;
+    if (!a || a != nv2_top || !a->running || status || !out || !a->emitted)
+        nv2_fatal();
+    nv2_record(a, out->reason, o, out->reason == 2 ? &a->pending : NULL, &expected);
+    if (memcmp(out, &expected, sizeof(expected)) ||
+        memcmp(out, &a->emitted_exit, sizeof(expected))) nv2_fatal();
+    a->phase = out->reason == 2 ? NV2_CONSUMED : NV2_RETURNED;
+    memset(&a->pending, 0, sizeof(a->pending));
+    a->running = 0; a->phase = NV2_RETIRED; nv2_top = a->previous;
+}

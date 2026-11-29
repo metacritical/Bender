@@ -289,6 +289,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_captured_state.c \
 				   src/core/native_registry.c \
                    src/core/native_registry_v2.c \
+                   src/core/native_activation_v2.c \
 				   src/core/native_return.c \
 				   src/core/native_poll_view.c \
 				   src/core/native_poll_v2.c \
@@ -1419,6 +1420,14 @@ test-shift-ubsan: build/c/bender.c build/bender.h
 	$(HOSTCC) $(BUILD_CFLAGS) -fsanitize=undefined -fno-sanitize-recover=undefined -Ibuild $(LDFLAGS) -o build/bender-shift-ubsan build/c/bender.c src/mainclient/shell.c $(CLIBS)
 	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics.ben
 	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics-64.ben
+
+# AI-authored synthetic activation checks; no executor dispatch.
+.PHONY: test-native-activation-v2
+test-native-activation-v2: $(BENDER_STATIC_LIBRARY)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-activation-v2 requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Isrc/include test/c/test-native-activation-v2.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/test-native-activation-v2
+	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-activation-v2
+	BENDER_LANES=0 BENDER_GC_ARENA=1 $(RUN) ./build/test-native-activation-v2
 
 # AI-authored admission-only major-2 registry checks.
 .PHONY: test-native-registration-v2

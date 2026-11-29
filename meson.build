@@ -220,6 +220,7 @@ core_src = [
   'src/core/native_captured_state.c',
   'src/core/native_registry.c',
   'src/core/native_registry_v2.c',
+  'src/core/native_activation_v2.c',
   'src/core/native_return.c',
   'src/core/native_poll_view.c',
   'src/core/native_poll_v2.c',
