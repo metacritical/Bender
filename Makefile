@@ -1363,3 +1363,11 @@ test-native-tvec: $(NATIVE_TEST_RUNTIME)
 test-tvec: $(BENDER_TARGET)
 	$(CC) $(BUILD_CFLAGS) test/c/test-tvec.c $(CLIBS) -o build/test-tvec
 	$(RUN) ./build/test-tvec
+
+# AI-authored f32 print/scan round-trip stress over random bit patterns.
+# Slow, so it is not part of `make test`; run it after changing number or
+# tvec formatting.
+.PHONY: test-tvec-format-random
+test-tvec-format-random: $(BENDER_TARGET)
+	$(CC) $(BUILD_CFLAGS) test/c/test-tvec-format-random.c $(CLIBS) -o build/test-tvec-format-random
+	$(RUN) ./build/test-tvec-format-random
