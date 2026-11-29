@@ -435,6 +435,7 @@ static inline int nx_checkint(Bender x) {
   (def b @"")
   (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
   (def tag (string "nx_" id))
+  (def tvec-cache (tvec-lower/cache-plan d))
   (def main (if (main-region/selected? d) (main-region/module) nil))
   (def main-plan (if main (((main 'plan) :value) d) nil))
   (def mask (if main (((main 'mask) :value) main-plan (length (d :bytecode))) (if s1a-on
@@ -562,6 +563,7 @@ static inline int nx_checkint(Bender x) {
        "")
   (if main (((main 'entry-hook) :value) out main-plan))
   (def dispatch-start (- (length b) 1))
+  (tvec-lower/cache-declarations out tvec-cache)
   (out "switch (*pc - d->bytecode) {")
   (each k (range (length (d :bytecode))) (out "case " (string k) ": goto L" (string k) ";"))
   (out "default: return BENDER_NATIVE_VM; }")
@@ -611,7 +613,7 @@ static inline int nx_checkint(Bender x) {
     (if (if tuple-dot? (= k 2) false) (out (((dot-module 'emit-head) :value))))
     (when (if scalar-region (= k ((scalar-region :contract) :header)) false)
       (out (((scalar-module 'emit-head) :value) d scalar-region)))
-    (tvec-lower/emit out k op a c z)
+    (tvec-lower/emit out k op a c z tvec-cache)
     (cond
       (if main (((main 'body) :value) out d main-plan k) false) nil
       (and numeric-sum? (= k 1)) (do (out "NX_TICK();")

@@ -4,19 +4,81 @@
 (def reads @{'in true 'inim true 'get true 'geti true})
 (def writes @{'put true 'puti true})
 (def immediates @{'inim true 'geti true 'puti true})
-(defn declarations [out]
+(def- source-file (dyn :current-file))
+(def- module-env (curenv))
+# Compile opt-in forms only when enabled: expanding each/try/with-dyns off-mode
+# would advance the process gensym counter and perturb unrelated golden output.
+(def- enabled-forms '(
+(defn- shared [out name]
+  (def path (with-dyns [:current-file source-file]
+              (module/expand-path (string "../src/core/" name) ":cur:/:all:")))
+  (def text (try (slurp (string path))
+    ([_] (slurp (string (with-dyns [:current-file source-file]
+                         (module/expand-path name ":cur:/:all:")))))))
+  (out text))
+(defn enabled-declarations [out]
+  (if enabled (do
+    (out "#ifndef NX_TVEC_INLINE_SUPPORT\n#define NX_TVEC_INLINE_SUPPORT\n#include <float.h>\n#include <math.h>")
+    (shared out "tvec_layout.h")
+    (shared out "tvec_index.h")
+    (shared out "tvec_load.h")
+    (shared out "tvec_store.h")
+    (out "extern const BenderAbstractType bender_tvec_type;\nstatic inline BenderTVec *nx_tv_receiver(Bender x) {\n if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;\n void *p = bender_unwrap_abstract(x);\n return bender_abstract_type(p) == &bender_tvec_type ? (BenderTVec *)p : 0;\n}\n#define TV_INLINE_RECEIVER nx_tv_receiver")
+    (shared out "tvec_inline.h")
+    (out "TV_INLINE int nx_tv_put(Bender x, Bender k, Bender v) {\n BenderTVec *p = nx_tv_receiver(x); int64_t i;\n if (!p || p->kind > TV_F64 || !tv_fast_index(p,k,&i)) return 0;\n return tv_try_store(p,i,v) == 0;\n}\n#endif")))
   (if enabled
-    (out "extern int bender_tvec_native_get(Bender, Bender, Bender *);\nextern int bender_tvec_native_put(Bender, Bender, Bender);\nextern int bender_tvec_native_length(Bender, Bender *);\n#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\nextern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeCommitHook, void *);\n#define NX_TVEC_PUT(x,k,v) bender_tvec_native_put_probe(x,k,v,0,0)\n#else\n#define NX_TVEC_PUT bender_tvec_native_put\n#endif")))
+    (out "extern int bender_tvec_native_get(Bender, Bender, Bender *);\nextern int bender_tvec_native_put(Bender, Bender, Bender);\nextern int bender_tvec_native_length(Bender, Bender *);\n#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE\nextern int bender_tvec_native_put_probe(Bender, Bender, Bender, BenderNativeCommitHook, void *);\n#define NX_TVEC_PUT(x,k,v) bender_tvec_native_put_probe(x,k,v,0,0)\n#else\n#define NX_TVEC_PUT nx_tv_put\n#endif")))
+# Conservative receiver caching: only parameter slots never defined anywhere,
+# and only effect-free opcode families (unknown operations reject the function).
+# Header pointers remain rooted by s[]; payload pointers are never retained.
+(defn enabled-cache-plan [d]
+  (def candidates @{})
+  (def killed @{})
+  (var safe true)
+  (when enabled
+    (each ins (d :bytecode)
+      (def op (ins 0))
+      (cond
+        (reads op) (do (put candidates (ins 2) true) (put killed (ins 1) true))
+        (writes op) (put candidates (ins 1) true)
+        (= op 'jmp) nil
+        (get {'jmpif true 'jmpno true 'jmpni true 'jmpnn true 'ret true 'retn true 'noop true} op) nil
+        (get {'add true 'addim true 'sub true 'subim true 'mul true 'mulim true
+              'lt true 'lte true 'gt true 'gte true 'ltim true 'gtim true
+              'eq true 'neq true 'eqim true 'neqim true 'movn true 'ldi true 'ldc true
+              'ldn true 'ldt true 'ldf true 'len true} op)
+          (put killed (ins 1) true)
+        (set safe false))))
+  (def result @{})
+  (when safe
+    (eachk slot candidates
+      (when (and (< slot (d :arity)) (not (killed slot))) (put result slot true))))
+  result)
+(defn enabled-cache-declarations [out cache]
+  (eachk slot cache
+    (out "BenderTVec *nxtvc_" (string slot) " = nx_tv_receiver(s[" (string slot) "]);\n"
+         "if (nxtvc_" (string slot) " && nxtvc_" (string slot) "->kind > TV_F64) nxtvc_" (string slot) " = 0;")))
+))
+(if enabled
+  (do (var i 0)
+      (while (< i (length enabled-forms))
+        (eval (enabled-forms i) module-env) (set i (+ i 1)))))
+(defn declarations [out]
+  (if enabled (((module-env 'enabled-declarations) :value) out)))
+(defn cache-plan [d]
+  (if enabled (((module-env 'enabled-cache-plan) :value) d) @{}))
+(defn cache-declarations [out cache]
+  (if enabled (((module-env 'enabled-cache-declarations) :value) out cache)))
 (defn finish [out]
   (if enabled (out "#undef NX_TVEC_PUT")))
 (defn callable [out k a argv0]
   (if enabled (do
     (out "  case BENDER_ABSTRACT: {")
-    (out "    Bender nxtv_; if (nxargc_ == 1 && bender_tvec_native_get(nxcallee_, " argv0 ", &nxtv_)) {")
+    (out "    Bender nxtv_; if (nxargc_ == 1 && tv_inline_get(nxcallee_, " argv0 ", &nxtv_)) {")
     (out "      if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
     (out "      s[" (string a) "] = nxtv_; f->stacktop = f->stackstart; goto L" (string (+ k 1)) "; }")
     (out "    break; }"))))
-(defn emit [out k op a c z]
+(defn emit [out k op a c z &opt cache]
   (if enabled
     (if (if (reads op) true (if (writes op) true (= op 'len))) (do
       (def receiver (string "s[" (if (writes op) a c) "]"))
@@ -26,7 +88,9 @@
         (if (= op 'len) (string "bender_tvec_native_length(" receiver ", &nxtv_)")
           (if (writes op)
             (string "NX_TVEC_PUT(" receiver ", " key ", s[" (if (= op 'put) z c) "])")
-            (string "bender_tvec_native_get(" receiver ", " key ", &nxtv_)"))))
+            (if (get cache c)
+               (string "tv_inline_get_receiver(nxtvc_" c ", " key ", &nxtv_)")
+               (string "tv_inline_get(" receiver ", " key ", &nxtv_)")))))
       (out "{ Bender nxtv_;")
       (if (writes op) (out "bender_native_set_pc(f, d->bytecode + " (string k) ");"))
       (out "if (" probe ") {")

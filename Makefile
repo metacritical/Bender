@@ -1246,7 +1246,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	mkdir -p '$(DESTDIR)$(BENDER_MANPATH)'
 	cp bender.1 '$(DESTDIR)$(BENDER_MANPATH)'
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/tools'
-	cp $(BENDER_INSTALLED_TOOLS) '$(DESTDIR)$(LIBDIR)/bender/tools'
+	cp $(BENDER_INSTALLED_TOOLS) src/core/tvec_layout.h src/core/tvec_load.h src/core/tvec_index.h src/core/tvec_store.h src/core/tvec_inline.h '$(DESTDIR)$(LIBDIR)/bender/tools'
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/build'
 	cp build/bender.h '$(DESTDIR)$(LIBDIR)/bender/build/bender.h'
 	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(LIBDIR)/bender/build/'

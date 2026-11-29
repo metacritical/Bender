@@ -23,21 +23,11 @@
 #endif
 
 /* The block is separately owned so later views can share it without GC edges. */
-typedef struct BenderTVecBlock {
-    size_t refs, bytes;
-    void *base;
-    int mapped;
-} BenderTVecBlock;
-typedef struct BenderTVec {
-    void *data;
-    int64_t length;
-    uint8_t kind;
-    BenderTVecBlock *block;
-} BenderTVec;
-enum { TV_U8, TV_S8, TV_U16, TV_S16, TV_U32, TV_S32, TV_U64, TV_S64, TV_F32, TV_F64 };
+#include "tvec_layout.h"
 static const char *const tv_names[] = {"u8","s8","u16","s16","u32","s32","u64","s64","f32","f64"};
-static const uint8_t tv_sizes[] = {1,1,2,2,4,4,8,8,4,8};
-static const BenderAbstractType tv_type;
+/* Link-time identity for generated native receiver guards; layout stays internal. */
+extern BENDER_API const BenderAbstractType bender_tvec_type;
+#define tv_type bender_tvec_type
 
 static int tv_gc(void *p, size_t len) {
     BenderTVec *v = p; BenderTVecBlock *b = v->block; (void)len;
@@ -111,7 +101,10 @@ static BenderTVec *tv_new(int kind, int64_t n) {
 #else
 #define TV_WIDE_ADVICE "; cannot represent exactly as a number"
 #endif
+#include "tvec_load.h"
 static Bender tv_load(BenderTVec *v, int64_t i, int boxed) {
+    Bender out;
+    if (!boxed && tv_try_load(v, i, &out)) return out;
 #ifdef BENDER_INT_TYPES
     if (boxed && v->kind < TV_U64) {
         switch (v->kind) {
@@ -124,10 +117,6 @@ static Bender tv_load(BenderTVec *v, int64_t i, int boxed) {
     }
 #endif
     switch (v->kind) {
-#define LOAD(K,T) case K: return bender_wrap_number(((T *)v->data)[i]);
-        LOAD(TV_U8,uint8_t) LOAD(TV_S8,int8_t) LOAD(TV_U16,uint16_t) LOAD(TV_S16,int16_t)
-        LOAD(TV_U32,uint32_t) LOAD(TV_S32,int32_t)
-#undef LOAD
         case TV_U64: { uint64_t x = ((uint64_t *)v->data)[i];
 #ifdef BENDER_INT_TYPES
             if (boxed) return bender_wrap_u64(x);
@@ -142,55 +131,11 @@ static Bender tv_load(BenderTVec *v, int64_t i, int boxed) {
 #endif
             if (x < -INT64_C(9007199254740992) || x > INT64_C(9007199254740992)) bender_panic("tvec: s64 exceeds 2^53" TV_WIDE_ADVICE);
             return bender_wrap_number((double)x); }
-        case TV_F32: return bender_wrap_number_safe((double)((float *)v->data)[i]);
-        default: return bender_wrap_number_safe(((double *)v->data)[i]);
+        default: tv_try_load(v, i, &out); return out;
     }
 }
 /* Shared magnitude/sign checks also work without optional integer boxes. */
-static const char *tv_try_store_integer(BenderTVec *v, int64_t i, uint64_t u, int neg) {
-    unsigned bits = 8u * tv_sizes[v->kind];
-    int sign = v->kind & 1;
-    uint64_t limit = sign ? (UINT64_C(1) << (bits - 1)) : (bits == 64 ? UINT64_MAX : (UINT64_C(1) << bits) - 1);
-    if ((!sign && neg) || u > (sign && !neg ? limit - 1 : limit)) return "tvec: integer out of range";
-    uint64_t raw = neg ? (uint64_t)0 - u : u;
-    switch (v->kind) {
-#define STORE(K,T) case K: ((T *)v->data)[i] = (T)raw; break;
-        STORE(TV_U8,uint8_t) STORE(TV_S8,int8_t) STORE(TV_U16,uint16_t) STORE(TV_S16,int16_t)
-        STORE(TV_U32,uint32_t) STORE(TV_S32,int32_t) STORE(TV_U64,uint64_t) STORE(TV_S64,int64_t)
-#undef STORE
-    }
-    return NULL;
-}
-static const char *tv_try_store(BenderTVec *v, int64_t i, Bender x) {
-    if (v->kind >= TV_F32) {
-        if (!bender_checktype(x, BENDER_NUMBER)) return "tvec: expected number";
-        double d = bender_unwrap_number(x);
-        if (v->kind == TV_F32) {
-            /* IEEE binary32 round-to-nearest overflow threshold: FLT_MAX + half ulp. */
-            double limit = ldexp(1.0, 128) - ldexp(1.0, 103);
-            if (d >= limit) ((float *)v->data)[i] = INFINITY;
-            else if (d <= -limit) ((float *)v->data)[i] = -INFINITY;
-            else if (d > FLT_MAX) ((float *)v->data)[i] = FLT_MAX;
-            else if (d < -FLT_MAX) ((float *)v->data)[i] = -FLT_MAX;
-            else ((float *)v->data)[i] = (float)d;
-        } else ((double *)v->data)[i] = d;
-        return NULL;
-    }
-    uint64_t u = 0; int neg = 0;
-    if (bender_checktype(x, BENDER_NUMBER)) {
-        double d = bender_unwrap_number(x);
-        if (!bender_checkint64range(d)) return "tvec: expected exact integer";
-        int64_t s = (int64_t)d; neg = s < 0; u = neg ? (uint64_t)(-(s + 1)) + 1 : (uint64_t)s;
-#ifdef BENDER_INT_TYPES
-    } else if (bender_is_int(x) == BENDER_INT_U64) {
-        u = *(uint64_t *)bender_unwrap_abstract(x);
-    } else if (bender_is_int(x) == BENDER_INT_S64) {
-        int64_t s = *(int64_t *)bender_unwrap_abstract(x); neg = s < 0;
-        u = neg ? (uint64_t)(-(s + 1)) + 1 : (uint64_t)s;
-#endif
-    } else return "tvec: expected integer";
-    return tv_try_store_integer(v, i, u, neg);
-}
+#include "tvec_store.h"
 #include "tvec_fast.h"
 #include "tvec_native.h"
 static void tv_store(BenderTVec *v, int64_t i, Bender x) {
@@ -219,7 +164,7 @@ static Bender tv_next(void *p, Bender key) {
 static Bender tv_call(void *p, int32_t argc, Bender *argv) { bender_fixarity(argc,1); BenderTVec *v=p; return tv_load(v,tv_index(v,argv[0]),0); }
 #include "tvec_print.h"
 #include "tvec_marshal.h"
-static const BenderAbstractType tv_type = {"core/tvec",tv_gc,NULL,tv_get,tv_put,tv_marshal,tv_unmarshal,tv_print,NULL,NULL,tv_next,tv_call,tv_length,BENDER_ATEND_LENGTH};
+BENDER_API const BenderAbstractType tv_type = {"core/tvec",tv_gc,NULL,tv_get,tv_put,tv_marshal,tv_unmarshal,tv_print,NULL,NULL,tv_next,tv_call,tv_length,BENDER_ATEND_LENGTH};
 #define TV(v) ((BenderTVec *)bender_getabstract(argv,v,&tv_type))
 BENDER_CORE_FN(tv_cnew,"(tvec/new kind n &opt fill)","Create a fixed-size typed vector.") {
     bender_arity(argc,2,3); int k=tv_kind(argv[0]); int64_t n=tv_integer(argv[1]); BenderTVec *v=tv_new(k,n);
