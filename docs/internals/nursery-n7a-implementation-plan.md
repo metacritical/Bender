@@ -50,6 +50,8 @@ Bulk/epoch-scoped cells could allow true page-granular array reclamation **only*
 
 ## 4. Corrected major trigger: exact accounting and schedule proof
 
+**C2 resolved: keep legacy (AI-authored actual-schedule evidence).** See [nursery-c2-trigger-trace.md](nursery-c2-trigger-trace.md). Object-only and object+backing run three majors rather than four on the plain 1M spawn/parked/wave panels; adding fiber stacks restores the count there but shifts every major boundary and fails the measured RSS gate. Isolated parked was compared at 100k, not 1M, and every experimental mode changed its major count. WRAP pressure is also substantial and absent from all three experimental sums. None of the policy-switch code is to land. The corrected-pressure proposal below is historical design context, **not the selected trigger**. N7a keeps all existing `next_collection` birth charges, including objects whose nursery pages are reclaimed without promotion; do not subtract reclaimed bytes or charge only promotion. Remaining nursery work must establish schedule parity under this retained legacy trigger.
+
 Define per-VM pressure since last completed major:
 
 `P = sum(requested GC allocation bytes born directly old) + sum(original requested GC allocation bytes promoted exactly once)`.
@@ -156,7 +158,11 @@ page reclamation policy. The original census scope follows:
 
 **Scope/files:** new `gc_nursery.c`/private header in count-only mode, `gc_internal.h`, build lists, new C tests and Makefile target. Record physical occupancy, marked count, blocked reasons, type/deinit mix, original requested bytes; verify first-mark counting across recursive/deferred/shallow paths. Add separate TASK_VM_INFO helper in tests/scratch tooling. No allocation/list policy changes. **Switch:** `BENDER_NURSERY_COUNT=0` default. **Invariant:** enabled counters are observational; no object-header or root changes. **Gain:** 0%, instrumentation only. **GO** if exact census matches independent list recount and layout assertions hold; **NO-GO** if marking/collections change. Required gate G below plus count-on/off oracle equality; the large diagnostic table never enters production per-fiber memory.
 
-### C2 — corrected direct-old plus promotion pressure
+### C2 — resolved: retain legacy pressure (no policy-switch code lands)
+
+**AI-authored outcome:** actual default-off scratch policy schedules fail the user's gate; [trace report](nursery-c2-trigger-trace.md) records counts, positions, RSS, TASK_VM_INFO sampled physical footprint, bytes/proc and unmet evidence requirements. Keep legacy `next_collection` as the actual trigger, with existing interval/live-size heuristic and charges unchanged. Nursery births continue charging it even when nursery pages die before promotion. Do not implement the old promotion-only/corrected trigger scope below as approved work; it is retained solely as historical context. Any later pressure-policy change requires a new user decision, full scoped-minor traces and fresh 1M acceptance proof.
+
+#### Historical C2 proposal (superseded)
 
 **Scope/files:** `state.h`, `gc_barrier.c`, `gc_alloc_fast.h`, `gc_collect.c`, `vm_gc_gate_impl.h`, initialization/teardown and a policy test. Add per-VM accounting; nursery off means every allocation is direct-old. No promotion behavior yet. **Switch:** `BENDER_GC_OLD_PRESSURE=0`. **Invariant:** P equals legacy pressure exactly with nursery disabled, including fast/slow/host/construction/large paths and overflow handling. Test deliberately dead closures/procs with zero nursery promotion; majors must still occur. **Gain:** 0% alone; prerequisite for fewer majors later. **GO** only with safe-point trace identity and exact 1M schedule parity; **NO-GO** for promotion-only or missing direct-old routes. Gate G plus forced-major/reset/suspend tests.
 
