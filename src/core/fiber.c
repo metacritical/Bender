@@ -671,7 +671,7 @@ static BenderFiber *fiber_alloc(int32_t capacity) {
     if (NULL == data) {
         BENDER_OUT_OF_MEMORY;
     }
-    bender_vm.next_collection += sizeof(Bender) * capacity;
+    bender_vm.next_collection += sizeof(Bender) * capacity; BENDER_PRESSURE_CATEGORY(sizeof(Bender) * capacity, BENDER_PRESSURE_FIBER);
     fiber->data = data;
     /* This fiber's native mapping is created lazily on first resume
      * (see bender_continue_no_check) so fibers that never run map
@@ -846,7 +846,7 @@ void bender_fiber_setcapacity(BenderFiber *fiber, int32_t n) {
     int32_t diff = n - old_size;
     bender_fiber_stack_resize(fiber, n);
     fiber->capacity = n;
-    bender_vm.next_collection += sizeof(Bender) * diff;
+    bender_vm.next_collection += sizeof(Bender) * diff; BENDER_PRESSURE_CATEGORY(sizeof(Bender) * diff, BENDER_PRESSURE_FIBER);
 }
 
 /* Grow fiber if needed */
@@ -982,7 +982,7 @@ BENDER_HOT static void bender_env_detach(BenderFuncEnv *env) {
         int32_t len = env->length; /* Maximum is 256 */
         size_t s = sizeof(Bender) * (size_t) len;
         Bender *vmem = bender_malloc(s);
-        bender_vm.next_collection += (uint32_t) s;
+        bender_vm.next_collection += (uint32_t) s; BENDER_PRESSURE_CATEGORY((uint32_t) s, BENDER_PRESSURE_FIBER);
         if (NULL == vmem) {
             BENDER_OUT_OF_MEMORY;
         }

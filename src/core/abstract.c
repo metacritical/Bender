@@ -134,7 +134,7 @@ void *bender_abstract_begin_threaded(const BenderAbstractType *atype, size_t siz
     if (NULL == header) {
         BENDER_OUT_OF_MEMORY;
     }
-    bender_vm.next_collection += size + sizeof(BenderAbstractHead);
+    bender_vm.next_collection += size + sizeof(BenderAbstractHead); BENDER_PRESSURE_CHARGE(size + sizeof(BenderAbstractHead));
     header->gc.flags = BENDER_MEMORY_THREADED_ABSTRACT;
     header->gc.data.next = NULL; /* Clear memory for address sanitizers */
     header->gc.data.refcount = 1;

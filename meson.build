@@ -184,6 +184,7 @@ core_src = [
   'src/core/filewatch.c',
   'src/core/gc.c',
   'src/core/gc_mark.c',
+  'src/core/gc_pressure.c',
   'src/core/gc_sweep.c',
   'src/core/gc_slab.c',
   'src/core/gc_stack.c',

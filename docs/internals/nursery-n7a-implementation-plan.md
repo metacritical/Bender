@@ -114,7 +114,45 @@ Seven minors and four majors. Major spawn positions: 2310,19688,103491,513281; p
 
 All following commits are **proposed**, not made by this documentation task. Every code commit requires a strong-tier independent correctness review. No commit changes the default. Gain shares below are incremental ceilings/estimates, not additive timing claims.
 
-### C1 — census, layout and accounting oracle
+### C1a — pressure oracle only (AI-authored implementation)
+
+The user split C1 into two independently reviewed commits. C1a adds only a
+compile-time `BENDER_GC_PRESSURE_ORACLE=1` diagnostic, reported/asserted when
+`BENDER_GC_PRESSURE_ORACLE=1` is also set in the environment. Default is off.
+Current GC object requests are direct-old; promoted bytes are zero. Legacy
+compatibility separately categorizes array backing, fiber stacks/frames,
+wrap allocations and explicit gcpressure. Threaded abstract allocation requests
+one contiguous header+payload object; the entire request is direct-old, not a
+separate external payload. The external-only category is reserved and zero.
+Only object requests plus promotions form the §4 corrected-definition projection.
+Whether backing/external charges should enter the future trigger remains an
+explicit user decision; C1a does not decide it.
+Per-VM saturating totals and an independent legacy-width modulo counter follow
+all legacy charge/reset sites, including VM reinitialization. Major-entry logs
+use the pre-major interval/live threshold. The per-legacy-epoch diagnostic is
+evaluated at all three legacy pressure safe points (VM, native due query, and
+inbox drain), with one first-due report per legacy major epoch. Checked uint64
+arithmetic reports overflow or corrected-counter saturation as indeterminate.
+This is not a counterfactual schedule: live sets would change under a different
+policy. C2 must provide schedule proof by tracing the actual corrected policy
+behind its own flag. C1a applies no policy. There is no per-collection scratch storage to overwrite
+under nested/finalizer collection, and each reset follows the legacy reset.
+`bender_stamp_log_depth` tracks partial-sweep log nesting, while `depth` is the
+mark recursion budget, not a safe scratch-slot index; neither is used as storage
+for the oracle. Tests cover finalizer-time charges, caller-suspended collection
+reentry, two independent thread VMs, and synthetic completed nested reset epochs.
+They do not claim whole-collector reentry from finalizers is safe. No suspension
+is installed around finalizers (`gc_sweep.c` finalizer calls); ordinary abstract
+finalizers run from a detached quarantine chain, while threaded callbacks run
+during registry iteration. Full nested-collector safety is separate triage, not
+a policy or safety change authorized by C1a.
+
+### C1b — deferred census, layout and mark verification
+
+Not implemented in C1a: page census with independent mark-completeness and
+first-mark verification across recursive/deferred/shallow paths; epoch-safe
+identity ledger; weak-hazard seam audit. These remain mandatory before any
+page reclamation policy. The original census scope follows:
 
 **Scope/files:** new `gc_nursery.c`/private header in count-only mode, `gc_internal.h`, build lists, new C tests and Makefile target. Record physical occupancy, marked count, blocked reasons, type/deinit mix, original requested bytes; verify first-mark counting across recursive/deferred/shallow paths. Add separate TASK_VM_INFO helper in tests/scratch tooling. No allocation/list policy changes. **Switch:** `BENDER_NURSERY_COUNT=0` default. **Invariant:** enabled counters are observational; no object-header or root changes. **Gain:** 0%, instrumentation only. **GO** if exact census matches independent list recount and layout assertions hold; **NO-GO** if marking/collections change. Required gate G below plus count-on/off oracle equality; the large diagnostic table never enters production per-fiber memory.
 

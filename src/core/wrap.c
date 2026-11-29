@@ -163,7 +163,7 @@ Bender(bender_wrap_number)(double x) {
 void *bender_memalloc_empty(int32_t count) {
     int32_t i;
     void *mem = array_allocate(sizeof(BenderKV), count);
-    bender_vm.next_collection += (size_t) count * sizeof(BenderKV);
+    bender_vm.next_collection += (size_t) count * sizeof(BenderKV); BENDER_PRESSURE_CATEGORY((size_t) count * sizeof(BenderKV), BENDER_PRESSURE_WRAP);
     if (NULL == mem) {
         BENDER_OUT_OF_MEMORY;
     }

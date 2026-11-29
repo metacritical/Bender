@@ -191,7 +191,7 @@ void bender_collect(void) {
 }
 
 static void bender_collect_minor_body(void) {
-    BENDER_GC_WORK_TICK(work_gc_minor);
+    BENDER_GC_WORK_TICK(work_gc_minor); BENDER_PRESSURE_CHECK("minor-entry");
 #ifdef BENDER_GC_COUNT
     g_n_minor++;
 #endif
@@ -252,7 +252,7 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
     fflush(stderr);
 #endif
     if (bender_vm.gc_suspend) return;
-    BENDER_GC_WORK_TICK(work_gc_major);
+    BENDER_GC_WORK_TICK(work_gc_major); BENDER_PRESSURE_CHECK("major-entry");
 #ifdef BENDER_GC_COUNT
     g_n_major++;
 #endif
@@ -283,9 +283,9 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
     }
     bender_mark_roots();
     bender_vm.gc_mark_phase = 0;
-    bender_sweep();
+    bender_sweep(); BENDER_PRESSURE_CHECK("major-reset");
     bender_vm.gc_major_live_blocks = bender_vm.block_count;
-    bender_vm.next_collection = 0;
+    bender_vm.next_collection = 0; BENDER_PRESSURE_RESET();
     /* NOTE (Phase 2a root discipline): scratch memory is deliberately NOT
      * reclaimed here. Scratch lifetimes belong to their C scopes (compile
      * buffers, vectors, table storage, ...), which routinely span Bender

@@ -260,6 +260,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/filewatch.c \
 				   src/core/gc.c \
 				   src/core/gc_mark.c \
+				   src/core/gc_pressure.c \
 				   src/core/gc_sweep.c \
 				   src/core/gc_slab.c \
 				   src/core/gc_stack.c \
@@ -690,6 +691,20 @@ test-capture-baseline: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		-DC1_BASELINE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
 		test/c/test-capture-baseline.c $(CLIBS) -o build/test-capture-baseline
 	BENDER_LANES=0 $(RUN) ./build/test-capture-baseline
+
+# AI-authored C1a pressure regression, including missing-charge mutation.
+.PHONY: test-gc-pressure
+test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) \
+		-DBENDER_GC_PRESSURE_ORACLE=1 -DPRESSURE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-gc-pressure.c $(CLIBS) -o build/test-gc-pressure
+	BENDER_LANES=0 $(RUN) ./build/test-gc-pressure
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) \
+		-DBENDER_GC_PRESSURE_ORACLE=1 -DBENDER_EXPERIMENTAL_ARRAY_INLINE8 \
+		-DPRESSURE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
+		test/c/test-gc-pressure.c $(CLIBS) -o build/test-gc-pressure-inline
+	BENDER_LANES=0 $(RUN) ./build/test-gc-pressure-inline
+	$(PYTHON) test/gc-pressure-mutation.py
 
 .PHONY: test-layout
 test-layout: $(BENDER_TARGET)

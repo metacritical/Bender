@@ -132,7 +132,7 @@ static inline void *bender_gcalloc_fast(enum BenderMemoryType type, size_t size)
     if (!page->mixed && page->isolated) {
         mem->flags |= BENDER_MEM_ISOLATED;
     }
-    bender_vm.next_collection += size;
+    bender_vm.next_collection += size; BENDER_PRESSURE_CHARGE(size);
     int kind;
     if (type == BENDER_MEMORY_STRING || type == BENDER_MEMORY_SYMBOL) {
         kind = 1;

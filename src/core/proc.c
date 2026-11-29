@@ -4992,7 +4992,7 @@ static void bender_proc_inbox_drain_one(void) {
  * then the global-minor test. Same policy, same thresholds; only the call
  * site is new. Called every 256 ops and at the end of a drain. */
 static void bender_inbox_maybe_collect(void) {
-    if (bender_vm.gc_suspend) return;
+    if (bender_vm.gc_suspend) return; BENDER_PRESSURE_SAFE("inbox");
     if (bender_vm.next_collection >= bender_vm.gc_interval
             + bender_vm.gc_major_live_blocks * 1024) {
         bender_collect();

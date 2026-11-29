@@ -295,6 +295,16 @@ struct BenderVM {
     void *string_blocks;
     size_t gc_interval;
     size_t next_collection;
+#if BENDER_GC_PRESSURE_ORACLE
+    /* AI-authored diagnostic state, owned by this VM. */
+    uint64_t pressure_bytes;
+    size_t pressure_modulo;
+    unsigned pressure_saturated;
+    uint64_t pressure_category[7];
+    size_t pressure_category_modulo[7];
+    unsigned pressure_category_saturated;
+    unsigned pressure_epoch_seen;
+#endif
     size_t block_count;
     /* Post-major survivors; current uncollected garbage cannot raise the
      * next major's pressure budget. */
@@ -533,6 +543,28 @@ void bender_ev_fork_backend(void);
 void bender_ev_fork_register(BenderStream *stream, int level);
 void bender_ev_init(void);
 void bender_ev_deinit(void);
+#endif
+
+/* AI-authored C1a: independent shadow charges; compile-off is zero cost. */
+#if BENDER_GC_PRESSURE_ORACLE
+enum { BENDER_PRESSURE_OBJECT, BENDER_PRESSURE_ARRAY, BENDER_PRESSURE_FIBER,
+       BENDER_PRESSURE_WRAP, BENDER_PRESSURE_EXPLICIT, BENDER_PRESSURE_EXTERNAL,
+       BENDER_PRESSURE_PROMOTED };
+void bender_pressure_charge(size_t bytes, unsigned category);
+void bender_pressure_safe(const char *site);
+#define BENDER_PRESSURE_SAFE(s) bender_pressure_safe(s)
+#define BENDER_PRESSURE_CATEGORY(n, c) bender_pressure_charge(n, c)
+void bender_pressure_check(const char *kind);
+void bender_pressure_reset(void);
+#define BENDER_PRESSURE_RESET() bender_pressure_reset()
+#define BENDER_PRESSURE_CHARGE(n) bender_pressure_charge(n, BENDER_PRESSURE_OBJECT)
+#define BENDER_PRESSURE_CHECK(k) bender_pressure_check(k)
+#else
+#define BENDER_PRESSURE_SAFE(s) ((void)0)
+#define BENDER_PRESSURE_CATEGORY(n, c) ((void)0)
+#define BENDER_PRESSURE_RESET() ((void)0)
+#define BENDER_PRESSURE_CHARGE(n) ((void)0)
+#define BENDER_PRESSURE_CHECK(k) ((void)0)
 #endif
 
 #endif /* BENDER_STATE_H_defined */

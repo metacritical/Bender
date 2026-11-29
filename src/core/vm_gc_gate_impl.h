@@ -4,7 +4,7 @@
 #define BENDER_FIBER_MINOR_SCALE 256
 #define BENDER_FULL_SCALE 1024
 #define maybe_collect() do {\
-    BenderFiber *mcf_ = bender_vm.fiber; \
+    BenderFiber *mcf_ = bender_vm.fiber; BENDER_PRESSURE_SAFE("vm"); \
     /* Check global major pressure before the scaled nursery branches. */ \
     if (BENDER_UNLIKELY(bender_vm.next_collection >= bender_vm.gc_interval \
             + bender_vm.gc_major_live_blocks * BENDER_FULL_SCALE)) bender_collect(); \

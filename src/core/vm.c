@@ -403,7 +403,7 @@ BENDER_API void bender_native_maybe_collect(void) {
  * (bender_native_alias_after_call), so collections still happen at the
  * same call boundaries. */
 BENDER_API int bender_native_gc_due(void) {
-    BenderFiber *mcf_ = bender_vm.fiber;
+    BenderFiber *mcf_ = bender_vm.fiber; BENDER_PRESSURE_SAFE("native");
     if (bender_vm.next_collection >= bender_vm.gc_interval
             + bender_vm.gc_major_live_blocks * BENDER_FULL_SCALE) return 1;
     if (NULL != mcf_ && mcf_->gc_nursery_bytes >= bender_vm.gc_minor_threshold) {
@@ -4131,7 +4131,7 @@ int bender_init(void) {
     bender_vm.gc_quarantine[1] = NULL;
     bender_vm.gc_quarantine[2] = NULL;
     bender_vm.gc_quarantine_count = 0;
-    bender_vm.next_collection = 0;
+    bender_vm.next_collection = 0; BENDER_PRESSURE_RESET();
     bender_vm.gc_interval = 0x400000;
     bender_vm.block_count = 0;
     bender_vm.gc_major_live_blocks = 0;

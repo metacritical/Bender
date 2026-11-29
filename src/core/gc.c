@@ -105,7 +105,7 @@ BENDERGC_PRIVATE long g_n_minor = 0, g_n_major = 0, g_n_owned = 0, g_n_proc = 0;
  * definitions live in the modules split from this file. */
 /* Hint to the GC that we may need to collect */
 void bender_gcpressure(size_t s) {
-    bender_vm.next_collection += s;
+    bender_vm.next_collection += s; BENDER_PRESSURE_CATEGORY(s, BENDER_PRESSURE_EXPLICIT);
 }
 
 

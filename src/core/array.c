@@ -61,7 +61,7 @@ BenderArray *bender_array_vm8(const Bender *elements) {
 static void bender_array_impl(BenderArray *array, int32_t capacity) {
     Bender *data = NULL;
     if (capacity > 0) {
-        bender_vm.next_collection += capacity * sizeof(Bender);
+        bender_vm.next_collection += capacity * sizeof(Bender); BENDER_PRESSURE_CATEGORY(capacity * sizeof(Bender), BENDER_PRESSURE_ARRAY);
         data = (Bender *) bender_array_cells_alloc(capacity);
         if (NULL == data) {
             BENDER_OUT_OF_MEMORY;
@@ -122,7 +122,7 @@ void bender_array_ensure(BenderArray *array, int32_t capacity, int32_t growth) {
         memcpy(newData, old, (size_t) array->count * sizeof(Bender));
         /* First spill owns a full external payload; the inline tail remains
          * part of the GC object, so a capacity delta would undercharge. */
-        bender_vm.next_collection += (size_t) capacity * sizeof(Bender);
+        bender_vm.next_collection += (size_t) capacity * sizeof(Bender); BENDER_PRESSURE_CATEGORY((size_t) capacity * sizeof(Bender), BENDER_PRESSURE_ARRAY);
         array->data = newData;
         array->capacity = capacity;
         array->gc.flags &= ~BENDER_ARRAY_FLAG_INLINE8;
@@ -136,7 +136,7 @@ void bender_array_ensure(BenderArray *array, int32_t capacity, int32_t growth) {
     /* Widen before subtraction for a negative constructor capacity. Keep the
      * existing unsigned size_t pressure accounting, not a new saturation policy. */
     bender_vm.next_collection +=
-        (size_t) ((int64_t) capacity - array->capacity) * sizeof(Bender);
+        (size_t) ((int64_t) capacity - array->capacity) * sizeof(Bender); BENDER_PRESSURE_CATEGORY((size_t) ((int64_t) capacity - array->capacity) * sizeof(Bender), BENDER_PRESSURE_ARRAY);
     array->data = newData;
     array->capacity = capacity;
 }

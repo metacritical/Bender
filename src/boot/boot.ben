@@ -7755,6 +7755,7 @@
      # contiguous block in the amalgamation (layout-sensitive; see
      # docs/internals/gc-module-map.md).
      "src/core/gc_mark.c"
+     "src/core/gc_pressure.c"
      "src/core/gc_sweep.c"
      "src/core/gc_slab.c"
      "src/core/gc_stack.c"
