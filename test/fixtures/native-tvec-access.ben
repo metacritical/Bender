@@ -44,8 +44,47 @@
   (report (string "wrong len " (type v)) (fn [] (access-length v 5))))
 (def n 20000)
 (print "dot " (dot (tvec/new :f64 n 0.5) (tvec/new :f64 n 2) n))
+(var inline-enabled false)
 (when (get (curenv) 'executor-stats)
   (def stats ((get (curenv) 'executor-stats) :value))
+  (set inline-enabled (= ((stats 7) 4) 1))
   (for id 1 8
     (def c (stats id))
     (print "image-executor " id " entries=" (c 0) " vmexits=" (c 4))))
+
+# Test both successful exact-boundary loads and refused adjacent boxed values.
+# Index zero is deliberately literal in access-geti to exercise the immediate form.
+(defn access-geti [v n]
+  (var result nil) (var i 0)
+  (while (< i n) (set result (get v 0)) (++ i)) result)
+(defn boundary-check [name thunk expected]
+  (def [ok value] (protect (thunk)))
+  (assert (if (= expected :error) (not ok) (and ok (= expected value))) name)
+  (print name " " (if ok (string value) "error")))
+(defn boundary-case [kind text boxed expected]
+  (def v (tvec/new kind 1))
+  (tvec/set v 0 boxed)
+  (each [form thunk] [["tvec/get" (fn [] (tvec/get v 0))]
+                      ["in" (fn [] (access-in v 0 5))]
+                      ["get" (fn [] (access-get v 0 5))]
+                      ["geti" (fn [] (access-geti v 5))]
+                      ["call" (fn [] (access-call v 0 5))]
+                      ["loop" (fn [] (dot v (tvec/new :f64 1 1) 1))]]
+    (boundary-check (string "boundary " kind " " text " " form) thunk expected)))
+(boundary-case :u64 "2^53" (int/u64 "9007199254740992") 9007199254740992)
+(boundary-case :u64 "2^53+1" (int/u64 "9007199254740993") :error)
+(boundary-case :s64 "+2^53" (int/s64 "9007199254740992") 9007199254740992)
+(boundary-case :s64 "-2^53" (int/s64 "-9007199254740992") -9007199254740992)
+(boundary-case :s64 "+(2^53+1)" (int/s64 "9007199254740993") :error)
+(boundary-case :s64 "-(2^53+1)" (int/s64 "-9007199254740993") :error)
+
+# Native dot has one normal loop-exit VM transition; exact u64 reads must not
+# add another. Value-only comparison cannot detect a rejected fast load because
+# the VM fallback correctly reads the same value.
+(when inline-enabled
+  (def stats ((get (curenv) 'executor-stats) :value))
+  (def before ((stats 7) 4))
+  (def wide (tvec/new :u64 1 9007199254740992))
+  (assert (= 9007199254740992 (dot wide (tvec/new :f64 1 1) 1)))
+  (def exits (- ((stats 7) 4) before))
+  (assert (= exits 1) (string "boundary loop VM exits: " exits)))
