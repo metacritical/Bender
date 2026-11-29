@@ -42,7 +42,7 @@ static int bn_grow(BNState *s, void **p, size_t *cap, size_t item) {
     void *q = bender_realloc(*p, n * item);
     if (!q) { bn_fail(s); return 0; }
     s->stats.bytes += (n - *cap) * item;
-    s->stats.peak = s->stats.bytes;
+    if (s->stats.bytes > s->stats.peak) s->stats.peak = s->stats.bytes;
     *p = q; *cap = n; return 1;
 }
 /* AI-authored first-stamp ledger. The nonwrapping per-VM serial is unrelated
