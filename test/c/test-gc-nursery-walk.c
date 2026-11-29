@@ -37,6 +37,8 @@ int main(void) {
     assert(callbacks == 1);
     bender_collect_minor();
     assert(callbacks == 2);
+    /* Cross the compact mark epoch rollover while retaining object addresses. */
+    for (int i = 0; i < 20; i++) bender_collect();
     bender_deinit();
     puts("nursery oracle fixture OK"); return 0;
 }

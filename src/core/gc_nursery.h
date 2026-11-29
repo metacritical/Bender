@@ -8,7 +8,12 @@
 #define BENDER_NURSERY_COUNT 0
 #endif
 #if BENDER_NURSERY_COUNT
-#define BENDER_NURSERY_FIELD void *nursery_record;
+#ifdef NDEBUG
+#error BENDER_NURSERY_COUNT requires a debug build
+#endif
+#define BENDER_NURSERY_FIELD void *nursery_record; uint64_t nursery_collection;
+void bender_nursery_stamp(void *head);
+#define BN_STAMP(h) bender_nursery_stamp(h)
 /* Exactly when the oracle suppresses the production minor pruning gate. */
 #define BN_FULL_TRACING_ACTIVE() \
     (bender_vm.nursery_record && BENDER_GC_SCOPED_NARROW != bender_gc_scoped_mode())
@@ -45,6 +50,7 @@ BenderNurseryStats bender_nursery_stats(void);
 #define BN_RETURN() do { if (bender_vm.nursery_record) { fprintf(stderr, "nursery scaffolding: destructive object return\n"); abort(); } } while (0)
 #else
 #define BENDER_NURSERY_FIELD
+#define BN_STAMP(h) ((void)0)
 #define BN_VERIFY(f,s) ((void)0)
 #define BN_BEGIN() ((void)0)
 #define BN_END() ((void)0)

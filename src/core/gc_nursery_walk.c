@@ -218,6 +218,17 @@ static void bn_visit(BNWalk *w, BNNode n) {
          (bender_slab_page_sweepable(bender_slab_page_for(head), bender_vm.gc_minor_phase, w->owner) &&
           !(bender_vm.gc_minor_phase && n.kind == BENDER_FIBER))))
         bn_error(w, "unmarked", &w->nodes[w->current]);
+    /* Threaded abstracts use visit cycles, never the stamp ledger. */
+    if (bender_gc_type(head) != BENDER_MEMORY_THREADED_ABSTRACT) {
+        int eligible = !(head->flags & BENDER_MEM_DISABLED) &&
+            ((!bender_vm.gc_minor_phase && !w->owner) ||
+             (bender_slab_page_sweepable(bender_slab_page_for(head), bender_vm.gc_minor_phase, w->owner) &&
+              !(bender_vm.gc_minor_phase && n.kind == BENDER_FIBER)));
+        BNMark *m = bn_mark_find(w->state, head);
+        if (m) m->seen = 1;
+        if ((eligible || m) && (!m || m->collection != w->state->collection || m->count != 1 || !bender_gc_reachable(head)))
+            bn_error(w, "ledger first-stamp mismatch", &w->nodes[w->current]);
+    }
     if (n.shallow) { w->state->stats.shallow_holders++; return; }
     switch (n.kind) {
         case BENDER_ARRAY: {
@@ -285,6 +296,11 @@ void bender_nursery_verify(BenderFiber *target, int scope) {
     bn_roots(&w, target, scope);
     for (size_t i = 0; i < w.count && !s->stats.incomplete; i++) {
         w.current = i; BNNode n = w.nodes[i]; bn_visit(&w, n);
+    }
+    for (size_t i = 0; i < s->mc; i++) if (s->marks[i].head &&
+        (!s->marks[i].seen || s->marks[i].collection != s->collection || s->marks[i].count != 1)) {
+        fprintf(stderr, "nursery oracle: ledger unexpected first-stamp object=%p\n", s->marks[i].head);
+        w.errors++;
     }
     if (w.errors || s->stats.incomplete) {
         fprintf(stderr, "nursery oracle: FAIL errors=%d incomplete=%d\n", w.errors, s->stats.incomplete); abort();

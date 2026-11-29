@@ -734,6 +734,18 @@ test-gc-nursery-walk: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-walk || exit 1; \
 	done
 
+.PHONY: test-gc-nursery-ledger
+# AI-authored first-stamp omission, duplication and stale-identity probes.
+test-gc-nursery-ledger: test-gc-nursery-walk
+	@for mutation in DROP_STAMP DUP_STAMP STALE_STAMP; do \
+		$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) -DBENDER_NURSERY_COUNT=1 -DBENDER_NURSERY_TEST_$$mutation=1 test/c/test-gc-nursery-walk.c $(CLIBS) -o build/test-gc-nursery-ledger-$$mutation || exit 1; \
+		for arena in 0 1; do \
+			log=build/ledger-$$mutation-$$arena.log; \
+			BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-ledger-$$mutation >$$log 2>&1; status=$$?; \
+			test $$status -ne 0 && grep -q 'nursery oracle: ledger' $$log || { cat $$log; exit 1; }; \
+		done; \
+	done
+
 .PHONY: test-gc-nursery-narrow-global
 # AI-authored global-minor regression; CFLAGS may include ASan instrumentation.
 test-gc-nursery-narrow-global: $(BENDER_TARGET) build/bender.h build/c/bender.c

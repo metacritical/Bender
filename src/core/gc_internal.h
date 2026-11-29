@@ -376,6 +376,10 @@ BENDERGC_EXTERN BENDER_THREAD_LOCAL int env_queue_draining;
 BENDERGC_PRIVATE void bender_stamp_log_push(BenderGCObject *h);
 
 static inline void bender_gc_stamp(BenderGCObject *h, int32_t epoch) {
+#if BENDER_NURSERY_COUNT
+    if (((h->flags & BENDER_MEM_EPOCH_MASK) >> BENDER_MEM_EPOCH_SHIFT) != epoch)
+        BN_STAMP(h);
+#endif
     h->flags = (h->flags & ~BENDER_MEM_EPOCH_MASK) | (epoch << BENDER_MEM_EPOCH_SHIFT);
     if (bender_stamp_log_depth) bender_stamp_log_push(h);
 }

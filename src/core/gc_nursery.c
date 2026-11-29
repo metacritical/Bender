@@ -18,8 +18,12 @@
 #if BENDER_NURSERY_COUNT
 typedef struct { void *holder; int kind; size_t parent, next, first, last; } BNDispatch;
 typedef struct { BenderNurseryEdge edge; size_t next; } BNRecord;
+typedef struct { void *head; uint64_t collection; size_t count; int seen; } BNMark;
 typedef struct {
     BenderNurseryStats stats;
+    BNMark *marks;
+    size_t mc, mn;
+    uint64_t collection;
     BNDispatch *dispatch;
     BNRecord *edge;
     size_t dc, ec, current, root_count;
@@ -41,6 +45,61 @@ static int bn_grow(BNState *s, void **p, size_t *cap, size_t item) {
     s->stats.peak = s->stats.bytes;
     *p = q; *cap = n; return 1;
 }
+/* AI-authored first-stamp ledger. The nonwrapping per-VM serial is unrelated
+ * to the compact production epoch. Entries are never carried across sessions. */
+static size_t bn_mark_hash(void *p) { return ((uintptr_t)p >> 3) * (uintptr_t)2654435761U; }
+static BNMark *bn_mark_find(BNState *s, void *p) {
+    if (!s->mc) return NULL;
+    size_t h = bn_mark_hash(p) & (s->mc - 1);
+    while (s->marks[h].head) {
+        if (s->marks[h].head == p) return &s->marks[h];
+        h = (h + 1) & (s->mc - 1);
+    }
+    return NULL;
+}
+void bender_nursery_stamp(void *head) {
+    BNState *s = bender_vm.nursery_record;
+    if (!s || s->stats.incomplete) return;
+#ifdef BENDER_NURSERY_TEST_DROP_STAMP
+    if (!s->mn) { s->mn++; return; }
+#endif
+    if (!s->mc || (s->mn + 1) > s->mc / 2) {
+        size_t oldcap = s->mc;
+        BNMark *old = s->marks;
+        s->marks = NULL;
+        size_t cap = 0;
+        /* Charge the full replacement while the old hash table is live. */
+        cap = 0;
+        if (oldcap) cap = oldcap;
+        if (oldcap * sizeof(BNMark) > s->stats.cap - s->stats.bytes) {
+            s->marks = old; bn_fail(s); return;
+        }
+        s->stats.bytes += oldcap * sizeof(BNMark);
+        if (!bn_grow(s, (void **)&s->marks, &cap, sizeof(BNMark))) {
+            s->marks = old; return;
+        }
+        memset(s->marks, 0, cap * sizeof(BNMark));
+        s->mc = cap;
+        for (size_t i = 0; i < oldcap; i++) if (old[i].head) {
+            size_t h = bn_mark_hash(old[i].head) & (cap - 1);
+            while (s->marks[h].head) h = (h + 1) & (cap - 1);
+            s->marks[h] = old[i];
+        }
+        bender_free(old);
+        s->stats.bytes -= oldcap * sizeof(BNMark);
+    }
+    size_t h = bn_mark_hash(head) & (s->mc - 1);
+    while (s->marks[h].head && s->marks[h].head != head) h = (h + 1) & (s->mc - 1);
+    BNMark *m = &s->marks[h];
+    if (!m->head) { *m = (BNMark){head, s->collection, 0, 0}; s->mn++; }
+    m->count++;
+#ifdef BENDER_NURSERY_TEST_DUP_STAMP
+    if (s->mn == 2) m->count++;
+#endif
+#ifdef BENDER_NURSERY_TEST_STALE_STAMP
+    if (s->collection >= 17) m->collection = s->collection - 16;
+#endif
+}
 void bender_nursery_begin(void) {
     const char *on = getenv("BENDER_NURSERY_COUNT");
     if (!on || strcmp(on, "1")) return;
@@ -58,6 +117,8 @@ void bender_nursery_begin(void) {
     s->stats.bytes = s->stats.peak = sizeof(*s);
     s->stats.dispatch_size = sizeof(BNDispatch);
     s->stats.edge_size = sizeof(BNRecord);
+    if (bender_vm.nursery_collection == UINT64_MAX) abort();
+    s->collection = ++bender_vm.nursery_collection;
     s->current = SIZE_MAX;
     s->root_count = bender_vm.root_count;
     bender_vm.nursery_record = s;
@@ -68,6 +129,7 @@ void bender_nursery_begin(void) {
 void bender_nursery_end(void) {
     BNState *s = bender_vm.nursery_record;
     if (!s) return;
+    bender_free(s->marks);
     bender_free(s->index); bender_free(s->dispatch); bender_free(s->edge); bender_free(s);
     bender_vm.nursery_record = NULL;
 }
