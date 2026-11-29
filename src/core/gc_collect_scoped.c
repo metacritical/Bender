@@ -266,7 +266,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
     bender_fiber_minor_last_kind = 2;
     /* AI-authored: fallbacks above enter their own guarded collector. */
     bender_vm.gc_signal_boundary = bender_vm.signal_buf;
-    bender_vm.gc_active++;
+    bender_vm.gc_active++; BN_BEGIN();
     BENDER_GC_WORK_TICK(work_gc_fiber_minor);
     size_t stamp_seg = bender_stamp_log_begin();
     bender_gc_epoch_next();
@@ -420,7 +420,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * the wide path exactly as before -- that is the documented
      * "crashes boot image generation deterministically" risk
      * (a739009e), which this change does not touch. */
-    if (NULL != f->proc) {
+    BN_END(); if (NULL != f->proc) {
         bender_sweep_proc_owned(f);
     } else {
         bender_sweep_heaps_owned(f);
@@ -619,7 +619,7 @@ void bender_collect_process(BenderProcess *proc) {
         return;
     }
     bender_vm.gc_signal_boundary = bender_vm.signal_buf;
-    bender_vm.gc_active++;
+    bender_vm.gc_active++; BN_BEGIN();
     BENDER_GC_WORK_TICK(work_gc_process_minor);
     size_t stamp_seg = bender_stamp_log_begin();
     bender_gc_epoch_next();
@@ -681,7 +681,7 @@ void bender_collect_process(BenderProcess *proc) {
     }
     /* P3.5b Slice B: strict process collections sweep O(own) (narrow
      * marking already scoped them; see sweep_proc_owned). */
-    bender_sweep_proc_owned(f);
+    BN_END(); bender_sweep_proc_owned(f);
     bender_stamp_log_end(stamp_seg);
 #ifdef BENDER_GC_COUNT
     g_n_proc++;

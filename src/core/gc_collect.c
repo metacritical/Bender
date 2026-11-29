@@ -84,7 +84,7 @@ void bender_collect_minor(void) {
      * Active state is VM-local, not exchanged on fiber switches, and
      * touches only collection entry/exit, never the allocation hot path. */
     bender_vm.gc_signal_boundary = bender_vm.signal_buf;
-    bender_vm.gc_active++;
+    bender_vm.gc_active++; BN_BEGIN();
     bender_collect_minor_body();
     bender_vm.gc_active--;
     BenderLaneProbe *pr = bender_lane_probe_self();
@@ -224,7 +224,7 @@ static void bender_collect_minor_body(void) {
             abort();
         }
     }
-    bender_sweep_heaps(0);
+    BN_END(); bender_sweep_heaps(0);
     bender_stamp_log_end(stamp_seg);
     bender_vm.gc_minor_phase = 0;
     /* Age surviving young pages. Dirty flags deliberately persist until
@@ -262,7 +262,7 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
 #endif
     if (bender_vm.gc_suspend || bender_vm.gc_active) return;
     bender_vm.gc_signal_boundary = bender_vm.signal_buf;
-    bender_vm.gc_active++;
+    bender_vm.gc_active++; BN_BEGIN();
     BENDER_GC_WORK_TICK(work_gc_major); BENDER_PRESSURE_CHECK("major-entry");
 #ifdef BENDER_GC_COUNT
     g_n_major++;
@@ -294,7 +294,7 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
     }
     bender_mark_roots();
     bender_vm.gc_mark_phase = 0;
-    bender_sweep(); BENDER_PRESSURE_CHECK("major-reset");
+    BN_END(); bender_sweep(); BENDER_PRESSURE_CHECK("major-reset");
     bender_vm.gc_major_live_blocks = bender_vm.block_count;
     bender_vm.next_collection = 0; BENDER_PRESSURE_RESET();
     bender_vm.gc_active--;

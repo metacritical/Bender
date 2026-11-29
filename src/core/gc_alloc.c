@@ -281,7 +281,7 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
  * quarantine drain call it with a page they reused from the previous
  * object; every other caller goes through bender_gc_release below. */
 BENDERGC_PRIVATE void bender_gc_release_on(BenderSlabState *ss, BenderGCObject *mem,
-                                           BenderSlabPage *page) {
+                                           BenderSlabPage *page) { BN_RETURN();
     if (NULL != page) {
         int cls = page->class_index;
         page->live--;

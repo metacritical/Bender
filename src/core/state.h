@@ -29,6 +29,10 @@
 #include <stdint.h>
 #endif
 #include <bender-native-cfun.h>
+#ifndef BENDER_AMALG
+#include "gc_nursery.h"
+#endif
+#line 32 "src/core/state.h"
 
 #ifdef BENDER_EV
 #ifdef BENDER_WINDOWS
@@ -311,7 +315,7 @@ struct BenderVM {
     size_t gc_major_live_blocks;
     int gc_suspend;
     /* AI-authored: VM-wide, never exchanged with a fiber's saved state. */
-    int gc_active;
+    int gc_active; BENDER_NURSERY_FIELD
     jmp_buf *gc_signal_boundary;
     /* The fiber bender_loop_fiber is driving; the event loop uses its
      * completion to know when an implicitly-started lane pool must stop

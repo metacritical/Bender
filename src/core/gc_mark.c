@@ -134,7 +134,7 @@ BENDERGC_PRIVATE int bender_threaded_visited(Bender marker) {
 
 /* Mark a value */
 /* Mark a value */
-BENDER_HOT void bender_mark(Bender x) {
+BENDER_HOT void bender_mark(Bender x) { BN_EDGE(BN_VALUE, x, NULL);
     if (depth) {
         depth--;
         switch (bender_type(x)) {
@@ -245,7 +245,7 @@ BENDERGC_PRIVATE void bender_mark_abstract(void *adata) {
              * are poisoned (type == NULL), nothing left to mark, and
              * reading the freed header is unsound. */
             if (bender_abstract_head(adata)->type && bender_abstract_head(adata)->type->gcmark) {
-                bender_abstract_head(adata)->type->gcmark(adata, bender_abstract_size(adata));
+                BN_PUSH(adata, 0); bender_abstract_head(adata)->type->gcmark(adata, bender_abstract_size(adata)); BN_POP();
             }
         }
         return;
@@ -255,7 +255,7 @@ BENDERGC_PRIVATE void bender_mark_abstract(void *adata) {
         return;
     bender_gc_mark(bender_abstract_head(adata));
     if (bender_abstract_head(adata)->type->gcmark) {
-        bender_abstract_head(adata)->type->gcmark(adata, bender_abstract_size(adata));
+        BN_PUSH(adata, 0); bender_abstract_head(adata)->type->gcmark(adata, bender_abstract_size(adata)); BN_POP();
     }
 }
 
@@ -448,7 +448,7 @@ BENDERGC_PRIVATE void bender_mark_funcdef(BenderFuncDef *def) {
 }
 
 /* Pin a funcdef held only in C state (the per-lane code cache tables). */
-void bender_gc_mark_funcdef_root(BenderFuncDef *def) {
+void bender_gc_mark_funcdef_root(BenderFuncDef *def) { BN_EDGE(BN_FUNCDEF, bender_wrap_nil(), def);
     bender_mark_funcdef(def);
 }
 
@@ -649,7 +649,7 @@ recur:
         bender_mark_abstract(fiber->ev_stream);
     }
     if (fiber->ev_callback) {
-        fiber->ev_callback(fiber, BENDER_ASYNC_EVENT_MARK);
+        BN_PUSH(fiber, 1); fiber->ev_callback(fiber, BENDER_ASYNC_EVENT_MARK); BN_POP();
     }
     /* Pending-registration reverse edge: parked fibers pin their
      * channels (see bender_ev_chanpends_mark). */
@@ -688,7 +688,7 @@ recur:
  * substitute for bender_mark_fiber in any context that needs real
  * reachability (bender_mark_roots / global minor / major must keep
  * using the full deep mark). */
-void bender_gc_mark_fiber_shallow(BenderFiber *fiber) {
+void bender_gc_mark_fiber_shallow(BenderFiber *fiber) { BN_EDGE(BN_SHALLOW, bender_wrap_nil(), fiber);
     if (NULL == fiber || bender_gc_reachable(fiber)) return;
     bender_gc_mark(fiber);
 }

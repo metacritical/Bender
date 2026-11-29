@@ -260,6 +260,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/filewatch.c \
 				   src/core/gc.c \
 				   src/core/gc_mark.c \
+                   src/core/gc_nursery.c \
 				   src/core/gc_pressure.c \
 				   src/core/gc_sweep.c \
 				   src/core/gc_slab.c \
@@ -711,6 +712,18 @@ test-capture-baseline: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		-DC1_BASELINE_AMALGAMATION='"$(abspath build/c/bender.c)"' \
 		test/c/test-capture-baseline.c $(CLIBS) -o build/test-capture-baseline
 	BENDER_LANES=0 $(RUN) ./build/test-capture-baseline
+
+.PHONY: test-gc-nursery
+# AI-authored step-2 scaffolding fixture and recorder-integrity mutation.
+test-gc-nursery: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) -DBENDER_NURSERY_COUNT=1 test/c/test-gc-nursery.c $(CLIBS) -o build/test-gc-nursery
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) -DBENDER_NURSERY_COUNT=1 -DBENDER_NURSERY_TEST_DROP_SHALLOW=1 test/c/test-gc-nursery.c $(CLIBS) -o build/test-gc-nursery-mutant
+	@for arena in 0 1; do \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=0 ./build/test-gc-nursery off || exit 1; \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery || exit 1; \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 BENDER_NURSERY_CAP=256 ./build/test-gc-nursery cap || exit 1; \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-mutant; status=$$?; test $$status -eq 2 || exit 1; \
+	done
 
 # AI-authored C1a pressure regression, including missing-charge mutation.
 .PHONY: test-gc-pressure
