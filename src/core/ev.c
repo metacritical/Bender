@@ -230,6 +230,10 @@ void bender_ev_chanpends_deinit(BenderFiber *f) {
  * list until its next park, but their channel can already be freed.
  * Dead-flagged nodes reference freed fibers (skip), and chan_dead
  * nodes reference freed channels (skip). */
+#ifndef BENDER_AMALG
+#include "gc_nursery_ev.c"
+#endif
+#line 233 "src/core/ev.c"
 void bender_ev_chanpends_mark(BenderFiber *f) {
     BenderChanPendReg *reg = (BenderChanPendReg *) f->chan_pends;
     while (NULL != reg) {

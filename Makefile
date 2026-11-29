@@ -714,7 +714,7 @@ test-capture-baseline: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	BENDER_LANES=0 $(RUN) ./build/test-capture-baseline
 
 .PHONY: test-gc-nursery
-# AI-authored step-2 scaffolding fixture and recorder-integrity mutation.
+# AI-authored recorder fixture and recorder-integrity mutation.
 test-gc-nursery: $(BENDER_TARGET) build/bender.h build/c/bender.c
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) -DBENDER_NURSERY_COUNT=1 test/c/test-gc-nursery.c $(CLIBS) -o build/test-gc-nursery
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) -DBENDER_NURSERY_COUNT=1 -DBENDER_NURSERY_TEST_DROP_SHALLOW=1 test/c/test-gc-nursery.c $(CLIBS) -o build/test-gc-nursery-mutant
@@ -723,6 +723,25 @@ test-gc-nursery: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery || exit 1; \
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 BENDER_NURSERY_CAP=256 ./build/test-gc-nursery cap || exit 1; \
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-mutant; status=$$?; test $$status -eq 2 || exit 1; \
+	done
+
+.PHONY: test-gc-nursery-walk
+# AI-authored independent completeness fixture (focused; no full suite).
+test-gc-nursery-walk: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) -DBENDER_NURSERY_COUNT=1 test/c/test-gc-nursery-walk.c $(CLIBS) -o build/test-gc-nursery-walk
+	@for arena in 0 1; do \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-walk || exit 1; \
+	done
+
+.PHONY: test-gc-nursery-narrow-global
+# AI-authored global-minor regression; CFLAGS may include ASan instrumentation.
+test-gc-nursery-narrow-global: $(BENDER_TARGET) build/bender.h build/c/bender.c
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Ibuild -Isrc/core -Isrc/include $(LDFLAGS) -DBENDER_NURSERY_COUNT=1 test/c/test-gc-nursery-narrow-global.c $(CLIBS) -o build/test-gc-nursery-narrow-global
+	@for arena in 0 1; do \
+		log=$$(mktemp); \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_NURSERY_COUNT=1 BENDER_GC_SCOPED_FULLROOTS=0 ./build/test-gc-nursery-narrow-global >$$log 2>&1 || { cat $$log; exit 1; }; \
+		test "$$(grep -c 'nursery oracle: INDETERMINATE' $$log)" -eq 2 && grep -q 'narrow global minor OK' $$log && ! grep -q 'nursery oracle: FAIL' $$log || { cat $$log; exit 1; }; \
+		echo "narrow global arena=$$arena OK; log=$$log"; \
 	done
 
 # AI-authored C1a pressure regression, including missing-charge mutation.

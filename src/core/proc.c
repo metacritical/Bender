@@ -3005,6 +3005,10 @@ void bender_proc_mailbox_retire(BenderProcess *proc) {
     bender_mb_wake_writers(proc, mb, INT32_MAX);
 }
 
+#ifndef BENDER_AMALG
+#include "gc_nursery_proc.c"
+#endif
+#line 3008 "src/core/proc.c"
 void bender_proc_mailbox_mark(BenderProcess *proc) {
     BenderMailbox *mb = proc->mailbox;
     if (NULL == mb) return;

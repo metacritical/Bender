@@ -1,0 +1,11 @@
+# AI-authored focused narrow-mode fixture. The runner must require the
+# INDETERMINATE diagnostic; this is not a nursery-supported configuration.
+(def n 300)
+(def done (ev/chan 1))
+(def sink (proc/spawn (fn [] (ev/give done (proc/recv))) 8))
+(var head sink)
+(for i 0 n
+  (def downstream head)
+  (set head (proc/spawn (fn [] (proc/send downstream (+ 1 (proc/recv)))) 8)))
+(proc/send head 0)
+(print (ev/take done))

@@ -224,7 +224,7 @@ static void bender_collect_minor_body(void) {
             abort();
         }
     }
-    BN_END(); bender_sweep_heaps(0);
+    BN_VERIFY(NULL, 0); BN_END(); bender_sweep_heaps(0);
     bender_stamp_log_end(stamp_seg);
     bender_vm.gc_minor_phase = 0;
     /* Age surviving young pages. Dirty flags deliberately persist until
@@ -294,7 +294,7 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
     }
     bender_mark_roots();
     bender_vm.gc_mark_phase = 0;
-    BN_END(); bender_sweep(); BENDER_PRESSURE_CHECK("major-reset");
+    BN_VERIFY(NULL, 0); BN_END(); bender_sweep(); BENDER_PRESSURE_CHECK("major-reset");
     bender_vm.gc_major_live_blocks = bender_vm.block_count;
     bender_vm.next_collection = 0; BENDER_PRESSURE_RESET();
     bender_vm.gc_active--;

@@ -8,6 +8,8 @@
 
 The clarification in `copying-nursery-design.md:623–633` (a8a6ddc17) explicitly reserves bulk reclamation and inline backing as separate decisions. Its older N5/N7a table (`:573–575`) is not approval for either. The corrected skip study (`gc-generational-minor-skip-design.md:17–38`, c9710fb18) establishes why barriers cannot justify pruning. N1 remains deferred to N9; **N7a must force complete tracing through old objects**, including promoted arrays, rather than make clean-old pruning effective accidentally.
 
+C1b step-3 clarification (AI-authored): C3 requires FULL scoped mode whenever the nursery is enabled. Narrow scoped mode (`BENDER_GC_SCOPED_FULLROOTS=0`) plus nursery is unsupported until separately designed; the diagnostic oracle reports INDETERMINATE for those collections, not clean. Supported collections assert completeness for sweep-eligible reached objects and require dispatch records for every reached callback holder.
+
 ## 2. What a private unlisted page means here
 
 ### Present representation and its limits

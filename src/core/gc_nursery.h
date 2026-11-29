@@ -1,4 +1,4 @@
-/* AI-authored step-2 scaffolding, NOT a completeness oracle. No roots or census.
+/* AI-authored debug-only recorder and independent completeness oracle. No census.
  * Sessions own raw storage per VM; replay observes dispatch-time values, never
  * calls callbacks or marks. Callers must replay before sweep and end before
  * object reuse. Destructive callback mutation is unsupported. */
@@ -9,15 +9,23 @@
 #endif
 #if BENDER_NURSERY_COUNT
 #define BENDER_NURSERY_FIELD void *nursery_record;
+/* Exactly when the oracle suppresses the production minor pruning gate. */
+#define BN_FULL_TRACING_ACTIVE() \
+    (bender_vm.nursery_record && BENDER_GC_SCOPED_NARROW != bender_gc_scoped_mode())
 typedef enum { BN_VALUE, BN_FUNCDEF, BN_SHALLOW } BenderNurseryEdgeKind;
 typedef struct { BenderNurseryEdgeKind kind; Bender value; void *raw; } BenderNurseryEdge;
 typedef void (*BenderNurseryEmit)(const BenderNurseryEdge *, void *);
 typedef struct {
     size_t bytes, peak, cap, dispatches, edges, dispatch_capacity, edge_capacity;
-    size_t dispatch_size, edge_size;
+    size_t dispatch_size, edge_size, shallow_holders;
     int incomplete;
 } BenderNurseryStats;
 void bender_nursery_begin(void);
+void bender_nursery_verify(BenderFiber *target, int scope);
+void bender_nursery_ev_roots(BenderNurseryEmit emit, void *ctx, int shallow);
+void bender_nursery_ev_edges(BenderFiber *fiber, BenderNurseryEmit emit, void *ctx);
+void bender_nursery_proc_roots(BenderNurseryEmit emit, void *ctx, int cache, int parked, int batch);
+void bender_nursery_proc_mailbox(struct BenderProcess *proc, BenderNurseryEmit emit, void *ctx);
 void bender_nursery_end(void);
 void bender_nursery_push(void *holder, int kind);
 void bender_nursery_pop(void);
@@ -28,6 +36,7 @@ void bender_nursery_edge(BenderNurseryEdgeKind kind, Bender value, void *raw);
  * Runtime-off also returns indeterminate, not a vacuous success. */
 int bender_nursery_replay(void *holder, int kind, BenderNurseryEmit emit, void *ctx);
 BenderNurseryStats bender_nursery_stats(void);
+#define BN_VERIFY(f,s) bender_nursery_verify(f,s)
 #define BN_BEGIN() bender_nursery_begin()
 #define BN_END() bender_nursery_end()
 #define BN_EDGE(k,v,p) bender_nursery_edge(k,v,p)
@@ -36,6 +45,7 @@ BenderNurseryStats bender_nursery_stats(void);
 #define BN_RETURN() do { if (bender_vm.nursery_record) { fprintf(stderr, "nursery scaffolding: destructive object return\n"); abort(); } } while (0)
 #else
 #define BENDER_NURSERY_FIELD
+#define BN_VERIFY(f,s) ((void)0)
 #define BN_BEGIN() ((void)0)
 #define BN_END() ((void)0)
 #define BN_EDGE(k,v,p) ((void)0)

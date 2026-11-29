@@ -189,6 +189,11 @@ void bender_gc_touch(void *obj) {
  * edge goes through bender_gc_barrier. */
 BENDERGC_PRIVATE int bender_gc_minor_skip(BenderGCObject *mem) {
     if (!bender_vm.gc_minor_phase) return 0;
+#if BENDER_NURSERY_COUNT
+    /* The independent oracle checks FULL tracing, including old containers.
+     * This diagnostic-only choice is not a production GC policy change. */
+    if (BN_FULL_TRACING_ACTIVE()) return 0;
+#endif
     /* While any compilation is active, traverse everything: compilation
      * interleaves symbol/env table traffic (macroexpansion resolves and
      * installs bindings, lint tables churn) with macro-fiber collections
