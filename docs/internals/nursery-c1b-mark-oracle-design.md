@@ -71,7 +71,7 @@ Each mutation must fail with the intended verifier diagnostic, while the unmutat
 2. Omit a root-family production seam: independent root inventory detects it.
 3. Suppress one page first-mark increment; duplicate another: ledger/census mismatch.
 4. Suppress shallow/raw funcdef or deferred marking: raw-edge/queue fixture fails.
-5. Omit callback dispatch; omit recording an emitted callback edge: require dispatch-record or edge-ledger diagnostic. Verify callback invocation counters remain unchanged with diagnostics on/off.
+5. Omit a production callback dispatch: independently reachable callback-bearing holders must require a dispatch record. Verify replay reproduces the recorded edge set exactly without invoking callbacks again, and callback invocation counters remain unchanged with diagnostics on/off. Recording and production dispatch belong to the same public mark entry (including typed raw APIs); deleting only the recorder mutates the oracle, not the production graph. A fixture-owned expected edge set can test recorder integrity, but replay alone cannot independently discover an edge omitted by its recorder or an edge an opaque callback never exposes. Completeness for opaque extensions rests on their gcmark contract; no type-specific introspection or second callback invocation is implied.
 6. Reuse stale ledger identity across 15+ collections or recycle an address: identity/epoch fixture fails.
 7. Misapply sweep-owner filtering or ignore a disabled weak hazard: blocked classification fixture fails.
 
