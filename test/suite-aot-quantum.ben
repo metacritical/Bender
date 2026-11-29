@@ -1,9 +1,7 @@
 # Hybrid kernels must not erase the VM's resumable quantum boundaries.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/")) "/bender-aot-quantum-" (os/getpid)))
-(os/execute ["/bin/rm" "-rf" root] :p)
-(os/mkdir root)
+(def root (fresh-root "bender-aot-quantum"))
 (def source (string root "/app.ben"))
 (def binary (string root "/app"))
 (spit source `(defn loop-sum [n]

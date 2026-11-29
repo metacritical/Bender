@@ -107,3 +107,17 @@
   "Get a random directory name"
   []
   (string "tmp_dir_" (slice (string (math/random) ".tmp") 2)))
+
+(defn fresh-root
+  "Atomically create a uniquely named scratch root."
+  [prefix]
+  (def base (or (os/getenv "BENDER_AOT_TEST_ROOT")
+                (os/getenv "XDG_CACHE_HOME")
+                (os/getenv "TMPDIR") "/tmp"))
+  (var created nil)
+  (for _ 0 100
+    (def path (string (string/trimr base "/") "/" prefix "-" (os/getpid) "-" (randdir)))
+    (when (os/mkdir path)
+      (set created path)
+      (break)))
+  (or created (error "could not create a fresh scratch root")))
