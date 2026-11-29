@@ -7,11 +7,8 @@
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
-(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
-                  "/bender-dev-profile-cheap-" (os/getpid)))
-(unless (assert (nil? (os/stat root)) "test root must be unused")
-  (error "refusing to reuse test root"))
-(os/mkdir root)
+(def root (scratch-dir (string (os/getenv "BENDER_AOT_TEST_ROOT" (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
+                               "/bender-dev-profile-cheap-" (os/getpid))))
 (defn path [name] (string root "/" name))
 (def cache (path "cache"))
 # Profiling controls are removed, not emptied: the AOT launcher tests them

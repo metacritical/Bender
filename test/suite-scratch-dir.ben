@@ -1,0 +1,23 @@
+# AI-authored regression: an occupied first candidate is never reused.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def base (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/")
+                  "/bender-scratch-collision-" (os/getpid)))
+(math/seedrandom 7919)
+(def first-random (math/random))
+(def now (os/time))
+(def stale @[])
+(for i 0 5
+  (def candidate (string base "-" (+ now i) "-" first-random "-0"))
+  (when (os/mkdir candidate)
+    (spit (string candidate "/sentinel") "untouched")
+    (array/push stale candidate)))
+(math/seedrandom 7919)
+(def root (scratch-dir base))
+(assert (not (has-value? stale root)) "occupied first candidate is not reused")
+(assert (> (length stale) 0) "created a stale candidate")
+(each candidate stale
+  (assert (= "untouched" (string (slurp (string candidate "/sentinel")))) "stale contents are untouched")
+  (rmrf candidate))
+(end-suite)
+(when (os/stat root) (error "owned scratch directory was not removed"))

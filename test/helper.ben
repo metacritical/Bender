@@ -81,16 +81,6 @@
   (set start-time (os/clock))
   (eprint "Starting suite " suite-name "..."))
 
-(defn end-suite []
-  # Exercise explicit pool shutdown before reporting success, whether lanes
-  # came from BENDER_LANES or proc/lanes-start. Implicit root-completion shutdown
-  # is checked separately by tools/check-lanes.py's parked-actor control.
-  (when (> (proc/lanes) 0) (proc/lanes-stop))
-  (def delta (- (os/clock) start-time))
-  (eprinf "Finished suite %s in %.3f seconds - " suite-name delta)
-  (eprint num-tests-passed " of " num-tests-run " tests passed (" skip-count " skipped).")
-  (if (not= (+ skip-count num-tests-passed) num-tests-run) (os/exit 1)))
-
 (defn rmrf
   "rm -rf in bender"
   [x]
@@ -102,6 +92,33 @@
                  (os/rmdir x))
     (os/rm x))
   nil)
+
+(def scratch-roots @[])
+
+(defn scratch-dir
+  "Atomically create a private directory from a PID-named prefix."
+  [prefix]
+  (var attempt 0)
+  (var result nil)
+  (while (nil? result)
+    (def path (string prefix "-" (os/time) "-" (math/random) "-" attempt))
+    (when (os/mkdir path)
+      (array/push scratch-roots path)
+      (set result path))
+    (++ attempt))
+  result)
+
+(defn end-suite []
+  # Exercise explicit pool shutdown before reporting success, whether lanes
+  # came from BENDER_LANES or proc/lanes-start. Implicit root-completion shutdown
+  # is checked separately by tools/check-lanes.py's parked-actor control.
+  (when (> (proc/lanes) 0) (proc/lanes-stop))
+  (each path scratch-roots (rmrf path))
+  (array/clear scratch-roots)
+  (def delta (- (os/clock) start-time))
+  (eprinf "Finished suite %s in %.3f seconds - " suite-name delta)
+  (eprint num-tests-passed " of " num-tests-run " tests passed (" skip-count " skipped).")
+  (if (not= (+ skip-count num-tests-passed) num-tests-run) (os/exit 1)))
 
 (defn randdir
   "Get a random directory name"

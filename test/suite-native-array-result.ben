@@ -2,7 +2,9 @@
 # :array callee result without confusing the C pointer with a double.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def root (fresh-root "bender-native-array-result-suite"))
+(def root (scratch-dir (string (or (os/getenv "BENDER_AOT_TEST_ROOT")
+                                   (os/getenv "XDG_CACHE_HOME") "/tmp")
+                               "/bender-native-array-result-suite-" (os/getpid))))
 (def source (string root "/app.ben"))
 (def binary (string root "/app"))
 (spit source `

@@ -1,10 +1,8 @@
 # AI-authored embedded-constant gate (plain and native image builders).
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
-                  "/tvec-aot-" (os/getpid)))
-(assert (nil? (os/stat root)) "unused scratch root")
-(os/mkdir root)
+(def root (scratch-dir (string (os/getenv "BENDER_AOT_TEST_ROOT" (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
+                               "/tvec-aot-" (os/getpid))))
 (each native [false true]
   (def output (string root (if native "/native" "/plain")))
   (def args @["./build/bender" "--aot" "test/tvec-aot-constant.ben" "-o" output])

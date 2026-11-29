@@ -7,7 +7,8 @@
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
-(def root (fresh-root "bender-development-profile-suite"))
+(def root (scratch-dir (string (os/getenv "BENDER_AOT_TEST_ROOT" (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
+                               "/bender-development-profile-suite-" (os/getpid))))
 (def source (string root "/app.ben"))
 (spit source "(defn hot [x] (+ x 1))\n(for i 0 40 (hot i))\n")
 (def cache (string root "/cache"))
@@ -106,5 +107,5 @@
         "changed source cannot join previous aggregate")
 (assert (= 5 (length (run-files source-dir)))
         "changed-source run never publishes completed evidence")
-(rmrf root)
+(os/execute ["/bin/rm" "-rf" root] :p)
 (end-suite)

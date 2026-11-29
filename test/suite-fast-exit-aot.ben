@@ -8,11 +8,8 @@
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
-(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" (os/getenv "TMPDIR" "/tmp"))
-                  "/bender-fast-exit-aot-" (os/getpid)))
-(unless (assert (nil? (os/stat root)) "test root must be unused")
-  (error "refusing to reuse test root"))
-(os/mkdir root)
+(def root (scratch-dir (string (os/getenv "BENDER_AOT_TEST_ROOT" (os/getenv "TMPDIR" "/tmp"))
+                               "/bender-fast-exit-aot-" (os/getpid))))
 (defn path [name] (string root "/" name))
 
 (def mode-file "build/.native-executors-mode")
