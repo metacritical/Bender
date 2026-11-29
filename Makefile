@@ -526,6 +526,13 @@ test-callback-refresh: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) 
 		test/c/test-vm-callback-refresh.c $(CLIBS) -o build/test-vm-callback-refresh
 	BENDER_LANES=0 BENDER_LANE_PAGES=1 $(RUN) ./build/test-vm-callback-refresh
 
+# AI-authored locale and snprintf boundary contract (POSIX locale APIs).
+.PHONY: test-number-locale
+test-number-locale: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) $(LDFLAGS) test/c/test-number-locale.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-number-locale
+	$(RUN) ./build/test-number-locale
+	$(RUN) ./$(BENDER_TARGET) test/suite-number-locale.ben
+
 # AI-authored POSIX signal callback inheritance regression.
 .PHONY: test-fork-signals
 test-fork-signals: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)

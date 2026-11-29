@@ -54,7 +54,7 @@ static void number_to_string_b(BenderBuffer *buffer, double x) {
         count = 1;
         buffer->data[buffer->count] = '0';
     } else {
-        count = snprintf((char *) buffer->data + buffer->count, BUFSIZE, fmt, x);
+        count = bender_number_snprintf((char *) buffer->data + buffer->count, BUFSIZE, fmt, x);
     }
     buffer->count += count;
 }
@@ -1010,7 +1010,7 @@ void bender_formatbv(BenderBuffer *b, const char *format, va_list args) {
                 case 'g':
                 case 'G': {
                     double d = va_arg(args, double);
-                    nb = snprintf(item, MAX_ITEM, form, d);
+                    nb = bender_number_snprintf(item, MAX_ITEM, form, d);
                     break;
                 }
                 case 's':
@@ -1193,7 +1193,7 @@ void bender_buffer_format(
                 case 'g':
                 case 'G': {
                     double d = bender_getnumber(argv, arg);
-                    nb = snprintf(item, MAX_ITEM, form, d);
+                    nb = bender_number_snprintf(item, MAX_ITEM, form, d);
                     break;
                 }
                 case 's': {

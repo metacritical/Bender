@@ -47,6 +47,7 @@
 #endif
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define BENDER_NUMBER_LENGTH_RIDICULOUS 0xFFFF
@@ -531,17 +532,126 @@ int bender_scan_numeric(
 
 #endif
 
+/* AI-authored: an immutable C numeric locale, shared safely across lanes. */
+#include <locale.h>
+#if defined(__APPLE__)
+#include <xlocale.h>
+#endif
+#if !defined(_WIN32) && !defined(LC_NUMERIC_MASK)
+#define BENDER_NUMBER_LOCALE_FALLBACK
+#endif
+#if defined(BENDER_NUMBER_LOCALE_FALLBACK)
+/* Portable targets can opt in explicitly; no thread/locale_t dependency. */
+#elif defined(_WIN32)
+#include <windows.h>
+static INIT_ONCE number_locale_once = INIT_ONCE_STATIC_INIT;
+static _locale_t number_locale;
+static BOOL CALLBACK number_locale_init(PINIT_ONCE once, PVOID parameter, PVOID *context) {
+    (void)once; (void)parameter; (void)context;
+    number_locale = _create_locale(LC_NUMERIC, "C");
+    return number_locale != NULL;
+}
+#else
+#include <pthread.h>
+static pthread_once_t number_locale_once = PTHREAD_ONCE_INIT;
+static locale_t number_locale;
+static void number_locale_init(void) {
+    number_locale = newlocale(LC_NUMERIC_MASK, "C", (locale_t) 0);
+}
+#endif
+
+#if defined(BENDER_NUMBER_LOCALE_FALLBACK) || !defined(_WIN32)
+static int number_snprintf_fallback(char *dst, size_t size, const char *fmt, double x) {
+    /* Format completely before normalizing, even when the caller truncates.
+     * As with libc, do not race process-wide setlocale on this fallback. */
+    char local[512];
+    char *out = local;
+    int count = snprintf(local, sizeof(local), fmt, x);
+    if (count < 0) return count;
+    if ((size_t) count >= sizeof(local)) {
+        out = malloc((size_t) count + 1);
+        if (!out) bender_panic("out of memory formatting number");
+        int retry = snprintf(out, (size_t) count + 1, fmt, x);
+        if (retry != count) { free(out); return -1; }
+    }
+    const char *point = localeconv()->decimal_point;
+    size_t length = strlen(point);
+    if (length && strcmp(point, ".")) {
+        char *at = strstr(out, point);
+        if (at) {
+            *at = '.';
+            memmove(at + 1, at + length, strlen(at + length) + 1);
+            count -= (int) (length - 1);
+            /* libc field widths count bytes, so restore padding removed by
+             * compacting a multibyte decimal separator. */
+            const char *f = fmt + 1;
+            int left = 0, zero = 0, width = 0;
+            while (*f == '-' || *f == '+' || *f == ' ' || *f == '#' || *f == '0') {
+                if (*f == '-') left = 1;
+                if (*f == '0') zero = 1;
+                f++;
+            }
+            while (*f >= '0' && *f <= '9') width = width * 10 + (*f++ - '0');
+            if (width > count) {
+                int padding = width - count;
+                if (left) {
+                    memset(out + count, ' ', padding);
+                } else {
+                    int offset = 0;
+                    if (zero) {
+                        if (out[0] == '-' || out[0] == '+' || out[0] == ' ') offset++;
+                        if (out[offset] == '0' && (out[offset + 1] == 'x' || out[offset + 1] == 'X')) offset += 2;
+                    }
+                    memmove(out + offset + padding, out + offset, count - offset);
+                    memset(out + offset, zero ? '0' : ' ', padding);
+                }
+                count = width;
+                out[count] = 0;
+            }
+        }
+    }
+    if (size) {
+        size_t copied = (size_t) count < size - 1 ? (size_t) count : size - 1;
+        memcpy(dst, out, copied);
+        dst[copied] = 0;
+    }
+    if (out != local) free(out);
+    return count;
+}
+#endif
+
+int bender_number_snprintf(char *dst, size_t size, const char *fmt, double x) {
+#if defined(BENDER_NUMBER_LOCALE_FALLBACK)
+    return number_snprintf_fallback(dst, size, fmt, x);
+#elif defined(_WIN32)
+    if (!InitOnceExecuteOnce(&number_locale_once, number_locale_init, NULL, NULL))
+        bender_panic("cannot create numeric locale");
+    int count = _scprintf_l(fmt, number_locale, x);
+    if (count < 0) return count;
+    if (size) {
+        _snprintf_s_l(dst, size, _TRUNCATE, fmt, number_locale, x);
+    }
+    return count;
+#else
+    if (pthread_once(&number_locale_once, number_locale_init))
+        return number_snprintf_fallback(dst, size, fmt, x);
+    if (!number_locale) bender_panic("cannot create numeric locale");
+#if defined(__APPLE__) || defined(__FreeBSD__)
+    return snprintf_l(dst, size, number_locale, fmt, x);
+#else
+    locale_t previous = uselocale(number_locale);
+    if (!previous) bender_panic("cannot select numeric locale");
+    int count = snprintf(dst, size, fmt, x);
+    if (!uselocale(previous)) bender_panic("cannot restore numeric locale");
+    return count;
+#endif
+#endif
+}
+
 void bender_buffer_dtostr(BenderBuffer *buffer, double x) {
 #define BUFSIZE 32
     bender_buffer_extra(buffer, BUFSIZE);
-    int count = snprintf((char *) buffer->data + buffer->count, BUFSIZE, "%.17g", x);
+    int count = bender_number_snprintf((char *) buffer->data + buffer->count, BUFSIZE, "%.17g", x);
 #undef BUFSIZE
-    /* fix locale issues with commas */
-    for (int i = 0; i < count; i++) {
-        char c = buffer->data[buffer->count + i];
-        if (c == ',') {
-            buffer->data[buffer->count + i] = '.';
-        }
-    }
     buffer->count += count;
 }

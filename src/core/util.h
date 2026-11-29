@@ -36,6 +36,9 @@
 #include <stdbool.h>
 #include <math.h>
 
+/* Locale-independent libc double formatting; preserves C-locale spelling. */
+int bender_number_snprintf(char *dst, size_t size, const char *fmt, double x);
+
 /* AI-authored 32-bit shift semantics: never shift signed values or by 32. */
 static inline int32_t bender_shift_signed(uint32_t u) {
     return (int32_t)(u <= INT32_MAX ? (int64_t)u : (int64_t)u - INT64_C(4294967296));

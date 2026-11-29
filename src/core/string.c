@@ -548,7 +548,9 @@ BENDER_CORE_FN(cfun_string_join,
 BENDER_CORE_FN(cfun_string_format,
               "(string/format fmt & args)",
               "Similar to C's `snprintf()`, but specialized for working with "
-              "Bender values. Returns a new string.\n"
+              "Bender values. Returns a new string. Floating-point conversions always "
+              "use the C numeric locale (a dot decimal point), as do buffer/format "
+              "and printed number descriptions.\n"
               "\n"
               "The following conversion specifiers are supported (upper "
               "case variants generate upper case output):\n"

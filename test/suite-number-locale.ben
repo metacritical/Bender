@@ -1,0 +1,38 @@
+# AI-authored numeric locale regression. Compare existing C-locale spelling;
+# describe deliberately has 15 significant digits and normalizes negative zero.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def original (os/setlocale nil :numeric))
+(os/setlocale "C" :numeric)
+(def locale-numbers @[0.1 1e-310 1.7976931348623157e308 -0.0 (/ 0 0) (/ 1 0) (/ -1 0) 0 42 1e21])
+(defn snapshot []
+  (def out @[])
+  (each x locale-numbers
+    (array/push out (describe x) (string/format "%q" x)
+      (try (string/format "%j" x) ([_] :not-jdn)))
+    (each fmt (if (> (math/abs x) 1e100) ["%g" "%e" "%G" "%E" "%a" "%A"] ["%g" "%f" "%e" "%G" "%E" "%a" "%A" "%020.8f"])
+      (array/push out (string/format fmt x)
+        (string (buffer/format @"" fmt x))))
+    (def captured @"")
+    (with-dyns [:out captured] (pp x))
+    (array/push out (string captured)))
+  out)
+(def baseline (snapshot))
+(var tested 0)
+(each locale ["de_DE.UTF-8" "fr_FR.UTF-8" "de_DE" "fr_FR" "nl_NL.UTF-8" "fa_IR.UTF-8"]
+  (when (try (os/setlocale locale :numeric) ([_] nil))
+    (++ tested)
+    (assert (deep= baseline (snapshot)) (string "locale output: " locale))
+    (assert (= 255 (length (string/format "%.99f" 1e154))) "large fixed buffer boundary")
+    (assert (= 0.1 (scan-number "0.1")) "scan-number decimal point")
+    # JDN explicitly rejects non-finite locale-numbers; baseline checks cover their spelling.
+    (each x locale-numbers
+      (when (and (= x x) (not (= (math/abs x) (/ 1 0))))
+        (def y (parse (string/format "%j" x)))
+        (assert (= x y) "exact JDN round trip")))
+    (each x [0.1 0 42 1e21]
+      (assert (= x (parse (describe x))) "describe round trip")
+      (assert (= x (parse (string/format "%q" x))) "%q round trip"))))
+(os/setlocale original :numeric)
+(when (= tested 0) (print "SKIP: no optional numeric locales installed"))
+(end-suite)
