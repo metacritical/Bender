@@ -517,6 +517,19 @@ test-array-cells-poison: build/c/bender.c
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG $(LDFLAGS) -DARRAY_CELLS_AMALGAMATION='"$(abspath build/c/bender.c)"' test/c/test-array-cells-poison.c $(CLIBS) -o build/test-array-cells-poison
 	BENDER_ARRAY_CELLS=1 $(RUN) ./build/test-array-cells-poison
 
+# AI-authored collection-callback reentrancy regression, both arena modes.
+.PHONY: test-gc-reentrant
+test-gc-reentrant: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		test/c/test-gc-reentrant.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-gc-reentrant
+	@for arena in 0 1; do for kind in ordinary registry mark fiber process ev resume caught; do \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
+		$(RUN) ./build/test-gc-reentrant $$kind || exit 1; done; done
+	@for kind in panic-finalizer panic-mark; do \
+		BENDER_LANES=0 $(RUN) ./build/test-gc-reentrant $$kind > build/test-gc-reentrant-$$kind.log 2>&1; status=$$?; \
+		test $$status -eq 134 || exit 1; \
+		grep -q 'fatal: collection callback must not raise or signal' build/test-gc-reentrant-$$kind.log || exit 1; done
+
 .PHONY: test-callback-refresh
 test-callback-refresh: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) build/c/bender.c
 	$(PYTHON) test/callback-refresh-source-order.py
@@ -717,7 +730,7 @@ test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-gc-reentrant test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 

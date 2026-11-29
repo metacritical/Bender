@@ -562,7 +562,8 @@ BENDER_CORE_FN(bender_core_gensym,
 
 BENDER_CORE_FN(bender_core_gccollect,
               "(gccollect)",
-              "Run the garbage collector to free unreachable values.") {
+              "Run the garbage collector to free unreachable values. Has no effect while collection "
+              "is suspended or already running; the next collection occurs when later pressure crosses its threshold.") {
     (void) argv;
     bender_fixarity(argc, 0);
     bender_collect();

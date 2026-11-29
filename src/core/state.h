@@ -310,6 +310,9 @@ struct BenderVM {
      * next major's pressure budget. */
     size_t gc_major_live_blocks;
     int gc_suspend;
+    /* AI-authored: VM-wide, never exchanged with a fiber's saved state. */
+    int gc_active;
+    jmp_buf *gc_signal_boundary;
     /* The fiber bender_loop_fiber is driving; the event loop uses its
      * completion to know when an implicitly-started lane pool must stop
      * (a program's last form is its program's end). */

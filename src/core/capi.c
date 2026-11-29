@@ -68,6 +68,13 @@ BENDER_NO_RETURN static void bender_top_level_signal(const char *msg) {
 }
 
 void bender_signalv(BenderSignal sig, Bender message) {
+    /* AI-authored: unwinding would abandon partial marks, detached sweep
+     * chains and registry iterators. Collection callbacks must not raise. */
+    if (bender_vm.gc_active &&
+            bender_vm.signal_buf == bender_vm.gc_signal_boundary) {
+        fputs("fatal: collection callback must not raise or signal\n", stderr);
+        abort();
+    }
     if (bender_vm.return_reg != NULL) {
         /* Should match logic in bender_call for coercing everything not ok to an error (no awaits, yields, etc.) */
         if (bender_vm.coerce_error && sig != BENDER_SIGNAL_OK) {

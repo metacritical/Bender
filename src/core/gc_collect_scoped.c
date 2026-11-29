@@ -230,7 +230,7 @@ void bender_fiber_gc_retire_lists(BenderFiber *f) {
 
 void bender_collect_fiber_minor(BenderFiber *f) {
     BenderSlabState *ss;
-    if (bender_vm.gc_suspend) return;
+    if (bender_vm.gc_suspend || bender_vm.gc_active) return;
     if (BENDER_GC_SCOPED_GLOBAL == bender_gc_scoped_mode()) {
         bender_fiber_minor_last_kind = 0;
         bender_collect_minor();
@@ -264,6 +264,9 @@ void bender_collect_fiber_minor(BenderFiber *f) {
         return;
     }
     bender_fiber_minor_last_kind = 2;
+    /* AI-authored: fallbacks above enter their own guarded collector. */
+    bender_vm.gc_signal_boundary = bender_vm.signal_buf;
+    bender_vm.gc_active++;
     BENDER_GC_WORK_TICK(work_gc_fiber_minor);
     size_t stamp_seg = bender_stamp_log_begin();
     bender_gc_epoch_next();
@@ -435,6 +438,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
 #endif
     bender_vm.gc_minor_phase = 0;
     bender_fiber_minor_reset(f);
+    bender_vm.gc_active--;
 }
 
 /* P3.4 selective C roots for per-proc majors: everything mark_roots
@@ -579,7 +583,7 @@ BENDERGC_PRIVATE void bender_proc_verify(BenderProcess *proc, BenderGCObject **c
 void bender_collect_process(BenderProcess *proc) {
     /* The NULL-proc fallback short-circuits before assigning f. */
     BenderFiber *f = NULL;
-    if (bender_vm.gc_suspend) return;
+    if (bender_vm.gc_suspend || bender_vm.gc_active) return;
     /* Stuck remember set: cross-fiber stores past BENDER_XFB_MAX go
      * unrecorded, so the narrow per-proc mark+sweep would free young
      * blocks still referenced from old foreign containers (the
@@ -614,6 +618,8 @@ void bender_collect_process(BenderProcess *proc) {
         bender_fiber_minor_reset(f);
         return;
     }
+    bender_vm.gc_signal_boundary = bender_vm.signal_buf;
+    bender_vm.gc_active++;
     BENDER_GC_WORK_TICK(work_gc_process_minor);
     size_t stamp_seg = bender_stamp_log_begin();
     bender_gc_epoch_next();
@@ -682,4 +688,5 @@ void bender_collect_process(BenderProcess *proc) {
 #endif
     bender_vm.gc_minor_phase = 0;
     bender_fiber_minor_reset(f);
+    bender_vm.gc_active--;
 }

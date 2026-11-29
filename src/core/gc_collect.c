@@ -78,9 +78,15 @@ BenderLaneProbe *bender_lane_probe_self(void) {
 }
 
 void bender_collect_minor(void) {
-    if (bender_vm.gc_suspend) return;
+    if (bender_vm.gc_suspend || bender_vm.gc_active) return;
     uint64_t t0 = bender_probe_now_ns();
+    /* AI-authored: collection callbacks must not reenter the collector.
+     * Active state is VM-local, not exchanged on fiber switches, and
+     * touches only collection entry/exit, never the allocation hot path. */
+    bender_vm.gc_signal_boundary = bender_vm.signal_buf;
+    bender_vm.gc_active++;
     bender_collect_minor_body();
+    bender_vm.gc_active--;
     BenderLaneProbe *pr = bender_lane_probe_self();
     double ns = (double) (bender_probe_now_ns() - t0);
     pr->gminor += 1;
@@ -137,8 +143,11 @@ static BenderSlabCensus bender_slab_census(void) {
     return c;
 }
 
+/* A request made by a collection callback is a no-op, not a recursive
+ * collection or an immediate post-sweep retry. Later pressure must cross
+ * the normal threshold to trigger the next collection. */
 void bender_collect(void) {
-    if (bender_vm.gc_suspend) {
+    if (bender_vm.gc_suspend || bender_vm.gc_active) {
         bender_collect_body(); /* keeps its own suspend handling */
         return;
     }
@@ -251,7 +260,9 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
             g_n_minor, g_n_major, g_n_owned, g_n_proc);
     fflush(stderr);
 #endif
-    if (bender_vm.gc_suspend) return;
+    if (bender_vm.gc_suspend || bender_vm.gc_active) return;
+    bender_vm.gc_signal_boundary = bender_vm.signal_buf;
+    bender_vm.gc_active++;
     BENDER_GC_WORK_TICK(work_gc_major); BENDER_PRESSURE_CHECK("major-entry");
 #ifdef BENDER_GC_COUNT
     g_n_major++;
@@ -286,6 +297,7 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
     bender_sweep(); BENDER_PRESSURE_CHECK("major-reset");
     bender_vm.gc_major_live_blocks = bender_vm.block_count;
     bender_vm.next_collection = 0; BENDER_PRESSURE_RESET();
+    bender_vm.gc_active--;
     /* NOTE (Phase 2a root discipline): scratch memory is deliberately NOT
      * reclaimed here. Scratch lifetimes belong to their C scopes (compile
      * buffers, vectors, table storage, ...), which routinely span Bender

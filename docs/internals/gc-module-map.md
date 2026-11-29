@@ -106,6 +106,64 @@ it moved (C4 later added a seventh, `bender_gcalloc_slow` in `gc_barrier.c`): `b
 `make test-layout` reports 36 of 38 hot functions checked with `run_vm` at
 page offset 0 (after C4; 35 of 37 before it).
 
+## Collection callback reentrancy
+
+AI-authored robustness fix: active global major/minor and scoped collections
+hold a distinct VM-wide `gc_active` counter across marking, sweep, and finalizer
+phases. Unlike caller-managed `gc_suspend`, this counter is not exchanged on
+fiber switches. `bender_collect` / `gccollect` requests during that interval are
+no-ops; there is no immediate retry or pending-request loop. The next collection
+happens when later pressure crosses its threshold (major exit resets pressure,
+including allocations made by finalizers). Plain allocation never starts a
+collection, and this guard adds no allocation or interpreter hot-path work.
+Each lane/thread owns a separate VM, so this is a local exclusion, not a
+cross-thread collector lock. Scoped fallback paths enter the guarded collector
+they delegate to.
+
+Callbacks must not signal or raise across the collection frame: partial marking
+or sweeping cannot be unwound safely. Collection entry records the current
+signal handler; `bender_signalv` aborts with a clear fatal message if that outer
+handler would be targeted. Errors caught by a callback's own inner `bender_try`
+remain supported, as do signals contained in a resumed fiber. The normal
+well-nested try/restore contract means any outward propagation encounters the
+recorded boundary before an older handler. The public VM save/load contract
+(`bender.h`) requires a quiescent boundary; swapping VM snapshots during a
+collection callback is unsupported.
+
+Collection callbacks (source locations are call sites):
+
+- `gc_mark.c:248,258`: abstract `gcmark`, threaded and ordinary respectively.
+  Marking is in progress, with epochs, deferred roots and registry visit stamps
+  owned by the outer collection.
+- `gc_mark.c:652`: fiber `ev_callback(BENDER_ASYNC_EVENT_MARK)`, during traversal
+  of a live fiber's roots/stack.
+- `gc_sweep.c:91,94`: abstract `gcperthread` and `gc`, normally while draining
+  a detached quarantine chain. Those blocks are no longer listed, but their
+  slab live counts include them until their callbacks return and storage frees.
+- `gc_sweep.c:455`: threaded registry `gcperthread`, while iterating cached
+  table storage before decrementing the claim and tombstoning the slot.
+- `value.c:358,253`: abstract `hash` and `compare`, indirectly through
+  threaded-registry table lookups/insertion/tombstoning during mark or sweep.
+  `compare` is needed only for distinct colliding keys of the same type.
+  These run with the outer mark/sweep traversal and registry state active.
+
+These are the collector's dispatches; extension callbacks can of course invoke
+other application callbacks transitively. All are covered by the same active
+collection suspension.
+
+Before the guard, any of these extension callbacks could explicitly call
+`bender_collect` (or a minor entry) and corrupt the outer collection's state.
+The AI-authored `test/c/test-gc-reentrant.c` proves both finalizer entry paths
+cannot advance the collection cycle recursively and that later collection
+still runs. With heap verification enabled, the pre-fix ordinary-finalizer
+case aborts with `slab-live(major): ... live 2, listed 1`.
+
+Scratch finalizers (`gc_roots.c:52`) and shutdown callbacks
+(`gc_teardown.c:283,317`; inline/home teardown in `abstract.c`) are distinct
+non-collection teardown paths, not additional normal collection dispatches.
+Threaded refcount-zero sweep posts a home teardown callback; the event loop
+executes it later rather than reentrantly inside collection.
+
 ## Observable differences
 
 `bender_assert` failure messages report the new file names and line numbers,
