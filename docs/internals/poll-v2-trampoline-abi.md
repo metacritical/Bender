@@ -203,9 +203,11 @@ There is no prediction of loads, nanoseconds, ratio, throughput neutrality or ne
 
 Correctness acceptance additionally requires a state-machine trace matrix covering all section 5 paths; callback-local catch during GC versus forbidden crossing; same-offset frame reuse; normal and injected frozen resumes; host/fiber nested parking; terminal-phase allocation refusal; pending plus every conflicting exit; real unwind cancellation exactly once; FRAME origin/target distinction; cookie replay/false/stale/null outputs; ID/resource exhaustion at every issuance boundary; save/load with only parked native ancestors; single-thread fork caller survival and threaded-fork refusal; unsupported/no-interrupt builds; direct/lazy/private ambiguity; DSO lifetime contract; and old precompiled v1 coexistence. Test all emitter PC/slot/effect traces, debugger/mutation invalidation and count differential behavior at 1/2/200. A missing hook audit or incomplete metadata validation blocks implementation acceptance even if tests happen to pass.
 
-## 10. Explicit user decisions still required
+## 10. User decisions
 
-These are proposals awaiting approval, not silently exercised authority:
+**Status (2026-11-28): the user approved all eight decisions below as proposed.** Implementation proceeds in count mode first, behavior-identical, with §9 as the acceptance gate.
+
+The decisions, as they were put to the user:
 
 1. Accept the separate major-2 symbol/header family, pointer-scoped invocation plus value handle, exact 80-byte result, statuses, descriptor fields/limits/capabilities and unsupported-target policy.
 2. **Callback authority:** require suspension before arbitrary callback/allocating/finalizer/VM seams, explicit cookie resume with fresh invocation ID, and strict terminal pending phase with all potentially allocating publication before polling. Callback-local catches remain legal; crossing a GC boundary remains fatal.
