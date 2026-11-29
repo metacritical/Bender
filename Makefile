@@ -770,6 +770,17 @@ test-gc-nursery-narrow-global: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		echo "narrow global arena=$$arena OK; log=$$log"; \
 	done
 
+# AI-authored diagnostic routing regression; the prerequisite checks stderr mode.
+.PHONY: test-gc-diag-log
+test-gc-diag-log: test-gc-nursery-narrow-global
+	@for arena in 0 1; do \
+		log=$$(mktemp); err=$$(mktemp); \
+		BENDER_GC_DIAG_LOG=$$log BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_NURSERY_COUNT=1 BENDER_GC_SCOPED_FULLROOTS=0 ./build/test-gc-nursery-narrow-global 2>$$err || exit 1; \
+		test "$$(grep -c 'nursery oracle: INDETERMINATE' $$log)" -eq 2 && ! grep -q 'nursery oracle:' $$err || exit 1; \
+		BENDER_GC_DIAG_LOG=/dev/null/no-such-file BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_NURSERY_COUNT=1 BENDER_GC_SCOPED_FULLROOTS=0 ./build/test-gc-nursery-narrow-global 2>$$err || exit 1; \
+		test "$$(grep -c 'gc diagnostics: cannot open log' $$err)" -eq 1 && test "$$(grep -c 'nursery oracle: INDETERMINATE' $$err)" -eq 2 || exit 1; \
+	done
+
 # AI-authored C1a pressure regression, including missing-charge mutation.
 .PHONY: test-gc-pressure
 test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c

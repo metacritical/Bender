@@ -373,6 +373,9 @@ BENDERGC_EXTERN BENDER_THREAD_LOCAL int env_queue_draining;
  * so stale bits self-invalidate. The stamp helper is header-local (static
  * inline), the same treatment the bytecode split gave its bitset helpers.
  * ---------------------------------------------------------------------- */
+#if BENDER_GC_PRESSURE_ORACLE || BENDER_NURSERY_COUNT
+void bender_gc_diag_printf(const char *format, ...);
+#endif
 BENDERGC_PRIVATE void bender_stamp_log_push(BenderGCObject *h);
 
 static inline void bender_gc_stamp(BenderGCObject *h, int32_t epoch) {

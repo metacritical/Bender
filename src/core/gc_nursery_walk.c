@@ -21,19 +21,18 @@ static size_t bn_hash(void *p, int kind) {
     x ^= x >> 17; x *= (uintptr_t)0xed5ad4bbU; x ^= x >> 11;
     return (size_t)(x ^ (unsigned)kind);
 }
-static void bn_path(BNWalk *w, size_t n) {
-    /* Bound output, not traversal; report the immediate edge and ancestors. */
-    for (unsigned i = 0; n != SIZE_MAX && i < 24; i++) {
-        fprintf(stderr, "%s%s", i ? " <- " : "", w->nodes[n].label);
-        n = w->nodes[n].parent;
-    }
-    if (n != SIZE_MAX) fprintf(stderr, " <- ...");
-}
 static void bn_error(BNWalk *w, const char *why, BNNode *n) {
     if (w->errors++ < 16) {
-        fprintf(stderr, "nursery oracle: %s type=%d object=%p path=", why, n->kind, n->ptr);
-        bn_path(w, (size_t)(n - w->nodes));
-        fputc('\n', stderr);
+        /* Labels are bounded by the walk's fixed edge vocabulary. */
+        char path[4096]; size_t used = 0, index = (size_t)(n - w->nodes);
+        path[0] = 0;
+        for (unsigned i = 0; index != SIZE_MAX && i < 24; i++) {
+            int k = snprintf(path + used, sizeof(path) - used, "%s%s", i ? " <- " : "", w->nodes[index].label);
+            if (k < 0 || (size_t)k >= sizeof(path) - used) break;
+            used += (size_t)k; index = w->nodes[index].parent;
+        }
+        if (index != SIZE_MAX) snprintf(path + used, sizeof(path) - used, " <- ...");
+        bender_gc_diag_printf("nursery oracle: %s type=%d object=%p path=%s\n", why, n->kind, n->ptr, path);
     }
 }
 static void bn_add(BNWalk *w, void *p, int kind, int shallow, const char *label) {
@@ -288,7 +287,7 @@ void bender_nursery_verify(BenderFiber *target, int scope) {
     BNState *s = bender_vm.nursery_record;
     if (!s) return;
     if (!BN_FULL_TRACING_ACTIVE()) {
-        fprintf(stderr, "nursery oracle: INDETERMINATE (narrow mode retains pruning)\n");
+        bender_gc_diag_printf("nursery oracle: INDETERMINATE (narrow mode retains pruning)\n");
         return;
     }
     if (s->current != SIZE_MAX || bender_vm.root_count != s->root_count) abort();
@@ -300,12 +299,12 @@ void bender_nursery_verify(BenderFiber *target, int scope) {
     }
     for (size_t i = 0; i < s->mc; i++) if (s->marks[i].head &&
         (!s->marks[i].seen || s->marks[i].collection != s->collection || s->marks[i].count != 1)) {
-        fprintf(stderr, "nursery oracle: ledger unexpected first-stamp object=%p\n", s->marks[i].head);
+        bender_gc_diag_printf("nursery oracle: ledger unexpected first-stamp object=%p\n", s->marks[i].head);
         w.errors++;
     }
     bn_census(&w);
     if (w.errors || s->stats.incomplete) {
-        fprintf(stderr, "nursery oracle: FAIL errors=%d incomplete=%d\n", w.errors, s->stats.incomplete); abort();
+        bender_gc_diag_printf("nursery oracle: FAIL errors=%d incomplete=%d\n", w.errors, s->stats.incomplete); abort();
     }
     bender_free(w.nodes); bender_free(w.slots);
 }

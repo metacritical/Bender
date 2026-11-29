@@ -31,7 +31,7 @@ typedef struct {
     size_t *index, ic;
 } BNState;
 static void bn_fail(BNState *s) {
-    if (!s->stats.incomplete) fprintf(stderr, "nursery scaffolding: indeterminate (cap or OOM)\n");
+    if (!s->stats.incomplete) bender_gc_diag_printf("nursery scaffolding: indeterminate (cap or OOM)\n");
     s->stats.incomplete = 1;
 }
 static int bn_grow(BNState *s, void **p, size_t *cap, size_t item) {
@@ -106,7 +106,7 @@ void bender_nursery_begin(void) {
     if (!on || strcmp(on, "1")) return;
     if (bender_vm.nursery_record) abort();
     BNState *s = bender_malloc(sizeof(*s));
-    if (!s) { fprintf(stderr, "nursery scaffolding: state OOM\n"); abort(); }
+    if (!s) { bender_gc_diag_printf("nursery scaffolding: state OOM\n"); abort(); }
     memset(s, 0, sizeof(*s));
     s->stats.cap = 256u * 1024u * 1024u;
     const char *limit = getenv("BENDER_NURSERY_CAP");
@@ -124,7 +124,7 @@ void bender_nursery_begin(void) {
     s->root_count = bender_vm.root_count;
     bender_vm.nursery_record = s;
     if (s->stats.bytes > s->stats.cap) {
-        fprintf(stderr, "nursery scaffolding: cap below control storage\n"); abort();
+        bender_gc_diag_printf("nursery scaffolding: cap below control storage\n"); abort();
     }
 }
 void bender_nursery_end(void) {

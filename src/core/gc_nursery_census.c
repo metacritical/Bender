@@ -41,7 +41,7 @@ static void bn_census(BNWalk *w) {
             for (; m; m = m->data.next) {
                 int type = m->flags & BENDER_MEM_TYPEBITS;
                 if (type >= BENDER_MEMORY_TABLE_WEAKK && !bender_vm.nursery_weak_hazard) {
-                    fprintf(stderr, "nursery census: missing sticky weak hazard\n"); w->errors++;
+                    bender_gc_diag_printf("nursery census: missing sticky weak hazard\n"); w->errors++;
                 }
                 BenderSlabPage *p = bender_slab_page_for(m);
                 if (!p) continue;
@@ -67,11 +67,11 @@ static void bn_census(BNWalk *w) {
             registered++;
             if (p->live < 0 || c->occupied != (size_t)p->live) {
                 c->blocked |= BN_COVER;
-                fprintf(stderr, "nursery census: coverage mismatch page=%p occupied=%zu live=%d\n",
+                bender_gc_diag_printf("nursery census: coverage mismatch page=%p occupied=%zu live=%d\n",
                         (void *)p, c->occupied, p->live); w->errors++;
             }
             if (c->first != c->marked) {
-                fprintf(stderr, "nursery census: page first-mark mismatch page=%p first=%zu stamps=%zu\n",
+                bender_gc_diag_printf("nursery census: page first-mark mismatch page=%p first=%zu stamps=%zu\n",
                         (void *)p, c->first, c->marked); w->errors++;
             }
             if (p->mixed || !p->owner) c->blocked |= BN_SHARED;
@@ -89,14 +89,14 @@ static void bn_census(BNWalk *w) {
 #endif
 #if defined(BENDER_NURSERY_TEST_PAGE_DROP) || defined(BENDER_NURSERY_TEST_PAGE_DUP)
             if (c->first != c->marked) {
-                fprintf(stderr, "nursery census: page first-mark mismatch\n"); w->errors++;
+                bender_gc_diag_printf("nursery census: page first-mark mismatch\n"); w->errors++;
             }
 #endif
             int category = c->blocked ? 3 : !c->marked ? 0 : c->marked == c->occupied ? 2 : 1;
             partition[category]++; occupied += c->occupied;
             for (int bit = 0; bit < 7; bit++)
                 if (c->blocked & (1u << bit)) s->census_reasons[bit]++;
-            fprintf(stderr, "nursery census: page=%p occupied=%zu marked=%zu first=%zu class=%s blocked=%s%s%s%s%s%s%s\n",
+            bender_gc_diag_printf("nursery census: page=%p occupied=%zu marked=%zu first=%zu class=%s blocked=%s%s%s%s%s%s%s\n",
                     (void *)p, c->occupied, c->marked, c->first,
                     category == 3 ? "blocked" : category == 0 ? "dead" : category == 1 ? "partial" : "live",
                     c->blocked & BN_COVER ? "coverage," : "", c->blocked & BN_SHARED ? "shared," : "",
@@ -105,9 +105,9 @@ static void bn_census(BNWalk *w) {
                     c->blocked & BN_WEAK ? "weak," : "");
         }
     if (registered != page_count) {
-        fprintf(stderr, "nursery census: page registry coverage mismatch\n"); w->errors++;
+        bender_gc_diag_printf("nursery census: page registry coverage mismatch\n"); w->errors++;
     }
-    fprintf(stderr, "nursery census: pages=%zu occupied=%zu dead=%zu partial=%zu live=%zu blocked=%zu entry=%zu capacity=%zu bytes=%zu peak=%zu cap=%zu\n",
+    bender_gc_diag_printf("nursery census: pages=%zu occupied=%zu dead=%zu partial=%zu live=%zu blocked=%zu entry=%zu capacity=%zu bytes=%zu peak=%zu cap=%zu\n",
             registered, occupied, partition[0], partition[1], partition[2], partition[3],
             sizeof(BNPage), cap, s->stats.bytes, s->stats.peak, s->stats.cap);
     memcpy(s->census_partition, partition, sizeof(partition));
