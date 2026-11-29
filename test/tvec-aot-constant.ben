@@ -1,0 +1,7 @@
+# AI-authored real image constant: import executes at image build time.
+(import ./tvec-aot-data :prefix "")
+(defn main [& args]
+  (assert (= (nested 0) (nested 1)))
+  (assert (= :f64 (tvec/kind vector)))
+  (assert (= "\x01\x23\x45\x67\x89\xab\xf8\x7f" (string (tvec/to-buffer vector))))
+  (print "tvec AOT constant ok"))

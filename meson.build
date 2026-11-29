@@ -127,6 +127,7 @@ core_headers = [
   'src/core/gc.h',
   'src/core/gc_fast.h',
   'src/core/tvec_lib.h',
+  'src/core/tvec_marshal.h',
   'src/core/tvec_print.h',
   'src/core/pp_tvec.h',
   'src/core/vector.h',

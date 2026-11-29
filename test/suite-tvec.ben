@@ -291,8 +291,8 @@
   (gcsetinterval interval)
   (assert ok "live vectors keep their payloads across collections"))
 
-# Not marshallable yet (commit 3): a clean error, not a crash
-(assert-error "marshal" (marshal (tvec/new :u8 2)))
+# AI-authored copy-marshal regression (full matrix in suite-tvec-marshal).
+(assert (deep= @[0 0] (tvec/to-array (unmarshal (marshal (tvec/new :u8 2))))) "marshal")
 
 # Empty fill validates even without writes.
 (assert-error "empty new fill" (tvec/new :u8 0 -1))

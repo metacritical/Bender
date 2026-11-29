@@ -216,7 +216,8 @@ static Bender tv_next(void *p, Bender key) {
 }
 static Bender tv_call(void *p, int32_t argc, Bender *argv) { bender_fixarity(argc,1); BenderTVec *v=p; return tv_load(v,tv_index(v,argv[0]),0); }
 #include "tvec_print.h"
-static const BenderAbstractType tv_type = {"core/tvec",tv_gc,NULL,tv_get,tv_put,NULL,NULL,tv_print,NULL,NULL,tv_next,tv_call,tv_length,BENDER_ATEND_LENGTH};
+#include "tvec_marshal.h"
+static const BenderAbstractType tv_type = {"core/tvec",tv_gc,NULL,tv_get,tv_put,tv_marshal,tv_unmarshal,tv_print,NULL,NULL,tv_next,tv_call,tv_length,BENDER_ATEND_LENGTH};
 #define TV(v) ((BenderTVec *)bender_getabstract(argv,v,&tv_type))
 BENDER_CORE_FN(tv_cnew,"(tvec/new kind n &opt fill)","Create a fixed-size typed vector.") {
     bender_arity(argc,2,3); int k=tv_kind(argv[0]); int64_t n=tv_integer(argv[1]); BenderTVec *v=tv_new(k,n);

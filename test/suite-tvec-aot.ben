@@ -1,0 +1,17 @@
+# AI-authored embedded-constant gate (plain and native image builders).
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def root (string (os/getenv "BENDER_AOT_TEST_ROOT" (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
+                  "/tvec-aot-" (os/getpid)))
+(assert (nil? (os/stat root)) "unused scratch root")
+(os/mkdir root)
+(each native [false true]
+  (def output (string root (if native "/native" "/plain")))
+  (def args @["./build/bender" "--aot" "test/tvec-aot-constant.ben" "-o" output])
+  (when native (array/push args "--native"))
+  (assert (= 0 (os/execute args :ep {"BENDER_NO_PROFILE" "1"})) "image builds")
+  (def c (slurp (string output ".c")))
+  (assert (string/find "0x01,0x23,0x45,0x67,0x89,0xab,0xf8,0x7f," c) "exact NaN payload embedded in image")
+  (assert (string/find "0x63,0x6f,0x72,0x65,0x2f,0x74,0x76,0x65,0x63," c) "core/tvec abstract embedded")
+  (assert (= 0 (os/execute [output] :ep {"BENDER_NO_PROFILE" "1"})) "image loads constant"))
+(end-suite)

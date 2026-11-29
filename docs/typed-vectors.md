@@ -2,6 +2,25 @@
 
 This guide documents the AI-authored typed-vector implementation.
 
+## Serialization and transfer
+
+`marshal`/`unmarshal` copy typed vectors, including constants in AOT images.
+Thread channels and cross-lane messages likewise copy: mutating the received
+vector never mutates the sender's vector. Repeated references to the same vector
+within one serialized object retain their identity in the decoded object.
+No shared mutable storage or `tvec/share` API is provided.
+
+The abstract payload is version byte 0, a kind byte (0–9 in the canonical order
+below), an existing marshal int64 element count, and raw little-endian elements.
+Float NaN payloads and all integer bits survive exactly; element reads still
+apply the safe NaN rule. Payloads exceeding the marshal buffer's signed 32-bit
+byte limit raise. Unknown versions/kinds, invalid lengths and truncated payloads
+raise before allocating vector storage.
+AOT's generated C image hex-encodes each byte as five source characters under
+an INT32 buffer cap: practical image constants must be substantially below
+INT32_MAX / 5 bytes (about 409 MiB), including all other image/source overhead.
+Large constants can therefore fail image generation before the marshal limit.
+
 A `core/tvec` is a mutable, fixed-length, GC-opaque numeric collection. Canonical
 kinds are `:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64`.
 `tvec/new kind length &opt fill` allocates zero-filled storage; `tvec/from kind xs`

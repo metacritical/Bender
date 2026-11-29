@@ -7834,7 +7834,7 @@
       (print "#line 0 \"" fname "\"\n")
       (def source (slurp fname))
       (var expanded source)
-      (each header ["tvec_lib.h" "tvec_print.h" "pp_tvec.h"]
+      (each header ["tvec_lib.h" "tvec_print.h" "tvec_marshal.h" "pp_tvec.h"]
         (def directive (string "#include \"" header "\""))
         (when (string/find directive expanded)
           (set expanded (string/replace-all directive (slurp (string "src/core/" header)) expanded))))

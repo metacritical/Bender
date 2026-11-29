@@ -868,7 +868,8 @@ static uint64_t read64(UnmarshalState *st, const uint8_t **atdata) {
         int nbytes = *data - 0xF0;
         ret = 0;
         if (nbytes > 8) bender_panic("invalid 64 bit integer");
-        MARSH_EOS(st, data + nbytes);
+        if ((size_t)nbytes >= (size_t)(st->end - data))
+            bender_panic("unexpected end of source");
         for (int i = nbytes; i > 0; i--)
             ret = (ret << 8) + data[i];
         *atdata = data + nbytes + 1;
@@ -1499,7 +1500,9 @@ static const uint8_t *unmarshal_one_fiber(
 
 void bender_unmarshal_ensure(BenderMarshalContext *ctx, size_t size) {
     UnmarshalState *st = (UnmarshalState *)(ctx->u_state);
-    MARSH_EOS(st, ctx->data + size);
+    /* Compare counts before pointer arithmetic, including hostile huge sizes. */
+    if (ctx->data >= st->end || size >= (size_t)(st->end - ctx->data))
+        bender_panic("unexpected end of source");
 }
 
 int32_t bender_unmarshal_int(BenderMarshalContext *ctx) {

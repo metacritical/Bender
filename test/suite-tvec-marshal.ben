@@ -1,0 +1,57 @@
+# AI-authored copy serialization and hostile-input regressions.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(each kind [:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64]
+  (each n [0 3 1048576]
+    (def v (tvec/new kind n 1))
+    (def r (unmarshal (marshal v)))
+    (assert (= kind (tvec/kind r)) "kind round trip")
+    (assert (= n (tvec/length r)) "length round trip")
+    (assert (= (string (tvec/to-buffer v)) (string (tvec/to-buffer r))) "bits round trip")
+    (when (> n 0)
+      (tvec/set r 0 2)
+      (assert (= 1 (tvec/get v 0)) "copy independent"))))
+(each [kind raw] [[:f32 @"\x01\x00\xc0\x7f\x00\x00\x00\x80"]
+                   [:f64 @"\x01\x00\x00\x00\x00\x00\xf8\x7f"]
+                   [:u64 @"\xff\xff\xff\xff\xff\xff\xff\xff"]
+                   [:s64 @"\x00\x00\x00\x00\x00\x00\x00\x80\xff\xff\xff\xff\xff\xff\xff\x7f"]]
+  (assert (= (string raw) (string (tvec/to-buffer (unmarshal (marshal (tvec/from-buffer kind raw)))))) "exact payload bits"))
+(def v (tvec/new :u16 4 9))
+(def r (unmarshal (marshal @[v @{:v v} {:v v}])))
+(assert (= (r 0) (get (r 1) :v) (get (r 2) :v)) "backreferences preserve identity")
+(assert (not= v (r 0)) "not original identity")
+# Mutate only the abstract payload, not the outer marshal grammar. This keeps
+# fuzz allocations bounded while covering every header and payload byte.
+(def seed (marshal (tvec/new :f64 4 1)))
+(defn rejects? [input]
+  (def [ok value] (protect (unmarshal input)))
+  (not ok))
+(def header (- (length seed) 35)) # version, kind, one-byte count
+(let [b (buffer seed)]
+  (put b (+ header 1) 255)
+  (assert (rejects? b) "unknown kind rejects"))
+(let [b (buffer seed)]
+  (put b header 255)
+  (assert (rejects? b) "unknown version rejects"))
+(let [b (buffer/slice seed 0 (+ header 2))]
+  (buffer/push-byte b 248)
+  (for j 0 8 (buffer/push-byte b 255))
+  (assert (rejects? b) "huge length rejects"))
+(let [b (buffer seed)]
+  (put b (+ header 2) 240)
+  (assert (rejects? b) "length exceeds remaining bytes"))
+(for width 1 9
+  (for available 0 width
+    (def b (buffer/slice seed 0 (+ header 2)))
+    (buffer/push-byte b (+ 240 width))
+    (for _ 0 available (buffer/push-byte b 0))
+    (assert (rejects? b) "truncated multibyte count rejects")))
+(for i 0 100000
+  (def b (buffer seed))
+  (case (% i 3)
+    0 (buffer/slice b 0 (% i (length b)))
+    1 (put b (- (length b) 1 (% i 43)) (% i 256))
+    2 (do (for j 0 9 (put b (- (length b) 33 j) 255)) b))
+  (def input (if (= 0 (% i 3)) (buffer/slice b 0 (% i (length b))) b))
+  (protect (unmarshal input)))
+(end-suite)
