@@ -201,7 +201,7 @@ endif
 
 BENDER_HEADERS=src/include/bender.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
-BENDER_LOCAL_HEADERS=src/core/tvec_lib.h src/core/native_registry_internal.h \
+BENDER_LOCAL_HEADERS=src/core/tvec_print.h src/core/pp_tvec.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/features.h \
 					src/core/gc_fast.h \
 					src/core/util.h \

@@ -1,5 +1,10 @@
 /* AI-authored fixed-size numeric vectors. Payloads contain no GC references. */
 #ifndef BENDER_TVEC_H
 #define BENDER_TVEC_H
+void bender_number_to_string_b(BenderBuffer *buffer, double x);
 void bender_lib_tvec(BenderTable *env);
+int bender_tvec_check(Bender x);
+int64_t bender_tvec_length(Bender x);
+void bender_tvec_start(BenderBuffer *buffer, Bender x);
+void bender_tvec_element(BenderBuffer *buffer, Bender x, int64_t i);
 #endif

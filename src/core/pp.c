@@ -25,6 +25,7 @@
 #include <bender.h>
 #include "util.h"
 #include "state.h"
+#include "tvec.h"
 #include <math.h>
 #endif
 
@@ -43,7 +44,7 @@
 #define STR_HELPER(x) #x
 #define STR(x) STR_HELPER(x)
 
-static void number_to_string_b(BenderBuffer *buffer, double x) {
+void bender_number_to_string_b(BenderBuffer *buffer, double x) {
     bender_buffer_ensure(buffer, buffer->count + BUFSIZE, 2);
     const char *fmt = (x == floor(x) &&
                        x <= BENDER_INTMAX_DOUBLE &&
@@ -228,7 +229,7 @@ void bender_to_string_b(BenderBuffer *buffer, Bender x) {
                                       bender_unwrap_boolean(x) ? "true" : "false");
             break;
         case BENDER_NUMBER:
-            number_to_string_b(buffer, bender_unwrap_number(x));
+            bender_number_to_string_b(buffer, bender_unwrap_number(x));
             break;
         case BENDER_STRING:
         case BENDER_SYMBOL:
@@ -323,6 +324,10 @@ void bender_description_b(BenderBuffer *buffer, Bender x) {
             return;
         }
         case BENDER_ABSTRACT: {
+            if (bender_tvec_check(x)) {
+                bender_pretty(buffer, BENDER_RECURSION_GUARD, BENDER_PRETTY_ONELINE, x);
+                return;
+            }
             BenderAbstract p = bender_unwrap_abstract(x);
             const BenderAbstractType *t = bender_abstract_type(p);
             if (t->tostring != NULL) {
@@ -568,6 +573,7 @@ static const char *bender_pretty_colors[] = {
 #define BENDER_PRETTY_DICT_LIMIT 30
 #define BENDER_PRETTY_DICT_KEYSORT_LIMIT 2000
 #define BENDER_PRETTY_ARRAY_LIMIT 160
+#include "pp_tvec.h"
 
 /* Helper for pretty printing */
 static void bender_pretty_one(struct pretty *S, Bender x) {
@@ -600,6 +606,10 @@ static void bender_pretty_one(struct pretty *S, Bender x) {
 
     switch (bender_type(x)) {
         default: {
+            if (bender_tvec_check(x)) {
+                pretty_tvec(S, x);
+                break;
+            }
             const char *color = bender_pretty_colors[bender_type(x)];
             if (color && (S->flags & BENDER_PRETTY_COLOR)) {
                 bender_buffer_push_cstring(S->buffer, color);

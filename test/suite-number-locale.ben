@@ -25,6 +25,8 @@
     (assert (deep= baseline (snapshot)) (string "locale output: " locale))
     (assert (= 255 (length (string/format "%.99f" 1e154))) "large fixed buffer boundary")
     (assert (= 0.1 (scan-number "0.1")) "scan-number decimal point")
+    (assert (= "<core/tvec :f32 [0.1 1.2345679 0]>" (describe (tvec/from :f32 [0.1 1.23456789 -0.0]))) "f32 vector decimal point")
+    (assert (= "<core/tvec :f64 [0.1 1.25 0]>" (describe (tvec/from :f64 [0.1 1.25 -0.0]))) "f64 vector decimal point")
     # JDN explicitly rejects non-finite locale-numbers; baseline checks cover their spelling.
     (each x locale-numbers
       (when (and (= x x) (not (= (math/abs x) (/ 1 0))))

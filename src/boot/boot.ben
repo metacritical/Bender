@@ -3143,7 +3143,7 @@
     ds))
 
 (defn deep-not=
-  ``Like `not=`, but mutable types (arrays, tables, buffers) are considered
+  ``Like `not=`, but mutable types (arrays, tables, buffers, typed vectors) are considered
   equal if they have identical structure. Much slower than `not=`.``
   [x y]
   (def tx (type x))
@@ -3168,11 +3168,12 @@
             (eachp [k v] x
               (if (deep-not= (rawget y k) v) (break (set ret true))))
             ret))
+      (= tx :core/tvec) (not (tvec/equal? x y))
       (= tx :buffer) (not= 0 (- (length x) (length y)) (memcmp x y))
       (not= x y))))
 
 (defn deep=
-  ``Like `=`, but mutable types (arrays, tables, buffers) are considered
+  ``Like `=`, but mutable types (arrays, tables, buffers, typed vectors) are considered
   equal if they have identical structure. Much slower than `=`.``
   [x y]
   (not (deep-not= x y)))
@@ -7832,9 +7833,11 @@
       (print "\n/* " fname " */")
       (print "#line 0 \"" fname "\"\n")
       (def source (slurp fname))
-      (def expanded (if (= fname "src/core/tvec.c")
-                        (string/replace-all "#include \"tvec_lib.h\"" (slurp "src/core/tvec_lib.h") source)
-                        source))
+      (var expanded source)
+      (each header ["tvec_lib.h" "tvec_print.h" "pp_tvec.h"]
+        (def directive (string "#include \"" header "\""))
+        (when (string/find directive expanded)
+          (set expanded (string/replace-all directive (slurp (string "src/core/" header)) expanded))))
       (print (string/replace-all "\r" "" expanded))))
 
   (do-one-file feature-header)

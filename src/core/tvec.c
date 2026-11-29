@@ -215,9 +215,7 @@ static Bender tv_next(void *p, Bender key) {
     return i >= 0 && i < v->length ? bender_wrap_number((double)i) : bender_wrap_nil();
 }
 static Bender tv_call(void *p, int32_t argc, Bender *argv) { bender_fixarity(argc,1); BenderTVec *v=p; return tv_load(v,tv_index(v,argv[0]),0); }
-static void tv_print(void *p, BenderBuffer *buf) {
-    BenderTVec *v=p; char s[96]; snprintf(s,sizeof(s),"<tvec :%s %lld>",tv_names[v->kind],(long long)v->length); bender_buffer_push_cstring(buf,s);
-}
+#include "tvec_print.h"
 static const BenderAbstractType tv_type = {"core/tvec",tv_gc,NULL,tv_get,tv_put,NULL,NULL,tv_print,NULL,NULL,tv_next,tv_call,tv_length,BENDER_ATEND_LENGTH};
 #define TV(v) ((BenderTVec *)bender_getabstract(argv,v,&tv_type))
 BENDER_CORE_FN(tv_cnew,"(tvec/new kind n &opt fill)","Create a fixed-size typed vector.") {
@@ -270,6 +268,6 @@ BENDER_CORE_FN(tv_carray,"(tvec/to-array v)","Copy elements into an array.") {
 }
 #include "tvec_lib.h"
 void bender_lib_tvec(BenderTable *env) {
-    BenderRegExt r[]={BENDER_CORE_REG("tvec/new",tv_cnew),BENDER_CORE_REG("tvec/kind",tv_ckind),BENDER_CORE_REG("tvec/length",tv_clength),BENDER_CORE_REG("tvec/get",tv_cget),BENDER_CORE_REG("tvec/get64",tv_cget64),BENDER_CORE_REG("tvec/set",tv_cset),BENDER_CORE_REG("tvec/fill",tv_cfill),BENDER_CORE_REG("tvec/copy",tv_ccopy),BENDER_CORE_REG("tvec/from",tv_cfrom),BENDER_CORE_REG("tvec/to-array",tv_carray),BENDER_CORE_REG("tvec/slice",tv_cslice),BENDER_CORE_REG("tvec/reverse!",tv_creverse),BENDER_CORE_REG("tvec/sort!",tv_csort),BENDER_CORE_REG("tvec/index-of",tv_cindex),BENDER_CORE_REG("tvec/to-tuple",tv_ctuple),BENDER_CORE_REG("tvec/convert",tv_cconvert),BENDER_CORE_REG("tvec/to-buffer",tv_cbuffer),BENDER_CORE_REG("tvec/from-buffer",tv_cfrombuffer),BENDER_CORE_REG("double-array",tv_double),BENDER_CORE_REG("float-array",tv_float),BENDER_CORE_REG("long-array",tv_long),BENDER_CORE_REG("int-array",tv_int),BENDER_CORE_REG("short-array",tv_short),BENDER_CORE_REG("byte-array",tv_byte),BENDER_REG_END};
+    BenderRegExt r[]={BENDER_CORE_REG("tvec/equal?",tv_cequal),BENDER_CORE_REG("tvec/new",tv_cnew),BENDER_CORE_REG("tvec/kind",tv_ckind),BENDER_CORE_REG("tvec/length",tv_clength),BENDER_CORE_REG("tvec/get",tv_cget),BENDER_CORE_REG("tvec/get64",tv_cget64),BENDER_CORE_REG("tvec/set",tv_cset),BENDER_CORE_REG("tvec/fill",tv_cfill),BENDER_CORE_REG("tvec/copy",tv_ccopy),BENDER_CORE_REG("tvec/from",tv_cfrom),BENDER_CORE_REG("tvec/to-array",tv_carray),BENDER_CORE_REG("tvec/slice",tv_cslice),BENDER_CORE_REG("tvec/reverse!",tv_creverse),BENDER_CORE_REG("tvec/sort!",tv_csort),BENDER_CORE_REG("tvec/index-of",tv_cindex),BENDER_CORE_REG("tvec/to-tuple",tv_ctuple),BENDER_CORE_REG("tvec/convert",tv_cconvert),BENDER_CORE_REG("tvec/to-buffer",tv_cbuffer),BENDER_CORE_REG("tvec/from-buffer",tv_cfrombuffer),BENDER_CORE_REG("double-array",tv_double),BENDER_CORE_REG("float-array",tv_float),BENDER_CORE_REG("long-array",tv_long),BENDER_CORE_REG("int-array",tv_int),BENDER_CORE_REG("short-array",tv_short),BENDER_CORE_REG("byte-array",tv_byte),BENDER_REG_END};
     bender_core_cfuns_ext(env,NULL,r); bender_register_abstract_type(&tv_type);
 }
