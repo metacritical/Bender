@@ -1473,6 +1473,25 @@ test-shift-ubsan: build/c/bender.c build/bender.h
 	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics.ben
 	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics-64.ben
 
+# AI-authored restored-frame refusal (EXTRA_TEST_FLAGS accepts ASan).
+.PHONY: test-native-unmarshal-v2
+test-native-unmarshal-v2: $(BENDER_STATIC_LIBRARY)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	$(HOSTCC) $(BUILD_CFLAGS) $(EXTRA_TEST_FLAGS) -DBENDER_NATIVE_V2_TEST -c build/c/bender.c -o build/native-unmarshal-v2-test.o
+	$(HOSTCC) $(BUILD_CFLAGS) $(EXTRA_TEST_FLAGS) -DBENDER_NATIVE_V2_TEST -UNDEBUG -Isrc/include test/c/test-native-unmarshal-v2.c build/native-unmarshal-v2-test.o $(LDFLAGS) $(CLIBS) -o build/test-native-unmarshal-v2
+	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-unmarshal-v2
+	BENDER_LANES=0 BENDER_GC_ARENA=1 $(RUN) ./build/test-native-unmarshal-v2
+
+# AI-authored negative control: restored frames must not receive a census.
+.PHONY: test-native-unmarshal-v2-mutant
+test-native-unmarshal-v2-mutant: test-native-unmarshal-v2
+	$(HOSTCC) $(BUILD_CFLAGS) $(EXTRA_TEST_FLAGS) -DBENDER_NATIVE_V2_TEST -DBENDER_NATIVE_UNMARSHAL_MUTATE_ADMIT -UNDEBUG -Isrc/include test/c/test-native-unmarshal-v2.c build/native-unmarshal-v2-test.o $(LDFLAGS) $(CLIBS) -o build/test-native-unmarshal-v2-mutant
+	@for arena in 0 1; do \
+	  if BENDER_LANES=0 BENDER_GC_ARENA=$$arena $(RUN) ./build/test-native-unmarshal-v2-mutant >build/native-unmarshal-mutant-$$arena.log 2>&1; then echo "survived arena $$arena"; exit 1; fi; \
+	  grep -Fx 'restored frame unexpectedly has native v2 identity' build/native-unmarshal-mutant-$$arena.log >/dev/null || { cat build/native-unmarshal-mutant-$$arena.log; exit 1; }; \
+	  echo "rejected restored-frame admission arena $$arena"; \
+	done
+
 # AI-authored focused frame transactions (EXTRA_TEST_FLAGS accepts ASan).
 .PHONY: test-native-frame-v2
 test-native-frame-v2: $(BENDER_STATIC_LIBRARY)
