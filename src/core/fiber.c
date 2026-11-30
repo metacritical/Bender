@@ -792,7 +792,7 @@ BenderFiber *bender_fiber_reset(BenderFiber *fiber, BenderFunction *callee, int3
         }
         abort();
     }
-    fiber_reset(fiber);
+    NV2_RESET_DESTRUCT(fiber);
     if (argc) {
         newstacktop = fiber->stacktop + argc;
         if (newstacktop >= fiber->capacity) {
@@ -809,8 +809,8 @@ BenderFiber *bender_fiber_reset(BenderFiber *fiber, BenderFunction *callee, int3
         fiber->stacktop = newstacktop;
     }
     /* Don't panic on failure since we use this to implement bender_pcall */
-    if (bender_fiber_funcframe(fiber, callee)) return NULL;
-    bender_fiber_frame(fiber)->flags |= BENDER_STACKFRAME_ENTRANCE;
+    if (bender_fiber_funcframe(fiber, callee)) { NV2_RESET_END(fiber, 0); return NULL; }
+    NV2_RESET_END(fiber, 1); bender_fiber_frame(fiber)->flags |= BENDER_STACKFRAME_ENTRANCE;
 #ifdef BENDER_EV
     fiber->supervisor_channel = NULL;
     fiber->interrupt_requested = 0;

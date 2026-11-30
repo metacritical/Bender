@@ -3,6 +3,64 @@
 #ifndef BENDER_AMALG
 #include "fiber.h"
 #endif
+/* Reserve before destruction. The recovery list also owns reservations across
+ * callback longjmps; nested callbacks can create independent transactions. */
+void bender_native_frame_v2_reset_begin(BenderFiber *f) {
+    NV2Recovery *r = nv2_recovery(0), *fresh = NULL;
+    NV2Reset *p = nv2_allocate(sizeof(*p));
+    NV2Fiber *e = nv2_allocate(sizeof(*e));
+    NV2Frame *frame = nv2_allocate(sizeof(*frame));
+    uint64_t identity = nv2_issue(), serial = nv2_issue();
+    if (!r) r = fresh = nv2_allocate(sizeof(*r));
+    if (!p || !e || !frame || !r || !identity || !serial) {
+        free(p); free(e); free(frame); free(fresh);
+#ifdef BENDER_NATIVE_RESET_MUTATE_ABORT
+        abort();
+#endif
+        bender_panic("native v2 reset identity resources exhausted");
+    }
+    e->fiber = f; e->identity = identity; e->frames = frame;
+    frame->serial = serial;
+    nv2_count_add(&nv2_frame_total);
+    p->fiber = f; p->replacement = e; p->entering = 1;
+    p->destination = (void *)bender_vm.signal_buf;
+    p->next = r->resets; r->resets = p;
+    if (fresh) bender_vm.native_v2_recovery = fresh;
+}
+int bender_native_frame_v2_reset_pending(BenderFiber *f) {
+    NV2Recovery *r = nv2_recovery(0);
+    if (r && r->resets && r->resets->fiber == f && r->resets->entering) {
+        r->resets->entering = 0;
+        return 1;
+    }
+    return 0;
+}
+void bender_native_frame_v2_reset_end(BenderFiber *f, int ok) {
+    NV2Recovery *r = nv2_recovery(0);
+    NV2Reset *p;
+    if (!r || !r->resets || r->resets->fiber != f) return;
+    p = r->resets; r->resets = p->next;
+    if (!ok) { nv2_reset_free(p); return; }
+    /* Callbacks may have reset or pushed on this same fiber. Replace their
+     * sidecar in place: there must never be two entries for one fiber. This
+     * retires identities only, not callback-created native authority. */
+    NV2Fiber **slot = &r->buckets[nv2_bucket(f)];
+#ifndef BENDER_NATIVE_RESET_MUTATE_DUPLICATE
+    while (*slot && (*slot)->fiber != f) slot = &(*slot)->next;
+    if (*slot) {
+        NV2Fiber *old = *slot;
+        p->replacement->next = old->next;
+        p->replacement->parked = old->parked;
+        nv2_frames_free(old->frames);
+        free(old);
+    }
+#else
+    p->replacement->next = *slot;
+#endif
+    p->replacement->frames->offset = f->frame;
+    *slot = p->replacement;
+    free(p);
+}
 uint64_t bender_native_frame_v2_lookup(BenderFiber *f, int32_t offset) {
     NV2Fiber *e = nv2_fiber(f, 0);
     NV2Frame *p;

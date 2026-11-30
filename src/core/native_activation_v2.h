@@ -96,7 +96,18 @@ extern size_t nv2_attachment_total, nv2_frame_total;
 size_t bender_native_v2_attachment_fast_count(void);
 #define NV2_FRAME_ENABLED() nv2_count_load(&nv2_attachment_total)
 int bender_native_frame_v2_funcframe(BenderFiber *, BenderFunction *);
-#define NV2_FRAME_ENTER(f, fn) do { if (NV2_FRAME_ENABLED()) return bender_native_frame_v2_funcframe(f, fn); } while (0)
+void bender_native_frame_v2_reset_begin(BenderFiber *);
+void bender_native_frame_v2_reset_end(BenderFiber *, int);
+int bender_native_frame_v2_reset_pending(BenderFiber *);
+/* Two relaxed gate loads are acceptable on this cold reset path. */
+#define NV2_RESET_BEGIN(f) do { if (NV2_FRAME_ENABLED()) bender_native_frame_v2_reset_begin(f); } while (0)
+#ifdef BENDER_NATIVE_RESET_MUTATE_LATE
+#define NV2_RESET_DESTRUCT(f) do { fiber_reset(f); NV2_RESET_BEGIN(f); } while (0)
+#else
+#define NV2_RESET_DESTRUCT(f) do { NV2_RESET_BEGIN(f); fiber_reset(f); } while (0)
+#endif
+#define NV2_RESET_END(f, ok) bender_native_frame_v2_reset_end(f, ok)
+#define NV2_FRAME_ENTER(f, fn) do { if (NV2_FRAME_ENABLED() && !bender_native_frame_v2_reset_pending(f)) return bender_native_frame_v2_funcframe(f, fn); } while (0)
 #define NV2_FRAME_PUSH(f) do { if (NV2_FRAME_ENABLED()) bender_native_frame_v2_push(f, (f)->stackstart); } while (0)
 /* Even after the last attachment disappears, retire previously issued IDs. */
 #define NV2_FRAME_POP(f) do { if (nv2_count_load(&nv2_frame_total)) bender_native_frame_v2_pop(f); } while (0)
@@ -107,6 +118,9 @@ int bender_native_frame_v2_funcframe(BenderFiber *, BenderFunction *);
 #define NV2_FRAME_TAIL(f) NV2_FRAME_POP(f)
 #endif
 #else
+#define NV2_RESET_BEGIN(f) ((void)0)
+#define NV2_RESET_DESTRUCT(f) fiber_reset(f)
+#define NV2_RESET_END(f, ok) ((void)0)
 #define NV2_FRAME_ENTER(f, fn) ((void)0)
 #define NV2_FRAME_PUSH(f) ((void)0)
 #define NV2_FRAME_POP(f) ((void)0)

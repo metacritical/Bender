@@ -7,6 +7,14 @@ static void nv2_frames_free(NV2Frame *p) {
 }
 typedef struct NV2Fiber NV2Fiber;
 typedef struct NV2Try NV2Try;
+/* Pending resets own only plain C storage; never GC values or callback inputs. */
+typedef struct NV2Reset {
+    struct NV2Reset *next;
+    NV2Fiber *replacement;
+    BenderFiber *fiber;
+    void *destination;
+    int entering;
+} NV2Reset;
 struct NV2Fiber {
     NV2Fiber *next;
     BenderFiber *fiber;
@@ -14,6 +22,11 @@ struct NV2Fiber {
     BenderNativeActivationV2 *parked;
     NV2Frame *frames;
 };
+static void nv2_reset_free(NV2Reset *p) {
+    nv2_frames_free(p->replacement->frames);
+    free(p->replacement);
+    free(p);
+}
 struct NV2Try {
     NV2Try *next;
     BenderTryState *state;
@@ -25,6 +38,7 @@ struct NV2Try {
 typedef struct {
     NV2Fiber *buckets[64];
     NV2Try *tries;
+    NV2Reset *resets;
     BenderNativeActivationV2 *host;
 } NV2Recovery;
 static NV2Recovery *nv2_recovery(int create) {
@@ -126,6 +140,16 @@ void bender_native_activation_v2_unwind(void) {
     NV2Try *t;
     uint64_t boundary = 0;
     if (r) {
+        NV2Reset **rp = &r->resets;
+        while (*rp) {
+            NV2Reset *pending = *rp;
+            if (pending->destination == (void *)bender_vm.signal_buf) {
+                *rp = pending->next;
+#ifndef BENDER_NATIVE_RESET_MUTATE_LEAK
+                nv2_reset_free(pending);
+#endif
+            } else rp = &pending->next;
+        }
         for (t = r->tries; t; t = t->next)
             if (&t->state->buf == bender_vm.signal_buf) {
                 {
@@ -212,6 +236,9 @@ void bender_native_activation_v2_fiber_clear(BenderFiber *f) {
     p = &r->buckets[nv2_bucket(f)];
     while (*p && (*p)->fiber != f) p = &(*p)->next;
     if (*p) { e = *p; *p = e->next; nv2_frames_free(e->frames); free(e); }
+    /* A duplicate would leave stale identities reachable after reset/free. */
+    for (e = r->buckets[nv2_bucket(f)]; e; e = e->next)
+        if (e->fiber == f) nv2_fatal();
 }
 static void nv2_recovery_abandon(BenderNativeActivationV2 *a) {
     NV2Recovery *r = nv2_recovery(0);
@@ -243,6 +270,10 @@ static void nv2_recovery_free(void) {
     while (r->tries) {
         NV2Try *t = r->tries;
         r->tries = t->next; free(t->watermark); free(t);
+    }
+    while (r->resets) {
+        NV2Reset *p = r->resets;
+        r->resets = p->next; nv2_reset_free(p);
     }
     free(r); bender_vm.native_v2_recovery = NULL;
 }
