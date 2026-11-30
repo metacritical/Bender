@@ -28,12 +28,18 @@ typedef struct {
     BenderNurseryPageState state;
     void *empty_next, *empty_prev;
     int empty_class; /* class + 1 while on the empty list */
+    enum { BENDER_NP_NONE, BENDER_NP_FOREIGN, BENDER_NP_UNKNOWN } inbound;
+    uint64_t source_vm, source_generation; /* Generation reserved, always invalid. */
+    uint32_t source_owner;
+    void *source_page;
 } BenderNurseryPageEntry;
 typedef struct {
     BenderNurseryPageEntry *slots;
     size_t count, capacity;
     BenderNurseryOwner **owners;
     size_t owner_count, owner_capacity;
+    uint64_t summary_collection;
+    int summary_valid;
 } BenderNurseryPages;
 /* Entry pointers are invalidated by insertion, removal, or clear.
  * Owner pointers stay stable until retirement or clear. */
@@ -50,6 +56,9 @@ void *bender_np_take_empty(BenderNurseryPages *, BenderNurseryOwner *, int);
 void bender_np_remove(BenderNurseryPages *, void *);
 void bender_np_remove_teardown(BenderNurseryPages *, void *);
 void bender_np_clear(BenderNurseryPages *);
+void bender_np_summary_begin(BenderNurseryPages *, uint64_t);
+void bender_np_summary_edge(BenderNurseryPages *, void *, uint64_t, uint32_t, void *, int);
+int bender_np_summary_safe(const BenderNurseryPages *);
 size_t bender_np_entry_bytes(void);
 size_t bender_np_bytes(const BenderNurseryPages *);
 /* Visits newest to oldest; malformed, cross-owner or cyclic chains abort.

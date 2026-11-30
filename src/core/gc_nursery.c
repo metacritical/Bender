@@ -33,6 +33,10 @@ typedef struct {
 static void bn_fail(BNState *s) {
     if (!s->stats.incomplete) bender_gc_diag_printf("nursery scaffolding: indeterminate (cap or OOM)\n");
     s->stats.incomplete = 1;
+#if BENDER_NURSERY_PAGES
+    if (bender_vm.slab_state) ((BenderSlabState *)bender_vm.slab_state)->nursery_pages.summary_valid = 0;
+#endif
+#line 36
 }
 static int bn_grow(BNState *s, void **p, size_t *cap, size_t item) {
     size_t n = *cap ? *cap * 2 : 16;

@@ -187,6 +187,42 @@ void bender_np_clear(BenderNurseryPages *t) {
     bender_free(t->slots);
     memset(t, 0, sizeof(*t));
 }
+/* AI-authored B2a: validity is committed only after a complete FULL walk. */
+void bender_np_summary_begin(BenderNurseryPages *t, uint64_t collection) {
+    t->summary_valid = 0;
+    t->summary_collection = collection;
+#ifndef BENDER_NP_TEST_SKIP_SUMMARY_RESET
+    for (size_t i = 0; i < t->capacity; i++) {
+        BenderNurseryPageEntry *e = t->slots + i;
+        e->inbound = BENDER_NP_NONE;
+        e->source_vm = e->source_generation = 0;
+        e->source_owner = 0; e->source_page = NULL;
+    }
+#endif
+}
+void bender_np_summary_edge(BenderNurseryPages *t, void *target,
+                           uint64_t vm, uint32_t owner, void *page, int ordinary) {
+    BenderNurseryPageEntry *e = bender_np_lookup(t, target);
+    if (!e) return;
+    int state = !ordinary || !owner || !page ? BENDER_NP_UNKNOWN :
+        owner == e->owner ? BENDER_NP_NONE : BENDER_NP_FOREIGN;
+#ifdef BENDER_NP_TEST_FOREIGN_NONE
+    if (state == BENDER_NP_FOREIGN) state = BENDER_NP_NONE;
+#endif
+#ifdef BENDER_NP_TEST_UNKNOWN_NONE
+    if (state == BENDER_NP_UNKNOWN) state = BENDER_NP_NONE;
+#endif
+    if (state > (int)e->inbound) {
+        e->inbound = state; e->source_vm = vm; e->source_owner = owner;
+        e->source_page = page; e->source_generation = 0;
+    }
+}
+int bender_np_summary_safe(const BenderNurseryPages *t) {
+    if (!t->summary_valid) return 0;
+    for (size_t i = 0; i < t->capacity; i++)
+        if (t->slots[i].page && t->slots[i].inbound != BENDER_NP_NONE) return 0;
+    return 1;
+}
 size_t bender_np_entry_bytes(void) { return sizeof(BenderNurseryPageEntry); }
 size_t bender_np_bytes(const BenderNurseryPages *t) {
     return t->capacity * sizeof(BenderNurseryPageEntry) +

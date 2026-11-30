@@ -35,7 +35,45 @@ static void bn_error(BNWalk *w, const char *why, BNNode *n) {
         bender_gc_diag_printf("nursery oracle: %s type=%d object=%p path=%s\n", why, n->kind, n->ptr, path);
     }
 }
+#if BENDER_NURSERY_PAGES
+/* AI-authored B2a edge hook: before target deduplication, including upgrades.
+ * Only direct ordinary object fields carry physical-source provenance. */
+static BenderGCObject *bn_head(void *p, int kind) {
+    switch (kind) {
+        case BENDER_STRING: return (BenderGCObject *)bender_string_head(p);
+        case BENDER_TUPLE: return (BenderGCObject *)bender_tuple_head(p);
+        case BENDER_STRUCT: return (BenderGCObject *)bender_struct_head(p);
+        case BENDER_ABSTRACT: return (BenderGCObject *)bender_abstract_head(p);
+        default: return p;
+    }
+}
+static void bn_summary_edge(BNWalk *w, void *p, int kind) {
+    BenderSlabState *ss = bender_vm.slab_state;
+    if (!ss || w->scope || bender_vm.gc_minor_phase || !p) return;
+    BenderSlabPage *target = bender_slab_page_for(bn_head(p, kind));
+    if (!target || !bender_np_lookup(&ss->nursery_pages, target)) return;
+    BenderSlabPage *source = NULL;
+    if (w->current != SIZE_MAX) {
+        BNNode *n = w->nodes + w->current;
+        switch (n->kind) {
+            case BENDER_ARRAY: case BENDER_TABLE: case BENDER_STRUCT:
+            case BENDER_TUPLE: case BENDER_FUNCTION: case BN_DEF:
+                source = bender_slab_page_for(bn_head(n->ptr, n->kind)); break;
+            default: break;
+        }
+    }
+    if (w->current != SIZE_MAX && w->nodes[w->current].ptr == bender_vm.proc_registry)
+        source = NULL; /* Registry provenance is deliberately UNKNOWN in B2a. */
+    uint32_t owner = source && !source->mixed ? source->owner : 0;
+    /* This address identity is collection-local, never valid across VM lifetimes. */
+    bender_np_summary_edge(&ss->nursery_pages, target,
+        (uint64_t)(uintptr_t)ss, owner, source, owner != 0);
+}
+#endif
 static void bn_add(BNWalk *w, void *p, int kind, int shallow, const char *label) {
+#if BENDER_NURSERY_PAGES
+    bn_summary_edge(w, p, kind);
+#endif
     if (!p || w->state->stats.incomplete) return;
     if (!w->sc || (w->count + 1) > w->sc / 2) {
         if (!bn_grow(w->state, (void **)&w->slots, &w->sc, sizeof(size_t))) return;
@@ -293,6 +331,11 @@ void bender_nursery_verify(BenderFiber *target, int scope) {
     if (s->current != SIZE_MAX || bender_vm.root_count != s->root_count) abort();
     BNWalk w = {0}; w.state = s; w.current = SIZE_MAX;
     w.scope = scope; w.owner = scope ? target->gc_owner : 0;
+#if BENDER_NURSERY_PAGES
+    BenderNurseryPages *summary = bender_vm.slab_state ? &((BenderSlabState *)bender_vm.slab_state)->nursery_pages : NULL;
+    if (summary && !scope && !bender_vm.gc_minor_phase)
+        bender_np_summary_begin(summary, s->collection);
+#endif
     bn_roots(&w, target, scope);
     for (size_t i = 0; i < w.count && !s->stats.incomplete; i++) {
         w.current = i; BNNode n = w.nodes[i]; bn_visit(&w, n);
@@ -306,6 +349,10 @@ void bender_nursery_verify(BenderFiber *target, int scope) {
     if (w.errors || s->stats.incomplete) {
         bender_gc_diag_printf("nursery oracle: FAIL errors=%d incomplete=%d\n", w.errors, s->stats.incomplete); abort();
     }
+#if BENDER_NURSERY_PAGES
+    if (summary && !scope && !bender_vm.gc_minor_phase)
+        summary->summary_valid = !w.errors && !s->stats.incomplete;
+#endif
     BN_TICKET_CLEAN(s); bender_free(w.nodes); bender_free(w.slots);
 }
 #endif
