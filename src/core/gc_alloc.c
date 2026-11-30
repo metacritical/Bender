@@ -336,6 +336,7 @@ BENDERGC_PRIVATE void bender_slab_free_pages(void) {
         BenderSlabPage *page = ss->pages[i];
         while (NULL != page) {
             BenderSlabPage *next = page->next;
+            BENDER_NP_REMOVE_TEARDOWN(ss, page);
             bender_slab_page_free(ss, page);
             page = next;
         }

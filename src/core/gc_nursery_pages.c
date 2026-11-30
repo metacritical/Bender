@@ -27,21 +27,77 @@ static void np_grow(BenderNurseryPages *t) {
     if (cap < t->capacity || cap > SIZE_MAX / sizeof(*t->slots)) abort();
     BenderNurseryPageEntry *slots = bender_calloc(cap, sizeof(*slots));
     if (!slots) BENDER_OUT_OF_MEMORY;
-    BenderNurseryPages n = {slots, t->count, cap};
+    BenderNurseryPages n = *t;
+    n.slots = slots;
+    n.capacity = cap;
     for (size_t i = 0; i < t->capacity; i++)
         if (t->slots[i].page) n.slots[np_slot(&n, t->slots[i].page)] = t->slots[i];
     bender_free(t->slots);
     *t = n;
 }
+BenderNurseryOwner *bender_np_owner(BenderNurseryPages *t, uint32_t owner) {
+    if (!owner || !t->owner_capacity) return NULL;
+    BenderNurseryOwner *r = t->owners[owner % t->owner_capacity];
+    while (r && r->owner != owner) r = r->hash_next;
+    return r;
+}
+static BenderNurseryOwner *np_owner_create(BenderNurseryPages *t, uint32_t owner) {
+    BenderNurseryOwner *r = bender_np_owner(t, owner);
+    if (r) return r;
+    if (t->owner_count >= t->owner_capacity) {
+        size_t cap = t->owner_capacity ? t->owner_capacity * 2 : 16;
+        if (cap < t->owner_capacity || cap > SIZE_MAX / sizeof(*t->owners)) abort();
+        BenderNurseryOwner **buckets = bender_calloc(cap, sizeof(*buckets));
+        if (!buckets) BENDER_OUT_OF_MEMORY;
+        for (size_t i = 0; i < t->owner_capacity; i++) {
+            r = t->owners[i];
+            while (r) {
+                BenderNurseryOwner *next = r->hash_next;
+                size_t j = r->owner % cap;
+                r->hash_next = buckets[j]; buckets[j] = r;
+                r = next;
+            }
+        }
+        bender_free(t->owners);
+        t->owners = buckets; t->owner_capacity = cap;
+    }
+    r = bender_calloc(1, sizeof(*r));
+    if (!r) BENDER_OUT_OF_MEMORY;
+    r->owner = owner;
+    size_t i = owner % t->owner_capacity;
+    r->hash_next = t->owners[i]; t->owners[i] = r;
+    t->owner_count++;
+    return r;
+}
 void bender_np_create(BenderNurseryPages *t, void *p, uint32_t owner,
-                      void *next, void *anchor) {
+                      void *next) {
     if (!p || ((uintptr_t) p & 4095) || !owner || bender_np_lookup(t, p)) abort();
+    BenderNurseryOwner *r = np_owner_create(t, owner);
     BenderNurseryPageEntry *older = bender_np_lookup(t, next);
-    if ((next && (!older || older->owner != owner)) || !anchor) abort();
+    if (next != r->head || (next && (!older || older->record != r))) abort();
     if ((t->count + 1) > t->capacity / 2) np_grow(t);
-    BenderNurseryPageEntry e = {p, next, anchor, owner, BENDER_NP_OPEN};
+    BenderNurseryPageEntry e = {p, next, NULL, owner, r, BENDER_NP_OPEN};
     t->slots[np_slot(t, p)] = e;
+    if (next) bender_np_lookup(t, next)->prev = p;
+    else r->tail = p;
+    r->head = p;
     t->count++;
+}
+void bender_np_retire_owner(BenderNurseryPages *t, uint32_t owner) {
+    BenderNurseryOwner *r = bender_np_owner(t, owner);
+    if (!r) return;
+    void *p = r->head;
+    while (p) {
+        BenderNurseryPageEntry *e = bender_np_lookup(t, p);
+        if (!e || e->record != r) abort();
+        p = e->next;
+        e->state = BENDER_NP_RETIRED_LISTED;
+        e->record = NULL; e->next = NULL; e->prev = NULL;
+    }
+    BenderNurseryOwner **link = &t->owners[owner % t->owner_capacity];
+    while (*link != r) link = &(*link)->hash_next;
+    *link = r->hash_next;
+    bender_free(r); t->owner_count--;
 }
 /* OPEN can roll over (SEALED), complete (RETIRED), or be promoted
  * (RETIRED_LISTED). SEALED can complete/promote. Retirement can only
@@ -56,9 +112,24 @@ void bender_np_transition(BenderNurseryPages *t, void *p, BenderNurseryPageState
                 (e->state == BENDER_NP_RETIRED && s == BENDER_NP_RETIRED_LISTED))) abort();
     e->state = s;
 }
-void bender_np_remove(BenderNurseryPages *t, void *p) {
+static void np_remove(BenderNurseryPages *t, void *p, int teardown) {
     BenderNurseryPageEntry *e = bender_np_lookup(t, p);
     if (!e) return;
+    BenderNurseryOwner *r = e->record;
+    if (r) {
+        if (!teardown) {
+            for (size_t k = 0; k < 8; k++)
+                if (r->current[k] == p) abort();
+        }
+        if (e->prev) bender_np_lookup(t, e->prev)->next = e->next;
+        else r->head = e->next;
+        if (e->next) bender_np_lookup(t, e->next)->prev = e->prev;
+        else r->tail = e->prev;
+        for (size_t k = 0; k < 8; k++) {
+            if (r->current[k] == p) r->current[k] = NULL;
+            if (r->alternate[k] == p) r->alternate[k] = NULL;
+        }
+    }
     size_t i = (size_t) (e - t->slots);
     memset(e, 0, sizeof(*e));
     t->count--;
@@ -69,15 +140,26 @@ void bender_np_remove(BenderNurseryPages *t, void *p) {
         memset(t->slots + j, 0, sizeof(saved));
         t->slots[np_slot(t, saved.page)] = saved;
     }
-    if (!t->count) bender_np_clear(t);
 }
+void bender_np_remove(BenderNurseryPages *t, void *p) { np_remove(t, p, 0); }
+void bender_np_remove_teardown(BenderNurseryPages *t, void *p) { np_remove(t, p, 1); }
 void bender_np_clear(BenderNurseryPages *t) {
+    for (size_t i = 0; i < t->owner_capacity; i++) {
+        BenderNurseryOwner *r = t->owners[i];
+        while (r) {
+            BenderNurseryOwner *next = r->hash_next;
+            bender_free(r); r = next;
+        }
+    }
+    bender_free(t->owners);
     bender_free(t->slots);
     memset(t, 0, sizeof(*t));
 }
 size_t bender_np_entry_bytes(void) { return sizeof(BenderNurseryPageEntry); }
 size_t bender_np_bytes(const BenderNurseryPages *t) {
-    return t->capacity * sizeof(BenderNurseryPageEntry);
+    return t->capacity * sizeof(BenderNurseryPageEntry) +
+        t->owner_capacity * sizeof(*t->owners) +
+        t->owner_count * sizeof(BenderNurseryOwner);
 }
 void bender_np_chain(BenderNurseryPages *t, void *head,
                      void (*visit)(const BenderNurseryPageEntry *, void *), void *ctx) {
@@ -85,13 +167,17 @@ void bender_np_chain(BenderNurseryPages *t, void *head,
     if (!head) return;
     if (!first || !visit) abort();
     uint32_t owner = first->owner;
-    void *anchor = first->anchor;
-    size_t n = 0;
+    BenderNurseryOwner *record = first->record;
+    void *prev = first->prev;
+    size_t n = 0, limit = t->count;
     while (head) {
         BenderNurseryPageEntry *e = bender_np_lookup(t, head);
-        if (!e || e->owner != owner || e->anchor != anchor || ++n > t->count) abort();
+        if (!e || e->owner != owner || e->record != record ||
+                e->prev != prev || ++n > limit) abort();
+        void *next = e->next;
         visit(e, ctx);
-        head = e->next;
+        if (bender_np_lookup(t, head)) prev = head;
+        head = next;
     }
 }
 #endif
