@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include "gc_nursery_ticket.h"
 int main(void) {
-    BenderNurseryTicket t = {7, 7, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+    BenderNurseryTicket t = {7, 7, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
     size_t counts[BN_TICKET_CHECKS] = {0};
     assert(bn_ticket_check(&t, counts) == BN_TICKET_MARK_COMPLETE);
     for (int i = 0; i < BN_TICKET_CHECKS; i++) {
@@ -22,6 +22,7 @@ int main(void) {
             case BN_TICKET_GENERATION: n.page_generation = 0; break;
             case BN_TICKET_REGISTRY: n.registry = 0; break;
             case BN_TICKET_SUMMARY: n.summary = 0; break;
+            case BN_TICKET_B3B: n.b3b_complete = 0; break;
         }
         assert(bn_ticket_check(&n, counts) == BN_TICKET_REFUSED);
         assert(counts[i] == 1);

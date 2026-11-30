@@ -265,7 +265,49 @@ static int ordinary_reuse(int on) {
     unsetenv("BENDER_NURSERY");
     return count;
 }
+/* AI-authored B3a generation, rehash, stale-address and registry fixtures. */
+static void generations(void) {
+    BenderNurseryPages t = {0};
+    uint64_t previous = 0;
+    for (size_t i = 0; i < 64; i++) {
+        bender_np_create(&t, key(i), 1, i ? key(i - 1) : NULL);
+        uint64_t g = bender_np_lookup(&t, key(i))->generation;
+        assert(g > previous); previous = g;
+    }
+    bender_np_summary_begin(&t, 1); t.summary_valid = 1;
+    assert(bender_np_generation_evidence(&t));
+    assert(bender_np_registry_evidence(&t));
+    BenderNurseryPageEntry *e = bender_np_lookup(&t, key(0));
+    e->observed_generation--;
+    assert(!bender_np_generation_evidence(&t));
+    e->observed_generation = e->generation;
+    uint64_t g = e->generation;
+    bender_np_transition(&t, key(0), BENDER_NP_SEALED);
+    bender_np_empty(&t, key(0), 0);
+    assert(bender_np_take_empty(&t, bender_np_owner(&t, 1), 0) == key(0));
+    assert(e->generation > g);
+    g = e->generation;
+    bender_np_transition(&t, key(0), BENDER_NP_RETIRED);
+    assert(e->generation > g && !bender_np_generation_evidence(&t));
+    bender_np_remove(&t, key(0));
+    bender_np_create(&t, key(0), 1, bender_np_owner(&t, 1)->head);
+    assert(bender_np_lookup(&t, key(0))->generation > previous);
+    previous = t.generation_clock;
+    bender_np_clear(&t);
+    bender_np_create(&t, key(0), 1, NULL);
+    assert(bender_np_lookup(&t, key(0))->generation > previous);
+    t.generation_clock = UINT64_MAX;
+    bender_np_invalidate_page(&t, key(0));
+    bender_np_summary_begin(&t, 2); t.summary_valid = 1;
+    assert(t.generation_exhausted && !bender_np_generation_evidence(&t));
+    assert(!bender_np_lookup(&t, key(0))->generation);
+    bender_np_clear(&t);
+    bender_np_create(&t, key(0), 1, NULL);
+    assert(!bender_np_lookup(&t, key(0))->generation);
+    bender_np_clear(&t);
+}
 int main(void) {
+    generations();
     assert(ordinary_reuse(0) == ordinary_reuse(1));
     puts("ordinary reuse/footprint: PASS");
     routing();

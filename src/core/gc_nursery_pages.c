@@ -5,6 +5,26 @@
 #include "gc_nursery_pages.h"
 #endif
 #if BENDER_NURSERY_PAGES
+/* AI-authored B3a: zero is invalid; exhaustion is permanent, including clear. */
+static uint64_t np_generation(BenderNurseryPages *t) {
+    t->summary_valid = 0;
+    if (t->generation_exhausted || t->generation_clock == UINT64_MAX) {
+        t->generation_exhausted = 1;
+        for (size_t i = 0; i < t->capacity; i++) {
+            t->slots[i].generation = t->slots[i].observed_generation = 0;
+        }
+        return 0;
+    }
+#ifdef BENDER_NP_TEST_REUSE_GENERATION
+    return t->generation_clock ? t->generation_clock : ++t->generation_clock;
+#else
+    return ++t->generation_clock;
+#endif
+}
+void bender_np_invalidate_page(BenderNurseryPages *t, void *p) {
+    BenderNurseryPageEntry *e = bender_np_lookup(t, p);
+    if (e) e->generation = np_generation(t);
+}
 static size_t np_hash(const void *p) {
     uint64_t x = (uint64_t) (uintptr_t) p >> 12;
     x ^= x >> 33; x *= UINT64_C(0xff51afd7ed558ccd);
@@ -79,6 +99,7 @@ void bender_np_create(BenderNurseryPages *t, void *p, uint32_t owner,
     BenderNurseryPageEntry e = {0};
     e.page = p; e.next = next; e.owner = owner; e.record = r;
     e.state = BENDER_NP_OPEN;
+    e.generation = np_generation(t);
     t->slots[np_slot(t, p)] = e;
     if (next) bender_np_lookup(t, next)->prev = p;
     else r->tail = p;
@@ -93,6 +114,7 @@ void bender_np_retire_owner(BenderNurseryPages *t, uint32_t owner) {
         BenderNurseryPageEntry *e = bender_np_lookup(t, p);
         if (!e || e->record != r) abort();
         p = e->next;
+        bender_np_invalidate_page(t, e->page);
         e->state = BENDER_NP_RETIRED_LISTED;
         e->record = NULL; e->next = NULL; e->prev = NULL;
         e->empty_class = 0; e->empty_next = e->empty_prev = NULL;
@@ -114,6 +136,9 @@ void bender_np_transition(BenderNurseryPages *t, void *p, BenderNurseryPageState
                 (e->state == BENDER_NP_SEALED &&
                    (s == BENDER_NP_RETIRED || s == BENDER_NP_RETIRED_LISTED)) ||
                 (e->state == BENDER_NP_RETIRED && s == BENDER_NP_RETIRED_LISTED))) abort();
+#ifndef BENDER_NP_TEST_SKIP_EXIT_BUMP
+    if (s != BENDER_NP_SEALED) bender_np_invalidate_page(t, p);
+#endif
     e->state = s;
 }
 /* AI-authored: page addresses, not unstable table-entry pointers, link the
@@ -140,6 +165,7 @@ void *bender_np_take_empty(BenderNurseryPages *t, BenderNurseryOwner *r, int cls
     BenderNurseryPageEntry *e = bender_np_lookup(t, r->empty[cls]);
     if (!e || e->record != r || e->state != BENDER_NP_SEALED) abort();
     np_unempty(t, e);
+    bender_np_invalidate_page(t, e->page);
     e->state = BENDER_NP_OPEN;
     return e->page;
 }
@@ -162,6 +188,7 @@ static void np_remove(BenderNurseryPages *t, void *p, int teardown) {
             if (r->alternate[k] == p) r->alternate[k] = NULL;
         }
     }
+    bender_np_invalidate_page(t, p);
     size_t i = (size_t) (e - t->slots);
     memset(e, 0, sizeof(*e));
     t->count--;
@@ -183,14 +210,27 @@ void bender_np_clear(BenderNurseryPages *t) {
             bender_free(r); r = next;
         }
     }
+    uint64_t clock = np_generation(t);
+    int exhausted = t->generation_exhausted;
     bender_free(t->owners);
     bender_free(t->slots);
     memset(t, 0, sizeof(*t));
+    t->generation_clock = clock; t->generation_exhausted = exhausted;
 }
 /* AI-authored B2a: validity is committed only after a complete FULL walk. */
 void bender_np_summary_begin(BenderNurseryPages *t, uint64_t collection) {
     t->summary_valid = 0;
     t->summary_collection = collection;
+    t->observed_clock = t->generation_clock;
+    t->observed_count = 0;
+    for (size_t i = 0; i < t->capacity; i++) {
+        BenderNurseryPageEntry *e = t->slots + i;
+        if (!e->page) continue;
+#ifndef BENDER_NP_TEST_OMIT_REGISTRY
+        t->observed_count++;
+#endif
+        e->observed_generation = e->generation;
+    }
 #ifndef BENDER_NP_TEST_SKIP_SUMMARY_RESET
     for (size_t i = 0; i < t->capacity; i++) {
         BenderNurseryPageEntry *e = t->slots + i;
@@ -214,7 +254,8 @@ void bender_np_summary_edge(BenderNurseryPages *t, void *target,
 #endif
     if (state > (int)e->inbound) {
         e->inbound = state; e->source_vm = vm; e->source_owner = owner;
-        e->source_page = page; e->source_generation = 0;
+        BenderNurseryPageEntry *source = bender_np_lookup(t, page);
+        e->source_page = page; e->source_generation = source ? source->generation : 0;
     }
 }
 /* AI-authored B2b stack provenance has an owner identity but no source page. */
@@ -237,6 +278,23 @@ int bender_np_summary_safe(const BenderNurseryPages *t) {
     for (size_t i = 0; i < t->capacity; i++)
         if (t->slots[i].page && t->slots[i].inbound != BENDER_NP_NONE) return 0;
     return 1;
+}
+uint64_t bender_np_generation_evidence(const BenderNurseryPages *t) {
+    if (!t->summary_valid || t->generation_exhausted ||
+            !t->generation_clock || t->observed_clock != t->generation_clock) return 0;
+    for (size_t i = 0; i < t->capacity; i++) {
+        const BenderNurseryPageEntry *e = t->slots + i;
+#ifndef BENDER_NP_TEST_ACCEPT_STALE
+        if (e->page && (!e->generation || e->generation != e->observed_generation)) return 0;
+#endif
+    }
+    return t->generation_clock;
+}
+int bender_np_registry_evidence(const BenderNurseryPages *t) {
+    size_t n = 0;
+    if (!bender_np_generation_evidence(t)) return 0;
+    for (size_t i = 0; i < t->capacity; i++) if (t->slots[i].page) n++;
+    return n == t->count && n == t->observed_count;
 }
 size_t bender_np_entry_bytes(void) { return sizeof(BenderNurseryPageEntry); }
 size_t bender_np_bytes(const BenderNurseryPages *t) {

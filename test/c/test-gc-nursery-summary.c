@@ -109,8 +109,11 @@ int main(void) {
     bender_np_summary_begin(pages, s->collection);
     pages->summary_valid = 1;
     assert(bender_np_summary_safe(pages));
-    BenderNurseryTicket ticket = {7,7,1,1,1,1,1,1,1,1,1,1,1};
+    BenderNurseryTicket ticket = {7,7,1,1,1,1,1,1,1,1,1,1,1,1};
     ticket.summary = bender_np_summary_safe(pages);
+    ticket.page_generation = bender_np_generation_evidence(pages);
+    ticket.registry = bender_np_registry_evidence(pages);
+    assert(ticket.page_generation && ticket.registry);
     assert(bn_ticket_check(&ticket, NULL) == BN_TICKET_MARK_COMPLETE);
     bn_fail(s);
     assert(!pages->summary_valid);

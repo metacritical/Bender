@@ -79,7 +79,7 @@ BenderNurseryStats bender_nursery_stats(void);
 #define BENDER_NURSERY_FIELD BenderNurseryDecision nursery_decision;
 #define BN_TICKET_EVIDENCE(t) ((void)0)
 #endif
-#define BN_TICKET_CONSUME(s) do { BenderNurseryTicket t = {0}; BN_TICKET_EVIDENCE(t); t.global_major = !(s) && !bender_vm.gc_minor_phase; t.summary = bender_vm.slab_state && bender_np_summary_safe(&((BenderSlabState *)bender_vm.slab_state)->nursery_pages); t.xfb = !bender_vm.slab_state || !((BenderSlabState *)bender_vm.slab_state)->xfb_stuck; bender_vm.nursery_decision.ticket = t; bender_vm.nursery_decision.result = bn_ticket_check(&t, bender_vm.nursery_decision.refused); } while (0)
+#define BN_TICKET_CONSUME(s) do { BenderNurseryTicket t = {0}; BN_TICKET_EVIDENCE(t); t.global_major = !(s) && !bender_vm.gc_minor_phase; if (bender_vm.slab_state) { BenderNurseryPages *p = &((BenderSlabState *)bender_vm.slab_state)->nursery_pages; t.page_generation = bender_np_generation_evidence(p); t.registry = bender_np_registry_evidence(p); } t.summary = bender_vm.slab_state && bender_np_summary_safe(&((BenderSlabState *)bender_vm.slab_state)->nursery_pages); t.xfb = !bender_vm.slab_state || !((BenderSlabState *)bender_vm.slab_state)->xfb_stuck; bender_vm.nursery_decision.ticket = t; bender_vm.nursery_decision.result = bn_ticket_check(&t, bender_vm.nursery_decision.refused); } while (0)
 #undef BN_BEGIN
 #if BENDER_NURSERY_COUNT
 #define BN_BEGIN() do { if (bender_vm.slab_state) ((BenderSlabState *)bender_vm.slab_state)->nursery_pages.summary_valid = 0; bender_nursery_begin(); bender_vm.nursery_decision.ticket.expected_collection = bender_vm.nursery_collection; } while (0)

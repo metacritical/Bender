@@ -11,12 +11,12 @@ typedef enum {
     BN_TICKET_SERIAL, BN_TICKET_KIND, BN_TICKET_FULL,
     BN_TICKET_DRAINS, BN_TICKET_DISPATCH, BN_TICKET_ORACLE,
     BN_TICKET_STORAGE, BN_TICKET_XFB, BN_TICKET_WEAK,
-    BN_TICKET_GENERATION, BN_TICKET_REGISTRY, BN_TICKET_SUMMARY, BN_TICKET_CHECKS
+    BN_TICKET_GENERATION, BN_TICKET_REGISTRY, BN_TICKET_SUMMARY, BN_TICKET_B3B, BN_TICKET_CHECKS
 } BenderNurseryTicketCheck;
 typedef struct {
     uint64_t collection, expected_collection, page_generation;
     int global_major, full, drains, dispatch, oracle, storage, xfb, weak_safe;
-    int registry, summary;
+    int registry, summary, b3b_complete; /* Production stays zero until B3b. */
 } BenderNurseryTicket;
 typedef struct {
     BenderNurseryTicket ticket;
@@ -30,7 +30,7 @@ static BenderNurseryTicketResult bn_ticket_check(const BenderNurseryTicket *t,
     int good[BN_TICKET_CHECKS] = {
         t->collection && t->collection == t->expected_collection,
         t->global_major, t->full, t->drains, t->dispatch, t->oracle,
-        t->storage, t->xfb, t->weak_safe, t->page_generation != 0, t->registry, t->summary
+        t->storage, t->xfb, t->weak_safe, t->page_generation != 0, t->registry, t->summary, t->b3b_complete
     };
     int valid = 1;
     for (int i = 0; i < BN_TICKET_CHECKS; i++) {

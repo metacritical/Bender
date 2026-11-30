@@ -745,7 +745,7 @@ test-gc-nursery-summary: build/bender.h build/c/bender.c
 test-gc-nursery-ticket: build/c/bender.c
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -Isrc/core test/c/test-gc-nursery-ticket.c -o build/test-gc-nursery-ticket
 	./build/test-gc-nursery-ticket
-	@for mutation in 0 1 2 3 4 5 6 7 8 9 10 11; do \
+	@for mutation in 0 1 2 3 4 5 6 7 8 9 10 11 12; do \
 		$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_TICKET_TEST_BYPASS=$$mutation -Isrc/core test/c/test-gc-nursery-ticket.c -o build/test-gc-nursery-ticket-mutant || exit 1; \
 		for arena in 0 1; do \
 			BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/test-gc-nursery-ticket-mutant >build/ticket-mutant.log 2>&1; status=$$?; \
@@ -1556,7 +1556,7 @@ test-gc-nursery-state-mutant: test-gc-nursery-state
 # AI-authored routing mutation checks: each binary must reject its defect.
 .PHONY: test-gc-nursery-routing-mutants
 test-gc-nursery-routing-mutants: test-gc-nursery-pages
-	@for mutation in NO_ROUTE UNPIN_ALTERNATE NO_SEAL NO_RETIRE LEAK_PIN NO_MIXED_EXIT; do \
+	@for mutation in NO_ROUTE UNPIN_ALTERNATE NO_SEAL NO_RETIRE LEAK_PIN NO_MIXED_EXIT REUSE_GENERATION SKIP_EXIT_BUMP ACCEPT_STALE OMIT_REGISTRY; do \
 		$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NP_TEST_$$mutation=1 -Ibuild -Isrc/core test/c/test-gc-nursery-pages.c $(CLIBS) -o build/test-gc-nursery-routing-mutant || exit 1; \
 		BENDER_LANES=0 BENDER_GC_ARENA=1 ./build/test-gc-nursery-routing-mutant >build/nursery-mutant.log 2>&1; status=$$?; \
 		test $$status -ne 0 || exit 1; \
