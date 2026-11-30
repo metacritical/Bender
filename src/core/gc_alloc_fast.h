@@ -79,6 +79,9 @@ static inline int bender_gcalloc_fast_class(size_t size) {
 
 static inline void *bender_gcalloc_fast(enum BenderMemoryType type, size_t size) {
 #if BENDER_GC_ALLOC_FAST
+#if BENDER_NURSERY_PAGES
+    if (bender_np_routing()) return NULL;
+#endif
     int cls = bender_gcalloc_fast_class(size);
     /* Large path, and fibers (always filed on the global lists). */
     if (cls < 0 || type == BENDER_MEMORY_FIBER) return NULL;

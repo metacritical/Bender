@@ -40,6 +40,16 @@
 #ifndef BENDER_GC_INTERNAL_H
 #define BENDER_GC_INTERNAL_H
 
+/* AI-authored: keep gc_slab.c source line numbers stable in flag-off code. */
+#if BENDER_NURSERY_PAGES
+#define BENDER_NP_INIT_SWITCH(ss) do { \
+    const char *np = getenv("BENDER_NURSERY"); \
+    (ss)->nursery_pages_on = np && !strcmp(np, "pages"); \
+} while (0)
+#else
+#define BENDER_NP_INIT_SWITCH(ss) ((void) 0)
+#endif
+
 #ifndef BENDER_AMALG
 #include "features.h"
 #include <bender.h>
@@ -207,6 +217,7 @@ typedef struct BenderLaneRun {
 typedef struct {
 #if BENDER_NURSERY_PAGES
     BenderNurseryPages nursery_pages;
+    int nursery_pages_on; /* Process-start setting, sampled during VM init. */
 #endif
     /* G1a per-VM reserved arena (arena.h). Kept first so
      * bender_slab_page_for reads base/hw from the same cache line as the

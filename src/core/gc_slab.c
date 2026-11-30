@@ -94,7 +94,7 @@ BENDER_HOT BENDERGC_PRIVATE BenderSlabState *bender_slab_state(void) {
             BENDER_OUT_OF_MEMORY;
         }
         memset(ss, 0, sizeof(BenderSlabState));
-        bender_vm.slab_state = ss;
+        bender_vm.slab_state = ss; BENDER_NP_INIT_SWITCH(ss);
         const char *lp = getenv("BENDER_LANE_PAGES");
         ss->lane_pages_on = !lp || strcmp(lp, "0");
         /* G1a: reserve this VM's arena at its first page claim (inside

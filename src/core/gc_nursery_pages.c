@@ -76,7 +76,9 @@ void bender_np_create(BenderNurseryPages *t, void *p, uint32_t owner,
     BenderNurseryPageEntry *older = bender_np_lookup(t, next);
     if (next != r->head || (next && (!older || older->record != r))) abort();
     if ((t->count + 1) > t->capacity / 2) np_grow(t);
-    BenderNurseryPageEntry e = {p, next, NULL, owner, r, BENDER_NP_OPEN};
+    BenderNurseryPageEntry e = {0};
+    e.page = p; e.next = next; e.owner = owner; e.record = r;
+    e.state = BENDER_NP_OPEN;
     t->slots[np_slot(t, p)] = e;
     if (next) bender_np_lookup(t, next)->prev = p;
     else r->tail = p;
@@ -93,6 +95,7 @@ void bender_np_retire_owner(BenderNurseryPages *t, uint32_t owner) {
         p = e->next;
         e->state = BENDER_NP_RETIRED_LISTED;
         e->record = NULL; e->next = NULL; e->prev = NULL;
+        e->empty_class = 0; e->empty_next = e->empty_prev = NULL;
     }
     BenderNurseryOwner **link = &t->owners[owner % t->owner_capacity];
     while (*link != r) link = &(*link)->hash_next;
@@ -101,8 +104,9 @@ void bender_np_retire_owner(BenderNurseryPages *t, uint32_t owner) {
 }
 /* OPEN can roll over (SEALED), complete (RETIRED), or be promoted
  * (RETIRED_LISTED). SEALED can complete/promote. Retirement can only
- * promote; listed pages leave the table via remove, never reopen. Whole
- * dead reset is OPEN->OPEN and intentionally is not a state transition. */
+ * promote; listed pages leave the table via remove, never reopen.
+ * Wholly empty SEALED pages reopen only through take_empty; OPEN pages can
+ * reset in place without a state transition. */
 void bender_np_transition(BenderNurseryPages *t, void *p, BenderNurseryPageState s) {
     BenderNurseryPageEntry *e = bender_np_lookup(t, p);
     if (!e || !((e->state == BENDER_NP_OPEN &&
@@ -112,10 +116,38 @@ void bender_np_transition(BenderNurseryPages *t, void *p, BenderNurseryPageState
                 (e->state == BENDER_NP_RETIRED && s == BENDER_NP_RETIRED_LISTED))) abort();
     e->state = s;
 }
+/* AI-authored: page addresses, not unstable table-entry pointers, link the
+ * owner-local ready lists. Release calls this only after live reaches zero;
+ * quarantine retains occupancy until its actual drain. */
+static void np_unempty(BenderNurseryPages *t, BenderNurseryPageEntry *e) {
+    if (!e->empty_class) return;
+    if (e->empty_prev) bender_np_lookup(t, e->empty_prev)->empty_next = e->empty_next;
+    else e->record->empty[e->empty_class - 1] = e->empty_next;
+    if (e->empty_next) bender_np_lookup(t, e->empty_next)->empty_prev = e->empty_prev;
+    e->empty_next = e->empty_prev = NULL;
+    e->empty_class = 0;
+}
+void bender_np_empty(BenderNurseryPages *t, void *p, int cls) {
+    BenderNurseryPageEntry *e = bender_np_lookup(t, p);
+    if (!e || e->state != BENDER_NP_SEALED || !e->record || e->empty_class) return;
+    e->empty_class = cls + 1;
+    e->empty_next = e->record->empty[cls];
+    if (e->empty_next) bender_np_lookup(t, e->empty_next)->empty_prev = p;
+    e->record->empty[cls] = p;
+}
+void *bender_np_take_empty(BenderNurseryPages *t, BenderNurseryOwner *r, int cls) {
+    if (!r || !r->empty[cls]) return NULL;
+    BenderNurseryPageEntry *e = bender_np_lookup(t, r->empty[cls]);
+    if (!e || e->record != r || e->state != BENDER_NP_SEALED) abort();
+    np_unempty(t, e);
+    e->state = BENDER_NP_OPEN;
+    return e->page;
+}
 static void np_remove(BenderNurseryPages *t, void *p, int teardown) {
     BenderNurseryPageEntry *e = bender_np_lookup(t, p);
     if (!e) return;
     BenderNurseryOwner *r = e->record;
+    np_unempty(t, e);
     if (r) {
         if (!teardown) {
             for (size_t k = 0; k < 8; k++)

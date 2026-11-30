@@ -7,6 +7,9 @@
 #if BENDER_NURSERY_PAGES
 #include <stddef.h>
 #include <stdint.h>
+int bender_np_routing(void);
+/* Opaque output pointer keeps this metadata header independently usable. */
+void *bender_slab_alloc_typed(int, void *, int);
 typedef enum {
     BENDER_NP_OPEN, BENDER_NP_SEALED, BENDER_NP_RETIRED,
     BENDER_NP_RETIRED_LISTED
@@ -16,12 +19,15 @@ typedef struct BenderNurseryOwner {
     uint32_t owner;
     void *head, *tail;
     void *current[8], *alternate[8];
+    void *empty[8]; /* Empty SEALED pages, segregated by slot class. */
 } BenderNurseryOwner;
 typedef struct {
     void *page, *next, *prev;
     uint32_t owner;
     BenderNurseryOwner *record;
     BenderNurseryPageState state;
+    void *empty_next, *empty_prev;
+    int empty_class; /* class + 1 while on the empty list */
 } BenderNurseryPageEntry;
 typedef struct {
     BenderNurseryPageEntry *slots;
@@ -38,6 +44,8 @@ BenderNurseryPageEntry *bender_np_lookup(BenderNurseryPages *, const void *);
  * the stable owner record. */
 void bender_np_create(BenderNurseryPages *, void *, uint32_t, void *);
 void bender_np_transition(BenderNurseryPages *, void *, BenderNurseryPageState);
+void bender_np_empty(BenderNurseryPages *, void *, int);
+void *bender_np_take_empty(BenderNurseryPages *, BenderNurseryOwner *, int);
 /* Ordinary removal rejects current cursors; teardown may remove them. */
 void bender_np_remove(BenderNurseryPages *, void *);
 void bender_np_remove_teardown(BenderNurseryPages *, void *);

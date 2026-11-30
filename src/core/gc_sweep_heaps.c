@@ -303,6 +303,22 @@ BENDERGC_PRIVATE void bender_slab_live_verify(const char *where) {
         for (k = 0; k < BENDER_SLAB_NCLASSES; k++)
             refs += bender_slab_cursor_ref(f->nursery_cur[k], where, "fiber");
     }
+#if BENDER_NURSERY_PAGES
+    /* AI-authored: current[] aliases fiber roots; alternates are additional
+     * real roots. Count a current only if its fiber is not in the census.
+     * This owner x class x fiber scan is diagnostics-only, never allocation. */
+    for (size_t bi = 0; bi < ss->nursery_pages.owner_capacity; bi++) {
+        for (BenderNurseryOwner *r = ss->nursery_pages.owners[bi]; r; r = r->hash_next) {
+            for (k = 0; k < BENDER_SLAB_NCLASSES; k++) {
+                refs += bender_slab_cursor_ref(r->alternate[k], where, "alternate");
+                int rooted = 0;
+                for (size_t fi = 0; fi < ss->fibers_count; fi++)
+                    if (ss->fibers[fi]->nursery_cur[k] == r->current[k]) rooted = 1;
+                if (!rooted) refs += bender_slab_cursor_ref(r->current[k], where, "nursery");
+            }
+        }
+    }
+#endif
     for (k = 0; k < BENDER_SLAB_NCLASSES; k++) {
         refs += bender_slab_cursor_ref(ss->cur[k], where, "shared");
         refs += bender_slab_cursor_ref(ss->shy_cur[k], where, "hybrid");

@@ -79,7 +79,136 @@ static void trim_reuse(void) {
     bender_free(ss);
     bender_vm.slab_state = saved;
 }
+/* Routing fixture deliberately uses the slab seam: no census or reclaim
+ * policy is changed by C3a-2. Real empty-page trim exercises splice hooks. */
+static void routing(void) {
+    BenderSlabState *saved = bender_vm.slab_state;
+    BenderFiber *saved_fiber = bender_vm.fiber;
+    BenderFiber f = {0};
+    f.gc_owner = 4242;
+    f.gc_total_bytes = BENDER_SLAB_PAGE_SIZE;
+    bender_vm.slab_state = NULL;
+    bender_vm.fiber = &f;
+    setenv("BENDER_NURSERY", "pages", 1);
+    BenderSlabState *ss = bender_slab_state();
+    BenderSlabPage *first = NULL, *last = NULL;
+    for (int round = 0; round < 128; round++) {
+        BenderSlabPage *p, *a;
+        void *x = bender_slab_alloc_typed(0, &p, BENDER_MEMORY_TUPLE);
+        BenderNurseryOwner *r = bender_np_owner(&ss->nursery_pages, f.gc_owner);
+        assert(x && r && r->current[0] == p && p == f.nursery_cur[0]);
+        assert(p->cursor && p->owner == f.gc_owner && !p->mixed);
+        assert(bender_np_lookup(&ss->nursery_pages, p)->state == BENDER_NP_OPEN);
+        if (!first) first = p;
+        if (last && last != p) {
+            assert(!last->cursor);
+            assert(bender_np_lookup(&ss->nursery_pages, last)->state == BENDER_NP_SEALED);
+            assert(bender_np_lookup(&ss->nursery_pages, p)->next == last);
+        }
+        last = p;
+        x = bender_slab_alloc_typed(0, &a, BENDER_MEMORY_TABLE);
+        assert(x && a != p && r->alternate[0] == a);
+        assert(a->cursor && a->owner == f.gc_owner && !a->mixed);
+        assert(!bender_np_lookup(&ss->nursery_pages, a));
+    }
+    BenderNurseryOwner *r = bender_np_owner(&ss->nursery_pages, f.gc_owner);
+    assert(r->head == last && r->tail == first && first != last);
+    /* Repeated rollovers with dead sealed head/middle pages. Trim removes
+     * real pages and must keep both directions and endpoints consistent. */
+    for (int round = 0; round < 64; round++) {
+        BenderSlabPage *p;
+        for (int i = 0; i < 256; i++)
+            assert(bender_slab_alloc_typed(0, &p, BENDER_MEMORY_STRING));
+        void *head = r->head;
+        BenderNurseryPageEntry *e = bender_np_lookup(&ss->nursery_pages, head);
+        void *next = e->next;
+        size_t count = 0;
+        while (next) {
+            e = bender_np_lookup(&ss->nursery_pages, next);
+            BenderSlabPage *dead = next;
+            next = e->next;
+            assert(!dead->cursor);
+            dead->live = 0;
+            count++;
+        }
+        if (ss->arena_on) {
+            bender_slab_trim_pages(ss);
+            assert(ss->nursery_pages.count == 1);
+            assert(r->head == head && r->tail == head);
+            assert(!bender_np_lookup(&ss->nursery_pages, head)->next);
+        }
+        (void) count;
+    }
+    BenderSlabPage *alternate = r->alternate[0];
+    BenderSlabPage *current = r->current[0];
+    bender_fiber_drop_cursors(&f);
+    assert(!bender_np_owner(&ss->nursery_pages, f.gc_owner));
+#ifdef BENDER_NP_TEST_LEAK_PIN
+    /* Strip synthetic live counts: the verifier must reject an orphan pin,
+     * not a deliberately unlisted fixture object. */
+    for (int cls = 0; cls < BENDER_SLAB_NCLASSES; cls++)
+        for (BenderSlabPage *p = ss->pages[cls]; p; p = p->next) p->live = 0;
+    bender_slab_live_verify("orphan-alternate");
+    abort(); /* A surviving orphan must never be accepted. */
+#endif
+    assert(!alternate->cursor && alternate->age == BENDER_SLAB_OLD_AGE);
+    assert(!current->cursor && current->age == BENDER_SLAB_OLD_AGE);
+    assert(bender_np_lookup(&ss->nursery_pages, current)->state == BENDER_NP_RETIRED_LISTED);
+    assert(!f.nursery_cur[0]);
+    bender_vm.fiber = saved_fiber;
+    bender_slab_free_pages();
+    bender_free(ss);
+    bender_vm.slab_state = saved;
+    unsetenv("BENDER_NURSERY");
+    puts("nursery routing: PASS");
+}
+/* AI-authored regression: an established nursery owner must still pop
+ * ordinary slots, even from another owner's non-tracked strict page. */
+static int ordinary_reuse(int on) {
+    BenderSlabState *saved = bender_vm.slab_state;
+    BenderFiber *saved_fiber = bender_vm.fiber;
+    BenderFiber strict = {0}, ordinary = {0};
+    strict.gc_owner = 6001; strict.heap_strict = 1;
+    ordinary.gc_owner = 6002; ordinary.gc_total_bytes = BENDER_SLAB_PAGE_SIZE;
+    bender_vm.slab_state = NULL;
+    if (on) setenv("BENDER_NURSERY", "pages", 1);
+    else unsetenv("BENDER_NURSERY");
+    BenderSlabState *ss = bender_slab_state();
+    bender_vm.fiber = &ordinary;
+    BenderSlabPage *seed;
+    assert(bender_slab_alloc_typed(7, &seed, BENDER_MEMORY_TUPLE));
+    bender_vm.fiber = &strict;
+    BenderSlabPage *page;
+    BenderGCObject *dead = bender_slab_alloc_typed(0, &page, BENDER_MEMORY_ARRAY);
+    assert(!bender_np_lookup(&ss->nursery_pages, page));
+    bender_gc_release_on(ss, dead, page);
+    /* Equivalent to a foreign strict requester surrendering this slot. */
+    assert(ss->strict_free[0] == dead);
+    ss->strict_free[0] = dead->data.next;
+    dead->data.next = ss->young_free[0]; ss->young_free[0] = dead;
+    bender_vm.fiber = &ordinary;
+    BenderSlabPage *got;
+    assert(bender_slab_alloc_typed(0, &got, BENDER_MEMORY_ARRAY) == dead);
+    assert(got == page && page->mixed);
+    /* A sustained ordinary workload must not grow a new page each round. */
+    for (int round = 0; round < 32; round++) {
+        BenderGCObject *objects[256]; BenderSlabPage *pages[256];
+        for (int i = 0; i < 256; i++)
+            objects[i] = bender_slab_alloc_typed(0, &pages[i], BENDER_MEMORY_ARRAY);
+        for (int i = 0; i < 256; i++) bender_gc_release_on(ss, objects[i], pages[i]);
+    }
+    int count = 0;
+    for (BenderSlabPage *p = ss->pages[0]; p; p = p->next) count++;
+    bender_fiber_drop_cursors(&ordinary); bender_fiber_drop_cursors(&strict);
+    bender_vm.fiber = saved_fiber;
+    bender_slab_free_pages(); bender_free(ss); bender_vm.slab_state = saved;
+    unsetenv("BENDER_NURSERY");
+    return count;
+}
 int main(void) {
+    assert(ordinary_reuse(0) == ordinary_reuse(1));
+    puts("ordinary reuse/footprint: PASS");
+    routing();
     signal(SIGCHLD, SIG_DFL);
     mutation_and_pins();
     BenderNurseryPages t = {0};

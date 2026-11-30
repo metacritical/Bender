@@ -50,7 +50,15 @@
  * free-list pop already looked up, or the bump cursor -- which is exactly
  * what bender_slab_page_for(slot) returns, so bender_gcalloc reads its
  * isolated bit without a second lookup. Untouched when NULL is returned. */
+#if BENDER_NURSERY_PAGES
+int bender_np_routing(void) {
+    return bender_slab_state()->nursery_pages_on;
+}
+void *bender_slab_alloc_typed(int class_index, void *page_output, int type) {
+    BenderSlabPage **page_out = page_output;
+#else
 BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_out) {
+#endif
     BenderSlabState *ss = bender_slab_state();
     size_t slot = bender_slab_classes[class_index];
     /* Step 1.2 requester: the running fiber (possibly NULL on host)
@@ -67,14 +75,37 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
     int req_strict = (NULL != req && req->heap_strict);
     BenderGCObject **freep = req_strict ?
         &ss->strict_free[class_index] : &ss->young_free[class_index];
+#if BENDER_NURSERY_PAGES
+    int np_private = bender_np_routing() && req && reqid && !req_strict &&
+        !bender_vm.gc_alloc_ctx && req->gc_total_bytes >= BENDER_SLAB_PAGE_SIZE;
+#ifdef BENDER_NP_TEST_NO_ROUTE
+    np_private = 0;
+#endif
+    int np_eligible = np_private && (type == BENDER_MEMORY_TUPLE ||
+        type == BENDER_MEMORY_STRUCT || type == BENDER_MEMORY_STRING);
+#endif
     /* Pop a young slot, skipping (to the old list) any slot whose page
      * has aged out since the slot was freed. Self-correcting: every pop
      * either uses or re-files the head, so it always terminates. */
     for (;;) {
         BenderGCObject *slot_obj = *freep;
         if (NULL == slot_obj) break;
+#if BENDER_NURSERY_PAGES
+        /* Only dedicated nursery births need owner-pure pages. Ordinary
+         * objects retain freelist reuse, including foreign strict slots. */
+        if (np_eligible) break;
+#endif
         *freep = slot_obj->data.next;
         BenderSlabPage *page = bender_slab_page_for(slot_obj);
+#if BENDER_NURSERY_PAGES
+        /* Only tracked pages are dedicated nursery storage. An owner record
+         * does not make its ordinary alternate (or strict) pages dedicated. */
+        if (bender_np_routing() && page && bender_np_lookup(&ss->nursery_pages, page)) {
+            slot_obj->data.next = ss->old_free[class_index];
+            ss->old_free[class_index] = slot_obj;
+            continue;
+        }
+#endif
         /* AI-authored fix: strict_free is one list shared by every strict
          * fiber, but a strict fiber may reuse only its OWN pure-strict slots.
          * Taking another strict owner's slot marks the page mixed (below),
@@ -187,6 +218,29 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
         curp = &ss->cur[class_index];
         shared_page = 0;
     }
+#if BENDER_NURSERY_PAGES
+    BenderNurseryOwner *np_owner = np_private ?
+        bender_np_owner(&ss->nursery_pages, reqid) : NULL;
+    BenderSlabPage *np_previous = NULL;
+    BenderSlabPage *np_alternate = NULL;
+    int np_using_alternate = 0;
+    if (np_private) {
+        if (np_eligible) {
+            if (!np_owner || !np_owner->current[class_index]) {
+                np_previous = *curp;
+                *curp = NULL; /* Existing listed cursor becomes the alternate. */
+            }
+        } else if (np_owner) {
+            if (!np_owner->current[class_index] && *curp) {
+                np_owner->alternate[class_index] = *curp;
+                *curp = NULL;
+            }
+            np_alternate = np_owner->alternate[class_index];
+            curp = &np_alternate;
+            np_using_alternate = 1;
+        }
+    }
+#endif
     BenderSlabPage *page = *curp;
     /* AI-authored: a strict fiber abandons a cursor page that became mixed (a
      * non-strict pop of one of its slots re-filed to young_free above, or
@@ -195,9 +249,30 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
      * shared) and trip the export rule on its next store of a fresh value. */
     if (NULL == page || page->age >= BENDER_SLAB_OLD_AGE ||
             (size_t) page->bump + slot > (size_t) BENDER_SLAB_USABLE ||
+#if BENDER_NURSERY_PAGES
+            (np_eligible && (page->mixed || page->owner != reqid)) ||
+#endif
             (NULL != req && req->heap_strict && page->mixed)) {
+#if BENDER_NURSERY_PAGES
+        int np_reused = 0;
+#ifndef BENDER_NP_TEST_NO_REUSE
+        if (np_eligible) {
+            page = bender_np_take_empty(&ss->nursery_pages, np_owner, class_index);
+            if (page) {
+                if (page->live || page->cursor || page->owner != reqid) abort();
+                page->bump = 0; page->age = 0; page->dirty = 0;
+                page->mixed = 0; page->isolated = 0;
+                np_reused = 1;
+                goto np_page_ready;
+            }
+        }
+#endif
+#endif
         page = bender_slab_page_alloc(ss);
         if (NULL == page) {
+#if BENDER_NURSERY_PAGES
+            if (np_previous) *curp = np_previous;
+#endif
             return NULL;
         }
         BENDER_SLAB_UNPOISON(page, BENDER_SLAB_PAGE_SIZE);
@@ -231,6 +306,9 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
          * directory entry. */
         if (!BENDER_SLAB_IN_ARENA(ss, page) && !bender_slab_dir_insert(page)) {
             bender_slab_page_free(ss, page);
+#if BENDER_NURSERY_PAGES
+            if (np_previous) *curp = np_previous;
+#endif
             return NULL;
         }
         if (BENDER_SLAB_IN_ARENA(ss, page))
@@ -238,9 +316,39 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
         ss->pages[class_index] = page;
         /* G1b: the replaced cursor page becomes freeable; the new one is
          * pinned until it is replaced or its fiber dies. */
+#if BENDER_NURSERY_PAGES
+np_page_ready:
+        if (np_eligible) {
+            if (*curp) {
+#ifndef BENDER_NP_TEST_NO_SEAL
+                bender_np_transition(&ss->nursery_pages, *curp, BENDER_NP_SEALED);
+#endif
+                (*curp)->cursor = 0;
+                if (!(*curp)->live)
+                    bender_np_empty(&ss->nursery_pages, *curp, class_index);
+            }
+            if (!np_reused) bender_np_create(&ss->nursery_pages, page, reqid,
+                             np_owner ? np_owner->head : NULL);
+            np_owner = bender_np_owner(&ss->nursery_pages, reqid);
+            np_owner->current[class_index] = page;
+            if (np_previous) {
+                if (!np_previous->mixed && np_previous->owner == reqid)
+                    np_owner->alternate[class_index] = np_previous;
+                else np_previous->cursor = 0;
+            }
+        } else
+#endif
         if (NULL != *curp) (*curp)->cursor = 0;
         page->cursor = 1;
         *curp = page;
+#if BENDER_NURSERY_PAGES
+        if (np_using_alternate) {
+            np_owner->alternate[class_index] = page;
+#ifdef BENDER_NP_TEST_UNPIN_ALTERNATE
+            page->cursor = 0;
+#endif
+        }
+#endif
     }
     void *out = (char *) BENDER_SLAB_SLOTS(page) + page->bump;
     BENDER_SLAB_UNPOISON(out, slot);
@@ -273,6 +381,12 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
     return out;
 }
 
+#if BENDER_NURSERY_PAGES
+BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_out) {
+    return bender_slab_alloc_typed(class_index, page_out, BENDER_MEMORY_FIBER);
+}
+#endif
+
 /* The one filing rule for a released whole GC object (AI-authored split, e1
  * in docs/internals/gc-sweep-drain-design.md). `page` must be
  * bender_slab_page_for(mem) and `ss` the VM's slab state: a slab slot goes
@@ -285,6 +399,16 @@ BENDERGC_PRIVATE void bender_gc_release_on(BenderSlabState *ss, BenderGCObject *
     if (NULL != page) {
         int cls = page->class_index;
         page->live--;
+#if BENDER_NURSERY_PAGES
+        /* Dedicated pages are bump-only. Never leave free-list links into a
+         * page that can be reset, even if the runtime switch later changes. */
+        if (bender_np_lookup(&ss->nursery_pages, page)) {
+            if (!page->live) bender_np_empty(&ss->nursery_pages, page, cls);
+            BENDER_SLAB_POISON((char *) mem + sizeof(BenderGCObject),
+                               bender_slab_classes[cls] - sizeof(BenderGCObject));
+            return;
+        }
+#endif
         if (BENDER_SLAB_IN_ARENA(ss, page))
             BENDER_SLAB_POISON((char *) mem + sizeof(BenderGCObject),
                                bender_slab_classes[cls] - sizeof(BenderGCObject));
@@ -318,7 +442,34 @@ void bender_gc_release(BenderGCObject *mem) {
  * pages are still listed here: a flagged page is never freed, so the
  * header write is safe. P3b (cursors in f->gcx) must call this where it
  * frees gcx. */
+#if BENDER_NURSERY_PAGES
+static void np_drop_page(const BenderNurseryPageEntry *e, void *ctx) {
+    (void) ctx;
+    BenderSlabPage *p = e->page;
+    p->age = BENDER_SLAB_OLD_AGE;
+    p->cursor = 0;
+}
+#endif
 BENDERGC_PRIVATE void bender_fiber_drop_cursors(BenderFiber *f) {
+#if BENDER_NURSERY_PAGES
+    BenderSlabState *ss = (BenderSlabState *) bender_vm.slab_state;
+    BenderNurseryOwner *r = ss ? bender_np_owner(&ss->nursery_pages, f->gc_owner) : NULL;
+    if (r) {
+        bender_np_chain(&ss->nursery_pages, r->head, np_drop_page, NULL);
+        for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
+            BenderSlabPage *p = r->alternate[i];
+            if (p) {
+                p->age = BENDER_SLAB_OLD_AGE;
+#ifndef BENDER_NP_TEST_LEAK_PIN
+                p->cursor = 0;
+#endif
+            }
+        }
+#ifndef BENDER_NP_TEST_NO_RETIRE
+        bender_np_retire_owner(&ss->nursery_pages, f->gc_owner);
+#endif
+    }
+#endif
     for (int i = 0; i < BENDER_SLAB_NCLASSES; i++) {
         BenderSlabPage *p = f->nursery_cur[i];
         if (NULL == p) continue;

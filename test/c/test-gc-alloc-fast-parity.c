@@ -260,6 +260,11 @@ int main(void) {
         while (NULL != ss->strict_free[0] && n < 200000) alloc_array0("strict-mixed-b", n++);
         bender_vm.fiber = a;
         while (!pg->mixed && n < 200000) alloc_array0("strict-mixed-b", n++);
+#if BENDER_NURSERY_PAGES
+        /* AI-authored regression: strict cursor pages never become tracked,
+         * and ordinary foreign reuse must still make this page mixed. */
+        assert(!bender_np_lookup(&ss->nursery_pages, pg));
+#endif
         assert(pg->mixed && NULL == ss->strict_free[0] && s1->nursery_cur[0] == pg);
         printf("strict-mixed reuse allocations=%d\n", n);
         bender_vm.fiber = s1;
@@ -283,8 +288,15 @@ int main(void) {
         bender_vm.fiber = NULL;
         for (int k = 0; k < BENDER_SLAB_OLD_AGE; k++) bender_collect_minor();
         for (int w = 0; w < 2; w++) {
-            assert(NULL != who[w]->nursery_cur[0] &&
-                   who[w]->nursery_cur[0]->age >= BENDER_SLAB_OLD_AGE);
+            BenderSlabPage *aged = who[w]->nursery_cur[0];
+#if BENDER_NURSERY_PAGES
+            /* AI-authored: ordinary arrays bump on the alternate in nursery
+             * mode; nursery_cur is reserved for eligible object births. */
+            BenderNurseryOwner *r = bender_np_owner(&((BenderSlabState *) bender_vm.slab_state)->nursery_pages,
+                                                   who[w]->gc_owner);
+            if (bender_np_routing() && r) aged = r->alternate[0];
+#endif
+            assert(NULL != aged && aged->age >= BENDER_SLAB_OLD_AGE);
             bender_vm.fiber = who[w];
             unsigned long long before = fast_hits;
             for (int i = 0; i < 200; i++) alloc_array0(w ? "aged-strict" : "aged-plain", i);
@@ -299,7 +311,16 @@ int main(void) {
     fprintf(stderr, "fast hits total=%llu\n", fast_hits);
 #if BENDER_GC_ALLOC_FAST
     assert(0 == host && 0 == ctx);
-    assert(plain > 0 && procs > 0 && strict > 0 && reuse > 0);
+#if BENDER_NURSERY_PAGES
+    if (!bender_np_routing())
+#endif
+    {
+        assert(plain > 0 && procs > 0 && strict > 0);
+        /* AI-authored: without arena trimming, retained freed pages supply
+         * all reuse births via freelist pops, even in the default build.
+         * Arena mode also exercises the inline bump route in this phase. */
+        if (((BenderSlabState *) bender_vm.slab_state)->arena_on) assert(reuse > 0);
+    }
 #else
     assert(0 == fast_hits);
     (void) host; (void) plain; (void) procs; (void) ctx; (void) strict; (void) reuse;

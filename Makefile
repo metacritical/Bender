@@ -1494,6 +1494,25 @@ test-gc-nursery-pages: build/bender.h build/c/bender.c
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -Ibuild -Isrc/core test/c/test-gc-nursery-pages.c $(CLIBS) -o build/test-gc-nursery-pages
 	@for arena in 0 1; do BENDER_LANES=0 BENDER_GC_ARENA=$$arena ./build/test-gc-nursery-pages || exit 1; done
 
+# AI-authored routing mutation checks: each binary must reject its defect.
+.PHONY: test-gc-nursery-routing-mutants
+test-gc-nursery-routing-mutants: test-gc-nursery-pages
+	@for mutation in NO_ROUTE UNPIN_ALTERNATE NO_SEAL NO_RETIRE LEAK_PIN; do \
+		$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NP_TEST_$$mutation=1 -Ibuild -Isrc/core test/c/test-gc-nursery-pages.c $(CLIBS) -o build/test-gc-nursery-routing-mutant || exit 1; \
+		BENDER_LANES=0 BENDER_GC_ARENA=1 ./build/test-gc-nursery-routing-mutant >build/nursery-mutant.log 2>&1; status=$$?; \
+		test $$status -ne 0 || exit 1; \
+		if test "$$mutation" = LEAK_PIN; then grep -q 'pages flagged cursor' build/nursery-mutant.log || exit 1; fi; \
+		echo "$$mutation: caught"; \
+	done
+
+# AI-authored bounded real-sweep regression and reuse mutation oracle.
+.PHONY: test-gc-nursery-real-sweep
+test-gc-nursery-real-sweep: build/bender.h build/c/bender.c
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -Ibuild -Isrc/core test/c/test-gc-nursery-real-sweep.c $(CLIBS) -o build/test-gc-nursery-real-sweep
+	@for arena in 0 1; do for mode in on off; do BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/test-gc-nursery-real-sweep $$(test $$mode = off && echo off) || exit 1; done; done
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NP_TEST_NO_REUSE=1 -Ibuild -Isrc/core test/c/test-gc-nursery-real-sweep.c $(CLIBS) -o build/test-gc-nursery-no-reuse
+	@BENDER_LANES=0 BENDER_GC_ARENA=0 ./build/test-gc-nursery-no-reuse >build/nursery-no-reuse.log 2>&1; status=$$?; test $$status -ne 0
+
 .PHONY: test-tvec-format-random
 test-tvec-format-random: $(BENDER_TARGET)
 	$(CC) $(BUILD_CFLAGS) test/c/test-tvec-format-random.c $(CLIBS) -o build/test-tvec-format-random

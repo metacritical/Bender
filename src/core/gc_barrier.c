@@ -303,7 +303,11 @@ BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow(enum BenderMemoryType type
      * path otherwise. Either way the object joins a heap list below. */
     int slab_class = bender_slab_class_for(size);
     if (slab_class >= 0) {
+#if BENDER_NURSERY_PAGES
+        mem = bender_slab_alloc_typed(slab_class, &slab_page, type);
+#else
         mem = bender_slab_alloc(slab_class, &slab_page);
+#endif
     } else {
         mem = bender_malloc(size);
     }
