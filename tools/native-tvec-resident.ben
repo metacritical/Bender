@@ -82,6 +82,12 @@
           (out "NX_TICK(); NX_RETIRE(" pc ");")
           (def target (+ pc (a 1)))
           (if (= target (r :E)) (leave pc after (string "L" target)) (out "goto " (region-label kind target) ";")) (out "}")))
+    # AI-authored: joined must-maps omit path-only definitions. Publish every
+    # successful raw definition now, using exactly the shared flush conversion,
+    # so every subsequent leave (including deopt and firing polls) sees VM state.
+    (each s (row :defs)
+      (if (not= (after s) :receiver)
+        (flush out @{s (after s)} @{s true})))
     (if (not= pc l)
       (do (out "NX_TICK(); NX_RETIRE(" pc ");")
         (if (= next (region-label kind (r :E))) (leave pc after (string "L" (r :E))) (out "goto " next ";"))))

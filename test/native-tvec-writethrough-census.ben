@@ -1,0 +1,13 @@
+# AI-authored assertion that each regression exercises an admitted region.
+(import ../tools/native-tvec-loop :as tv)
+(import ../tools/loop-executor :as ex)
+(def env (make-env))
+(each form (parse-all (slurp "test/fixtures/native-tvec-writethrough.ben"))
+  (if (if (tuple? form) (= 'defn (form 0)) false) (eval form env)))
+(each name '[overwrite branch nested early]
+  (def d (disasm ((env name) :value)))
+  (def p (tv/analyze d ((((require "./tools/loop-executor.ben") 'base-eligible?) :value) d)))
+  (assert (and (p :ok) (not (empty? ((p :value) :regions)))))
+  (print name " " (string/format "%j"
+    {:regions (map |[($0 :H) ($0 :L) ($0 :E)] ((p :value) :regions))
+     :rejections ((p :value) :rejections)})))

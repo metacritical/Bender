@@ -1,0 +1,23 @@
+# AI-authored path-only definitions: joined maps are not materialization maps.
+(defn overwrite [a]
+  (def n (length a)) (var i 0) (var tmp 99) (var sum 0)
+  (while (< i n)
+    (if (< i 1) (set tmp (in a i)))
+    (+= sum tmp) (set tmp (in a i)) (++ i)) sum)
+(defn branch [a]
+  (def n (length a)) (var i 0) (var tmp 99)
+  (while (< i n) (if (< i 1) (set tmp (in a i))) (++ i)) tmp)
+(defn nested [a]
+  (def n (length a)) (var i 0) (var tmp 99) (var sum 0)
+  (while (< i n)
+    (if (< i 2) (if (< i 1) (set tmp (in a i))))
+    (+= sum tmp) (++ i)) sum)
+(defn early [a]
+  (def n (length a)) (var i 0) (var tmp 99)
+  (while (and (< i n) (> tmp 10))
+    (if (< i 1) (set tmp (in a i))) (++ i)) tmp)
+(each kind [:f64 :s32]
+  (print (overwrite (tvec/new kind 3 7)) " "
+         (branch (tvec/new kind 3 7)) " "
+         (nested (tvec/new kind 3 7)) " "
+         (early (tvec/new kind 3 7))))
