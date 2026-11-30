@@ -198,6 +198,7 @@ core_src = [
   'src/core/gc.c',
   'src/core/gc_mark.c',
   'src/core/gc_nursery_pages.c',
+  'src/core/gc_nursery_unlisted.c',
   'src/core/gc_nursery.c',
   'src/core/gc_pressure.c',
   'src/core/gc_sweep.c',

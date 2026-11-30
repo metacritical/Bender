@@ -7772,7 +7772,7 @@
       "src/core/gc_nursery.c" "src/core/gc_nursery_walk.c"
      "src/core/gc_pressure.c"
      "src/core/gc_sweep.c"
-     "src/core/gc_nursery_pages.c"
+     "src/core/gc_nursery_pages.c" "src/core/gc_nursery_unlisted.c"
      "src/core/gc_slab.c"
      "src/core/gc_stack.c"
      "src/core/gc_owner.c"
@@ -7849,7 +7849,7 @@
       (print "#line 0 \"" fname "\"\n")
       (def source (slurp fname))
       (var expanded source)
-      (each header ["tvec_layout.h" "tvec_load.h" "tvec_store.h" "tvec_fast.h" "tvec_index.h" "tvec_inline.h" "tvec_native.h" "tvec_lib.h" "tvec_print.h" "tvec_marshal.h" "pp_tvec.h" "gc_nursery_census.c"]
+      (each header ["tvec_layout.h" "tvec_load.h" "tvec_store.h" "tvec_fast.h" "tvec_index.h" "tvec_inline.h" "tvec_native.h" "tvec_lib.h" "tvec_print.h" "tvec_marshal.h" "pp_tvec.h" "gc_nursery_census.c" "gc_nursery_lifecycle.h"]
         (def directive (string "#include \"" header "\""))
         (when (string/find directive expanded)
           (set expanded (string/replace-all directive (slurp (string "src/core/" header)) expanded))))

@@ -215,7 +215,7 @@ BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h
 					src/core/fiber.h \
 					src/core/regalloc.h \
 					src/core/compile.h \
-					src/core/gc_nursery_pages.h src/core/gc_nursery_ticket.h \
+					src/core/gc_nursery_pages.h src/core/gc_nursery_ticket.h src/core/gc_nursery_lifecycle.h \
 					src/core/gc_internal.h \
 					src/core/gc_alloc_fast.h \
 					src/core/compile_internal.h \
@@ -263,6 +263,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/gc.c \
 				   src/core/gc_mark.c \
                    src/core/gc_nursery_pages.c \
+                   src/core/gc_nursery_unlisted.c \
                    src/core/gc_nursery.c \
 				   src/core/gc_pressure.c \
 				   src/core/gc_sweep.c \
@@ -374,7 +375,7 @@ build/.amalgamation-mode: amalgamation-mode-check
 
 # Now the reason we bootstrap in the first place
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
-build/c/bender.c: src/core/gc_nursery_ticket.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
+build/c/bender.c: src/core/gc_nursery_ticket.h src/core/gc_nursery_unlisted.c src/core/gc_nursery_lifecycle.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
 
@@ -1636,3 +1637,26 @@ test-gc-nursery-lifecycle: build/bender.h build/c/bender.c
 		$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_COUNT=1 -DBENDER_NP_TEST_LIFE_$$mutation=1 -Ibuild -Isrc/core test/c/test-gc-nursery-lifecycle.c $(CLIBS) -o build/test-gc-nursery-lifecycle-mutant || exit 1; \
 		for arena in 0 1; do BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-lifecycle-mutant >build/lifecycle-mutant.log 2>&1; status=$$?; test $$status -eq 134 && grep -q 'Assertion failed' build/lifecycle-mutant.log || exit 1; done; \
 	done
+
+# AI-authored B5b: real unlisted births (BENDER_NURSERY_UNLISTED=1) and the
+# seams that list them. Each mutant must be detected by the named mode.
+UNLISTED_CC=$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_COUNT=1 -Ibuild -Isrc/core
+UNLISTED_RUN=BENDER_LANES=0 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1
+.PHONY: test-gc-nursery-unlisted
+test-gc-nursery-unlisted: build/bender.h build/c/bender.c
+	$(UNLISTED_CC) test/c/test-gc-nursery-unlisted.c $(CLIBS) -o build/test-gc-nursery-unlisted
+	@for arena in 0 1; do for mode in full off mixed teardown; do \
+		$(UNLISTED_RUN) BENDER_GC_ARENA=$$arena ./build/test-gc-nursery-unlisted $$mode || exit 1; done; \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena ./build/test-gc-nursery-unlisted || exit 1; \
+		for mode in double hole; do $(UNLISTED_RUN) BENDER_GC_ARENA=$$arena ./build/test-gc-nursery-unlisted $$mode >build/unlisted-$$mode.log 2>&1; \
+			status=$$?; test $$status -eq 134 && grep -q 'unlisted nursery page' build/unlisted-$$mode.log || { cat build/unlisted-$$mode.log; exit 1; }; done; \
+	done
+	@for case in MARK_SKIP:full SWEEP_LIVE:full SKIP_ENTRY_LIST:full SKIP_DEATH_LIST:full SKIP_MIXED_LIST:mixed SKIP_TEARDOWN_LIST,SKIP_DEATH_LIST:teardown; do \
+		flags=$$(echo $${case%%:*} | sed 's/\([A-Z_]*\)/-DBENDER_NP_TEST_\1=1/g; s/,/ /g'); mode=$${case##*:}; \
+		$(UNLISTED_CC) $$flags test/c/test-gc-nursery-unlisted.c $(CLIBS) -o build/test-gc-nursery-unlisted-mutant || exit 1; \
+		for arena in 0 1; do $(UNLISTED_RUN) BENDER_GC_ARENA=$$arena ./build/test-gc-nursery-unlisted-mutant $$mode >build/unlisted-mutant.log 2>&1; \
+			status=$$?; test $$status -eq 134 || { echo "mutant $$case survived ($$status)"; exit 1; }; done; \
+	done
+	$(UNLISTED_CC) -DBENDER_NP_TEST_VERIFY_IGNORE_UNLISTED=1 test/c/test-gc-nursery-unlisted.c $(CLIBS) -o build/test-gc-nursery-unlisted-mutant
+	@for arena in 0 1; do $(UNLISTED_RUN) BENDER_GC_ARENA=$$arena ./build/test-gc-nursery-unlisted-mutant hole >build/unlisted-mutant.log 2>&1; \
+		status=$$?; test $$status -eq 42 || { echo "verifier mutant survived ($$status)"; exit 1; }; done

@@ -1,8 +1,8 @@
 /* AI-authored B4 synthetic-only lifecycle fixtures. */
 #include <assert.h>
-#include "../../build/c/bender.c"
+/* B5b: the amalgamation splices the helpers in; request the fixture first. */
 #define BENDER_NP_TEST_LIFECYCLE 1
-#include "../../src/core/gc_nursery_lifecycle.h"
+#include "../../build/c/bender.c"
 static BenderSlabPage *fresh(BenderSlabState *ss, size_t count) {
     void *raw = NULL;
     assert(!posix_memalign(&raw, 4096, BENDER_SLAB_PAGE_SIZE));
@@ -40,7 +40,10 @@ int main(void) {
     for (size_t i = 0; i < 256; i++) extra[i] = fresh(ss, 1);
     assert(ss->nursery_pages.capacity > capacity);
     assert(bn_life_entry(ss, &life)->lifecycle_debt == BN_LIFE_PENDING);
+    assert(ss->nursery_pages.unlisted_pages == 1 && ss->nursery_pages.unlisted_objects == 3);
     assert(bn_life_materialize(ss, &life, &list) == 3);
+    assert(!ss->nursery_pages.unlisted_head && !ss->nursery_pages.unlisted_pages &&
+           !ss->nursery_pages.unlisted_objects);
     BenderGCObject *saved_head = list;
     assert(!bn_life_materialize(ss, &alias, &list));
     assert(list == saved_head);

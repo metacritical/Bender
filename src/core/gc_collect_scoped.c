@@ -139,7 +139,7 @@ BENDERGC_PRIVATE void bender_fiber_minor_reset(BenderFiber *f) {
 /* A proc minor can reclaim only young blocks belonging to its owner.
  * Mixed pages, old blocks and disabled objects survive regardless of marks. */
 BENDERGC_PRIVATE int bender_proc_minor_has_candidates(BenderFiber *f) {
-    for (int kind = 0; kind < 3; kind++) {
+    BENDER_NP_LIST_ENTRY(); for (int kind = 0; kind < 3; kind++) {
         for (BenderGCObject *cur = f->heap_lists[kind]; cur; cur = cur->data.next) {
             if (!(cur->flags & BENDER_MEM_DISABLED) &&
                     !bender_slab_obj_old(cur) &&
@@ -215,7 +215,7 @@ void bender_fiber_gc_retire_lists(BenderFiber *f) {
      * swept (deinit moves them to the globals) or by a major. A fiber past
      * the threshold pays a walk proportional to what it allocated. */
     if (f->gc_total_bytes < bender_gc_attach_bytes()) return;
-    void **globals[3] = {(void **) &bender_vm.blocks, (void **) &bender_vm.string_blocks,
+    BENDER_NP_LIST_OWNER(f); void **globals[3] = {(void **) &bender_vm.blocks, (void **) &bender_vm.string_blocks,
                          (void **) &bender_vm.weak_blocks};
     for (int k = 0; k < 3; k++) {
         BenderGCObject *fl = (BenderGCObject *) f->heap_lists[k];
@@ -266,7 +266,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
     bender_fiber_minor_last_kind = 2;
     /* AI-authored: fallbacks above enter their own guarded collector. */
     bender_vm.gc_signal_boundary = bender_vm.signal_buf;
-    bender_vm.gc_active++; BN_BEGIN();
+    BENDER_NP_LIST_ENTRY(); bender_vm.gc_active++; BN_BEGIN();
     BENDER_GC_WORK_TICK(work_gc_fiber_minor);
     size_t stamp_seg = bender_stamp_log_begin();
     bender_gc_epoch_next();
@@ -619,7 +619,7 @@ void bender_collect_process(BenderProcess *proc) {
         return;
     }
     bender_vm.gc_signal_boundary = bender_vm.signal_buf;
-    bender_vm.gc_active++; BN_BEGIN();
+    BENDER_NP_LIST_ENTRY(); bender_vm.gc_active++; BN_BEGIN();
     BENDER_GC_WORK_TICK(work_gc_process_minor);
     size_t stamp_seg = bender_stamp_log_begin();
     bender_gc_epoch_next();

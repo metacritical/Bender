@@ -130,7 +130,7 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
         if (NULL != page && page->age < BENDER_SLAB_OLD_AGE) {
             if (0 != page->owner && page->owner != reqid) {
                 /* AI-authored safety net: tracked pages normally cannot pop. */
-                BENDER_NP_REMOVE_TEARDOWN(ss, page);
+                BENDER_NP_LIST_PAGE(ss, page); BENDER_NP_REMOVE_TEARDOWN(ss, page);
                 page->mixed = 1;
             }
             page->live++;

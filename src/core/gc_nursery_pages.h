@@ -20,6 +20,10 @@ typedef struct BenderNurseryOwner {
     void *head, *tail;
     void *current[8], *alternate[8];
     void *empty[8]; /* Empty SEALED pages, segregated by slot class. */
+    /* AI-authored B5b: the census fiber whose heap lists receive this owner's
+     * materialized objects. Set by the first unlisted birth; retirement
+     * refuses while any of the owner's pages is still unlisted. */
+    void *fiber;
 } BenderNurseryOwner;
 typedef struct {
     void *page, *next, *prev;
@@ -33,6 +37,10 @@ typedef struct {
     uint64_t source_vm, source_generation;
     uint32_t source_owner;
     void *source_page; size_t extent_start, extent_end, extent_count, extent_slot; int extent_exact; unsigned lifecycle_debt; int lifecycle_unlisted; /* AI-authored B5a: authoritative, rehash-stable state. */
+    /* AI-authored B5b: lifecycle_fresh marks a generation whose first birth was
+     * unlisted; unlisted pages are linked by address (rehash-stable). */
+    int lifecycle_fresh;
+    void *unlisted_next, *unlisted_prev;
 } BenderNurseryPageEntry;
 typedef struct {
     BenderNurseryPageEntry *slots;
@@ -44,6 +52,8 @@ typedef struct {
     uint64_t generation_clock, observed_clock;
     size_t observed_count;
     int generation_exhausted;
+    void *unlisted_head; /* B5b: pages whose objects are all unlisted. */
+    size_t unlisted_pages, unlisted_objects;
 } BenderNurseryPages;
 /* Entry pointers are invalidated by insertion, removal, or clear.
  * Owner pointers stay stable until retirement or clear. */
@@ -69,6 +79,11 @@ uint64_t bender_np_generation_evidence(const BenderNurseryPages *);
 int bender_np_registry_evidence(const BenderNurseryPages *);
 void bender_np_extent_verify(void *, BenderNurseryPageEntry *, const char *); size_t bender_np_entry_bytes(void); void bender_np_extent_alloc(BenderNurseryPages *, void *, size_t, size_t); void bender_np_extent_release(BenderNurseryPages *, void *, size_t); void bender_np_extent_reset(BenderNurseryPages *, void *); int bender_np_extent_evidence(const BenderNurseryPages *);
 size_t bender_np_bytes(const BenderNurseryPages *);
+/* AI-authored B5b: unlisted-list membership, keyed by page address. Only the
+ * birth seam (or the test fixture) marks; only materialization clears. */
+#define BN_LIFE_QUARANTINE_BIT 1u /* BN_LIFE_QUARANTINE in gc_nursery_lifecycle.h */
+void bender_np_unlisted_mark(BenderNurseryPages *, void *);
+void bender_np_unlisted_clear(BenderNurseryPages *, void *);
 /* Visits newest to oldest; malformed, cross-owner or cyclic chains abort.
  * Callback may remove only the current entry; no other table mutation is
  * permitted. Its entry pointer becomes invalid on removal. */

@@ -44,7 +44,7 @@
 #if BENDER_NURSERY_PAGES
 #define BENDER_NP_INIT_SWITCH(ss) do { \
     const char *np = getenv("BENDER_NURSERY"); \
-    (ss)->nursery_pages_on = np && !strcmp(np, "pages"); \
+    (ss)->nursery_pages_on = np && !strcmp(np, "pages"); const char *nu = getenv("BENDER_NURSERY_UNLISTED"); (ss)->nursery_unlisted_on = (ss)->nursery_pages_on && nu && !strcmp(nu, "1"); \
 } while (0)
 #else
 #define BENDER_NP_INIT_SWITCH(ss) ((void) 0)
@@ -217,7 +217,7 @@ typedef struct BenderLaneRun {
 typedef struct {
 #if BENDER_NURSERY_PAGES
     BenderNurseryPages nursery_pages;
-    int nursery_pages_on; /* Process-start setting, sampled during VM init. */
+    int nursery_pages_on, nursery_unlisted_on; /* Process-start settings, sampled during VM init. */
 #endif
     /* G1a per-VM reserved arena (arena.h). Kept first so
      * bender_slab_page_for reads base/hw from the same cache line as the
@@ -568,5 +568,71 @@ BENDERGC_PRIVATE void bender_xfb_mark_owned(BenderSlabState *ss, uint32_t owner)
 BENDERGC_PRIVATE void bender_fiber_minor_reset(BenderFiber *f);
 BENDERGC_PRIVATE int bender_proc_minor_has_candidates(BenderFiber *f);
 BENDERGC_PRIVATE void bender_proc_minor_clear_stamps(BenderFiber *f);
+
+/* AI-authored B5b fresh unlisted births (gc_nursery_unlisted.c). Hooks sit on
+ * existing collector lines and expand to nothing unless nursery pages are
+ * compiled in. A page's objects stay off the object lists from birth until
+ * something needs them listed; every list-walking collector path is either
+ * preceded by materialization or enumerates unlisted extents. */
+#if BENDER_NURSERY_PAGES
+BENDERGC_PRIVATE int bender_np_unlisted_birth(void *page, BenderGCObject *mem);
+BENDERGC_PRIVATE void bender_np_list_page(BenderSlabState *ss, void *page);
+BENDERGC_PRIVATE void bender_np_list_owner(BenderFiber *f);
+BENDERGC_PRIVATE void bender_np_list_all(void);
+BENDERGC_PRIVATE void bender_np_list_teardown(void);
+BENDERGC_PRIVATE void bender_np_fiber_death(BenderFiber *f);
+BENDERGC_PRIVATE void bender_np_quarantine_debt(BenderGCObject *mem);
+BENDERGC_PRIVATE void bender_np_unlisted_verify(BenderSlabState *ss, const char *where);
+BENDERGC_PRIVATE void bender_np_unlisted_count_pages(BenderSlabState *ss);
+BENDERGC_PRIVATE size_t bender_np_unlisted_total(void);
+#define BENDER_NP_UNLISTED_BIRTH(page, mem) bender_np_unlisted_birth((page), (mem))
+#define BENDER_NP_LIST_ENTRY() bender_np_list_all()
+#define BENDER_NP_LIST_TEARDOWN() bender_np_list_teardown()
+#define BENDER_NP_LIST_OWNER(f) bender_np_list_owner(f)
+#define BENDER_NP_LIST_PAGE(ss, page) bender_np_list_page((ss), (page))
+#define BENDER_NP_FIBER_DEATH(f) bender_np_fiber_death(f)
+#define BENDER_NP_QUARANTINE_DEBT(m) bender_np_quarantine_debt(m)
+#define BENDER_NP_UNLISTED_TOTAL() bender_np_unlisted_total()
+#ifdef BENDER_NP_TEST_SKIP_ENTRY_LIST
+#undef BENDER_NP_LIST_ENTRY
+#define BENDER_NP_LIST_ENTRY() ((void) 0)
+#endif
+#ifdef BENDER_NP_TEST_SKIP_TEARDOWN_LIST
+#undef BENDER_NP_LIST_TEARDOWN
+#define BENDER_NP_LIST_TEARDOWN() ((void) 0)
+#endif
+#ifdef BENDER_NP_TEST_SKIP_MIXED_LIST
+#undef BENDER_NP_LIST_PAGE
+#define BENDER_NP_LIST_PAGE(ss, page) ((void) 0)
+#endif
+#ifdef BENDER_NP_TEST_SKIP_DEATH_LIST
+#undef BENDER_NP_FIBER_DEATH
+#define BENDER_NP_FIBER_DEATH(f) ((void) 0)
+#endif
+#ifdef BENDER_NP_TEST_MARK_SKIP
+/* Mutant: the marker skips objects born on a fresh unlisted page. */
+BENDERGC_PRIVATE int bender_np_test_fresh(void *head);
+#undef bender_gc_mark
+#define bender_gc_mark(m) do { if (!bender_np_test_fresh(bender_gc_header(m))) \
+    bender_gc_stamp((BenderGCObject *) bender_gc_header(m), bender_gc_epoch); } while (0)
+#endif
+#ifdef BENDER_NP_TEST_SWEEP_LIVE
+/* Mutant: the sweep treats a live, formerly unlisted object as dead. */
+BENDERGC_PRIVATE int bender_np_test_fresh(void *head);
+#define BENDER_NP_SWEEP_REACHABLE(m) && !bender_np_test_fresh(m)
+#endif
+#else
+#define BENDER_NP_UNLISTED_BIRTH(page, mem) 0
+#define BENDER_NP_LIST_ENTRY() ((void) 0)
+#define BENDER_NP_LIST_TEARDOWN() ((void) 0)
+#define BENDER_NP_LIST_OWNER(f) ((void) 0)
+#define BENDER_NP_LIST_PAGE(ss, page) ((void) 0)
+#define BENDER_NP_FIBER_DEATH(f) ((void) 0)
+#define BENDER_NP_QUARANTINE_DEBT(m) ((void) 0)
+#define BENDER_NP_UNLISTED_TOTAL() 0
+#endif
+#ifndef BENDER_NP_SWEEP_REACHABLE
+#define BENDER_NP_SWEEP_REACHABLE(m)
+#endif
 
 #endif

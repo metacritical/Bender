@@ -141,7 +141,7 @@ BENDERGC_PRIVATE void bender_deinit_block(BenderGCObject *mem) {
              * moves only: safe mid-sweep. */
             {
                 int khi;
-                for (khi = 0; khi < 3; khi++) {
+                BENDER_NP_FIBER_DEATH(f); for (khi = 0; khi < 3; khi++) {
                     BenderGCObject *fl = (BenderGCObject *) f->heap_lists[khi];
                     if (NULL != fl) {
                         BenderGCObject *tail = fl;
@@ -298,7 +298,7 @@ BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int he
         /* heap_kind 2 (weak heap) carries no assert; weak types live there. */
         if (current->flags & BENDER_MEM_DISABLED) {
             previous = current;
-        } else if (bender_gc_reachable(current)) {
+        } else if (bender_gc_reachable(current) BENDER_NP_SWEEP_REACHABLE(current)) {
             /* Zero the survivor's epoch: the field's only writer is the
              * stamp, so zeroed = unreachable in every future cycle —
              * the wrap never resurrects, no wipe needed. */
@@ -342,7 +342,7 @@ BENDER_HOT BENDERGC_PRIVATE void bender_sweep_list(BenderGCObject **head, int he
                  * reachable at every future epoch, which is exactly
                  * the block's settled fate. */
                 current->flags &= ~BENDER_MEM_EPOCH_MASK;
-                current->data.next = bender_vm.gc_quarantine[heap_kind];
+                BENDER_NP_QUARANTINE_DEBT(current); current->data.next = bender_vm.gc_quarantine[heap_kind];
                 bender_vm.gc_quarantine[heap_kind] = current;
                 bender_vm.gc_quarantine_count++;
             }

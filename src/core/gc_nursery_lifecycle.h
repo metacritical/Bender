@@ -1,23 +1,25 @@
-/* AI-authored B4 lifecycle primitives. No production caller until B5.
- * Include after collector internals. This is deliberately not a reset API. */
+/* AI-authored B4 lifecycle primitives; B5b calls them from production
+ * (gc_nursery_unlisted.c, spliced in by the amalgamation). Include after
+ * collector internals. This is deliberately not a reset API. */
 #ifndef BENDER_GC_NURSERY_LIFECYCLE_H
 #define BENDER_GC_NURSERY_LIFECYCLE_H
 #if BENDER_NURSERY_PAGES
 /* Sticky reasons: moving a list never forgives quarantine or death debt. */
 enum { BN_LIFE_QUARANTINE = 1, BN_LIFE_DEATH = 2, BN_LIFE_PENDING = 4 };
+_Static_assert(BN_LIFE_QUARANTINE == BN_LIFE_QUARANTINE_BIT, "debt bit");
 typedef struct {
     void *page;
     uint64_t generation;
 } BNNurseryLifecycle;
 
-static BenderNurseryPageEntry *bn_life_entry(BenderSlabState *ss,
-                                             BNNurseryLifecycle *life) {
+static inline BenderNurseryPageEntry *bn_life_entry(BenderSlabState *ss,
+                                                    BNNurseryLifecycle *life) {
     BenderNurseryPageEntry *e = bender_np_lookup(&ss->nursery_pages, life->page);
     if (!e || !life->generation || e->generation != life->generation) abort();
     return e;
 }
 /* Never retain an entry or owner pointer across a table operation. */
-static int bn_life_pinned(BenderSlabState *ss, BNNurseryLifecycle *life) {
+static inline int bn_life_pinned(BenderSlabState *ss, BNNurseryLifecycle *life) {
     BenderNurseryPageEntry *e = bn_life_entry(ss, life);
     BenderSlabPage *p = life->page;
 #ifndef BENDER_NP_TEST_LIFE_CURSOR
@@ -43,10 +45,10 @@ static int bn_life_pinned(BenderSlabState *ss, BNNurseryLifecycle *life) {
     }
     return 0;
 }
-static void bn_life_debt(BenderSlabState *ss, BNNurseryLifecycle *life,
-                         unsigned debt) {
-    BenderNurseryPageEntry *e = bn_life_entry(ss, life);
-    if (!debt || (debt & ~7u)) abort();
+/* Handle-free form for production seams (quarantine, death) that resolve
+ * the entry themselves. */
+static inline void bn_life_page_debt(BenderNurseryPageEntry *e, unsigned debt) {
+    if (!e || !debt || (debt & ~7u)) abort();
 #ifdef BENDER_NP_TEST_LIFE_QUARANTINE
     debt &= ~BN_LIFE_QUARANTINE;
 #endif
@@ -58,32 +60,40 @@ static void bn_life_debt(BenderSlabState *ss, BNNurseryLifecycle *life,
 #endif
     e->lifecycle_debt |= debt;
 }
+static inline void bn_life_debt(BenderSlabState *ss, BNNurseryLifecycle *life,
+                                unsigned debt) {
+    bn_life_page_debt(bn_life_entry(ss, life), debt);
+}
 /* AI-authored B5a: tokens carry identity only; all aliases resolve the same
  * authoritative side-table state, even after rehash. Production births remain
- * list-filed. B5b must wire every walker and fallback before enabling births.
- * Only the test seam may construct a synthetic unlisted extent for now. */
+ * list-filed unless B5b's runtime arm admits a fresh birth through
+ * bender_np_unlisted_birth; this test seam is the only other constructor. */
 #ifdef BENDER_NP_TEST_LIFECYCLE
-static BNNurseryLifecycle bn_life_fixture(BenderSlabState *ss, void *page) {
+static inline BNNurseryLifecycle bn_life_fixture(BenderSlabState *ss, void *page) {
     BenderNurseryPageEntry *e = bender_np_lookup(&ss->nursery_pages, page);
     if (!e || !e->generation || !e->extent_exact || !e->extent_slot ||
         e->extent_end < e->extent_start ||
         (e->extent_end - e->extent_start) / e->extent_slot != e->extent_count ||
         (e->extent_end - e->extent_start) % e->extent_slot) abort();
     if (e->lifecycle_unlisted || e->lifecycle_debt) abort();
-    e->lifecycle_unlisted = 1;
+    bender_np_unlisted_mark(&ss->nursery_pages, page);
     BNNurseryLifecycle life = {page, e->generation};
     return life;
 }
 #endif
 /* Preflight the entire extent before touching any intrusive link. Link in
- * ascending slot order, ahead of the existing destination; repeat is a no-op.
- * Eligible objects have no resource finalizer; no accounting changes here. */
-static size_t bn_life_materialize(BenderSlabState *ss, BNNurseryLifecycle *life,
-                                  BenderGCObject **destination) {
-    BenderNurseryPageEntry *e = bn_life_entry(ss, life);
-    BenderSlabPage *p = life->page;
+ * ascending slot order, ahead of the existing destination (B5b: strings on
+ * `strings`, tuples and structs on `objects`, as listed births file them);
+ * repeat is a no-op. Eligible objects have no resource finalizer; no
+ * accounting changes here. Handle-free so production can list a page even
+ * after generation exhaustion. */
+static inline size_t bn_life_list(BenderSlabState *ss, void *page,
+                                  BenderGCObject **objects, BenderGCObject **strings) {
+    BenderNurseryPageEntry *e = bender_np_lookup(&ss->nursery_pages, page);
+    BenderSlabPage *p = page;
+    if (!e) abort();
     if (!e->lifecycle_unlisted) return 0;
-    if (!destination || p->class_index < 0 || p->class_index >= 8 ||
+    if (!objects || !strings || p->class_index < 0 || p->class_index >= 8 ||
         !e->extent_exact || !e->extent_slot ||
         e->extent_end > BENDER_SLAB_USABLE || e->extent_end < e->extent_start ||
         e->extent_slot != bender_slab_classes[p->class_index] ||
@@ -96,30 +106,36 @@ static size_t bn_life_materialize(BenderSlabState *ss, BNNurseryLifecycle *life,
         if (type != BENDER_MEMORY_TUPLE && type != BENDER_MEMORY_STRUCT &&
             type != BENDER_MEMORY_STRING) abort();
     }
-    BenderGCObject *head = *destination;
     for (size_t off = e->extent_end; off > e->extent_start;) {
         off -= e->extent_slot;
         BenderGCObject *h = (void *)((char *)BENDER_SLAB_SLOTS(p) + off);
+        BenderGCObject **destination =
+            (h->flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_STRING ? strings : objects;
 #ifndef BENDER_NP_TEST_LIFE_LINK
-        h->data.next = head;
+        h->data.next = *destination;
 #endif
-        head = h;
+        *destination = h;
     }
-    *destination = head;
+    size_t count = e->extent_count;
 #ifndef BENDER_NP_TEST_LIFE_UNLISTED
-    e->lifecycle_unlisted = 0;
+    bender_np_unlisted_clear(&ss->nursery_pages, page);
 #endif
-    return e->extent_count;
+    return count;
+}
+static inline size_t bn_life_materialize(BenderSlabState *ss, BNNurseryLifecycle *life,
+                                         BenderGCObject **destination) {
+    (void) bn_life_entry(ss, life);
+    return bn_life_list(ss, life->page, destination, destination);
 }
 /* Death/pending/quarantine callers choose their existing destination list;
  * no helper invents a second object list or changes the pressure ledger. */
-static void bn_life_to_debt(BenderSlabState *ss, BNNurseryLifecycle *life,
-                            BenderGCObject **destination, unsigned reason) {
+static inline void bn_life_to_debt(BenderSlabState *ss, BNNurseryLifecycle *life,
+                                   BenderGCObject **destination, unsigned reason) {
     bn_life_debt(ss, life, reason);
     bn_life_materialize(ss, life, destination);
 }
-static void bn_life_mixed(BenderSlabState *ss, BNNurseryLifecycle *life,
-                         BenderGCObject **destination) {
+static inline void bn_life_mixed(BenderSlabState *ss, BNNurseryLifecycle *life,
+                                 BenderGCObject **destination) {
     bn_life_materialize(ss, life, destination);
 #ifndef BENDER_NP_TEST_LIFE_MIXED
     bender_np_remove_teardown(&ss->nursery_pages, life->page);
@@ -129,8 +145,8 @@ static void bn_life_mixed(BenderSlabState *ss, BNNurseryLifecycle *life,
 }
 /* Trim refuses pins; teardown may remove pinned metadata, after listing.
  * The existing storage owner, not this helper, frees the physical page. */
-static int bn_life_remove(BenderSlabState *ss, BNNurseryLifecycle *life,
-                          BenderGCObject **destination, int teardown) {
+static inline int bn_life_remove(BenderSlabState *ss, BNNurseryLifecycle *life,
+                                 BenderGCObject **destination, int teardown) {
     if (!teardown && bn_life_pinned(ss, life)) return 0;
     bn_life_materialize(ss, life, destination);
 #ifndef BENDER_NP_TEST_LIFE_UNLINK

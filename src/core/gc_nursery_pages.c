@@ -113,6 +113,11 @@ void bender_np_retire_owner(BenderNurseryPages *t, uint32_t owner) {
     while (p) {
         BenderNurseryPageEntry *e = bender_np_lookup(t, p);
         if (!e || e->record != r) abort();
+        /* B5b: death and teardown materialize first; never strand objects. */
+        if (e->lifecycle_unlisted) {
+            fprintf(stderr, "nursery pages: retiring owner with unlisted page %p\n", p);
+            abort();
+        }
         p = e->next;
         bender_np_invalidate_page(t, e->page);
         e->state = BENDER_NP_RETIRED_LISTED;
@@ -167,11 +172,23 @@ void *bender_np_take_empty(BenderNurseryPages *t, BenderNurseryOwner *r, int cls
     np_unempty(t, e);
     bender_np_invalidate_page(t, e->page);
     e->state = BENDER_NP_OPEN;
+    /* B5b: debt is sticky for a page generation. A new generation starts
+     * only with live == 0, and B3c keeps quarantined slots counted in live,
+     * so every quarantine debt has been discharged by an actual free. Death
+     * and pending debt belong to retired pages, which never come back here. */
+    if (e->lifecycle_unlisted || (e->lifecycle_debt & ~(unsigned) BN_LIFE_QUARANTINE_BIT)) abort();
+    e->lifecycle_debt = 0; e->lifecycle_fresh = 0;
     return e->page;
 }
 static void np_remove(BenderNurseryPages *t, void *p, int teardown) {
     BenderNurseryPageEntry *e = bender_np_lookup(t, p);
     if (!e) return;
+    /* B5b: removal (trim, page free, mixed exit, teardown) needs listed
+     * objects; an unlisted page must be materialized first. */
+    if (e->lifecycle_unlisted) {
+        fprintf(stderr, "nursery pages: removing unlisted page %p\n", p);
+        abort();
+    }
     BenderNurseryOwner *r = e->record;
     np_unempty(t, e);
     if (r) {
@@ -203,6 +220,7 @@ static void np_remove(BenderNurseryPages *t, void *p, int teardown) {
 void bender_np_remove(BenderNurseryPages *t, void *p) { np_remove(t, p, 0); }
 void bender_np_remove_teardown(BenderNurseryPages *t, void *p) { np_remove(t, p, 1); }
 void bender_np_clear(BenderNurseryPages *t) {
+    if (t->unlisted_head || t->unlisted_pages || t->unlisted_objects) abort();
     for (size_t i = 0; i < t->owner_capacity; i++) {
         BenderNurseryOwner *r = t->owners[i];
         while (r) {
@@ -351,5 +369,30 @@ int bender_np_extent_evidence(const BenderNurseryPages *t) {
                 (e->extent_end && (!e->extent_slot || (e->extent_end - e->extent_start) % e->extent_slot || e->extent_count > (e->extent_end - e->extent_start) / e->extent_slot)))) return 0;
     }
     return 1;
+}
+/* AI-authored B5b: the unlisted list mirrors the empty lists, linking page
+ * addresses so table rehashing never invalidates it. */
+void bender_np_unlisted_mark(BenderNurseryPages *t, void *p) {
+    BenderNurseryPageEntry *e = bender_np_lookup(t, p);
+    if (!e || e->lifecycle_unlisted || e->unlisted_next || e->unlisted_prev) abort();
+    e->lifecycle_unlisted = 1; e->lifecycle_fresh = 1;
+    e->unlisted_next = t->unlisted_head;
+    if (e->unlisted_next) bender_np_lookup(t, e->unlisted_next)->unlisted_prev = p;
+    t->unlisted_head = p;
+    t->unlisted_pages++;
+    t->unlisted_objects += e->extent_count;
+}
+void bender_np_unlisted_clear(BenderNurseryPages *t, void *p) {
+    BenderNurseryPageEntry *e = bender_np_lookup(t, p);
+    if (!e || !e->lifecycle_unlisted || !t->unlisted_pages ||
+            t->unlisted_objects < e->extent_count) abort();
+    if (e->unlisted_prev) bender_np_lookup(t, e->unlisted_prev)->unlisted_next = e->unlisted_next;
+    else if (t->unlisted_head == p) t->unlisted_head = e->unlisted_next;
+    else abort();
+    if (e->unlisted_next) bender_np_lookup(t, e->unlisted_next)->unlisted_prev = e->unlisted_prev;
+    e->unlisted_next = e->unlisted_prev = NULL;
+    e->lifecycle_unlisted = 0;
+    t->unlisted_pages--;
+    t->unlisted_objects -= e->extent_count;
 }
 #endif

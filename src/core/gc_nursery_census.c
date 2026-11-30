@@ -57,6 +57,25 @@ static void bn_census(BNWalk *w) {
             }
         }
     }
+#if BENDER_NURSERY_PAGES
+    /* AI-authored B5b: unlisted extents are occupied slots too. Collections
+     * list them at entry, so this normally finds none; never omit them. */
+    for (void *up = ss->nursery_pages.unlisted_head; up;) {
+        BenderNurseryPageEntry *ue = bender_np_lookup(&ss->nursery_pages, up);
+        BenderSlabPage *p = up;
+        BNPage *c = pages + bn_page_index(pages, cap, p);
+        for (size_t off = ue->extent_start; ue->extent_slot && off < ue->extent_end; off += ue->extent_slot) {
+            BenderGCObject *m = (void *)((char *)BENDER_SLAB_SLOTS(p) + off);
+            int type = m->flags & BENDER_MEM_TYPEBITS;
+            c->occupied++;
+            c->marked += !!bender_gc_reachable(m);
+            if (m->flags & BENDER_MEM_DISABLED) c->blocked |= BN_DISABLED;
+            if (type != BENDER_MEMORY_TUPLE && type != BENDER_MEMORY_STRUCT &&
+                type != BENDER_MEMORY_STRING) c->blocked |= BN_DEINIT;
+        }
+        up = ue->unlisted_next;
+    }
+#endif
     /* The first-stamp stream and physical list scan are independent inputs. */
     for (size_t i = 0; i < s->mc; i++) if (s->marks[i].head) {
         BenderSlabPage *p = bender_slab_page_for(s->marks[i].head);

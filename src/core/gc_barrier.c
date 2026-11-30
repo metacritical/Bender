@@ -408,8 +408,8 @@ BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow(enum BenderMemoryType type
         } else {
             head = (BenderGCObject **) &bender_vm.weak_blocks;
         }
-        mem->data.next = *head;
-        *head = mem;
+        if (!BENDER_NP_UNLISTED_BIRTH(slab_page, mem)) { mem->data.next = *head;
+        *head = mem; }
     }
     bender_vm.block_count++;
 

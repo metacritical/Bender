@@ -292,7 +292,7 @@ BENDERGC_PRIVATE void bender_clear_memory_impl(int for_exit) {
      * registry teardown walk (their deinit tombstones purge their
      * entries, and freed threaded heads read poisoned under the
      * guards). */
-    if (for_exit) bender_quarantine_finalize_for_exit();
+    BENDER_NP_LIST_TEARDOWN(); if (for_exit) bender_quarantine_finalize_for_exit();
     else bender_quarantine_drain();
 #ifdef BENDER_EV
     BenderKV *items = bender_vm.threaded_abstracts.data;

@@ -87,7 +87,7 @@ void bender_collect_minor(void) {
      * Active state is VM-local, not exchanged on fiber switches, and
      * touches only collection entry/exit, never the allocation hot path. */
     bender_vm.gc_signal_boundary = bender_vm.signal_buf;
-    bender_vm.gc_active++; BN_BEGIN();
+    BENDER_NP_LIST_ENTRY(); bender_vm.gc_active++; BN_BEGIN();
     bender_collect_minor_body();
     bender_vm.gc_active--;
     BenderLaneProbe *pr = bender_lane_probe_self();
@@ -268,7 +268,7 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
 #endif
     if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
     bender_vm.gc_signal_boundary = bender_vm.signal_buf;
-    bender_vm.gc_active++; BN_BEGIN();
+    BENDER_NP_LIST_ENTRY(); bender_vm.gc_active++; BN_BEGIN();
     BENDER_GC_WORK_TICK(work_gc_major); BENDER_PRESSURE_CHECK("major-entry");
 #ifdef BENDER_GC_COUNT
     g_n_major++;

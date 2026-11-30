@@ -306,7 +306,7 @@ BENDERGC_PRIVATE void bender_slab_live_verify(const char *where) {
 #if BENDER_NURSERY_PAGES
     /* AI-authored: current[] aliases fiber roots; alternates are additional
      * real roots. Count a current only if its fiber is not in the census.
-     * This owner x class x fiber scan is diagnostics-only, never allocation. */
+     * This owner x class x fiber scan is diagnostics-only, never allocation. */ bender_np_unlisted_count_pages(ss);
     for (size_t bi = 0; bi < ss->nursery_pages.owner_capacity; bi++) {
         for (BenderNurseryOwner *r = ss->nursery_pages.owners[bi]; r; r = r->hash_next) {
             for (k = 0; k < BENDER_SLAB_NCLASSES; k++) {
@@ -349,7 +349,7 @@ BENDERGC_PRIVATE void bender_heap_verify(const char *where) {
 #if BENDER_NURSERY_PAGES
     /* AI-authored: inspect the table itself, including retired listed pages. */
     BenderSlabState *np_ss = bender_vm.slab_state;
-    if (np_ss) BENDER_NP_EXTENT_VERIFY(np_ss, NULL, where);
+    if (np_ss) { BENDER_NP_EXTENT_VERIFY(np_ss, NULL, where); bender_np_unlisted_verify(np_ss, where); }
     if (np_ss) for (size_t i = 0; i < np_ss->nursery_pages.capacity; i++) {
         BenderNurseryPageEntry *e = np_ss->nursery_pages.slots + i;
         BenderSlabPage *p = e->page;
@@ -402,7 +402,7 @@ BENDERGC_PRIVATE void bender_heap_verify(const char *where) {
             }
         }
     }
-    if (total != bender_vm.block_count) {
+    if (total + BENDER_NP_UNLISTED_TOTAL() != bender_vm.block_count) {
         fprintf(stderr, "heap-verify(%s): listed %d != block_count %d (kinds %d %d %d)\n",
                 where, (int) total, (int) bender_vm.block_count,
                 (int) kindtot[0], (int) kindtot[1], (int) kindtot[2]);
@@ -578,6 +578,14 @@ void bender_np_extent_verify(void *state, BenderNurseryPageEntry *unused, const 
                 BenderNPExtentCheck *c = bender_np_extent_check_find(index, capacity, p);
                 if (!c->entry) continue;
                 BenderNurseryPageEntry *e = c->entry;
+#ifndef BENDER_NP_TEST_VERIFY_IGNORE_UNLISTED
+                /* B5b: an unlisted page's objects are on no list at all. */
+                if (e->lifecycle_unlisted) {
+                    fprintf(stderr, "heap-verify(%s): listed object %p on unlisted nursery page %p\n",
+                            where, (void *) m, (void *) p);
+                    abort();
+                }
+#endif
                 size_t slot = bender_slab_classes[p->class_index];
                 size_t off = (size_t)((char *)m - (char *)BENDER_SLAB_SLOTS(p));
                 if (off >= e->extent_end || off % slot) abort();
@@ -593,6 +601,16 @@ void bender_np_extent_verify(void *state, BenderNurseryPageEntry *unused, const 
         BenderNPExtentCheck *c = index + i;
         if (!c->entry) continue;
         BenderSlabPage *p = c->entry->page;
+        /* B5b: unlisted occupancy is the extent (bender_np_unlisted_verify). */
+        if (c->entry->lifecycle_unlisted) {
+#ifndef BENDER_NP_TEST_VERIFY_IGNORE_UNLISTED
+            if (c->count || c->entry->extent_count != (size_t)p->live) {
+                fprintf(stderr, "heap-verify(%s): unlisted nursery page count mismatch\n", where); abort();
+            }
+#endif
+            bender_free(c->seen);
+            continue;
+        }
         if (c->count != c->entry->extent_count || c->count != (size_t)p->live) {
             fprintf(stderr, "heap-verify(%s): nursery extent count mismatch\n", where); abort();
         }
