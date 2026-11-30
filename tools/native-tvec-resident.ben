@@ -2,6 +2,9 @@
 # its macro expansions consume gensyms; eager import breaks off-mode identity.
 (import ./native-tvec-loop :as planner)
 (import ./native-tvec-decode :as encoding)
+(def bounds-on (or (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION_BOUNDS"))
+                   (= "1" (os/getenv "BENDER_NATIVE_TVEC_HOIST"))))
+(def bounds (if bounds-on (require (string (module/expand-path "native-tvec-bounds.ben" ":cur:/:all:")))))
 (defn n [x] (string x))
 (defn local [s] (string "nr" s))
 (defn region-label [kind pc] (string "NR" kind "_" pc))
@@ -16,6 +19,8 @@
   (def rows @{}) (def h (r :H)) (def l (r :L))
   (if strips (planner/check (and (>= (r :p) 1) (<= (r :p) 524287)) :strip-charge-overflow))
   (for pc h (+ l 1) (put rows pc (encoding/decode d pc)))
+  (def proofs (if bounds-on (((bounds 'analyze) :value) r rows) @{}))
+  (eachk pc proofs (if (planner/sqrt-call? d (r :decoded) pc) (put proofs pc nil)))
   (def dirty (r :dirty))
   (defn leave [pc types target]
     # AI-authored: write-through preserves path-only values, including their
@@ -47,6 +52,7 @@
       (out (local s) " = " (case t :number (string "bender_unwrap_number(s[" s "])")
         :bool (string "bender_unwrap_boolean(s[" s "])") "0") ";")))
   (eachk s (r :receivers) (out "BenderTVec *rv" s " = nx_tv_region_receiver(s[" s "], " kind ");"))
+  (if bounds-on (((bounds 'emit) :value) out proofs strips))
   (out "goto " (region-label kind h) ";")
   (var pc h)
   (while (<= pc l)
@@ -77,7 +83,7 @@
           (def receiver (if store (a 0) (a 1)))
           (def index (if (planner/member? '[puti inim geti calli] op) (n (a 2)) (local (a (if (= op 'put) 1 2)))))
           (out "{ double ix = " index "; int64_t idx;")
-          (out "if (!(ix >= 0 && ix < 9007199254740992.0 && ix == floor(ix) && ix < (double)rv" receiver "->length)) {")
+          (out "if (" (if (proofs pc) (string "!nrh" pc " && ") "") "!(ix >= 0 && ix < 9007199254740992.0 && ix == floor(ix) && ix < (double)rv" receiver "->length)) {")
           (leave pc before (string (if (= pc h) "NRBOX" "L") pc)) (out "} idx = (int64_t)ix;")
           (if store
             (do

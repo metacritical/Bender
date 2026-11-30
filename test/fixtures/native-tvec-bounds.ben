@@ -1,0 +1,97 @@
+# AI-authored bounds/prefix oracle: callable reads fail, direct writes commit.
+(defn affine [dst src start stop offset]
+  (var i start)
+  (while (< i stop)
+    (put dst i (+ i 10))
+    (put dst i (src (+ i offset)))
+    (++ i)))
+(defn irregular [dst src start stop]
+  (var i start)
+  (while (< i stop) (put dst i 17) (put dst i (src (* i i))) (++ i)))
+(defn descending [dst src start stop]
+  (var i start)
+  (while (> i stop) (put dst i (src (- i 1))) (-- i)))
+(defn observe [f dst src start stop &opt offset]
+  (def fiber (fiber/new (fn [] (if offset (f dst src start stop offset) (f dst src start stop))) :ei))
+  (def result (resume fiber))
+  (print (fiber/status fiber) " " (string result) " " (string/format "%q" (string (tvec/to-buffer dst))))
+  (if (= :error (fiber/status fiber))
+    (do (def b @"") (with-dyns [*err* b] (debug/stacktrace fiber result "")) (print (string b)))))
+(each kind [:f64 :s32]
+  # first, middle, last, strip-boundary, and partial-strip failures; unequal
+  # receiver lengths ensure a proof for dst cannot license src.
+  (each size [0 4 8 4095 4096 4097]
+    (observe affine (tvec/new kind 4100) (tvec/new kind size 3) 0 4098 0))
+  (observe affine (tvec/new kind 12) (tvec/new kind 12 3) 0 8 1)
+  (observe affine (tvec/new kind 12) (tvec/new kind 12 3) 0 8 -1)
+  (observe affine (tvec/new kind 12) (tvec/new kind 12 3) -1 8 0)
+  (observe affine (tvec/new kind 12) (tvec/new kind 12 3) 0.5 8 0)
+  (observe irregular (tvec/new kind 12) (tvec/new kind 12 3) 0 8)
+  (observe descending (tvec/new kind 12) (tvec/new kind 12 3) 8 0))
+# AI-authored exact-boundary cases. Static immediate offsets (+1/-1/0) are
+# provable, so these accesses hoist; every receiver length below lies exactly
+# on the last valid index (success) or exactly one short of it (the hoisted
+# `hi + offset < length` check must refuse, and the VM error must appear at the
+# same PC after the same committed prefix). Sentinel fill 7 never collides with
+# a written value, so `changed` and the weighted sum pin the committed prefix.
+(defn up0 [dst src start stop]
+  (var i start)
+  (while (< i stop) (put dst i (+ i 10)) (put dst i (src i)) (++ i)))
+(defn up1 [dst src start stop]
+  (var i start)
+  (while (< i stop) (put dst i (+ i 10)) (put dst i (src (+ i 1))) (++ i)))
+(defn um1 [dst src start stop]
+  (var i start)
+  (while (< i stop) (put dst i (+ i 10)) (put dst i (src (- i 1))) (++ i)))
+(defn dn0 [dst src start stop]
+  (var i start)
+  (while (>= i stop) (put dst i (+ i 10)) (put dst i (src i)) (-- i)))
+(defn dn1 [dst src start stop]
+  (var i start)
+  (while (>= i stop) (put dst i (+ i 10)) (put dst i (src (+ i 1))) (-- i)))
+(defn dm1 [dst src start stop]
+  (var i start)
+  (while (>= i stop) (put dst i (+ i 10)) (put dst i (src (- i 1))) (-- i)))
+(defn ramp [kind len]
+  (def v (tvec/new kind len 0))
+  (var k 0)
+  (while (< k len) (put v k (+ 100 (* 3 k))) (++ k))
+  v)
+(defn blank [kind len] (tvec/new kind len 7))
+(defn summary [v]
+  (def len (length v))
+  (var changed 0) (var weighted 0) (var k 0)
+  (while (< k len)
+    (def x (v k))
+    (if (not= x 7) (++ changed))
+    (set weighted (+ weighted (* (+ k 1) x)))
+    (++ k))
+  (string "len=" len " changed=" changed " weighted=" weighted
+          " head=" (string/format "%q" [(v 0) (v (min 1 (- len 1)))])
+          " tail=" (string/format "%q" [(v (- len 1)) (v (max 0 (- len 2)))])))
+(defn observe-summary [f dst src start stop]
+  (def fiber (fiber/new (fn [] (f dst src start stop)) :ei))
+  (def result (resume fiber))
+  (print (fiber/status fiber) " " (string result) " " (summary dst))
+  (if (= :error (fiber/status fiber))
+    (do (def b @"") (with-dyns [*err* b] (debug/stacktrace fiber result "")) (print (string b)))))
+# exact lengths, then source one short, then destination one short
+(defn trio [kind f start stop dneed sneed]
+  (observe-summary f (blank kind dneed) (ramp kind sneed) start stop)
+  (observe-summary f (blank kind dneed) (ramp kind (- sneed 1)) start stop)
+  (observe-summary f (blank kind (- dneed 1)) (ramp kind sneed) start stop))
+(each kind [:f64 :s32]
+  # n straddles the 4096-iteration strip: 4095 (one short strip), 4096 (exactly
+  # one strip), 4097 (a second one-iteration strip), plus an unstripped size.
+  (each n [5 4095 4096 4097]
+    (trio kind up0 0 n n n)
+    (trio kind up1 0 n n (+ n 1))
+    (trio kind um1 1 (+ n 1) (+ n 1) n)
+    (trio kind dn0 (- n 1) 0 n n)
+    (trio kind dn1 (- n 1) 0 n (+ n 1))
+    (trio kind dm1 n 1 (+ n 1) n))
+  # lower endpoint: first index exactly 0 succeeds above; one below must fail.
+  (observe-summary um1 (blank kind 6) (ramp kind 6) 0 6)
+  (observe-summary dn0 (blank kind 6) (ramp kind 6) 5 -1)
+  (observe-summary dm1 (blank kind 6) (ramp kind 6) 5 0)
+  (observe-summary dn1 (blank kind 6) (ramp kind 7) 5 -1))

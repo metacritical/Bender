@@ -1,0 +1,55 @@
+# AI-authored conservative strip-local affine proof. No CFG speculation: forward
+# branches refuse hoisting, while the resident checked body remains unchanged.
+(import ./native-tvec-loop :as planner)
+(def enabled (or (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION_BOUNDS"))
+                 (= "1" (os/getenv "BENDER_NATIVE_TVEC_HOIST"))))
+(def limit 1048576)
+(defn analyze [r rows]
+  (def expressions @{}) (def accesses @{}) (def margins @{})
+  (each [s t] (pairs (r :entry-guards))
+    (if (= t :number) (put expressions s [s 0])))
+  (var straight true)
+  (for pc (r :H) (+ 1 (r :L))
+    (def row (rows pc)) (def op (row :op)) (def a (row :args))
+    (if (and (planner/member? '[jmp jmpif jmpno] op)
+             (not= pc (r :L)) (not= pc (+ 1 (r :H)))) (set straight false))
+    (if (planner/member? planner/accesses op)
+      (do
+        (def store (planner/member? '[put puti] op))
+        (def immediate (planner/member? '[puti inim geti calli] op))
+        (def expr (if immediate nil (expressions (a (if (= op 'put) 1 2)))))
+        (if expr (put accesses pc [(if store (a 0) (a 1)) ;expr]))))
+    # Read sources before killing aliased destinations. Only exact integer
+    # translations are propagated; products and loaded/non-affine indices die.
+    (var expr nil)
+    (cond
+      (planner/member? '[movn movf] op) (set expr (expressions (a 1)))
+      (planner/member? '[addim subim] op)
+        (do (def src (expressions (a 1)))
+          (if src
+            (do (def offset (+ (src 1) (* (if (= op 'subim) -1 1) (a 2))))
+              (if (<= (math/abs offset) limit) (set expr [(src 0) offset]))))))
+    (each s (row :defs) (put expressions s nil))
+    (if expr
+      (do (put expressions (a 0) expr)
+        (put margins (expr 0) (max (or (margins (expr 0)) 0) (math/abs (expr 1)))))))
+  (def result @{})
+  (if straight
+    (each [pc access] (pairs accesses)
+      (def base (access 1)) (def final (expressions base))
+      (if (and final (= base (final 0)))
+        (put result pc [;(tuple ;access) (final 1) (or (margins base) 0)]))))
+  result)
+(defn emit [out proofs strips]
+  (each [pc proof] (pairs proofs)
+    (def receiver (proof 0)) (def base (proof 1))
+    (def offset (proof 2)) (def step (proof 3)) (def margin (proof 4))
+    # Bounded offsets/steps and <=4096 iterations make these int64 expressions
+    # nonoverflowing. The tighter 2^52 envelope proves every translated VM
+    # addition is an exact binary64 integer, not merely the final index.
+    (out "int nrh" pc " = 0;")
+    (out "if (nr" base " >= -4503599627370496.0 && nr" base " <= 4503599627370496.0 && nr" base " == floor(nr" base ")) {")
+    (out "int64_t hb = (int64_t)nr" base ", hd = (int64_t)(" (if strips "nrm - 1" "0") ") * (" step ");")
+    (out "int64_t lo = hb + (hd < 0 ? hd : 0), hi = hb + (hd > 0 ? hd : 0);")
+    (out "nrh" pc " = lo >= -INT64_C(4503599627370496) + " margin " && hi <= INT64_C(4503599627370496) - " margin
+      " && lo + (" offset ") >= 0 && hi + (" offset ") < rv" receiver "->length; }") ))
