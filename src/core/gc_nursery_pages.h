@@ -32,7 +32,7 @@ typedef struct {
     uint64_t generation, observed_generation;
     uint64_t source_vm, source_generation;
     uint32_t source_owner;
-    void *source_page; size_t extent_start, extent_end, extent_count, extent_slot; int extent_exact;
+    void *source_page; size_t extent_start, extent_end, extent_count, extent_slot; int extent_exact; unsigned lifecycle_debt; int lifecycle_unlisted; /* AI-authored B5a: authoritative, rehash-stable state. */
 } BenderNurseryPageEntry;
 typedef struct {
     BenderNurseryPageEntry *slots;

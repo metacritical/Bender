@@ -8,8 +8,6 @@ enum { BN_LIFE_QUARANTINE = 1, BN_LIFE_DEATH = 2, BN_LIFE_PENDING = 4 };
 typedef struct {
     void *page;
     uint64_t generation;
-    unsigned debt;
-    int unlisted;
 } BNNurseryLifecycle;
 
 static BenderNurseryPageEntry *bn_life_entry(BenderSlabState *ss,
@@ -47,7 +45,7 @@ static int bn_life_pinned(BenderSlabState *ss, BNNurseryLifecycle *life) {
 }
 static void bn_life_debt(BenderSlabState *ss, BNNurseryLifecycle *life,
                          unsigned debt) {
-    (void) bn_life_entry(ss, life);
+    BenderNurseryPageEntry *e = bn_life_entry(ss, life);
     if (!debt || (debt & ~7u)) abort();
 #ifdef BENDER_NP_TEST_LIFE_QUARANTINE
     debt &= ~BN_LIFE_QUARANTINE;
@@ -58,12 +56,12 @@ static void bn_life_debt(BenderSlabState *ss, BNNurseryLifecycle *life,
 #ifdef BENDER_NP_TEST_LIFE_PENDING
     debt &= ~BN_LIFE_PENDING;
 #endif
-    life->debt |= debt;
+    e->lifecycle_debt |= debt;
 }
-/* Only a fresh, contiguous, hole-free synthetic extent can enter this API.
- * Production births remain list-filed. The test seam is the sole constructor.
- * B5 must put this state in authoritative per-page metadata before enabling
- * unlisted births, and enumerate it in all tracing and fallback paths. */
+/* AI-authored B5a: tokens carry identity only; all aliases resolve the same
+ * authoritative side-table state, even after rehash. Production births remain
+ * list-filed. B5b must wire every walker and fallback before enabling births.
+ * Only the test seam may construct a synthetic unlisted extent for now. */
 #ifdef BENDER_NP_TEST_LIFECYCLE
 static BNNurseryLifecycle bn_life_fixture(BenderSlabState *ss, void *page) {
     BenderNurseryPageEntry *e = bender_np_lookup(&ss->nursery_pages, page);
@@ -71,7 +69,9 @@ static BNNurseryLifecycle bn_life_fixture(BenderSlabState *ss, void *page) {
         e->extent_end < e->extent_start ||
         (e->extent_end - e->extent_start) / e->extent_slot != e->extent_count ||
         (e->extent_end - e->extent_start) % e->extent_slot) abort();
-    BNNurseryLifecycle life = {page, e->generation, 0, 1};
+    if (e->lifecycle_unlisted || e->lifecycle_debt) abort();
+    e->lifecycle_unlisted = 1;
+    BNNurseryLifecycle life = {page, e->generation};
     return life;
 }
 #endif
@@ -82,7 +82,7 @@ static size_t bn_life_materialize(BenderSlabState *ss, BNNurseryLifecycle *life,
                                   BenderGCObject **destination) {
     BenderNurseryPageEntry *e = bn_life_entry(ss, life);
     BenderSlabPage *p = life->page;
-    if (!life->unlisted) return 0;
+    if (!e->lifecycle_unlisted) return 0;
     if (!destination || p->class_index < 0 || p->class_index >= 8 ||
         !e->extent_exact || !e->extent_slot ||
         e->extent_end > BENDER_SLAB_USABLE || e->extent_end < e->extent_start ||
@@ -106,7 +106,9 @@ static size_t bn_life_materialize(BenderSlabState *ss, BNNurseryLifecycle *life,
         head = h;
     }
     *destination = head;
-    life->unlisted = 0;
+#ifndef BENDER_NP_TEST_LIFE_UNLISTED
+    e->lifecycle_unlisted = 0;
+#endif
     return e->extent_count;
 }
 /* Death/pending/quarantine callers choose their existing destination list;

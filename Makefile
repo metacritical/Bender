@@ -1632,7 +1632,7 @@ test-gc-nursery-extent: test-gc-nursery-real-sweep test-gc-nursery-ticket
 test-gc-nursery-lifecycle: build/bender.h build/c/bender.c
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_COUNT=1 -Ibuild -Isrc/core test/c/test-gc-nursery-lifecycle.c $(CLIBS) -o build/test-gc-nursery-lifecycle
 	@for arena in 0 1; do BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-lifecycle || exit 1; done
-	@for mutation in CURSOR OWNER_CURRENT OWNER_ALTERNATE GLOBAL HYBRID FIBER QUARANTINE DEATH PENDING LINK MIXED UNLINK; do \
+	@for mutation in CURSOR OWNER_CURRENT OWNER_ALTERNATE GLOBAL HYBRID FIBER QUARANTINE DEATH PENDING LINK MIXED UNLINK UNLISTED; do \
 		$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_COUNT=1 -DBENDER_NP_TEST_LIFE_$$mutation=1 -Ibuild -Isrc/core test/c/test-gc-nursery-lifecycle.c $(CLIBS) -o build/test-gc-nursery-lifecycle-mutant || exit 1; \
 		for arena in 0 1; do BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-lifecycle-mutant >build/lifecycle-mutant.log 2>&1; status=$$?; test $$status -eq 134 && grep -q 'Assertion failed' build/lifecycle-mutant.log || exit 1; done; \
 	done

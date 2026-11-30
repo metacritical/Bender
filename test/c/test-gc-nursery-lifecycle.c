@@ -32,7 +32,19 @@ int main(void) {
     BenderSlabPage *p = fresh(ss, 3);
     BNNurseryLifecycle life = bn_life_fixture(ss, p);
     BenderGCObject sentinel = {0}, *list = &sentinel;
+    /* AI-authored B5a: copies share debt and listing state across rehash. */
+    BNNurseryLifecycle alias = life;
+    bn_life_debt(ss, &alias, BN_LIFE_PENDING);
+    size_t capacity = ss->nursery_pages.capacity;
+    BenderSlabPage *extra[256];
+    for (size_t i = 0; i < 256; i++) extra[i] = fresh(ss, 1);
+    assert(ss->nursery_pages.capacity > capacity);
+    assert(bn_life_entry(ss, &life)->lifecycle_debt == BN_LIFE_PENDING);
     assert(bn_life_materialize(ss, &life, &list) == 3);
+    BenderGCObject *saved_head = list;
+    assert(!bn_life_materialize(ss, &alias, &list));
+    assert(list == saved_head);
+    for (size_t i = 0; i < 256; i++) clean(ss, extra[i]);
     for (int i = 0; i < 3; i++) {
         assert(list == (void *)((char *)BENDER_SLAB_SLOTS(p) + i * 32));
         list = list->data.next;
@@ -45,9 +57,10 @@ int main(void) {
     for (unsigned reason = 1; reason <= 4; reason <<= 1) {
         p = fresh(ss, 2); life = bn_life_fixture(ss, p); list = NULL;
         bn_life_to_debt(ss, &life, &list, reason);
-        assert(life.debt == reason && !life.unlisted && list);
+        assert(bn_life_entry(ss, &life)->lifecycle_debt == reason &&
+               !bn_life_entry(ss, &life)->lifecycle_unlisted && list);
         bn_life_debt(ss, &life, 7);
-        assert(life.debt == 7);
+        assert(bn_life_entry(ss, &life)->lifecycle_debt == 7);
         if (reason == BN_LIFE_DEATH) {
             bender_np_retire_owner(&ss->nursery_pages, 123);
             assert(!bender_np_lookup(&ss->nursery_pages, p)->record);
