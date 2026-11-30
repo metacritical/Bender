@@ -4,6 +4,7 @@
 #include <bender.h>
 #include "native_registry_internal.h"
 #include "native_registry_v2.h"
+#include "native_atomic_v2.h"
 #include "compile.h"
 #include "../include/bender-native-v2.h"
 #endif
@@ -56,6 +57,13 @@ typedef struct NativeV2Attachment {
     struct NativeV2Attachment *next;
 } NativeV2Attachment;
 static NativeV2Attachment *nv2_attachments;
+/* Conservative process-wide relaxed gate, not a publication barrier. A zero
+ * observation refuses admission. Visibility requires the registry lock, a
+ * thread join, or same-thread registration; the gate establishes no ordering. */
+size_t nv2_attachment_total;
+size_t bender_native_v2_attachment_fast_count(void) {
+    return nv2_count_load(&nv2_attachment_total);
+}
 /* Never called: supplies only the non-null v1 structural-verifier field. */
 static BenderNativeStep nv2_proof_executor(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
     (void)f; (void)d; (void)pc; abort();
@@ -207,6 +215,7 @@ static uint32_t nv2_add(BenderFunction *f, const BenderNativeCodeV2 *n, uint64_t
         NativeV2Attachment **link = &nv2_attachments;
         while (*link && (*link)->definition != f->def) link = &(*link)->next;
         if (*link) { NativeV2Attachment *old = *link; *link = old->next; free(old); }
+        else nv2_count_add(&nv2_attachment_total);
         a->definition = f->def; a->record = r;
         a->next = nv2_attachments; nv2_attachments = a;
     }
@@ -268,7 +277,7 @@ uint64_t bender_native_v2_attached(BenderFuncDef *d) {
     if (*link) {
         NativeV2Attachment *a = *link;
         if (!d->native_code && nv2_matches(d, a->record)) id = a->record->id;
-        else { *link = a->next; free(a); }
+        else { *link = a->next; nv2_count_sub(&nv2_attachment_total); free(a); }
     }
     nv2_release();
     return id;
@@ -294,7 +303,7 @@ void bender_native_v2_def_freed(BenderFuncDef *d) {
     nv2_acquire();
     NativeV2Attachment **link = &nv2_attachments;
     while (*link && (*link)->definition != d) link = &(*link)->next;
-    if (*link) { NativeV2Attachment *a = *link; *link = a->next; free(a); }
+    if (*link) { NativeV2Attachment *a = *link; *link = a->next; nv2_count_sub(&nv2_attachment_total); free(a); }
     nv2_release();
 #else
     (void)d;

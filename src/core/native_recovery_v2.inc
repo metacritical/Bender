@@ -1,5 +1,10 @@
 /* AI-authored private recovery state. Included by native_activation_v2.c. */
 #ifdef BENDER_NATIVE_EXECUTORS
+size_t nv2_frame_total;
+typedef struct NV2Frame { struct NV2Frame *next; int32_t offset; uint64_t serial; } NV2Frame;
+static void nv2_frames_free(NV2Frame *p) {
+    while (p) { NV2Frame *next = p->next; free(p); nv2_count_sub(&nv2_frame_total); p = next; }
+}
 typedef struct NV2Fiber NV2Fiber;
 typedef struct NV2Try NV2Try;
 struct NV2Fiber {
@@ -7,6 +12,7 @@ struct NV2Fiber {
     BenderFiber *fiber;
     uint64_t identity;
     BenderNativeActivationV2 *parked;
+    NV2Frame *frames;
 };
 struct NV2Try {
     NV2Try *next;
@@ -205,7 +211,7 @@ void bender_native_activation_v2_fiber_clear(BenderFiber *f) {
     }
     p = &r->buckets[nv2_bucket(f)];
     while (*p && (*p)->fiber != f) p = &(*p)->next;
-    if (*p) { e = *p; *p = e->next; free(e); }
+    if (*p) { e = *p; *p = e->next; nv2_frames_free(e->frames); free(e); }
 }
 static void nv2_recovery_abandon(BenderNativeActivationV2 *a) {
     NV2Recovery *r = nv2_recovery(0);
@@ -230,6 +236,7 @@ static void nv2_recovery_free(void) {
         while (e) {
             NV2Fiber *next = e->next;
             if (e->parked) nv2_fatal();
+            nv2_frames_free(e->frames);
             free(e); e = next;
         }
     }

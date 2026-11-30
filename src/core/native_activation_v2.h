@@ -9,6 +9,7 @@
 #include <bender-native-v2.h>
 #ifndef BENDER_AMALG
 #include "native_registry_v2.h"
+#include "native_atomic_v2.h"
 #endif
 typedef enum {
     NV2_FRESH, NV2_READY, NV2_PENDING, NV2_CONSUMED, NV2_RETURNED, NV2_FRAME_READY,
@@ -88,7 +89,28 @@ void bender_native_activation_v2_await(void);
 void bender_native_activation_v2_snapshot(BenderVM *);
 void bender_native_activation_v2_init(void);
 void bender_native_activation_v2_deinit(void);
+uint64_t bender_native_frame_v2_lookup(BenderFiber *, int32_t);
+void bender_native_frame_v2_push(BenderFiber *, int32_t);
+void bender_native_frame_v2_pop(BenderFiber *);
+extern size_t nv2_attachment_total, nv2_frame_total;
+size_t bender_native_v2_attachment_fast_count(void);
+#define NV2_FRAME_ENABLED() nv2_count_load(&nv2_attachment_total)
+int bender_native_frame_v2_funcframe(BenderFiber *, BenderFunction *);
+#define NV2_FRAME_ENTER(f, fn) do { if (NV2_FRAME_ENABLED()) return bender_native_frame_v2_funcframe(f, fn); } while (0)
+#define NV2_FRAME_PUSH(f) do { if (NV2_FRAME_ENABLED()) bender_native_frame_v2_push(f, (f)->stackstart); } while (0)
+/* Even after the last attachment disappears, retire previously issued IDs. */
+#define NV2_FRAME_POP(f) do { if (nv2_count_load(&nv2_frame_total)) bender_native_frame_v2_pop(f); } while (0)
+/* Tail replacement has no identity until full tail staging is implemented. */
+#ifdef BENDER_NATIVE_FRAME_MUTATE_TAIL
+#define NV2_FRAME_TAIL(f) ((void)0)
 #else
+#define NV2_FRAME_TAIL(f) NV2_FRAME_POP(f)
+#endif
+#else
+#define NV2_FRAME_ENTER(f, fn) ((void)0)
+#define NV2_FRAME_PUSH(f) ((void)0)
+#define NV2_FRAME_POP(f) ((void)0)
+#define NV2_FRAME_TAIL(f) ((void)0)
 #define bender_native_activation_v2_fiber_clear(f) ((void)0)
 #define bender_native_activation_v2_try(s, r) ((void)0)
 #define bender_native_activation_v2_unwind() ((void)0)

@@ -374,7 +374,7 @@ build/.amalgamation-mode: amalgamation-mode-check
 
 # Now the reason we bootstrap in the first place
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
-build/c/bender.c: src/core/gc_nursery_ticket.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
+build/c/bender.c: src/core/gc_nursery_ticket.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
 
@@ -1461,6 +1461,26 @@ test-shift-ubsan: build/c/bender.c build/bender.h
 	$(HOSTCC) $(BUILD_CFLAGS) -fsanitize=undefined -fno-sanitize-recover=undefined -Ibuild $(LDFLAGS) -o build/bender-shift-ubsan build/c/bender.c src/mainclient/shell.c $(CLIBS)
 	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics.ben
 	UBSAN_OPTIONS=halt_on_error=1 ./build/bender-shift-ubsan test/suite-shift-semantics-64.ben
+
+# AI-authored focused frame transactions (EXTRA_TEST_FLAGS accepts ASan).
+.PHONY: test-native-frame-v2
+test-native-frame-v2: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) $(EXTRA_TEST_FLAGS) -DBENDER_NATIVE_V2_TEST -c build/c/bender.c -o build/native-frame-v2-test.o
+	$(HOSTCC) $(BUILD_CFLAGS) $(EXTRA_TEST_FLAGS) -DBENDER_NATIVE_V2_TEST -UNDEBUG -Isrc/include test/c/test-native-frame-v2.c build/native-frame-v2-test.o $(LDFLAGS) $(CLIBS) -o build/test-native-frame-v2
+	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-frame-v2
+	BENDER_LANES=0 BENDER_GC_ARENA=1 $(RUN) ./build/test-native-frame-v2
+
+# AI-authored frame negative controls.
+.PHONY: test-native-frame-v2-mutants
+test-native-frame-v2-mutants: $(BENDER_STATIC_LIBRARY)
+	@for family in REUSE EARLY ABORT TAIL; do \
+	  $(HOSTCC) $(BUILD_CFLAGS) $(EXTRA_TEST_FLAGS) -DBENDER_NATIVE_V2_TEST -DBENDER_NATIVE_FRAME_MUTATE_$$family -c build/c/bender.c -o build/native-frame-mutant.o || exit 1; \
+	  $(HOSTCC) $(BUILD_CFLAGS) $(EXTRA_TEST_FLAGS) -DBENDER_NATIVE_V2_TEST -UNDEBUG -Isrc/include test/c/test-native-frame-v2.c build/native-frame-mutant.o $(LDFLAGS) $(CLIBS) -o build/test-native-frame-mutant || exit 1; \
+	  for arena in 0 1; do \
+	    if BENDER_LANES=0 BENDER_GC_ARENA=$$arena ./build/test-native-frame-mutant >build/native-frame-mutant-$$family-$$arena.log 2>&1; then echo "survived: $$family arena $$arena"; exit 1; fi; \
+	    echo "rejected: $$family arena $$arena"; \
+	  done; \
+	done
 
 # AI-authored dormant runtime-owned binding checks.
 .PHONY: test-native-binding-v2

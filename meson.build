@@ -301,7 +301,7 @@ bender_boot = executable('bender-boot', core_src, boot_src,
 benderc = custom_target('benderc',
   input : [bender_boot, 'src/boot/boot.ben'],
   depend_files : ['src/core/native_binding_v2.inc', 'src/core/native_registry_v2.h',
-                  'src/core/native_recovery_v2.inc', 'src/core/native_activation_v2.h'],
+                  'src/core/native_recovery_v2.inc', 'src/core/native_frame_v2.inc', 'src/core/native_atomic_v2.h', 'src/core/native_activation_v2.h'],
   output : 'bender.c',
   capture : true,
   command : [

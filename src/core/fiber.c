@@ -918,7 +918,7 @@ BENDER_HOT int bender_fiber_funcframe(BenderFiber *fiber, BenderFunction *func) 
     BenderStackFrame *newframe;
 
     int32_t i;
-    int32_t oldtop = fiber->stacktop;
+    int32_t oldtop = fiber->stacktop; NV2_FRAME_ENTER(fiber, func);
     int32_t oldframe = fiber->frame;
     int32_t nextframe = fiber->stackstart;
     int32_t nextstacktop = nextframe + func->def->slotcount + BENDER_FRAME_SIZE;
@@ -1112,7 +1112,7 @@ BENDER_HOT int bender_fiber_funcframe_tail(BenderFiber *fiber, BenderFunction *f
     fiber->stacktop = fiber->stackstart = nextstacktop;
 
     /* Set frame stuff */
-    bender_fiber_frame(fiber)->func = func;
+    NV2_FRAME_TAIL(fiber); bender_fiber_frame(fiber)->func = func;
     bender_fiber_frame(fiber)->pc = func->def->bytecode;
     bender_fiber_frame(fiber)->flags |= BENDER_STACKFRAME_TAILCALL;
 
@@ -1136,7 +1136,7 @@ void bender_fiber_cframe(BenderFiber *fiber, BenderCFunction cfun) {
 #endif
     }
 
-    /* Set the next frame */
+    NV2_FRAME_PUSH(fiber); /* Set the next frame */
     fiber->frame = nextframe;
     fiber->stacktop = fiber->stackstart = nextstacktop;
     newframe = bender_fiber_frame(fiber);
@@ -1158,7 +1158,7 @@ void bender_fiber_popframe(BenderFiber *fiber) {
     if (NULL != frame->func)
         bender_env_detach(frame->env);
 
-    /* Shrink stack */
+    NV2_FRAME_POP(fiber); /* Shrink stack */
     fiber->stacktop = fiber->stackstart = fiber->frame;
     fiber->frame = frame->prevframe;
 }

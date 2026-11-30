@@ -44,6 +44,7 @@ static void nv2_recovery_free(void);
 static void nv2_recovery_abandon(BenderNativeActivationV2 *a);
 #ifndef BENDER_AMALG
 #include "native_recovery_v2.inc"
+#include "native_frame_v2.inc"
 #endif
 static int nv2_begin(BenderNativeActivationV2 *, BenderNativeInvocationV2 *,
     const BenderNativeObservationV2 *);
