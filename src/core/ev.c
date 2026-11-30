@@ -1063,6 +1063,7 @@ void bender_ev_deinit_common(void) {
 
 /* Shorthand to yield to event loop */
 void bender_await(void) {
+    bender_native_activation_v2_await();
     /* LIVENESS for batched routed spawns: the single path every event wait
      * takes, so exactly "this fiber is about to park", and a spawn burst never
      * reaches it. Before the signal, since bender_signalv longjmps. */

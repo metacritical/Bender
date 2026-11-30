@@ -1,0 +1,217 @@
+/* AI-authored private recovery state. Included by native_activation_v2.c. */
+#ifdef BENDER_NATIVE_EXECUTORS
+typedef struct NV2Fiber NV2Fiber;
+typedef struct NV2Try NV2Try;
+struct NV2Fiber {
+    NV2Fiber *next;
+    BenderFiber *fiber;
+    uint64_t identity;
+    BenderNativeActivationV2 *parked;
+};
+struct NV2Try {
+    NV2Try *next;
+    BenderTryState *state;
+    BenderFiber *fiber;
+    uint64_t incarnation;
+    uint64_t *watermark;
+    size_t count;
+};
+typedef struct {
+    NV2Fiber *buckets[64];
+    NV2Try *tries;
+    BenderNativeActivationV2 *host;
+} NV2Recovery;
+static NV2Recovery *nv2_recovery(int create) {
+    NV2Recovery *r = bender_vm.native_v2_recovery;
+    if (!r && create) {
+        r = calloc(1, sizeof(*r));
+        if (!r) nv2_fatal();
+        bender_vm.native_v2_recovery = r;
+    }
+    return r;
+}
+static unsigned nv2_bucket(BenderFiber *f) {
+    return (unsigned)(((uintptr_t)f >> 4) & 63);
+}
+static NV2Fiber *nv2_fiber(BenderFiber *f, int create) {
+    NV2Recovery *r = nv2_recovery(create);
+    NV2Fiber *e;
+    if (!r) return NULL;
+    for (e = r->buckets[nv2_bucket(f)]; e; e = e->next)
+        if (e->fiber == f) return e;
+    if (!create) return NULL;
+    e = calloc(1, sizeof(*e));
+    if (!e) nv2_fatal();
+    e->fiber = f; e->identity = nv2_issue();
+    if (!e->identity) nv2_fatal();
+    e->next = r->buckets[nv2_bucket(f)];
+    r->buckets[nv2_bucket(f)] = e;
+    return e;
+}
+uint64_t bender_native_activation_v2_fiber_id(BenderFiber *f) {
+    return nv2_fiber(f, 1)->identity;
+}
+void bender_native_activation_v2_try(BenderTryState *s, int restore) {
+    NV2Recovery *r;
+    NV2Try **p, *t;
+    /* A try entered without native authority has an implicit empty watermark.
+     * This also covers outer C frames predating the first v2 activation. */
+    if (!restore && !nv2_top) return;
+    r = nv2_recovery(!restore);
+    if (!r) return;
+    p = &r->tries;
+    while (*p && (*p)->state != s) p = &(*p)->next;
+    if (restore) {
+        NV2Try *top = r->tries;
+        while (top && top->fiber != bender_vm.fiber) top = top->next;
+        if (!*p) return; /* An implicit empty checkpoint. */
+        if (top != *p) nv2_fatal();
+        t = *p;
+        /* Never restore an activation pointer from the checkpoint. Unwind
+         * already discarded dying frames; live suspended authority stays so. */
+        *p = t->next; free(t->watermark); free(t);
+    } else {
+        if (*p) nv2_fatal();
+        t = calloc(1, sizeof(*t));
+        if (!t) nv2_fatal();
+        t->state = s; t->fiber = bender_vm.fiber;
+        t->incarnation = nv2_issue();
+        if (!t->incarnation) nv2_fatal();
+        {
+            BenderNativeActivationV2 *a;
+            size_t n = 0;
+            for (a = nv2_top; a; a = a->previous) t->count++;
+            if (t->count) {
+                t->watermark = malloc(t->count * sizeof(uint64_t));
+                if (!t->watermark) nv2_fatal();
+                for (a = nv2_top; a; a = a->previous) t->watermark[n++] = a->activation;
+            }
+        }
+        t->next = r->tries; r->tries = t;
+    }
+}
+void bender_native_activation_v2_unwind(void) {
+    NV2Recovery *r = nv2_recovery(0);
+    NV2Try *t;
+    uint64_t boundary = 0;
+    if (r) {
+        for (t = r->tries; t; t = t->next)
+            if (&t->state->buf == bender_vm.signal_buf) {
+                {
+                    size_t n;
+                    BenderNativeActivationV2 *a;
+                    for (n = 0; n < t->count && !boundary; n++)
+                        for (a = nv2_top; a; a = a->previous)
+                            if (a->activation == t->watermark[n]) { boundary = a->activation; break; }
+                }
+                /* Remove only dead try frames on this running stack. */
+                {
+                    NV2Try **p = &r->tries;
+                    while (*p != t) {
+                        NV2Try *dead = *p;
+                        if (dead->fiber == t->fiber) { *p = dead->next; free(dead->watermark); free(dead); }
+                        else p = &dead->next;
+                    }
+                }
+                break;
+            }
+        if (!t) {
+            /* The destination predates native authority: all checkpoints on
+             * this fiber's unwound C stack are dead. */
+            NV2Try **p = &r->tries;
+            while (*p) {
+                NV2Try *dead = *p;
+                if (dead->fiber == bender_vm.fiber) {
+                    *p = dead->next; free(dead->watermark); free(dead);
+                } else p = &dead->next;
+            }
+        }
+    }
+    while ((nv2_top ? nv2_top->activation : 0) != boundary) {
+        if (!nv2_top) nv2_fatal();
+        bender_native_activation_v2_abandon(nv2_top);
+    }
+}
+void bender_native_activation_v2_await(void) {
+    BenderNativeActivationV2 *a;
+    for (a = nv2_top; a; a = a->previous)
+        if (a->running && a->phase != NV2_SUSPENDED) nv2_fatal();
+}
+void bender_native_activation_v2_switch(BenderFiber *f, int load) {
+    NV2Recovery *r = nv2_recovery(0);
+    NV2Fiber *e = nv2_fiber(f, 0);
+    BenderNativeActivationV2 **slot;
+    if (!r) return;
+    /* Register parking alone never allocates a fiber identity. */
+    if (f && !e) {
+        if (!load && nv2_top) nv2_fatal();
+        return;
+    }
+    slot = f ? &e->parked : &r->host;
+    if (load) {
+        if (nv2_top) nv2_fatal();
+        if (*slot) { bender_native_activation_v2_unpark(*slot); *slot = NULL; }
+    } else {
+        if (*slot) nv2_fatal();
+        if (nv2_top) {
+            *slot = nv2_top;
+            bender_native_activation_v2_park();
+        }
+    }
+}
+void bender_native_activation_v2_fiber_clear(BenderFiber *f) {
+    NV2Recovery *r = nv2_recovery(0);
+    NV2Fiber **p, *e;
+    NV2Try **tp;
+    BenderNativeActivationV2 *a;
+    if (!r) return;
+    /* Registry insertion order is inner-first, so descendants die first. */
+    for (;;) {
+        for (a = bender_vm.native_v2_activations; a; a = a->registry_next)
+            if (a->origin.fiber == f) break;
+        if (!a) break;
+        bender_native_activation_v2_abandon(a);
+    }
+    tp = &r->tries;
+    while (*tp) {
+        NV2Try *t = *tp;
+        if (t->fiber == f) { *tp = t->next; free(t->watermark); free(t); }
+        else tp = &t->next;
+    }
+    p = &r->buckets[nv2_bucket(f)];
+    while (*p && (*p)->fiber != f) p = &(*p)->next;
+    if (*p) { e = *p; *p = e->next; free(e); }
+}
+static void nv2_recovery_abandon(BenderNativeActivationV2 *a) {
+    NV2Recovery *r = nv2_recovery(0);
+    unsigned n;
+    if (!r) return;
+    if (r->host == a) r->host = a->previous;
+    for (n = 0; n < 64; n++) {
+        NV2Fiber *f;
+        for (f = r->buckets[n]; f; f = f->next)
+            if (f->parked == a) f->parked = a->previous;
+    }
+}
+static void nv2_recovery_free(void) {
+    NV2Recovery *r = nv2_recovery(0);
+    unsigned i;
+    if (!r) return;
+    /* Only actual native authority prevents teardown. Checkpoints and
+     * identities can belong to C frames still on the stack during os/exit. */
+    if (r->host) nv2_fatal();
+    for (i = 0; i < 64; i++) {
+        NV2Fiber *e = r->buckets[i];
+        while (e) {
+            NV2Fiber *next = e->next;
+            if (e->parked) nv2_fatal();
+            free(e); e = next;
+        }
+    }
+    while (r->tries) {
+        NV2Try *t = r->tries;
+        r->tries = t->next; free(t->watermark); free(t);
+    }
+    free(r); bender_vm.native_v2_recovery = NULL;
+}
+#endif

@@ -354,6 +354,7 @@ static void *fiber_native_stack_alloc(size_t *out_total, size_t *out_guard, void
 }
 
 void bender_fiber_native_stack_free(BenderFiber *fiber) {
+    bender_native_activation_v2_fiber_clear(fiber);
     if (fiber->native_stack_base) {
         /* Never unmap the stack we are currently executing on. This happens
          * at interpreter shutdown: bender_deinit -> bender_clear_memory frees
@@ -556,6 +557,7 @@ void bender_fiber_ctx_prime(BenderFiberCtx *ctx, void *base, size_t size,
 #endif
 
 static void fiber_reset(BenderFiber *fiber) {
+    bender_native_activation_v2_fiber_clear(fiber);
     fiber->maxstack = BENDER_STACK_MAX;
     fiber->frame = 0;
     fiber->stackstart = BENDER_FRAME_SIZE;

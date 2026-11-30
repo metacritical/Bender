@@ -214,6 +214,8 @@ A live activation is one whose C executor call has not returned or been crossed 
 
 At signal, locate the exact running try record by current signal_buf and stack incarnation. Cancel/abandon only activations, cookies and deeper try records created after that target watermark which longjmp crosses. Preserve live ancestor suspended activations/cookies captured by the target; do not globally clear TLS or mint new authority in the hook. Preserve valid READY authority at a target inside that same activation only if no suspension boundary was crossed and its committed state remains verifiable. On catch, `restore` pops the target and recomputes the running top from surviving live phases, never blindly reinstalls a saved pointer. Suspended ancestors remain suspended until their explicit resume. Stale watermark entries are ignored only when recorded as retired/abandoned; otherwise inconsistency is fatal. This prevents restoration from resurrecting returned, abandoned or frozen C frames.
 
+Normative decisions (user-approved; recorded by the implementing agent): the await hook is validation-only and must abort if any activation on the current thread is running and non-suspended; it never manufactures suspension or authority. Cancel injection has no additional invalidation hook: it does not invalidate ancestors, and errors unwind through the ordinary signal/try path.
+
 ### Required path coverage
 
 * **Panic/signal:** use unwind-to immediately before longjmp. Coercion can allocate (`src/core/capi.c:80-90`), so native callers must already be suspended before entering it. A directly signaled native activation may be abandoned and its pending token cancelled only on a genuine crossing; the hook does not authorize raising from the terminal pending phase.

@@ -1,5 +1,5 @@
 /* AI-authored internal activation/ledger engine. Not an installed API.
- * No executor dispatch or recovery hooks exist yet. The driver supplies a
+ * No executor dispatch exists yet. The driver supplies a
  * runtime-observed committed frame; never accept this observation from code.
  */
 #ifndef BENDER_NATIVE_ACTIVATION_V2_H
@@ -59,10 +59,21 @@ void bender_native_activation_v2_park(void);
 void bender_native_activation_v2_unpark(BenderNativeActivationV2 *);
 void bender_native_activation_v2_abandon(BenderNativeActivationV2 *);
 #ifdef BENDER_NATIVE_EXECUTORS
+uint64_t bender_native_activation_v2_fiber_id(BenderFiber *);
+void bender_native_activation_v2_fiber_clear(BenderFiber *);
+void bender_native_activation_v2_try(BenderTryState *, int);
+void bender_native_activation_v2_unwind(void);
+void bender_native_activation_v2_switch(BenderFiber *, int);
+void bender_native_activation_v2_await(void);
 void bender_native_activation_v2_snapshot(BenderVM *);
 void bender_native_activation_v2_init(void);
 void bender_native_activation_v2_deinit(void);
 #else
+#define bender_native_activation_v2_fiber_clear(f) ((void)0)
+#define bender_native_activation_v2_try(s, r) ((void)0)
+#define bender_native_activation_v2_unwind() ((void)0)
+#define bender_native_activation_v2_switch(f, r) ((void)0)
+#define bender_native_activation_v2_await() ((void)0)
 #define bender_native_activation_v2_snapshot(other) ((void)0)
 #define bender_native_activation_v2_init() ((void)0)
 #define bender_native_activation_v2_deinit() ((void)0)

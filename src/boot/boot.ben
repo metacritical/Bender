@@ -7736,6 +7736,7 @@
       "src/core/native_poll_view.c"
       "src/core/native_poll_v2.c"
       "src/core/native_activation_v2.c"
+      "src/core/native_recovery_v2.inc"
       "src/core/native_known_call.c"
       "src/core/native_cfun.c"
      "src/core/native_private.c"

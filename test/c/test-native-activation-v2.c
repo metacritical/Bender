@@ -41,6 +41,12 @@ static void scenario(int mode) {
     assert(bender_native_activation_v2_authority(&i));
     o.pc = 1;
     bender_native_activation_v2_publish(&i, &o);
+    if (mode == 63) { bender_native_activation_v2_await(); _exit(0); }
+    if (mode == 64) {
+        bender_vm.gc_active = 1;
+        bender_vm.gc_signal_boundary = bender_vm.signal_buf;
+        bender_panic("gc crossing");
+    }
     if (mode == 61) { bender_deinit(); _exit(0); }
     if (mode >= 50) {
         uint64_t old = a.invocation;
@@ -167,9 +173,109 @@ static void dies(int mode) {
     assert(used > 0);
     close(fds[0]); assert(waitpid(pid, &status, 0) == pid);
     assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
-    assert(strstr(text, "native v2 activation protocol failure"));
+    assert(strstr(text, mode == 64 ? "collection callback must not raise" : "native v2 activation protocol failure"));
     if (mode == 42 || mode == 43 || mode == 44 || mode == 47)
         assert(strstr(text, "native v2 activation already in TLS chain"));
+}
+/* Real try/signal path, including callback-local catch and nested deaths. */
+static void recovery_tests(void) {
+    static BenderNativeActivationV2 a[3];
+    BenderNativeInvocationV2 i[3];
+    BenderNativeObservationV2 o = observation();
+    BenderTryState outer, local;
+    BenderNativeCookieV2 c;
+    for (int depth = 1; depth <= 3; depth++) {
+        memset(a, 0, sizeof(a));
+        if (bender_try(&outer) == BENDER_SIGNAL_OK) {
+            for (int n = 0; n < depth; n++) {
+                assert(bender_native_activation_v2_begin(&a[n], &i[n], &o));
+                if (n + 1 < depth) (void)bender_native_activation_v2_suspend(&i[n], &o);
+            }
+            bender_panic("injected cancellation/error");
+        }
+        bender_restore(&outer);
+        for (int n = 0; n < depth; n++) assert(a[n].phase == NV2_ABANDONED);
+        assert(!bender_vm.native_v2_activations);
+    }
+    memset(a, 0, sizeof(a));
+    assert(bender_native_activation_v2_begin(&a[0], &i[0], &o));
+    c = bender_native_activation_v2_suspend(&i[0], &o);
+    if (bender_try(&local) == BENDER_SIGNAL_OK) {
+        assert(bender_native_activation_v2_begin(&a[1], &i[1], &o));
+        bender_panic("callback caught");
+    }
+    bender_restore(&local);
+    assert(a[1].phase == NV2_ABANDONED && a[0].phase == NV2_SUSPENDED);
+    bender_native_activation_v2_await();
+    bender_native_activation_v2_switch(NULL, 0);
+    assert(a[0].parked);
+    bender_native_activation_v2_switch(NULL, 1);
+    assert(!a[0].parked);
+    assert(bender_native_activation_v2_resume(c, &i[0], &o));
+    bender_native_activation_v2_abandon(&a[0]);
+    {
+        BenderFiber f;
+        uint64_t before = bender_native_activation_v2_fiber_id(&f);
+        memset(a, 0, sizeof(a));
+        o.fiber = &f; o.owner = before;
+        assert(bender_native_activation_v2_begin(&a[0], &i[0], &o));
+        (void)bender_native_activation_v2_suspend(&i[0], &o);
+        bender_native_activation_v2_switch(&f, 0);
+        assert(a[0].parked);
+        bender_native_activation_v2_switch(&f, 1);
+        assert(!a[0].parked);
+        bender_native_activation_v2_switch(&f, 0);
+        bender_native_activation_v2_fiber_clear(&f);
+        assert(a[0].phase == NV2_ABANDONED);
+        assert(before != bender_native_activation_v2_fiber_id(&f));
+        bender_native_activation_v2_fiber_clear(&f);
+    }
+}
+/* AI-authored exit regression: nested C checkpoints and a switched-out fiber
+ * are not native authority. Exercise both teardown entry points in children. */
+static void exit_tests(void) {
+    for (int mode = 0; mode < 10; mode++) {
+        int status;
+        pid_t pid = fork(); assert(pid >= 0);
+        if (!pid) {
+            BenderTryState outer, inner;
+            BenderFiber f = {0};
+            BenderNativeActivationV2 a = {0};
+            BenderNativeInvocationV2 i;
+            BenderNativeObservationV2 o = observation();
+            assert(bender_try(&outer) == BENDER_SIGNAL_OK);
+            assert(bender_try(&inner) == BENDER_SIGNAL_OK);
+            bender_native_activation_v2_switch(&f, 0);
+            assert(!bender_vm.native_v2_recovery);
+            /* Explicit identity-only state must also be harmless. */
+            (void)bender_native_activation_v2_fiber_id(&f);
+            if (mode >= 2) {
+                assert(bender_native_activation_v2_begin(&a, &i, &o));
+                if (mode >= 6) {
+                    BenderTryState retained;
+                    assert(bender_try(&retained) == BENDER_SIGNAL_OK);
+                    if (mode >= 8) {
+                        (void)bender_native_activation_v2_suspend(&i, &o);
+                        bender_native_activation_v2_switch(NULL, 0);
+                    }
+                    bender_native_activation_v2_abandon(&a);
+                    if (mode & 1) bender_deinit_for_exit();
+                    else bender_deinit();
+                    _exit(0);
+                }
+                if (mode >= 4) {
+                    (void)bender_native_activation_v2_suspend(&i, &o);
+                    bender_native_activation_v2_switch(NULL, 0);
+                }
+            }
+            if (mode & 1) bender_deinit_for_exit();
+            else bender_deinit();
+            _exit(0);
+        }
+        assert(waitpid(pid, &status, 0) == pid);
+        if (mode < 2 || mode >= 6) assert(WIFEXITED(status) && !WEXITSTATUS(status));
+        else assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+    }
 }
 int main(void) {
     uint64_t first, second;
@@ -188,13 +294,15 @@ int main(void) {
     printf("VM identity first=%llu second=%llu\n", (unsigned long long)first, (unsigned long long)second);
     fflush(stdout);
     definition.bytecode_length = 2;
+    exit_tests();
+    recovery_tests();
     scenario(0); scenario(20); scenario(30); scenario(32); scenario(41); scenario(48);
     for (int i = 1; i <= 19; i++) dies(i);
     dies(21); dies(22); dies(31); dies(40);
     for (int i = 42; i <= 47; i++) dies(i);
     scenario(50); scenario(58);
     for (int i = 51; i <= 57; i++) dies(i);
-    dies(59); dies(60); dies(61); dies(62);
+    dies(59); dies(60); dies(61); dies(62); dies(63); dies(64);
     {
         BenderVM saved = {0};
         bender_vm_save(&saved);

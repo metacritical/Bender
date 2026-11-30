@@ -3635,6 +3635,7 @@ static BenderSignal bender_check_can_resume(BenderFiber *fiber, Bender *out, int
 }
 
 void bender_try_init(BenderTryState *state) {
+    bender_native_activation_v2_try(state, 0);
     state->stackn = bender_vm.stackn++;
     state->gc_handle = bender_vm.gc_suspend;
     state->vm_fiber = bender_vm.fiber;
@@ -3647,6 +3648,7 @@ void bender_try_init(BenderTryState *state) {
 }
 
 void bender_restore(BenderTryState *state) {
+    bender_native_activation_v2_try(state, 1);
     bender_vm.stackn = state->stackn;
     bender_vm.gc_suspend = state->gc_handle;
     bender_vm.fiber = state->vm_fiber;
@@ -3663,6 +3665,7 @@ void bender_restore(BenderTryState *state) {
 
 /* Park the live registers into a fiber (the suspending/yielding party). */
 static void bender_vmregs_save(BenderFiber *f) {
+    bender_native_activation_v2_switch(f, 0);
     f->saved_signal_buf = bender_vm.signal_buf;
     f->saved_return_reg = bender_vm.return_reg;
     f->saved_coerce_error = bender_vm.coerce_error;
@@ -3672,6 +3675,7 @@ static void bender_vmregs_save(BenderFiber *f) {
 
 /* Load parked registers from a fiber (the party being switched to). */
 static void bender_vmregs_load(BenderFiber *f) {
+    bender_native_activation_v2_switch(f, 1);
     bender_vm.signal_buf = f->saved_signal_buf;
     bender_vm.return_reg = f->saved_return_reg;
     bender_vm.coerce_error = f->saved_coerce_error;
@@ -3681,6 +3685,7 @@ static void bender_vmregs_load(BenderFiber *f) {
 
 /* Park the live registers into the host slots. */
 static void bender_vmregs_save_base(void) {
+    bender_native_activation_v2_switch(NULL, 0);
     bender_vm.base_signal_buf = bender_vm.signal_buf;
     bender_vm.base_return_reg = bender_vm.return_reg;
     bender_vm.base_coerce_error = bender_vm.coerce_error;
@@ -3690,6 +3695,7 @@ static void bender_vmregs_save_base(void) {
 
 /* Load parked registers from the host slots. */
 static void bender_vmregs_load_base(void) {
+    bender_native_activation_v2_switch(NULL, 1);
     bender_vm.signal_buf = bender_vm.base_signal_buf;
     bender_vm.return_reg = bender_vm.base_return_reg;
     bender_vm.coerce_error = bender_vm.base_coerce_error;
@@ -4003,6 +4009,7 @@ BENDER_HOT static BenderSignal bender_continue_no_check_inner(BenderFiber *fiber
      * no live C frames remain on its stack, so hand the mapping to the
      * warm stack cache (fiber.c). We are back on the caller's stack. */
     if (sig == BENDER_SIGNAL_OK && 0 == fiber->suspend_mode) {
+        bender_native_activation_v2_fiber_clear(fiber);
         bender_fiber_native_stack_retire(fiber);
     }
     if (fiber_rooted) {

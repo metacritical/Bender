@@ -374,7 +374,7 @@ build/.amalgamation-mode: amalgamation-mode-check
 
 # Now the reason we bootstrap in the first place
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
-build/c/bender.c: src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_activation_v2.h src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
+build/c/bender.c: src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_activation_v2.h src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
 
@@ -1426,12 +1426,30 @@ test-shift-ubsan: build/c/bender.c build/bender.h
 
 # AI-authored synthetic activation checks; no executor dispatch.
 .PHONY: test-native-activation-v2
-test-native-activation-v2: $(BENDER_STATIC_LIBRARY)
+test-native-activation-v2: $(BENDER_STATIC_LIBRARY) test-native-activation-v2-real test-native-activation-v2-parking
 	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-activation-v2 requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -c build/c/bender.c -o build/native-v2-test.o
 	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -UNDEBUG -Isrc/include test/c/test-native-activation-v2.c build/native-v2-test.o $(LDFLAGS) $(CLIBS) -o build/test-native-activation-v2
 	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-activation-v2
 	BENDER_LANES=0 BENDER_GC_ARENA=1 $(RUN) ./build/test-native-activation-v2
+
+# AI-authored independent review probes.
+.PHONY: test-native-activation-v2-real
+test-native-activation-v2-real: $(BENDER_STATIC_LIBRARY)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-activation-v2-real requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -c build/c/bender.c -o build/native-v2-test.o
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -UNDEBUG -Isrc/include test/c/test-native-activation-v2-real.c build/native-v2-test.o $(LDFLAGS) $(CLIBS) -o build/test-native-activation-v2-real
+	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-activation-v2-real
+	BENDER_LANES=0 BENDER_GC_ARENA=1 $(RUN) ./build/test-native-activation-v2-real
+
+# AI-authored independent parking probes.
+.PHONY: test-native-activation-v2-parking
+test-native-activation-v2-parking: $(BENDER_STATIC_LIBRARY)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-activation-v2-parking requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -c build/c/bender.c -o build/native-v2-parking-test.o
+	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_NATIVE_V2_TEST -UNDEBUG -Isrc/include test/c/test-native-activation-v2-parking.c build/native-v2-parking-test.o $(LDFLAGS) $(CLIBS) -o build/test-native-activation-v2-parking
+	BENDER_LANES=0 BENDER_GC_ARENA=0 $(RUN) ./build/test-native-activation-v2-parking
+	BENDER_LANES=0 BENDER_GC_ARENA=1 $(RUN) ./build/test-native-activation-v2-parking
 
 # AI-authored admission-only major-2 registry checks.
 .PHONY: test-native-registration-v2

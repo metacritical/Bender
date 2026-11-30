@@ -494,6 +494,9 @@ struct BenderVM {
 #endif
 #endif
 
+#ifdef BENDER_NATIVE_EXECUTORS
+    void *native_v2_recovery; /* Private runtime recovery/identity registry. */
+#endif
     void *native_v2_activations; /* Internal live/parked registry; never snapshot. */
     uint64_t native_v2_vm_id; /* Stable, lazily issued VM identity. */
     uint64_t poll_v2_generation; /* Lazily issued TLS incarnation. */

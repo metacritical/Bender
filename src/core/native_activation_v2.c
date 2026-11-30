@@ -26,6 +26,11 @@ static void nv2_fatal(void) {
     fputs("native v2 activation protocol failure\n", stderr);
     abort();
 }
+static void nv2_recovery_free(void);
+static void nv2_recovery_abandon(BenderNativeActivationV2 *a);
+#ifndef BENDER_AMALG
+#include "native_recovery_v2.inc"
+#endif
 uint64_t bender_native_activation_v2_vm(void) {
     if (!bender_vm.native_v2_vm_id)
         bender_vm.native_v2_vm_id = nv2_issue();
@@ -82,6 +87,7 @@ int bender_native_activation_v2_begin(BenderNativeActivationV2 *a,
         !o->stack || !o->frame || !o->descriptor || !o->definition ||
         o->pc >= (uint32_t)o->definition->bytecode_length) return 0;
     if (o->vm != bender_native_activation_v2_vm()) nv2_fatal();
+    if (o->fiber && o->owner != bender_native_activation_v2_fiber_id(o->fiber)) nv2_fatal();
     activation = nv2_issue();
     invocation = nv2_issue();
     if (!activation || !invocation) return 0;
@@ -199,6 +205,7 @@ void bender_native_activation_v2_abandon(BenderNativeActivationV2 *a) {
             if (p->previous == a) nv2_fatal();
     }
     if (!a->parked) nv2_top = a->previous;
+    else nv2_recovery_abandon(a);
     nv2_detach(a);
     a->running = 0; a->suspension = 0; a->invocation = 0;
     a->phase = NV2_ABANDONED;
@@ -252,6 +259,7 @@ void bender_native_activation_v2_finish(BenderNativeActivationV2 *a, uint32_t st
 /* Check before invalidation: parked sidecars remain in the VM registry. */
 void bender_native_activation_v2_deinit(void) {
     bender_native_activation_v2_snapshot(NULL);
+    nv2_recovery_free();
     bender_vm.native_v2_vm_id = 0;
 }
 void bender_native_activation_v2_init(void) {

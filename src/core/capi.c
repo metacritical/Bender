@@ -92,12 +92,14 @@ void bender_signalv(BenderSignal sig, Bender message) {
         if (NULL != bender_vm.fiber) {
             bender_vm.fiber->flags |= BENDER_FIBER_DID_LONGJUMP;
         }
+        bender_native_activation_v2_unwind();
 #if defined(BENDER_BSD) || defined(BENDER_APPLE)
         _longjmp(*bender_vm.signal_buf, sig);
 #else
         longjmp(*bender_vm.signal_buf, sig);
 #endif
     } else {
+        bender_native_activation_v2_unwind();
         const char *str = (const char *)bender_formatc("bender top level signal - %v\n", message);
         bender_top_level_signal(str);
     }
