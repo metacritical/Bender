@@ -230,7 +230,7 @@ void bender_fiber_gc_retire_lists(BenderFiber *f) {
 
 void bender_collect_fiber_minor(BenderFiber *f) {
     BenderSlabState *ss;
-    if (bender_vm.gc_suspend || bender_vm.gc_active) return;
+    if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
     if (BENDER_GC_SCOPED_GLOBAL == bender_gc_scoped_mode()) {
         bender_fiber_minor_last_kind = 0;
         bender_collect_minor();
@@ -259,7 +259,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * any later collection that can reclaim objects performs its full mark. */
     if (NULL != f->proc && !bender_proc_minor_has_candidates(f)) {
         bender_fiber_minor_last_kind = 1;
-        bender_proc_minor_clear_stamps(f);
+        bender_proc_minor_clear_stamps(f); BN_INVALIDATE();
         bender_fiber_minor_reset(f);
         return;
     }
@@ -583,7 +583,7 @@ BENDERGC_PRIVATE void bender_proc_verify(BenderProcess *proc, BenderGCObject **c
 void bender_collect_process(BenderProcess *proc) {
     /* The NULL-proc fallback short-circuits before assigning f. */
     BenderFiber *f = NULL;
-    if (bender_vm.gc_suspend || bender_vm.gc_active) return;
+    if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
     /* Stuck remember set: cross-fiber stores past BENDER_XFB_MAX go
      * unrecorded, so the narrow per-proc mark+sweep would free young
      * blocks still referenced from old foreign containers (the

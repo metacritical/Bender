@@ -64,6 +64,12 @@ BenderNurseryStats bender_nursery_stats(void);
 #define BN_POP() ((void)0)
 #define BN_RETURN() ((void)0)
 #endif
+#define BN_VM_INIT() ((void)0)
+#define BN_INVALIDATE() ((void)0)
+#define BN_VM_END() ((void)0)
+#define BN_ROOT_DRAIN() ((void)0)
+#define BN_ENV_DRAIN() ((void)0)
+#define BN_MARK_END() ((void)0)
 #define BN_TICKET_CLEAN(s) ((void)0)
 #if BENDER_NURSERY_PAGES
 #undef BN_TICKET_CLEAN
@@ -71,18 +77,35 @@ BenderNurseryStats bender_nursery_stats(void);
 #ifndef BENDER_AMALG
 #include "gc_nursery_ticket.h"
 #endif
+uint64_t bender_nursery_vm_generation_issue(void);
+#undef BN_VM_INIT
+#undef BN_INVALIDATE
+#undef BN_VM_END
+#undef BN_ROOT_DRAIN
+#undef BN_ENV_DRAIN
+#undef BN_MARK_END
+#define BN_INVALIDATE() do { bender_vm.nursery_decision.invalidated = 1; bender_vm.nursery_decision.ticket.available = 0; bender_vm.nursery_decision.result = BN_TICKET_REFUSED; } while (0)
+#ifdef BENDER_NURSERY_TEST_SKIP_NESTED
+#undef BN_INVALIDATE
+#define BN_INVALIDATE() ((void)0)
+#endif
+#define BN_VM_INIT() do { memset(&bender_vm.nursery_decision, 0, sizeof(bender_vm.nursery_decision)); bender_vm.nursery_decision.vm_generation = bender_nursery_vm_generation_issue(); } while (0)
+#define BN_VM_END() do { BN_INVALIDATE(); bender_vm.nursery_decision.vm_generation = 0; } while (0)
+#define BN_ROOT_DRAIN() (bender_vm.nursery_decision.root_drain = 1)
+#define BN_ENV_DRAIN() (bender_vm.nursery_decision.env_drain = !env_queue_count && !env_queue_draining)
+#define BN_MARK_END() do { bender_vm.nursery_decision.env_drain = !env_queue_count && !env_queue_draining; } while (0)
 #undef BENDER_NURSERY_FIELD
 #if BENDER_NURSERY_COUNT
 #define BENDER_NURSERY_FIELD void *nursery_record; uint64_t nursery_collection; int nursery_weak_hazard; BenderNurseryDecision nursery_decision;
-#define BN_TICKET_EVIDENCE(t) do { BenderNurseryStats st = bender_nursery_stats(); (t).collection = bender_vm.nursery_collection; (t).expected_collection = bender_vm.nursery_decision.ticket.expected_collection; (t).full = !!BN_FULL_TRACING_ACTIVE(); (t).drains = st.clean; (t).dispatch = st.clean; (t).oracle = st.clean; (t).storage = !st.incomplete && !!bender_vm.nursery_record; (t).weak_safe = !bender_vm.nursery_weak_hazard; } while (0)
+#define BN_TICKET_EVIDENCE(t) do { BenderNurseryStats st = bender_nursery_stats(); (t).collection = bender_vm.nursery_collection; (t).expected_collection = bender_vm.nursery_decision.ticket.expected_collection; (t).full = !!BN_FULL_TRACING_ACTIVE(); (t).drains = bender_vm.nursery_decision.root_drain && bender_vm.nursery_decision.env_drain; (t).dispatch = st.clean; (t).oracle = st.clean; (t).storage = !st.incomplete && !!bender_vm.nursery_record; (t).weak_safe = !bender_vm.nursery_weak_hazard; } while (0)
 #else
 #define BENDER_NURSERY_FIELD BenderNurseryDecision nursery_decision;
 #define BN_TICKET_EVIDENCE(t) ((void)0)
 #endif
-#define BN_TICKET_CONSUME(s) do { BenderNurseryTicket t = {0}; BN_TICKET_EVIDENCE(t); t.global_major = !(s) && !bender_vm.gc_minor_phase; if (bender_vm.slab_state) { BenderNurseryPages *p = &((BenderSlabState *)bender_vm.slab_state)->nursery_pages; t.page_generation = bender_np_generation_evidence(p); t.registry = bender_np_registry_evidence(p); } t.summary = bender_vm.slab_state && bender_np_summary_safe(&((BenderSlabState *)bender_vm.slab_state)->nursery_pages); t.xfb = !bender_vm.slab_state || !((BenderSlabState *)bender_vm.slab_state)->xfb_stuck; bender_vm.nursery_decision.ticket = t; bender_vm.nursery_decision.result = bn_ticket_check(&t, bender_vm.nursery_decision.refused); } while (0)
+#define BN_TICKET_CONSUME(s) do { BenderNurseryTicket t = {0}; BN_TICKET_EVIDENCE(t); t.global_major = !(s) && !bender_vm.gc_minor_phase; if (bender_vm.slab_state) { BenderNurseryPages *p = &((BenderSlabState *)bender_vm.slab_state)->nursery_pages; t.page_generation = bender_np_generation_evidence(p); t.registry = bender_np_registry_evidence(p); } t.summary = bender_vm.slab_state && bender_np_summary_safe(&((BenderSlabState *)bender_vm.slab_state)->nursery_pages); t.xfb = !bender_vm.slab_state || !((BenderSlabState *)bender_vm.slab_state)->xfb_stuck; t.vm_generation = bender_vm.nursery_decision.ticket.vm_generation; t.expected_vm_generation = bender_vm.nursery_decision.vm_generation; t.available = !bender_vm.nursery_decision.invalidated && bender_vm.nursery_decision.ticket.available; t.root_drain = bender_vm.nursery_decision.root_drain; t.env_drain = bender_vm.nursery_decision.env_drain; bender_vm.nursery_decision.result = bn_ticket_consume(&t, &bender_vm.nursery_decision, bender_vm.nursery_decision.ticket.expected_collection); bender_vm.nursery_decision.ticket = t; } while (0)
 #undef BN_BEGIN
 #if BENDER_NURSERY_COUNT
-#define BN_BEGIN() do { if (bender_vm.slab_state) ((BenderSlabState *)bender_vm.slab_state)->nursery_pages.summary_valid = 0; bender_nursery_begin(); bender_vm.nursery_decision.ticket.expected_collection = bender_vm.nursery_collection; } while (0)
+#define BN_BEGIN() do { bender_vm.nursery_decision.invalidated = 0; bender_vm.nursery_decision.root_drain = bender_vm.nursery_decision.env_drain = 0; bender_vm.nursery_decision.ticket.available = 1; bender_vm.nursery_decision.ticket.vm_generation = bender_vm.nursery_decision.vm_generation; if (bender_vm.slab_state) ((BenderSlabState *)bender_vm.slab_state)->nursery_pages.summary_valid = 0; bender_nursery_begin(); bender_vm.nursery_decision.ticket.expected_collection = bender_vm.nursery_collection; } while (0)
 #else
 #define BN_BEGIN() ((void)0)
 #endif

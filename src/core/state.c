@@ -144,3 +144,33 @@ void bender_interpreter_interrupt_handled(BenderVM *vm) {
     vm = vm ? vm : &bender_vm;
     bender_atomic_dec(&vm->auto_suspend);
 }
+
+/* AI-authored saturating process-wide VM lifetime identities. */
+#if BENDER_NURSERY_PAGES
+#if BENDER_POLL_V2_HAVE_ISSUE && defined(_MSC_VER) && defined(_WIN64)
+static volatile LONG64 nursery_vm_counter;
+uint64_t bender_nursery_vm_generation_issue(void) {
+    LONG64 old = InterlockedCompareExchange64(&nursery_vm_counter, 0, 0);
+    for (;;) {
+        uint64_t bits = (uint64_t) old;
+        LONG64 seen;
+        if (bits == UINT64_MAX) return 0;
+        seen = InterlockedCompareExchange64(&nursery_vm_counter, (LONG64)(bits + 1), old);
+        if (seen == old) return bits + 1;
+        old = seen;
+    }
+}
+#elif BENDER_POLL_V2_HAVE_ISSUE
+static uint64_t nursery_vm_counter;
+uint64_t bender_nursery_vm_generation_issue(void) {
+    uint64_t old = __atomic_load_n(&nursery_vm_counter, __ATOMIC_RELAXED);
+    for (;;) {
+        if (old == UINT64_MAX) return 0;
+        if (__atomic_compare_exchange_n(&nursery_vm_counter, &old, old + 1,
+                                        1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return old + 1;
+    }
+}
+#else
+uint64_t bender_nursery_vm_generation_issue(void) { return 0; }
+#endif
+#endif

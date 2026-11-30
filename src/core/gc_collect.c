@@ -81,7 +81,7 @@ void bender_collect_minor(void) {
 #ifdef BENDER_NATIVE_V2_TEST
     bender_native_v2_test_effect();
 #endif
-    if (bender_vm.gc_suspend || bender_vm.gc_active) return;
+    if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
     uint64_t t0 = bender_probe_now_ns();
     /* AI-authored: collection callbacks must not reenter the collector.
      * Active state is VM-local, not exchanged on fiber switches, and
@@ -266,7 +266,7 @@ BENDERGC_PRIVATE void bender_collect_body(void) {
             g_n_minor, g_n_major, g_n_owned, g_n_proc);
     fflush(stderr);
 #endif
-    if (bender_vm.gc_suspend || bender_vm.gc_active) return;
+    if (bender_vm.gc_suspend || bender_vm.gc_active) { BN_INVALIDATE(); return; }
     bender_vm.gc_signal_boundary = bender_vm.signal_buf;
     bender_vm.gc_active++; BN_BEGIN();
     BENDER_GC_WORK_TICK(work_gc_major); BENDER_PRESSURE_CHECK("major-entry");

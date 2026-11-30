@@ -140,5 +140,5 @@ BENDERGC_PRIVATE void bender_mark_roots(void) {
                 bender_mark(xss->xfb[xi]);
         }
     }
-    bender_mark_drain_deferred(orig_rootcount);
+    bender_mark_drain_deferred(orig_rootcount); BN_ROOT_DRAIN(); BN_MARK_END();
 }

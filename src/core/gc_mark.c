@@ -422,7 +422,7 @@ BENDERGC_PRIVATE void bender_drain_env_queue(void) {
     env_queue = outer_queue;
     env_queue_count = outer_count;
     env_queue_capacity = outer_cap;
-    env_queue_draining = 0;
+    env_queue_draining = 0; BN_ENV_DRAIN();
 }
 
 /* GC helper to mark a FuncDef */

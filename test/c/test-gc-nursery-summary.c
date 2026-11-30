@@ -109,7 +109,7 @@ int main(void) {
     bender_np_summary_begin(pages, s->collection);
     pages->summary_valid = 1;
     assert(bender_np_summary_safe(pages));
-    BenderNurseryTicket ticket = {7,7,1,1,1,1,1,1,1,1,1,1,1,1};
+    BenderNurseryTicket ticket = {7,7,1,1,1,1,1,1,1,1,1,1,1,1,9,9,1,1,1};
     ticket.summary = bender_np_summary_safe(pages);
     ticket.page_generation = bender_np_generation_evidence(pages);
     ticket.registry = bender_np_registry_evidence(pages);
@@ -117,7 +117,7 @@ int main(void) {
     assert(bn_ticket_check(&ticket, NULL) == BN_TICKET_MARK_COMPLETE);
     bn_fail(s);
     assert(!pages->summary_valid);
-    ticket.summary = bender_np_summary_safe(pages);
+    ticket.summary = bender_np_summary_safe(pages); ticket.available = 1;
     assert(bn_ticket_check(&ticket, NULL) == BN_TICKET_REFUSED);
     /* A foreign VM's absent page must not create an entry. */
     BenderNurseryPages other = {0};
