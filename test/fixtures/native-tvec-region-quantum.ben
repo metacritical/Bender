@@ -5,4 +5,12 @@
 (defn callable [a]
   (def n (length a)) (var i 0) (var sum 0)
   (while (< i n) (+= sum (a i)) (++ i)) sum)
+(defn bounds [a]
+  (def n (+ 1 (length a))) (var i 0) (var sum 0)
+  (while (< i n) (+= sum (a i)) (++ i)) sum)
 (print (direct (tvec/new :s32 3 1)) " " (callable (tvec/new :f64 3 1)))
+(defn branch [a]
+  (def n (length a)) (var i 0) (var tmp 99)
+  (while (< i n) (if (< i 1) (set tmp (in a i))) (++ i)) tmp)
+(print (branch (tvec/new :f64 3 1)))
+(try (bounds (tvec/new :f64 3 1)) ([err] nil))

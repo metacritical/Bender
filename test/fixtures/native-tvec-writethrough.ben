@@ -16,6 +16,16 @@
   (def n (length a)) (var i 0) (var tmp 99)
   (while (and (< i n) (> tmp 10))
     (if (< i 1) (set tmp (in a i))) (++ i)) tmp)
+# AI-authored reviewer regression attempt: a numeric latch value changes type
+# on a conditional path, is used as a condition, then becomes numeric again.
+(defn changing [a]
+  (def n (length a)) (var i 0) (var tmp 99) (var sum 0)
+  (while (< i n)
+    (set sum i)
+    (if (> i 0) (do (set tmp true) (if tmp (+= sum 1))))
+    (set tmp (in a i)) (++ i)) (+ sum tmp))
+(each kind [:f64 :s32]
+  (print (changing (tvec/new kind 8200 7))))
 (each kind [:f64 :s32]
   (print (overwrite (tvec/new kind 3 7)) " "
          (branch (tvec/new kind 3 7)) " "

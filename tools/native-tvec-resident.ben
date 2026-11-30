@@ -10,14 +10,33 @@
     (if (dirty s)
       (out "s[" s "] = " (case t :number (string "bender_wrap_number(" (local s) ")")
         :bool (string "bender_wrap_boolean(" (local s) ")") "bender_wrap_nil()") ";"))))
+(def strips (= "1" (os/getenv "BENDER_NATIVE_TVEC_STRIPS")))
 (defn body [out d r kind]
   # AI-authored: emission owns its rows, decoded from original words.
   (def rows @{}) (def h (r :H)) (def l (r :L))
+  (if strips (planner/check (and (>= (r :p) 1) (<= (r :p) 524287)) :strip-charge-overflow))
   (for pc h (+ l 1) (put rows pc (encoding/decode d pc)))
   (def dirty (r :dirty))
   (defn leave [pc types target]
-    (flush out types dirty) (out "NX_TV_REGION_EXIT(); goto " target ";"))
-  (out "{\nNX_TV_REGION_ENTER();")
+    # AI-authored: write-through preserves path-only values, including their
+    # current boxed type. Never merge a previous latch's type into this prefix:
+    # that can overwrite a newer boolean with an obsolete numeric type.
+    # Keep only exact current-PC must-map facts in this conservative flush.
+    (flush out types dirty)
+    (if strips (out "bender_native_poll_consume(nra);"))
+    (out "NX_TV_REGION_EXIT(); goto " target ";"))
+  (out "{")
+  (if strips
+    (do
+      # Strips require count-mode capability. When time mode lands, its
+      # poll_view (or a new capability bit) MUST reject strip batching:
+      # no batching without a measured, reviewed contract (user decision 6).
+      (out "NX_TV_REGION_BOUNDARY(); BenderNativePollView nrv = {0};")
+      (out "if (!bender_native_poll_view(1u, sizeof nrv, &nrv) || !nrv.auto_suspend || !nrv.quantum || !nrv.remaining) goto NRBOX" h ";")
+      (out "int32_t nra = 0, nrm = 4096;")
+      (out "if (*nrv.quantum) { int32_t remaining = *nrv.remaining; if (remaining <= 1) goto NRBOX" h "; int32_t fit = (remaining - 1) / " (r :p) "; if (fit < nrm) nrm = fit; }")
+      (out "if (!nrm || !bender_native_poll_room(nrm * " (r :p) ")) goto NRBOX" h "; NX_TV_REGION_STRIP();")))
+  (out "NX_TV_REGION_ENTER();")
   (def slots @{})
   (each [_ ts] (pairs (r :resident-after)) (each [s t] (pairs ts) (put slots s t)))
   # A slot can change type after definition. Use separate numeric and boolean
@@ -54,8 +73,9 @@
               (leave pc before (string (if (= pc h) "NRBOX" "L") pc)) (out "}"))
             (do
               (if (planner/member? '[call1 calli] op)
-                (do (flush out before dirty)
-                  (out "if (bender_native_poll(1)) { NX_TV_REGION_EXIT(); NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT); }")))
+                (if strips (out "++nra;")
+                  (do (flush out before dirty)
+                    (out "if (bender_native_poll(1)) { NX_TV_REGION_EXIT(); NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT); }"))))
               (out dst " = " (if (= kind "TV_F64") "bender_unwrap_number(bender_wrap_number_safe(((double *)" "(double)(((int32_t *)")
                 "rv" receiver "->data)[idx]" (if (= kind "TV_F64") "))" ")") ";")))
           (out "}"))
@@ -73,9 +93,15 @@
       (planner/member? '[ldn ldt ldf] op) (out dst " = " (if (= op 'ldt) "1" "0") ";")
       (= op 'jmp)
         (if (= pc l)
-          (do (flush out before dirty)
-            (out "NX_EDGE(); if (bender_native_poll(1)) { NX_TV_REGION_EXIT(); NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT); }")
-            (out "NX_TV_REGION_EXIT(); NX_TICK(); NX_RETIRE(" pc "); goto L" h ";"))
+          (if strips
+            (do
+              (out "NX_EDGE(); ++nra; NX_TICK(); NX_RETIRE(" pc ");")
+              (out "if (--nrm) goto " (region-label kind h) ";")
+              (flush out before dirty)
+              (out "bender_native_poll_consume(nra); NX_TV_REGION_EXIT(); goto L" h ";"))
+            (do (flush out before dirty)
+              (out "NX_EDGE(); if (bender_native_poll(1)) { NX_TV_REGION_EXIT(); NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT); }")
+              (out "NX_TV_REGION_EXIT(); NX_TICK(); NX_RETIRE(" pc "); goto L" h ";")))
           (set next (region-label kind (+ pc (a 0)))))
       (planner/member? '[jmpif jmpno] op)
         (do (out "if (" (if (= op 'jmpno) "!" "") (local (a 0)) ") {")
@@ -193,4 +219,4 @@
               (out "1) ") (body out d r kind))
             (out "}\n#endif\nNRBOX" h ":;")
             (set result (string/replace (string "L" h ":;") (string b) result)))
-          (string/replace "#define NX_TVEC_PUT nx_tv_put\n#endif" (string "#define NX_TVEC_PUT nx_tv_put\n#endif\n" helper) result))))))
+          (string/replace "#define NX_TVEC_PUT nx_tv_put\n#endif" (string "#define NX_TVEC_PUT nx_tv_put\n#endif\n" (if strips "#include <bender-native-poll.h>\n#ifndef NX_TV_REGION_STRIP\n#define NX_TV_REGION_STRIP() ((void)0)\n#endif\n#ifndef NX_TV_REGION_BOUNDARY\n#define NX_TV_REGION_BOUNDARY() ((void)0)\n#endif\n" "") helper) result))))))

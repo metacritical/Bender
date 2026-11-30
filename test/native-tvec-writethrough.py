@@ -20,7 +20,9 @@ def check(extra, source=native, sanitize=False):
     flags = ['-O1', '-g', '-ffp-contract=off']
     if sanitize: flags += ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']
     run(['cc', *flags, '-DBENDER_AOT_NATIVE_INIT', '-DBENDER_NATIVE_EXECUTORS', '-Isrc/include', '-Isrc/conf', *extra, str(out)+'.c', str(source), 'build/libbender.a', '-lm', '-ldl', '-lpthread', '-o', str(exe)])
-    actual = run([str(exe)])
+    execution = subprocess.run([str(exe)], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    assert re.search(rb'native_init: available [1-9][0-9]* frame executors', execution.stderr), execution.stderr.decode()
+    actual = execution.stdout
     actual = b'\n'.join(x for x in actual.splitlines() if not x.startswith((b'image-executor ', b'native_init: '))) + b'\n'
     return actual == vm
 assert check([])
@@ -28,18 +30,21 @@ for pc in pcs:
     assert check(['-DBENDER_NATIVE_TVEC_REGION_DEOPT_PC='+str(pc)]), pc
 print('every resident PC differential passed:', pcs)
 # Runtime quantum is compiled into the amalgamation, not the generated unit.
-for budget in (2, 3, 7):
+# Zero below means disabled timeslicing, not a zero compile-time poll budget.
+for budget in (0, 2, 3, 7, 4095, 4096, 4097, 8191, 8192, 8193, 20000):
     runtime = root / ('runtime'+str(budget)+'.o')
-    run(['cc', '-O1', '-g', '-ffp-contract=off', '-DBENDER_NATIVE_EXECUTORS', '-DBENDER_QUANTUM_BUDGET='+str(budget), '-Isrc/include', '-Isrc/conf', '-c', 'build/c/bender.c', '-o', str(runtime)])
+    run(['cc', '-O1', '-g', '-ffp-contract=off', '-DBENDER_NATIVE_EXECUTORS', '-DBENDER_QUANTUM_BUDGET='+str(budget or 200), '-Isrc/include', '-Isrc/conf', '-c', 'build/c/bender.c', '-o', str(runtime)])
     # Direct linking overrides the normal archive runtime for this check.
     exe = root / ('quantum'+str(budget))
     for pc in [None, *pcs]:
         deopt = [] if pc is None else ['-DBENDER_NATIVE_TVEC_REGION_DEOPT_PC='+str(pc)]
         run(['cc', '-O1', '-ffp-contract=off', '-DBENDER_AOT_NATIVE_INIT', '-DBENDER_NATIVE_EXECUTORS', '-Isrc/include', '-Isrc/conf', *deopt, str(out)+'.c', str(native), str(runtime), '-lm', '-ldl', '-lpthread', '-o', str(exe)])
-        actual = run([str(exe)])
+        execution = subprocess.run([str(exe)], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(os.environ, BENDER_TIMESLICE=str(int(budget != 0))))
+        assert re.search(rb'native_init: available [1-9][0-9]* frame executors', execution.stderr), execution.stderr.decode()
+        actual = execution.stdout
         actual = b'\n'.join(x for x in actual.splitlines() if not x.startswith((b'image-executor ', b'native_init: '))) + b'\n'
         assert actual == vm, (budget, pc)
-print('quantum 2/3/7 differential passed')
+print('quantum 0/2/3/7/4095/4096/4097/8191/8192/8193/20000 differential passed')
 assert check([], sanitize=True)
 print('generated resident ASan/UBSan passed')
 # Skip publication at the conditional load in overwrite (PC8); later PC10

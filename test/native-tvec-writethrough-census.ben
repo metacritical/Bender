@@ -4,7 +4,7 @@
 (def env (make-env))
 (each form (parse-all (slurp "test/fixtures/native-tvec-writethrough.ben"))
   (if (if (tuple? form) (= 'defn (form 0)) false) (eval form env)))
-(each name '[overwrite branch nested early]
+(each name '[overwrite branch nested early changing]
   (def d (disasm ((env name) :value)))
   (def p (tv/analyze d ((((require "./tools/loop-executor.ben") 'base-eligible?) :value) d)))
   (assert (and (p :ok) (not (empty? ((p :value) :regions)))))
