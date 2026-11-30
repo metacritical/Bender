@@ -537,6 +537,16 @@ test-gc-reentrant: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
 		test $$status -eq 134 || exit 1; \
 		grep -q 'fatal: collection callback must not raise or signal' build/test-gc-reentrant-$$kind.log || exit 1; done
 
+# AI-authored regression: construction storage stays reachable while abstract
+# hash/compare callbacks request collection, both arena modes.
+.PHONY: test-gc-construct-hash-collect
+test-gc-construct-hash-collect: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Isrc/core $(LDFLAGS) \
+		test/c/test-gc-construct-hash-collect.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-gc-construct-hash-collect
+	@for arena in 0 1; do \
+		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
+		$(RUN) ./build/test-gc-construct-hash-collect all || exit 1; done
+
 .PHONY: test-callback-refresh
 test-callback-refresh: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) build/c/bender.c
 	$(PYTHON) test/callback-refresh-source-order.py
@@ -841,7 +851,7 @@ test-gc-pressure: $(BENDER_TARGET) build/bender.h build/c/bender.c
 test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
-test: test-gc-reentrant test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 

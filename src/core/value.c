@@ -239,6 +239,25 @@ BENDER_HOT Bender bender_next_impl(Bender ds, Bender key, int is_interpreter) {
     return bender_wrap_nil();
 }
 
+/* AI-authored: user abstract hash and compare functions run while their
+ * callers hold unrooted construction storage -- the tuple in
+ * bender_tuple_end, the struct in bender_struct_put/end (and its rebuild),
+ * the old bucket array in bender_table_rehash, the key being inserted.
+ * The collector has no conservative stack scan, so a collection requested
+ * inside the callback would sweep that storage. Both callbacks therefore
+ * run under bender_gclock: a bender_collect inside them is a no-op, and
+ * the allocation debt it would have paid stays pending for the next
+ * ordinary collection. bender_gcunlock restores the saved depth, so
+ * nesting composes, and bender_restore resets it after a non-local exit.
+ * These are the only two invocation sites of the hash and compare
+ * members (grep "->hash(" / "->compare("). */
+static int32_t bender_abstract_hash_locked(const BenderAbstractType *at, void *p, size_t len) {
+    int lock = bender_gclock();
+    int32_t hash = at->hash(p, len);
+    bender_gcunlock(lock);
+    return hash;
+}
+
 /* Compare two abstract values */
 static int bender_compare_abstract(BenderAbstract xx, BenderAbstract yy) {
     if (xx == yy) return 0;
@@ -250,7 +269,10 @@ static int bender_compare_abstract(BenderAbstract xx, BenderAbstract yy) {
     if (xt->compare == NULL) {
         return xx > yy ? 1 : -1;
     }
-    return xt->compare(xx, yy);
+    int lock = bender_gclock(); /* see bender_abstract_hash_locked */
+    int result = xt->compare(xx, yy);
+    bender_gcunlock(lock);
+    return result;
 }
 
 /* Compare two values of the same type that are not tuples or structs */
@@ -355,7 +377,7 @@ BENDER_HOT int32_t bender_hash(Bender x) {
             BenderAbstract xx = bender_unwrap_abstract(x);
             const BenderAbstractType *at = bender_abstract_type(xx);
             if (at->hash != NULL) {
-                hash = at->hash(xx, bender_abstract_size(xx));
+                hash = bender_abstract_hash_locked(at, xx, bender_abstract_size(xx));
                 break;
             }
         }
