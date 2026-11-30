@@ -7,6 +7,31 @@ parallelism is used anywhere.
 
 [clbg]: https://benchmarksgame-team.pages.debian.net/benchmarksgame/
 
+## Julia cross-language arms
+
+The nine Julia ports in `ports/julia/` are AI-authored translations of the
+suite's existing algorithms, not copied Benchmarks Game submissions. They run
+with `-t 1 --startup-file=no`, matching the single-threaded C and Rust ports;
+no custom sysimage is used. The verified runtime was Homebrew Julia **1.13.4**
+on Darwin arm64. The runner records the executable version and platform in its
+manifest and prints the Julia version in its report.
+
+`julia` measures whole-process wall time, including startup and JIT, comparable
+to C, Rust, Node, and Bender native. `julia-warm` first runs the program once
+in the same process with output discarded, then reopens its input and measures
+an output-checked second invocation. This excludes initial JIT compilation,
+comparable to SBCL's precompiled FASL kernel timing. The cross-language report
+otherwise uses whole-process wall times, including for SBCL; the `julia-warm`
+row is explicitly an in-process measurement and should not be mistaken for a
+whole-process comparison.
+
+Example output-check smoke (not a quiet-machine performance study):
+
+```sh
+python3 bench/benchmarksgame/compare-languages.py build /tmp/julia-smoke --arms julia,julia-warm
+python3 bench/benchmarksgame/compare-languages.py measure /tmp/julia-smoke --arms julia,julia-warm --size small --pairs 1 --skip-quiet-check
+```
+
 ## Programs
 
 | Program | File | Small reference run | Performance run | Notes |

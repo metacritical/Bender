@@ -23,7 +23,7 @@ spec = importlib.util.spec_from_file_location('tuples', HERE/'compare-tuples.py'
 t = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(t)
 ARMS = ('bender-plain', 'bender-native', 'sbcl', 'sbcl-best', 'c', 'rust',
-        'node', 'bun', 'deno', 'python', 'chez', 'lua', 'luajit', 'ruby')
+        'node', 'bun', 'deno', 'python', 'chez', 'lua', 'luajit', 'ruby', 'julia', 'julia-warm')
 INTERP = {'node': ('js', 'js'), 'bun': ('js', 'js'), 'deno': ('js', 'js'),
           'python': ('python', 'py'), 'chez': ('chez', 'ss'), 'lua': ('lua', 'lua'),
           'luajit': ('lua', 'lua'), 'ruby': ('ruby', 'rb')}
@@ -33,7 +33,7 @@ HISTORY = REPO/'docs/internals/cross-language-history.md'
 
 
 def executable(arm):
-    names = {'python': ['python3.14', 'python3'], 'ruby': ['/opt/homebrew/opt/ruby/bin/ruby', 'ruby'],
+    names = {'julia': ['/opt/homebrew/bin/julia', 'julia'], 'julia-warm': ['/opt/homebrew/bin/julia', 'julia'], 'python': ['python3.14', 'python3'], 'ruby': ['/opt/homebrew/opt/ruby/bin/ruby', 'ruby'],
              'sbcl': [t.SBCL], 'sbcl-best': [t.SBCL], 'c': [t.CC], 'rust': ['/opt/homebrew/bin/rustc', 'rustc']}.get(arm, [arm])
     for name in names:
         p = shutil.which(name)
@@ -109,12 +109,17 @@ def build(root, arms, cases):
                 p = root/'sbcl'/arm/f'{case}.fasl'
             elif arm in ('c', 'rust'):
                 p = root/arm/case
+            elif arm in ('julia', 'julia-warm'):
+                p = HERE/'ports/julia'/f'{case}.jl'
             else:
                 folder, ext = INTERP[arm]
                 p = HERE/'ports'/folder/f'{case}.{ext}'
                 if not p.exists():
                     continue
             files[str(p)] = t.sha(p)
+    if 'julia-warm' in arms:
+        p = HERE/'harness/julia-timed-main.jl'
+        files[str(p)] = t.sha(p)
     t.save(root/'manifest.json', {'schema_version': 1, 'ai_authored': True, 'arms': arms,
            'programs': cases, 'toolchains': tools, 'files': files,
            'git_head': subprocess.check_output(['git', '-C', str(REPO), 'rev-parse', 'HEAD'], text=True).strip(),
@@ -213,6 +218,15 @@ def command(root, manifest, case, arm, size):
         cmd = [manifest['toolchains'][arm]['path'], *t.SBCL_FLAGS, '--load', HERE/'harness/sbcl-timed-main.lisp']
     elif arm in ('c', 'rust'):
         cmd = [root/arm/case, *arg]
+    elif arm in ('julia', 'julia-warm'):
+        src = HERE/'ports/julia'/f'{case}.jl'
+        if arm == 'julia-warm':
+            env['BENCH_JULIA_SOURCE'] = str(src)
+            env['BENCH_INPUT'] = str(input_path(case, size) or '/dev/null')
+            if n is not None:
+                env['BENCH_ARGUMENT'] = str(n)
+            src = HERE/'harness/julia-timed-main.jl'
+        cmd = [manifest['toolchains'][arm]['path'], '-t', '1', '--startup-file=no', src, *arg]
     else:
         folder, ext = INTERP[arm]
         src = HERE/'ports'/folder/f'{case}.{ext}'
@@ -323,7 +337,7 @@ def measure(root, args, arms, cases):
                         valid = row['status'] == 0 and row['stdout_sha256'] == digest
                         if path.suffix == '.out':
                             valid = valid and out.read_bytes() == path.read_bytes()
-                        if arm in ('sbcl', 'sbcl-best'):
+                        if arm in ('sbcl', 'sbcl-best', 'julia-warm'):
                             valid = valid and row['kernel_s'] is not None
                         if not valid:
                             raise RuntimeError(f'output, exit, timeout or kernel timer check failed: {stem} (status {row["status"]})')
@@ -364,9 +378,12 @@ def report(root, append):
     summaries = {a: {'sbcl-best': [], 'c': []} for a in arms}
     history = []
     print('# Cross-language comparison (AI-authored)\n')
-    print('Absolute times are load-caveated. Original attempts are used for statistics; retries are retained for inspection.\n')
+    print('Absolute times are load-caveated. Original attempts are used for statistics; retries are retained for inspection. Julia-warm uses in-process kernel time; other arms use whole-process wall time.\n')
+    for arm in ('julia', 'julia-warm'):
+        if arm in m['toolchains']:
+            print(f"{arm}: {m['toolchains'][arm]['version']}\n")
     for case, record in data.items():
-        times = {a: {r['pair']: r['elapsed_ns']/1e9 for r in record['runs'] if r['arm'] == a and r['pair'] >= 0 and r.get('attempt', 0) == 0} for a in arms}
+        times = {a: {r['pair']: (r['kernel_s'] if a == 'julia-warm' else r['elapsed_ns']/1e9) for r in record['runs'] if r['arm'] == a and r['pair'] >= 0 and r.get('attempt', 0) == 0} for a in arms}
         best = min((a for a in ('bender-plain', 'bender-native') if times.get(a)), key=lambda a: statistics.median(times[a].values()), default=None)
         print(f'## {case}\n\nBest Bender: {best or "unavailable"}\n')
         separate = record.get('separate_session_arms', [])
