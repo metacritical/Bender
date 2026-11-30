@@ -111,12 +111,14 @@ int bender_native_frame_v2_reset_pending(BenderFiber *);
 #define NV2_FRAME_PUSH(f) do { if (NV2_FRAME_ENABLED()) bender_native_frame_v2_push(f, (f)->stackstart); } while (0)
 /* Even after the last attachment disappears, retire previously issued IDs. */
 #define NV2_FRAME_POP(f) do { if (nv2_count_load(&nv2_frame_total)) bender_native_frame_v2_pop(f); } while (0)
-/* Tail replacement has no identity until full tail staging is implemented. */
-#ifdef BENDER_NATIVE_FRAME_MUTATE_TAIL
-#define NV2_FRAME_TAIL(f) ((void)0)
+void *bender_native_frame_v2_tail_begin(BenderFiber *);
+void bender_native_frame_v2_tail_end(BenderFiber *, void *);
+#ifdef BENDER_NATIVE_TAIL_MUTATE_LATE
+#define NV2_TAIL_BEGIN(f) void *nv2_tail = NULL
 #else
-#define NV2_FRAME_TAIL(f) NV2_FRAME_POP(f)
+#define NV2_TAIL_BEGIN(f) void *nv2_tail = NV2_FRAME_ENABLED() ? bender_native_frame_v2_tail_begin(f) : NULL
 #endif
+#define NV2_FRAME_TAIL(f) do { if (nv2_count_load(&nv2_frame_total)) bender_native_frame_v2_tail_end(f, nv2_tail); } while (0)
 #else
 #define NV2_RESET_BEGIN(f) ((void)0)
 #define NV2_RESET_DESTRUCT(f) fiber_reset(f)
@@ -125,6 +127,7 @@ int bender_native_frame_v2_reset_pending(BenderFiber *);
 #define NV2_FRAME_PUSH(f) ((void)0)
 #define NV2_FRAME_POP(f) ((void)0)
 #define NV2_FRAME_TAIL(f) ((void)0)
+#define NV2_TAIL_BEGIN(f) ((void)0)
 #define bender_native_activation_v2_fiber_clear(f) ((void)0)
 #define bender_native_activation_v2_try(s, r) ((void)0)
 #define bender_native_activation_v2_unwind() ((void)0)

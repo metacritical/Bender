@@ -146,6 +146,9 @@ void bender_native_activation_v2_unwind(void) {
             if (pending->destination == (void *)bender_vm.signal_buf) {
                 *rp = pending->next;
 #ifndef BENDER_NATIVE_RESET_MUTATE_LEAK
+#ifdef BENDER_NATIVE_TAIL_MUTATE_LEAK
+                if (pending->entering != 2)
+#endif
                 nv2_reset_free(pending);
 #endif
             } else rp = &pending->next;

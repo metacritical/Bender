@@ -18,7 +18,7 @@ static uint32_t execute(BenderNativeInvocationV2 *i, BenderNativeExitV2 *e) {
 static BenderFunction fn;
 static BenderFuncDef def;
 static BenderNativeCodeV2 *thread_code;
-static int hash_mode, hash_calls, hash_collect;
+static int hash_mode, hash_calls, hash_collect, tail_callbacks;
 static BenderFiber *nested_fiber, *reset_fiber;
 static uint64_t callback_serial;
 static int32_t callback_offset;
@@ -37,7 +37,8 @@ static int32_t reset_hash(void *p, size_t len) {
     if (hash_mode == 4 || hash_mode == 5) {
         int push_frame = hash_mode == 5;
         hash_mode = 0;
-        if (push_frame) assert(!bender_fiber_funcframe(reset_fiber, &fn));
+        if (push_frame && tail_callbacks) assert(!bender_fiber_funcframe_tail(reset_fiber, &fn));
+        else if (push_frame) assert(!bender_fiber_funcframe(reset_fiber, &fn));
         else assert(bender_fiber_reset(reset_fiber, &fn, 0, NULL));
         callback_offset = reset_fiber->frame;
         callback_serial = bender_native_frame_v2_lookup(reset_fiber, callback_offset);
@@ -68,7 +69,11 @@ static void callback_resets(BenderFiber *f) {
             callback_serial = 0;
             hash_mode = mode; hash_calls = 0;
             if (bender_try(&state) == BENDER_SIGNAL_OK) {
-                assert(bender_fiber_reset(f, &fn, 2, args));
+                if (tail_callbacks) {
+                    bender_fiber_push(f, args[0]);
+                    bender_fiber_push(f, args[1]);
+                    assert(!bender_fiber_funcframe_tail(f, &fn));
+                } else assert(bender_fiber_reset(f, &fn, 2, args));
                 assert(mode != 1 && mode != 3);
             } else assert(mode == 1 || mode == 3);
             bender_restore(&state);
@@ -142,6 +147,7 @@ int main(void) {
     bender_gcroot(bender_wrap_fiber(f));
     assert(!bender_native_frame_v2_lookup(f, f->frame));
     if (getenv("RESET_HEAD_CALLBACK")) {
+        tail_callbacks = getenv("TAIL_CALLBACK") != NULL;
         callback_resets(f);
         bender_deinit();
         return 0;
@@ -152,6 +158,13 @@ int main(void) {
     /* A zero observation refuses pre-registration frames, never invents IDs. */
     assert(!bender_native_frame_v2_lookup(f, f->frame));
     assert(bender_native_v2_attachment_fast_count() == 1);
+    if (getenv("TAIL_CALLBACK")) {
+        tail_callbacks = 1;
+        callback_resets(f);
+        bender_native_v2_def_freed(&def);
+        bender_deinit();
+        return 0;
+    }
     for (int churn = 0; churn < 3; churn++) {
         assert(!bender_native_register_v2(&fn, &code, &id));
         assert(bender_native_v2_attachment_fast_count() == 1);
@@ -203,12 +216,43 @@ int main(void) {
         assert(serial != bender_native_frame_v2_lookup(f, f->frame));
     }
     int32_t tail_offset = f->frame;
-    assert(!bender_fiber_funcframe_tail(f, &fn));
-    assert(f->frame == tail_offset);
-    assert(!bender_native_frame_v2_lookup(f, tail_offset));
+    uint64_t tail_serial = bender_native_frame_v2_lookup(f, tail_offset);
+    size_t tail_count = nv2_count_load(&nv2_frame_total);
+    for (int fail = 0; fail < 2; fail++) {
+        BenderTryState state;
+        int32_t top = f->stacktop, start = f->stackstart;
+        size_t bytes = (size_t)top * sizeof(Bender);
+        Bender *copy = malloc(bytes);
+        memcpy(copy, f->data, bytes);
+        if (fail) bender_native_activation_v2_test_exhaust(1);
+        else bender_native_activation_v2_test_allocation_fail(1);
+        if (bender_try(&state) == BENDER_SIGNAL_OK) {
+            bender_fiber_funcframe_tail(f, &fn);
+            assert(!"tail reservation failure ignored");
+        }
+        bender_restore(&state);
+        bender_native_activation_v2_test_exhaust(0);
+        bender_native_activation_v2_test_allocation_fail(0);
+        assert(top == f->stacktop && start == f->stackstart);
+        assert(f->frame == tail_offset && !memcmp(copy, f->data, bytes));
+        assert(tail_serial == bender_native_frame_v2_lookup(f, tail_offset));
+        assert(tail_count == nv2_count_load(&nv2_frame_total));
+        free(copy);
+    }
+    for (int i = 0; i < 3; i++) {
+        assert(!bender_fiber_funcframe_tail(f, &fn));
+        uint64_t fresh = bender_native_frame_v2_lookup(f, tail_offset);
+        assert(f->frame == tail_offset && fresh && fresh != tail_serial);
+        assert(tail_count == nv2_count_load(&nv2_frame_total));
+        tail_serial = fresh;
+    }
     bender_fiber_popframe(f);
     bender_native_activation_v2_fiber_clear(f);
     callback_resets(f);
+    tail_callbacks = 1;
+    assert(bender_fiber_reset(f, &fn, 0, NULL));
+    callback_resets(f);
+    tail_callbacks = 0;
     push(f, 0);
     assert(nv2_count_load(&nv2_frame_total));
     bender_native_v2_def_freed(&def);

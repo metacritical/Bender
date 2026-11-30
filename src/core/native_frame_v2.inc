@@ -29,7 +29,7 @@ void bender_native_frame_v2_reset_begin(BenderFiber *f) {
 }
 int bender_native_frame_v2_reset_pending(BenderFiber *f) {
     NV2Recovery *r = nv2_recovery(0);
-    if (r && r->resets && r->resets->fiber == f && r->resets->entering) {
+    if (r && r->resets && r->resets->fiber == f && r->resets->entering == 1) {
         r->resets->entering = 0;
         return 1;
     }
@@ -38,7 +38,7 @@ int bender_native_frame_v2_reset_pending(BenderFiber *f) {
 void bender_native_frame_v2_reset_end(BenderFiber *f, int ok) {
     NV2Recovery *r = nv2_recovery(0);
     NV2Reset *p;
-    if (!r || !r->resets || r->resets->fiber != f) return;
+    if (!r || !r->resets || r->resets->fiber != f || r->resets->entering == 2) return;
     p = r->resets; r->resets = p->next;
     if (!ok) { nv2_reset_free(p); return; }
     /* Callbacks may have reset or pushed on this same fiber. Replace their
@@ -59,6 +59,54 @@ void bender_native_frame_v2_reset_end(BenderFiber *f, int ok) {
 #endif
     p->replacement->frames->offset = f->frame;
     *slot = p->replacement;
+    free(p);
+}
+/* AI-authored tail reservation shares reset's unwind-owned plain storage. */
+void *bender_native_frame_v2_tail_begin(BenderFiber *f) {
+    bender_native_frame_v2_reset_begin(f);
+    nv2_recovery(0)->resets->entering = 2;
+    return nv2_recovery(0)->resets;
+}
+void bender_native_frame_v2_tail_end(BenderFiber *f, void *reservation) {
+    NV2Recovery *r = nv2_recovery(0);
+    NV2Reset *p;
+    NV2Fiber **slot, *e;
+    NV2Frame **fp, *old, *frame;
+#ifdef BENDER_NATIVE_TAIL_MUTATE_LATE
+    reservation = bender_native_frame_v2_tail_begin(f);
+    r = nv2_recovery(0);
+#endif
+    if (!reservation) {
+        bender_native_frame_v2_pop(f);
+        return;
+    }
+    p = r->resets; r->resets = p->next;
+#if defined(BENDER_NATIVE_FRAME_MUTATE_TAIL) || defined(BENDER_NATIVE_TAIL_MUTATE_SKIP)
+    nv2_reset_free(p); bender_native_frame_v2_pop(f); return;
+#endif
+    slot = &r->buckets[nv2_bucket(f)];
+    while (*slot && (*slot)->fiber != f) slot = &(*slot)->next;
+    e = *slot;
+#ifdef BENDER_NATIVE_TAIL_MUTATE_DUPLICATE
+    p->replacement->next = e; *slot = p->replacement;
+    p->replacement->frames->offset = f->frame;
+    free(p); return;
+#endif
+    frame = p->replacement->frames;
+    if (!e) {
+        e = p->replacement;
+        e->frames = NULL;
+        *slot = e;
+    } else free(p->replacement);
+    /* A callback may replace the sidecar: find it again, never cache it. */
+    fp = &e->frames;
+    while (*fp && (*fp)->offset != f->frame) fp = &(*fp)->next;
+    if (*fp) {
+        old = *fp; *fp = old->next;
+        free(old); nv2_count_sub(&nv2_frame_total);
+    }
+    frame->offset = f->frame;
+    frame->next = e->frames; e->frames = frame;
     free(p);
 }
 uint64_t bender_native_frame_v2_lookup(BenderFiber *f, int32_t offset) {

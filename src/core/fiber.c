@@ -1063,7 +1063,7 @@ BENDER_HOT int bender_fiber_funcframe_tail(BenderFiber *fiber, BenderFunction *f
 
     /* Check strict arity before messing with state */
     if (next_arity < func->def->min_arity) return 1;
-    if (next_arity > func->def->max_arity) return 1;
+    if (next_arity > func->def->max_arity) return 1; NV2_TAIL_BEGIN(fiber);
 
     if (fiber->capacity < nextstacktop) {
         bender_fiber_setcapacity(fiber, 2 * nextstacktop);
