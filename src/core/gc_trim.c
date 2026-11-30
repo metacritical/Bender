@@ -118,7 +118,7 @@ BENDERGC_PRIVATE void bender_slab_trim_pages(BenderSlabState *ss) {
             BenderSlabPage *next = dead->next;
             BENDER_SLAB_POISON(BENDER_SLAB_SLOTS(dead), BENDER_SLAB_USABLE);
             /* On bitmap OOM the page just stays out of use (magic 0). */
-            (void) bender_arena_page_put(&ss->arena, dead);
+            BENDER_NP_REMOVE(ss, dead); (void) bender_arena_page_put(&ss->arena, dead);
             dead = next;
         }
     }

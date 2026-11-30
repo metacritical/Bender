@@ -134,7 +134,7 @@ BENDERGC_PRIVATE void *bender_slab_page_alloc(BenderSlabState *ss) {
 #endif
 }
 
-BENDERGC_PRIVATE void bender_slab_page_free(BenderSlabState *ss, void *page) {
+BENDERGC_PRIVATE void bender_slab_page_free(BenderSlabState *ss, void *page) { BENDER_NP_REMOVE(ss, page);
     /* Arena pages are released with the whole reservation at teardown. */
     if (BENDER_SLAB_IN_ARENA(ss, page)) return;
 #ifdef BENDER_WINDOWS

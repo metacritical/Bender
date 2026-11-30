@@ -201,7 +201,13 @@ typedef struct BenderLaneRun {
     size_t pages;
 } BenderLaneRun;
 
+#ifndef BENDER_AMALG
+#include "gc_nursery_pages.h"
+#endif
 typedef struct {
+#if BENDER_NURSERY_PAGES
+    BenderNurseryPages nursery_pages;
+#endif
     /* G1a per-VM reserved arena (arena.h). Kept first so
      * bender_slab_page_for reads base/hw from the same cache line as the
      * directory count. arena_on is decided once, at slab-state creation. */

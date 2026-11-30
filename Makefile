@@ -214,6 +214,7 @@ BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h
 					src/core/fiber.h \
 					src/core/regalloc.h \
 					src/core/compile.h \
+					src/core/gc_nursery_pages.h \
 					src/core/gc_internal.h \
 					src/core/gc_alloc_fast.h \
 					src/core/compile_internal.h \
@@ -260,6 +261,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/filewatch.c \
 				   src/core/gc.c \
 				   src/core/gc_mark.c \
+                   src/core/gc_nursery_pages.c \
                    src/core/gc_nursery.c \
 				   src/core/gc_pressure.c \
 				   src/core/gc_sweep.c \
@@ -371,7 +373,7 @@ build/.amalgamation-mode: amalgamation-mode-check
 
 # Now the reason we bootstrap in the first place
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
-build/c/bender.c: $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_activation_v2.h src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
+build/c/bender.c: src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_activation_v2.h src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
 
@@ -1467,6 +1469,12 @@ test-tvec: $(BENDER_TARGET)
 # AI-authored f32 print/scan round-trip stress over random bit patterns.
 # Slow, so it is not part of `make test`; run it after changing number or
 # tvec formatting.
+# AI-authored focused side-table fixture; CFLAGS may include ASan.
+.PHONY: test-gc-nursery-pages
+test-gc-nursery-pages: build/bender.h build/c/bender.c
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -Ibuild -Isrc/core test/c/test-gc-nursery-pages.c $(CLIBS) -o build/test-gc-nursery-pages
+	@for arena in 0 1; do BENDER_LANES=0 BENDER_GC_ARENA=$$arena ./build/test-gc-nursery-pages || exit 1; done
+
 .PHONY: test-tvec-format-random
 test-tvec-format-random: $(BENDER_TARGET)
 	$(CC) $(BUILD_CFLAGS) test/c/test-tvec-format-random.c $(CLIBS) -o build/test-tvec-format-random

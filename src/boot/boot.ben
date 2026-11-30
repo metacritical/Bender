@@ -7663,6 +7663,7 @@
   (def local-headers
     ["src/include/bender-native-v2.h"
      "src/include/bender-native-private.h"
+     "src/core/gc_nursery_pages.h"
      "src/core/gc_nursery.h"
      "src/core/state.h"
      "src/core/native_poll_v2.h"
@@ -7766,6 +7767,7 @@
       "src/core/gc_nursery.c" "src/core/gc_nursery_walk.c"
      "src/core/gc_pressure.c"
      "src/core/gc_sweep.c"
+     "src/core/gc_nursery_pages.c"
      "src/core/gc_slab.c"
      "src/core/gc_stack.c"
      "src/core/gc_owner.c"

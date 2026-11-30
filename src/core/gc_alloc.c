@@ -349,6 +349,7 @@ BENDERGC_PRIVATE void bender_slab_free_pages(void) {
         ss->old_free[i] = NULL;
         ss->strict_free[i] = NULL;
     }
+    BENDER_NP_CLEAR(ss);
     bender_free(ss->dir);
     ss->dir = NULL;
     ss->dir_count = 0;
