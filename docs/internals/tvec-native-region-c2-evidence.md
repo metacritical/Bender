@@ -1,0 +1,29 @@
+# Check-once resident bodies: AI-agent focused evidence
+
+AI-authored implementation/evidence, based on user-directed commit-2 scope. No full-gate or independent-review claim.
+
+The lazy resident module adds homogeneous f64/s32 copies, double numeric locals, representation-safe f64 loads, checked s32 stores, per-PC prefix materialization and original call/latch polls. It independently re-encodes every consumed word and checks receiver/latch metadata. Failed validation and budgets retain boxed execution. The module must remain lazy: its macros consume gensyms. The AI-authored review revision derives dirty writes and path poll/exit structure anew from original words, binds guards to a fresh analysis, uses shared `tv_try_store` for both resident kinds, and refuses transformation whenever PC0 split metadata exists. The one-line executor integration transforms completed C text; PC0 splitting is not qualified with this opt-in combination.
+
+Focused runs on Apple arm64/Clang:
+
+- Existing `native-tvec-access` fixture: all 857 output lines match VM, boxed native and region native. Includes ten kinds, wrong receivers, invalid indices, integer/fractional stores and wide-integer fallback.
+- New resident byte fixture: VM/region match for signed zero, minimum subnormal, infinities, payload/tag-colliding/signaling NaNs, same-object aliases, lengths 0/1/2/3 against length-2 receivers, s32 extrema and prefix failure.
+- Forced resident deopt original PCs 1 through 9: existing 857-line differential passes each.
+- Revised C replay: every interrupt through completion at resume credits 2, 3 and 7, direct and callable loads, identical interrupt PC, remaining counter, numeric slot bits, abstract vector bytes, boxed slots, frame/stack state and final value. Both boxed and resident native are compared to VM. One credit is degenerate in the VM: its unretired poll expires again on every resume. Normal `quantum_inherit` refill is identical on both sides. Runtime is compiled with `BENDER_QUANTUM_BUDGET=1`. Agent rerun telemetry reports resident entries=30/exits=30 and boxed entries=0/exits=0. This is not yet a per-write/retirement event trace.
+- Agent rerun mutations against the revised shared-rule generated C: removing resident load normalization changes byte fixture line 11; bypassing the shared `tv_try_store_integer` range rule for s32 changes line 15. Both detected using an active default-budget runtime. Removing one dirty slot is refused by the metadata fixture. Mutations were confined to generated scratch C, not the patch.
+- Generated C ASan+UBSan: resident byte fixture passes, entries=54/exits=54. ASan emits its documented stack-switch warning. Existing invalid-index access fixture reaches a pre-existing boxed fallback NaN-to-int UB at generic get/in code; not resident code, separately reported for correction.
+- Agent rerun: golden passes, and nine REGION=0 native.c files are byte-identical against a full detached HEAD worktree (binary-trees, fannkuch, fasta, k-nucleotide, mandelbrot, nbody, regex-redux, revcomp, spectralnorm). Revised resident executable passes ASan+UBSan. Metadata corruption fixtures refuse empty/drop-one dirty maps, altered poll schedule, exit map and guards, and explicitly preserve text when PC0 split metadata is present.
+
+Count/timing observations (not controlled performance evidence): fannkuch n=7 outputs checksum 228 and Pfannkuchen=16 in both modes; region entries=exits=125347. One boxed run 0.48s versus region 0.50s, host load averages 13.24/14.77/12.13. Source bytes 85984 -> 124349; object bytes 56336 -> 64504. Static disassembled whole-executor instruction counts: nx_1 3539 -> 4258, nx_2 4717 -> 5749. These are whole-object static counts, NOT dynamic instructions/iteration; path-resolved per-iteration measurement remains outstanding. No speedup claim.
+
+## AI-authored v3 review closure
+
+Emission now builds private rows with `encoding/decode d pc`; validation deep-compares every candidate row with that fresh decode, including defs/uses/edges. The row-defs refusal fixture preserves op/args/word while clearing header defs. Dirty-drop and row-defs mutations are refused.
+
+The quantum fixture accepts externally created, GC-rooted vectors. Successful completion asserts both frame indices are zero: return has popped the frame, so final slots cannot be meaningfully inspected. Final vector kind/length/byte extent/content and scalar result are compared, including runs with no intervening interrupt. Interrupt slot and PC comparisons remain unchanged. VM/boxed/region replay passes full runs at budgets 2/3/7 (resident entries=exits=30, boxed=0).
+
+The ordered-alias fixture performs two same-index writes with an intervening same-receiver read and then an overlapping next-index write. Both s32/f64 outputs match VM and boxed. `test/native-tvec-region-mutants.py` reproduces generated-C NaN, s32-range and reversed-store negative controls against VM output; all are caught in region mode. The store mutant defers the first store and emits it after the second, preserving original computed values and the intervening read.
+
+Agent reruns: ASan+UBSan resident fixture passes with identical VM bytes (only the documented ASan stack-switch warning); `git diff HEAD --check` passes. Focused driver passes; golden passes; all nine REGION=0 native.c files are byte-identical against a separate full HEAD worktree built with NATIVE_EXECUTORS=1. The runtime used for focused execution also has NATIVE_EXECUTORS=1.
+
+Remaining verification: nine-benchmark off identity/golden, platform/compiler matrix, synthetic null/shared/offset receiver layouts and forced receiver-guard failure, complete retirement/write traces, GC-between-entry stress, independently reviewed disassembly path counts and full repository gates. The focused driver is `test/suite-native-tvec-resident.sh` (source runtime with NATIVE_EXECUTORS=1 required).

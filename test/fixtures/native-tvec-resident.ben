@@ -1,0 +1,43 @@
+# AI-authored resident-region bit and prefix differential fixture.
+(defn copy-add [a b n]
+  (var i 0)
+  (while (< i n) (put b i (+ (in a i) 0)) (++ i)))
+(defn copy-bits [a b n]
+  (var i 0)
+  (while (< i n) (put b i (in a i)) (++ i)))
+(defn increment [a n]
+  (var i 0)
+  (while (< i n) (put a i (+ (in a i) 1)) (++ i)))
+# Store ordering is observable through both the intervening read and overlap.
+(defn ordered-alias [a n]
+  (var i 0)
+  (while (< i n)
+    (put a i (+ (in a i) 1))
+    (put a i (+ (in a i) 2))
+    (put a (+ i 1) (+ (in a i) 4))
+    (++ i)))
+(defn observe [name thunk v]
+  (def [ok value] (protect (thunk)))
+  (print name " " ok " " (if ok "ok" (string value)) " " (string/format "%q" (tvec/to-buffer v))))
+(each kind [:s32 :f64]
+  (def a (tvec/new kind 5 1))
+  (observe "ordered-alias" (fn [] (ordered-alias a 4)) a))
+# Little-endian -0, minimum subnormal, infinities, payload, tag-colliding,
+# and signaling NaNs. Compare bytes, never NaN equality or decimal output.
+(each bytes [@"\x00\x00\x00\x00\x00\x00\x00\x80"
+             @"\x01\x00\x00\x00\x00\x00\x00\x00"
+             @"\x00\x00\x00\x00\x00\x00\xf0\x7f"
+             @"\x00\x00\x00\x00\x00\x00\xf0\xff"
+             @"\x34\x12\x00\x00\x00\x00\xf8\x7f"
+             @"\x34\x12\x00\x00\x00\x00\xfc\xff"
+             @"\x01\x00\x00\x00\x00\x00\xf0\x7f"]
+  (def a (tvec/from-buffer :f64 bytes)) (def b (tvec/new :f64 1))
+  (observe "bits" (fn [] (copy-bits a b 1)) b)
+  (observe "add" (fn [] (copy-add a b 1)) b))
+(each values [[2147483646 2147483647] [-2147483648 -2147483647] [1 2]]
+  (def a (tvec/from :s32 values))
+  (observe "prefix" (fn [] (increment a 2)) a))
+(each kind [:u8 :s8 :u16 :s16 :u32 :s32 :u64 :s64 :f32 :f64]
+  (each n [0 1 2 3]
+    (def a (tvec/new kind 2 1))
+    (observe (string kind " alias " n) (fn [] (copy-add a a n)) a)))

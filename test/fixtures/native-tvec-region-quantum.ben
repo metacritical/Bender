@@ -1,0 +1,8 @@
+# AI-authored one-argument functions for exact original-PC quantum replay.
+(defn direct [a]
+  (def n (length a)) (var i 0) (var sum 0)
+  (while (< i n) (+= sum (in a i)) (put a i sum) (++ i)) sum)
+(defn callable [a]
+  (def n (length a)) (var i 0) (var sum 0)
+  (while (< i n) (+= sum (a i)) (++ i)) sum)
+(print (direct (tvec/new :s32 3 1)) " " (callable (tvec/new :f64 3 1)))

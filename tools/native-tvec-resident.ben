@@ -1,0 +1,190 @@
+# AI-authored check-once emitter. MUST stay lazily loaded under REGION=1:
+# its macro expansions consume gensyms; eager import breaks off-mode identity.
+(import ./native-tvec-loop :as planner)
+(import ./native-tvec-decode :as encoding)
+(defn n [x] (string x))
+(defn local [s] (string "nr" s))
+(defn region-label [kind pc] (string "NR" kind "_" pc))
+(defn flush [out types dirty]
+  (each [s t] (pairs types)
+    (if (dirty s)
+      (out "s[" s "] = " (case t :number (string "bender_wrap_number(" (local s) ")")
+        :bool (string "bender_wrap_boolean(" (local s) ")") "bender_wrap_nil()") ";"))))
+(defn body [out d r kind]
+  # AI-authored: emission owns its rows, decoded from original words.
+  (def rows @{}) (def h (r :H)) (def l (r :L))
+  (for pc h (+ l 1) (put rows pc (encoding/decode d pc)))
+  (def dirty (r :dirty))
+  (defn leave [pc types target]
+    (flush out types dirty) (out "NX_TV_REGION_EXIT(); goto " target ";"))
+  (out "{\nNX_TV_REGION_ENTER();")
+  (def slots @{})
+  (each [_ ts] (pairs (r :resident-after)) (each [s t] (pairs ts) (put slots s t)))
+  # A slot can change type after definition. Use separate numeric and boolean
+  # representations by storing booleans as 0/1 in double (nil as zero).
+  (eachk s slots (out "double " (local s) " = 0;"))
+  (each [s t] (pairs (r :entry-guards))
+    (if (not= t :receiver)
+      (out (local s) " = " (case t :number (string "bender_unwrap_number(s[" s "])")
+        :bool (string "bender_unwrap_boolean(s[" s "])") "0") ";")))
+  (eachk s (r :receivers) (out "BenderTVec *rv" s " = nx_tv_region_receiver(s[" s "], " kind ");"))
+  (out "goto " (region-label kind h) ";")
+  (var pc h)
+  (while (<= pc l)
+    (def row (rows pc)) (def op (row :op)) (def a (row :args))
+    (def before ((r :resident-types) pc)) (def after ((r :resident-after) pc))
+    (def dst (if (empty? (row :defs)) nil (local ((row :defs) 0))))
+    (var next (region-label kind (+ pc 1)))
+    (out (region-label kind pc) ":;")
+    (out "#if defined(BENDER_NATIVE_TVEC_REGION_DEOPT_PC)\nif (BENDER_NATIVE_TVEC_REGION_DEOPT_PC == " pc ") {")
+    (leave pc before (string (if (= pc h) "NRBOX" "L") pc)) (out "}\n#endif")
+    (cond
+      (planner/member? planner/accesses op)
+        (do
+          (def store (planner/member? '[put puti] op))
+          (def receiver (if store (a 0) (a 1)))
+          (def index (if (planner/member? '[puti inim geti calli] op) (n (a 2)) (local (a (if (= op 'put) 1 2)))))
+          (out "{ double ix = " index "; int64_t idx;")
+          (out "if (!(ix >= 0 && ix < 9007199254740992.0 && ix == floor(ix) && ix < (double)rv" receiver "->length)) {")
+          (leave pc before (string (if (= pc h) "NRBOX" "L") pc)) (out "} idx = (int64_t)ix;")
+          (if store
+            (do
+              (def value (local (a (if (= op 'put) 2 1))))
+              (out "if (tv_try_store(rv" receiver ", idx, bender_wrap_number(" value "))) {")
+              (leave pc before (string (if (= pc h) "NRBOX" "L") pc)) (out "}"))
+            (do
+              (if (planner/member? '[call1 calli] op)
+                (do (flush out before dirty)
+                  (out "if (bender_native_poll(1)) { NX_TV_REGION_EXIT(); NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT); }")))
+              (out dst " = " (if (= kind "TV_F64") "bender_unwrap_number(bender_wrap_number_safe(((double *)" "(double)(((int32_t *)")
+                "rv" receiver "->data)[idx]" (if (= kind "TV_F64") "))" ")") ";")))
+          (out "}"))
+      (or (planner/member? planner/arithmetic op) (planner/member? planner/comparisons op))
+        (do (def text (n op))
+          (def rhs (if (string/has-suffix? "im" text) (n (a 2)) (local (a 2))))
+          (def operator (cond (string/has-prefix? "add" text) "+" (string/has-prefix? "sub" text) "-"
+            (string/has-prefix? "mul" text) "*" (string/has-prefix? "neq" text) "!="
+            (string/has-prefix? "eq" text) "==" (= op 'lte) "<=" (= op 'gte) ">="
+            (string/has-prefix? "lt" text) "<" true ">"))
+          (out dst " = " (local (a 1)) " " operator " " rhs ";"))
+      (planner/member? '[movn movf] op) (out dst " = " (local ((row :uses) 0)) ";")
+      (= op 'ldi) (out dst " = " (a 1) ";")
+      (= op 'ldc) (out dst " = " (case (after ((row :defs) 0)) :number (string "bender_unwrap_number(d->constants[" (a 1) "])") :bool (string "bender_unwrap_boolean(d->constants[" (a 1) "])") "0") ";")
+      (planner/member? '[ldn ldt ldf] op) (out dst " = " (if (= op 'ldt) "1" "0") ";")
+      (= op 'jmp)
+        (if (= pc l)
+          (do (flush out before dirty)
+            (out "NX_EDGE(); if (bender_native_poll(1)) { NX_TV_REGION_EXIT(); NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT); }")
+            (out "NX_TV_REGION_EXIT(); NX_TICK(); NX_RETIRE(" pc "); goto L" h ";"))
+          (set next (region-label kind (+ pc (a 0)))))
+      (planner/member? '[jmpif jmpno] op)
+        (do (out "if (" (if (= op 'jmpno) "!" "") (local (a 0)) ") {")
+          (out "NX_TICK(); NX_RETIRE(" pc ");")
+          (def target (+ pc (a 1)))
+          (if (= target (r :E)) (leave pc after (string "L" target)) (out "goto " (region-label kind target) ";")) (out "}")))
+    (if (not= pc l)
+      (do (out "NX_TICK(); NX_RETIRE(" pc ");")
+        (if (= next (region-label kind (r :E))) (leave pc after (string "L" (r :E))) (out "goto " next ";"))))
+    (++ pc))
+  (out "}"))
+(def helper "\n#ifndef NX_TV_REGION_SUPPORT\n#define NX_TV_REGION_SUPPORT\n#ifndef NX_TV_REGION_ENTER\n#define NX_TV_REGION_ENTER() ((void)0)\n#define NX_TV_REGION_EXIT() ((void)0)\n#endif\nstatic inline BenderTVec *nx_tv_region_receiver(Bender x, unsigned kind) {
+ BenderTVec *v = nx_tv_receiver(x);
+ if (!v || v->kind != kind || (kind != TV_F64 && kind != TV_S32) || v->length < 0 || (uint64_t)v->length >= UINT64_C(9007199254740992)) return 0;
+ BenderTVecBlock *b = v->block;
+ if (!b || !b->base || !v->data || b->refs != 1 || b->mapped) return 0;
+ size_t size = tv_sizes[kind];
+ if ((uint64_t)v->length > (SIZE_MAX - 64) / size || b->bytes != (size_t)v->length * size) return 0;
+ uintptr_t base = (uintptr_t)b->base;
+ if (base > UINTPTR_MAX - 63 || (uintptr_t)v->data != ((base + 63) & ~(uintptr_t)63)) return 0;
+ return v;
+}\n#endif\n")
+(defn validate [d r]
+  (planner/check (= (r :E) (+ 1 (r :L))) :emitter-exit)
+  (def receivers @{})
+  (def incoming @{}) (put incoming (r :H) [])
+  (def exits @{}) (def written @{})
+  (var schedule [])
+  (var pc (r :H))
+  (while (<= pc (r :L))
+    (def row ((r :decoded) pc)) (def a (row :args)) (def op (row :op))
+    (def w ((d :bytecode-words) pc))
+    (planner/check (= w (row :word)) :emitter-word)
+    (planner/check (deep= (tuple op ;a) (tuple ;((d :bytecode) pc))) :emitter-operands)
+    # Independently encode operands, without calling the planner decoder.
+    (var id 0)
+    (while (and (< id (length encoding/names)) (not= op (encoding/names id))) (++ id))
+    (var encoded id)
+    (cond (= op 'jmp) (set encoded (+ id (* 256 (mod (+ (a 0) 16777216) 16777216))))
+      (planner/member? '[jmpif jmpno ldi] op)
+        (set encoded (+ id (* 256 (a 0)) (* 65536 (mod (+ (a 1) 65536) 65536))))
+      (= (length a) 1) (set encoded (+ id (* 256 (a 0))))
+      (= (length a) 2) (set encoded (+ id (* 256 (a 0)) (* 65536 (a 1))))
+      true (set encoded (+ id (* 256 (a 0)) (* 65536 (a 1)) (* 16777216 (mod (+ (a 2) 256) 256)))))
+    (planner/check (= w encoded) :emitter-encoding)
+    # Decode original words anew; never trust mutable row effects or edges.
+    (def original (encoding/decode d pc))
+    (planner/check (deep= row original) :emitter-row)
+    (each s (original :defs) (put written s true))
+    (each s (original :may-defs) (put written s true))
+    (set schedule (array ;(incoming pc)))
+    (planner/check (not (nil? (incoming pc))) :emitter-unreachable)
+    (def failure ((r :failure-exits) pc))
+    (planner/check (and (= pc (failure :resume)) (deep= (tuple ;schedule) (failure :polls-before))) :emitter-failure)
+    (if (planner/member? '[call1 calli] op) (array/push schedule pc))
+    (if (= pc (r :L)) (array/push schedule pc))
+    (each target (original :successors)
+      (cond (= target (r :E)) (put exits pc true)
+        (= pc (r :L)) nil
+        true (do
+          (if (incoming target) (planner/check (deep= (tuple ;schedule) (incoming target)) :emitter-poll-join))
+          (put incoming target (tuple ;schedule)))))
+    (if (planner/member? planner/accesses op) (put receivers (if (planner/member? '[put puti] op) (a 0) (a 1)) true))
+    (++ pc))
+  (eachk s written (planner/check ((r :dirty) s) :emitter-dirty))
+  (planner/check (and (deep= (tuple ;schedule) (r :poll-pcs)) (= (length schedule) (r :p))) :emitter-polls)
+  (planner/check (= (length exits) (length (r :normal-exits))) :emitter-exits)
+  (planner/check (= (+ 1 (- (r :L) (r :H))) (length (r :failure-exits))) :emitter-failure-count)
+  (eachk pc exits
+    (def exit ((r :normal-exits) pc))
+    (planner/check (and (= (r :E) (exit :resume)) (deep= (exit :polls) (tuple ;(incoming pc)))) :emitter-exit-map))
+  # Type facts may remain planner-derived, but bind every guard to fresh words.
+  (def fresh (planner/analyze d true))
+  (planner/check (fresh :ok) :emitter-guard-analysis)
+  (var matching nil)
+  (each candidate ((fresh :value) :regions)
+    (if (and (= (candidate :H) (r :H)) (= (candidate :L) (r :L))) (set matching candidate)))
+  (planner/check (and matching (deep= (matching :entry-guards) (r :entry-guards))) :emitter-guards)
+  (planner/check (deep= (matching :normal-exits) (r :normal-exits)) :emitter-exit-state)
+  (planner/check (deep= (matching :failure-exits) (r :failure-exits)) :emitter-failure-state)
+  (planner/check (= (length receivers) (length (r :receivers))) :emitter-receivers)
+  (eachk s receivers (planner/check ((r :receivers) s) :emitter-receiver-slot))
+  (def latch (encoding/decode d (r :L)))
+  (planner/check (and (= 'jmp (latch :op)) (= (r :H) (+ (r :L) ((latch :args) 0)))) :emitter-latch)
+  true)
+(defn transform [text d eligible &opt pc0-split]
+  # Recompute from original words, not mutable candidate fields. A malformed or
+  # over-budget record is a boxed fallback, never partial C emission.
+  (def checked (planner/analyze d eligible))
+  # PC0 split owns the entire emitted function and its pre-transform offsets.
+  # Refuse any region when that metadata exists, independently of its whitelist.
+  (if (or pc0-split (not (checked :ok))) text
+    (do
+      (def rs (filter (fn [r] ((planner/attempt (fn [] (validate d r))) :ok)) ((checked :value) :regions)))
+      (if (empty? rs) text
+        (do
+          (var result text)
+          (each r rs
+            (planner/check (deep= ((r :binding) :words) (tuple ;(d :bytecode-words))) :emitter-word-binding)
+            (def b @"") (defn out [& xs] (each x xs (buffer/push-string b (string x))) (buffer/push-string b "\n"))
+            (def h (r :H))
+            (out "L" h ":;\n#if FLT_EVAL_METHOD == 0")
+            (out "if (!f->stack_overflowed && f->stacktop == f->stackstart && f->stacktop < f->maxstack && f->stacktop < f->capacity) {")
+            (each kind ["TV_F64" "TV_S32"]
+              (out "if (")
+              (each [s t] (pairs (r :entry-guards))
+                (out (if (= t :receiver) (string "nx_tv_region_receiver(s[" s "]," kind ")")
+                  (string "bender_checktype(s[" s "]," (case t :number "BENDER_NUMBER" :bool "BENDER_BOOLEAN" "BENDER_NIL") ")")) " &&"))
+              (out "1) ") (body out d r kind))
+            (out "}\n#endif\nNRBOX" h ":;")
+            (set result (string/replace (string "L" h ":;") (string b) result)))
+          (string/replace "#define NX_TVEC_PUT nx_tv_put\n#endif" (string "#define NX_TVEC_PUT nx_tv_put\n#endif\n" helper) result))))))

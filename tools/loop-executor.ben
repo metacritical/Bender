@@ -973,6 +973,9 @@ static inline int nx_checkint(Bender x) {
        (string (length mask)) (if main (string ",1," tag "_capture_mask};")
          (if (some |(get shifts ($ 0)) (d :bytecode)) ",2,NULL};" "};")))
   (def pc0 (pc0-module))
+  # Split offsets above describe the pre-transform text. Never combine a split
+  # with a resident transform: even a future wider PC0 whitelist must be safe.
+  (if (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION")) (do (def transformed ((((require (string (module/expand-path "native-tvec-resident.ben" ":cur:/:all:"))) 'transform) :value) (string b) d (base-eligible? d) (if pc0 (((pc0 'eligible?) :value) d (if numeric-sum? true (if numeric-loop? true (if tuple-read? true (if tuple-dot? true scalar-region))))) false))) (buffer/clear b) (buffer/push-string b transformed)))
   (if pc0
     (if (((pc0 'eligible?) :value) d (if numeric-sum? true (if numeric-loop? true (if tuple-read? true (if tuple-dot? true scalar-region)))))
       (((pc0 'split) :value) (string b) tag function-start body-start dispatch-start dispatch-end function-end d)
