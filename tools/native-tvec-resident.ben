@@ -79,6 +79,19 @@
               (out dst " = " (if (= kind "TV_F64") "bender_unwrap_number(bender_wrap_number_safe(((double *)" "(double)(((int32_t *)")
                 "rv" receiver "->data)[idx]" (if (= kind "TV_F64") "))" ")") ";")))
           (out "}"))
+      (planner/member? planner/divisions op)
+        (do
+          (planner/check (= kind "TV_F64") :division-s32)
+          # Shared VM helper has register barriers against reciprocal folding and
+          # uses precisely the VM's number boxing (not safe-load canonicalization).
+          (out "#if BENDER_NATIVE_DIVIDE_AVAILABLE")
+          (out "if (!bender_native_divide_enabled()) {")
+          (leave pc before (string (if (= pc h) "NRBOX" "L") pc)) (out "}")
+          (out dst " = bender_unwrap_number(bender_numeric_divide_shared(" (local (a 1)) ", "
+            (if (= op 'divim) (n (a 2)) (local (a 2))) "));")
+          (out "#else")
+          (leave pc before (string (if (= pc h) "NRBOX" "L") pc))
+          (out "#endif"))
       (or (planner/member? planner/arithmetic op) (planner/member? planner/comparisons op))
         (do (def text (n op))
           (def rhs (if (string/has-suffix? "im" text) (n (a 2)) (local (a 2))))
@@ -211,7 +224,9 @@
             (def h (r :H))
             (out "L" h ":;\n#if FLT_EVAL_METHOD == 0")
             (out "if (!f->stack_overflowed && f->stacktop == f->stackstart && f->stacktop < f->maxstack && f->stacktop < f->capacity) {")
-            (each kind ["TV_F64" "TV_S32"]
+            (def f64-only (some (fn [row] (planner/member? planner/divisions (row :op)))
+               (slice (r :decoded) (r :H) (+ 1 (r :L)))))
+             (each kind (if f64-only ["TV_F64"] ["TV_F64" "TV_S32"])
               (out "if (")
               (each [s t] (pairs (r :entry-guards))
                 (out (if (= t :receiver) (string "nx_tv_region_receiver(s[" s "]," kind ")")

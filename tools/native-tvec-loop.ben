@@ -6,6 +6,10 @@
 (def comparisons '[lt ltim gt gtim lte gte eq eqim neq neqim])
 (def arithmetic '[add addim addd sub subim subd mul mulim muld])
 (def accesses '[in inim get geti put puti call1 calli])
+# AI-authored qualification is separate from both region residency and boxed division.
+(def division-enabled (and (= "1" (os/getenv "BENDER_NATIVE_DIVIDE"))
+                          (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION_DIV"))))
+(def divisions '[div divim divd])
 (defn member? [xs x] (cfg/contains? xs x))
 (defn check [x reason] (dec/check x reason))
 (defn attempt [f]
@@ -84,7 +88,7 @@
     (put before pc (merge @{} state))
     (var result nil)
     (cond
-      (or (member? arithmetic op) (member? comparisons op))
+      (or (member? arithmetic op) (member? comparisons op) (and division-enabled (member? divisions op)))
         (do (each s (r :uses) (need s :number)) (set result (if (member? comparisons op) :bool :number)))
       (member? '[ldi ldn ldt ldf ldc] op)
         (set result (cond (= op 'ldi) :number (= op 'ldn) :nil (= op 'ldc) (primitive ((d :constants) (a 1))) true :bool))
