@@ -2,6 +2,8 @@
 
 **AI-authored design plan; no runtime implementation or gate results are claimed.** User direction selects N7a, non-moving reclamation, retained legacy pressure and default-off experiments. This document proposes the next smallest correctness steps, not default-on authorization. Source references below are to the checkout containing C3a-3 (597ccb872). Read together with `nursery-n7a-implementation-plan.md` and `test/c/nursery-c3a3-notes.md:1–11`.
 
+**User decisions (2026-11-30):** approved as proposed: (1) reset only in global major collections, with scoped-minor resets needing a separate later design; (2) the fresh unlisted page representation (B5) is a prerequisite for any reset; (3) conservative refusal while the VM's sticky weak flag is set and for retired pages. B1–B7 proceed default-off.
+
 ## Decision and scope
 
 **Recommend global majors only for the first resetting arm.** FULL scoped minors are a necessary supported tracing configuration, not permission to reset. No global minor, fiber minor, process collection, teardown, or quarantine-cap drain performs C3b reset. FULL scoped marking could eventually support same-owner, young-page reset, but needs a separate reviewed weak-safety and ownership proof and explicit user approval. NARROW never authorizes reset. Retired pages remain on the existing listed path in this version.
