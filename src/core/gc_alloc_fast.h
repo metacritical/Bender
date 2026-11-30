@@ -161,6 +161,9 @@ static inline void *bender_gcalloc_fast(enum BenderMemoryType type, size_t size)
 
 /* The inline entry for the hottest constructors (array, tuple, table). */
 static inline void *bender_gcalloc_inline(enum BenderMemoryType type, size_t size) {
+#ifdef BENDER_NATIVE_V2_TEST
+    bender_native_v2_test_effect();
+#endif
     void *mem = bender_gcalloc_fast(type, size);
     if (BENDER_GC_ALLOC_UNLIKELY(NULL == mem)) mem = bender_gcalloc_slow(type, size);
     return mem;

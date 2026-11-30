@@ -3473,6 +3473,9 @@ static Bender void_cfunction(int32_t argc, Bender *argv) {
 }
 
 Bender bender_call(BenderFunction *fun, int32_t argc, const Bender *argv) {
+#ifdef BENDER_NATIVE_V2_TEST
+    bender_native_v2_test_effect();
+#endif
     /* Check entry conditions */
     if (!bender_vm.fiber)
         bender_panic("bender_call failed because there is no current fiber");

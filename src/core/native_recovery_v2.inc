@@ -48,6 +48,31 @@ static NV2Fiber *nv2_fiber(BenderFiber *f, int create) {
     r->buckets[nv2_bucket(f)] = e;
     return e;
 }
+static uint64_t nv2_fiber_lookup(BenderFiber *f) {
+    NV2Fiber *e = nv2_fiber(f, 0);
+    return e ? e->identity : 0;
+}
+/* Fallible cold reservation; publish no lookup node until all resources exist. */
+static int nv2_reserve_recovery(BenderFiber *f) {
+    NV2Recovery *r = nv2_recovery(0), *fresh = NULL;
+    NV2Fiber *e = NULL;
+    if (r && (!f || nv2_fiber(f, 0))) return 1;
+    if (!r) {
+        fresh = nv2_allocate(sizeof(*fresh));
+        if (!fresh) return 0;
+        r = fresh;
+    }
+    if (f) {
+        e = nv2_allocate(sizeof(*e));
+        if (!e) { free(fresh); return 0; }
+        e->fiber = f; e->identity = nv2_issue();
+        if (!e->identity) { free(e); free(fresh); return 0; }
+        e->next = r->buckets[nv2_bucket(f)];
+        r->buckets[nv2_bucket(f)] = e;
+    }
+    if (fresh) bender_vm.native_v2_recovery = fresh;
+    return 1;
+}
 uint64_t bender_native_activation_v2_fiber_id(BenderFiber *f) {
     return nv2_fiber(f, 1)->identity;
 }

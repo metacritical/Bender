@@ -20,17 +20,63 @@ static uint64_t nv2_issue(void) {
 #else
 #define nv2_issue bender_poll_v2_generation_issue
 #endif
+#ifdef BENDER_NATIVE_V2_TEST
+static int nv2_allocation_fail;
+void bender_native_activation_v2_test_allocation_fail(int fail) { nv2_allocation_fail = fail; }
+#endif
+static void *nv2_allocate(size_t size) {
+#ifdef BENDER_NATIVE_V2_TEST
+    bender_native_v2_test_effect();
+    if (nv2_allocation_fail) return NULL;
+#endif
+    return calloc(1, size);
+}
+static BENDER_THREAD_LOCAL BenderNativeActivationV2 *nv2_owned;
 static BENDER_THREAD_LOCAL BenderNativeActivationV2 *nv2_top;
 static BENDER_THREAD_LOCAL char nv2_thread;
 static void nv2_fatal(void) {
     fputs("native v2 activation protocol failure\n", stderr);
     abort();
 }
+static int nv2_reserve_recovery(BenderFiber *);
+static uint64_t nv2_fiber_lookup(BenderFiber *);
 static void nv2_recovery_free(void);
 static void nv2_recovery_abandon(BenderNativeActivationV2 *a);
 #ifndef BENDER_AMALG
 #include "native_recovery_v2.inc"
 #endif
+static int nv2_begin(BenderNativeActivationV2 *, BenderNativeInvocationV2 *,
+    const BenderNativeObservationV2 *);
+BenderNativeActivationV2 *bender_native_activation_v2_reserve(
+        BenderNativeInvocationV2 *i, const BenderNativeObservationV2 *o) {
+    BenderNativeActivationV2 *a;
+    const BenderNativeBindingV2 *binding;
+    if (!i || !o || !o->definition || !(binding = bender_native_v2_bind(o->definition)) ||
+        bender_native_v2_binding_id(binding) != o->descriptor) return NULL;
+#ifdef BENDER_NATIVE_V2_MUTATE_FAILURE
+    nv2_allocation_fail = 0; nv2_test_exhausted = 0;
+#endif
+    a = nv2_allocate(sizeof(*a));
+    if (!a) return NULL;
+    a->owned = 1;
+    a->activation = nv2_issue(); a->invocation = nv2_issue();
+    if (!a->activation || !a->invocation || !nv2_reserve_recovery(o->fiber) ||
+        !nv2_begin(a, i, o)) { free(a); return NULL; }
+    a->owned = 1; a->owned_next = nv2_owned; nv2_owned = a;
+    a->binding = binding;
+    a->code = bender_native_v2_binding_code(binding);
+    a->execute = a->code->execute;
+    return a;
+}
+void bender_native_activation_v2_discard(BenderNativeActivationV2 *a) {
+    if (!a || !a->owned || a->running ||
+        (a->phase != NV2_RETIRED && a->phase != NV2_ABANDONED)) nv2_fatal();
+    BenderNativeActivationV2 **p = &nv2_owned;
+    while (*p && *p != a) p = &(*p)->owned_next;
+    if (!*p) nv2_fatal();
+    *p = a->owned_next;
+    free(a);
+}
 uint64_t bender_native_activation_v2_vm(void) {
     if (!bender_vm.native_v2_vm_id)
         bender_vm.native_v2_vm_id = nv2_issue();
@@ -71,7 +117,7 @@ static void nv2_origin(BenderNativeActivationV2 *a,
                        const BenderNativeObservationV2 *o) {
     if (!o || !nv2_same(&a->origin, o)) nv2_fatal();
 }
-int bender_native_activation_v2_begin(BenderNativeActivationV2 *a,
+static int nv2_begin(BenderNativeActivationV2 *a,
         BenderNativeInvocationV2 *i, const BenderNativeObservationV2 *o) {
     uint64_t activation, invocation;
     BenderNativeActivationV2 *cursor;
@@ -87,9 +133,9 @@ int bender_native_activation_v2_begin(BenderNativeActivationV2 *a,
         !o->stack || !o->frame || !o->descriptor || !o->definition ||
         o->pc >= (uint32_t)o->definition->bytecode_length) return 0;
     if (o->vm != bender_native_activation_v2_vm()) nv2_fatal();
-    if (o->fiber && o->owner != bender_native_activation_v2_fiber_id(o->fiber)) nv2_fatal();
-    activation = nv2_issue();
-    invocation = nv2_issue();
+    if (o->fiber && o->owner != nv2_fiber_lookup(o->fiber)) nv2_fatal();
+    activation = a->owned ? a->activation : nv2_issue();
+    invocation = a->owned ? a->invocation : nv2_issue();
     if (!activation || !invocation) return 0;
     memset(a, 0, sizeof(*a));
     a->previous = nv2_top; a->facade = i; a->origin = *o;
@@ -101,6 +147,12 @@ int bender_native_activation_v2_begin(BenderNativeActivationV2 *a,
     nv2_top = a;
     return 1;
 }
+#ifdef BENDER_NATIVE_V2_TEST
+int bender_native_activation_v2_begin(BenderNativeActivationV2 *a,
+        BenderNativeInvocationV2 *i, const BenderNativeObservationV2 *o) {
+    return nv2_begin(a, i, o);
+}
+#endif
 int bender_native_activation_v2_authority(BenderNativeInvocationV2 *i) {
     BenderNativeActivationV2 *a = nv2_resolve(i);
     return a->phase == NV2_READY && a->invocation != 0 && !a->emitted;
@@ -209,6 +261,9 @@ void bender_native_activation_v2_abandon(BenderNativeActivationV2 *a) {
     nv2_detach(a);
     a->running = 0; a->suspension = 0; a->invocation = 0;
     a->phase = NV2_ABANDONED;
+#ifdef BENDER_NATIVE_V2_MUTATE_LIFETIME
+    if (a->owned) free(a);
+#endif
 }
 static void nv2_record(BenderNativeActivationV2 *a, uint32_t reason,
         const BenderNativeObservationV2 *o, const BenderNativeTokenV2 *token,
@@ -260,6 +315,9 @@ void bender_native_activation_v2_finish(BenderNativeActivationV2 *a, uint32_t st
 void bender_native_activation_v2_deinit(void) {
     bender_native_activation_v2_snapshot(NULL);
     nv2_recovery_free();
+    /* Quiescent teardown detaches every cookie/try reference, including
+     * abandoned executors whose C frame never reached explicit discard. */
+    while (nv2_owned) bender_native_activation_v2_discard(nv2_owned);
     bender_vm.native_v2_vm_id = 0;
 }
 void bender_native_activation_v2_init(void) {

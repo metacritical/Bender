@@ -78,6 +78,9 @@ BenderLaneProbe *bender_lane_probe_self(void) {
 }
 
 void bender_collect_minor(void) {
+#ifdef BENDER_NATIVE_V2_TEST
+    bender_native_v2_test_effect();
+#endif
     if (bender_vm.gc_suspend || bender_vm.gc_active) return;
     uint64_t t0 = bender_probe_now_ns();
     /* AI-authored: collection callbacks must not reenter the collector.
@@ -147,6 +150,9 @@ static BenderSlabCensus bender_slab_census(void) {
  * collection or an immediate post-sweep retry. Later pressure must cross
  * the normal threshold to trigger the next collection. */
 void bender_collect(void) {
+#ifdef BENDER_NATIVE_V2_TEST
+    bender_native_v2_test_effect();
+#endif
     if (bender_vm.gc_suspend || bender_vm.gc_active) {
         bender_collect_body(); /* keeps its own suspend handling */
         return;

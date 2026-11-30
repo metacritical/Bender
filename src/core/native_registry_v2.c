@@ -3,20 +3,30 @@
 #include "features.h"
 #include <bender.h>
 #include "native_registry_internal.h"
+#include "native_registry_v2.h"
+#include "compile.h"
 #include "../include/bender-native-v2.h"
 #endif
 #include <stdlib.h>
 #include <string.h>
 #ifdef BENDER_NATIVE_EXECUTORS
+#ifdef BENDER_NATIVE_V2_TEST
+static BENDER_THREAD_LOCAL int nv2_binding_hot;
+void bender_native_v2_test_hot(int hot) { nv2_binding_hot = hot; }
+void bender_native_v2_test_effect(void) { if (nv2_binding_hot) abort(); }
+#define NV2_LOCK_TRAP() do { if (nv2_binding_hot) abort(); } while (0)
+#else
+#define NV2_LOCK_TRAP() ((void)0)
+#endif
 #if defined(BENDER_WINDOWS)
 #include <windows.h>
 static SRWLOCK nv2_lock = SRWLOCK_INIT;
-static void nv2_acquire(void) { AcquireSRWLockExclusive(&nv2_lock); }
+static void nv2_acquire(void) { NV2_LOCK_TRAP(); AcquireSRWLockExclusive(&nv2_lock); }
 static void nv2_release(void) { ReleaseSRWLockExclusive(&nv2_lock); }
 #elif defined(BENDER_POSIX) && !defined(BENDER_PLAN9)
 #include <pthread.h>
 static pthread_mutex_t nv2_lock = PTHREAD_MUTEX_INITIALIZER;
-static void nv2_acquire(void) { if (pthread_mutex_lock(&nv2_lock)) abort(); }
+static void nv2_acquire(void) { NV2_LOCK_TRAP(); if (pthread_mutex_lock(&nv2_lock)) abort(); }
 static void nv2_release(void) { if (pthread_mutex_unlock(&nv2_lock)) abort(); }
 #else
 #error "Native registry requires a supported POSIX or Windows synchronization backend"
@@ -104,6 +114,19 @@ static int nv2_matches(BenderFuncDef *d, NativeV2Record *r) {
            (uint32_t)d->environments_length == r->code.environments_length && !d->defs_length &&
            bender_native_matches(d, &r->proof);
 }
+/* Cold entry drops the lock before structural proof: records never die. */
+const BenderNativeBindingV2 *bender_native_v2_bind(BenderFuncDef *d) {
+    NativeV2Record *r = NULL;
+    if (!d) return NULL;
+    nv2_acquire();
+    for (NativeV2Attachment *a = nv2_attachments; a; a = a->next)
+        if (a->definition == d) { r = a->record; break; }
+    nv2_release();
+    return r && !d->native_code && nv2_matches(d, r) ? r : NULL;
+}
+#ifndef BENDER_AMALG
+#include "native_binding_v2.inc"
+#endif
 static void nv2_free(NativeV2Record *r) {
     if (!r) return;
     free((void *)r->code.words); free((void *)r->code.constants);

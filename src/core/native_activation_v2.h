@@ -1,10 +1,15 @@
 /* AI-authored internal activation/ledger engine. Not an installed API.
+ * Entry accepts only trusted runtime observations; transactional frame serial
+ * installation is the next increment, not implemented by this reservation.
  * No executor dispatch exists yet. The driver supplies a
  * runtime-observed committed frame; never accept this observation from code.
  */
 #ifndef BENDER_NATIVE_ACTIVATION_V2_H
 #define BENDER_NATIVE_ACTIVATION_V2_H
 #include <bender-native-v2.h>
+#ifndef BENDER_AMALG
+#include "native_registry_v2.h"
+#endif
 typedef enum {
     NV2_FRESH, NV2_READY, NV2_PENDING, NV2_CONSUMED, NV2_RETURNED, NV2_FRAME_READY,
     NV2_SUSPENDED, NV2_DEOPT_ONLY, NV2_RETIRED, NV2_ABANDONED
@@ -20,7 +25,11 @@ typedef struct BenderNativeActivationV2 BenderNativeActivationV2;
 /* Automatic facade: recovery must retain the sidecar, never this pointer. */
 struct BenderNativeInvocationV2 { unsigned char identity; };
 struct BenderNativeActivationV2 {
-    BenderNativeActivationV2 *previous, *registry_next;
+    BenderNativeActivationV2 *previous, *registry_next, *owned_next;
+    int owned;
+    const BenderNativeBindingV2 *binding;
+    const BenderNativeCodeV2 *code;
+    BenderNativeExecutorV2 execute;
     void *thread;
     uint64_t suspension;
     int parked;
@@ -33,12 +42,23 @@ struct BenderNativeActivationV2 {
     int running, emitted;
     BenderNativeExitV2 emitted_exit;
 };
-/* Sidecar storage must be zero-initialized before first use, or normally
+/* Cold reservation owns storage until discard, including after unwind. No
+ * automatic activation is accepted on the runtime entry route. Discard only
+ * after the executor and all driver/cookie references detach. Retired and
+ * abandoned records are otherwise retained to quiescent VM teardown, after
+ * recovery records detach. No recovery code dereferences the facade. */
+BenderNativeActivationV2 *bender_native_activation_v2_reserve(
+    BenderNativeInvocationV2 *, const BenderNativeObservationV2 *);
+void bender_native_activation_v2_discard(BenderNativeActivationV2 *);
+/* Synthetic ledger driver seam; runtime entry uses reserve above.
+ * Sidecar storage must be zero-initialized before first use, or normally
  * retired before reuse; it must not occur anywhere in the current TLS chain.
- * Caller owns it until normal finish; later recovery will own its life.
- * Return false before entry if IDs cannot be reserved. */
+ * Available only to synthetic tests. Runtime code cannot enter through this
+ * caller-storage seam. Return false before entry if IDs cannot be reserved. */
+#ifdef BENDER_NATIVE_V2_TEST
 int bender_native_activation_v2_begin(BenderNativeActivationV2 *,
     BenderNativeInvocationV2 *, const BenderNativeObservationV2 *);
+#endif
 int bender_native_activation_v2_authority(BenderNativeInvocationV2 *);
 /* Runtime publication seam: observes already materialized slots and PC. */
 void bender_native_activation_v2_publish(BenderNativeInvocationV2 *,
@@ -80,6 +100,7 @@ void bender_native_activation_v2_deinit(void);
 #endif
 #ifdef BENDER_NATIVE_V2_TEST
 void bender_native_activation_v2_test_exhaust(int);
+void bender_native_activation_v2_test_allocation_fail(int);
 #endif
 void bender_native_activation_v2_emit(BenderNativeInvocationV2 *, uint32_t,
     const BenderNativeObservationV2 *, const BenderNativeTokenV2 *, BenderNativeExitV2 *);
