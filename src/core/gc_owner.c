@@ -138,6 +138,11 @@ BENDERGC_PRIVATE void bender_gc_pin_obj_shared(void *obj) {
     BenderSlabPage *page = bender_slab_page_for(obj);
     if (NULL != page) {
         if (!page->mixed) bender_gc_pin_flipped_pages++;
+        /* AI-authored: detach even a current page before making it shared.
+         * The fiber cursor remains an ordinary listed cursor until rollover. */
+#ifndef BENDER_NP_TEST_NO_MIXED_EXIT
+        BENDER_NP_REMOVE_TEARDOWN(bender_slab_state(), page);
+#endif
         page->mixed = 1;
     }
 }

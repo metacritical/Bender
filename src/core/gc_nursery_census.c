@@ -2,7 +2,9 @@
  * The lists, not page->live or bump bytes, enumerate occupied identities. */
 #if BENDER_NURSERY_COUNT
 enum { BN_COVER = 1, BN_SHARED = 2, BN_DISABLED = 4, BN_DEINIT = 8,
-       BN_OWNER = 16, BN_DEBT = 32, BN_WEAK = 64 };
+       BN_OWNER = 16, BN_DEBT = 32, BN_WEAK = 64,
+       BN_UNTRACKED = 128, BN_CURRENT = 256, BN_RETIRED = 512,
+       BN_RETIRED_LISTED = 1024, BN_NP_OWNER = 2048 };
 typedef struct { BenderSlabPage *page; size_t occupied, marked, first; unsigned blocked; } BNPage;
 static size_t bn_page_index(BNPage *pages, size_t cap, BenderSlabPage *p) {
     size_t i = bn_mark_hash(p) & (cap - 1);
@@ -75,6 +77,20 @@ static void bn_census(BNWalk *w) {
                         (void *)p, c->first, c->marked); w->errors++;
             }
             if (p->mixed || !p->owner) c->blocked |= BN_SHARED;
+#if BENDER_NURSERY_PAGES
+            if (bender_np_routing()) {
+                BenderNurseryPageEntry *e = bender_np_lookup(&ss->nursery_pages, p);
+                if (!e) c->blocked |= BN_UNTRACKED;
+                else {
+                    #ifndef BENDER_NP_TEST_IGNORE_CURRENT
+                    if (e->state == BENDER_NP_OPEN || p->cursor) c->blocked |= BN_CURRENT;
+#endif
+                    if (e->state == BENDER_NP_RETIRED) c->blocked |= BN_RETIRED;
+                    if (e->state == BENDER_NP_RETIRED_LISTED) c->blocked |= BN_RETIRED_LISTED;
+                    if (e->owner != p->owner) c->blocked |= BN_NP_OWNER;
+                }
+            }
+#endif
 #ifndef BENDER_NURSERY_TEST_OWNER_FILTER
             if (!bender_slab_page_sweepable(p, bender_vm.gc_minor_phase, w->owner)) c->blocked |= BN_OWNER;
 #endif
@@ -94,15 +110,20 @@ static void bn_census(BNWalk *w) {
 #endif
             int category = c->blocked ? 3 : !c->marked ? 0 : c->marked == c->occupied ? 2 : 1;
             partition[category]++; occupied += c->occupied;
-            for (int bit = 0; bit < 7; bit++)
+            for (int bit = 0; bit < 12; bit++)
                 if (c->blocked & (1u << bit)) s->census_reasons[bit]++;
-            bender_gc_diag_printf("nursery census: page=%p occupied=%zu marked=%zu first=%zu class=%s blocked=%s%s%s%s%s%s%s\n",
+            bender_gc_diag_printf("nursery census: page=%p occupied=%zu marked=%zu first=%zu class=%s blocked=%s%s%s%s%s%s%s%s%s%s%s%s\n",
                     (void *)p, c->occupied, c->marked, c->first,
                     category == 3 ? "blocked" : category == 0 ? "dead" : category == 1 ? "partial" : "live",
                     c->blocked & BN_COVER ? "coverage," : "", c->blocked & BN_SHARED ? "shared," : "",
                     c->blocked & BN_DISABLED ? "disabled," : "", c->blocked & BN_DEINIT ? "deinit," : "",
                     c->blocked & BN_OWNER ? "non-target," : "", c->blocked & BN_DEBT ? "quarantine," : "",
-                    c->blocked & BN_WEAK ? "weak," : "");
+                    c->blocked & BN_WEAK ? "weak," : "",
+                     c->blocked & BN_UNTRACKED ? "untracked," : "",
+                     c->blocked & BN_CURRENT ? "current," : "",
+                     c->blocked & BN_RETIRED ? "retired," : "",
+                     c->blocked & BN_RETIRED_LISTED ? "retired-listed," : "",
+                     c->blocked & BN_NP_OWNER ? "nursery-owner," : "");
         }
     if (registered != page_count) {
         bender_gc_diag_printf("nursery census: page registry coverage mismatch\n"); w->errors++;

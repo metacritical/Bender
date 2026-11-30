@@ -346,6 +346,19 @@ BENDERGC_PRIVATE void bender_heap_verify(const char *where) {
     size_t kindtot[3] = {0, 0, 0};
     int kind;
     if (!bender_heap_verify_on()) return;
+#if BENDER_NURSERY_PAGES
+    /* AI-authored: inspect the table itself, including retired listed pages. */
+    BenderSlabState *np_ss = bender_vm.slab_state;
+    if (np_ss) for (size_t i = 0; i < np_ss->nursery_pages.capacity; i++) {
+        BenderNurseryPageEntry *e = np_ss->nursery_pages.slots + i;
+        BenderSlabPage *p = e->page;
+        if (p && (e->owner != p->owner || !p->owner || p->mixed)) {
+            fprintf(stderr, "heap-verify(%s): nursery page ownership mismatch page=%p\n",
+                    where, (void *)p);
+            abort();
+        }
+    }
+#endif
     bender_slab_dir_verify(where);
     bender_stack_pool_verify((BenderSlabState *) bender_vm.slab_state, where);
     for (kind = 0; kind < 3; kind++) {

@@ -1494,10 +1494,21 @@ test-gc-nursery-pages: build/bender.h build/c/bender.c
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -Ibuild -Isrc/core test/c/test-gc-nursery-pages.c $(CLIBS) -o build/test-gc-nursery-pages
 	@for arena in 0 1; do BENDER_LANES=0 BENDER_GC_ARENA=$$arena ./build/test-gc-nursery-pages || exit 1; done
 
+.PHONY: test-gc-nursery-state
+test-gc-nursery-state: build/bender.h build/c/bender.c
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_COUNT=1 -Ibuild -Isrc/core test/c/test-gc-nursery-state.c $(CLIBS) -o build/test-gc-nursery-state
+	@for arena in 0 1; do BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-state || exit 1; done
+
+# AI-authored census mutation: current pages must never be candidates.
+.PHONY: test-gc-nursery-state-mutant
+test-gc-nursery-state-mutant: test-gc-nursery-state
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_COUNT=1 -DBENDER_NP_TEST_IGNORE_CURRENT=1 -Ibuild -Isrc/core test/c/test-gc-nursery-state.c $(CLIBS) -o build/test-gc-nursery-state-mutant
+	@BENDER_LANES=0 BENDER_GC_ARENA=0 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-state-mutant >build/nursery-state-mutant.log 2>&1; status=$$?; test $$status -ne 0
+
 # AI-authored routing mutation checks: each binary must reject its defect.
 .PHONY: test-gc-nursery-routing-mutants
 test-gc-nursery-routing-mutants: test-gc-nursery-pages
-	@for mutation in NO_ROUTE UNPIN_ALTERNATE NO_SEAL NO_RETIRE LEAK_PIN; do \
+	@for mutation in NO_ROUTE UNPIN_ALTERNATE NO_SEAL NO_RETIRE LEAK_PIN NO_MIXED_EXIT; do \
 		$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NP_TEST_$$mutation=1 -Ibuild -Isrc/core test/c/test-gc-nursery-pages.c $(CLIBS) -o build/test-gc-nursery-routing-mutant || exit 1; \
 		BENDER_LANES=0 BENDER_GC_ARENA=1 ./build/test-gc-nursery-routing-mutant >build/nursery-mutant.log 2>&1; status=$$?; \
 		test $$status -ne 0 || exit 1; \

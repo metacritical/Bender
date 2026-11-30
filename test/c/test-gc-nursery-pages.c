@@ -139,6 +139,17 @@ static void routing(void) {
         }
         (void) count;
     }
+    /* AI-authored: pinning detaches an OPEN page without losing its listed
+     * fiber cursor. A following allocation must not reopen that shared page. */
+    BenderSlabPage *pinned = r->current[0];
+    void *pinned_obj = BENDER_SLAB_SLOTS(pinned);
+    bender_gc_pin_obj_shared(pinned_obj);
+    assert(pinned->mixed && !bender_np_lookup(&ss->nursery_pages, pinned));
+    assert(!r->current[0] && pinned->cursor);
+    BenderSlabPage *replacement;
+    assert(bender_slab_alloc_typed(0, &replacement, BENDER_MEMORY_TUPLE));
+    assert(replacement != pinned && !pinned->cursor);
+    assert(r->current[0] == replacement && f.nursery_cur[0] == replacement);
     BenderSlabPage *alternate = r->alternate[0];
     BenderSlabPage *current = r->current[0];
     bender_fiber_drop_cursors(&f);
@@ -161,6 +172,55 @@ static void routing(void) {
     bender_vm.slab_state = saved;
     unsetenv("BENDER_NURSERY");
     puts("nursery routing: PASS");
+}
+/* AI-authored: synthetic slab objects are not on GC lists. Zero only their
+ * live counters so the real cursor verifier can check the pin accounting. */
+static void verify_cursors(BenderSlabState *ss, const char *where) {
+    for (int i = 0; i < BENDER_SLAB_NCLASSES; i++)
+        for (BenderSlabPage *p = ss->pages[i]; p; p = p->next) p->live = 0;
+    bender_slab_live_verify(where);
+}
+static void mixed_alternate_order(int eligible_first) {
+    BenderSlabState *saved = bender_vm.slab_state;
+    BenderFiber *saved_fiber = bender_vm.fiber;
+    BenderFiber f = {0};
+    BenderFiber *fibers[] = {&f};
+    f.gc_owner = 8123; f.gc_total_bytes = BENDER_SLAB_PAGE_SIZE;
+    bender_vm.slab_state = NULL; bender_vm.fiber = &f;
+    setenv("BENDER_NURSERY", "pages", 1);
+    BenderSlabState *ss = bender_slab_state();
+    ss->fibers = fibers; ss->fibers_count = 1;
+    BenderSlabPage *nursery, *alternate, *got;
+    assert(bender_slab_alloc_typed(0, &nursery, BENDER_MEMORY_TUPLE));
+    assert(bender_slab_alloc_typed(0, &alternate, BENDER_MEMORY_TABLE));
+    BenderNurseryOwner *r = bender_np_owner(&ss->nursery_pages, f.gc_owner);
+    assert(r && r->alternate[0] == alternate && alternate->cursor);
+    verify_cursors(ss, "before-mixed");
+    bender_gc_pin_obj_shared(BENDER_SLAB_SLOTS(nursery));
+    assert(!r->current[0] && nursery->mixed && nursery->cursor);
+    verify_cursors(ss, "after-mixed");
+    if (eligible_first) {
+        assert(bender_slab_alloc_typed(0, &got, BENDER_MEMORY_TUPLE));
+        assert(got != nursery && r->current[0] == got);
+    } else {
+        assert(bender_slab_alloc_typed(0, &got, BENDER_MEMORY_TABLE));
+    }
+    assert(r->alternate[0] == alternate && alternate->cursor);
+    assert(!nursery->cursor);
+    verify_cursors(ss, "after-first");
+    if (eligible_first)
+        assert(bender_slab_alloc_typed(0, &got, BENDER_MEMORY_TABLE));
+    else
+        assert(bender_slab_alloc_typed(0, &got, BENDER_MEMORY_TUPLE));
+    assert(r->alternate[0] == alternate && alternate->cursor);
+    verify_cursors(ss, "after-second");
+    bender_fiber_drop_cursors(&f);
+    assert(!alternate->cursor && !f.nursery_cur[0]);
+    verify_cursors(ss, "after-fiber-death");
+    ss->fibers = NULL; ss->fibers_count = 0;
+    bender_vm.fiber = saved_fiber;
+    bender_slab_free_pages(); bender_free(ss); bender_vm.slab_state = saved;
+    unsetenv("BENDER_NURSERY");
 }
 /* AI-authored regression: an established nursery owner must still pop
  * ordinary slots, even from another owner's non-tracked strict page. */
@@ -209,6 +269,8 @@ int main(void) {
     assert(ordinary_reuse(0) == ordinary_reuse(1));
     puts("ordinary reuse/footprint: PASS");
     routing();
+    mixed_alternate_order(0);
+    mixed_alternate_order(1);
     signal(SIGCHLD, SIG_DFL);
     mutation_and_pins();
     BenderNurseryPages t = {0};

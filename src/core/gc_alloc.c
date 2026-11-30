@@ -128,7 +128,11 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
             continue;
         }
         if (NULL != page && page->age < BENDER_SLAB_OLD_AGE) {
-            if (0 != page->owner && page->owner != reqid) page->mixed = 1;
+            if (0 != page->owner && page->owner != reqid) {
+                /* AI-authored safety net: tracked pages normally cannot pop. */
+                BENDER_NP_REMOVE_TEARDOWN(ss, page);
+                page->mixed = 1;
+            }
             page->live++;
             if (NULL != req) {
                 req->gc_nursery_bytes += slot;
@@ -225,6 +229,14 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
     BenderSlabPage *np_alternate = NULL;
     int np_using_alternate = 0;
     if (np_private) {
+        /* A mixed exit detaches current[] but leaves the fiber's listed
+         * cursor pinned. If an alternate already owns the other pin, drop
+         * this detached cursor rather than overwrite the alternate. */
+        if (np_owner && !np_owner->current[class_index] &&
+                np_owner->alternate[class_index] && *curp) {
+            if (*curp != np_owner->alternate[class_index]) (*curp)->cursor = 0;
+            *curp = NULL;
+        }
         if (np_eligible) {
             if (!np_owner || !np_owner->current[class_index]) {
                 np_previous = *curp;
