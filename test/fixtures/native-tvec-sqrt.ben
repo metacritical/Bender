@@ -1,0 +1,13 @@
+# AI-authored exact core sqrt oracle, including negative and signed-zero inputs.
+(defn roots [out xs n]
+  (for i 0 n (put out i (math/sqrt (xs i)))) out)
+(def xs (tvec/from :f64 @[-1 -0.0 0 math/inf (- math/inf) math/nan 4.9406564584124654e-324 1.0e-310 2 4]))
+(def out (tvec/new :f64 (length xs)))
+(roots out xs (length xs))
+(print (string/format "%q" (string (tvec/to-buffer out))))
+(each bytes [@"\x34\x12\x00\x00\x00\x00\xf8\x7f"
+             @"\x34\x12\x00\x00\x00\x00\xfc\xff"
+             @"\x01\x00\x00\x00\x00\x00\xf0\x7f"]
+  (def a (tvec/from-buffer :f64 bytes)) (def b (tvec/new :f64 1))
+  (roots b a 1)
+  (print (string/format "%q" (string (tvec/to-buffer b)))))

@@ -8,7 +8,7 @@
 (defn flush [out types dirty]
   (each [s t] (pairs types)
     (if (dirty s)
-      (out "s[" s "] = " (case t :number (string "bender_wrap_number(" (local s) ")")
+      (out "s[" s "] = " (case t :sqrt (string "s[" s "]") :number (string "bender_wrap_number(" (local s) ")")
         :bool (string "bender_wrap_boolean(" (local s) ")") "bender_wrap_nil()") ";"))))
 (def strips (= "1" (os/getenv "BENDER_NATIVE_TVEC_STRIPS")))
 (defn body [out d r kind]
@@ -58,6 +58,19 @@
     (out "#if defined(BENDER_NATIVE_TVEC_REGION_DEOPT_PC)\nif (BENDER_NATIVE_TVEC_REGION_DEOPT_PC == " pc ") {")
     (leave pc before (string (if (= pc h) "NRBOX" "L") pc)) (out "}\n#endif")
     (cond
+      (planner/sqrt-call? d (r :decoded) pc)
+        (do
+          (planner/check (= kind "TV_F64") :sqrt-s32)
+          (if strips (out "++nra;")
+            (do (flush out before dirty)
+              (out "if (bender_native_poll(1)) { NX_TV_REGION_EXIT(); NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT); }")))
+          # Call the exact VM cfunction with one boxed numeric argument. Its
+          # implementation performs sqrt and the identical number wrapping.
+          (out "{ Bender arg = bender_wrap_number(" (local (a 2)) "); " dst
+            " = bender_unwrap_number(bender_unwrap_cfunction(d->constants["
+            ((((r :decoded) (- pc 1)) :args) 1) "])(1, &arg)); }"))
+      (and (= op 'ldc) (< pc l) (planner/sqrt-call? d (r :decoded) (+ pc 1)))
+        (out "s[" (a 0) "] = d->constants[" (a 1) "];")
       (planner/member? planner/accesses op)
         (do
           (def store (planner/member? '[put puti] op))
@@ -125,7 +138,7 @@
     # successful raw definition now, using exactly the shared flush conversion,
     # so every subsequent leave (including deopt and firing polls) sees VM state.
     (each s (row :defs)
-      (if (not= (after s) :receiver)
+      (if (not (planner/member? [:receiver :sqrt] (after s)))
         (flush out @{s (after s)} @{s true})))
     (if (not= pc l)
       (do (out "NX_TICK(); NX_RETIRE(" pc ");")
@@ -183,7 +196,7 @@
         true (do
           (if (incoming target) (planner/check (deep= (tuple ;schedule) (incoming target)) :emitter-poll-join))
           (put incoming target (tuple ;schedule)))))
-    (if (planner/member? planner/accesses op) (put receivers (if (planner/member? '[put puti] op) (a 0) (a 1)) true))
+    (if (and (planner/member? planner/accesses op) (not (planner/sqrt-call? d (r :decoded) pc))) (put receivers (if (planner/member? '[put puti] op) (a 0) (a 1)) true))
     (++ pc))
   (eachk s written (planner/check ((r :dirty) s) :emitter-dirty))
   (planner/check (and (deep= (tuple ;schedule) (r :poll-pcs)) (= (length schedule) (r :p))) :emitter-polls)
@@ -224,7 +237,7 @@
             (def h (r :H))
             (out "L" h ":;\n#if FLT_EVAL_METHOD == 0")
             (out "if (!f->stack_overflowed && f->stacktop == f->stackstart && f->stacktop < f->maxstack && f->stacktop < f->capacity) {")
-            (def f64-only (some (fn [row] (planner/member? planner/divisions (row :op)))
+            (def f64-only (some (fn [row] (or (planner/member? planner/divisions (row :op)) (planner/sqrt-call? d (r :decoded) (row :pc))))
                (slice (r :decoded) (r :H) (+ 1 (r :L)))))
              (each kind (if f64-only ["TV_F64"] ["TV_F64" "TV_S32"])
               (out "if (")

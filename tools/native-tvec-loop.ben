@@ -10,6 +10,12 @@
 (def division-enabled (and (= "1" (os/getenv "BENDER_NATIVE_DIVIDE"))
                           (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION_DIV"))))
 (def divisions '[div divim divd])
+# Only an adjacent original ldc of the exact core cfunction qualifies.
+(defn sqrt-call? [d rows pc]
+  (and division-enabled (> pc 0) (= 'call1 ((rows pc) :op))
+    (= 'ldc ((rows (- pc 1)) :op))
+    (= (((rows pc) :args) 1) (((rows (- pc 1)) :args) 0))
+    (= math/sqrt ((d :constants) (((rows (- pc 1)) :args) 1)))))
 (defn member? [xs x] (cfg/contains? xs x))
 (defn check [x reason] (dec/check x reason))
 (defn attempt [f]
@@ -58,7 +64,7 @@
     (def r (rows pc)) (def op (r :op)) (def args (r :args))
     (each s (r :defs) (put dirty s true))
     (each s (r :may-defs) (put dirty s true))
-    (if (member? accesses op)
+    (if (and (member? accesses op) (not (sqrt-call? d rows pc)))
       (do (def receiver (if (member? '[put puti] op) (args 0) (args 1)))
         (def roles (or (receivers receiver) @{:read false :write false}))
         (put roles (if (member? '[put puti] op) :write :read) true)
@@ -90,6 +96,12 @@
     (cond
       (or (member? arithmetic op) (member? comparisons op) (and division-enabled (member? divisions op)))
         (do (each s (r :uses) (need s :number)) (set result (if (member? comparisons op) :bool :number)))
+      (sqrt-call? d rows pc)
+        (do (each pred ((facts :predecessors) pc) (check (= pred (- pc 1)) :sqrt-side-entry))
+          (check (= :sqrt (state (a 1))) :sqrt-callee)
+          (need (a 2) :number) (set result :number) (array/push polls pc))
+      (and (= op 'ldc) (< pc l) (sqrt-call? d rows (+ pc 1)))
+        (set result :sqrt)
       (member? '[ldi ldn ldt ldf ldc] op)
         (set result (cond (= op 'ldi) :number (= op 'ldn) :nil (= op 'ldc) (primitive ((d :constants) (a 1))) true :bool))
       (member? '[movn movf] op)
