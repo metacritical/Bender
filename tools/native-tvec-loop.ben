@@ -1,0 +1,172 @@
+# AI-authored census-only planner: never emits a fast body or C text.
+# MUST remain lazily loaded only under the region switch: macro expansion here
+# must never consume gensyms or alter byte-identical off-mode native output.
+(import ./native-tvec-decode :as dec)
+(import ./native-tvec-cfg :as cfg)
+(def comparisons '[lt ltim gt gtim lte gte eq eqim neq neqim])
+(def arithmetic '[add addim addd sub subim subd mul mulim muld])
+(def accesses '[in inim get geti put puti call1 calli])
+(defn member? [xs x] (cfg/contains? xs x))
+(defn check [x reason] (dec/check x reason))
+(defn attempt [f]
+  (def worker (fiber/new f :ie)) (def value (resume worker))
+  (if (= :dead (fiber/status worker)) {:ok true :value value} {:ok false :reason value}))
+(defn primitive [x]
+  (cond (number? x) (do (check (if (= x x) (< (math/abs x) math/inf) false) :nonfinite-constant) :number)
+    (boolean? x) :bool (nil? x) :nil (error :opaque-region-constant)))
+# Future emitter must implement this entire runtime firewall, never a type-only guard.
+(def receiver-firewall
+  {:exact-type true :kinds [:f64 :s32] :length-limit 9007199254740992
+   :checked-size true :nonnull [:block :base :data] :refs 1 :mapped 0
+   :exact-bytes true :aligned-constructor-data 64 :recheck-every-entry true})
+(defn entry? [region pc] (= pc (region :H)))
+(defn candidate [d rows facts h l backedges]
+  (def e (+ l 1))
+  (check (< h l) :self-loop)
+  (check (<= (+ 1 (- l h)) 128) :region-pc-budget)
+  (check (< e (length rows)) :exit-pc)
+  (def latch (rows l))
+  (check (= 'jmp (latch :op)) :conditional-latch)
+  (check (= h (+ l ((latch :args) 0))) :latch-target)
+  (each edge backedges
+    (if (if (<= h (edge 0) l) (not (deep= edge [l h])) false) (error :nested-cycle)))
+  (def natural (cfg/natural facts h l))
+  (check (= (length natural) (+ 1 (- l h))) :noncontiguous-loop)
+  (var pc h)
+  (while (<= pc l)
+    (check (member? natural pc) :noncontiguous-loop)
+    (check (member? (facts :reachable) pc) :unreachable)
+    (check (member? ((facts :dominators) pc) h) :dominance)
+    (each p ((facts :predecessors) pc)
+      (if (not (<= h p l)) (check (= pc h) :alternate-entry)))
+    (each s ((rows pc) :successors)
+      (if (not (if (= pc l) (= s h) (if (<= h s l) (> s pc) (= s e)))) (error :other-exit)))
+    (++ pc))
+  (def header (rows h)) (def branch (rows (+ h 1)))
+  (check (member? comparisons (header :op)) :header-comparison)
+  (check (member? '[jmpif jmpno] (branch :op)) :header-branch)
+  (check (= ((branch :args) 0) ((header :defs) 0)) :header-result)
+  (check (= e (+ h 1 ((branch :args) 1))) :header-exit)
+  (def receivers @{}) (def dirty @{}) (def guards @{}) (var state @{})
+  (def residents @{}) (def before @{}) (def after @{}) (def failure @{})
+  (set pc h)
+  (while (<= pc l)
+    (def r (rows pc)) (def op (r :op)) (def args (r :args))
+    (each s (r :defs) (put dirty s true))
+    (each s (r :may-defs) (put dirty s true))
+    (if (member? accesses op)
+      (do (def receiver (if (member? '[put puti] op) (args 0) (args 1)))
+        (def roles (or (receivers receiver) @{:read false :write false}))
+        (put roles (if (member? '[put puti] op) :write :read) true)
+        (put receivers receiver roles)))
+    (++ pc))
+  (check (> (length receivers) 0) :no-tvec-access)
+  (check (<= (length receivers) 8) :receiver-budget)
+  (eachk s receivers
+    (check (not (dirty s)) :receiver-reassigned)
+    (check (member? ((facts :assigned) h) s) :receiver-unassigned)
+    (put guards s :receiver))
+  (defn need [s type]
+    (check (not (receivers s)) :receiver-as-scalar)
+    (put residents s true)
+    (if (state s) (check (= type (state s)) :scalar-type)
+      (do (check (member? ((facts :assigned) h) s) :scalar-unassigned)
+        (if (guards s) (check (= type (guards s)) :guard-conflict))
+        (put guards s type) (put state s type))))
+  # Forward DAG type joins and poll schedules; backedge closes only at L.
+  (def incoming @{}) (put incoming h @{:state @{} :polls []})
+  (var polls @[]) (def exits @{})
+  (set pc h)
+  (while (<= pc l)
+    (def r (rows pc)) (def op (r :op)) (def a (r :args))
+    (def inc (incoming pc)) (check inc :unreachable-region-pc)
+    (set state (merge @{} (inc :state))) (set polls (array ;(inc :polls)))
+    (put before pc (merge @{} state))
+    (var result nil)
+    (cond
+      (or (member? arithmetic op) (member? comparisons op))
+        (do (each s (r :uses) (need s :number)) (set result (if (member? comparisons op) :bool :number)))
+      (member? '[ldi ldn ldt ldf ldc] op)
+        (set result (cond (= op 'ldi) :number (= op 'ldn) :nil (= op 'ldc) (primitive ((d :constants) (a 1))) true :bool))
+      (member? '[movn movf] op)
+        (do (def s ((r :uses) 0))
+          (if (not (state s)) (error :unknown-move-type)) (set result (state s)) (put residents s true))
+      (member? '[jmpif jmpno] op) (need (a 0) :bool)
+      (= op 'jmp) nil
+      (member? accesses op)
+        (do
+          (if (member? '[put puti] op)
+            (do (need (a 1) :number) (if (= op 'put) (need (a 2) :number)))
+            (do (if (member? '[in get call1] op) (need (a 2) :number)) (set result :number)))
+          (if (member? '[call1 calli] op) (array/push polls pc)))
+      true (error (if (member? '[div divim divd] op) :division :unsupported-region-op)))
+    (each s (r :defs) (check result :unknown-result) (put state s result) (put residents s true))
+    (put after pc (merge @{} state))
+    (put failure pc {:resume pc :materialize (before pc) :polls-before (tuple ;(inc :polls))})
+    (if (= pc l) (array/push polls l))
+    (each target (r :successors)
+      (cond (= target e) (put exits pc {:resume e :state (merge @{} state) :polls (tuple ;polls)})
+        (= pc l) nil
+        true (do
+          (def old (incoming target))
+          (if old
+            (do (check (deep= (old :polls) (tuple ;polls)) :variable-poll-schedule)
+              (def joined @{})
+              (each [s t] (pairs state) (if (= t ((old :state) s)) (put joined s t)))
+              (put incoming target {:state joined :polls (tuple ;polls)}))
+            (put incoming target {:state (merge @{} state) :polls (tuple ;polls)})))))
+    (++ pc))
+  # Close the loop: every entry assumption consumed before a local definition
+  # must also hold on the latch edge. This intersection reaches its fixed point
+  # immediately because transfers have exact, non-widening scalar result types.
+  # A conflicting carried type is refusal, never a fresh guard inside the loop.
+  (each [s type] (pairs guards)
+    (if (not= type :receiver)
+      (do
+        (check (= type (state s)) :backedge-type)
+        (each [_ snapshot] (pairs after)
+          (if (snapshot s) (check (= type (snapshot s)) :guarded-slot-type-change))))))
+  (check (<= (length residents) 32) :resident-budget)
+  {:H h :L l :E e :entry-only h :entry-guards guards :receivers receivers
+   :receiver-firewall receiver-firewall :call-stack-guard {:empty true :capacity 1 :frame-overflow true}
+   :resident-types before :resident-after after :resident-initialized guards :dirty dirty
+   :normal-exits exits :failure-exits failure :poll-pcs (tuple ;polls) :p (length polls)
+   :copies 2 :decoded-pcs (* 2 (+ 1 (- l h))) :decoded rows
+   # Descriptor remains mutable: commit 2 MUST independently revalidate words
+   # and descriptor fields before consuming this planning record.
+   :binding {:words (tuple ;(d :bytecode-words)) :descriptor d}})
+(defn analyze [d executor-eligible]
+  (if (not executor-eligible) {:ok false :reason :executor-ineligible :regions []}
+    (attempt (fn []
+      (check (<= (length (d :bytecode-words)) 4096) :function-pc-budget)
+      (check (= (length (d :bytecode)) (length (d :bytecode-words))) :word-count)
+      (check (dec/nat? (d :slotcount) 256) :slot-budget)
+      (check (<= (length (or (d :constants) [])) 4096) :constant-budget)
+      (check (not (or (d :vararg) (d :structarg) (d :namedargs))) :executor-ineligible)
+      (check (empty? (or (d :defs) [])) :executor-ineligible)
+      (check (= 0 (band (or (d :flags) 0) 0x20000)) :exposed-slots)
+      (def rows @[]) (var pc 0)
+      (while (< pc (length (d :bytecode))) (array/push rows (dec/decode d pc)) (++ pc))
+      (def facts (cfg/facts rows (d :slotcount) (d :arity)))
+      (def backedges @[]) (def rejected @[]) (def regions @[]) (var budget 0)
+      (set pc 0)
+      (while (< pc (length rows))
+        (each s ((rows pc) :successors)
+          (if (member? ((facts :dominators) pc) s) (array/push backedges [pc s])
+            (if (<= s pc) (array/push rejected {:H s :L pc :reason :irreducible-cycle})))) (++ pc))
+      (each [l h] backedges
+        (def r (attempt (fn [] (candidate d rows facts h l backedges))))
+        (if (r :ok)
+          (if (<= (+ budget ((r :value) :decoded-pcs)) 512)
+            (do (set budget (+ budget ((r :value) :decoded-pcs))) (array/push regions (r :value)))
+            (array/push rejected {:H h :L l :reason :function-copy-budget}))
+          (array/push rejected {:H h :L l :reason (r :reason)})))
+      {:regions regions :rejections rejected :facts facts}))))
+(defn census [d eligible]
+  (if (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION"))
+    (do
+      (check (= "1" (os/getenv "BENDER_NATIVE_TVEC")) :region-requires-tvec)
+      (def r (analyze d eligible))
+      (def summary (if (r :ok)
+        {:name (d :name) :regions (map |{:H ($0 :H) :L ($0 :L) :E ($0 :E) :receivers (length ($0 :receivers)) :p ($0 :p)} ((r :value) :regions)) :rejections ((r :value) :rejections)} r))
+      (file/write stderr (string "tvec-region " (string/format "%j" summary) "\n")))))

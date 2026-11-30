@@ -1,0 +1,18 @@
+# AI-authored static census. Evaluate definitions, never benchmark mains.
+(import ../tools/native-tvec-loop :as tv)
+(import ../tools/loop-executor :as ex)
+(each file (os/dir "bench/benchmarksgame")
+  (if (string/has-suffix? "-tvec.ben" file)
+    (do
+      (def env (make-env))
+      (def forms (parse-all (slurp (string "bench/benchmarksgame/" file))))
+      (each form forms
+        (if (if (tuple? form) (tv/member? '[def defn] (form 0)) false) (eval form env)))
+      (each [name binding] (pairs env)
+        (def f (get binding :value))
+        (if (function? f)
+          (do (def d (disasm f))
+            (def p (tv/analyze d ((((require "./tools/loop-executor.ben") 'base-eligible?) :value) d)))
+            (print file " " name " "
+              (string/format "%j" (if (p :ok)
+                {:regions (map |[($0 :H) ($0 :L) ($0 :E) (length ($0 :receivers)) ($0 :p)] ((p :value) :regions)) :rejections ((p :value) :rejections)} p)))))))))

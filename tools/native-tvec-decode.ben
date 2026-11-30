@@ -1,0 +1,63 @@
+# AI-authored bounded original-word decoder. No opaque constant inspection.
+(def names '[noop err tchck ret retn addim add subim sub mulim mul divim div divf mod rem band bor bxor bnot sl slim sr srim sru sruim movf movn jmp jmpif jmpno jmpni jmpnn gt gtim lt ltim eq eqim cmp ldn ldt ldf ldi ldc ldu lds setu clo push push2 push3 pusha call tcall res sig prop in get put geti puti len mkarr mkbuf mkstr mkstu mktab mktup mkbtp gte lte next neq neqim cncl inim bandim borim bxorim mkscr callk calli call1 addd subd muld divd])
+(def formats '[:zero :s :st :s :zero :ssi :sss :ssi :sss :ssi :sss :ssi :sss :sss :sss :sss :sss :sss :sss :ss :sss :ssi :sss :ssi :sss :ssu :ss :ss :j :br :br :br :br :sss :ssi :sss :ssi :sss :ssi :sss :s :s :s :si :sc :ses :s :ses :sd :s :ss :sss :s :ss :s :sss :ssu :sss :sss :sss :sss :ssu :ssu :ss :s :s :s :s :s :s :s :sss :sss :sss :sss :ssi :sss :ssu :ssu :ssu :ssu :ss :ssc :ssu :sss :sss :sss :sss :sss])
+(defn check [x reason] (if x nil (error reason)))
+(defn nat? [x m] (if (number? x) (if (<= 0 x m) (= x (math/floor x)) false) false))
+(defn signed [x bits] (if (>= x (math/pow 2 (- bits 1))) (- x (math/pow 2 bits)) x))
+(defn decode [d pc]
+  (def w ((d :bytecode-words) pc))
+  (check (nat? w 4294967295) :raw-word)
+  (check (= 0 (mod (math/floor (/ w 128)) 2)) :breakpoint)
+  (def id (mod w 128))
+  (check (< id (length names)) :unknown-opcode)
+  (def op (names id)) (def fmt (formats id))
+  (def wide (math/floor (/ w 256)))
+  (def a (mod wide 256)) (def e (math/floor (/ w 65536)))
+  (def b (mod e 256)) (def c (math/floor (/ w 16777216)))
+  (def args (cond (= fmt :zero) [] (= fmt :s) [wide]
+    (= fmt :j) [(signed wide 24)] (= fmt :br) [a (signed e 16)]
+    (= fmt :si) [a (signed e 16)]
+    (or (= fmt :ss) (= fmt :st) (= fmt :sc) (= fmt :sd)) [a e]
+    (= fmt :ssi) [a b (signed c 8)] [a b c]))
+  (check (deep= (tuple op ;args) (tuple ;((d :bytecode) pc))) :raw-symbolic-mismatch)
+  (var uses @[]) (var defs @[]) (var slots @[]) (def may-defs @[])
+  # Operand slots, including cold operations, must be validated globally.
+  (cond
+    (= fmt :s) (array/push slots wide)
+    (= fmt :ss) (array/push slots a e)
+    (= fmt :sss) (array/push slots a b c)
+    (or (= fmt :ssi) (= fmt :ssu) (= fmt :ssc)) (array/push slots a b)
+    (= fmt :ses) (array/push slots a)
+    (not= fmt :zero) (if (not= fmt :j) (array/push slots a)))
+  (var i 0)
+  (while (< i (length slots)) (check (nat? (slots i) (- (d :slotcount) 1)) :slot-bound) (++ i))
+  (if (= fmt :sc) (check (< e (length (or (d :constants) []))) :constant-bound))
+  (if (= fmt :ssc) (check (< c (length (or (d :constants) []))) :constant-bound))
+  (if (= fmt :sd) (check (< e (length (or (d :defs) []))) :definition-bound))
+  (if (= fmt :ses) (check (< b (length (or (d :environments) []))) :environment-bound))
+  (cond
+    (= op 'movf) (do (array/push uses a) (array/push defs e))
+    (= op 'movn) (do (array/push uses e) (array/push defs a))
+    (= op 'mkscr) (do (array/push uses e) (array/push defs a) (array/push may-defs e))
+    # Signal/propagate can resume with A written, unless NO_USEVAL is set.
+    (= op 'sig) (do (array/push uses b) (array/push may-defs a))
+    (= op 'prop) (do (array/push uses b c) (array/push may-defs a))
+    # Resume/cancel can also propagate a child signal and later resume through
+    # the NO_USEVAL ladder; conservatively treat their result as a clobber.
+    (or (= op 'res) (= op 'cncl)) (do (array/push uses b c) (array/push may-defs a))
+    (or (= op 'jmp) (= op 'retn) (= op 'noop)) nil
+    (= fmt :br) (array/push uses a)
+    (or (= op 'put) (= op 'puti) (= op 'setu) (= op 'push) (= op 'push2) (= op 'push3) (= op 'pusha) (= op 'ret) (= op 'err) (= op 'tcall) (= op 'tchck)) (set uses slots)
+    (or (= op 'ldn) (= op 'ldt) (= op 'ldf) (= op 'ldi) (= op 'ldc) (= op 'lds) (= op 'ldu) (= op 'clo)) (array/push defs (if (= fmt :s) wide a))
+    true (do (array/push defs (if (= fmt :s) wide a))
+      (if (= fmt :ss) (array/push uses e))
+      (if (or (= fmt :sss) (= fmt :ssi) (= fmt :ssu) (= fmt :ssc)) (array/push uses b))
+      (if (= fmt :sss) (array/push uses c))))
+  (def successors @[])
+  (if (= op 'jmp) (array/push successors (+ pc (args 0)))
+    (if (not (or (= op 'ret) (= op 'retn) (= op 'err) (= op 'tcall)))
+      (do (array/push successors (+ pc 1)) (if (= fmt :br) (array/push successors (+ pc (args 1)))))))
+  (set i 0)
+  (while (< i (length successors)) (check (nat? (successors i) (- (length (d :bytecode)) 1)) :successor-bound) (++ i))
+  {:pc pc :word w :op op :args args :uses uses :defs defs :may-defs may-defs :successors successors
+   :effects (if (or (= op 'call1) (= op 'calli)) :guarded-call :boxed)})

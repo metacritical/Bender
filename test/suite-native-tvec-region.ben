@@ -1,0 +1,76 @@
+# AI-authored focused planner contract fixture; no raw execution is generated.
+(import ../tools/native-tvec-loop :as tv)
+(defn ensure [x] (if x nil (error :fixture-failed)))
+(defn plan [f] (def r (tv/analyze (disasm f) true)) (ensure (r :ok)) (r :value))
+(defn accepted [f] (def p (plan f)) (ensure (> (length (p :regions)) 0)) ((p :regions) 0))
+(def p (accepted (fn [v n] (for i 0 n (put v i (+ (v i) 1))))))
+(ensure (= 2 (p :p)))
+(ensure (tv/entry? p (p :H)))
+(ensure (not (tv/entry? p (+ 1 (p :H)))))
+(ensure (= 1 (length (p :receivers))))
+(ensure (empty? ((plan (fn [v n] (for i 0 n (put v i (/ (v i) 2))))) :regions)))
+(ensure (= :executor-ineligible ((tv/analyze (disasm (fn [] nil)) false) :reason)))
+# Outer receiver reassignment is legal; each H-entry guards current slot.
+(def outer (plan (fn [vs n] (for j 0 n (def v (vs j)) (for i 0 n (put v i (+ (v i) 1)))))))
+(ensure (> (length (outer :regions)) 0))
+# Both polarities, all ten exact comparisons, original raw encoding via asm.
+(each op '[lt ltim gt gtim lte gte eq eqim neq neqim]
+  (each branch '[jmpif jmpno]
+    (def d (disasm (asm {:arity 3 :slotcount 6 :bytecode
+      [(tuple op 3 1 2) (tuple branch 3 4) '(call1 4 0 1) '(addim 1 1 1) '(jmp -4) '(retn)]})))
+    (def r (tv/analyze d true))
+    (ensure (r :ok))
+    (ensure (= 1 (length ((r :value) :regions))))))
+# Receiver redefinition must not reuse a previous object's guard.
+(def changed (plan (fn [input n] (var v input) (for i 0 n (set v (v i)) (put v i 1)))))
+(ensure (empty? (changed :regions)))
+(def carried (tv/analyze (disasm (asm {:arity 3 :slotcount 5 :bytecode
+  '[(lt 3 1 2) (jmpno 3 4) (call1 4 0 1) (ldn 1) (jmp -4) (retn)]})) true))
+(ensure (carried :ok))
+(ensure (empty? ((carried :value) :regions)))
+(ensure (= :backedge-type ((((carried :value) :rejections) 0) :reason)))
+# Large region, opaque outside pool, direct and callable immediate reads.
+(def long-bc @['(ldi 1 0) '(lt 3 1 2) '(jmpno 3 70)])
+(var k 0)
+(while (< k 66) (array/push long-bc '(addim 4 1 0)) (++ k))
+(array/push long-bc '(calli 4 0 0) '(addim 1 1 1) '(jmp -70) '(retn))
+(def large (tv/analyze (disasm (asm {:arity 3 :slotcount 5 :constants [@{}] :bytecode long-bc})) true))
+(ensure (large :ok))
+(ensure (= 1 (length ((large :value) :regions))))
+# Budget: nine unchanged receiver parameters, compared with the allowed eight.
+(def budget-bc @['(lt 10 9 11) '(jmpno 10 12)])
+(set k 0)
+(while (< k 9) (array/push budget-bc (tuple 'calli 12 k 0)) (++ k))
+(array/push budget-bc '(addim 9 9 1) '(jmp -12) '(retn))
+(def budget (tv/analyze (disasm (asm {:arity 12 :slotcount 13 :bytecode budget-bc})) true))
+(ensure (budget :ok))
+(ensure (= :receiver-budget ((((budget :value) :rejections) 0) :reason)))
+(defn rejected [bc reason]
+  (def r (tv/analyze (disasm (asm {:arity 3 :slotcount 6 :bytecode bc})) true))
+  (ensure (r :ok)) (ensure (empty? ((r :value) :regions)))
+  (ensure (some |(= reason ($0 :reason)) ((r :value) :rejections))))
+(rejected '[(lt 3 1 2) (jmpno 3 4) (call1 4 0 1) (addim 1 1 1) (jmpif 3 -4) (retn)] :conditional-latch)
+(rejected '[(jmp 1) (lt 3 1 2) (jmpno 3 4) (call1 4 0 1) (addim 1 1 1) (jmp -5) (retn)] :header-comparison)
+(rejected '[(lt 3 1 2) (jmpno 3 5) (call1 4 0 1) (jmpif 3 4) (addim 1 1 1) (jmp -5) (retn) (retn)] :other-exit)
+# Same-E early termination does not invent a latch poll.
+(def early (tv/analyze (disasm (asm {:arity 3 :slotcount 6 :bytecode
+  '[(lt 3 1 2) (jmpno 3 6) (call1 4 0 1) (gt 5 4 2) (jmpif 5 3) (addim 1 1 1) (jmp -6) (retn)]})) true))
+(ensure (early :ok)) (ensure (= 1 (length ((early :value) :regions))))
+# Independent-review regression cases: cold typecheck, conditional scratch
+# receiver clobber, and a diamond with the same ordered callable polls.
+(def cold (tv/analyze (disasm (asm {:arity 3 :slotcount 6 :bytecode
+  '[(tchck 1 :number) (lt 3 1 2) (jmpno 3 4) (call1 4 0 1) (addim 1 1 1) (jmp -4) (retn)]})) true))
+(ensure (cold :ok)) (ensure (= 1 (length ((cold :value) :regions))))
+(rejected '[(lt 3 1 2) (jmpno 3 5) (call1 4 0 1) (mkscr 5 0) (addim 1 1 1) (jmp -5) (retn)] :receiver-reassigned)
+(def diamond (tv/analyze (disasm (asm {:arity 3 :slotcount 6 :bytecode
+  '[(lt 3 1 2) (jmpno 3 7) (call1 4 0 1) (gt 5 4 2) (jmpif 5 2) (addim 4 4 1) (addim 1 1 1) (jmp -7) (retn)]})) true))
+(ensure (diamond :ok)) (ensure (= 1 (length ((diamond :value) :regions))))
+(import ../tools/native-tvec-decode :as decoder)
+(import ../tools/native-tvec-cfg :as dataflow)
+(def scratch-d (disasm (asm {:arity 0 :slotcount 2 :bytecode '[(mkscr 0 1) (retn)]})))
+(def scratch-row (decoder/decode scratch-d 0))
+(ensure (deep= @[0] (scratch-row :defs)))
+(ensure (deep= @[1] (scratch-row :may-defs)))
+(def scratch-facts (dataflow/facts @[scratch-row (decoder/decode scratch-d 1)] 2 0))
+(ensure (not (tv/member? ((scratch-facts :assigned) 1) 1)))
+(print "native-tvec-region focused fixtures passed")
