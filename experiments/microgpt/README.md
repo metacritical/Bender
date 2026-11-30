@@ -1,0 +1,90 @@
+# Multicore MicroGPT in Bender
+
+This AI-authored experiment is based on Andrej Karpathy's MicroGPT. It uses scalar autodiff, not a tensor library. Each optimizer step sends the same weights and disjoint minibatch slices to persistent CPU threads. The coordinator reduces gradients in fixed shard order, updates a single model with Adam, and saves one Bender checkpoint.
+
+## Run
+
+From the repository root, with `build/bender` available and a corpus of one ASCII document per line:
+
+```sh
+./build/bender experiments/microgpt/microgpt-parallel.ben train train.txt names.model large 60 24 8 val.txt
+./build/bender experiments/microgpt/microgpt-parallel.ben eval names.model val.txt
+./build/bender experiments/microgpt/microgpt-parallel.ben sample names.model 10
+```
+
+`microgpt.ben input.txt [steps]` is the original scalar demo: one shuffled document per optimizer update, followed by sampling. `microgpt-parallel.ben` exposes the multicore trainer via its `train` subcommand. It also accepts the older inference benchmark syntax `CORPUS [STEPS] [SAMPLES] [WORKERS] [REPEATS]`.
+
+For `train`, the positional arguments after the output path are preset, update count, documents per update, worker count, and optional validation corpus. The trainer streams the training file in input order and wraps at EOF; shuffle and split the corpus before running. Validation should not contain training examples and must use the training alphabet. The loss is the mean of per-document mean token negative log-likelihoods. The presets use four attention heads, an MLP expansion of 4, and untied token embeddings and output weights.
+
+| Preset | Layers | Width | Context | Parameters (27 tokens) |
+| --- | ---: | ---: | ---: | ---: |
+| `tiny` | 1 | 16 | 16 | 4,192 |
+| `wide` | 2 | 32 | 32 | 27,328 |
+| `large` | 2 | 64 | 64 | 105,856 |
+
+The model file stores architecture, byte vocabulary, and weights. It is for inference/evaluation, not resumable training. Only load trusted model files, as Bender's `unmarshal` is used. The example does not implement PyTorch interoperability or optimized CPU/GPU tensor kernels.
+
+## Reproduce the names split
+
+Use Python only for this optional data-preparation step; training itself is in Bender.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/karpathy/makemore/988aa59/names.txt -o names.txt
+python3 experiments/microgpt/split-names.py names.txt names-split
+./build/bender experiments/microgpt/train.ben train names-split/train.txt names.model wide 60 16 8 names-split/val.txt
+```
+
+The split deduplicates names, holds out 256 stratified by length, and shuffles the remaining 29,238 deterministically. This run uses only the first 960 training names (60 batches of 16), not the entire training split.
+
+On an Apple M2 Pro, the `wide` run with eight workers took 56.28 seconds in the training loop, excluding evaluation and saving. Held-out loss went from 3.432395 before training to 2.385850 after training. This checks learning against the model's own initialization, not against a trained `tiny` baseline.
+
+The `large` run used the same split and eight workers, but 60 batches of 24 (1,440 training names). Its training loop took 23.56 seconds after the model switched to one reverse-mode entry per dot product instead of an entry per scalar multiply and add. Held-out loss went from 3.719501 to 2.349522, also reproduced after reloading `names-large.model`. The larger run used more training examples and the tape implementation changed; these runs are not a controlled speed or model-quality comparison.
+
+```sh
+./build/bender experiments/microgpt/microgpt-parallel.ben train names-split/train.txt names-large-new.model large 60 24 8 names-split/val.txt
+./build/bender experiments/microgpt/check-gradients.ben
+```
+
+## TinyStories
+
+Train a 32,768-parameter byte-level GPT (two layers, width 32, four heads, 64-byte context) from scratch, then prompt it:
+
+```sh
+python3 experiments/microgpt/prepare-stories.py tinystories-data
+./build/bender experiments/microgpt/stories.ben train \
+  tinystories-data/train.txt tinystories-data/validation.txt stories.model 450 16 8
+./build/bender experiments/microgpt/stories.ben eval stories.model tinystories-data/validation.txt
+./build/bender experiments/microgpt/stories.ben sample stories.model 'Once upon a time, ' 220 42 0.6
+./build/bender experiments/microgpt/check-stories.ben
+```
+
+The Python preparation script downloads the first 1,024 train and 128 validation rows from the official [TinyStories dataset](https://huggingface.co/datasets/roneneldan/TinyStories). It folds common Unicode punctuation to ASCII, removes remaining non-ASCII characters after NFKD normalization, and collapses whitespace. The trainer shuffles windows from throughout each story instead of truncating every story to its opening. Validation scores one seeded window per held-out story, weighting by the number of byte/EOS targets. Inference resets learned positions and rebuilds a suffix of the KV cache when the context is full. The `sample` arguments after the model path are prompt, maximum new bytes, seed, and temperature.
+
+[Karpathy's TinyLlamas](https://huggingface.co/karpathy/tinyllamas) are Llama 2 models, not this architecture. The closest reference, `stories260K`, uses a 512-token subword vocabulary, a 512-token context, five layers, and GPU training. The Bender run uses neither its weights nor its tokenizer; byte-level perplexity is not directly comparable to subword perplexity.
+
+The saved `tinystories-32k.model` ran 450 updates, consuming 7,200 shuffled windows and 446,409 byte/EOS targets in 858.88 seconds of training on eight CPU workers. Held-out NLL on 128 story windows fell from 4.673413 to 1.772170 (perplexity 107.063 to 5.884); the reloaded checkpoint reproduced the held-out score. The sample `Once upon a time, there was a day, "Da id the was say, Ben wher sail dand ...` illustrates the limit: it learned familiar openings and word fragments, not coherent stories.
+
+### GPT-4 Clean comparison
+
+Train a second model on [Karpathy's cleaned GPT-4 subset](https://huggingface.co/datasets/karpathy/tinystories-gpt4-clean) without changing the model or optimizer. The preparation script follows the dataset card's row ranges: 1,024 rows starting at 20,000 for training and 128 rows starting at 10,000 for validation. Test rows are unused.
+
+```sh
+python3 experiments/microgpt/prepare-stories.py tinystories-clean-data --corpus gpt4-clean
+./build/bender experiments/microgpt/stories.ben train \
+  tinystories-clean-data/train.txt tinystories-clean-data/validation.txt stories-clean.model 450 16 8
+./build/bender experiments/microgpt/stories.ben sample stories-clean.model 'Once upon a time, ' 220 42 0.6
+./build/bender experiments/microgpt/compare-stories.ben \
+  experiments/microgpt/tinystories-32k.model stories-clean.model \
+  tinystories-data/train.txt tinystories-clean-data/train.txt tinystories-clean-data/validation.txt
+```
+
+The comparison draws one identical window per story for both models, excluding exact aligned training-window matches against either corpus. This does not detect paraphrases or overlaps at other offsets. No full validation story exactly matched either training subset after normalization.
+
+The GPT-4 Clean run consumed 444,754 byte/EOS targets in 1,068.58 seconds on eight CPU workers. Its own validation loss fell from 4.666557 to 1.736884; reloading `tinystories-gpt4-clean-32k.model` reproduced that score. Paired results (lower is better):
+
+| Held-out corpus | Paired windows | Original-trained NLL | Clean-trained NLL |
+| --- | ---: | ---: | ---: |
+| GPT-4 Clean | 125 | 1.784331 | 1.752572 |
+| Original | 123 | 1.805791 | 1.807468 |
+
+This is one run per corpus. The training samples are from different sources within the parent dataset, so the comparison does not isolate the effect of the cleaning rules. The GPT-4 Clean model learns plausible story openings but still generates malformed words and sentences.

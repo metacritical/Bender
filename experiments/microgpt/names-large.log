@@ -1,0 +1,12 @@
+validation (initial): 256 docs | mean document NLL 3.719501
+105856 params | vocab 27 | batch 24 | workers 8 | config {:context 64 :heads 4 :layers 2 :width 64}
+step    1 /   60 | train NLL 3.6811
+step   10 /   60 | train NLL 2.5164
+step   20 /   60 | train NLL 2.5301
+step   30 /   60 | train NLL 2.2956
+step   40 /   60 | train NLL 2.4103
+step   50 /   60 | train NLL 2.4407
+step   60 /   60 | train NLL 2.3010
+1440 documents | 23.56 s training | 61.1 docs/s
+validation (final): 256 docs | mean document NLL 2.349522
+saved experiments/microgpt/names-large.model

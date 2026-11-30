@@ -1,0 +1,29 @@
+# AI-authored regression checks for boundary handling and prompt continuation.
+(import ./stories :as stories)
+(import ./model :as gpt)
+
+# Each input/target pair is scored exactly once. The boundary token is the
+# last target from one window and the first input to the next.
+(each text ["a" "ab" "abc" "abcd" "abcde" "abcdef" "abcdefg" "abcdefgh"]
+  (def context 4)
+  (def expected (array stories/bos))
+  (each b text (array/push expected (stories/byte-id b)))
+  (array/push expected stories/bos)
+  (def reconstructed @[])
+  (for i 0 (stories/window-count text context)
+    (def tokens (stories/window-tokens text (* i context) context))
+    (assert (<= 2 (length tokens) (+ 1 context)))
+    (if (= i 0)
+      (array/push reconstructed (tokens 0))
+      (assert (= (last reconstructed) (tokens 0))))
+    (for j 1 (length tokens) (array/push reconstructed (tokens j))))
+  (assert (deep= expected reconstructed)))
+
+(def model (gpt/init-model (math/rng 42) (+ 1 stories/bos)
+                          {:layers 1 :width 16 :heads 4 :context 8}))
+(def prefix "Once upon a time, ")
+(def out (stories/continue-story (math/rng 42) model prefix 24 0.6))
+(assert (= prefix (string/slice out 0 (length prefix))))
+(assert (<= (length prefix) (length out) (+ (length prefix) 24)))
+(assert (= out (stories/continue-story (math/rng 42) model prefix 24 0.6)))
+(print "Story windows cover every target once; long prompts survive context rollover and sampling is deterministic.")

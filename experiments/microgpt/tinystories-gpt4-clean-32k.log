@@ -1,0 +1,25 @@
+32768 params | context 64 | 1024 training stories, 13619 windows | 8 workers
+validation (initial): 128 stories, 7811 byte/EOS targets | NLL 4.666557 | perplexity 106.331
+step 1/450 | train window-mean NLL 4.68738 | 1024 targets
+step 25/450 | train window-mean NLL 2.43266 | 25074 targets
+step 50/450 | train window-mean NLL 2.25655 | 49750 targets
+step 75/450 | train window-mean NLL 2.24406 | 74400 targets
+step 100/450 | train window-mean NLL 2.30558 | 99229 targets
+step 125/450 | train window-mean NLL 2.24481 | 123819 targets
+step 150/450 | train window-mean NLL 2.14582 | 148618 targets
+step 175/450 | train window-mean NLL 2.11015 | 173520 targets
+step 200/450 | train window-mean NLL 2.11247 | 198351 targets
+step 225/450 | train window-mean NLL 1.97911 | 222810 targets
+step 250/450 | train window-mean NLL 1.98716 | 247823 targets
+step 275/450 | train window-mean NLL 2.02550 | 272678 targets
+step 300/450 | train window-mean NLL 1.93890 | 297426 targets
+step 325/450 | train window-mean NLL 1.92125 | 322216 targets
+step 350/450 | train window-mean NLL 1.81009 | 346339 targets
+step 375/450 | train window-mean NLL 1.74982 | 370937 targets
+step 400/450 | train window-mean NLL 1.76548 | 395705 targets
+step 425/450 | train window-mean NLL 1.83491 | 420468 targets
+step 450/450 | train window-mean NLL 1.84200 | 444754 targets
+7200 windows | 444754 targets | loop time 1068.58 s | 416.2 targets/s
+validation (final): 128 stories, 7811 byte/EOS targets | NLL 1.736884 | perplexity 5.680
+saved experiments/microgpt/tinystories-gpt4-clean-32k.model
+validation (reload): 128 stories, 7811 byte/EOS targets | NLL 1.736884 | perplexity 5.680

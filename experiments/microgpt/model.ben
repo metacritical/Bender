@@ -1,0 +1,202 @@
+# AI-authored Bender port sketch of Andrej Karpathy's microgpt.
+# Model and scalar autodiff used by train.ben.
+
+# Scalar reverse-mode AD. A value is @[number gradient]. A tape entry
+# remembers an output and up to two (input, local derivative) pairs.
+(defn value [x] @[x 0.0])
+
+(defn record [tape x a da &opt b db]
+  (def y (value x))
+  (when tape (array/push tape [y a da b db]))
+  y)
+
+(defn v+ [t a b] (record t (+ (a 0) (b 0)) a 1 b 1))
+(defn v* [t a b] (record t (* (a 0) (b 0)) a (b 0) b (a 0)))
+(defn scale [t a k] (record t (* (a 0) k) a k))
+(defn shift [t a k] (record t (+ (a 0) k) a 1))
+
+(defn vpow [t a p]
+  (record t (math/pow (a 0) p) a (* p (math/pow (a 0) (- p 1)))))
+
+(defn vexp [t a]
+  (def x (math/exp (a 0)))
+  (record t x a x))
+
+(defn vlog [t a] (record t (math/log (a 0)) a (/ 1.0 (a 0))))
+(defn relu [t a] (record t (max 0.0 (a 0)) a (if (> (a 0) 0) 1 0)))
+
+(defn backward [tape loss]
+  (put loss 1 1.0)
+  (loop [i :down-to [(- (length tape) 1) 0]]
+    (def entry (tape i))
+    (if (= :dot (entry 0))
+      (let [[_ y a b start stop] entry
+            dy (y 1)]
+        (loop [j :down-to [(- stop 1) start]]
+          (def x (a j))
+          (def w (b j))
+          (put x 1 (+ (x 1) (* dy (w 0))))
+          (put w 1 (+ (w 1) (* dy (x 0))))))
+      (let [[y a da b db] entry
+            dy (y 1)]
+        (put a 1 (+ (a 1) (* dy da)))
+        (when b (put b 1 (+ (b 1) (* dy db))))))))
+
+# Integer token IDs for the ASCII names corpus. Bender strings are bytes.
+(defn tokenize [s ids bos]
+  (def tokens @[bos])
+  (each byte s (array/push tokens (ids byte)))
+  (array/push tokens bos)
+  tokens)
+
+(defn shuffle! [rng xs]
+  (loop [i :down-to [(- (length xs) 1) 1]]
+    (def j (math/rng-int rng (+ i 1)))
+    (def old (xs i))
+    (put xs i (xs j))
+    (put xs j old)))
+
+(defn normal [rng]
+  (def u (- 1.0 (math/rng-uniform rng)))
+  (def v (math/rng-uniform rng))
+  (* (math/sqrt (* -2.0 (math/log u))) (math/cos (* 2.0 math/pi v))))
+
+(defn matrix [rng params rows cols]
+  (seq [i :range [0 rows]]
+    (seq [j :range [0 cols]]
+      (def p (value (* 0.08 (normal rng))))
+      (array/push params p)
+      p)))
+
+(def tiny {:layers 1 :width 16 :heads 4 :context 16})
+(def wide {:layers 2 :width 32 :heads 4 :context 32})
+(def large {:layers 2 :width 64 :heads 4 :context 64})
+
+(defn init-model [rng vocab-size &opt config]
+  (default config tiny)
+  (def {:layers n-layer :width n-embd :heads n-head :context block-size} config)
+  (assert (and (int? n-layer) (<= 1 n-layer 8)
+               (int? n-embd) (<= 1 n-embd 256)
+               (int? n-head) (<= 1 n-head n-embd) (= 0 (mod n-embd n-head))
+               (int? block-size) (<= 1 block-size 256)) "invalid model config")
+  (def params @[])
+  (defn mat [rows cols] (matrix rng params rows cols))
+  (def wte (mat vocab-size n-embd))
+  (def wpe (mat block-size n-embd))
+  (def lm-head (mat vocab-size n-embd))
+  (def layers
+    (seq [i :range [0 n-layer]]
+      {:wq (mat n-embd n-embd) :wk (mat n-embd n-embd)
+       :wv (mat n-embd n-embd) :wo (mat n-embd n-embd)
+       :fc1 (mat (* 4 n-embd) n-embd) :fc2 (mat n-embd (* 4 n-embd))}))
+  {:wte wte :wpe wpe :lm-head lm-head :layers layers :params params :config config})
+
+(defn vsum [t xs]
+  (var s (value 0.0))
+  (each x xs (set s (v+ t s x)))
+  s)
+
+# Same scalar math, but record one operation per dot product, not per multiply/add.
+(defn dot [t a b start stop]
+  (var s 0.0)
+  (for i start stop (+= s (* ((a i) 0) ((b i) 0))))
+  (def y (value s))
+  (when t (array/push t [:dot y a b start stop]))
+  y)
+
+(defn linear [t x w]
+  (map (fn [row] (dot t x row 0 (length x))) w))
+
+(defn vec-add [t a b]
+  (map (fn [x y] (v+ t x y)) a b))
+
+(defn softmax [t logits]
+  (var peak ((logits 0) 0))
+  (each x logits (set peak (max peak (x 0))))
+  (def exps (map (fn [x] (vexp t (shift t x (- peak)))) logits))
+  (def inv (vpow t (vsum t exps) -1.0))
+  (map (fn [e] (v* t e inv)) exps))
+
+(defn rmsnorm [t x]
+  (def ms (scale t (dot t x x 0 (length x)) (/ 1.0 (length x))))
+  (def gain (vpow t (shift t ms 1e-5) -0.5))
+  (map (fn [v] (v* t v gain)) x))
+
+(defn new-cache [model] (map (fn [_] [@[] @[]]) (model :layers)))
+
+(defn attention [t q ks vs n-head]
+  (def head-dim (div (length q) n-head))
+  (def out @[])
+  (def inv-sqrt (/ 1.0 (math/sqrt head-dim)))
+  (for h 0 n-head
+    (def start (* h head-dim))
+    (def stop (+ start head-dim))
+    (def scores (map (fn [k] (scale t (dot t q k start stop) inv-sqrt)) ks))
+    (def weights (softmax t scores))
+    (for j start stop
+      (var s (value 0.0))
+      (for i 0 (length vs)
+        (set s (v+ t s (v* t (weights i) ((vs i) j)))))
+      (array/push out s)))
+  out)
+
+(defn gpt [t model token pos cache]
+  (var x (rmsnorm t (vec-add t ((model :wte) token) ((model :wpe) pos))))
+  (for i 0 (length (model :layers))
+    (def w ((model :layers) i))
+    (def [ks vs] (cache i))
+    (def z (rmsnorm t x))
+    (def q (linear t z (w :wq)))
+    (array/push ks (linear t z (w :wk)))
+    (array/push vs (linear t z (w :wv)))
+    (set x (vec-add t x (linear t (attention t q ks vs ((model :config) :heads)) (w :wo))))
+    (def hidden (linear t (rmsnorm t x) (w :fc1)))
+    (def activated (map (fn [v] (relu t v)) hidden))
+    (set x (vec-add t x (linear t activated (w :fc2)))))
+  (linear t x (model :lm-head)))
+
+(defn document-loss [t model tokens]
+  (def n (min ((model :config) :context) (- (length tokens) 1)))
+  (def cache (new-cache model))
+  (var total (value 0.0))
+  (for pos 0 n
+    (def logits (gpt t model (tokens pos) pos cache))
+    (def p ((softmax t logits) (tokens (+ pos 1))))
+    (set total (v+ t total (scale t (vlog t p) -1.0))))
+  (scale t total (/ 1.0 n)))
+
+(defn adam! [params m v step steps]
+  (def lr (* 0.01 (- 1.0 (/ step steps))))
+  (def c1 (- 1.0 (math/pow 0.85 (+ step 1))))
+  (def c2 (- 1.0 (math/pow 0.99 (+ step 1))))
+  (for i 0 (length params)
+    (def p (params i))
+    (def g (p 1))
+    (def mi (+ (* 0.85 (m i)) (* (- 1.0 0.85) g)))
+    (def vi (+ (* 0.99 (v i)) (* (- 1.0 0.99) g g)))
+    (put m i mi)
+    (put v i vi)
+    (put p 0 (- (p 0) (/ (* lr (/ mi c1)) (+ (math/sqrt (/ vi c2)) 1e-8))))
+    (put p 1 0.0)))
+
+(defn categorical [rng probs]
+  (def u (math/rng-uniform rng))
+  (var c 0.0)
+  (var i 0)
+  (while (< i (- (length probs) 1))
+    (set c (+ c ((probs i) 0)))
+    (if (< u c) (break))
+    (++ i))
+  i)
+
+(defn sample-name [rng model alphabet bos]
+  (def cache (new-cache model))
+  (def bytes @"")
+  (var token bos)
+  (for pos 0 ((model :config) :context)
+    (def logits (gpt nil model token pos cache)) # nil disables tape recording
+    (def probs (softmax nil (map (fn [v] (scale nil v (/ 1.0 0.5))) logits)))
+    (set token (categorical rng probs))
+    (when (= token bos) (break))
+    (buffer/push-byte bytes (alphabet token)))
+  (string bytes))

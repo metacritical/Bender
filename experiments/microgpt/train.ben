@@ -1,0 +1,205 @@
+# AI-authored multicore training example for Karpathy's MicroGPT.
+# train TRAIN.txt MODEL [tiny|wide|large] [steps] [batch] [workers] [VALIDATION.txt]
+# eval MODEL VALIDATION.txt | sample MODEL [count]
+(import ./model :as gpt)
+
+(defn open-corpus [path]
+  (or (file/open path :rb) (error (string "could not open " path))))
+
+(defn corpus-alphabet [path]
+  (def present @{})
+  (def f (open-corpus path))
+  (defer (file/close f)
+    (while (def line (file/read f :line))
+      (each byte (string/trim line) (put present byte true))))
+  (assert (> (length present) 0) "empty training corpus")
+  (sorted (keys present)))
+
+(defn token-ids [alphabet]
+  (def ids @{})
+  (for i 0 (length alphabet) (put ids (alphabet i) i))
+  ids)
+
+(defn encode [text ids bos context]
+  (def prefix (string/slice text 0 (min (length text) context)))
+  (each b prefix (assert (not (nil? (get ids b))) "unknown byte in input"))
+  (gpt/tokenize prefix ids bos))
+
+(defn next-tokens [file ids bos context]
+  (var tokens nil)
+  (while (nil? tokens)
+    (def line (file/read file :line))
+    (if line
+      (let [text (string/trim line)]
+        (when (> (length text) 0) (set tokens (encode text ids bos context))))
+      (file/seek file :set 0)))
+  tokens)
+
+(defn weight-vector [model] (map (fn [p] (p 0)) (model :params)))
+
+(defn load-weights! [model weights]
+  (def params (model :params))
+  (assert (= (length params) (length weights)) "incorrect parameter count")
+  (for i 0 (length params)
+    (put (params i) 0 (weights i))
+    (put (params i) 1 0.0))
+  model)
+
+(defn shard-gradient [model docs]
+  (def params (model :params))
+  (var total 0.0)
+  (each tokens docs
+    (def tape @[])
+    (def loss (gpt/document-loss tape model tokens))
+    (gpt/backward tape loss)
+    (+= total (loss 0)))
+  (def grads (map (fn [p] (p 1)) params))
+  (each p params (put p 1 0.0))
+  [total grads])
+
+(defn evaluate-shards [model shards]
+  (map (fn [docs] (shard-gradient model docs)) shards))
+
+(defn worker [[inbox replies vocab config]]
+  (def model (gpt/init-model (math/rng 0) vocab config))
+  (while (def job (ev/take inbox))
+    (def [weights start shards] job)
+    (ev/give replies (protect
+      (load-weights! model weights)
+      [start (evaluate-shards model shards)]))))
+
+(defn start-workers [n vocab config]
+  (def replies (ev/thread-chan n))
+  [(seq [_ :range [0 n]]
+     (def inbox (ev/thread-chan 1))
+     [inbox (thread/new worker [inbox replies vocab config])]) replies])
+
+(defn stop-workers [[workers replies]]
+  (each [inbox _] workers (:close inbox))
+  (each [_ handle] workers (thread/join handle))
+  (:close replies))
+
+(defn parallel-gradients [[workers replies] model shards]
+  (def snapshot (weight-vector model))
+  (def group-size (div (+ (length shards) (- (length workers) 1)) (length workers)))
+  (def groups (partition group-size shards))
+  (for i 0 (length groups)
+    (ev/give ((workers i) 0) [snapshot (* i group-size) (groups i)]))
+  (def ordered (array/new-filled (length shards) nil))
+  (var failure nil)
+  (repeat (length groups)
+    (def [ok response] (ev/take replies))
+    (if ok
+      (let [[start results] response]
+        (for j 0 (length results) (put ordered (+ start j) (results j))))
+      (set failure (string response))))
+  (when failure (error (string "gradient worker failed: " failure)))
+  ordered)
+
+(defn reduce-gradients! [params results batch]
+  (var total 0.0)
+  (each [loss grads] results
+    (+= total loss)
+    (for i 0 (length params)
+      (def p (params i))
+      (put p 1 (+ (p 1) (grads i)))))
+  (each p params (put p 1 (/ (p 1) batch)))
+  (/ total batch))
+
+(defn validation-loss [model alphabet path]
+  (def f (open-corpus path))
+  (def ids (token-ids alphabet))
+  (def context ((model :config) :context))
+  (var total 0.0)
+  (var count 0)
+  (defer (file/close f)
+    (while (def line (file/read f :line))
+      (def text (string/trim line))
+      (when (> (length text) 0)
+        (def tokens (encode text ids (length alphabet) context))
+        (+= total ((gpt/document-loss nil model tokens) 0))
+        (++ count))))
+  (assert (> count 0) "empty validation corpus")
+  [count (/ total count)])
+
+(defn validation-report [phase model alphabet path]
+  (def [count loss] (validation-loss model alphabet path))
+  (printf "validation (%s): %d docs | mean document NLL %.6f" phase count loss))
+
+(defn save-model [path model alphabet]
+  (spit path (marshal {:format :bender-microgpt-v1 :config (model :config)
+                      :alphabet alphabet :bos (length alphabet)
+                      :weights (weight-vector model)})))
+
+(defn load-model [path]
+  # Only unmarshal trusted files. The original tiny checkpoint also used v1.
+  (def obj (unmarshal (slurp path)))
+  (assert (= :bender-microgpt-v1 (obj :format)) "unsupported model file")
+  (def alphabet (obj :alphabet))
+  (def bos (obj :bos))
+  (assert (= bos (length alphabet)) "invalid BOS token")
+  (def model (gpt/init-model (math/rng 0) (+ bos 1) (obj :config)))
+  [(load-weights! model (obj :weights)) alphabet bos])
+
+(defn trainer [path path-val config steps batch workers]
+  (def alphabet (corpus-alphabet path))
+  (def bos (length alphabet))
+  (def ids (token-ids alphabet))
+  (def model (gpt/init-model (math/rng 42) (+ bos 1) config))
+  (def params (model :params))
+  (def m (array/new-filled (length params) 0.0))
+  (def v (array/new-filled (length params) 0.0))
+  (when path-val (validation-report "initial" model alphabet path-val))
+  (def f (open-corpus path))
+  # Stable logical shards and reduction order independent of worker count.
+  (def shard-size (min 4 (max 1 (div batch 8))))
+  (def n (min workers (div (+ batch (- shard-size 1)) shard-size)))
+  (def pool (when (> n 1) (start-workers n (+ bos 1) config)))
+  (defer (do (when pool (stop-workers pool)) (file/close f))
+    (printf "%d params | vocab %d | batch %d | workers %d | config %q"
+            (length params) (+ bos 1) batch n config)
+    (flush)
+    (def start (os/clock :monotonic))
+    (for step 0 steps
+      (def docs (seq [_ :range [0 batch]] (next-tokens f ids bos (config :context))))
+      (def shards (partition shard-size docs))
+      (def results (if pool (parallel-gradients pool model shards) (evaluate-shards model shards)))
+      (def loss (reduce-gradients! params results batch))
+      (gpt/adam! params m v step steps)
+      (when (or (= step 0) (= 0 (mod (+ step 1) 10)) (= (+ step 1) steps))
+        (printf "step %4d / %4d | train NLL %.4f" (+ step 1) steps loss)
+        (flush)))
+    (def wall (- (os/clock :monotonic) start))
+    (printf "%d documents | %.2f s training | %.1f docs/s" (* steps batch) wall (/ (* steps batch) wall)))
+  (when path-val (validation-report "final" model alphabet path-val))
+  [model alphabet])
+
+(defn positive-arg [args i fallback]
+  (def n (scan-number (get args i fallback)))
+  (assert (and (int? n) (> n 0)) "expected a positive integer argument")
+  n)
+
+(defn main [& args]
+  (case (get args 1)
+    "train" (do
+      (def path (get args 2))
+      (def out (get args 3))
+      (assert (and path out) "usage: train TRAIN.txt MODEL [tiny|wide|large] [steps] [batch] [workers] [VALIDATION.txt]")
+      (assert (not (os/stat out)) "output exists; choose a new model path")
+      (def config (case (get args 4 "wide")
+                    "tiny" gpt/tiny "wide" gpt/wide "large" gpt/large (error "unknown preset")))
+      (def workers (positive-arg args 7 "8"))
+      (assert (<= workers 64) "expected at most 64 workers")
+      (def [model alphabet] (trainer path (get args 8) config (positive-arg args 5 "60")
+                                      (positive-arg args 6 "16") workers))
+      (save-model out model alphabet)
+      (print "saved " out))
+    "eval" (do
+      (def [model alphabet _] (load-model (get args 2)))
+      (validation-report "reload" model alphabet (get args 3)))
+    "sample" (do
+      (def [model alphabet bos] (load-model (get args 2)))
+      (def rng (math/rng 42))
+      (repeat (positive-arg args 3 "10") (print (gpt/sample-name rng model alphabet bos))))
+    (error "expected train, eval, or sample"))
+  0)

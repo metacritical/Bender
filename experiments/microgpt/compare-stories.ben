@@ -1,0 +1,41 @@
+# AI-authored paired evaluation of two models on identical, overlap-filtered windows.
+# Usage: compare-stories.ben MODEL-A MODEL-B TRAIN-A TRAIN-B VALIDATION
+(import ./stories :as stories)
+(import ./model :as gpt)
+
+(defn append-window-keys! [keys path context]
+  (each text (stories/read-stories path)
+    (for i 0 (stories/window-count text context)
+      (put keys (tuple ;(stories/window-tokens text (* i context) context)) true))))
+
+(defn main [& args]
+  (assert (= 6 (length args)) "usage: compare-stories.ben MODEL-A MODEL-B TRAIN-A TRAIN-B VALIDATION")
+  (def a (stories/load-story-model (args 1)))
+  (def b (stories/load-story-model (args 2)))
+  (def context ((a :config) :context))
+  (assert (= context ((b :config) :context)) "comparison requires the same context length")
+  (def train-keys @{})
+  (append-window-keys! train-keys (args 3) context)
+  (append-window-keys! train-keys (args 4) context)
+  (def rng (math/rng 2341)) # same one-window-per-story draw as stories.ben
+  (var sum-a 0.0)
+  (var sum-b 0.0)
+  (var n-bytes 0)
+  (var n-windows 0)
+  (var skipped 0)
+  (each text (stories/read-stories (args 5))
+    (def start (* context (math/rng-int rng (stories/window-count text context))))
+    (def tokens (stories/window-tokens text start context))
+    (if (get train-keys (tuple ;tokens))
+      (++ skipped)
+      (do
+        (def n (- (length tokens) 1))
+        (+= sum-a (* n ((gpt/document-loss nil a tokens) 0)))
+        (+= sum-b (* n ((gpt/document-loss nil b tokens) 0)))
+        (+= n-bytes n)
+        (++ n-windows))))
+  (assert (> n-bytes 0) "no non-overlapping windows")
+  (printf "%d paired windows, %d byte/EOS targets, %d exact training-window matches excluded"
+          n-windows n-bytes skipped)
+  (printf "A: NLL %.6f | B: NLL %.6f" (/ sum-a n-bytes) (/ sum-b n-bytes))
+  0)

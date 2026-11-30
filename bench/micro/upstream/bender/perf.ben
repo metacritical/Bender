@@ -1,0 +1,242 @@
+# AI-authored Bender port of the JuliaLang/Microbenchmarks suite.
+#
+# Runs the eight programs defined by
+# https://github.com/JuliaLang/Microbenchmarks with the official sizes and
+# algorithms, and prints one `bender,<name>,<milliseconds>` CSV row per
+# benchmark, matching julia/perf.jl, c/perf.c and the other upstream ports.
+#
+# The in-process timing loop mirrors the upstream `@timeit` macro: one warm-up
+# pass is discarded, then NITER timed passes are run and the minimum kept.
+# `matrix_multiply` uses CBLAS (Accelerate on Darwin, OpenBLAS elsewhere) so it
+# is compared against the BLAS-based ports rather than against a naive loop.
+# `matrix_statistics` uses explicit loops, the same algorithm the JavaScript
+# port uses; Julia and Python delegate that benchmark to BLAS.
+
+(def NITER 5)
+(defn clock [] (os/clock :monotonic))
+
+(defn timeit [name thunk]
+  (var check (thunk))
+  (var best math/inf)
+  (for _ 0 NITER
+    (def t0 (clock))
+    (set check (thunk))
+    (def dt (- (clock) t0))
+    (when (< dt best) (set best dt))
+    (gccollect))
+  (printf "bender,%s,%.6f" name (* 1000.0 best))
+  (flush))
+
+# ------------------------------------------------------------- fibonacci ---
+(defn fib {:hint {:params [:long] :returns :long}} [n]
+  (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+
+# ----------------------------------------------------------- parse hex -----
+(defn parseintperf [t]
+  (def rng (math/rng 1776))
+  (var n 0)
+  (for _ 0 t
+    (set n (math/floor (* 4294967296.0 (math/rng-uniform rng))))
+    (def s (string/format "%x" n))
+    (def m (scan-number s 16))
+    (assert (= m n) "hex round trip"))
+  n)
+
+# ------------------------------------------------------------ mandelbrot ---
+(defn mandel {:hint {:params [:double :double] :returns :long}} [cr ci]
+  (var zr cr) (var zi ci) (var n 0)
+  (while (< n 80)
+    (if (> (+ (* zr zr) (* zi zi)) 4.0) (break n))
+    (def t (+ (- (* zr zr) (* zi zi)) cr))
+    (set zi (+ (* 2.0 zr zi) ci))
+    (set zr t)
+    (++ n))
+  n)
+
+(defn mandelperf []
+  (var total 0)
+  (for i 0 21
+    (def ci (/ (- i 10) 10.0))
+    (for j 0 26
+      (def cr (/ (- j 20) 10.0))
+      (+= total (mandel cr ci))))
+  total)
+
+# --------------------------------------------------------------- qsort ----
+(defn qsort! {:hint {:params [:array :long :long] :returns :array}}
+  [a lo0 hi0]
+  (var lo lo0) (var hi hi0)
+  (var i lo) (var j hi)
+  (while (< i hi)
+    (def pivot (a (brshift (+ lo hi) 1)))
+    (while (<= i j)
+      (while (< (a i) pivot) (++ i))
+      (while (> (a j) pivot) (-- j))
+      (when (<= i j)
+        (def t (a i))
+        (put a i (a j))
+        (put a j t)
+        (++ i) (-- j)))
+    (when (< lo j) (qsort! a lo j))
+    (set lo i) (set j hi))
+  a)
+
+(defn sortperf [n]
+  (def rng (math/rng 1776))
+  (def a (array/new-filled n 0.0))
+  (for i 0 n (put a i (math/rng-uniform rng)))
+  (qsort! a 0 (- n 1))
+  (a (brshift n 1)))
+
+# ---------------------------------------------------------------- pi sum ---
+(def pisum-vol (array/new-filled 1 0.0))
+
+(defn pisum []
+  (for _ 0 500
+    (var s 0.0)
+    (for k 1 10001
+      (+= s (/ 1.0 (* k k))))
+    (put pisum-vol 0 s))
+  (pisum-vol 0))
+
+# ------------------------------------------------------- matrix helpers ---
+(defn fill-rand! {:hint {:params [:array] :returns :array}} [a rng]
+  (for i 0 (length a) (put a i (math/rng-uniform rng)))
+  a)
+
+(defn randn-state [] (array/new-filled 2 0.0))
+
+(defn randn! [st rng]
+  (if (> (st 0) 0.0)
+    (do (put st 0 0.0) (st 1))
+    (do
+      (var u 0.0) (var v 0.0) (var s 1.0)
+      (while (or (>= s 1.0) (= s 0.0))
+        (set u (- (* 2.0 (math/rng-uniform rng)) 1.0))
+        (set v (- (* 2.0 (math/rng-uniform rng)) 1.0))
+        (set s (+ (* u u) (* v v))))
+      (def mul (math/sqrt (/ (* -2.0 (math/log s)) s)))
+      (put st 0 1.0)
+      (put st 1 (* v mul))
+      (* u mul))))
+
+(defn fill-randn! [a rng st]
+  (for i 0 (length a) (put a i (randn! st rng)))
+  a)
+
+(defn matmul! {:hint {:params [:array :array :array :long] :returns :array}}
+  [c a b n]
+  (for i 0 (* n n) (put c i 0.0))
+  (for i 0 n
+    (for k 0 n
+      (def aik (a (+ (* i n) k)))
+      (for j 0 n
+        (def idx (+ (* i n) j))
+        (put c idx (+ (c idx) (* aik (b (+ (* k n) j))))))))
+  c)
+
+(defn gram! {:hint {:params [:array :array :long :long] :returns :array}}
+  [g a m n]
+  (for i 0 n
+    (for j 0 n
+      (var s 0.0)
+      (for k 0 m
+        (+= s (* (a (+ (* k n) i)) (a (+ (* k n) j)))))
+      (put g (+ (* i n) j) s)))
+  g)
+
+(defn trace4 [g n]
+  (def g2 (matmul! (array/new-filled (* n n) 0.0) g g n))
+  (def g4 (matmul! (array/new-filled (* n n) 0.0) g2 g2 n))
+  (var tr 0.0)
+  (for i 0 n (+= tr (g4 (+ (* i n) i))))
+  tr)
+
+(defn mean [x]
+  (var s 0.0)
+  (for i 0 (length x) (+= s (x i)))
+  (/ s (length x)))
+
+(defn sample-std [x]
+  (def mu (mean x))
+  (var s 0.0)
+  (for i 0 (length x)
+    (def d (- (x i) mu))
+    (+= s (* d d)))
+  (math/sqrt (/ s (- (length x) 1))))
+
+(defn randmatstat [t]
+  (def rng (math/rng 1776))
+  (def st (randn-state))
+  (def v (array/new-filled t 0.0))
+  (def w (array/new-filled t 0.0))
+  (for it 0 t
+    (def a (fill-randn! (array/new-filled 25 0.0) rng st))
+    (def b (fill-randn! (array/new-filled 25 0.0) rng st))
+    (def c (fill-randn! (array/new-filled 25 0.0) rng st))
+    (def d (fill-randn! (array/new-filled 25 0.0) rng st))
+    (def P (array/new-filled 100 0.0))
+    (def Q (array/new-filled 100 0.0))
+    (for i 0 5
+      (for j 0 5
+        (def x (a (+ (* i 5) j)))
+        (put P (+ (* i 20) j) x)
+        (put P (+ (* i 20) (+ j 5)) (b (+ (* i 5) j)))
+        (put P (+ (* i 20) (+ j 10)) (c (+ (* i 5) j)))
+        (put P (+ (* i 20) (+ j 15)) (d (+ (* i 5) j)))
+        (put Q (+ (* i 10) j) x)
+        (put Q (+ (* i 10) (+ j 5)) (b (+ (* i 5) j)))
+        (put Q (+ (* (+ i 5) 10) j) (c (+ (* i 5) j)))
+        (put Q (+ (* (+ i 5) 10) (+ j 5)) (d (+ (* i 5) j)))))
+    (put v it (trace4 (gram! (array/new-filled 400 0.0) P 5 20) 20))
+    (put w it (trace4 (gram! (array/new-filled 100 0.0) Q 10 10) 10)))
+  (/ (sample-std v) (mean v)))
+
+# --------------------------------------------------- matrix multiply BLAS --
+(def blas-lib (or (os/getenv "BENDER_BLAS_LIB")
+                  "/System/Library/Frameworks/Accelerate.framework/Accelerate"))
+(ffi/context blas-lib)
+(ffi/defbind cblas_dgemm :void
+  [order :int transa :int transb :int m :int n :int k :int alpha :double
+   a :ptr lda :int b :ptr ldb :int beta :double c :ptr ldc :int])
+
+(defn buffer-rand! [buf n rng]
+  (for _ 0 n (buffer/push-float64 buf :native (math/rng-uniform rng)))
+  buf)
+
+(defn randmatmul [n]
+  (def rng (math/rng 1776))
+  (def count (* n n))
+  (def a (buffer-rand! (buffer/new (* count 8)) count rng))
+  (def b (buffer-rand! (buffer/new (* count 8)) count rng))
+  (def c (buffer/new (* count 8)))
+  (for _ 0 count (buffer/push-float64 c :native 0.0))
+  (cblas_dgemm 102 111 111 n n n 1.0 a n b n 0.0 c n)
+  (ffi/read :double c 0))
+
+# ---------------------------------------------------------------- print ---
+(defn printfd [n]
+  (def f (file/open "/dev/null" :w))
+  (def buf (buffer/new 65536))
+  (for i 1 (+ n 1)
+    (buffer/push-string buf (string/format "%d %d\n" i (+ i 1)))
+    (when (> (length buf) 60000)
+      (file/write f buf)
+      (buffer/clear buf)))
+  (file/write f buf)
+  (file/close f)
+  n)
+
+# ----------------------------------------------------------------- main ---
+(defn main [&]
+  (timeit "recursion_fibonacci" (fn [] (fib 20)))
+  (timeit "parse_integers" (fn [] (parseintperf 1000)))
+  (timeit "userfunc_mandelbrot" mandelperf)
+  (timeit "recursion_quicksort" (fn [] (sortperf 5000)))
+  (timeit "iteration_pi_sum" pisum)
+  (timeit "matrix_statistics" (fn [] (randmatstat 1000)))
+  (timeit "matrix_multiply" (fn [] (randmatmul 1000)))
+  (timeit "print_to_file" (fn [] (printfd 100000))))
+
+(main)
+(os/exit 0)

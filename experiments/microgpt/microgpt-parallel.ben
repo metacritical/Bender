@@ -1,0 +1,57 @@
+# AI-authored multicore MicroGPT entrypoint.
+# Training/evaluation: microgpt-parallel.ben train|eval|sample ...
+# Original inference benchmark: microgpt-parallel.ben CORPUS [STEPS] [SAMPLES] [WORKERS] [REPEATS]
+(import ./train :as trainer)
+(import ./model :as gpt)
+(import ./microgpt :as scalar :only [train])
+
+(defn timed [run]
+  (def start (os/clock :monotonic))
+  (def names (run))
+  [names (- (os/clock :monotonic) start)])
+
+(defn median [times]
+  (def xs (sorted times))
+  (def i (div (length xs) 2))
+  (if (odd? (length xs)) (xs i) (/ (+ (xs (- i 1)) (xs i)) 2.0)))
+
+(defn bench [sample count workers repeats]
+  (def seeds (range 1 (+ count 1)))
+  (def chunk (max 1 (min 4096 (div count (* workers 4)))))
+  (def serial (fn [] (map sample seeds)))
+  (def parallel (fn [] (proc/map sample seeds {:workers workers :chunk chunk})))
+  (assert (deep= (serial) (parallel)) "parallel and serial warmups differ")
+  (def serial-times @[])
+  (def parallel-times @[])
+  (for i 0 repeats
+    (def [[s st] [p pt]] (if (even? i)
+                            [(timed serial) (timed parallel)]
+                            (let [p (timed parallel)] [(timed serial) p])))
+    (assert (deep= s p) "parallel and serial outputs differ")
+    (array/push serial-times st)
+    (array/push parallel-times pt))
+  (def serial-ms (* 1000 (median serial-times)))
+  (def parallel-ms (* 1000 (median parallel-times)))
+  (printf "%d samples | %d lanes | serial %.2f ms | parallel %.2f ms | %.2fx | exact match"
+          count workers serial-ms parallel-ms (/ serial-ms parallel-ms)))
+
+(defn main [& args]
+  (def command (get args 1 "input.txt"))
+  (if (or (= command "train") (= command "eval") (= command "sample"))
+    (trainer/main ;args)
+    (do
+      (def steps (trainer/positive-arg args 2 "1000"))
+      (def count (trainer/positive-arg args 3 "1000"))
+      (def workers (trainer/positive-arg args 4 "4"))
+      (def repeats (trainer/positive-arg args 5 "5"))
+      (assert (<= 2 workers 64) "workers must be in [2, 64]")
+      (def [_ model alphabet bos] (scalar/train command steps))
+      (defn sample [seed]
+        (gpt/sample-name (math/rng seed) model alphabet bos))
+      (def owned? (= 0 (proc/lanes)))
+      (when owned? (proc/lanes-start workers))
+      (assert (>= (proc/lanes) workers) "not enough active lanes")
+      (bench sample 20 workers repeats)
+      (unless (= count 20) (bench sample count workers repeats))
+      (when owned? (proc/lanes-stop))
+      0)))

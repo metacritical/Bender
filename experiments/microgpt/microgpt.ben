@@ -1,0 +1,46 @@
+# AI-authored Bender port of Andrej Karpathy's microgpt (single-threaded).
+# Usage: build/bender experiments/microgpt/microgpt.ben input.txt [steps]
+# One shuffled document per step; scalar autodiff and model live in ./model.
+(import ./model :as gpt)
+
+(defn train [path steps]
+  (assert (and (int? steps) (> steps 0)) "steps must be a positive integer")
+  (def docs @[])
+  (each line (string/split "\n" (slurp path))
+    (def text (string/trim line))
+    (when (> (length text) 0) (array/push docs text)))
+  (assert (> (length docs) 0) "empty input")
+  (def rng (math/rng 42))
+  (gpt/shuffle! rng docs)
+  (def present @{})
+  (each d docs (each b d (put present b true)))
+  (def alphabet (sorted (keys present)))
+  (def ids @{})
+  (for i 0 (length alphabet) (put ids (alphabet i) i))
+  (def bos (length alphabet))
+  (def vocab (+ bos 1))
+  (def model (gpt/init-model rng vocab gpt/tiny))
+  (def params (model :params))
+  (def context ((model :config) :context))
+  (printf "num docs: %d\nvocab size: %d\nnum params: %d" (length docs) vocab (length params))
+  (def m (array/new-filled (length params) 0.0))
+  (def v (array/new-filled (length params) 0.0))
+  (for step 0 steps
+    (def text (docs (mod step (length docs))))
+    (def tokens (gpt/tokenize (string/slice text 0 (min (length text) context)) ids bos))
+    (def tape @[])
+    (def loss (gpt/document-loss tape model tokens))
+    (gpt/backward tape loss)
+    (gpt/adam! params m v step steps)
+    (printf "step %4d / %4d | loss %.4f" (+ step 1) steps (loss 0))
+    (flush))
+  [rng model alphabet bos])
+
+(defn main [& args]
+  (def path (get args 1 "input.txt"))
+  (def steps (scan-number (get args 2 "1000")))
+  (def [rng model alphabet bos] (train path steps))
+  (print "--- inference (new, hallucinated samples) ---")
+  (for i 0 20
+    (printf "sample %2d: %s" (+ i 1) (gpt/sample-name rng model alphabet bos)))
+  0)

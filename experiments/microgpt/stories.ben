@@ -1,0 +1,169 @@
+# AI-authored TinyStories training/evaluation for the Bender MicroGPT experiment.
+(import ./model :as gpt)
+(import ./train :as train)
+
+(def alphabet (range 32 127)) # printable ASCII, after corpus normalization
+(def bos (length alphabet))  # shared start/end token, never a window separator
+(def config {:layers 2 :width 32 :heads 4 :context 64})
+
+(defn byte-id [b]
+  (assert (<= 32 b 126) "expected printable ASCII")
+  (- b 32))
+
+(defn read-stories [path]
+  (def f (train/open-corpus path))
+  (def stories @[])
+  (defer (file/close f)
+    (while (def raw (file/read f :line))
+      (def text (string/trim raw))
+      (unless (empty? text)
+        (each b text (byte-id b))
+        (array/push stories text))))
+  (assert (not (empty? stories)) "no stories in corpus")
+  stories)
+
+# Count input/target pairs in [BOS, story bytes..., EOS].
+(defn window-count [text context]
+  (div (+ (length text) context) context))
+
+(defn window-tokens [text start context]
+  (def last (+ (length text) 1))
+  (seq [i :range-to [start (min last (+ start context))]]
+    (if (or (= i 0) (= i last)) bos (byte-id (text (- i 1))))))
+
+(defn index-windows [stories context]
+  (def windows @[])
+  (each text stories
+    (for i 0 (window-count text context)
+      (array/push windows [text (* i context)])))
+  windows)
+
+(defn validation [model stories]
+  (def rng (math/rng 2341))
+  (def context ((model :config) :context))
+  (var total 0.0)
+  (var targets 0)
+  (each text stories
+    (def start (* context (math/rng-int rng (window-count text context))))
+    (def tokens (window-tokens text start context))
+    (def n (- (length tokens) 1))
+    (+= total (* n ((gpt/document-loss nil model tokens) 0)))
+    (+= targets n))
+  [(/ total targets) targets])
+
+(defn report [phase model stories]
+  (def [nll targets] (validation model stories))
+  (printf "validation (%s): %d stories, %d byte/EOS targets | NLL %.6f | perplexity %.3f"
+          phase (length stories) targets nll (math/exp nll))
+  (flush))
+
+(defn fit [texts holdout steps batch workers]
+  (def context (config :context))
+  (def rng (math/rng 42))
+  (def windows (index-windows texts context))
+  (gpt/shuffle! rng windows)
+  (def model (gpt/init-model (math/rng 42) (+ bos 1) config))
+  (def params (model :params))
+  (def m (array/new-filled (length params) 0.0))
+  (def v (array/new-filled (length params) 0.0))
+  (def shard-size (max 1 (div batch workers)))
+  (def n (min workers (div (+ batch (- shard-size 1)) shard-size)))
+  (printf "%d params | context %d | %d training stories, %d windows | %d workers"
+          (length params) context (length texts) (length windows) n)
+  (flush)
+  (report "initial" model holdout)
+  (def pool (when (> n 1) (train/start-workers n (+ bos 1) config)))
+  (var cursor 0)
+  (var targets 0)
+  (defer (when pool (train/stop-workers pool))
+    (def start-time (os/clock :monotonic))
+    (for step 0 steps
+      (def docs
+        (seq [_ :range [0 batch]]
+          (when (= cursor (length windows))
+            (set cursor 0)
+            (gpt/shuffle! rng windows))
+          (def [text offset] (windows cursor))
+          (++ cursor)
+          (def tokens (window-tokens text offset context))
+          (+= targets (- (length tokens) 1))
+          tokens))
+      (def shards (partition shard-size docs))
+      (def grads (if pool (train/parallel-gradients pool model shards)
+                          (train/evaluate-shards model shards)))
+      (def loss (train/reduce-gradients! params grads batch))
+      (assert (= loss loss) "training loss is NaN")
+      (gpt/adam! params m v step steps)
+      (when (or (= step 0) (= 0 (mod (+ step 1) 25)) (= (+ step 1) steps))
+        (printf "step %d/%d | train window-mean NLL %.5f | %d targets"
+                (+ step 1) steps loss targets)
+        (flush)))
+    (def wall (- (os/clock :monotonic) start-time))
+    (printf "%d windows | %d targets | loop time %.2f s | %.1f targets/s"
+            (* batch steps) targets wall (/ targets wall)))
+  (report "final" model holdout)
+  model)
+
+(defn logits-window [model history limit]
+  (def cache (gpt/new-cache model))
+  (var logits nil)
+  (def start (max 0 (- (length history) limit)))
+  (for i start (length history)
+    (set logits (gpt/gpt nil model (history i) (- i start) cache)))
+  [cache logits (- (length history) start)])
+
+(defn continue-story [rng model prefix count temperature]
+  (assert (> temperature 0.0) "temperature must be positive")
+  (def context ((model :config) :context))
+  (def history @[bos])
+  (each b prefix (array/push history (byte-id b)))
+  (def output @"")
+  (buffer/push output prefix)
+  (var [cache logits pos] (logits-window model history context))
+  (repeat count
+    (def probs (gpt/softmax nil (map (fn [x] (gpt/scale nil x (/ 1.0 temperature))) logits)))
+    (def token (gpt/categorical rng probs))
+    (when (= token bos) (break))
+    (buffer/push-byte output (+ token 32))
+    (array/push history token)
+    (if (< pos context)
+      (do (set logits (gpt/gpt nil model token pos cache)) (++ pos))
+      (do (def [c l p] (logits-window model history (- context (max 1 (div context 4)))))
+          (set cache c) (set logits l) (set pos p))))
+  (string output))
+
+(defn load-story-model [path]
+  (def [model stored-alphabet _] (train/load-model path))
+  (assert (deep= (array ;stored-alphabet) (array ;alphabet)) "not a printable-ASCII story checkpoint")
+  model)
+
+(defn main [& args]
+  (case (get args 1)
+    "train" (do
+      (assert (>= (length args) 5) "usage: train TRAIN.txt VAL.txt OUT.model [steps] [batch] [workers]")
+      (def out (args 4))
+      (assert (not (os/stat out)) "model already exists; choose another path")
+      (def texts (read-stories (args 2)))
+      (def holdout (read-stories (args 3)))
+      (def seen @{})
+      (each text texts (put seen text true))
+      (each text holdout (assert (not (get seen text)) "validation story appears in training"))
+      (def workers (train/positive-arg args 7 "8"))
+      (assert (<= workers 64) "expected at most 64 workers")
+      (def model (fit texts holdout (train/positive-arg args 5 "450")
+                                   (train/positive-arg args 6 "16") workers))
+      (train/save-model out model alphabet)
+      (print "saved " out))
+    "eval" (do
+      (assert (= (length args) 4) "usage: eval MODEL VAL.txt")
+      (report "reload" (load-story-model (args 2)) (read-stories (args 3))))
+    "sample" (do
+      (assert (>= (length args) 3) "usage: sample MODEL [PROMPT] [BYTES] [SEED] [TEMPERATURE]")
+      (def model (load-story-model (args 2)))
+      (def temperature (scan-number (get args 6 "0.65")))
+      (assert (number? temperature) "expected numeric temperature")
+      (print (continue-story (math/rng (train/positive-arg args 5 "42")) model
+                       (get args 3 "Once upon a time, ")
+                       (train/positive-arg args 4 "240") temperature)))
+    (error "expected train, eval, or sample"))
+  0)
