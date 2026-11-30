@@ -8,7 +8,7 @@ static BenderNurseryTicket clean(void) {
     t.collection = t.expected_collection = 7;
     t.page_generation = t.global_major = t.full = t.drains = t.dispatch = 1;
     t.oracle = t.storage = t.xfb = t.weak_safe = t.registry = t.summary = 1;
-    t.b6_complete = t.available = t.root_drain = t.env_drain = 1;
+    t.extent = t.b6_complete = t.available = t.root_drain = t.env_drain = 1;
     t.vm_generation = t.expected_vm_generation = 9;
     return t;
 }
@@ -31,7 +31,7 @@ int main(void) {
             case BN_TICKET_SUMMARY: n.summary = 0; break;
             case BN_TICKET_B6: n.b6_complete = 0; break;
             case BN_TICKET_VM: n.expected_vm_generation++; break;
-            case BN_TICKET_USE: n.available = 0; break;
+            case BN_TICKET_USE: n.available = 0; break; case BN_TICKET_EXTENT: n.extent = 0; break;
         }
         assert(bn_ticket_check(&n, counts) == BN_TICKET_REFUSED);
         assert(counts[i] == 1);

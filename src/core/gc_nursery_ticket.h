@@ -11,7 +11,7 @@ typedef enum {
     BN_TICKET_SERIAL, BN_TICKET_KIND, BN_TICKET_FULL,
     BN_TICKET_DRAINS, BN_TICKET_DISPATCH, BN_TICKET_ORACLE,
     BN_TICKET_STORAGE, BN_TICKET_XFB, BN_TICKET_WEAK,
-    BN_TICKET_GENERATION, BN_TICKET_REGISTRY, BN_TICKET_SUMMARY, BN_TICKET_B6, BN_TICKET_VM, BN_TICKET_USE, BN_TICKET_CHECKS
+    BN_TICKET_GENERATION, BN_TICKET_REGISTRY, BN_TICKET_SUMMARY, BN_TICKET_B6, BN_TICKET_VM, BN_TICKET_USE, BN_TICKET_EXTENT, BN_TICKET_CHECKS
 } BenderNurseryTicketCheck;
 typedef struct {
     uint64_t collection, expected_collection, page_generation;
@@ -19,7 +19,7 @@ typedef struct {
     int registry, summary, b6_complete; /* B6 pending: physical registry binding. */
     uint64_t vm_generation, expected_vm_generation;
     int available;
-    int root_drain, env_drain;
+    int root_drain, env_drain; int extent;
 } BenderNurseryTicket;
 typedef struct {
     BenderNurseryTicket ticket;
@@ -36,7 +36,7 @@ static BenderNurseryTicketResult bn_ticket_check(BenderNurseryTicket *t,
         t->collection && t->collection == t->expected_collection,
         t->global_major, t->full, t->drains && t->root_drain && t->env_drain, t->dispatch, t->oracle,
         t->storage, t->xfb, t->weak_safe, t->page_generation != 0, t->registry, t->summary, t->b6_complete,
-        t->vm_generation && t->vm_generation == t->expected_vm_generation, t->available
+        t->vm_generation && t->vm_generation == t->expected_vm_generation, t->available, t->extent
     };
 #ifndef BENDER_NURSERY_TEST_SKIP_CONSUME
     t->available = 0; /* Consume on first attempt, including refusal. */

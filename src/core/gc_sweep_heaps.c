@@ -349,6 +349,7 @@ BENDERGC_PRIVATE void bender_heap_verify(const char *where) {
 #if BENDER_NURSERY_PAGES
     /* AI-authored: inspect the table itself, including retired listed pages. */
     BenderSlabState *np_ss = bender_vm.slab_state;
+    if (np_ss) BENDER_NP_EXTENT_VERIFY(np_ss, NULL, where);
     if (np_ss) for (size_t i = 0; i < np_ss->nursery_pages.capacity; i++) {
         BenderNurseryPageEntry *e = np_ss->nursery_pages.slots + i;
         BenderSlabPage *p = e->page;
@@ -510,3 +511,93 @@ BENDERGC_PRIVATE void bender_sweep_proc_owned(BenderFiber *f) {
 BENDERGC_PRIVATE void bender_sweep_heaps_owned(BenderFiber *f) {
     bender_sweep_fiber_owned(f);
 }
+#if BENDER_NURSERY_PAGES
+/* AI-authored transient identity index. Keys are never dereferenced until the
+ * physical registry has independently established membership exactly once. */
+typedef struct {
+    BenderNurseryPageEntry *entry;
+    size_t physical, count;
+    unsigned char *seen;
+} BenderNPExtentCheck;
+
+static BenderNPExtentCheck *bender_np_extent_check_find(
+        BenderNPExtentCheck *index, size_t capacity, const void *page) {
+    uintptr_t key = (uintptr_t) page;
+    key ^= key >> 17;
+    key *= (uintptr_t) 0xed5ad4bbU;
+    key ^= key >> 11;
+    size_t i = (size_t) key & (capacity - 1);
+    while (index[i].entry && index[i].entry->page != page)
+        i = (i + 1) & (capacity - 1);
+    return index + i;
+}
+
+void bender_np_extent_verify(void *state, BenderNurseryPageEntry *unused, const char *where) {
+    BenderSlabState *ss = state;
+    (void) unused;
+    size_t capacity = 8, tracked = 0;
+    for (size_t i = 0; i < ss->nursery_pages.capacity; i++)
+        if (ss->nursery_pages.slots[i].page) tracked++;
+    if (!tracked) return;
+    while (capacity / 2 < tracked) {
+        if (capacity > SIZE_MAX / 2) abort();
+        capacity *= 2;
+    }
+    BenderNPExtentCheck *index = bender_calloc(capacity, sizeof(*index));
+    for (size_t i = 0; i < ss->nursery_pages.capacity; i++) {
+        BenderNurseryPageEntry *e = ss->nursery_pages.slots + i;
+        if (!e->page) continue;
+        BenderNPExtentCheck *c = bender_np_extent_check_find(index, capacity, e->page);
+        if (c->entry) abort();
+        c->entry = e;
+    }
+    for (int k = 0; k < BENDER_SLAB_NCLASSES; k++)
+        for (BenderSlabPage *p = ss->pages[k]; p; p = p->next) {
+            BenderNPExtentCheck *c = bender_np_extent_check_find(index, capacity, p);
+            if (c->entry) c->physical++;
+        }
+    for (size_t i = 0; i < capacity; i++) {
+        BenderNPExtentCheck *c = index + i;
+        if (!c->entry) continue;
+        if (c->physical != 1) abort();
+        BenderNurseryPageEntry *e = c->entry;
+        BenderSlabPage *p = e->page;
+        size_t slot = bender_slab_classes[p->class_index];
+        if (e->extent_start || e->extent_end != (size_t)p->bump || e->extent_end % slot ||
+                (e->extent_end && e->extent_slot != slot)) abort();
+    }
+    for (size_t pass = 0; pass < ss->fibers_count + 3; pass++) {
+        for (int kind = 0; kind < 3; kind++) {
+            BenderGCObject *m = pass == ss->fibers_count + 2 ? bender_vm.sweep_pending[kind] :
+                pass == ss->fibers_count + 1 ? bender_vm.gc_quarantine[kind] :
+                pass == ss->fibers_count ? (kind == 0 ? bender_vm.blocks :
+                    kind == 1 ? bender_vm.string_blocks : bender_vm.weak_blocks) :
+                ss->fibers[pass]->heap_lists[kind];
+            for (; m; m = m->data.next) {
+                BenderSlabPage *p = bender_slab_page_for(m);
+                BenderNPExtentCheck *c = bender_np_extent_check_find(index, capacity, p);
+                if (!c->entry) continue;
+                BenderNurseryPageEntry *e = c->entry;
+                size_t slot = bender_slab_classes[p->class_index];
+                size_t off = (size_t)((char *)m - (char *)BENDER_SLAB_SLOTS(p));
+                if (off >= e->extent_end || off % slot) abort();
+                size_t bit = off / slot;
+                if (!c->seen) c->seen = bender_calloc((e->extent_end / slot + 7) / 8, 1);
+                if (c->seen[bit / 8] & (1u << (bit % 8))) abort();
+                c->seen[bit / 8] |= (unsigned char)(1u << (bit % 8));
+                c->count++;
+            }
+        }
+    }
+    for (size_t i = 0; i < capacity; i++) {
+        BenderNPExtentCheck *c = index + i;
+        if (!c->entry) continue;
+        BenderSlabPage *p = c->entry->page;
+        if (c->count != c->entry->extent_count || c->count != (size_t)p->live) {
+            fprintf(stderr, "heap-verify(%s): nursery extent count mismatch\n", where); abort();
+        }
+        bender_free(c->seen);
+    }
+    bender_free(index);
+}
+#endif

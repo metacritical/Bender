@@ -98,7 +98,7 @@ void bender_np_create(BenderNurseryPages *t, void *p, uint32_t owner,
     if ((t->count + 1) > t->capacity / 2) np_grow(t);
     BenderNurseryPageEntry e = {0};
     e.page = p; e.next = next; e.owner = owner; e.record = r;
-    e.state = BENDER_NP_OPEN;
+    e.state = BENDER_NP_OPEN; e.extent_exact = 1;
     e.generation = np_generation(t);
     t->slots[np_slot(t, p)] = e;
     if (next) bender_np_lookup(t, next)->prev = p;
@@ -320,5 +320,36 @@ void bender_np_chain(BenderNurseryPages *t, void *head,
         if (bender_np_lookup(t, head)) prev = head;
         head = next;
     }
+}
+#endif
+#if BENDER_NURSERY_PAGES
+/* AI-authored B3c: slot-storage-relative extents are independent of lists. */
+void bender_np_extent_reset(BenderNurseryPages *t, void *p) {
+    BenderNurseryPageEntry *e = bender_np_lookup(t, p);
+    if (!e) return;
+    e->extent_start = e->extent_end = e->extent_count = e->extent_slot = 0;
+    e->extent_exact = 1; t->summary_valid = 0;
+}
+void bender_np_extent_alloc(BenderNurseryPages *t, void *p, size_t off, size_t slot) {
+    BenderNurseryPageEntry *e = bender_np_lookup(t, p);
+    if (!e) return;
+    t->summary_valid = 0;
+    if (!slot || off != e->extent_end || (e->extent_slot && e->extent_slot != slot) || off > SIZE_MAX - slot) { e->extent_exact = 0; return; }
+    e->extent_slot = slot; e->extent_end = off + slot; e->extent_count++;
+}
+void bender_np_extent_release(BenderNurseryPages *t, void *p, size_t off) {
+    BenderNurseryPageEntry *e = bender_np_lookup(t, p);
+    if (!e) return;
+    t->summary_valid = 0;
+    if (!e->extent_slot || off < e->extent_start || off >= e->extent_end || (off - e->extent_start) % e->extent_slot || !e->extent_count) e->extent_exact = 0;
+    else e->extent_count--;
+}
+int bender_np_extent_evidence(const BenderNurseryPages *t) {
+    for (size_t i = 0; i < t->capacity; i++) {
+        const BenderNurseryPageEntry *e = t->slots + i;
+        if (e->page && (!e->extent_exact || e->extent_start > e->extent_end ||
+                (e->extent_end && (!e->extent_slot || (e->extent_end - e->extent_start) % e->extent_slot || e->extent_count > (e->extent_end - e->extent_start) / e->extent_slot)))) return 0;
+    }
+    return 1;
 }
 #endif

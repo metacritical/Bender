@@ -745,7 +745,7 @@ test-gc-nursery-summary: build/bender.h build/c/bender.c
 test-gc-nursery-ticket: build/c/bender.c
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -Isrc/core test/c/test-gc-nursery-ticket.c -o build/test-gc-nursery-ticket
 	./build/test-gc-nursery-ticket
-	@for mutation in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do \
+	@for mutation in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do \
 		$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_TICKET_TEST_BYPASS=$$mutation -Isrc/core test/c/test-gc-nursery-ticket.c -o build/test-gc-nursery-ticket-mutant || exit 1; \
 		for arena in 0 1; do \
 			BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/test-gc-nursery-ticket-mutant >build/ticket-mutant.log 2>&1; status=$$?; \
@@ -1606,3 +1606,13 @@ test-gc-nursery-real-sweep: build/bender.h build/c/bender.c
 test-tvec-format-random: $(BENDER_TARGET)
 	$(CC) $(BUILD_CFLAGS) test/c/test-tvec-format-random.c $(CLIBS) -o build/test-tvec-format-random
 	$(RUN) ./build/test-tvec-format-random
+
+# AI-authored B3c extent corruption and missing-verifier regression gates.
+.PHONY: test-gc-nursery-extent
+test-gc-nursery-extent: test-gc-nursery-real-sweep test-gc-nursery-ticket
+	@for mutation in WRONG_COUNT HIDDEN_HOLE; do \
+		$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NP_TEST_$$mutation=1 -Ibuild -Isrc/core test/c/test-gc-nursery-real-sweep.c $(CLIBS) -o build/test-gc-nursery-extent-mutant || exit 1; \
+		for arena in 0 1; do BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/test-gc-nursery-extent-mutant >build/extent-mutant.log 2>&1; status=$$?; test $$status -eq 134 || exit 1; done; \
+	done
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NP_TEST_WRONG_COUNT=1 -DBENDER_NP_TEST_SKIP_EXTENT_VERIFY=1 -Ibuild -Isrc/core test/c/test-gc-nursery-real-sweep.c $(CLIBS) -o build/test-gc-nursery-extent-skip
+	@for arena in 0 1; do BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 ./build/test-gc-nursery-extent-skip >build/extent-skip.log 2>&1; status=$$?; test $$status -eq 42 || exit 1; done

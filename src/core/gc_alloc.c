@@ -272,7 +272,7 @@ BENDERGC_PRIVATE void *bender_slab_alloc(int class_index, BenderSlabPage **page_
             page = bender_np_take_empty(&ss->nursery_pages, np_owner, class_index);
             if (page) {
                 if (page->live || page->cursor || page->owner != reqid) abort();
-                page->bump = 0; page->age = 0; page->dirty = 0;
+                page->bump = 0; page->age = 0; page->dirty = 0; bender_np_extent_reset(&ss->nursery_pages, page);
                 page->mixed = 0; page->isolated = 0;
                 np_reused = 1;
                 goto np_page_ready;
@@ -364,7 +364,7 @@ np_page_ready:
     }
     void *out = (char *) BENDER_SLAB_SLOTS(page) + page->bump;
     BENDER_SLAB_UNPOISON(out, slot);
-    page->bump += (int32_t) slot;
+    BENDER_NP_EXTENT_ALLOC(ss, page, (size_t)page->bump, slot); page->bump += (int32_t) slot;
     page->live++;
     if (NULL != req) {
         req->gc_nursery_bytes += slot;
@@ -410,7 +410,7 @@ BENDERGC_PRIVATE void bender_gc_release_on(BenderSlabState *ss, BenderGCObject *
                                            BenderSlabPage *page) { BN_RETURN();
     if (NULL != page) {
         int cls = page->class_index;
-        page->live--;
+        BENDER_NP_EXTENT_RELEASE(ss, page, mem); page->live--;
 #if BENDER_NURSERY_PAGES
         /* Dedicated pages are bump-only. Never leave free-list links into a
          * page that can be reset, even if the runtime switch later changes. */

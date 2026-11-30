@@ -32,7 +32,7 @@ typedef struct {
     uint64_t generation, observed_generation;
     uint64_t source_vm, source_generation;
     uint32_t source_owner;
-    void *source_page;
+    void *source_page; size_t extent_start, extent_end, extent_count, extent_slot; int extent_exact;
 } BenderNurseryPageEntry;
 typedef struct {
     BenderNurseryPageEntry *slots;
@@ -67,7 +67,7 @@ int bender_np_summary_safe(const BenderNurseryPages *);
 void bender_np_invalidate_page(BenderNurseryPages *, void *);
 uint64_t bender_np_generation_evidence(const BenderNurseryPages *);
 int bender_np_registry_evidence(const BenderNurseryPages *);
-size_t bender_np_entry_bytes(void);
+void bender_np_extent_verify(void *, BenderNurseryPageEntry *, const char *); size_t bender_np_entry_bytes(void); void bender_np_extent_alloc(BenderNurseryPages *, void *, size_t, size_t); void bender_np_extent_release(BenderNurseryPages *, void *, size_t); void bender_np_extent_reset(BenderNurseryPages *, void *); int bender_np_extent_evidence(const BenderNurseryPages *);
 size_t bender_np_bytes(const BenderNurseryPages *);
 /* Visits newest to oldest; malformed, cross-owner or cyclic chains abort.
  * Callback may remove only the current entry; no other table mutation is
@@ -82,4 +82,16 @@ void bender_np_chain(BenderNurseryPages *, void *,
 #define BENDER_NP_REMOVE_TEARDOWN(ss, page) ((void) 0)
 #define BENDER_NP_CLEAR(ss) ((void) 0)
 #endif
+#endif
+#if BENDER_NURSERY_PAGES
+#ifdef BENDER_NP_TEST_SKIP_EXTENT_VERIFY
+#define BENDER_NP_EXTENT_VERIFY(ss,e,w) ((void)0)
+#else
+#define BENDER_NP_EXTENT_VERIFY(ss,e,w) bender_np_extent_verify(ss,e,w)
+#endif
+#define BENDER_NP_EXTENT_ALLOC(ss,p,off,slot) bender_np_extent_alloc(&(ss)->nursery_pages,p,off,slot)
+#define BENDER_NP_EXTENT_RELEASE(ss,p,m) bender_np_extent_release(&(ss)->nursery_pages,p,(size_t)((char *)(m)-(char *)BENDER_SLAB_SLOTS(p)))
+#else
+#define BENDER_NP_EXTENT_ALLOC(ss,p,off,slot) ((void)0)
+#define BENDER_NP_EXTENT_RELEASE(ss,p,m) ((void)0)
 #endif
