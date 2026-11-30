@@ -25,6 +25,9 @@ typedef struct {
     size_t bytes, peak, cap, dispatches, edges, dispatch_capacity, edge_capacity;
     size_t dispatch_size, edge_size, shallow_holders;
     int incomplete;
+#if BENDER_NURSERY_PAGES
+    int clean;
+#endif
 } BenderNurseryStats;
 void bender_nursery_begin(void);
 void bender_nursery_verify(BenderFiber *target, int scope);
@@ -60,5 +63,34 @@ BenderNurseryStats bender_nursery_stats(void);
 #define BN_PUSH(p,k) ((void)0)
 #define BN_POP() ((void)0)
 #define BN_RETURN() ((void)0)
+#endif
+#define BN_TICKET_CLEAN(s) ((void)0)
+#if BENDER_NURSERY_PAGES
+#undef BN_TICKET_CLEAN
+#define BN_TICKET_CLEAN(s) ((s)->stats.clean = 1)
+#ifndef BENDER_AMALG
+#include "gc_nursery_ticket.h"
+#endif
+#undef BENDER_NURSERY_FIELD
+#if BENDER_NURSERY_COUNT
+#define BENDER_NURSERY_FIELD void *nursery_record; uint64_t nursery_collection; int nursery_weak_hazard; BenderNurseryDecision nursery_decision;
+#define BN_TICKET_EVIDENCE(t) do { BenderNurseryStats st = bender_nursery_stats(); (t).collection = bender_vm.nursery_collection; (t).expected_collection = bender_vm.nursery_decision.ticket.expected_collection; (t).full = !!BN_FULL_TRACING_ACTIVE(); (t).drains = st.clean; (t).dispatch = st.clean; (t).oracle = st.clean; (t).storage = !st.incomplete && !!bender_vm.nursery_record; (t).weak_safe = !bender_vm.nursery_weak_hazard; } while (0)
+#else
+#define BENDER_NURSERY_FIELD BenderNurseryDecision nursery_decision;
+#define BN_TICKET_EVIDENCE(t) ((void)0)
+#endif
+#define BN_TICKET_CONSUME(s) do { BenderNurseryTicket t = {0}; BN_TICKET_EVIDENCE(t); t.global_major = !(s) && !bender_vm.gc_minor_phase; t.xfb = !bender_vm.slab_state || !((BenderSlabState *)bender_vm.slab_state)->xfb_stuck; bender_vm.nursery_decision.ticket = t; bender_vm.nursery_decision.result = bn_ticket_check(&t, bender_vm.nursery_decision.refused); } while (0)
+#undef BN_BEGIN
+#if BENDER_NURSERY_COUNT
+#define BN_BEGIN() do { bender_nursery_begin(); bender_vm.nursery_decision.ticket.expected_collection = bender_vm.nursery_collection; } while (0)
+#else
+#define BN_BEGIN() ((void)0)
+#endif
+#undef BN_VERIFY
+#if BENDER_NURSERY_COUNT
+#define BN_VERIFY(f,s) do { bender_nursery_verify(f,s); BN_TICKET_CONSUME(s); } while (0)
+#else
+#define BN_VERIFY(f,s) BN_TICKET_CONSUME(s)
+#endif
 #endif
 #endif

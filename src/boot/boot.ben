@@ -7663,7 +7663,7 @@
   (def local-headers
     ["src/include/bender-native-v2.h"
      "src/include/bender-native-private.h"
-     "src/core/gc_nursery_pages.h"
+     "src/core/gc_nursery_pages.h" "src/core/gc_nursery_ticket.h"
      "src/core/gc_nursery.h"
      "src/core/state.h"
      "src/core/native_poll_v2.h"

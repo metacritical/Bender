@@ -215,7 +215,7 @@ BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h
 					src/core/fiber.h \
 					src/core/regalloc.h \
 					src/core/compile.h \
-					src/core/gc_nursery_pages.h \
+					src/core/gc_nursery_pages.h src/core/gc_nursery_ticket.h \
 					src/core/gc_internal.h \
 					src/core/gc_alloc_fast.h \
 					src/core/compile_internal.h \
@@ -374,7 +374,7 @@ build/.amalgamation-mode: amalgamation-mode-check
 
 # Now the reason we bootstrap in the first place
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
-build/c/bender.c: src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_activation_v2.h src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
+build/c/bender.c: src/core/gc_nursery_ticket.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_activation_v2.h src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
 
@@ -729,6 +729,24 @@ test-gc-nursery: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery || exit 1; \
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery cap || exit 1; \
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-mutant; status=$$?; test $$status -eq 2 || exit 1; \
+	done
+
+.PHONY: test-gc-nursery-ticket
+test-gc-nursery-ticket: build/c/bender.c
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -Isrc/core test/c/test-gc-nursery-ticket.c -o build/test-gc-nursery-ticket
+	./build/test-gc-nursery-ticket
+	@for mutation in 0 1 2 3 4 5 6 7 8 9 10; do \
+		$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_TICKET_TEST_BYPASS=$$mutation -Isrc/core test/c/test-gc-nursery-ticket.c -o build/test-gc-nursery-ticket-mutant || exit 1; \
+		for arena in 0 1; do \
+			BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/test-gc-nursery-ticket-mutant >build/ticket-mutant.log 2>&1; status=$$?; \
+			test $$status -ne 0 && grep -q 'Assertion failed' build/ticket-mutant.log || exit 1; \
+		done; \
+	done
+	@for count in 0 1; do \
+		$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_COUNT=$$count -Ibuild -Isrc/conf -Isrc/core -Isrc/include test/c/test-gc-nursery-ticket-real.c $(CLIBS) -o build/test-gc-nursery-ticket-real || exit 1; \
+		for arena in 0 1; do for on in 0 1; do for full in 0 1; do \
+			BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=$$on BENDER_GC_SCOPED_FULLROOTS=$$full ./build/test-gc-nursery-ticket-real || exit 1; \
+		done; done; done; \
 	done
 
 .PHONY: test-gc-nursery-walk

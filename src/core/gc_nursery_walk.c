@@ -306,6 +306,6 @@ void bender_nursery_verify(BenderFiber *target, int scope) {
     if (w.errors || s->stats.incomplete) {
         bender_gc_diag_printf("nursery oracle: FAIL errors=%d incomplete=%d\n", w.errors, s->stats.incomplete); abort();
     }
-    bender_free(w.nodes); bender_free(w.slots);
+    BN_TICKET_CLEAN(s); bender_free(w.nodes); bender_free(w.slots);
 }
 #endif
