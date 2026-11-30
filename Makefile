@@ -731,6 +731,11 @@ test-gc-nursery: $(BENDER_TARGET) build/bender.h build/c/bender.c
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-mutant; status=$$?; test $$status -eq 2 || exit 1; \
 	done
 
+.PHONY: test-gc-nursery-summary-locals
+test-gc-nursery-summary-locals: build/bender.h build/c/bender.c
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_COUNT=1 -Ibuild -Isrc/core test/c/test-gc-nursery-summary-locals.c $(CLIBS) -o build/test-gc-nursery-summary-locals
+	@for arena in 0 1; do BENDER_GC_DIAG_LOG=build/summary-locals.log BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_NURSERY_COUNT=1 ./build/test-gc-nursery-summary-locals || exit 1; done
+
 .PHONY: test-gc-nursery-summary
 test-gc-nursery-summary: build/bender.h build/c/bender.c
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -DBENDER_NURSERY_PAGES=1 -DBENDER_NURSERY_COUNT=1 -Ibuild -Isrc/core test/c/test-gc-nursery-summary.c $(CLIBS) -o build/test-gc-nursery-summary
