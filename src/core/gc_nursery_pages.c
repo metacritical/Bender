@@ -217,6 +217,21 @@ void bender_np_summary_edge(BenderNurseryPages *t, void *target,
         e->source_page = page; e->source_generation = 0;
     }
 }
+/* AI-authored B2b stack provenance has an owner identity but no source page. */
+void bender_np_summary_owner_edge(BenderNurseryPages *t, void *target,
+                                 uint64_t vm, uint32_t owner) {
+    BenderNurseryPageEntry *e = bender_np_lookup(t, target);
+    if (!e) return;
+    int state = !owner ? BENDER_NP_UNKNOWN :
+        owner == e->owner ? BENDER_NP_NONE : BENDER_NP_FOREIGN;
+#ifdef BENDER_NP_TEST_STACK_SAME
+    state = BENDER_NP_NONE;
+#endif
+    if (state > (int)e->inbound) {
+        e->inbound = state; e->source_vm = vm; e->source_owner = owner;
+        e->source_page = NULL; e->source_generation = 0;
+    }
+}
 int bender_np_summary_safe(const BenderNurseryPages *t) {
     if (!t->summary_valid) return 0;
     for (size_t i = 0; i < t->capacity; i++)

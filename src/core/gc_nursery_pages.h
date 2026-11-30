@@ -58,6 +58,7 @@ void bender_np_remove_teardown(BenderNurseryPages *, void *);
 void bender_np_clear(BenderNurseryPages *);
 void bender_np_summary_begin(BenderNurseryPages *, uint64_t);
 void bender_np_summary_edge(BenderNurseryPages *, void *, uint64_t, uint32_t, void *, int);
+void bender_np_summary_owner_edge(BenderNurseryPages *, void *, uint64_t, uint32_t);
 int bender_np_summary_safe(const BenderNurseryPages *);
 size_t bender_np_entry_bytes(void);
 size_t bender_np_bytes(const BenderNurseryPages *);

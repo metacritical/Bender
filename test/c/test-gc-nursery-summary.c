@@ -38,9 +38,34 @@ static void integration(void) {
     bender_gcroot(bender_wrap_tuple(tuple)); bender_collect();
     assert(bender_np_lookup(pages, page)->inbound == BENDER_NP_UNKNOWN);
     bender_gcunroot(bender_wrap_tuple(tuple));
+    /* B2b real-major stack-only provenance (arguments of a new fiber). */
+    bender_array_setcount(same, 0);
     a->data[a->stacktop++] = bender_wrap_tuple(tuple);
     bender_collect();
+    assert(bender_np_lookup(pages, page)->inbound == BENDER_NP_NONE);
+    b->data[b->stacktop++] = bender_wrap_tuple(tuple);
+    bender_collect();
+    assert(bender_np_lookup(pages, page)->inbound == BENDER_NP_FOREIGN);
+    b->stacktop--;
+    bender_gcroot(bender_wrap_tuple(tuple)); bender_collect();
     assert(bender_np_lookup(pages, page)->inbound == BENDER_NP_UNKNOWN);
+    bender_gcunroot(bender_wrap_tuple(tuple));
+    /* A shared cursor fiber, a strict fiber and the VM root stay unknown. */
+    a->gc_total_bytes = 0; bender_collect();
+    assert(bender_np_lookup(pages, page)->inbound == BENDER_NP_UNKNOWN);
+    a->gc_total_bytes = BENDER_SLAB_PAGE_SIZE;
+    a->heap_strict = 1; bender_collect();
+    assert(bender_np_lookup(pages, page)->inbound == BENDER_NP_UNKNOWN);
+    a->heap_strict = 0;
+    BenderFiber *root = bender_vm.root_fiber;
+    bender_vm.root_fiber = a; bender_collect();
+    assert(bender_np_lookup(pages, page)->inbound == BENDER_NP_UNKNOWN);
+    bender_vm.root_fiber = root;
+    /* Flight values are NOT stack slots, even on the same private fiber. */
+    a->stacktop--; a->last_value = bender_wrap_tuple(tuple);
+    bender_collect();
+    assert(bender_np_lookup(pages, page)->inbound == BENDER_NP_UNKNOWN);
+    a->last_value = bender_wrap_nil();
 }
 int main(void) {
     setenv("BENDER_NURSERY", "pages", 1);
@@ -77,7 +102,7 @@ int main(void) {
     sp->owner = 101; w.current = 0;
     bn_values(&w, a->data, a->count, "array element");
     assert(e->inbound == BENDER_NP_NONE);
-    /* A fiber node is never ordinary source provenance, including stacks. */
+    /* A bare fiber node is unknown without the explicit stack-slot hook. */
     w.nodes[0].kind = BENDER_FIBER;
     bn_add(&w, (void *)t, BENDER_TUPLE, 0, "fiber stack");
     assert(e->inbound == BENDER_NP_UNKNOWN);

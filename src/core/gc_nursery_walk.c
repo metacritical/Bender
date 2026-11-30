@@ -14,6 +14,10 @@ typedef struct {
     size_t *slots, sc;
     int errors, scope;
     uint32_t owner;
+#if BENDER_NURSERY_PAGES
+    uint32_t stack_owner; /* Nonzero only while enumerating owned stack values. */
+#endif
+#line 17 "src/core/gc_nursery_walk.c"
 } BNWalk;
 enum { BN_DEF = 32, BN_ENV };
 static size_t bn_hash(void *p, int kind) {
@@ -64,7 +68,13 @@ static void bn_summary_edge(BNWalk *w, void *p, int kind) {
     }
     if (w->current != SIZE_MAX && w->nodes[w->current].ptr == bender_vm.proc_registry)
         source = NULL; /* Registry provenance is deliberately UNKNOWN in B2a. */
+    if (w->stack_owner) {
+        bender_np_summary_owner_edge(&ss->nursery_pages, target,
+            (uint64_t)(uintptr_t)ss, w->stack_owner);
+        return;
+    }
     uint32_t owner = source && !source->mixed ? source->owner : 0;
+#line 68 "src/core/gc_nursery_walk.c"
     /* This address identity is collection-local, never valid across VM lifetimes. */
     bender_np_summary_edge(&ss->nursery_pages, target,
         (uint64_t)(uintptr_t)ss, owner, source, owner != 0);
@@ -206,7 +216,28 @@ static void bn_roots(BNWalk *w, BenderFiber *target, int scope) {
         }
     }
 }
+#if BENDER_NURSERY_PAGES
+/* AI-authored B2b: only arguments and frame value slots carry fiber ownership.
+ * Match the private nursery routing identity, not the fiber object's slab. */
+static void bn_stack_values(BNWalk *w, BenderFiber *f, const Bender *v,
+                            int32_t n, const char *label) {
+    w->stack_owner = f != bender_vm.root_fiber && !f->heap_strict &&
+        f->gc_total_bytes >= BENDER_SLAB_PAGE_SIZE ? f->gc_owner : 0;
+#ifdef BENDER_NP_TEST_STACK_UNKNOWN_NONE
+    if (!w->stack_owner) w->stack_owner = f->gc_owner;
+#endif
+    bn_values(w, v, n, label);
+    w->stack_owner = 0;
+}
+#else
+#define bn_stack_values(w, f, v, n, label) bn_values(w, v, n, label)
+#endif
+#line 209 "src/core/gc_nursery_walk.c"
 static void bn_fiber(BNWalk *w, BenderFiber *f) {
+#ifdef BENDER_NP_TEST_FIBER_INTERNAL_OWNER
+    w->stack_owner = f->gc_owner;
+#endif
+#line 210 "src/core/gc_nursery_walk.c"
     bn_add(w, f->proc, BENDER_ABSTRACT, 0, "fiber process");
     bn_value(w, f->last_value, "fiber last"); bn_value(w, f->in_value, "fiber input");
     bn_value(w, f->out_payload, "fiber output");
@@ -216,13 +247,13 @@ static void bn_fiber(BNWalk *w, BenderFiber *f) {
     bn_add(w, f->resume_fiber, BENDER_FIBER, 0, "fiber resumer");
     BenderFiberStatus status = bender_fiber_status(f);
     if (status != BENDER_STATUS_DEAD && status != BENDER_STATUS_ERROR) {
-        bn_values(w, f->data + f->stackstart, f->stacktop - f->stackstart, "fiber arguments");
+        bn_stack_values(w, f, f->data + f->stackstart, f->stacktop - f->stackstart, "fiber arguments");
         int32_t top = f->stackstart - BENDER_FRAME_SIZE;
         for (int32_t i = f->frame; i > 0;) {
             BenderStackFrame *frame = (BenderStackFrame *)(f->data + i - BENDER_FRAME_SIZE);
             bn_add(w, frame->func, BENDER_FUNCTION, 0, "frame function");
             bn_add(w, frame->env, BN_ENV, 0, "frame environment");
-            bn_values(w, f->data + i, top - i, "fiber stack");
+            bn_stack_values(w, f, f->data + i, top - i, "fiber stack");
             top = i - BENDER_FRAME_SIZE; i = frame->prevframe;
         }
     }
