@@ -376,6 +376,28 @@ directory retain each image's `.c` and `-native/native.c`, plus the matched
 "$RUN"` from the repo root. The runner relinks each pair against one image
 and refuses to overwrite an existing panel.
 
+### ARM64 paired-division screen
+
+On the retained `a7dc56425` scalar-strip emitter, the AI-authored
+[scratch screen](paired-divide-screen.py) tested two changes inside the
+already reserved strip: unroll four scalar iterations, or compute two
+binary64 quotients together and add the terms left to right. Disassembly
+confirmed `fdiv.2d` in the paired loop and a scalar divide for its tail.
+The runtime, serialized image, quantum, and strip boundaries were identical.
+
+| Arm | Warm kernel median | Whole eight-call process | Paired kernel time / previous (95% exploratory interval) |
+|---|---:|---:|---:|
+| Retained scalar loop | 8.919 ms | 79.1 ms | 1 |
+| Four-way unroll | 8.886 ms | 79.3 ms | 0.994 (0.986–1.002) |
+| Two-lane divide, ordered addition | 8.921 ms | 79.6 ms | 1.002 (0.994–1.010) |
+
+All 252 timed results matched across 12 order-balanced blocks. Neither
+alternative established a speedup, so neither was integrated. This was a
+Bender-only screening comparison, not a new Julia parity measurement.
+[Raw blocks and disassembly evidence](results-2026-12-02/paired-divide.json).
+Reproduce with `python3 -I bench/micro/pi-sum/paired-divide-screen.py
+"$PREPARED/candidate" "$NEW_SCRATCH"` on the measured ARM64 configuration.
+
 ## Reproduce
 
 Requires the toolchains above and `make NATIVE_EXECUTORS=1`. From the repo
