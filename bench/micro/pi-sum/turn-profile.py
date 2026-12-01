@@ -50,7 +50,7 @@ def run(root, phases):
         executor = root / "profile-executor.c"
         executor.write_text(generated)
     else:
-        site = "int bender_native_revalidate(BenderFuncDef *d) {"
+        site = "/* VM region re-entry validation for a definition with a descriptor set:"
         src = replace_once(src, site, '#include "turn-profile.h"\n' + site)
         call = ("native_structure_matches(d, n, proof)" if "NativeOpcodeProof" in src
                 else "native_structure_matches(d, n)")

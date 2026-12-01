@@ -165,14 +165,34 @@ def scheduler(root, binary):
     (root / "scheduler.json").write_text(json.dumps(results, indent=2) + "\n")
 
 
+def peer(root):
+    root.mkdir(parents=True, exist_ok=False)
+    source = root / "pi.ben"
+    source.write_text(extract("bender/perf.ben", "(def pisum-vol", "# -----") + (HERE / "peer.ben").read_text())
+    build(root, "peer", True)
+    binary = root / "peer"
+    text = subprocess.check_output([binary], env=env(), text=True, timeout=30)
+    rows = [s.split() for s in text.splitlines()]
+    if len(rows) != 8 or any(cols[:2] != ["peer", EXPECTED] for cols in rows):
+        raise ValueError(f"invalid peer control output: {text}")
+    receipt = {"authorship": "AI-authored same-lane service check", "source_sha256": digest(source),
+               "binary_sha256": digest(binary), "runtime_sha256": digest(REPO / "build/libbender.a"),
+               "rows": [dict(result=v, peer_ms=float(t), timer_elapsed_ms=float(dt), kernel_ms=float(total))
+                        for _, v, t, dt, total in rows]}
+    (root / "peer.json").write_text(json.dumps(receipt, indent=2) + "\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("action", choices=("prepare", "panel", "profile", "scheduler", "runtime-panel"))
+    ap.add_argument("action", choices=("prepare", "panel", "profile", "scheduler", "runtime-panel", "peer"))
     ap.add_argument("directory", type=Path)
     ap.add_argument("--reference-tools", type=Path,
                     help="prepare: build the strips reference with the checkpoint tools directory")
     args = ap.parse_args()
     root = args.directory.resolve()
+    if args.action == "peer":
+        peer(root)
+        return
     if args.action == "prepare":
         root.mkdir(parents=True, exist_ok=False)
         prepare(root)

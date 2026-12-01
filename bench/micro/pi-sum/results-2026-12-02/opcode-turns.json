@@ -1,0 +1,282 @@
+{
+  "authorship": "AI-authored same-image diagnostic",
+  "builds": [
+    [
+      "cc",
+      "-O2",
+      "-std=c99",
+      "-fPIC",
+      "-fvisibility=hidden",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-I",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/pi-sum",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/final-turns/runtime.c",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/final-turns/runtime.o"
+    ],
+    [
+      "cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/final-turns/strips.c",
+      "-I",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/pi-sum",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/final-turns/strips-native/native.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/final-turns/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/final-turns/turn-profile"
+    ]
+  ],
+  "hashes": {
+    "/Users/pankajdoharey/Development/Projects/janet/build/c/bender.c": "bbc15e9d7dcc86e56c4aa88076e62b7062e6e7c628eca724133d5394d4e10cb6",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/final-turns/runtime.c": "ddd84350c440b0beed5211a6de7c87b327278956b9da5459038c05fd53653aec",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/final-turns/turn-profile": "fbeeb0d33fa7c816cb3a7b2e9221b5135d4e259e53cdea4e30c248b1c2a6e50c",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/final-turns/strips-native/native.c": "288c5b69d9275d9efba5f03774768b8c93d6de707bc379456ecfd31c8bab5c60"
+  },
+  "pairs": [
+    {
+      "off": {
+        "kernel_ms": [
+          9.763000067,
+          9.154000087,
+          9.053000016,
+          8.908000076,
+          9.152999846,
+          9.060000069,
+          9.292999981
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          9.43399989,
+          9.765000083,
+          9.560000151,
+          9.567999979,
+          9.466000134,
+          9.429000085,
+          9.436999913
+        ],
+        "turns": 201025,
+        "turn_ms": 9.958083333,
+        "compares": 201025,
+        "compare_ms": 2.7085,
+        "empty_pair_ms": 5.512e-06
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          9.341000114,
+          9.552999865,
+          9.429000085,
+          9.579000063,
+          9.549000068,
+          9.721999988,
+          9.482000023
+        ],
+        "turns": 201025,
+        "turn_ms": 9.888,
+        "compares": 201025,
+        "compare_ms": 3.295416667,
+        "empty_pair_ms": 5.246e-06
+      },
+      "off": {
+        "kernel_ms": [
+          9.382000193,
+          9.099999908,
+          9.06699989,
+          9.11600003,
+          9.06699989,
+          9.361000033,
+          9.230999975
+        ]
+      }
+    },
+    {
+      "off": {
+        "kernel_ms": [
+          9.229999967,
+          9.648999898,
+          9.43399989,
+          9.094000096,
+          9.216000093,
+          9.279999882,
+          9.115000023
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          9.702000069,
+          9.555999888,
+          9.505999973,
+          9.874999989,
+          9.6450001,
+          9.974999819,
+          9.59999999
+        ],
+        "turns": 201025,
+        "turn_ms": 10.038416667,
+        "compares": 201025,
+        "compare_ms": 3.0385,
+        "empty_pair_ms": 5.354e-06
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          9.745999938,
+          9.47499997,
+          9.453000035,
+          9.328000015,
+          9.464999894,
+          9.243000066,
+          9.59599996
+        ],
+        "turns": 201025,
+        "turn_ms": 9.92725,
+        "compares": 201025,
+        "compare_ms": 2.73675,
+        "empty_pair_ms": 4.67e-06
+      },
+      "off": {
+        "kernel_ms": [
+          9.184000082,
+          9.393000044,
+          9.168999968,
+          9.181000059,
+          9.207000025,
+          9.309000103,
+          9.155000094
+        ]
+      }
+    },
+    {
+      "off": {
+        "kernel_ms": [
+          9.20900004,
+          9.490000084,
+          9.097999893,
+          9.222999914,
+          9.104999946,
+          9.023000021,
+          9.362999815
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          9.470999939,
+          9.535999969,
+          10.932999896,
+          11.640999932,
+          9.663000004,
+          9.542000014,
+          9.445999982
+        ],
+        "turns": 201025,
+        "turn_ms": 10.981333333,
+        "compares": 201025,
+        "compare_ms": 3.07825,
+        "empty_pair_ms": 5.163e-06
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          9.385999991,
+          9.332000045,
+          9.402999887,
+          9.276999859,
+          9.410999948,
+          9.359000018,
+          9.646999883
+        ],
+        "turns": 201025,
+        "turn_ms": 9.578833333,
+        "compares": 201025,
+        "compare_ms": 3.066083333,
+        "empty_pair_ms": 5.353e-06
+      },
+      "off": {
+        "kernel_ms": [
+          9.239000035,
+          9.349999949,
+          9.281999897,
+          9.103999939,
+          9.882000042,
+          10.161000071,
+          9.93200019
+        ]
+      }
+    },
+    {
+      "off": {
+        "kernel_ms": [
+          8.911000099,
+          9.211000055,
+          9.141999995,
+          9.352999972,
+          9.188999888,
+          9.101999924,
+          9.134999942
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          9.590999922,
+          9.574000025,
+          9.357000003,
+          9.641999844,
+          9.55200009,
+          9.513999801,
+          9.917000076
+        ],
+        "turns": 201025,
+        "turn_ms": 9.864041667,
+        "compares": 201025,
+        "compare_ms": 2.457166667,
+        "empty_pair_ms": 5.352e-06
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          9.731000056,
+          41.884999955,
+          76.585999923,
+          11.266000103,
+          9.847000008,
+          10.00400004,
+          10.104999878
+        ],
+        "turns": 201025,
+        "turn_ms": 35.70875,
+        "compares": 201025,
+        "compare_ms": 3.701875,
+        "empty_pair_ms": 4.712e-06
+      },
+      "off": {
+        "kernel_ms": [
+          9.350999957,
+          9.59599996,
+          9.821000043,
+          9.585000109,
+          9.412999963,
+          9.339999873,
+          9.461000096
+        ]
+      }
+    }
+  ]
+}

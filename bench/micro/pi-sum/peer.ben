@@ -1,0 +1,21 @@
+# AI-authored scheduler control appended to the vendored pi-sum kernel in a
+# separate image. The first outer-pass store proves the peer saw active work.
+(defn main [&]
+  (for _ 0 8
+    (def completed (ev/chan 1))
+    (put pisum-vol 0 -1)
+    (ev/spawn
+      (while (= -1 (pisum-vol 0)) nil)
+      (def seen (os/clock :monotonic))
+      (ev/sleep 0.001)
+      (ev/give completed [seen (os/clock :monotonic)]))
+    (def begin (os/clock :monotonic))
+    (def result (pisum))
+    (def end (os/clock :monotonic))
+    (def [seen fired] (ev/take completed))
+    (assert (= result 1.6448340718480652))
+    (assert (<= begin seen fired end) "peer and timer must run during the same pisum call")
+    (printf "peer %.17g %.6f %.6f %.6f" result (* 1000 (- seen begin))
+            (* 1000 (- fired seen)) (* 1000 (- end begin)))))
+(main)
+(os/exit 0)

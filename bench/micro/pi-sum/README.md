@@ -174,6 +174,85 @@ is **inside** VM dispatch, not additional. The arithmetic field includes the
 original ordered divisions/additions. [Measurements and build
 hashes](results-2026-12-02/resume-phases.json).
 
+### Native re-entry: reuse only the immutable opcode check
+
+**Result:** the AI-authored runtime change reduced matched native AOT pi sum
+from **9.612 to 9.214 ms** (six of six paired blocks faster). Julia took
+**4.520 ms** in the same blocks; the paired Bender/Julia ratio is **2.032**
+(exploratory 95% interval 2.002–2.062). Normal 200-credit scheduling, opt-in
+scalar strips, identical generated image and executor C. No parity claim.
+
+`src/core/native_registry.c` still compares every live bytecode word, scalar
+shape and primitive constant at the first native entry in each epoch. Once
+these match, rescanning the **immutable installed descriptor's** opcode list
+proves nothing new if the environment count is also unchanged. One
+thread-local `(descriptor, environment count)` pair records the last such
+scan. Captured **writes** still replay their live environment and symbol-map
+checks; prospective descriptor matches never consult or populate the cache.
+The cache holds no GC pointers and does not change the executor ABI.
+
+- **Is the scan saving real?** Sixteen alternating pairs of fresh launches
+  of a *single binary* differed only by a scratch switch enabling reuse. All
+  224 timed values matched. Reuse won **16/16**, paired geometric time ratio
+  **0.970** (0.962–0.977). In a separate instrumented build there were still
+  201,025 revalidations per eight-call process, taking **3.05 ms** vs **5.30
+  ms** in the earlier direct probe; both include clock overhead.
+- **Does it survive a normal relink?** The matched three-arm panel above
+  checked 126 timed answers; candidate/previous **0.959** (0.940–0.978).
+  Whole-process medians, eight calls plus startup: 82.5 ms candidate, 85.2
+  ms previous, 578.7 ms Julia. One 585.8 ms candidate launch is included;
+  the wall comparison is much noisier than kernel time.
+- **Why the miss path is out of line.** In the first implementation matrix
+  multiply regressed **5.9%** (eight of eight slower). An on/off switch in
+  a single switched image did not reproduce the slowdown. [ARM64 disassembly](results-2026-12-02/trampoline-dispatch.json) showed Clang
+  inlined revalidation into the native trampoline and resolved the new TLS
+  address on **every native entry**: three TLS lookups before dispatch,
+  compared to two before the change. Matrix multiply's input fill alone has
+  millions of entries. Keeping the miss path out of line restores two lookups
+  and the final matrix comparison is **+0.04%** (−0.97 to +1.07%).
+
+**Full-suite check:** eight alternating previous/candidate pairs on the same
+eight Bender workloads, kernel times below in ms (median of the vendored
+five-warm-call minima). Change is the geometric mean of within-block time
+ratios, not the ratio of the two column medians. Intervals are exploratory
+log-*t*, not corrected for eight comparisons. One-minute load 6.25–8.73.
+
+| Workload | Previous | Candidate | Paired time change (95% interval) |
+|---|---:|---:|---:|
+| Fibonacci | 0.563 | 0.562 | −0.6% [−2.4, +1.3] |
+| Parse integers | 0.196 | 0.192 | −2.3% [−5.7, +1.2] |
+| Mandelbrot | 0.199 | 0.198 | +0.1% [−1.8, +2.1] |
+| Quicksort | 2.388 | 2.364 | −1.0% [−2.2, +0.1] |
+| Pi sum | 9.310 | 9.025 | −2.8% [−4.0, −1.6] |
+| Matrix statistics | 485.866 | 477.464 | −1.6% [−2.6, −0.5] |
+| Matrix multiply | 171.784 | 171.897 | +0.04% [−1.0, +1.1] |
+| Print to file | 23.235 | 22.911 | +2.1% [−3.1, +7.6] |
+
+Both images exactly matched all eight previously recorded Bender values and
+all 1,177,795 print bytes. The separate [peer check](peer.ben) observed the
+first outer-pass store from another runnable fiber and serviced its one-tick
+timer **before pi sum finished in 8/8 calls**. This verifies progress, not
+a tail-latency guarantee (scheduler deadlines have millisecond granularity).
+The two focused tests reject a parked breakpoint, changed environment count,
+and changed capture mapping. A scratch mutant that omitted the count key and
+cached captured writes failed both negative tests at the expected assertions.
+The retained runtime passed `make NATIVE_EXECUTORS=1 test`, captured-state,
+registry matching/hint/concurrency and scalar-strip replay, and
+`test/suite-native-executor.sh`, including live constant mutation between
+resumes. The interpreter replay compared parked PCs, slot bits and budgets.
+
+[Final panel, checks and hashes](results-2026-12-02/opcode-out-of-line.json)
+· [Initial panel including regression](results-2026-12-02/opcode-inline.json)
+· [Initial binary's switched suite](results-2026-12-02/opcode-inline-switch-suite.json)
+· [Final compare probe](results-2026-12-02/opcode-turns.json)
+· [Peer service](results-2026-12-02/peer.json).
+
+**Next on pi sum:** the unchanged queue handoff and fiber resume together
+account for roughly 2 ms per call in the probes. Separate stack switching
+from scheduler bookkeeping before proposing a shortcut. A candidate must
+continue to serve runnable peers, timers and interrupts, including when a
+second task arrives during a turn.
+
 ## Reproduce
 
 Requires the toolchains above and `make NATIVE_EXECUTORS=1`. From the repo
@@ -192,6 +271,7 @@ python3 -I bench/micro/pi-sum/run.py profile "$RUN/pi"
 python3 -I bench/micro/pi-sum/run.py scheduler "$RUN/pi"
 python3 -I bench/micro/pi-sum/turn-profile.py "$RUN/turns"
 python3 -I bench/micro/pi-sum/turn-profile.py "$RUN/phases" --phases
+python3 -I bench/micro/pi-sum/run.py peer "$RUN/peer"
 ```
 
 `prepare` without the historical `--reference-tools` compares the current VM,
@@ -205,3 +285,13 @@ change, `run.py runtime-panel "$RUN/pi"` relinks the saved candidate image and
 executor C against the new library and compares it to the untouched image
 and Julia. Re-running `prepare` on the latest tree measures both compiler
 variants with the latest runtime.
+
+For the opcode-reuse comparison, prepare the matched `strips` image with
+`run.py prepare` (no `--reference-tools`) and the full-suite `native-strips`
+image with [`../aot/run.py`](../aot/run.py) on the prior `959e29eee` runtime.
+Keep each executable and its adjacent generated C. With the candidate
+executor-enabled archive built, run:
+
+```sh
+python3 -I bench/micro/pi-sum/reentry-panel.py "$RUN/reentry" "$OLD_PI/strips" "$OLD_SUITE/native-strips"
+```

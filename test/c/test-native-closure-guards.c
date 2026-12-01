@@ -52,6 +52,14 @@ int main(void) {
     assert(bender_native_matches(d, code));
     d->native_code = code;
     assert(bender_native_revalidate(d));
+    /* AI-authored: warm the installed descriptor's opcode proof, then edit
+     * the live bytecode and env count without changing descriptor identity. */
+    bender_vm.native_epoch++;
+    assert(bender_native_revalidate(d));
+    d->bytecode[k] ^= 0x80; /* parked breakpoint */
+    bender_vm.native_epoch++;
+    assert(!bender_native_revalidate(d));
+    d->bytecode[k] = word;
     /* Revalidation must not reuse a verifier proof after an invalid count
      * change, even though environment count is not descriptor payload. */
     const int invalid_counts[] = {-1, 257, ei};

@@ -176,6 +176,13 @@ int main(void) {
     assert(!bender_native_revalidate(native->def));
     native->def->bytecode[0] = original; bender_native_invalidate();
     assert(bender_native_revalidate(native->def));
+    /* AI-authored: captured writes require the live environment proof on
+     * every epoch even if the descriptor, words and env count still match. */
+    assert(native->def->environments[0] == -1);
+    native->def->environments[0] = 0; bender_native_invalidate();
+    assert(!bender_native_revalidate(native->def));
+    native->def->environments[0] = -1; bender_native_invalidate();
+    assert(bender_native_revalidate(native->def));
     /* Exact pure exits: observe the original boxed slots and seed at every seam. */
     Bender raw[BENDER_FRAME_SIZE + 4]; BenderFiber f; memset(&f,0,sizeof f);
     f.data=raw; f.frame=BENDER_FRAME_SIZE; f.capacity=BENDER_FRAME_SIZE+4;

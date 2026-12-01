@@ -90,7 +90,18 @@ static void registry_unlock(void) { if (pthread_mutex_unlock(&native_registry_lo
  * creation — so the VM amortizes it to the first validation of a
  * (definition, descriptor) pair. bender_native_matches (both parts) stays
  * the full authority for registration, attachment and direct calls. */
-BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNativeCode *n) {
+/* AI-authored: only VM re-entry can reuse an opcode scan. Explicit matching
+ * accepts prospective descriptors, so it must never cache their pointers.
+ * Installed descriptors and their words are immutable for process lifetime.
+ * LOAD_UPVALUE additionally depends on the live environment count;
+ * SET_UPVALUE has a richer live proof and is never cached here. */
+typedef struct {
+    const BenderNativeCode *code;
+    int32_t environments_length;
+} NativeOpcodeProof;
+
+BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNativeCode *n,
+                                               NativeOpcodeProof *last) {
     if (!n || !n->execute || !n->words || n->length <= 0 ||
             n->slotcount < 0 || n->arity < 0 || n->min_arity < 0 ||
             n->max_arity < n->min_arity || n->constants_length < 0 ||
@@ -128,6 +139,7 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
             default: return 0;
         }
     }
+    if (last && last->code == n && last->environments_length == d->environments_length) return 1;
     for (int32_t i = 0; i < n->length; i++) {
         switch (n->words[i] & 0xFF) {
             case JOP_NOOP: case JOP_RETURN: case JOP_RETURN_NIL:
@@ -137,6 +149,7 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
                 /* AI-authored: this single store is admitted only with the
                  * complete captured-state descriptor and definition proof. */
                 if (i != 7 || !bender_native_captured_state_matches(d, n)) return 0;
+                last = NULL;
                 break;
             case JOP_LOAD_UPVALUE:
                 /* Environment count is instance-independent but not stored in
@@ -189,17 +202,21 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
             default: return 0; /* Includes every breakpoint bit. */
         }
     }
+    if (last) {
+        last->code = n;
+        last->environments_length = d->environments_length;
+    }
     return 1;
 }
 
 int bender_native_matches(BenderFuncDef *d, const BenderNativeCode *n) {
-    return native_structure_matches(d, n) && bender_verify(d) == 0;
+    return native_structure_matches(d, n, NULL) && bender_verify(d) == 0;
 }
 
 /* AI-authored private-sidecar proof replay. Keep the live structural and
  * symbol-map checks; reuse only well-formedness of the immutable words. */
 int bender_native_matches_proven_words(BenderFuncDef *d, const BenderNativeCode *n) {
-    return native_structure_matches(d, n) && bender_verify_symbolmap(d) == 0;
+    return native_structure_matches(d, n, NULL) && bender_verify_symbolmap(d) == 0;
 }
 
 /* VM region re-entry validation for a definition with a descriptor set:
@@ -207,7 +224,12 @@ int bender_native_matches_proven_words(BenderFuncDef *d, const BenderNativeCode 
  * validation of this (definition, descriptor) pair (deterministic over
  * the structurally compared fields). Updates the definition's validation
  * cache on success; a failure leaves the cache untouched so the next
- * region entry re-runs the compare. */
+ * region entry re-runs the compare. Keep the miss path out of the native
+ * trampoline: Clang otherwise hoists the TLS cache-address lookup ahead of
+ * every executor call, including the much more frequent epoch-cache hits. */
+#if defined(BENDER_NATIVE_EXECUTORS) && (defined(__GNUC__) || defined(__clang__))
+__attribute__((noinline))
+#endif
 int bender_native_revalidate(BenderFuncDef *d) {
     const BenderNativeCode *n = d->native_code;
     if (d->native_verified == n && d->native_verified_epoch == bender_vm.native_epoch)
@@ -216,7 +238,12 @@ int bender_native_revalidate(BenderFuncDef *d) {
      * (native_inline_epoch, code-mutation epoch): otherwise a definition
      * edited in a way only this full compare notices could keep inline
      * bodies running while region entry already refuses it. */
-    if (!native_structure_matches(d, n)) { d->native_inline_epoch = 0; return 0; }
+    NativeOpcodeProof *proof = NULL;
+#ifdef BENDER_NATIVE_EXECUTORS
+    static BENDER_THREAD_LOCAL NativeOpcodeProof last;
+    if (d->native_verified == n) proof = &last;
+#endif
+    if (!native_structure_matches(d, n, proof)) { d->native_inline_epoch = 0; return 0; }
     if (d->native_verified != n && bender_verify(d) != 0) { d->native_inline_epoch = 0; return 0; }
     d->native_verified = n;
     d->native_verified_epoch = bender_vm.native_epoch;

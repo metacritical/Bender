@@ -69,6 +69,11 @@ Run each candidate through the full suite to detect regressions. A faster
 matrix library or a different buffering policy is worth reporting as a
 library/port improvement, separately from a compiler change on identical work.
 
+Follow-up: the [native re-entry experiment](../pi-sum/README.md#native-re-entry-reuse-only-the-immutable-opcode-check)
+rechecked all eight workloads after the first runtime change guided by this
+baseline. Its paired table includes the matrix multiply regression in the
+first build and the corrected final comparison.
+
 ## Reproduce
 
 On this macOS setup, build with `make NATIVE_EXECUTORS=1`. From the repo root:

@@ -32,6 +32,7 @@ AI-authored progress notes. The exported 105-node task tree remains the historic
 - [ ] Reach Julia's warm `iteration_pi_sum` time with Bender's normal scheduling. Keep this workload active before starting the next microbenchmark optimization.
 - [x] Compare a single suite-trained Clang-PGO interpreter against the standard interpreter and Julia across **all eight** vendored microbenchmarks. Twelve balanced blocks, identical VM return values and print bytes; gains and regressions are reported [per workload](../../bench/micro/vm-pgo/README.md). No default change.
 - [x] Run Julia, VM, plain AOT, native AOT and native AOT with opt-in scalar strips on all eight. [Per-workload gaps, correctness checks, work profile and AOT priorities](../../bench/micro/aot/README.md). The Bender BLAS binding now resolves at image startup. Every Bender mode matched eight reference values and all print bytes. Pi sum remains first; the other seven have diagnostic baselines, not qualified parity.
+- [x] Profile VM resume, native re-entry and interrupt return on pi sum (`a711039ad`). Reuse the immutable opcode scan on re-entry while rechecking live words, constants and closure bounds. The final matched panel was 9.214 ms Bender vs 9.612 ms previous and 4.520 ms Julia; a separately measured first version regressed matrix multiply, fixed by keeping TLS lookup out of ordinary native dispatch. [Suite regression panel, peer check and next pi-sum target](../../bench/micro/pi-sum/README.md#native-re-entry-reuse-only-the-immutable-opcode-check).
 
 ## Workspace and preservation
 
