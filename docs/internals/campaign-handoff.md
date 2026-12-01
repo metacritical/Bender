@@ -26,6 +26,10 @@ AI-authored progress notes. The exported 105-node task tree remains the historic
 - [ ] Run the guarded N-body 50M and Fannkuch N=12 pilots, then the other six published-size panels.
 - [x] Verify Julia Spectralnorm output at N=100 and N=5500. Both were byte-exact against the frozen references; no timing taken. Receipt: `spectralnorm-handoff.mWp6vWL5/julia-exactness/receipt.json`.
 - [x] Complete Julia correctness for all nine workloads. Julia 1.13.4 matched **18/18** frozen outputs (9 small, 9 published), including the large FASTA outputs and stdin cases. This is separate from the canonical 63 rows and the five-arm timing pilot. No timings taken. Local scratch receipt: `julia-clbg-exact.Z4Ab3Egw/receipt.json`, SHA-256 `960270dc3295a6ec3c80b7409be20dc4db62f8bcc95988c09ceb21dc55ead5f4`.
+- [x] Under subsequent user direction, checkpoint the inherited work locally: scalar strips `4cf33e169`, typed-vector WIP `2f3e78b94`, campaign records and unchanged 105-node export `adaf7bb82`. The `.local-evidence/` archive remains local.
+- [x] Run all eight vendored Julia microbenchmarks in Julia, SBCL, Node and Bender VM. For the first targeted workload, run a matched four-language pi-sum panel, profile the kernels, and verify exact results and Bender's interrupt behavior. See [pi-sum measurements and profiles](../../bench/micro/pi-sum/README.md).
+- [x] Verify the rebuilt runtime after `8d165632a` (last native iteration before a due poll) and `ce3cfd6ca` (empty timer queue). Full executor-enabled `make test` and scalar replay passed. The six-block follow-up had 126 exact timed results; warm medians were 8.95 ms Bender native vs 4.33 ms Julia. The incremental timer effect in that panel was inconclusive.
+- [ ] Reach Julia's warm `iteration_pi_sum` time with Bender's normal scheduling. Keep this workload active before starting the next microbenchmark optimization.
 
 ## Workspace and preservation
 
