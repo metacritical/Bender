@@ -276,6 +276,30 @@ to the earlier measurements or treat them as directly removable. Warm
 kernel medians were 9.666 ms sampling on and 9.612 ms sampling off in
 the same binary. [Raw samples, counts, and hashes](results-2026-12-02/handoff.json).
 
+**Follow-up: grouping the scheduler's thread-local fields was not retained.**
+Clang resolved five separate thread-local addresses on the runnable-task
+path: the fairness tick and last-poll time, plus the run-next fiber, ID and
+streak. The [scratch change](results-2026-12-02/scheduler-layout.diff) put
+them in one struct; the same dispatch path resolved a single address.
+Nothing about the queue order, timer service or quantum was changed.
+
+| Measurement | Previous | Grouped TLS | Paired time ratio (exploratory 95% interval) |
+|---|---:|---:|---:|
+| Matched pi-sum warm kernel, 16 pairs | 9.184 ms | 9.024 ms | 0.938 (0.859–1.024) |
+| Full-suite pi-sum kernel, 8 pairs | 9.196 ms | 9.066 ms | 0.983 (0.961–1.006) |
+| Full-suite matrix multiply, 8 pairs | 174.991 ms | 179.859 ms | 1.018 (1.003–1.033) |
+
+Pi sum favored the candidate in 14/16 and 6/8 pairs respectively, but
+neither interval excludes no change; the standalone result includes a
+17.833 ms previous-image block. All 224 matched answers, eight suite
+values and 1,177,795 print bytes checked. Median standalone process walls
+were 81.7 vs 79.4 ms; full-suite walls were 4.444 vs 4.447 s. The possible
+pi-sum gain and matrix slowdown do not justify a scheduler layout change.
+[All eight workload timings, file hashes, compile flags and symbol names](results-2026-12-02/scheduler-layout.json).
+To reconstruct the measured candidate without changing a checkout, build
+the amalgamation at `81123a4f5` and run `patch -o "$RUN/runtime.c"
+build/c/bender.c < bench/micro/pi-sum/results-2026-12-02/scheduler-layout.diff`.
+
 ## Reproduce
 
 Requires the toolchains above and `make NATIVE_EXECUTORS=1`. From the repo

@@ -1,0 +1,890 @@
+{
+  "authorship": "AI-authored grouped scheduler TLS experiment",
+  "base": "81123a4f5",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "hashes": {
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/previous": "c1827e890243f3c8bf390628f704629d54a265f876a78619090df52c0f11ead2",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/candidate": "0bd0d288b56d0f6bef611655cd6ed7eea61bbbcf88cc3504fa3cf23f47a32ad0",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/runtime.c": "6c35545d5cd0630dde98491850741507f8572fc516968746a6f4bb99a317de6b",
+    "/Users/pankajdoharey/Development/Projects/janet/build/c/bender.c": "bbc15e9d7dcc86e56c4aa88076e62b7062e6e7c628eca724133d5394d4e10cb6",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/strips.c": "b1e692fc9cbda38bca99a5301f85aaf7b1d6e631d24ac682f7f51169516cfba9",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/strips-native/native.c": "288c5b69d9275d9efba5f03774768b8c93d6de707bc379456ecfd31c8bab5c60"
+  },
+  "pairs": [
+    {
+      "previous": {
+        "kernel_ms": [
+          9.083000012,
+          9.07099992,
+          9.441999951,
+          9.053000016,
+          8.909999859,
+          8.990000002,
+          9.236000013
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.8289930829778314,
+        "load_1m": 7.04443359375
+      },
+      "candidate": {
+        "kernel_ms": [
+          11.123999953,
+          10.196000105,
+          9.168999968,
+          9.073999943,
+          9.323999984,
+          9.099000134,
+          9.447999997
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.535502583021298,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": [
+          9.158000117,
+          9.305000072,
+          9.307000088,
+          9.063999867,
+          9.296000004,
+          9.235000005,
+          9.413999971
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08119245897978544,
+        "load_1m": 7.04443359375
+      },
+      "previous": {
+        "kernel_ms": [
+          10.078999912,
+          12.701000087,
+          12.024999829,
+          10.534000117,
+          9.600999998,
+          9.59599996,
+          9.922999889
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.09084266610443592,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "previous": {
+        "kernel_ms": [
+          9.182999842,
+          9.418000001,
+          9.224000154,
+          9.530000156,
+          11.21399994,
+          10.053999955,
+          10.572999949
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08665766613557935,
+        "load_1m": 7.04443359375
+      },
+      "candidate": {
+        "kernel_ms": [
+          9.580000071,
+          8.907000069,
+          9.74499993,
+          8.885999909,
+          9.21300007,
+          9.483000031,
+          9.095999878
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08291145786643028,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": [
+          9.863999905,
+          8.930000011,
+          9.145999793,
+          9.100000141,
+          9.039000142,
+          9.193000151,
+          8.960000006
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.0801373750437051,
+        "load_1m": 7.04443359375
+      },
+      "previous": {
+        "kernel_ms": [
+          41.903000092,
+          36.576000042,
+          17.833000049,
+          33.870000159,
+          9.842999978,
+          9.366000071,
+          9.214000078
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.17491216701455414,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "previous": {
+        "kernel_ms": [
+          10.068000061,
+          9.131999919,
+          9.35800001,
+          9.499000153,
+          9.5970002,
+          9.051000001,
+          9.849000024
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08393691689707339,
+        "load_1m": 7.04443359375
+      },
+      "candidate": {
+        "kernel_ms": [
+          9.481000016,
+          9.729000041,
+          9.166999953,
+          8.986999979,
+          8.896999992,
+          9.059999837,
+          9.071999928
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08066470897756517,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": [
+          9.16799996,
+          8.920000168,
+          8.82600015,
+          8.89399997,
+          9.082000004,
+          9.256000165,
+          8.823000127
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.07928641582839191,
+        "load_1m": 7.04443359375
+      },
+      "previous": {
+        "kernel_ms": [
+          9.371000109,
+          9.003000101,
+          9.120999835,
+          9.348000167,
+          9.164000163,
+          9.18900012,
+          9.030999849
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08046008297242224,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "previous": {
+        "kernel_ms": [
+          9.447999997,
+          9.367000079,
+          9.648000123,
+          9.170999983,
+          9.187000105,
+          9.281999897,
+          9.261999978
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.0818475829437375,
+        "load_1m": 7.04443359375
+      },
+      "candidate": {
+        "kernel_ms": [
+          8.984999964,
+          8.784000063,
+          8.999999845,
+          8.819000097,
+          8.916000137,
+          8.842999814,
+          8.954999968
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.07927600014954805,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": [
+          8.885000134,
+          8.786000079,
+          8.906999836,
+          8.858999936,
+          8.956999984,
+          8.903000038,
+          8.850999875
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.07807000004686415,
+        "load_1m": 7.04443359375
+      },
+      "previous": {
+        "kernel_ms": [
+          9.000999853,
+          9.380999953,
+          9.275000077,
+          9.144000011,
+          9.060999844,
+          9.155999869,
+          9.090000065
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08176679210737348,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "previous": {
+        "kernel_ms": [
+          9.756000014,
+          9.81399999,
+          9.158000117,
+          9.144000011,
+          9.032000089,
+          9.11499979,
+          9.38199996
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08195320889353752,
+        "load_1m": 7.04443359375
+      },
+      "candidate": {
+        "kernel_ms": [
+          9.016999975,
+          8.829000173,
+          9.344000136,
+          8.986000204,
+          9.154000087,
+          8.975000121,
+          8.992000017
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.07947770785540342,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": [
+          8.89399997,
+          8.91799992,
+          8.865999989,
+          9.010999929,
+          8.797999937,
+          8.891999954,
+          9.129999904
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.07878295821137726,
+        "load_1m": 7.04443359375
+      },
+      "previous": {
+        "kernel_ms": [
+          9.077999974,
+          9.215000086,
+          9.307000088,
+          9.488000069,
+          9.329000022,
+          9.165999945,
+          9.262999985
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08165229111909866,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "previous": {
+        "kernel_ms": [
+          9.204000002,
+          9.078999981,
+          9.730000049,
+          9.383999975,
+          9.007999906,
+          9.113000007,
+          9.297000011
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08114370796829462,
+        "load_1m": 7.04443359375
+      },
+      "candidate": {
+        "kernel_ms": [
+          9.052000009,
+          8.941000095,
+          8.946000133,
+          8.873999817,
+          9.041999932,
+          8.955000201,
+          9.060000069
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.07926475000567734,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": [
+          9.057000047,
+          8.931000018,
+          8.712999988,
+          9.101999924,
+          8.890999947,
+          8.888999932,
+          8.977999911
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.07859958405606449,
+        "load_1m": 7.04443359375
+      },
+      "previous": {
+        "kernel_ms": [
+          9.015999967,
+          9.043999948,
+          9.161999915,
+          9.007000132,
+          9.047000203,
+          9.048999986,
+          8.961000014
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.0793949170038104,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "previous": {
+        "kernel_ms": [
+          9.225999936,
+          9.009000147,
+          9.151000064,
+          9.185999865,
+          9.030000074,
+          8.99500004,
+          9.156000102
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08070600009523332,
+        "load_1m": 7.04443359375
+      },
+      "candidate": {
+        "kernel_ms": [
+          8.902000031,
+          9.082000004,
+          8.986999979,
+          8.821000112,
+          8.932000026,
+          8.863999974,
+          9.005999891
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.07921175006777048,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": [
+          9.056000039,
+          9.141999995,
+          9.062999859,
+          8.807000006,
+          8.743999992,
+          9.233999997,
+          8.890999947
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.07894695806317031,
+        "load_1m": 7.04443359375
+      },
+      "previous": {
+        "kernel_ms": [
+          9.268000023,
+          9.325999999,
+          8.961999789,
+          9.194000158,
+          9.115000023,
+          9.065999882,
+          9.044999955
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08028870797716081,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "previous": {
+        "kernel_ms": [
+          9.355999995,
+          9.341000114,
+          9.228999959,
+          9.105999954,
+          9.207000025,
+          9.16799996,
+          9.391000029
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08113299985416234,
+        "load_1m": 7.04443359375
+      },
+      "candidate": {
+        "kernel_ms": [
+          9.208000032,
+          9.130000137,
+          9.383999975,
+          9.216000093,
+          9.155000094,
+          9.092999855,
+          8.938000072
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08086245809681714,
+        "load_1m": 7.04443359375
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": [
+          9.195999941,
+          9.222000139,
+          8.963000029,
+          9.218000108,
+          8.950000163,
+          8.980000159,
+          9.206999792
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.07963516702875495,
+        "load_1m": 7.04443359375
+      },
+      "previous": {
+        "kernel_ms": [
+          9.051000001,
+          9.044999955,
+          9.184999857,
+          9.089000057,
+          9.028999833,
+          9.026000043,
+          9.290999966
+        ],
+        "result": "1.6448340718480652",
+        "process_s": 0.08038066700100899,
+        "load_1m": 7.04443359375
+      }
+    }
+  ],
+  "decision": "not retained",
+  "suite": {
+    "commands": [
+      [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native-strips.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native-strips-native/native.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/previous.o",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/suite-previous"
+      ],
+      [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native-strips.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native-strips-native/native.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/runtime.o",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/suite-candidate"
+      ]
+    ],
+    "hashes": {
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/suite-previous": "2ac31f71331477fa990bb009ed32f6d4f83da31a5d53139ad9970fd6085ed5b6",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/suite-candidate": "8fbdd79f80c693ba36c31416e491c432438814e86afd646be715aa1d6dbfdb9e",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native-strips.c": "eb09afced6c1cf9bb4a586a2623395775c7faf7de14681392eed1febf6d010b3",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native-strips-native/native.c": "6f03f45df52bf4d1749058cf6a29b970790d96469663557ec2a4f6398db30043"
+    },
+    "checks": {
+      "previous": {
+        "values": {
+          "recursion_fibonacci": "6765",
+          "parse_integers": "2002148758",
+          "userfunc_mandelbrot": "14791",
+          "recursion_quicksort": "0.48583715455486565",
+          "iteration_pi_sum": "1.6448340718480652",
+          "matrix_statistics": "0.8104067694291972",
+          "matrix_multiply": "251.759215809403",
+          "print_to_file": "100000"
+        },
+        "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+        "print_bytes": 1177795
+      },
+      "candidate": {
+        "values": {
+          "recursion_fibonacci": "6765",
+          "parse_integers": "2002148758",
+          "userfunc_mandelbrot": "14791",
+          "recursion_quicksort": "0.48583715455486565",
+          "iteration_pi_sum": "1.6448340718480652",
+          "matrix_statistics": "0.8104067694291972",
+          "matrix_multiply": "251.759215809403",
+          "print_to_file": "100000"
+        },
+        "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+        "print_bytes": 1177795
+      }
+    },
+    "blocks": [
+      {
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.547,
+            "parse_integers": 0.194,
+            "userfunc_mandelbrot": 0.193,
+            "recursion_quicksort": 2.416,
+            "iteration_pi_sum": 9.052,
+            "matrix_statistics": 478.045,
+            "matrix_multiply": 171.641,
+            "print_to_file": 23.004
+          },
+          "wall_s": 4.246586292050779,
+          "load_before": 5.9716796875,
+          "load_after": 5.8134765625
+        },
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.565,
+            "parse_integers": 0.195,
+            "userfunc_mandelbrot": 0.204,
+            "recursion_quicksort": 2.381,
+            "iteration_pi_sum": 9.383,
+            "matrix_statistics": 479.542,
+            "matrix_multiply": 171.487,
+            "print_to_file": 23.656
+          },
+          "wall_s": 4.326195209054276,
+          "load_before": 5.8134765625,
+          "load_after": 5.828125
+        }
+      },
+      {
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.545,
+            "parse_integers": 0.192,
+            "userfunc_mandelbrot": 0.195,
+            "recursion_quicksort": 2.388,
+            "iteration_pi_sum": 8.89,
+            "matrix_statistics": 492.627,
+            "matrix_multiply": 180.351,
+            "print_to_file": 23.488
+          },
+          "wall_s": 4.472385917091742,
+          "load_before": 5.828125,
+          "load_after": 6.001953125
+        },
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.551,
+            "parse_integers": 0.191,
+            "userfunc_mandelbrot": 0.201,
+            "recursion_quicksort": 2.39,
+            "iteration_pi_sum": 9.206,
+            "matrix_statistics": 500.261,
+            "matrix_multiply": 180.637,
+            "print_to_file": 27.221
+          },
+          "wall_s": 4.5902390840929,
+          "load_before": 6.001953125,
+          "load_after": 6.64208984375
+        }
+      },
+      {
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.562,
+            "parse_integers": 0.191,
+            "userfunc_mandelbrot": 0.201,
+            "recursion_quicksort": 2.43,
+            "iteration_pi_sum": 9.462,
+            "matrix_statistics": 506.892,
+            "matrix_multiply": 173.514,
+            "print_to_file": 23.426
+          },
+          "wall_s": 4.541257957927883,
+          "load_before": 6.64208984375,
+          "load_after": 6.75048828125
+        },
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.573,
+            "parse_integers": 0.199,
+            "userfunc_mandelbrot": 0.193,
+            "recursion_quicksort": 2.422,
+            "iteration_pi_sum": 9.067,
+            "matrix_statistics": 490.762,
+            "matrix_multiply": 180.725,
+            "print_to_file": 23.582
+          },
+          "wall_s": 4.468103708932176,
+          "load_before": 6.75048828125,
+          "load_after": 6.85009765625
+        }
+      },
+      {
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.572,
+            "parse_integers": 0.192,
+            "userfunc_mandelbrot": 0.206,
+            "recursion_quicksort": 2.388,
+            "iteration_pi_sum": 8.834,
+            "matrix_statistics": 496.068,
+            "matrix_multiply": 180.824,
+            "print_to_file": 23.767
+          },
+          "wall_s": 4.462415209040046,
+          "load_before": 6.85009765625,
+          "load_after": 6.85009765625
+        },
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.565,
+            "parse_integers": 0.194,
+            "userfunc_mandelbrot": 0.203,
+            "recursion_quicksort": 2.592,
+            "iteration_pi_sum": 9.292,
+            "matrix_statistics": 486.62,
+            "matrix_multiply": 177.136,
+            "print_to_file": 22.954
+          },
+          "wall_s": 4.4695121250115335,
+          "load_before": 6.85009765625,
+          "load_after": 6.70166015625
+        }
+      },
+      {
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.541,
+            "parse_integers": 0.199,
+            "userfunc_mandelbrot": 0.2,
+            "recursion_quicksort": 2.423,
+            "iteration_pi_sum": 9.419,
+            "matrix_statistics": 495.411,
+            "matrix_multiply": 176.164,
+            "print_to_file": 25.068
+          },
+          "wall_s": 4.418727124808356,
+          "load_before": 6.70166015625,
+          "load_after": 6.96533203125
+        },
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.632,
+            "parse_integers": 0.196,
+            "userfunc_mandelbrot": 0.202,
+            "recursion_quicksort": 2.693,
+            "iteration_pi_sum": 9.225,
+            "matrix_statistics": 496.956,
+            "matrix_multiply": 179.367,
+            "print_to_file": 23.617
+          },
+          "wall_s": 4.430645083077252,
+          "load_before": 6.96533203125,
+          "load_after": 7.2080078125
+        }
+      },
+      {
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.577,
+            "parse_integers": 0.207,
+            "userfunc_mandelbrot": 0.201,
+            "recursion_quicksort": 2.505,
+            "iteration_pi_sum": 9.225,
+            "matrix_statistics": 510.77,
+            "matrix_multiply": 182.743,
+            "print_to_file": 23.642
+          },
+          "wall_s": 4.604350249981508,
+          "load_before": 7.2080078125,
+          "load_after": 7.67138671875
+        },
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.567,
+            "parse_integers": 0.187,
+            "userfunc_mandelbrot": 0.196,
+            "recursion_quicksort": 2.471,
+            "iteration_pi_sum": 9.175,
+            "matrix_statistics": 497.575,
+            "matrix_multiply": 174.602,
+            "print_to_file": 23.257
+          },
+          "wall_s": 4.537433749996126,
+          "load_before": 7.67138671875,
+          "load_after": 7.45703125
+        }
+      },
+      {
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.563,
+            "parse_integers": 0.187,
+            "userfunc_mandelbrot": 0.196,
+            "recursion_quicksort": 2.443,
+            "iteration_pi_sum": 9.185,
+            "matrix_statistics": 487.693,
+            "matrix_multiply": 175.38,
+            "print_to_file": 24.573
+          },
+          "wall_s": 4.379848500015214,
+          "load_before": 7.45703125,
+          "load_after": 8.70166015625
+        },
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.564,
+            "parse_integers": 0.195,
+            "userfunc_mandelbrot": 0.198,
+            "recursion_quicksort": 2.416,
+            "iteration_pi_sum": 9.064,
+            "matrix_statistics": 490.191,
+            "matrix_multiply": 178.237,
+            "print_to_file": 22.999
+          },
+          "wall_s": 4.356880750041455,
+          "load_before": 8.70166015625,
+          "load_after": 8.56494140625
+        }
+      },
+      {
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.561,
+            "parse_integers": 0.189,
+            "userfunc_mandelbrot": 0.199,
+            "recursion_quicksort": 2.427,
+            "iteration_pi_sum": 8.932,
+            "matrix_statistics": 486.169,
+            "matrix_multiply": 174.304,
+            "print_to_file": 23.357
+          },
+          "wall_s": 4.4055768749676645,
+          "load_before": 8.56494140625,
+          "load_after": 8.599609375
+        },
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.564,
+            "parse_integers": 0.194,
+            "userfunc_mandelbrot": 0.2,
+            "recursion_quicksort": 2.43,
+            "iteration_pi_sum": 9.062,
+            "matrix_statistics": 487.076,
+            "matrix_multiply": 173.682,
+            "print_to_file": 23.694
+          },
+          "wall_s": 4.354200083995238,
+          "load_before": 8.599609375,
+          "load_after": 8.599609375
+        }
+      }
+    ]
+  },
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "runtime_compile": "cc -O2 -std=c99 -fPIC -fvisibility=hidden -DBENDER_NATIVE_EXECUTORS -Isrc/include -Isrc/conf -c <amalgamation> -o <object>",
+  "settings": {
+    "BENDER_TIMESLICE": "1",
+    "BENDER_NO_PROFILE": "1",
+    "OMP_NUM_THREADS_suite": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1"
+  },
+  "patch_sha256": "f2cd47abda84fee15ca807aacfbf1ec69526e3c1151ac1ff739b2839f87b46bb",
+  "pi_link_commands": [
+    [
+      "cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/strips.c",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/strips-native/native.c",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/previous.o",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/previous"
+    ],
+    [
+      "cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/strips.c",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/strips-native/native.c",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/sched-tls.latxx7vq/candidate"
+    ]
+  ],
+  "queue_tls_symbols": {
+    "previous": [
+      "_bender_sched_tick",
+      "_bender_sched_last_poll_ns",
+      "_bender_runnext_streak",
+      "_bender_runnext_fiber",
+      "_bender_runnext_sched"
+    ],
+    "candidate": [
+      "_bender_run_queue_state"
+    ]
+  }
+}
