@@ -30,6 +30,7 @@ AI-authored progress notes. The exported 105-node task tree remains the historic
 - [x] Run all eight vendored Julia microbenchmarks in Julia, SBCL, Node and Bender VM. For the first targeted workload, run a matched four-language pi-sum panel, profile the kernels, and verify exact results and Bender's interrupt behavior. See [pi-sum measurements and profiles](../../bench/micro/pi-sum/README.md).
 - [x] Verify the rebuilt runtime after `8d165632a` (last native iteration before a due poll) and `ce3cfd6ca` (empty timer queue). Full executor-enabled `make test` and scalar replay passed. The six-block follow-up had 126 exact timed results; warm medians were 8.95 ms Bender native vs 4.33 ms Julia. The incremental timer effect in that panel was inconclusive.
 - [ ] Reach Julia's warm `iteration_pi_sum` time with Bender's normal scheduling. Keep this workload active before starting the next microbenchmark optimization.
+- [x] Compare a single suite-trained Clang-PGO interpreter against the standard interpreter and Julia across **all eight** vendored microbenchmarks. Twelve balanced blocks, identical VM return values and print bytes; gains and regressions are reported [per workload](../../bench/micro/vm-pgo/README.md). No default change.
 
 ## Workspace and preservation
 
