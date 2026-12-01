@@ -1,0 +1,230 @@
+# AI-authored opt-in lowering for straight-line innermost numeric loops.
+# Reuses the original-word loop planner and the exact count-poll reservation
+# protocol. The only state kept off-frame is finite numbers and booleans.
+(import ./native-tvec-loop :as planner)
+
+(def- arithmetic
+  {'add "+" 'addim "+" 'addd "+" 'sub "-" 'subim "-" 'subd "-"
+   'mul "*" 'mulim "*" 'muld "*" 'div "/" 'divim "/" 'divd "/"})
+(def- strip-size 128)
+(def- counter-limit 1048576)
+(def- interval-limit 4503599627370496)
+
+(defn- check-region [region]
+  (def rows (region :decoded))
+  (def head (region :H))
+  (def latch (region :L))
+  (planner/check (and (= (region :p) 1)
+                      (= 'lt ((rows head) :op))
+                      (= 'jmpno ((rows (+ head 1)) :op))) :scalar-strip-header)
+  (def types @{})
+  (each [slot kind] (pairs (region :entry-guards))
+    (planner/check (= kind :number) :scalar-strip-input)
+    (put types slot kind))
+  (def written @[])
+  (for pc head latch
+    (def row (rows pc))
+    (def op (row :op))
+    (when (> pc (+ head 1))
+      (planner/check (or (arithmetic op) (planner/member? '[ldi ldc movn movf] op))
+                     :scalar-strip-body))
+    (each slot (row :defs)
+      (def kind (((region :resident-after) pc) slot))
+      (planner/check (= kind (if (= pc head) :bool :number)) :scalar-strip-output)
+      (planner/check (= kind (get types slot kind)) :scalar-strip-type-change)
+      (put types slot kind)
+      (unless (planner/member? written slot) (array/push written slot))))
+  {:region region :types types :written written})
+
+(defn- bounded-interval [lo hi integral]
+  # Exact integer bounds. This ceiling is below the first integer rounding
+  # gap, so even the ceiling test cannot admit a rounded-out-of-range bound.
+  (planner/check (<= 0 lo hi interval-limit) :scalar-strip-interval)
+  [lo hi integral])
+
+(defn- known-interval [x]
+  (planner/check (and (number? x) (= x (math/floor x))) :scalar-strip-integer)
+  # Zero stays a double: an ldc can carry a negative zero.
+  (bounded-interval x x (> x 0)))
+
+(defn- range-transfer [d row intervals]
+  (def op (row :op))
+  (def args (row :args))
+  (def uses (row :uses))
+  (cond
+    (= op 'ldi) (known-interval (args 1))
+    (= op 'ldc) (known-interval ((d :constants) (args 1)))
+    (planner/member? '[movn movf] op) (intervals (uses 0))
+    (do
+      (def left (intervals (uses 0)))
+      (def right (if (= (length uses) 1) (known-interval (args 2)) (intervals (uses 1))))
+      (planner/check (and left right) :scalar-strip-unknown-range)
+      (case (arithmetic op)
+        "+" (bounded-interval (+ (left 0) (right 0)) (+ (left 1) (right 1)) (and (left 2) (right 2)))
+        "*" (bounded-interval (* (left 0) (right 0)) (* (left 1) (right 1)) (and (left 2) (right 2)))
+        "/" (do (planner/check (>= (right 0) 1) :scalar-strip-zero-divisor)
+                (bounded-interval 0 (left 1) false))
+        (error :scalar-strip-range-operation)))))
+
+(defn- prove-bounded-sum [d region]
+  # The first fast case is a single rounded sum of nonnegative bounded terms.
+  # Prove only the actual ops and slots, never a source name or a workload.
+  (def rows (region :decoded))
+  (def head (region :H))
+  (def comparison (rows head))
+  (def [counter bound] (comparison :uses))
+  (def guards (region :entry-guards))
+  (def extra (filter (fn [slot] (not (planner/member? [counter bound] slot))) (keys guards)))
+  (planner/check (and (not= counter bound) (= 1 (length extra))) :scalar-strip-sum-inputs)
+  (def sum-slot (first extra))
+  # The entry guard bounds both values; the true edge tightens the counter
+  # before the body. Its only write is an exact +1, after the sum.
+  (def intervals @{counter [1 (- counter-limit 1) true] bound [1 counter-limit true]})
+  (def integers @{counter true bound true})
+  (var increments 0)
+  (var sums 0)
+  (for pc (+ head 2) (region :L)
+    (def row (rows pc))
+    (def dst ((row :defs) 0))
+    (def uses (row :uses))
+    (planner/check (not= dst bound) :scalar-strip-bound-write)
+    (cond
+      (= dst counter)
+      (do (planner/check (and (= 'addim (row :op))
+                              (deep= [counter counter 1] (row :args))
+                              (= (+ pc 1) (region :L))) :scalar-strip-counter-write)
+          (++ increments))
+      (= dst sum-slot)
+      (do (planner/check (and (planner/member? '[add addd] (row :op))
+                              (= (uses 0) sum-slot)
+                              (intervals (uses 1))) :scalar-strip-sum-write)
+          (++ sums))
+      (do (def result (range-transfer d row intervals))
+          (planner/check result :scalar-strip-unknown-range)
+          (put intervals dst result)
+          (put integers dst (and (get integers dst true) (result 2))))))
+  (planner/check (and (= increments 1) (= sums 1)) :scalar-strip-missing-recurrence)
+  {:counter counter :bound bound :sum sum-slot :integers integers})
+
+(defn plan [d eligible]
+  (def plans @{})
+  (def checked (planner/analyze d eligible true))
+  (when (checked :ok)
+    (each region ((checked :value) :regions)
+      (def result (planner/attempt
+        (fn [] (merge (check-region region) {:proof (prove-bounded-sum d region)}))))
+      (when (result :ok) (put plans (region :H) (result :value)))))
+  plans)
+
+(defn- local [slot &opt integers] (string (if (get integers slot) "nxss_i" "nxss_s") slot "_"))
+
+(defn- binary [row operator integers]
+  (def uses (row :uses))
+  (def integral (get integers ((row :defs) 0)))
+  (def rhs (if (= (length uses) 1)
+             (string (last (row :args)) (if integral "" ".0"))
+             (local (uses 1) integers)))
+  (string (local (uses 0) integers) " " operator " " rhs))
+
+(defn- publish [out plan prefix integers]
+  (each slot (plan :written)
+    (out (if (planner/member? prefix slot) "" "  if (nxss_done_) ")
+         "s[" (string slot) "] = "
+         (if (= ((plan :types) slot) :bool) "bender_wrap_boolean(" "bender_wrap_number(")
+         (local slot integers) ");")))
+
+(defn- retire-test [out head]
+  (out "NX_TICK(); NX_RETIRE(" (string head) ");")
+  (out "NX_TICK(); NX_RETIRE(" (string (+ head 1)) ");"))
+
+(defn- emit-body [out plan]
+  (def region (plan :region))
+  (def rows (region :decoded))
+  (def head (region :H))
+  (def latch (region :L))
+  (def condition (((rows head) :defs) 0))
+  (def proof (plan :proof))
+  (def integers (proof :integers))
+  (each slot (sort (keys integers))
+    (when (integers slot)
+      (out "int64_t " (local slot integers) " = "
+           (if ((region :entry-guards) slot) (string "(int64_t)" (local slot)) "0") ";")))
+  (out "int32_t nxss_trips_ = (int32_t)(" (local (proof :bound) integers)
+       " - " (local (proof :counter) integers) ");")
+  (out "int32_t nxss_count_ = nxss_trips_ < nxss_cap_ ? nxss_trips_ : nxss_cap_;")
+  (out "int32_t nxss_done_ = 0;")
+  (out "for (; nxss_done_ < nxss_count_; ++nxss_done_) {")
+  (retire-test out head)
+  (for pc (+ head 2) latch
+    (def row (rows pc))
+    (def op (row :op))
+    (def slot ((row :defs) 0))
+    (def dest (local slot integers))
+    (cond
+      (planner/member? planner/divisions op)
+      (do
+        (def uses (row :uses))
+        (def divisor (if (= (length uses) 1) (string (last (row :args)) ".0") (local (uses 1) integers)))
+        # Like the shared VM divide, hide a constant divisor from C folding.
+        (out "{ double nxss_divisor_ = " divisor ";")
+        (out "__asm__ volatile(\"\" : \"+w\"(nxss_divisor_));")
+        (out dest " = (double)" (local (uses 0) integers) " / nxss_divisor_; }"))
+      (arithmetic op) (out dest " = " (binary row (arithmetic op) integers) ";")
+      (= op 'ldi) (out dest " = " (string ((row :args) 1)) ";")
+      (= op 'ldc) (out dest " = " (if (get integers slot) "(int64_t)" "")
+                       "bender_unwrap_number(d->constants[" (string ((row :args) 1)) "]);")
+      (out dest " = " (local ((row :uses) 0) integers) ";"))
+    (out "NX_TICK(); NX_RETIRE(" (string pc) ");"))
+  (out "NX_EDGE(); NX_TICK(); NX_RETIRE(" (string latch) ");")
+  (out "}")
+  (out "if (nxss_done_ < nxss_cap_) {")
+  (out (local condition) " = 0;")
+  (retire-test out head)
+  (publish out plan [condition] integers)
+  (out "bender_native_poll_consume(nxss_done_); goto L" (string (region :E)) ";")
+  (out "}")
+  (out (local condition) " = 1;")
+  (publish out plan (plan :written) integers)
+  (out "bender_native_poll_consume(nxss_done_); goto L" (string head) ";"))
+
+(defn emit [out plan]
+  (def region (plan :region))
+  (def proof (plan :proof))
+  (def integers (proof :integers))
+  (def generic (string "nxss_generic_" (region :H) "_"))
+  (def guards (region :entry-guards))
+  (out "#if defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__)) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_SCALAR_STRIPS) || BENDER_NATIVE_SCALAR_STRIPS)")
+  (out "{ /* Unboxed scalar strip at an original bytecode loop header. */")
+  (out "uint64_t nxss_fpcr_;")
+  (out "__asm__ volatile(\"mrs %0, fpcr\" : \"=r\"(nxss_fpcr_));")
+  (out "if (nxss_fpcr_ != 0) goto " generic ";")
+  (each slot (sort (keys (plan :types)))
+    (def id (string slot))
+    (if (guards slot)
+      (do (out "if (!bender_checktype(s[" id "], BENDER_NUMBER)) goto " generic ";")
+          (out "double " (local slot) " = bender_unwrap_number(s[" id "]);")
+          (out "if (!isfinite(" (local slot) ")) goto " generic ";"))
+      (unless (integers slot) (out "double " (local slot) " = 0;"))))
+  (out "BenderNativePollView nxss_view_ = {0};")
+  (out "if (!bender_native_poll_view(1u, sizeof nxss_view_, &nxss_view_) || !nxss_view_.quantum || !nxss_view_.remaining) goto " generic ";")
+  # One poll per completed iteration, no other calls or effects inside a
+  # strip. Limit asynchronous interrupt latency even in cooperative mode.
+  (out "int32_t nxss_cap_ = " (string strip-size) ";")
+  (out "if (*nxss_view_.quantum) {")
+  (out "  int32_t remaining = *nxss_view_.remaining;")
+  (out "  if (remaining <= 1) goto " generic ";")
+  (out "  if (nxss_cap_ >= remaining) nxss_cap_ = remaining - 1;")
+  (out "}")
+  (out "if (!bender_native_poll_room(nxss_cap_)) goto " generic ";")
+  (out "/* Verified finite results throughout this strip. */")
+  (out "if (!(")
+  (each slot [(proof :counter) (proof :bound)]
+    (def value (local slot))
+    (out "    " value " >= 1 && " value " <= " (string counter-limit)
+         " && " value " == (double)(int32_t)" value " &&"))
+  # At most 128 terms <= 2^52, starting within ±2^100.
+  (out "    fabs(" (local (proof :sum)) ") <= 0x1p100)) goto " generic ";")
+  (emit-body out plan)
+  (out "}")
+  (out generic ":;")
+  (out "#endif"))

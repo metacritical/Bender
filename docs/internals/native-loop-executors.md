@@ -25,9 +25,10 @@ resume entry, breakpoint writes and publication) and the verifier gate
 amortized per (definition, descriptor) pair — see stage 2. It is not called on
 generated internal label transitions.
 
-All original slots remain boxed and GC scanned. C temporaries live only within
-one operation. Executors cannot call arbitrary Bender or invoke overloaded
-operations. The one direct-call exception is an installed FFI alias wrapper
+All original slots remain boxed and GC scanned. In the generic executor, C
+temporaries live only within one operation. Executors cannot call arbitrary
+Bender or invoke overloaded operations. The one direct-call exception is an
+installed FFI alias wrapper
 (stage 2). Its arguments remain on the GC-scanned fiber stack; it uses exactly
 `JOP_CALL`'s C-frame discipline even when the C signature has no callback
 parameter. The return value is stored in a scanned slot before the VM's
@@ -56,7 +57,7 @@ auto_suspend short circuiting quantum decrement. On interrupt, the VM commits
 the unexecuted jump/call PC and `RESUME_NO_USEVAL | RESUME_NO_SKIP`. Direct
 wrapper calls commit the call PC before entry so argument-validation panics
 resume there. Resume/cancel signals and longjmp recovery run before native
-entry. There is no batching.
+entry. The generic executor does not batch polls.
 
 `quantum` is an enable flag, not the budget. Each resume resets remaining polls
 to `BENDER_QUANTUM_BUDGET` (default remains 200). This compile-time constant is now
@@ -66,6 +67,28 @@ the same edge without progress, preserving the existing interpreter policy.
 Any breakpoint in the definition prevents native entry. First-opcode breakpoint
 bypass stays boxed. `bender_step` suppresses all native entries for its dynamic
 extent. Generated labels never replace original PCs or debugger metadata.
+
+### Opt-in bounded scalar reductions
+
+The AI-authored scalar strip emitter is enabled by
+`BENDER_NATIVE_SCALAR_STRIPS=1` when building `--aot --native` with an
+executor-enabled runtime. It admits straight-line inner loops with a proven
+unit integer counter and a bounded floating-point sum, including the loop in
+`iteration_pi_sum`. Exact integer products and the floating-point accumulator
+stay in native locals. The emitter preserves the original order of additions
+and divisions.
+
+The path currently runs on AArch64 with default FP controls and the version-1
+count-poll interface. It reserves at most 128 backedges per strip, writes the
+executed values back to the frame, and charges exactly the executed backedges.
+If a guard or reservation fails, execution continues at the original boxed
+header, where a due interrupt still fires at the original latch. An asynchronous
+suspend arriving during a reserved strip is observed at the next reservation
+or ordinary poll.
+
+`make NATIVE_EXECUTORS=1 test-native-scalar-strip` checks the emitted path
+against the interpreter at both strip and quantum boundaries, including
+original PCs, slot bits, remaining poll counts, and final results.
 
 ## Images and emission
 

@@ -1,0 +1,9 @@
+# AI-authored: nested scalar reduction, including an observable outer write.
+(defn strip-sum [start stop seed]
+  (var result seed)
+  (for _ 0 2
+    (var sum seed)
+    (for i start stop
+      (+= sum (/ 1.0 (* i i))))
+    (set result sum))
+  result)

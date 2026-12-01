@@ -30,7 +30,7 @@
    :checked-size true :nonnull [:block :base :data] :refs 1 :mapped 0
    :exact-bytes true :aligned-constructor-data 64 :recheck-every-entry true})
 (defn entry? [region pc] (= pc (region :H)))
-(defn candidate [d rows facts h l backedges]
+(defn candidate [d rows facts h l backedges &opt scalar]
   (def e (+ l 1))
   (check (< h l) :self-loop)
   (check (<= (+ 1 (- l h)) 128) :region-pc-budget)
@@ -64,13 +64,15 @@
     (def r (rows pc)) (def op (r :op)) (def args (r :args))
     (each s (r :defs) (put dirty s true))
     (each s (r :may-defs) (put dirty s true))
-    (if (and (member? accesses op) (not (sqrt-call? d rows pc)))
+    (if (and (member? accesses op) (or scalar (not (sqrt-call? d rows pc))))
       (do (def receiver (if (member? '[put puti] op) (args 0) (args 1)))
         (def roles (or (receivers receiver) @{:read false :write false}))
         (put roles (if (member? '[put puti] op) :write :read) true)
         (put receivers receiver roles)))
     (++ pc))
-  (check (> (length receivers) 0) :no-tvec-access)
+  (if scalar
+    (check (empty? receivers) :scalar-only)
+    (check (> (length receivers) 0) :no-tvec-access))
   (check (<= (length receivers) 8) :receiver-budget)
   (eachk s receivers
     (check (not (dirty s)) :receiver-reassigned)
@@ -94,7 +96,8 @@
     (put before pc (merge @{} state))
     (var result nil)
     (cond
-      (or (member? arithmetic op) (member? comparisons op) (and division-enabled (member? divisions op)))
+      (or (member? arithmetic op) (member? comparisons op)
+          (and (or division-enabled scalar) (member? divisions op)))
         (do (each s (r :uses) (need s :number)) (set result (if (member? comparisons op) :bool :number)))
       (sqrt-call? d rows pc)
         (do (each pred ((facts :predecessors) pc) (check (= pred (- pc 1)) :sqrt-side-entry))
@@ -151,7 +154,7 @@
    # Descriptor remains mutable: commit 2 MUST independently revalidate words
    # and descriptor fields before consuming this planning record.
    :binding {:words (tuple ;(d :bytecode-words)) :descriptor d}})
-(defn analyze [d executor-eligible]
+(defn analyze [d executor-eligible &opt scalar]
   (if (not executor-eligible) {:ok false :reason :executor-ineligible :regions []}
     (attempt (fn []
       (check (<= (length (d :bytecode-words)) 4096) :function-pc-budget)
@@ -171,7 +174,7 @@
           (if (member? ((facts :dominators) pc) s) (array/push backedges [pc s])
             (if (<= s pc) (array/push rejected {:H s :L pc :reason :irreducible-cycle})))) (++ pc))
       (each [l h] backedges
-        (def r (attempt (fn [] (candidate d rows facts h l backedges))))
+        (def r (attempt (fn [] (candidate d rows facts h l backedges scalar))))
         (if (r :ok)
           (if (<= (+ budget ((r :value) :decoded-pcs)) 512)
             (do (set budget (+ budget ((r :value) :decoded-pcs))) (array/push regions (r :value)))

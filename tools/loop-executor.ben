@@ -451,6 +451,17 @@ static inline int nx_checkint(Bender x) {
   (def scalar-module (if numeric-sum? nil (if numeric-loop? nil (scalar-loop-module))))
   (def scalar-plan (if scalar-module (((scalar-module 'plan) :value) d) nil))
   (def scalar-region (if scalar-plan (if (scalar-plan :ok) scalar-plan nil) nil))
+  # Do not expand gensym-producing macros here: disabled mode must preserve
+  # symbol names even in compiler thunks created later in this process.
+  (def strip-module
+    (if (not= "1" (os/getenv "BENDER_NATIVE_SCALAR_STRIPS")) nil
+      (if (find identity [main scalar-region numeric-sum? numeric-loop? tuple-read? tuple-dot? (pc0-module)]) nil
+        (do
+          (def slashes (string/find-all "/" scalar-loop-source))
+          (def dir (if (empty? slashes) "./"
+                     (string/slice scalar-loop-source 0 (+ (last slashes) 1))))
+          (require (string dir "native-scalar-strip.ben"))))))
+  (def strips (if strip-module (((strip-module 'plan) :value) d (base-eligible? d)) @{}))
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
   (def s3-used (if has-eq true (not (empty? field-pcs))))
@@ -462,6 +473,7 @@ static inline int nx_checkint(Bender x) {
   (if tuple-read? (out "#if !defined(BENDER_NATIVE_TUPLE_READ) || BENDER_NATIVE_TUPLE_READ\n#include <float.h>\n#include <math.h>\n#endif"))
   (if tuple-dot? (out "#if !defined(BENDER_NATIVE_TUPLE_DOT) || BENDER_NATIVE_TUPLE_DOT\n#include <float.h>\n#include <math.h>\n#endif"))
   (when scalar-region (out "#include <float.h>\n#include <math.h>"))
+  (if (not (empty? strips)) (out "#include <float.h>\n#include <math.h>\n#include <bender-native-poll.h>"))
   (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
@@ -614,6 +626,7 @@ static inline int nx_checkint(Bender x) {
     (if (if tuple-dot? (= k 2) false) (out (((dot-module 'emit-head) :value))))
     (when (if scalar-region (= k ((scalar-region :contract) :header)) false)
       (out (((scalar-module 'emit-head) :value) d scalar-region)))
+    (if (strips k) (((strip-module 'emit) :value) out (strips k)))
     (tvec-lower/emit out k op a c z tvec-cache)
     (cond
       (if main (((main 'body) :value) out d main-plan k) false) nil
