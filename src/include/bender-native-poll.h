@@ -19,13 +19,17 @@ typedef struct {
 BENDER_API int bender_native_poll_view(uint32_t version, uint32_t size,
                                       BenderNativePollView *out);
 
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER) && !defined(BENDER_PLAN9) && !defined(BENDER_USE_STDATOMIC)
+#define BENDER_INLINE_POLL_VIEW
+#endif
+
 /* Same short-circuit predicate as vm_poll_condition. Explicit compiler memory
  * barriers preserve publication around the former opaque helper call; volatile
  * alone would not order ordinary frame stores. No CPU fence is added. */
 static inline int bender_native_poll_visible(const BenderNativePollView *view,
                                               int condition) {
     if (!condition) return 0;
-#if (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER) && !defined(BENDER_PLAN9) && !defined(BENDER_USE_STDATOMIC)
+#ifdef BENDER_INLINE_POLL_VIEW
     if (view->auto_suspend) {
         int result;
         __asm__ __volatile__("" ::: "memory");
@@ -39,6 +43,39 @@ static inline int bender_native_poll_visible(const BenderNativePollView *view,
 #endif
     return bender_native_poll(condition);
 }
+
+/* AI-authored: the strip's room check and charge mirror the runtime helpers.
+ * Only addresses are borrowed. In particular, sample the interrupt flag for
+ * every reservation and publish frame stores before charging the backedges. */
+static inline int bender_native_poll_room_visible(const BenderNativePollView *view, int32_t n) {
+#ifdef BENDER_INLINE_POLL_VIEW
+    if (view->auto_suspend) {
+        __asm__ __volatile__("" ::: "memory");
+        int room = !__atomic_load_n(view->auto_suspend, __ATOMIC_RELAXED)
+                   && (!*view->quantum || *view->remaining > n);
+        __asm__ __volatile__("" ::: "memory");
+        return room;
+    }
+#else
+    (void)view;
+#endif
+    return bender_native_poll_room(n);
+}
+
+static inline void bender_native_poll_consume_visible(const BenderNativePollView *view, int32_t n) {
+#ifdef BENDER_INLINE_POLL_VIEW
+    if (view->auto_suspend) {
+        __asm__ __volatile__("" ::: "memory");
+        if (*view->quantum) *view->remaining -= n;
+        __asm__ __volatile__("" ::: "memory");
+        return;
+    }
+#else
+    (void)view;
+#endif
+    bender_native_poll_consume(n);
+}
+#undef BENDER_INLINE_POLL_VIEW
 #ifdef __cplusplus
 }
 #endif

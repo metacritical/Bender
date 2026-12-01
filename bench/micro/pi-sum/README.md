@@ -322,6 +322,60 @@ training and replay, excluded from the process timings. This is Bender's
 profile-guided native emitter; the [Clang-PGO interpreter](../vm-pgo/README.md)
 is a different experiment. [Panel, build commands and hashes](results-2026-12-02/native-pgo.json).
 
+### Carry values between consecutive scalar strips
+
+The AI-authored emitter now keeps numeric locals and a borrowed poll view
+between consecutive strips inside one native invocation. Every strip still
+publishes the original frame slots and checks live suspension/quantum state
+before reserving up to 128 backedges. The limit of 200 credits per scheduled
+turn and the order of all floating-point operations are unchanged.
+
+| Matched arm | Warm kernel, ms | Whole eight-call process, ms |
+|---|---:|---:|
+| Julia | 4.586 | 487.5 |
+| SBCL | 4.588 | 65.5 |
+| Node | 4.654 | 107.2 |
+| Bender native AOT, previous strips | 9.218 | 80.8 |
+| Bender native AOT, carried strips | **8.819** | **77.5** |
+
+Ten position-balanced blocks; all **350 timed results** were exactly
+`1.6448340718480652`. Bender improved in 9/10 blocks: paired candidate /
+previous time **0.965** (exploratory 95% interval 0.941–0.990). Candidate /
+Julia was **1.934** (1.901–1.967). One-minute load 11.35–12.51: diagnostic
+evidence, not a parity qualification. Both Bender executors were linked
+against the same serialized program and runtime archive.
+
+In a separate eight-pair full-suite panel, pi sum improved **9.152 → 8.719
+ms** (8/8 faster; paired ratio 0.962, interval 0.945–0.978). Only pi sum's
+executor contained a changed strip. All seven other workload intervals
+included no change, including quicksort (1.011, 0.997–1.026). Whole-suite
+process medians were 4.469 s previous and 4.385 s candidate. Both matched
+the eight reference values and all 1,177,795 print bytes. Scratch screens
+of polling alone and carrying locals alone were inconclusive; the result
+above is for the combined emitter.
+
+The interpreter replay checked original PCs, slot bits, and remaining
+credits, including an external suspension after the first 128 of 200
+credits. A rejected or incomplete poll view used the generic path; a
+reduction crossing the sum's admission bound did likewise after one full
+strip. In separate unscored images all 23 per-PC native retirement counts
+matched the previous version (319,823,029 total), and a same-lane peer and
+timer both ran before every pi call finished. The full executor-enabled
+`make test` passed; all 492 emitter-off golden cases were byte-identical.
+
+[Matched and eight-workload panels, screen data and hashes](results-2026-12-02/scalar-strip-carry.json)
+· [Per-PC counts](results-2026-12-02/scalar-strip-carry-retire.json)
+· [Peer service](results-2026-12-02/scalar-strip-carry-peer.json).
+To reproduce, generate `previous` and `suite-previous` with the
+`d188bfc7d` tools, then `candidate` and `suite-candidate` with the new tools.
+Use `--aot --native --no-auto-pgo`, `BENDER_NATIVE_EXECUTORS=1` and
+`BENDER_NATIVE_SCALAR_STRIPS=1`, the `run.py` matched inputs for the first
+pair, and `../upstream/bender/perf.ben` for the suite pair. In that scratch
+directory retain each image's `.c` and `-native/native.c`, plus the matched
+`pi.jl`, `pi.lisp` and `pi.js`. Run `python3 -I bench/micro/pi-sum/strip-panel.py
+"$RUN"` from the repo root. The runner relinks each pair against one image
+and refuses to overwrite an existing panel.
+
 ## Reproduce
 
 Requires the toolchains above and `make NATIVE_EXECUTORS=1`. From the repo

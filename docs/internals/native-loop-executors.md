@@ -81,8 +81,14 @@ and divisions.
 The path currently runs on AArch64 with default FP controls and the version-1
 count-poll interface. It executes at most 128 iterations per strip, writes the
 executed values back to the frame, and charges exactly the executed backedges.
+Across consecutive strips in the same call-free region the emitter keeps the
+bounded counter, invariant limit and running sum in locals. It borrows one
+poll view for that region, but reads live suspension and budget state for
+each new reservation. It checks the sum's admission bound again after each
+full strip. An executor exit drops the view and all carried locals.
 When the strip reaches the end of a quantum, it reserves all but the last
-backedge. After publishing the final iteration it calls the ordinary poll at
+backedge. After publishing the final iteration it checks the ordinary poll
+predicate through the view at
 that latch. An interrupt leaves the latch unretired; a false loop condition
 before the end of the strip charges only the backedges actually taken.
 If a guard or reservation fails, execution continues at the original boxed

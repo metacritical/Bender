@@ -7,3 +7,13 @@
       (+= sum (/ 1.0 (* i i))))
     (set result sum))
   result)
+
+# AI-authored: 2^51 plus a positive fraction crosses a 2^100 seed on the
+# first iteration. The live divisor makes every generic iteration observable.
+(defn strip-cross-limit [start stop seed]
+  (var sum seed)
+  (for i start stop
+    (+= sum (+ 2251799813685248 (/ 1 i))))
+  sum)
+
+[strip-sum strip-cross-limit]

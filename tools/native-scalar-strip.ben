@@ -137,7 +137,17 @@
   (out "NX_TICK(); NX_RETIRE(" (string head) ");")
   (out "NX_TICK(); NX_RETIRE(" (string (+ head 1)) ");"))
 
-(defn- emit-body [out plan]
+(defn- reserve-strip [out generic]
+  (out "int32_t nxss_cap_ = " (string strip-size) ";")
+  (out "int nxss_poll_last_ = 0;")
+  (out "if (*nxss_view_.quantum) {")
+  (out "  int32_t remaining = *nxss_view_.remaining;")
+  (out "  if (remaining < 1) goto " generic ";")
+  (out "  if (nxss_cap_ >= remaining) { nxss_cap_ = remaining; nxss_poll_last_ = 1; }")
+  (out "}")
+  (out "if (!bender_native_poll_room_visible(&nxss_view_, nxss_cap_ - nxss_poll_last_)) goto " generic ";"))
+
+(defn- emit-body [out plan generic]
   (def region (plan :region))
   (def rows (region :decoded))
   (def head (region :H))
@@ -147,8 +157,13 @@
   (def integers (proof :integers))
   (each slot (sort (keys integers))
     (when (integers slot)
-      (out "int64_t " (local slot integers) " = "
-           (if ((region :entry-guards) slot) (string "(int64_t)" (local slot)) "0") ";")))
+       (out "int64_t " (local slot integers) " = "
+            (if ((region :entry-guards) slot) (string "(int64_t)" (local slot)) "0") ";")))
+  # AI-authored: consecutive strips have no calls into user code and cannot
+  # yield without exiting. Carry proven values, never a reservation. The
+  # frame still describes the header at every subsequent failed room check.
+  (out "for (;;) {")
+  (reserve-strip out generic)
   (out "int32_t nxss_trips_ = (int32_t)(" (local (proof :bound) integers)
        " - " (local (proof :counter) integers) ");")
   (out "int32_t nxss_count_ = nxss_trips_ < nxss_cap_ ? nxss_trips_ : nxss_cap_;")
@@ -182,18 +197,21 @@
   (out (local condition) " = 0;")
   (retire-test out head)
   (publish out plan [condition] integers)
-  (out "bender_native_poll_consume(nxss_done_); goto L" (string (region :E)) ";")
+  (out "bender_native_poll_consume_visible(&nxss_view_, nxss_done_); goto L" (string (region :E)) ";")
   (out "}")
   (out (local condition) " = 1;")
   (publish out plan (plan :written) integers)
   # The last iteration may reach a due interrupt. Its arithmetic is already
   # published, but the backedge is still unexecuted, exactly as in the VM.
-  (out "bender_native_poll_consume(nxss_done_ - nxss_poll_last_);")
+  (out "bender_native_poll_consume_visible(&nxss_view_, nxss_done_ - nxss_poll_last_);")
   (out "if (nxss_poll_last_) {")
-  (out "  if (bender_native_poll(1)) NX_EXIT(" (string latch) ",BENDER_NATIVE_INTERRUPT);")
+  (out "  if (bender_native_poll_visible(&nxss_view_, 1)) NX_EXIT(" (string latch) ",BENDER_NATIVE_INTERRUPT);")
   (out "  NX_RETIRE(" (string latch) ");")
   (out "}")
-  (out "goto L" (string head) ";"))
+  # Only the sum can leave its admitted input range. The counter moves by
+  # exact units toward the unmodified bound; all other inputs are invariant.
+  (out "if (fabs(" (local (proof :sum)) ") > 0x1p100) goto " generic ";")
+  (out "}"))
 
 (defn emit [out plan]
   (def region (plan :region))
@@ -214,17 +232,7 @@
           (out "if (!isfinite(" (local slot) ")) goto " generic ";"))
       (unless (integers slot) (out "double " (local slot) " = 0;"))))
   (out "BenderNativePollView nxss_view_ = {0};")
-  (out "if (!bender_native_poll_view(1u, sizeof nxss_view_, &nxss_view_) || !nxss_view_.quantum || !nxss_view_.remaining) goto " generic ";")
-  # One poll per completed iteration, no other calls or effects inside a
-  # strip. Limit asynchronous interrupt latency even in cooperative mode.
-  (out "int32_t nxss_cap_ = " (string strip-size) ";")
-  (out "int nxss_poll_last_ = 0;")
-  (out "if (*nxss_view_.quantum) {")
-  (out "  int32_t remaining = *nxss_view_.remaining;")
-  (out "  if (remaining < 1) goto " generic ";")
-  (out "  if (nxss_cap_ >= remaining) { nxss_cap_ = remaining; nxss_poll_last_ = 1; }")
-  (out "}")
-  (out "if (!bender_native_poll_room(nxss_cap_ - nxss_poll_last_)) goto " generic ";")
+  (out "if (!bender_native_poll_view(1u, sizeof nxss_view_, &nxss_view_) || !nxss_view_.auto_suspend || !nxss_view_.quantum || !nxss_view_.remaining) goto " generic ";")
   (out "/* Verified finite results throughout this strip. */")
   (out "if (!(")
   (each slot [(proof :counter) (proof :bound)]
@@ -233,7 +241,7 @@
          " && " value " == (double)(int32_t)" value " &&"))
   # At most 128 terms <= 2^52, starting within ±2^100.
   (out "    fabs(" (local (proof :sum)) ") <= 0x1p100)) goto " generic ";")
-  (emit-body out plan)
+  (emit-body out plan generic)
   (out "}")
   (out generic ":;")
   (out "#endif"))

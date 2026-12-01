@@ -10,21 +10,39 @@
 #include <string.h>
 
 static unsigned consumed;
-static int inject_suspend, injected;
+static enum { NO_SUSPEND, AT_LAST_CREDIT, AFTER_FULL_STRIP } inject_suspend;
+static int injected, rejected;
 
-static void count_consume(int32_t n) {
+static void count_consume(const BenderNativePollView *view, int32_t n) {
     assert(n >= 0 && n <= 128);
     consumed += (unsigned)n;
-    bender_native_poll_consume(n);
-    if (inject_suspend && !injected && bender_vm.quantum_remaining == 1) {
+    bender_native_poll_consume_visible(view, n);
+    if (inject_suspend == AFTER_FULL_STRIP) {
+        /* First strip, with another body to run. No more strip charges are
+         * allowed before the generic latch reports this external interrupt. */
+        assert(!injected && n == 128 && *view->quantum && *view->remaining > 1);
+        bender_interpreter_interrupt(&bender_vm);
+        injected = 1;
+    } else if (inject_suspend == AT_LAST_CREDIT && !injected && bender_vm.quantum_remaining == 1) {
         bender_interpreter_interrupt(&bender_vm);
         injected = 1;
     }
 }
 
-#define bender_native_poll_consume count_consume
+static int check_room(const BenderNativePollView *view, int32_t n) {
+    int room = bender_native_poll_room_visible(view, n);
+    if (inject_suspend == AFTER_FULL_STRIP && injected) {
+        assert(!rejected && n > 0 && *view->remaining > n && !room);
+        rejected = 1;
+    }
+    return room;
+}
+
+#define bender_native_poll_consume_visible count_consume
+#define bender_native_poll_room_visible check_room
 #include NATIVE_EXECUTOR_C
-#undef bender_native_poll_consume
+#undef bender_native_poll_room_visible
+#undef bender_native_poll_consume_visible
 
 static void same_value(Bender left, Bender right) {
     assert(bender_type(left) == bender_type(right));
@@ -44,13 +62,16 @@ static void replay(BenderFunction *fn, Bender *args, int budget, int expect_stri
     bender_gcroot(bender_wrap_fiber(native));
 
     unsigned initial = consumed;
-    uint64_t initial_div_exits = bender_vm.native_exit_opcodes[JOP_DIVIDE];
+    uint64_t expected_div_exits = bender_vm.native_exit_opcodes[JOP_DIVIDE];
     for (unsigned resumes = 0; ; ++resumes) {
         assert(resumes < 4000);
         Bender expected, actual;
         fn->def->native_code = NULL;
+        /* A 129-credit interpreter slice stops at the first original latch
+         * after the full strip, exactly where the external suspend is due. */
+        int ref_budget = inject_suspend == AFTER_FULL_STRIP ? 129 : budget;
         bender_vm.quantum = budget != 0;
-        bender_vm.quantum_inherit = budget;
+        bender_vm.quantum_inherit = ref_budget;
         BenderSignal signal = bender_continue(vm, bender_wrap_nil(), &expected);
         int32_t remaining = bender_vm.quantum_remaining;
         bender_gcroot(expected);
@@ -59,20 +80,33 @@ static void replay(BenderFunction *fn, Bender *args, int budget, int expect_stri
         bender_vm.quantum = budget != 0;
         bender_vm.quantum_inherit = budget;
         assert(signal == bender_continue(native, bender_wrap_nil(), &actual));
-        if (injected && inject_suspend) {
+        if (inject_suspend != NO_SUSPEND) {
             /* Same edge and slot bits as the reference quantum interrupt,
              * but auto_suspend short-circuits its final decrement. */
-            assert(signal == BENDER_SIGNAL_INTERRUPT && remaining == 0);
-            assert(bender_vm.quantum_remaining == 1);
+            assert(!resumes && injected && signal == BENDER_SIGNAL_INTERRUPT && remaining == 0);
+            assert(budget - bender_vm.quantum_remaining == ref_budget - remaining - 1);
+            if (inject_suspend == AFTER_FULL_STRIP) {
+                assert(rejected && consumed - initial == 128);
+                uint32_t latch = *bender_fiber_frame(vm)->pc;
+                assert((latch & 0xff) == JOP_JUMP && (int32_t)latch < 0);
+                /* Only the generic body exits to the VM for its divide. */
+                ++expected_div_exits;
+                assert(bender_vm.native_exit_opcodes[JOP_DIVIDE] == expected_div_exits);
+            }
             bender_interpreter_interrupt_handled(&bender_vm);
-            inject_suspend = 0;
+            inject_suspend = NO_SUSPEND;
         } else {
             assert(remaining == bender_vm.quantum_remaining);
         }
         same_value(expected, actual);
         bender_gcunroot(expected);
+        if (budget == 1) {
+            assert(!resumes && signal == BENDER_SIGNAL_INTERRUPT && remaining == 0);
+            assert(consumed == initial); /* The sole edge was polled individually. */
+            budget = 200; /* Let the retried latch retire on the next resume. */
+        }
         if (signal != BENDER_SIGNAL_INTERRUPT) {
-            assert(signal == BENDER_SIGNAL_OK || signal == BENDER_SIGNAL_ERROR);
+            assert(signal == BENDER_SIGNAL_OK || (!expect_strip && signal == BENDER_SIGNAL_ERROR));
             break;
         }
 
@@ -82,9 +116,7 @@ static void replay(BenderFunction *fn, Bender *args, int budget, int expect_stri
             same_value(vm->data[vm->frame + i], native->data[native->frame + i]);
     }
     assert((consumed > initial) == expect_strip);
-    /* Even the final body before a budget interrupt must stay native.
-     * The original latch, frame and remaining count were checked above. */
-    if (expect_strip) assert(bender_vm.native_exit_opcodes[JOP_DIVIDE] == initial_div_exits);
+    if (expect_strip) assert(bender_vm.native_exit_opcodes[JOP_DIVIDE] == expected_div_exits);
     bender_gcunroot(bender_wrap_fiber(native));
     bender_gcunroot(bender_wrap_fiber(vm));
 }
@@ -131,9 +163,16 @@ int main(int argc, char **argv) {
     replay(bender_unwrap_function(fn), args, 0, 0);
     if (supported) {
         args[2] = bender_wrap_number(0);
-        inject_suspend = 1;
+        inject_suspend = AT_LAST_CREDIT;
         replay(bender_unwrap_function(fn), args, 7, 1);
         assert(injected && !inject_suspend);
+        replay(bender_unwrap_function(fn), args, 1, 1);
+        Bender long_args[] = {bender_wrap_integer(1), bender_wrap_integer(513),
+                              bender_wrap_number(-0.75)};
+        injected = 0;
+        inject_suspend = AFTER_FULL_STRIP;
+        replay(bender_unwrap_function(fn), long_args, 200, 1);
+        assert(rejected && !inject_suspend);
     }
     if (!fesetround(FE_DOWNWARD)) {
         args[2] = bender_wrap_number(0);
