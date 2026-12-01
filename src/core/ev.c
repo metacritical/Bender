@@ -2722,6 +2722,8 @@ int bender_loop_done(void) {
  * Shared by the blocking loop and by ev/pump's non-blocking sample so both
  * deliver identical semantics. */
 static void bender_expire_timeouts(void) {
+    /* A compute fiber can return here every quantum with no timers on this lane. */
+    if (!bender_vm.tq_count) return;
     BenderTimeout to;
     BenderTimestamp now = ts_now();
     while (peek_timeout(&to) && to.when <= now) {
