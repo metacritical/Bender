@@ -175,7 +175,8 @@
                        "bender_unwrap_number(d->constants[" (string ((row :args) 1)) "]);")
       (out dest " = " (local ((row :uses) 0) integers) ";"))
     (out "NX_TICK(); NX_RETIRE(" (string pc) ");"))
-  (out "NX_EDGE(); NX_TICK(); NX_RETIRE(" (string latch) ");")
+  (out "NX_EDGE(); NX_TICK();")
+  (out "if (!nxss_poll_last_ || nxss_done_ + 1 != nxss_cap_) { NX_RETIRE(" (string latch) "); }")
   (out "}")
   (out "if (nxss_done_ < nxss_cap_) {")
   (out (local condition) " = 0;")
@@ -185,7 +186,14 @@
   (out "}")
   (out (local condition) " = 1;")
   (publish out plan (plan :written) integers)
-  (out "bender_native_poll_consume(nxss_done_); goto L" (string head) ";"))
+  # The last iteration may reach a due interrupt. Its arithmetic is already
+  # published, but the backedge is still unexecuted, exactly as in the VM.
+  (out "bender_native_poll_consume(nxss_done_ - nxss_poll_last_);")
+  (out "if (nxss_poll_last_) {")
+  (out "  if (bender_native_poll(1)) NX_EXIT(" (string latch) ",BENDER_NATIVE_INTERRUPT);")
+  (out "  NX_RETIRE(" (string latch) ");")
+  (out "}")
+  (out "goto L" (string head) ";"))
 
 (defn emit [out plan]
   (def region (plan :region))
@@ -210,12 +218,13 @@
   # One poll per completed iteration, no other calls or effects inside a
   # strip. Limit asynchronous interrupt latency even in cooperative mode.
   (out "int32_t nxss_cap_ = " (string strip-size) ";")
+  (out "int nxss_poll_last_ = 0;")
   (out "if (*nxss_view_.quantum) {")
   (out "  int32_t remaining = *nxss_view_.remaining;")
-  (out "  if (remaining <= 1) goto " generic ";")
-  (out "  if (nxss_cap_ >= remaining) nxss_cap_ = remaining - 1;")
+  (out "  if (remaining < 1) goto " generic ";")
+  (out "  if (nxss_cap_ >= remaining) { nxss_cap_ = remaining; nxss_poll_last_ = 1; }")
   (out "}")
-  (out "if (!bender_native_poll_room(nxss_cap_)) goto " generic ";")
+  (out "if (!bender_native_poll_room(nxss_cap_ - nxss_poll_last_)) goto " generic ";")
   (out "/* Verified finite results throughout this strip. */")
   (out "if (!(")
   (each slot [(proof :counter) (proof :bound)]

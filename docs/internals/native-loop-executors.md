@@ -79,8 +79,12 @@ stay in native locals. The emitter preserves the original order of additions
 and divisions.
 
 The path currently runs on AArch64 with default FP controls and the version-1
-count-poll interface. It reserves at most 128 backedges per strip, writes the
+count-poll interface. It executes at most 128 iterations per strip, writes the
 executed values back to the frame, and charges exactly the executed backedges.
+When the strip reaches the end of a quantum, it reserves all but the last
+backedge. After publishing the final iteration it calls the ordinary poll at
+that latch. An interrupt leaves the latch unretired; a false loop condition
+before the end of the strip charges only the backedges actually taken.
 If a guard or reservation fails, execution continues at the original boxed
 header, where a due interrupt still fires at the original latch. An asynchronous
 suspend arriving during a reserved strip is observed at the next reservation

@@ -10,11 +10,16 @@
 #include <string.h>
 
 static unsigned consumed;
+static int inject_suspend, injected;
 
 static void count_consume(int32_t n) {
     assert(n >= 0 && n <= 128);
     consumed += (unsigned)n;
     bender_native_poll_consume(n);
+    if (inject_suspend && !injected && bender_vm.quantum_remaining == 1) {
+        bender_interpreter_interrupt(&bender_vm);
+        injected = 1;
+    }
 }
 
 #define bender_native_poll_consume count_consume
@@ -39,6 +44,7 @@ static void replay(BenderFunction *fn, Bender *args, int budget, int expect_stri
     bender_gcroot(bender_wrap_fiber(native));
 
     unsigned initial = consumed;
+    uint64_t initial_div_exits = bender_vm.native_exit_opcodes[JOP_DIVIDE];
     for (unsigned resumes = 0; ; ++resumes) {
         assert(resumes < 4000);
         Bender expected, actual;
@@ -53,7 +59,16 @@ static void replay(BenderFunction *fn, Bender *args, int budget, int expect_stri
         bender_vm.quantum = budget != 0;
         bender_vm.quantum_inherit = budget;
         assert(signal == bender_continue(native, bender_wrap_nil(), &actual));
-        assert(remaining == bender_vm.quantum_remaining);
+        if (injected && inject_suspend) {
+            /* Same edge and slot bits as the reference quantum interrupt,
+             * but auto_suspend short-circuits its final decrement. */
+            assert(signal == BENDER_SIGNAL_INTERRUPT && remaining == 0);
+            assert(bender_vm.quantum_remaining == 1);
+            bender_interpreter_interrupt_handled(&bender_vm);
+            inject_suspend = 0;
+        } else {
+            assert(remaining == bender_vm.quantum_remaining);
+        }
         same_value(expected, actual);
         bender_gcunroot(expected);
         if (signal != BENDER_SIGNAL_INTERRUPT) {
@@ -67,6 +82,9 @@ static void replay(BenderFunction *fn, Bender *args, int budget, int expect_stri
             same_value(vm->data[vm->frame + i], native->data[native->frame + i]);
     }
     assert((consumed > initial) == expect_strip);
+    /* Even the final body before a budget interrupt must stay native.
+     * The original latch, frame and remaining count were checked above. */
+    if (expect_strip) assert(bender_vm.native_exit_opcodes[JOP_DIVIDE] == initial_div_exits);
     bender_gcunroot(bender_wrap_fiber(native));
     bender_gcunroot(bender_wrap_fiber(vm));
 }
@@ -111,6 +129,12 @@ int main(int argc, char **argv) {
     }
     Bender args[] = {bender_wrap_integer(1), bender_wrap_integer(129), bender_cstringv("seed")};
     replay(bender_unwrap_function(fn), args, 0, 0);
+    if (supported) {
+        args[2] = bender_wrap_number(0);
+        inject_suspend = 1;
+        replay(bender_unwrap_function(fn), args, 7, 1);
+        assert(injected && !inject_suspend);
+    }
     if (!fesetround(FE_DOWNWARD)) {
         args[2] = bender_wrap_number(0);
         replay(bender_unwrap_function(fn), args, 0, 0);
