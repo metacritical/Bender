@@ -145,6 +145,35 @@ Neither interval alone accounts for the gap. Next, bracket VM entry/unwind
 and strip re-entry with unchanged polls; keep testing timer and peer service.
 [Raw matched probe pairs and hashes](results-2026-12-01/turns.json).
 
+### Inside a scheduled pi-sum turn
+
+On the `959e29eee` runtime, the AI-authored [phase probe](resume-phases.h)
+sampled every 29th same-fiber turn with normal scheduling. It clocks the
+scheduler's call into `bender_continue_signal`, `run_vm` entry and return,
+and the emitted pi-sum executor at entry, strip guards, loop body,
+publication and exit. Only turns that executed a strip and actually
+interrupted count. Each instrumented process saw 201,025 same-fiber resumes,
+6,931 sampled interrupts and 13,956 strips in those samples.
+
+| Phase inside `bender_continue_signal` | Median ns per sampled turn |
+|---|---:|
+| Resume to `run_vm` entry (includes switching onto the fiber's stack) | 47.7 |
+| VM entry to pi-sum executor (includes descriptor revalidation) | 46.3 |
+| Executor entry to first strip header | 9.8 |
+| Strip guards and setup, summed across strips | 23.0 |
+| Counted arithmetic loops, summed across strips | 176.0 |
+| Publish slots, charge polls and reach next header/exit | 18.1 |
+| Executor exit back through VM | 8.7 |
+| Return from `run_vm` to scheduler | 11.3 |
+
+Eight alternating instrumented/uninstrumented pairs, all 112 timed values
+exact. These are elapsed intervals in an instrumented executable: marks and
+compiler layout affect the result (9.10 ms on vs 9.34 ms off). Queue time
+between calls is excluded; the exact-comparison time from the previous probe
+is **inside** VM dispatch, not additional. The arithmetic field includes the
+original ordered divisions/additions. [Measurements and build
+hashes](results-2026-12-02/resume-phases.json).
+
 ## Reproduce
 
 Requires the toolchains above and `make NATIVE_EXECUTORS=1`. From the repo
@@ -162,6 +191,7 @@ python3 -I bench/micro/pi-sum/run.py panel "$RUN/pi"
 python3 -I bench/micro/pi-sum/run.py profile "$RUN/pi"
 python3 -I bench/micro/pi-sum/run.py scheduler "$RUN/pi"
 python3 -I bench/micro/pi-sum/turn-profile.py "$RUN/turns"
+python3 -I bench/micro/pi-sum/turn-profile.py "$RUN/phases" --phases
 ```
 
 `prepare` without the historical `--reference-tools` compares the current VM,

@@ -17,26 +17,56 @@ def replace_once(text, old, new):
     return text.replace(old, new)
 
 
-def run(root):
+def phase_sites(src, generated):
+    src = replace_once(src, "BenderFiber *bender_loop1(void) {",
+                       '#define PI_PHASE_RUNTIME\n#include "resume-phases.h"\nBenderFiber *bender_loop1(void) {')
+    for site, phase in (("static BenderSignal run_vm(BenderFiber *fiber, Bender in) {", "PI_DISPATCH"),
+                        ("sig = run_vm(fiber, fiber->in_value);", "PI_UNWIND")):
+        src = replace_once(src, site, site + f"\nPI_PHASE({phase});")
+    # This fixture emits one frame executor. Fail if the selected code shape changes.
+    generated = '#include "resume-phases.h"\n' + generated
+    site = "Bender *s = f->data + f->frame;"
+    generated = replace_once(generated, site, site + "\nPI_PHASE(PI_EXECUTOR);")
+    site = "{ /* Unboxed scalar strip at an original bytecode loop header. */"
+    generated = replace_once(generated, site, site + "\nPI_PHASE(PI_GUARDS);")
+    site = "for (; nxss_done_ < nxss_count_; ++nxss_done_) {"
+    generated = replace_once(generated, site, "PI_PHASE(PI_BODY);\n" + site)
+    site = "if (nxss_done_ < nxss_cap_) {"
+    generated = replace_once(generated, site, "PI_PHASE(PI_PUBLISH);\n" + site)
+    site = "#define NX_EXIT(K,R) do {"
+    generated = replace_once(generated, site, site + " PI_PHASE(PI_VM_RETURN);")
+    return src, generated
+
+
+def run(root, phases):
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
     matched["prepare"](root)
     matched["build"](root, "strips", True)
     original = REPO / "build/c/bender.c"
     src = original.read_text()
-    site = "int bender_native_revalidate(BenderFuncDef *d) {"
-    src = replace_once(src, site, '#include "turn-profile.h"\n' + site)
-    old = "if (!native_structure_matches(d, n)) { d->native_inline_epoch = 0; return 0; }"
-    src = replace_once(src, old, """
+    executor = root / "strips-native/native.c"
+    if phases:
+        src, generated = phase_sites(src, executor.read_text())
+        executor = root / "profile-executor.c"
+        executor.write_text(generated)
+    else:
+        site = "int bender_native_revalidate(BenderFuncDef *d) {"
+        src = replace_once(src, site, '#include "turn-profile.h"\n' + site)
+        call = ("native_structure_matches(d, n, proof)" if "NativeOpcodeProof" in src
+                else "native_structure_matches(d, n)")
+        old = "if (!" + call + ") { d->native_inline_epoch = 0; return 0; }"
+        src = replace_once(src, old, """
     uint64_t start = measure_turns ? mach_absolute_time() : 0;
-    int matches = native_structure_matches(d, n);
+    int matches = """ + call + """;
     if (measure_turns) {
         compare_ticks += mach_absolute_time() - start;
         compare_count++;
     }
     if (!matches) { d->native_inline_epoch = 0; return 0; }""")
     resume = "BenderSignal sig = bender_continue_signal(task.fiber, task.value, &res, task.sig);"
-    src = replace_once(src, resume, "if (measure_turns) before_resume(task.fiber);\n" + resume +
-                       "\nif (measure_turns) after_resume(task.fiber, sig);")
+    guard = "" if phases else "if (measure_turns) "
+    src = replace_once(src, resume, guard + "before_resume(task.fiber);\n" + resume +
+                       "\n" + guard + "after_resume(task.fiber, sig);")
     runtime = root / "runtime.c"
     runtime.write_text(src)
     obj = root / "runtime.o"
@@ -45,7 +75,7 @@ def run(root):
                "-I", HERE, "-Isrc/include", "-Isrc/conf", "-c", runtime, "-o", obj],
               ["cc", "-O3", "-fwrapv", "-fno-math-errno", "-fno-trapping-math", "-ffp-contract=off",
                "-DBENDER_AOT_NATIVE_INIT", "-Ibuild", "-Isrc/include", root / "strips.c",
-               root / "strips-native/native.c", obj, "-lm", "-lpthread", "-ldl", "-o", binary]]
+               "-I", HERE, executor, obj, "-lm", "-lpthread", "-ldl", "-o", binary]]
     for cmd in builds:
         subprocess.run(cmd, cwd=REPO, check=True)
     rows = []
@@ -64,7 +94,16 @@ def run(root):
             if not all(math.isfinite(t) and t > 0 for t in ms):
                 raise ValueError(f"invalid time: {ms}")
             result = {"kernel_ms": ms}
-            if on:
+            if on and phases:
+                line, = [s for s in p.stderr.splitlines() if s.startswith("phases ")]
+                _, observed, samples, strips, *ns = line.split()
+                labels = "resume dispatch executor guards body publish vm_return unwind".split()
+                if len(ns) != len(labels) or not (int(observed) // 29 - 10 <= int(samples) <= int(observed) // 29
+                                                   and int(samples) > 6000 and int(strips) >= int(samples)):
+                    raise ValueError(f"inactive phase probe: {line}")
+                result.update(observed=int(observed), samples=int(samples), strips=int(strips),
+                              ns_per_sample=dict(zip(labels, map(float, ns))))
+            elif on:
                 line, = [s for s in p.stderr.splitlines() if s.startswith("turns ")]
                 _, turns, turn_ms, compares, compare_ms, empty_ms = line.split()
                 if int(turns) < 200000 or int(compares) < 200000:
@@ -74,7 +113,7 @@ def run(root):
             pair["on" if on else "off"] = result
         rows.append(pair)
     receipt = {"authorship": "AI-authored same-image diagnostic", "builds": [list(map(str, c)) for c in builds],
-               "hashes": {str(p): matched["digest"](p) for p in (original, runtime, binary, root / "strips-native/native.c")},
+               "hashes": {str(p): matched["digest"](p) for p in (original, runtime, binary, executor)},
                "pairs": rows}
     (root / "turns.json").write_text(json.dumps(receipt, indent=2) + "\n")
 
@@ -82,4 +121,6 @@ def run(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="new scratch directory")
-    run(parser.parse_args().directory.resolve())
+    parser.add_argument("--phases", action="store_true", help="sample VM and executor phases on every 29th same-fiber turn")
+    args = parser.parse_args()
+    run(args.directory.resolve(), args.phases)
