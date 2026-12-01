@@ -398,6 +398,26 @@ Bender-only screening comparison, not a new Julia parity measurement.
 Reproduce with `python3 -I bench/micro/pi-sum/paired-divide-screen.py
 "$PREPARED/candidate" "$NEW_SCRATCH"` on the measured ARM64 configuration.
 
+### Cost of executor counters
+
+The AI-authored [counter screen](counter-screen.py) grouped the pi-sum
+executor's six independent thread-local counters into one struct. In
+separate readout builds both layouts recorded exactly 201,033 native
+entries, 40,205,025 edges, 320,245,081 operations, eight exits to the VM,
+and zero fallbacks and continuations. Grouping reduced static indirect
+call sites in the ARM64 executor from 29 to one; those sites are spread
+across different branches and do not represent 29 calls per entry.
+
+Across 16 alternating pairs, warm medians were 8.268 ms previous and
+8.244 ms grouped; process medians were 73.4 and 72.4 ms. Grouping won
+8/16 pairs (paired kernel time ratio 0.982, exploratory 95% interval
+0.955–1.009). It was not retained. Separately, compiling the same
+executor with `-DBENDER_NATIVE_TELEMETRY=0` gave 8.228 ms vs 8.421 ms
+with counters (ratio 0.981, interval 0.971–0.991). Turning off observability
+is an unscored diagnostic, not a counters-preserving optimization.
+All 448 timed answers across the two experiments were exact.
+[Raw pairs, build commands and counts](results-2026-12-02/executor-counters.json).
+
 ## Reproduce
 
 Requires the toolchains above and `make NATIVE_EXECUTORS=1`. From the repo
