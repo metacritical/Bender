@@ -128,10 +128,22 @@ switch experiment. Bender/Julia was **2.129** (1.919–2.362).
 The rebuilt runtime passed `make NATIVE_EXECUTORS=1 test-native-scalar-strip test`,
 including the event-loop, interrupt, quantum and scheduler-fairness suites.
 
-The next cost to isolate on pi sum is requeueing and resuming the same fiber:
-measure context switches and native descriptor revalidation across those
-25,128 scheduler turns. Any faster path must still deliver timers, runnable
-peers and asynchronous interrupts at the required boundaries.
+**What the scheduler turns cost.** An AI-authored [scratch-runtime probe](turn-profile.py)
+bracketed two disjoint intervals: (1) from the interrupted `bender_continue_signal`
+return to the next call for the same fiber (queue/event-loop work); (2) the exact
+structural comparison on a native revalidation cache miss. Eight alternating
+on/off pairs used one normal-scheduling executable and kept all 112 timed
+values exact. Every instrumented eight-kernel process recorded **201,025**
+same-fiber intervals and **201,025** exact compares. Median totals were
+**9.34 ms** between resumes and **5.30 ms** in compares. Dividing the process
+totals by eight gives about **1.17 ms** and **0.66 ms** per kernel, including
+clock overhead (an empty clock pair was 5 ns vs the measured ~46 and ~26 ns
+per interval). Kernel medians were 9.34 ms probe off and 9.58 ms probe on.
+These are elapsed intervals, not OS thread switches or savings available by
+dropping validation. They exclude the VM's resume setup and interrupt unwind.
+Neither interval alone accounts for the gap. Next, bracket VM entry/unwind
+and strip re-entry with unchanged polls; keep testing timer and peer service.
+[Raw matched probe pairs and hashes](results-2026-12-01/turns.json).
 
 ## Reproduce
 
@@ -149,6 +161,7 @@ python3 -I bench/micro/pi-sum/run.py prepare "$RUN/pi" --reference-tools "$RUN/r
 python3 -I bench/micro/pi-sum/run.py panel "$RUN/pi"
 python3 -I bench/micro/pi-sum/run.py profile "$RUN/pi"
 python3 -I bench/micro/pi-sum/run.py scheduler "$RUN/pi"
+python3 -I bench/micro/pi-sum/turn-profile.py "$RUN/turns"
 ```
 
 `prepare` without the historical `--reference-tools` compares the current VM,

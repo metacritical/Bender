@@ -25,6 +25,8 @@
     (when (< dt best) (set best dt))
     (gccollect))
   (printf "bender,%s,%.6f" name (* 1000.0 best))
+  (when (os/getenv "BENDER_MICRO_CHECK_FILE")
+    (printf "check,%s,%.17g" name check))
   (flush))
 
 # ------------------------------------------------------------- fibonacci ---
@@ -195,10 +197,14 @@
 # --------------------------------------------------- matrix multiply BLAS --
 (def blas-lib (or (os/getenv "BENDER_BLAS_LIB")
                   "/System/Library/Frameworks/Accelerate.framework/Accelerate"))
-(ffi/context blas-lib)
-(ffi/defbind cblas_dgemm :void
-  [order :int transa :int transb :int m :int n :int k :int alpha :double
-   a :ptr lda :int b :ptr ldb :int beta :double c :ptr ldc :int])
+# Resolve once when the program starts. ffi/defbind expects its context
+# during macro expansion; an offline image cannot serialize that live symbol.
+(def blas (ffi/native blas-lib))
+(def dgemm-ptr (assert (ffi/lookup blas "cblas_dgemm") "missing cblas_dgemm"))
+(def dgemm-sig (ffi/signature :default :void
+  :int :int :int :int :int :int :double :ptr :int :ptr :int :double :ptr :int))
+(defn cblas_dgemm [order transa transb m n k alpha a lda b ldb beta c ldc]
+  (ffi/call dgemm-ptr dgemm-sig order transa transb m n k alpha a lda b ldb beta c ldc))
 
 (defn buffer-rand! [buf n rng]
   (for _ 0 n (buffer/push-float64 buf :native (math/rng-uniform rng)))
@@ -215,8 +221,9 @@
   (ffi/read :double c 0))
 
 # ---------------------------------------------------------------- print ---
+(def print-path (os/getenv "BENDER_MICRO_CHECK_FILE" "/dev/null"))
 (defn printfd [n]
-  (def f (file/open "/dev/null" :w))
+  (def f (file/open print-path :w))
   (def buf (buffer/new 65536))
   (for i 1 (+ n 1)
     (buffer/push-string buf (string/format "%d %d\n" i (+ i 1)))
