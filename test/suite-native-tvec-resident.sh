@@ -18,14 +18,27 @@ for fixture in native-tvec-access native-tvec-resident; do
  done
 done
 # The C replay driver uses the generated quantum fixture's nx_1/nx_2 records.
-BENDER_NATIVE_TVEC=1 BENDER_NATIVE_TVEC_REGION=1 BENDER_NATIVE_EXECUTORS=1 \
- ./build/bender tools/callgraph.ben test/fixtures/native-tvec-region-quantum.ben --emit-native-lib "$root/quantum" > "$root/quantum.log" 2>&1
+# Compare generated C with the flag absent and explicitly disabled. Strip
+# the inherited variable for the default run, even if the caller set it.
+env -u BENDER_NATIVE_TVEC_REGION_INLINE_NORMALIZE BENDER_NATIVE_TVEC=1 BENDER_NATIVE_TVEC_REGION=1 BENDER_NATIVE_EXECUTORS=1 \
+ ./build/bender tools/callgraph.ben test/fixtures/native-tvec-region-quantum.ben --emit-native-lib "$root/default-quantum" > "$root/default.log" 2>&1
+for normalize in 0 1; do
+ BENDER_NATIVE_TVEC_REGION_INLINE_NORMALIZE=$normalize BENDER_NATIVE_TVEC=1 BENDER_NATIVE_TVEC_REGION=1 BENDER_NATIVE_EXECUTORS=1 \
+  ./build/bender tools/callgraph.ben test/fixtures/native-tvec-region-quantum.ben --emit-native-lib "$root/quantum-$normalize" > "$root/quantum-$normalize.log" 2>&1
+done
+cmp "$root/default-quantum/native.c" "$root/quantum-0/native.c"
+# Require both a definition and at least one emitted use, not just parity via
+# an unchanged fallback. This is the agreed emitter-level activation marker.
+test "$(grep -c 'nx_tv_region_normalize_f64' "$root/quantum-1/native.c")" -ge 2
+! grep -q 'nx_tv_region_normalize_f64' "$root/quantum-0/native.c"
 cc -O1 -g -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=1 \
  -Isrc/include -Isrc/conf -c build/c/bender.c -o "$root/runtime.o"
-cc -O1 -g -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=1 \
- -Isrc/include -Isrc/conf -Isrc/core "-DNATIVE_EXECUTOR_C=\"$root/quantum/native.c\"" \
- test/native-tvec-region-quantum.c "$root/runtime.o" -lm -ldl -lpthread -o "$root/quantum-run"
-"$root/quantum-run"
+for normalize in 0 1; do
+ cc -O1 -g -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=1 \
+  -Isrc/include -Isrc/conf -Isrc/core "-DNATIVE_EXECUTOR_C=\"$root/quantum-$normalize/native.c\"" \
+  test/native-tvec-region-quantum.c "$root/runtime.o" -lm -ldl -lpthread -o "$root/quantum-$normalize-run"
+ "$root/quantum-$normalize-run"
+done
 BENDER_NATIVE_TVEC=1 BENDER_NATIVE_TVEC_REGION=0 BENDER_NATIVE_EXECUTORS=1 \
  ./build/bender tools/callgraph.ben test/fixtures/native-tvec-region-quantum.ben --emit-native-lib "$root/boxed-quantum" > "$root/boxed-quantum.log" 2>&1
 cc -O1 -g -ffp-contract=off -DBENDER_NATIVE_EXECUTORS -DBENDER_QUANTUM_BUDGET=1 -DEXPECT_BOXED \

@@ -14,3 +14,9 @@
   (while (< i n) (if (< i 1) (set tmp (in a i))) (++ i)) tmp)
 (print (branch (tvec/new :f64 3 1)))
 (try (bounds (tvec/new :f64 3 1)) ([err] nil))
+
+# Copy through a resident scalar back into the same storage on every trip.
+(defn raw-copy [a]
+  (def n (length a)) (var i 0) (var x 0)
+  (while (< i n) (set x (in a i)) (put a i x) (++ i)) i)
+(print (raw-copy (tvec/new :f64 3 1)))

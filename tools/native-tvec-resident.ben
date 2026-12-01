@@ -5,6 +5,7 @@
 (def bounds-on (or (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION_BOUNDS"))
                    (= "1" (os/getenv "BENDER_NATIVE_TVEC_HOIST"))))
 (def bounds (if bounds-on (require (string (module/expand-path "native-tvec-bounds.ben" ":cur:/:all:")))))
+(def inline-normalize-on (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION_INLINE_NORMALIZE")))
 (defn n [x] (string x))
 (defn local [s] (string "nr" s))
 (defn region-label [kind pc] (string "NR" kind "_" pc))
@@ -95,8 +96,10 @@
                 (if strips (out "++nra;")
                   (do (flush out before dirty)
                     (out "if (bender_native_poll(1)) { NX_TV_REGION_EXIT(); NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT); }"))))
-              (out dst " = " (if (= kind "TV_F64") "bender_unwrap_number(bender_wrap_number_safe(((double *)" "(double)(((int32_t *)")
-                "rv" receiver "->data)[idx]" (if (= kind "TV_F64") "))" ")") ";")))
+              (out dst " = " (if (= kind "TV_F64")
+                (if inline-normalize-on "nx_tv_region_normalize_f64(((double *)" "bender_unwrap_number(bender_wrap_number_safe(((double *)")
+                "(double)(((int32_t *)")
+                "rv" receiver "->data)[idx]" (if (= kind "TV_F64") (if inline-normalize-on ")" "))") ")") ";")))
           (out "}"))
       (planner/member? planner/divisions op)
         (do
@@ -162,6 +165,8 @@
  if (base > UINTPTR_MAX - 63 || (uintptr_t)v->data != ((base + 63) & ~(uintptr_t)63)) return 0;
  return v;
 }\n#endif\n")
+# AI-authored scratch-equivalent normalization; no new exported runtime API.
+(def inline-normalize-helper "\n#ifndef NX_TV_REGION_INLINE_NORMALIZE_SUPPORT\n#define NX_TV_REGION_INLINE_NORMALIZE_SUPPORT\nstatic inline double nx_tv_region_normalize_f64(double raw) {\n#if defined(__aarch64__) && defined(BENDER_NANBOX_64)\n  Bender bits;\n  bits.number = raw;\n  if ((bits.u64 & UINT64_C(0x7ff0000000000000)) == UINT64_C(0x7ff0000000000000) &&\n      (bits.u64 & UINT64_C(0x0007800000000000)) != 0) {\n    bits.u64 = UINT64_C(0x7ff8000000000000);\n  }\n  return bits.number;\n#else\n  return bender_unwrap_number(bender_wrap_number_safe(raw));\n#endif\n}\n#endif\n")
 (defn validate [d r]
   (planner/check (= (r :E) (+ 1 (r :L))) :emitter-exit)
   (def receivers @{})
@@ -253,4 +258,4 @@
               (out "1) ") (body out d r kind))
             (out "}\n#endif\nNRBOX" h ":;")
             (set result (string/replace (string "L" h ":;") (string b) result)))
-          (string/replace "#define NX_TVEC_PUT nx_tv_put\n#endif" (string "#define NX_TVEC_PUT nx_tv_put\n#endif\n" (if strips "#include <bender-native-poll.h>\n#ifndef NX_TV_REGION_STRIP\n#define NX_TV_REGION_STRIP() ((void)0)\n#endif\n#ifndef NX_TV_REGION_BOUNDARY\n#define NX_TV_REGION_BOUNDARY() ((void)0)\n#endif\n" "") helper) result))))))
+          (string/replace "#define NX_TVEC_PUT nx_tv_put\n#endif" (string "#define NX_TVEC_PUT nx_tv_put\n#endif\n" (if strips "#include <bender-native-poll.h>\n#ifndef NX_TV_REGION_STRIP\n#define NX_TV_REGION_STRIP() ((void)0)\n#endif\n#ifndef NX_TV_REGION_BOUNDARY\n#define NX_TV_REGION_BOUNDARY() ((void)0)\n#endif\n" "") helper (if inline-normalize-on inline-normalize-helper "")) result))))))
