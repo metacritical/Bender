@@ -1,0 +1,443 @@
+{
+  "authorship": "AI-authored same-image diagnostic",
+  "builds": [
+    [
+      "cc",
+      "-O2",
+      "-std=c99",
+      "-fPIC",
+      "-fvisibility=hidden",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-I",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/pi-sum",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/handoff/runtime.c",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/handoff/runtime.o"
+    ],
+    [
+      "cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/handoff/strips.c",
+      "-I",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/pi-sum",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/handoff/strips-native/native.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/handoff/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/handoff/turn-profile"
+    ]
+  ],
+  "hashes": {
+    "/Users/pankajdoharey/Development/Projects/janet/build/c/bender.c": "bbc15e9d7dcc86e56c4aa88076e62b7062e6e7c628eca724133d5394d4e10cb6",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/handoff/runtime.c": "6590f9320cfb34b236f31f3a36a0868d2fa5db87a33385e82724458719c90113",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/handoff/turn-profile": "c4766df8199bc0f0e6d7f10665cf5667fbaac434de38389143dde3879382d33b",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/handoff/strips-native/native.c": "288c5b69d9275d9efba5f03774768b8c93d6de707bc379456ecfd31c8bab5c60",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/pi-sum/handoff-profile.h": "18f791ddabf70d3170c2b2c3c565f912b3bbc4ba97b616f16f2f8f5c6ab8d293"
+  },
+  "pairs": [
+    {
+      "off": {
+        "kernel_ms": [
+          9.574000025,
+          9.721000213,
+          9.596999967,
+          9.666000027,
+          9.741999907,
+          9.516000049,
+          9.559000144
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          9.731999831,
+          9.721999988,
+          9.887999855,
+          9.891000111,
+          10.007000063,
+          9.564999957,
+          9.714999935
+        ],
+        "interrupts": 201025,
+        "attempted": 6931,
+        "counts": {
+          "return_to_requeue": 771,
+          "requeue_to_loop": 770,
+          "loop_to_resume": 770,
+          "resume_setup": 770,
+          "switch_in": 770,
+          "try_setup": 770,
+          "publish_restore": 770,
+          "switch_out": 770,
+          "resume_finish": 770
+        },
+        "ns_per_sample": {
+          "return_to_requeue": 12.6459,
+          "requeue_to_loop": 8.3333,
+          "loop_to_resume": 29.0043,
+          "resume_setup": 21.5909,
+          "switch_in": 23.4307,
+          "try_setup": 8.1169,
+          "publish_restore": 8.8745,
+          "switch_out": 25.974,
+          "resume_finish": 7.5216
+        },
+        "empty_pair_ns": 5.325
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          9.529999923,
+          10.00400004,
+          9.704999859,
+          9.661999997,
+          9.542000014,
+          9.409999941,
+          9.574000025
+        ],
+        "interrupts": 201025,
+        "attempted": 6931,
+        "counts": {
+          "return_to_requeue": 771,
+          "requeue_to_loop": 770,
+          "loop_to_resume": 770,
+          "resume_setup": 770,
+          "switch_in": 770,
+          "try_setup": 770,
+          "publish_restore": 770,
+          "switch_out": 770,
+          "resume_finish": 770
+        },
+        "ns_per_sample": {
+          "return_to_requeue": 13.1863,
+          "requeue_to_loop": 10.6602,
+          "loop_to_resume": 28.1385,
+          "resume_setup": 22.132,
+          "switch_in": 24.7294,
+          "try_setup": 8.3874,
+          "publish_restore": 8.9827,
+          "switch_out": 25.2165,
+          "resume_finish": 6.3312
+        },
+        "empty_pair_ns": 5.2183
+      },
+      "off": {
+        "kernel_ms": [
+          9.821000043,
+          9.650999913,
+          9.66500002,
+          9.689999977,
+          9.492000099,
+          9.746999945,
+          9.585999884
+        ]
+      }
+    },
+    {
+      "off": {
+        "kernel_ms": [
+          9.57200001,
+          9.705999866,
+          9.466999909,
+          9.481000016,
+          9.696000023,
+          9.541000007,
+          9.533999953
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          9.616999887,
+          9.447999997,
+          9.602000006,
+          9.429000085,
+          9.454999818,
+          9.47499997,
+          9.565999964
+        ],
+        "interrupts": 201025,
+        "attempted": 6931,
+        "counts": {
+          "return_to_requeue": 771,
+          "requeue_to_loop": 770,
+          "loop_to_resume": 770,
+          "resume_setup": 770,
+          "switch_in": 770,
+          "try_setup": 770,
+          "publish_restore": 770,
+          "switch_out": 770,
+          "resume_finish": 770
+        },
+        "ns_per_sample": {
+          "return_to_requeue": 13.0242,
+          "requeue_to_loop": 8.2251,
+          "loop_to_resume": 45.1299,
+          "resume_setup": 21.3745,
+          "switch_in": 25.9199,
+          "try_setup": 9.5779,
+          "publish_restore": 9.0909,
+          "switch_out": 23.5931,
+          "resume_finish": 8.0087
+        },
+        "empty_pair_ns": 5.2821
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          9.525000118,
+          9.66900005,
+          9.696999798,
+          9.594999952,
+          9.773999918,
+          9.691999992,
+          9.606000036
+        ],
+        "interrupts": 201025,
+        "attempted": 6931,
+        "counts": {
+          "return_to_requeue": 771,
+          "requeue_to_loop": 770,
+          "loop_to_resume": 770,
+          "resume_setup": 770,
+          "switch_in": 770,
+          "try_setup": 770,
+          "publish_restore": 770,
+          "switch_out": 770,
+          "resume_finish": 770
+        },
+        "ns_per_sample": {
+          "return_to_requeue": 15.0778,
+          "requeue_to_loop": 8.8745,
+          "loop_to_resume": 55.303,
+          "resume_setup": 22.1861,
+          "switch_in": 25.3788,
+          "try_setup": 8.7121,
+          "publish_restore": 9.632,
+          "switch_out": 25.3247,
+          "resume_finish": 7.9545
+        },
+        "empty_pair_ns": 5.2858
+      },
+      "off": {
+        "kernel_ms": [
+          9.408999933,
+          9.447999997,
+          9.658999974,
+          9.436999913,
+          9.614999872,
+          9.587999899,
+          9.554000106
+        ]
+      }
+    },
+    {
+      "off": {
+        "kernel_ms": [
+          9.890999878,
+          9.525000118,
+          9.945999831,
+          9.584999876,
+          9.603000013,
+          9.616000112,
+          9.775000159
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          9.536999976,
+          9.534999961,
+          9.674999863,
+          9.436999913,
+          9.559999919,
+          9.596999967,
+          9.975000052
+        ],
+        "interrupts": 201025,
+        "attempted": 6931,
+        "counts": {
+          "return_to_requeue": 771,
+          "requeue_to_loop": 770,
+          "loop_to_resume": 770,
+          "resume_setup": 770,
+          "switch_in": 770,
+          "try_setup": 770,
+          "publish_restore": 770,
+          "switch_out": 770,
+          "resume_finish": 770
+        },
+        "ns_per_sample": {
+          "return_to_requeue": 13.5646,
+          "requeue_to_loop": 8.658,
+          "loop_to_resume": 55.0325,
+          "resume_setup": 21.5909,
+          "switch_in": 25.1082,
+          "try_setup": 7.8463,
+          "publish_restore": 8.4957,
+          "switch_out": 25.4329,
+          "resume_finish": 7.5216
+        },
+        "empty_pair_ns": 4.9158
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          9.946000064,
+          9.663000004,
+          9.516000049,
+          9.826000081,
+          9.446999989,
+          9.507999988,
+          9.921000106
+        ],
+        "interrupts": 201025,
+        "attempted": 6931,
+        "counts": {
+          "return_to_requeue": 771,
+          "requeue_to_loop": 770,
+          "loop_to_resume": 770,
+          "resume_setup": 770,
+          "switch_in": 770,
+          "try_setup": 770,
+          "publish_restore": 770,
+          "switch_out": 770,
+          "resume_finish": 770
+        },
+        "ns_per_sample": {
+          "return_to_requeue": 14.2672,
+          "requeue_to_loop": 9.0368,
+          "loop_to_resume": 27.2186,
+          "resume_setup": 19.697,
+          "switch_in": 26.1364,
+          "try_setup": 7.9545,
+          "publish_restore": 9.1991,
+          "switch_out": 24.513,
+          "resume_finish": 8.4416
+        },
+        "empty_pair_ns": 5.2367
+      },
+      "off": {
+        "kernel_ms": [
+          9.810000192,
+          9.802999906,
+          9.385999991,
+          9.518000064,
+          9.384999983,
+          9.630999994,
+          9.776999941
+        ]
+      }
+    },
+    {
+      "off": {
+        "kernel_ms": [
+          9.608000051,
+          9.309000103,
+          9.674999863,
+          9.751999984,
+          9.496999905,
+          10.431000032,
+          9.550000075
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          9.719999973,
+          9.694000008,
+          9.648999898,
+          9.779999964,
+          9.938000003,
+          9.700000053,
+          9.511000011
+        ],
+        "interrupts": 201025,
+        "attempted": 6931,
+        "counts": {
+          "return_to_requeue": 771,
+          "requeue_to_loop": 770,
+          "loop_to_resume": 770,
+          "resume_setup": 770,
+          "switch_in": 770,
+          "try_setup": 770,
+          "publish_restore": 770,
+          "switch_out": 770,
+          "resume_finish": 770
+        },
+        "ns_per_sample": {
+          "return_to_requeue": 13.1863,
+          "requeue_to_loop": 9.1991,
+          "loop_to_resume": 29.1126,
+          "resume_setup": 22.2403,
+          "switch_in": 25.5952,
+          "try_setup": 13.7446,
+          "publish_restore": 9.9026,
+          "switch_out": 25.8117,
+          "resume_finish": 7.4675
+        },
+        "empty_pair_ns": 5.2521
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          9.547000052,
+          9.858999867,
+          9.71699995,
+          9.549999842,
+          9.426000062,
+          9.921999881,
+          9.685999947
+        ],
+        "interrupts": 201025,
+        "attempted": 6931,
+        "counts": {
+          "return_to_requeue": 771,
+          "requeue_to_loop": 770,
+          "loop_to_resume": 770,
+          "resume_setup": 770,
+          "switch_in": 770,
+          "try_setup": 770,
+          "publish_restore": 770,
+          "switch_out": 770,
+          "resume_finish": 770
+        },
+        "ns_per_sample": {
+          "return_to_requeue": 13.0783,
+          "requeue_to_loop": 8.8203,
+          "loop_to_resume": 79.1667,
+          "resume_setup": 20.4004,
+          "switch_in": 25.2706,
+          "try_setup": 7.197,
+          "publish_restore": 9.6861,
+          "switch_out": 25.8658,
+          "resume_finish": 7.0346
+        },
+        "empty_pair_ns": 6.0204
+      },
+      "off": {
+        "kernel_ms": [
+          9.535999969,
+          10.374999838,
+          9.647000115,
+          9.737000102,
+          9.709999897,
+          9.901999962,
+          9.826000081
+        ]
+      }
+    }
+  ]
+}

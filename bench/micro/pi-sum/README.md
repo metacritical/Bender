@@ -247,11 +247,34 @@ resumes. The interpreter replay compared parked PCs, slot bits and budgets.
 · [Final compare probe](results-2026-12-02/opcode-turns.json)
 · [Peer service](results-2026-12-02/peer.json).
 
-**Next on pi sum:** the unchanged queue handoff and fiber resume together
-account for roughly 2 ms per call in the probes. Separate stack switching
-from scheduler bookkeeping before proposing a shortcut. A candidate must
-continue to serve runnable peers, timers and interrupts, including when a
-second task arrives during a turn.
+### Where the handoff time goes
+
+On `81123a4f5` an AI-authored [handoff probe](handoff-profile.h) clocked just
+one interval every 29th scheduler interrupt, rotating through the intervals
+below. It kept a sample only when the same fiber resumed and interrupted
+again, and the two selected boundaries occurred once and in order. All eight
+instrumented launches had 201,025 interrupts and 6,931 sampled pairs of
+clock reads; all 112 timed answers across on/off launches were exact.
+
+| Boundaries | ns per sample |
+|---|---:|
+| Interrupt return to task requeued | 13.2 |
+| Task requeued to next `bender_loop1` entry | 8.8 |
+| `bender_loop1` entry to scheduler calling resume | 37.1 |
+| Resume entry to switch onto fiber stack | 21.6 |
+| Switch onto fiber stack to trampoline's `bender_try` setup | 25.3 |
+| `bender_try` setup to call into `run_vm` | 8.3 |
+| `run_vm` return to switch back (restore and publish) | 9.1 |
+| Switch back to caller stack | 25.4 |
+| Caller regained stack to return to scheduler | 7.5 |
+
+The entries are medians of eight per-process means. The switch intervals
+include instructions around the ARM64 register save/restore and stack
+pointer exchange; they are not OS context switches. An adjacent pair of
+clock reads itself took **5.3 ns**. Do not add these instrumented intervals
+to the earlier measurements or treat them as directly removable. Warm
+kernel medians were 9.666 ms sampling on and 9.612 ms sampling off in
+the same binary. [Raw samples, counts, and hashes](results-2026-12-02/handoff.json).
 
 ## Reproduce
 
@@ -271,6 +294,7 @@ python3 -I bench/micro/pi-sum/run.py profile "$RUN/pi"
 python3 -I bench/micro/pi-sum/run.py scheduler "$RUN/pi"
 python3 -I bench/micro/pi-sum/turn-profile.py "$RUN/turns"
 python3 -I bench/micro/pi-sum/turn-profile.py "$RUN/phases" --phases
+python3 -I bench/micro/pi-sum/turn-profile.py "$RUN/handoff" --handoff
 python3 -I bench/micro/pi-sum/run.py peer "$RUN/peer"
 ```
 
