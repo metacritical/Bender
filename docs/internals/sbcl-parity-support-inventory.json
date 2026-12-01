@@ -1,0 +1,283 @@
+{
+  "schema": 1,
+  "authorship": "AI-authored machine-local inventory, not an archive",
+  "revision": "ac3ab662e20bdad6293a124cb4cca91ae44a8563",
+  "timing_vetoes": [
+    {
+      "path": "/private/tmp/nbody-clbg50m.91eIwv/r38-preflight/manifest.json",
+      "resolved": "/private/tmp/nbody-clbg50m.91eIwv/r38-preflight/manifest.json",
+      "bytes": 48940,
+      "sha256": "a49f1b8120fb29d297fc8f79507421830a73029979a49ebfc3721f35f71da5fd"
+    },
+    {
+      "path": "/private/tmp/clbg-exactness-index.RKbhH9/r46-quiet/manifest.json",
+      "resolved": "/private/tmp/clbg-exactness-index.RKbhH9/r46-quiet/manifest.json",
+      "bytes": 48897,
+      "sha256": "2a3d1209867bf47ef1c20bd64f5ee8c3dfa7821347a540c61fe11b0a714043cd"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r47-panel/manifest.json",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r47-panel/manifest.json",
+      "bytes": 34898,
+      "sha256": "f79197616b4ac76af3b279b432669bc9fed820308de22717a128e19d897f3b80"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/timing-panel/manifest.json",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/timing-panel/manifest.json",
+      "bytes": 15530,
+      "sha256": "12c82b7df9c23775f4e4323ce4cfb74bf7bac46b90ba458ec262a4820d1f29aa"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/timing-r51/manifest.json",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/timing-r51/manifest.json",
+      "bytes": 15559,
+      "sha256": "f392d8c7f36a7bf0fbe204a51c2233f8151ed1697023a2b6baf22e61cc4f42a3"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r59-preflight/manifest.json",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r59-preflight/manifest.json",
+      "bytes": 34894,
+      "sha256": "b156c920da617904433df5f111915e8f16107989da8332ec94b1a214496ea942"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r60-preflight/manifest.json",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r60-preflight/manifest.json",
+      "bytes": 34899,
+      "sha256": "06a7b1d46c64d7312eb5f433e8cb817c1ddd1fe0a0c782e42e27a6a038e16ca2"
+    }
+  ],
+  "spectralnorm_scratch": [
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/panel.py",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/panel.py",
+      "bytes": 6389,
+      "sha256": "1b66061beac8f08b099c422f93e7d2b8914a859c2cc57b21d4ee488b4740f7e2"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/pair.py",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/pair.py",
+      "bytes": 2546,
+      "sha256": "607200b67a899e24e0d67bf04dcdcbfeeac230d2bf7c6e96b5bd9dce1f61c496"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/candidate.c",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/candidate.c",
+      "bytes": 95492,
+      "sha256": "314058a00d942ae4ca83a549472d872d266818c2c2ec73ede1975f71239a6a8c"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/candidate.diff",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/candidate.diff",
+      "bytes": 2882,
+      "sha256": "263ef828916fc0fc93d3eea343f399cee5be31d707baeca0ac932600d41c4164"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/candidate",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/candidate",
+      "bytes": 2272488,
+      "sha256": "65ec62b409c205f55eceb20fb806beaeb6664ba35ef09449bd05c7555080f861"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/fixture-boundary.c",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/fixture-boundary.c",
+      "bytes": 5251,
+      "sha256": "ad8415ed3f38d7aeebb1e79f2eafc006991219df7631bb52bb07de979c24570f"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/candidate-native-boundary.log",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/candidate-native-boundary.log",
+      "bytes": 3012,
+      "sha256": "f423000899a52ef93d68f863fac1ffc71ac6de0999af4220d4aa612c0f693106"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/candidate-portable-boundary.log",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/candidate-portable-boundary.log",
+      "bytes": 3012,
+      "sha256": "f423000899a52ef93d68f863fac1ffc71ac6de0999af4220d4aa612c0f693106"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/portable-runtime.o",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r50-order/portable-runtime.o",
+      "bytes": 5542832,
+      "sha256": "aaae5436510a7036ccebe78930eb3e0e5945708cf6553541d74757040b836f21"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/branches.diff",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/branches.diff",
+      "bytes": 3425,
+      "sha256": "1ac0225190898d653240348281dccdc74cc5bda80eceb74fa826bb24fabacce0"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/instrument.py",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/instrument.py",
+      "bytes": 3565,
+      "sha256": "84e7ee66fe9bf42f6ba2e95ede9a69ce8735cddc9f05a1de17860033e74b2b40"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/check.py",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/check.py",
+      "bytes": 2399,
+      "sha256": "061dbbfb795ce7084bc0ea704b0a968cc23c7da9568fe750992917a16e5aee52"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/base-5500.json",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/base-5500.json",
+      "bytes": 3218,
+      "sha256": "00a5270eddffa2297c945fa3c27d9827443d28ad509805b0d02a305e2225a5b6"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/candidate-5500.json",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/candidate-5500.json",
+      "bytes": 3202,
+      "sha256": "5d55d85eb92a727d00c07e839aa2cb18fe428239187de03436b335cb9c1a3fcf"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/base-5500.stderr",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/base-5500.stderr",
+      "bytes": 2214,
+      "sha256": "0e59df136bd99fee027e07b297ac55734d5224bb01558d39fa4e98bdfd76b85a"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/candidate-5500.stderr",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/candidate-5500.stderr",
+      "bytes": 2198,
+      "sha256": "230960703615d42b58cfe425957f5103287fb1b08bb52955a893ad3d9d220eb8"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/mutant.log",
+      "resolved": "/private/tmp/spectralnorm-clbg5500.I2xroz/r52-probes/mutant.log",
+      "bytes": 551,
+      "sha256": "2c15a3235d65b8fa082f2441a1299b0bd0b18ecee352843e241eb4d59d7e6336"
+    }
+  ],
+  "callprof_prerequisites": [
+    {
+      "path": "/private/tmp/callprof-r53.SM5jWl/macro-on-gate.log",
+      "resolved": "/private/tmp/callprof-r53.SM5jWl/macro-on-gate.log",
+      "bytes": 3269,
+      "sha256": "1bb32229c3f2778c6ca3c58ee5fe0bace0ed2be144650588d6167c0f22b274d2"
+    },
+    {
+      "path": "/private/tmp/callprof-r53.SM5jWl/mutation-gate.log",
+      "resolved": "/private/tmp/callprof-r53.SM5jWl/mutation-gate.log",
+      "bytes": 1190,
+      "sha256": "fc7c69d75e9a1364392f3b6861fb507b0540895b99b6373e677b067dd73eadf8"
+    },
+    {
+      "path": "/private/tmp/callprof-3b1-r54.MFOX7H/evidence/sections.json",
+      "resolved": "/private/tmp/callprof-3b1-r54.MFOX7H/evidence/sections.json",
+      "bytes": 5634,
+      "sha256": "2a2bd1c3500dad1f0545a50d7ceed78cfee75f984d05cdfd668c6e4eaed46b86"
+    },
+    {
+      "path": "/private/tmp/callprof-3b1-r54.MFOX7H/evidence/golden.log",
+      "resolved": "/private/tmp/callprof-3b1-r54.MFOX7H/evidence/golden.log",
+      "bytes": 56,
+      "sha256": "263ebc9bbb5389d2dae1dd2914c06b9782b8f2795034d8d1f5ae161efe3a438f"
+    },
+    {
+      "path": "/private/tmp/callprof-3b1-r54.MFOX7H/evidence/test.log",
+      "resolved": "/private/tmp/callprof-3b1-r54.MFOX7H/evidence/test.log",
+      "bytes": 160217,
+      "sha256": "85c82507bae82751126220439b6f3daa6c4311247f8afbf22b30bde847948738"
+    },
+    {
+      "path": "/private/tmp/callprof-3b1-r54.MFOX7H/evidence/enabled-gate.log",
+      "resolved": "/private/tmp/callprof-3b1-r54.MFOX7H/evidence/enabled-gate.log",
+      "bytes": 3369,
+      "sha256": "b4609ea155ba2aef88ae6284ccffe2ebd9329cd39d73681b0b2e9e210d6125d8"
+    },
+    {
+      "path": "/private/tmp/callprof-r55-model/edge.c",
+      "resolved": "/private/tmp/callprof-r55-model/edge.c",
+      "bytes": 1685,
+      "sha256": "7d49dfb386edb5389c00223fd2f8f0baf548a55a57c98cb16b43243ab4663042"
+    },
+    {
+      "path": "/private/tmp/callprof-r55-model/edge.h",
+      "resolved": "/private/tmp/callprof-r55-model/edge.h",
+      "bytes": 768,
+      "sha256": "d13d786df708cb3b18c15c6a804ba925c70d9b0a91d4ec0bd9a393e5c6374b8f"
+    },
+    {
+      "path": "/private/tmp/callprof-r55-model/test.c",
+      "resolved": "/private/tmp/callprof-r55-model/test.c",
+      "bytes": 3383,
+      "sha256": "aabb168c3f0ef36c4c02de7dd2ba2827c97a00b7820fa6da5adbcb8c6e8c4632"
+    },
+    {
+      "path": "/private/tmp/callprof-r55-model/sanitized.log",
+      "resolved": "/private/tmp/callprof-r55-model/sanitized.log",
+      "bytes": 53,
+      "sha256": "27163e9ff324b6529af5048cf362abeed1d91dd733a0a23df30837daa3ac99ef"
+    },
+    {
+      "path": "/private/tmp/callprof-r56-frame/check.c",
+      "resolved": "/private/tmp/callprof-r56-frame/check.c",
+      "bytes": 7731,
+      "sha256": "4b8535ad56c83324380dba34c2f98e12d76737334cde6a9877f03f3c9f5e28c8"
+    },
+    {
+      "path": "/private/tmp/callprof-r56-frame/fault-0.log",
+      "resolved": "/private/tmp/callprof-r56-frame/fault-0.log",
+      "bytes": 249,
+      "sha256": "87e45661fcd5a2cc7318c545355509ed76d7d75d7fcc3afd20cd6d0e8a033097"
+    },
+    {
+      "path": "/private/tmp/callprof-r56-frame/fault-1.log",
+      "resolved": "/private/tmp/callprof-r56-frame/fault-1.log",
+      "bytes": 249,
+      "sha256": "87e45661fcd5a2cc7318c545355509ed76d7d75d7fcc3afd20cd6d0e8a033097"
+    },
+    {
+      "path": "/private/tmp/callprof-r56-frame/mutate-v2.stderr",
+      "resolved": "/private/tmp/callprof-r56-frame/mutate-v2.stderr",
+      "bytes": 27,
+      "sha256": "f833b5921058677716c32cd2320335d39265f4454f90e03965a08014f79d4a5c"
+    },
+    {
+      "path": "/private/tmp/callprof-r57-pc.4F4VUQ/pc.ben",
+      "resolved": "/private/tmp/callprof-r57-pc.4F4VUQ/pc.ben",
+      "bytes": 2983,
+      "sha256": "ce2a6906eb3ecab5002930bd779959524fde3e1ca1c4cf63bc812918e98161cd"
+    },
+    {
+      "path": "/private/tmp/callprof-r57-pc.4F4VUQ/oracle.log",
+      "resolved": "/private/tmp/callprof-r57-pc.4F4VUQ/oracle.log",
+      "bytes": 212,
+      "sha256": "28ade2685c33df3cad51b3cf4731b3f642cdb8cc28a923e3a3332399c9edc3d0"
+    },
+    {
+      "path": "/private/tmp/callprof-r57-pc.4F4VUQ/switch/oracle.log",
+      "resolved": "/private/tmp/callprof-r57-pc.4F4VUQ/switch/oracle.log",
+      "bytes": 212,
+      "sha256": "28ade2685c33df3cad51b3cf4731b3f642cdb8cc28a923e3a3332399c9edc3d0"
+    },
+    {
+      "path": "/private/tmp/callprof-r57-pc.4F4VUQ/superops.log",
+      "resolved": "/private/tmp/callprof-r57-pc.4F4VUQ/superops.log",
+      "bytes": 1546,
+      "sha256": "3d1442214e5f7ea139a7cae5d97a891ffd4f91363153c6c836c9a55bc7f915a6"
+    }
+  ],
+  "timing_runner_controls": [
+    {
+      "path": "/private/tmp/spectralnorm-r59-panel-controls/check.py",
+      "resolved": "/private/tmp/spectralnorm-r59-panel-controls/check.py",
+      "bytes": 5954,
+      "sha256": "7cefc2d07e6d06f11447cf5245f48158b9f05be5c4c136619a041a5f4d0a9c80"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-r59-panel-controls/check.log",
+      "resolved": "/private/tmp/spectralnorm-r59-panel-controls/check.log",
+      "bytes": 225,
+      "sha256": "ea11dd47bdad1c3a7f51097d5aceb2229f2bb725950282ce97f63686cce6f8c8"
+    },
+    {
+      "path": "/private/tmp/spectralnorm-r59-panel-controls/verifier.log",
+      "resolved": "/private/tmp/spectralnorm-r59-panel-controls/verifier.log",
+      "bytes": 300,
+      "sha256": "1b81ebb549a7997ede29641aa09ab48a3028f22a9fd7ee69bb73e4667d774b37"
+    }
+  ]
+}

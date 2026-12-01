@@ -1,0 +1,461 @@
+{
+  "type": "todo/tree-write",
+  "seq": 54785,
+  "time": 1796085926803,
+  "data": {
+    "todos": [
+      {
+        "content": "Phase A: certify and integrate recovered optimization work",
+        "status": "completed"
+      },
+      {
+        "content": "Phase B: provenance and R1-v2 admission",
+        "status": "in_progress",
+        "children": [
+          {
+            "content": "Complete provenance, ownership, fork, and lifecycle audits",
+            "status": "completed"
+          },
+          {
+            "content": "Approve host ownership, invalidation, and descriptor-lifetime contracts",
+            "status": "completed"
+          },
+          {
+            "content": "Reject unsafe unrestricted lifecycle/atfork implementations",
+            "status": "completed"
+          },
+          {
+            "content": "Design and review restricted standalone atfork evidence harness",
+            "status": "completed"
+          },
+          {
+            "content": "Implement atfork evidence harness",
+            "status": "in_progress"
+          },
+          {
+            "content": "Implement provenance and all-entry admission",
+            "status": "in_progress"
+          }
+        ]
+      },
+      {
+        "content": "Phase C: typed execution prerequisites",
+        "status": "in_progress",
+        "children": [
+          {
+            "content": "Retain zero strict-FP capability after Apple qualification",
+            "status": "completed"
+          },
+          {
+            "content": "Complete Stage0 fixture and root-oracle investigations",
+            "status": "completed"
+          },
+          {
+            "content": "Design region/reachability policies and record implementation NO-GOs",
+            "status": "completed"
+          },
+          {
+            "content": "Implement tracing substrate and unique-root oracle",
+            "status": "in_progress"
+          },
+          {
+            "content": "Implement Stage0 checkpoints",
+            "status": "in_progress"
+          }
+        ]
+      },
+      {
+        "content": "Phase D: bounded typed residency",
+        "status": "in_progress"
+      },
+      {
+        "content": "Phase E: workload optimizations",
+        "status": "completed",
+        "children": [
+          {
+            "content": "Complete Fannkuch evidence and stop specific continuation line",
+            "status": "completed"
+          },
+          {
+            "content": "Complete binary-trees feasibility and reject invalid coallocation candidate",
+            "status": "completed"
+          },
+          {
+            "content": "Complete TTFX P1 evidence and stop executor/split line",
+            "status": "completed"
+          },
+          {
+            "content": "Fix pending fiber marshal loss and stale native division test",
+            "status": "completed"
+          }
+        ]
+      },
+      {
+        "content": "Close roadmap with verification and release-debt assessment",
+        "status": "completed",
+        "children": [
+          {
+            "content": "Record roadmap dispositions and partial-completion audit",
+            "status": "completed"
+          },
+          {
+            "content": "Run final integration and regression gates feasible on this host",
+            "status": "completed"
+          },
+          {
+            "content": "Decide final goal completion versus blocked disposition",
+            "status": "completed"
+          }
+        ]
+      },
+      {
+        "content": "Document the pending-fiber marshal upgrade in release notes",
+        "status": "completed"
+      },
+      {
+        "content": "Check the release-note text against the wire compatibility evidence",
+        "status": "completed"
+      },
+      {
+        "content": "SBCL-parity performance campaign",
+        "status": "in_progress",
+        "children": [
+          {
+            "content": "Record campaign plan and confirm fairness stance, perf sizes, and goal with user",
+            "status": "completed"
+          },
+          {
+            "content": "Phase 0: fair reproducible baseline",
+            "status": "completed",
+            "children": [
+              {
+                "content": "Run correctness gates and freeze perf-size expected outputs with hashes",
+                "status": "completed"
+              },
+              {
+                "content": "Fix harness fairness: in-process SBCL timing, explicit heap sizes, provenance capture",
+                "status": "completed"
+              },
+              {
+                "content": "Add best-SBCL arms and document algorithm mismatches per program",
+                "status": "completed"
+              },
+              {
+                "content": "Run paired baseline matrix and produce ranked gap table",
+                "status": "completed"
+              }
+            ]
+          },
+          {
+            "content": "Phase 1: verify SBCL-generated code",
+            "status": "completed",
+            "children": [
+              {
+                "content": "Build tools/sbcl-codegen driver: fresh-process compile, disassemble, notes, hashes",
+                "status": "completed"
+              },
+              {
+                "content": "Classify every hot function against the codegen checklist",
+                "status": "completed"
+              },
+              {
+                "content": "Write sbcl-codegen-verification.md",
+                "status": "completed"
+              }
+            ]
+          },
+          {
+            "content": "Phase 2: capture and compare Bender bytecode",
+            "status": "completed",
+            "children": [
+              {
+                "content": "Capture disasm, AOT bytecode, native descriptors, callgraph, opcode census per benchmark",
+                "status": "completed"
+              },
+              {
+                "content": "Build side-by-side hot-loop matrix vs SBCL instruction mix",
+                "status": "completed"
+              },
+              {
+                "content": "Write bender-vs-sbcl-codegen-matrix.md",
+                "status": "completed"
+              }
+            ]
+          },
+          {
+            "content": "Phase 3: call and dispatch measurement substrate",
+            "status": "in_progress",
+            "children": [
+              {
+                "content": "Design callprof module and hook placement; adversarial review",
+                "status": "completed"
+              },
+              {
+                "content": "Implement default-off callprof: call counts, inclusive/exclusive time, depth histogram",
+                "status": "in_progress"
+              },
+              {
+                "content": "Implement exact per-opcode histogram covering all dispatch paths",
+                "status": "pending"
+              },
+              {
+                "content": "Gates: macro-off parity, focused tests, overhead measurement, full suites",
+                "status": "pending"
+              }
+            ]
+          },
+          {
+            "content": "Phase 4: attribution campaign",
+            "status": "completed",
+            "children": [
+              {
+                "content": "Profile every benchmark under callprof, histograms, work profile, sample",
+                "status": "completed"
+              },
+              {
+                "content": "Write per-benchmark attribution docs and campaign ranking",
+                "status": "completed"
+              },
+              {
+                "content": "Report decision point if numeric parity requires typed execution",
+                "status": "completed"
+              },
+              {
+                "content": "Re-run attribution and the BENDER_TIMESLICE=0 causal toggle on a quiet machine",
+                "status": "completed"
+              },
+              {
+                "content": "Count quantum expiries, resumes, revalidations per program (scratch)",
+                "status": "completed"
+              },
+              {
+                "content": "Per-definition revalidation attribution and timing ablations",
+                "status": "completed"
+              },
+              {
+                "content": "Native boundary exits attributed per site and refusal reason (7b1693060)",
+                "status": "completed"
+              }
+            ]
+          },
+          {
+            "content": "Phase 5: optimization tracks opened by attribution",
+            "status": "in_progress",
+            "children": [
+              {
+                "content": "T1 call boundary",
+                "status": "in_progress"
+              },
+              {
+                "content": "T2 dispatch and superinstructions",
+                "status": "in_progress"
+              },
+              {
+                "content": "T3 numeric representation and arrays",
+                "status": "in_progress"
+              },
+              {
+                "content": "T4 allocation and GC",
+                "status": "in_progress"
+              },
+              {
+                "content": "T5 write barriers with GC-mode certification",
+                "status": "pending"
+              },
+              {
+                "content": "T6 I/O and string paths",
+                "status": "pending"
+              },
+              {
+                "content": "T7 startup and AOT image cost",
+                "status": "pending"
+              },
+              {
+                "content": "Verify Spectralnorm probe elimination at published size",
+                "status": "completed"
+              }
+            ]
+          },
+          {
+            "content": "Phase 6: guard rails and campaign report",
+            "status": "pending",
+            "children": [
+              {
+                "content": "Benchmark regression script against frozen baseline root",
+                "status": "pending"
+              },
+              {
+                "content": "Campaign report with parity status and long-term Rust/Node decision",
+                "status": "pending"
+              }
+            ]
+          },
+          {
+            "content": "Phase 7: cross-language relative benchmarks (user direction)",
+            "status": "in_progress",
+            "children": [
+              {
+                "content": "Inventory existing ports and installed toolchains with versions",
+                "status": "completed"
+              },
+              {
+                "content": "Add C, Rust and Node reference ports for all nine programs, byte-exact against expected/perf",
+                "status": "completed"
+              },
+              {
+                "content": "Cross-language runner: paired, output-checked, normalized to SBCL-best and C",
+                "status": "completed"
+              },
+              {
+                "content": "First cross-language report on a quiet machine",
+                "status": "completed"
+              },
+              {
+                "content": "History table refreshed after every promoted fix",
+                "status": "in_progress"
+              },
+              {
+                "content": "Fix slow best-SBCL k-nucleotide port (slower than shipped)",
+                "status": "pending"
+              },
+              {
+                "content": "Julia arm: ports, whole-process and warm columns (27f6ac99d)",
+                "status": "completed"
+              }
+            ]
+          },
+          {
+            "content": "Push landed commits to origin (metacritical/Bender) \u2014 user-run; push is auto-rejected in this session",
+            "status": "completed"
+          },
+          {
+            "content": "Test hygiene: 20 no-op negative grep checks made effective (d71e7121f, 6acfece51)",
+            "status": "completed"
+          },
+          {
+            "content": "Language: Clojure-style namespaces (ns/refer/alias macros; optional real registry) \u2014 awaiting user go-ahead",
+            "status": "pending"
+          },
+          {
+            "content": "Track F: flat GC-opaque typed vectors, SBCL simple-array / static-vectors (user directive: implement)",
+            "status": "in_progress",
+            "children": [
+              {
+                "content": "F1 Survey existing support and design (flat-typed-vectors-design.md)",
+                "status": "completed"
+              },
+              {
+                "content": "F2 User decisions: API names, u64 > 2^53 get semantics, unboxed native-locals scope (partial typed-execution reopen)",
+                "status": "completed"
+              },
+              {
+                "content": "F3 Runtime type module: GC-opaque payload, u8..u64/f32/f64, external-bytes accounting, finalization; GC stress/verify/ASan, 100M-element GC-cost check",
+                "status": "completed"
+              },
+              {
+                "content": "F4 Core library surface: constructors, get/set with checks, length, fill, copy, conversions, printing, equality/hash",
+                "status": "completed"
+              },
+              {
+                "content": "F5 Marshal, threads and lanes sharing semantics",
+                "status": "completed"
+              },
+              {
+                "content": "F6 VM fast-path opcodes/superinstructions for typed get/set",
+                "status": "completed"
+              },
+              {
+                "content": "F7 Native AOT lowering: direct loads/stores, hoisted bounds checks, unboxed element arithmetic; differential tests",
+                "status": "in_progress"
+              },
+              {
+                "content": "F8 Static/pinned variant for FFI",
+                "status": "pending"
+              },
+              {
+                "content": "F9 Typed-vector benchmark ports (nbody, spectralnorm, mandelbrot, fannkuch), guarded timing, cross-language refresh",
+                "status": "in_progress"
+              },
+              {
+                "content": "Land opt-in direct loads/stores, unboxed regions, strips, exact division/sqrt, and bounds hoisting (through 11d856ed0)",
+                "status": "completed"
+              },
+              {
+                "content": "Measure strip profitability; qualify default-on separately and coordinate README refresh",
+                "status": "in_progress"
+              }
+            ]
+          },
+          {
+            "content": "Track N: copying young-generation nursery, SBCL gencgc-style (user directive: implement)",
+            "status": "in_progress",
+            "children": [
+              {
+                "content": "N1 Feasibility design: precise roots, native pointer maps, forwarding, identity hashing, barriers, lanes/threads/strict, marshal, FFI pinning",
+                "status": "completed"
+              },
+              {
+                "content": "N2 Adversarial review and user approval (GC policy change)",
+                "status": "completed"
+              },
+              {
+                "content": "N3 Prerequisites: barrier-bypass fixes, precise root enumeration, native safe points/pointer maps, identity-hash migration",
+                "status": "completed"
+              },
+              {
+                "content": "N4 Nursery behind a default-off flag: forwarding, promotion, verification modes",
+                "status": "pending"
+              },
+              {
+                "content": "N5 GC stress/verify/ASan matrices and parity in both arena modes",
+                "status": "pending"
+              },
+              {
+                "content": "N6 Guarded timing, default-on decision with the user, cross-language refresh",
+                "status": "pending"
+              },
+              {
+                "content": "Land page-nursery B5a/B5b lifecycle and unlisted representation with collection-entry materialization (e4045d0cd)",
+                "status": "completed"
+              },
+              {
+                "content": "Continue page-nursery B5c, then B6 registry dry run and B7 reset after qualification",
+                "status": "pending"
+              }
+            ]
+          },
+          {
+            "content": "README refreshed: benchmarks and current architecture (b850bea0a)",
+            "status": "completed"
+          },
+          {
+            "content": "Poll v2 frame identity and call-enter increments",
+            "status": "in_progress",
+            "children": [
+              {
+                "content": "Land poll v2 02a frame identity, 02b reset and 02c tail-call staging (through 63eb17f0b)",
+                "status": "completed"
+              },
+              {
+                "content": "Implement and independently qualify poll v2 02d: preserve unmarshalling and refuse v2 admission for restored frames",
+                "status": "completed"
+              },
+              {
+                "content": "Continue poll v2 increments 03\u201313 after 02d",
+                "status": "pending"
+              }
+            ]
+          },
+          {
+            "content": "Resolve accidental unrelated commit 9998ca7af before any push; preserve all local files",
+            "status": "pending"
+          },
+          {
+            "content": "Resolve the GC construction-lock gap across fiber switches without changing public lock semantics",
+            "status": "pending"
+          }
+        ]
+      }
+    ]
+  }
+}
