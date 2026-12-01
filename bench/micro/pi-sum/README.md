@@ -300,6 +300,28 @@ To reconstruct the measured candidate without changing a checkout, build
 the amalgamation at `81123a4f5` and run `patch -o "$RUN/runtime.c"
 build/c/bender.c < bench/micro/pi-sum/results-2026-12-02/scheduler-layout.diff`.
 
+### Does Bender's native AOT PGO help pi sum?
+
+On the retained runtime, `--aot --native --pgo train` collected a 23-row
+profile in a fresh cache and passed its replay check. Training executed one
+complete `pisum` and printed its exact return value instead of a duration.
+The untrained image was built from the same program with `--no-auto-pgo`.
+Both used scalar strips. **The complete emitted `native.c` files were
+byte-identical.** The profile did not select a faster executor for this loop.
+
+| Arm | Warm kernel, ms | Whole eight-call process, ms |
+|---|---:|---:|
+| Julia | 4.573 | 505.5 |
+| Bender native AOT, untrained | 9.171 | 80.5 |
+| Bender native AOT, `--pgo train` | 9.188 | 80.8 |
+
+Six position-balanced blocks, all 126 timed results exact. Paired trained /
+untrained warm time ratio **1.0005** (exploratory 95% interval 0.988–1.013).
+Single offline build observations were 0.713 s untrained and 0.972 s with
+training and replay, excluded from the process timings. This is Bender's
+profile-guided native emitter; the [Clang-PGO interpreter](../vm-pgo/README.md)
+is a different experiment. [Panel, build commands and hashes](results-2026-12-02/native-pgo.json).
+
 ## Reproduce
 
 Requires the toolchains above and `make NATIVE_EXECUTORS=1`. From the repo
@@ -320,6 +342,7 @@ python3 -I bench/micro/pi-sum/turn-profile.py "$RUN/turns"
 python3 -I bench/micro/pi-sum/turn-profile.py "$RUN/phases" --phases
 python3 -I bench/micro/pi-sum/turn-profile.py "$RUN/handoff" --handoff
 python3 -I bench/micro/pi-sum/run.py peer "$RUN/peer"
+python3 -I bench/micro/pi-sum/run.py native-pgo "$RUN/native-pgo"
 ```
 
 `prepare` without the historical `--reference-tools` compares the current VM,

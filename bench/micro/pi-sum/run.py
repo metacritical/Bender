@@ -182,14 +182,64 @@ def peer(root):
     (root / "peer.json").write_text(json.dumps(receipt, indent=2) + "\n")
 
 
+def native_pgo(root):
+    root.mkdir(parents=True, exist_ok=False)
+    prepare(root)
+    source = root / "pi.ben"
+    # The training oracle needs deterministic stdout. Both images still
+    # execute the unchanged matched timing driver when launched without args.
+    entry = "(main)\n(os/exit 0)"
+    text = source.read_text()
+    if text.count(entry) != 1:
+        raise ValueError("pi driver entry changed")
+    source.write_text(text.replace(entry, '(if (= "train" (get (dyn :args) 1))\n'
+                                   '  (printf "train %.17g" (pisum))\n  (main))\n(os/exit 0)'))
+    cache = root / "cache"
+    cache.mkdir()
+    build_env = dict(env(), XDG_CACHE_HOME=str(cache), BENDER_NATIVE_SCALAR_STRIPS="1")
+    arms = {"julia": commands(root)["julia"]}
+    receipt = {"authorship": "AI-authored matched native AOT PGO check", "training_argv": ["train"],
+               "builds": {}, "checks": {}, "artifact_hashes": {}}
+    files = [source, root / "pi.jl", REPO / "build/libbender.a"]
+    for arm, opts in (("plain-strips", ["--no-auto-pgo"]), ("pgo-strips", ["--pgo", "train"])):
+        binary = root / arm
+        cmd = [VM, "--aot", source, "--native", *opts, "-o", binary]
+        begin = time.perf_counter()
+        proc = subprocess.run(cmd, cwd=REPO, env=build_env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        receipt["builds"][arm] = dict(command=list(map(str, cmd)), seconds=time.perf_counter() - begin,
+                                      exit_status=proc.returncode)
+        (root / f"{arm}.log").write_text(proc.stdout)
+        proc.check_returncode()
+        executor = root / f"{arm}-native/native.c"
+        output = subprocess.check_output([binary, "train"], env=env(), text=True).strip()
+        if output != "train " + EXPECTED or "Unboxed scalar strip" not in executor.read_text():
+            raise ValueError(f"{arm}: incorrect training result or missing strip")
+        if arm == "pgo-strips":
+            if "pgo parity ok, installed" not in proc.stdout:
+                raise ValueError("PGO image was not validated and installed")
+            receipt["pgo_log"] = [line for line in proc.stdout.splitlines() if line.startswith(
+                ("bender --aot:", "profile ", "native-executor ", "profile-merge:"))]
+        arms[arm] = [binary]
+        receipt["checks"][arm] = output
+        files.extend([binary, root / f"{arm}.c", executor])
+    receipt["artifact_hashes"] = {str(p): digest(p) for p in files}
+    receipt["private_profile_hashes"] = {str(p.relative_to(cache)): digest(p) for p in cache.rglob("*.jdn")}
+    panel(root, arms)
+    receipt.update(json.loads((root / "panel.json").read_text()))
+    (root / "pgo-panel.json").write_text(json.dumps(receipt, indent=2) + "\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("action", choices=("prepare", "panel", "profile", "scheduler", "runtime-panel", "peer"))
+    ap.add_argument("action", choices=("prepare", "panel", "profile", "scheduler", "runtime-panel", "peer", "native-pgo"))
     ap.add_argument("directory", type=Path)
     ap.add_argument("--reference-tools", type=Path,
                     help="prepare: build the strips reference with the checkpoint tools directory")
     args = ap.parse_args()
     root = args.directory.resolve()
+    if args.action == "native-pgo":
+        native_pgo(root)
+        return
     if args.action == "peer":
         peer(root)
         return
