@@ -1,0 +1,53 @@
+--- perf.ben
++++ perf.ben
+@@ -132,0 +133 @@
++    (def row-i (* i n))
+@@ -134 +135,2 @@
+-      (def aik (a (+ (* i n) k)))
++      (def aik (a (+ row-i k)))
++      (def row-k (* k n))
+@@ -136,2 +138,2 @@
+-        (def idx (+ (* i n) j))
+-        (put c idx (+ (c idx) (* aik (b (+ (* k n) j))))))))
++        (def idx (+ row-i j))
++        (put c idx (+ (c idx) (* aik (b (+ row-k j))))))))
+@@ -142,0 +145 @@
++    (def row-i (* i n))
+@@ -144,0 +148 @@
++      (var row-k 0)
+@@ -146,2 +150,3 @@
+-        (+= s (* (a (+ (* k n) i)) (a (+ (* k n) j)))))
+-      (put g (+ (* i n) j) s)))
++        (+= s (* (a (+ row-k i)) (a (+ row-k j))))
++        (+= row-k n))
++      (put g (+ row-i j) s)))
+@@ -182,0 +188,9 @@
++      (def a-row (* i 5))
++      (def p-row (* i 20))
++      (def p-row-b (+ p-row 5))
++      (def p-row-c (+ p-row 10))
++      (def p-row-d (+ p-row 15))
++      (def q-row (* i 10))
++      (def q-row-b (+ q-row 5))
++      (def q-row-c (* (+ i 5) 10))
++      (def q-row-d (+ q-row-c 5))
+@@ -184,9 +198,10 @@
+-        (def x (a (+ (* i 5) j)))
+-        (put P (+ (* i 20) j) x)
+-        (put P (+ (* i 20) (+ j 5)) (b (+ (* i 5) j)))
+-        (put P (+ (* i 20) (+ j 10)) (c (+ (* i 5) j)))
+-        (put P (+ (* i 20) (+ j 15)) (d (+ (* i 5) j)))
+-        (put Q (+ (* i 10) j) x)
+-        (put Q (+ (* i 10) (+ j 5)) (b (+ (* i 5) j)))
+-        (put Q (+ (* (+ i 5) 10) j) (c (+ (* i 5) j)))
+-        (put Q (+ (* (+ i 5) 10) (+ j 5)) (d (+ (* i 5) j)))))
++        (def idx (+ a-row j))
++        (def x (a idx))
++        (put P (+ p-row j) x)
++        (put P (+ p-row-b j) (b idx))
++        (put P (+ p-row-c j) (c idx))
++        (put P (+ p-row-d j) (d idx))
++        (put Q (+ q-row j) x)
++        (put Q (+ q-row-b j) (b idx))
++        (put Q (+ q-row-c j) (c idx))
++        (put Q (+ q-row-d j) (d idx))))

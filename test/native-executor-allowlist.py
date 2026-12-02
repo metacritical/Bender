@@ -77,7 +77,9 @@ def verifier_opcodes(source, assembler, contract=False):
     # opcode admitted to ordinary loop descriptors. Fail closed if its case
     # is duplicated, grouped with another case, or its exact guard changes.
     uncommented = re.sub(r"/\*.*?\*/|//[^\n]*", "", cases, flags=re.DOTALL)
-    store_case = r"case\s+JOP_SET_UPVALUE\s*:\s*if\s*\(i\s*!=\s*7\s*\|\|\s*!bender_native_captured_state_matches\(d,\s*n\)\)\s*return\s+0\s*;\s*break\s*;"
+    store_case = (r"case\s+JOP_SET_UPVALUE\s*:\s*if\s*\(i\s*!=\s*7\s*\|\|\s*"
+                  r"!bender_native_captured_state_matches\(d,\s*n\)\)\s*return\s+0\s*;"
+                  r"\s*last\s*=\s*NULL\s*;\s*break\s*;")
     if (opcodes.count("JOP_SET_UPVALUE") != 1 or
             not re.search(store_case, uncommented) or
             not re.search(r"\A\s*(?:case\s+JOP_[A-Z0-9_]+\s*:\s*)+break\s*;\s*case\s+JOP_SET_UPVALUE\s*:", uncommented) or

@@ -1,0 +1,494 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "blocks": [
+    {
+      "julia": {
+        "ms": [
+          4.594667,
+          4.54475,
+          4.751208,
+          4.674458,
+          4.757541,
+          4.624625,
+          4.623958
+        ],
+        "wall_s": 1.0669774999842048,
+        "load_before": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ],
+        "load_after": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ]
+      },
+      "plain-strips": {
+        "ms": [
+          9.251999902,
+          9.407999925,
+          9.202999994,
+          9.043000173,
+          9.298000019,
+          9.13999998,
+          9.446999989
+        ],
+        "wall_s": 0.08177066710777581,
+        "load_before": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ],
+        "load_after": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ]
+      },
+      "pgo-strips": {
+        "ms": [
+          9.192999918,
+          9.195999941,
+          9.104999946,
+          9.35800001,
+          9.200000204,
+          9.085000027,
+          9.208000032
+        ],
+        "wall_s": 0.08270687516778708,
+        "load_before": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ],
+        "load_after": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ]
+      }
+    },
+    {
+      "plain-strips": {
+        "ms": [
+          9.140999988,
+          9.016999975,
+          9.040999925,
+          9.025000036,
+          9.164999938,
+          9.138999972,
+          9.080999997
+        ],
+        "wall_s": 0.07936275005340576,
+        "load_before": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ],
+        "load_after": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ]
+      },
+      "pgo-strips": {
+        "ms": [
+          9.219999891,
+          9.049999993,
+          9.012999944,
+          9.11600003,
+          9.181000059,
+          8.960000006,
+          9.196999948
+        ],
+        "wall_s": 0.08044883306138217,
+        "load_before": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ],
+        "load_after": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ]
+      },
+      "julia": {
+        "ms": [
+          4.539834,
+          4.568333,
+          4.918084,
+          4.52125,
+          4.576375,
+          4.585417,
+          4.599
+        ],
+        "wall_s": 0.49220058391802013,
+        "load_before": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ],
+        "load_after": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ]
+      }
+    },
+    {
+      "pgo-strips": {
+        "ms": [
+          9.225999936,
+          9.182999842,
+          9.454000043,
+          9.11899982,
+          9.114000015,
+          9.057000047,
+          9.993999964
+        ],
+        "wall_s": 0.08133425004780293,
+        "load_before": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ],
+        "load_after": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ]
+      },
+      "julia": {
+        "ms": [
+          4.538667,
+          4.559208,
+          4.495542,
+          4.609458,
+          4.541583,
+          4.627167,
+          4.469084
+        ],
+        "wall_s": 0.5175252920016646,
+        "load_before": [
+          7.876953125,
+          7.80908203125,
+          9.09765625
+        ],
+        "load_after": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ]
+      },
+      "plain-strips": {
+        "ms": [
+          9.141000221,
+          9.148000041,
+          9.205000009,
+          9.045000188,
+          9.300000034,
+          9.229999967,
+          9.282999905
+        ],
+        "wall_s": 0.08090420789085329,
+        "load_before": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ],
+        "load_after": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ]
+      }
+    },
+    {
+      "pgo-strips": {
+        "ms": [
+          9.279999882,
+          9.373999899,
+          9.229999967,
+          9.149000049,
+          9.153999854,
+          9.130999912,
+          9.268000023
+        ],
+        "wall_s": 0.08061487507075071,
+        "load_before": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ],
+        "load_after": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ]
+      },
+      "plain-strips": {
+        "ms": [
+          9.067999898,
+          9.041000158,
+          9.033000097,
+          8.921000175,
+          8.987000212,
+          9.245000081,
+          8.964000037
+        ],
+        "wall_s": 0.07940895785577595,
+        "load_before": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ],
+        "load_after": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ]
+      },
+      "julia": {
+        "ms": [
+          4.551458,
+          4.418833,
+          4.504208,
+          4.559292,
+          4.504125,
+          4.549917,
+          4.4945
+        ],
+        "wall_s": 0.6017289161682129,
+        "load_before": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ],
+        "load_after": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ]
+      }
+    },
+    {
+      "julia": {
+        "ms": [
+          4.562542,
+          4.732542,
+          4.569083,
+          4.68775,
+          4.515333,
+          4.565666,
+          4.68475
+        ],
+        "wall_s": 0.49021075014024973,
+        "load_before": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ],
+        "load_after": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ]
+      },
+      "pgo-strips": {
+        "ms": [
+          9.130999912,
+          9.217000101,
+          9.193999926,
+          9.411999956,
+          8.950999938,
+          9.098999901,
+          9.294999996
+        ],
+        "wall_s": 0.08102425001561642,
+        "load_before": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ],
+        "load_after": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ]
+      },
+      "plain-strips": {
+        "ms": [
+          9.221999906,
+          9.315000148,
+          9.138000198,
+          9.015999967,
+          8.913000114,
+          9.188000113,
+          9.319999954
+        ],
+        "wall_s": 0.08072033384814858,
+        "load_before": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ],
+        "load_after": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ]
+      }
+    },
+    {
+      "plain-strips": {
+        "ms": [
+          9.294000221,
+          9.144000011,
+          9.13999998,
+          9.153999854,
+          9.16799996,
+          9.154000087,
+          9.08800005
+        ],
+        "wall_s": 0.08018016698770225,
+        "load_before": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ],
+        "load_after": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ]
+      },
+      "julia": {
+        "ms": [
+          4.61075,
+          4.729042,
+          4.584875,
+          4.618416,
+          4.5415,
+          4.509833,
+          4.495042
+        ],
+        "wall_s": 0.4935244999360293,
+        "load_before": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ],
+        "load_after": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ]
+      },
+      "pgo-strips": {
+        "ms": [
+          9.01899999,
+          9.140999988,
+          8.943999885,
+          9.151000064,
+          8.899000008,
+          9.270000039,
+          8.961000014
+        ],
+        "wall_s": 0.07999629201367497,
+        "load_before": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ],
+        "load_after": [
+          8.126953125,
+          7.86181640625,
+          9.1083984375
+        ]
+      }
+    }
+  ],
+  "hashes": {
+    "/opt/homebrew/bin/julia": "a0b6a627edbb61bc96729d1333484d26e1a72014d18ccf4daa4107760044997c",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pi.jl": "94c2dfa193f6c16abc8420fe7cf4a29a8041a2f54b99d3c429534a069b8514c6",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/plain-strips": "b2e1827c9aa0de68004f18acf6ea13224b2820ee4ee78c117d20f0ab2e9b98d9",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pgo-strips": "12f1e2eb4c1a812fbd1c501b608cf5eb5f0c75f7de7876ace578b7f42d18de31"
+  },
+  "argv": {
+    "julia": [
+      "julia",
+      "--startup-file=no",
+      "-t1",
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pi.jl"
+    ],
+    "plain-strips": [
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/plain-strips"
+    ],
+    "pgo-strips": [
+      "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pgo-strips"
+    ]
+  },
+  "authorship": "AI-authored matched native AOT PGO check",
+  "training_argv": [
+    "train"
+  ],
+  "checks": {
+    "plain-strips": "train 1.6448340718480652",
+    "pgo-strips": "train 1.6448340718480652"
+  },
+  "builds": {
+    "plain-strips": {
+      "command": [
+        "/Users/pankajdoharey/Development/Projects/janet/build/bender",
+        "--aot",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pi.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/plain-strips"
+      ],
+      "seconds": 0.7133705830201507,
+      "exit_status": 0
+    },
+    "pgo-strips": {
+      "command": [
+        "/Users/pankajdoharey/Development/Projects/janet/build/bender",
+        "--aot",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pi.ben",
+        "--native",
+        "--pgo",
+        "train",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pgo-strips"
+      ],
+      "seconds": 0.9722696670796722,
+      "exit_status": 0
+    }
+  },
+  "artifact_hashes": {
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pi.ben": "d9319a4b42b6af4b7912437e0754bfb89eedde69b73131bc7bd3e7832ea1f384",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pi.jl": "94c2dfa193f6c16abc8420fe7cf4a29a8041a2f54b99d3c429534a069b8514c6",
+    "build/libbender.a": "7f0dd519c248298425b88ff308bd294a1c61bfeae388638e4d264038322319fd",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/plain-strips-native/native.c": "288c5b69d9275d9efba5f03774768b8c93d6de707bc379456ecfd31c8bab5c60",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/plain-strips.c": "924a8132a8964e479fc708e185d48a4c121294c05fab0a761c7c41674c0fd5ee",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/plain-strips": "b2e1827c9aa0de68004f18acf6ea13224b2820ee4ee78c117d20f0ab2e9b98d9",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pgo-strips-native/native.c": "288c5b69d9275d9efba5f03774768b8c93d6de707bc379456ecfd31c8bab5c60",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pgo-strips.c": "336def7765c36cdc9909146ceeffa29ca13a6a2b85b09928c1bd9837987bfbe1",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pgo-strips": "12f1e2eb4c1a812fbd1c501b608cf5eb5f0c75f7de7876ace578b7f42d18de31"
+  },
+  "private_profile_hashes": {
+    "bender/pgo/pgo-strips.rev-83943-0/profile.jdn": "5255610cbd34efe8f3b8e411dd080137eded995b587a21289d603ae66a7f83d5",
+    "bender/pgo/pgo-strips.rev-83943-0/aggregate.jdn": "2a80b5845fb722aae7aae3fe2cbde7859d5d209c9d9935556533f349c9177349"
+  },
+  "pgo_log": [
+    "bender --aot: pgo collect: /var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pi.ben train",
+    "bender --aot: pgo collected profile",
+    "profile-merge: 23 rows -> /var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/cache/bender/pgo/pgo-strips.rev-83943-0/aggregate.jdn (home=23)",
+    "bender --aot: cached PGO profiles for 1 workloads",
+    "bender --aot: pgo parity ok, installed /var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-native-pgo.mzxp919h/pgo-strips",
+    "profile 23 rows",
+    "native-executor 1 pisum"
+  ]
+}

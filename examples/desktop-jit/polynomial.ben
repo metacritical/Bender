@@ -1,0 +1,2 @@
+# AI-authored example: (2, 3) -> 21. Try any finite numeric inputs.
+(fn [x y] (+ (+ (* x x) (* y y)) (+ (* x y) x)))

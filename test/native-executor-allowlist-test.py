@@ -32,6 +32,7 @@ class CapturedStateGuardTest(unittest.TestCase):
 
     def test_fallthrough_and_extra_body_are_rejected(self):
         for source in (
+                self.source.replace("last = NULL;", ""),
                 self.source.replace("break;\n            case JOP_SET_UPVALUE:",
                                     "\n            case JOP_SET_UPVALUE:"),
                 self.source.replace("break;\n            case JOP_SET_UPVALUE:",

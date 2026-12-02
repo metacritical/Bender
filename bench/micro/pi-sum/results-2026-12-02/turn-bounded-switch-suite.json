@@ -1,0 +1,261 @@
+{
+  "binary_sha256": "0fa19fd14fc001ad32712463793e2c4d3d9cf6da1891a7d05a3e630ac86ca980",
+  "blocks": [
+    {
+      "bounce": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.54,
+          "parse_integers": 0.181,
+          "userfunc_mandelbrot": 0.186,
+          "recursion_quicksort": 2.274,
+          "iteration_pi_sum": 8.194,
+          "matrix_statistics": 457.352,
+          "matrix_multiply": 164.938,
+          "print_to_file": 21.735
+        },
+        "wall_s": 4.003662250004709,
+        "load_before": 3.2001953125,
+        "load_after": 3.2001953125
+      },
+      "fuse": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.534,
+          "parse_integers": 0.182,
+          "userfunc_mandelbrot": 0.185,
+          "recursion_quicksort": 2.218,
+          "iteration_pi_sum": 7.678,
+          "matrix_statistics": 450.82,
+          "matrix_multiply": 165.357,
+          "print_to_file": 21.908
+        },
+        "wall_s": 3.9840141660533845,
+        "load_before": 3.2001953125,
+        "load_after": 3.34423828125
+      }
+    },
+    {
+      "fuse": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.525,
+          "parse_integers": 0.18,
+          "userfunc_mandelbrot": 0.185,
+          "recursion_quicksort": 2.245,
+          "iteration_pi_sum": 7.749,
+          "matrix_statistics": 453.916,
+          "matrix_multiply": 165.848,
+          "print_to_file": 21.774
+        },
+        "wall_s": 3.9903397080488503,
+        "load_before": 3.34423828125,
+        "load_after": 3.15625
+      },
+      "bounce": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.529,
+          "parse_integers": 0.183,
+          "userfunc_mandelbrot": 0.187,
+          "recursion_quicksort": 2.303,
+          "iteration_pi_sum": 8.295,
+          "matrix_statistics": 457.75,
+          "matrix_multiply": 166.441,
+          "print_to_file": 22.018
+        },
+        "wall_s": 4.023463499965146,
+        "load_before": 3.15625,
+        "load_after": 3.2236328125
+      }
+    },
+    {
+      "bounce": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.526,
+          "parse_integers": 0.18,
+          "userfunc_mandelbrot": 0.186,
+          "recursion_quicksort": 2.224,
+          "iteration_pi_sum": 8.154,
+          "matrix_statistics": 460.92,
+          "matrix_multiply": 165.336,
+          "print_to_file": 22.031
+        },
+        "wall_s": 4.048060874920338,
+        "load_before": 3.2236328125,
+        "load_after": 3.44580078125
+      },
+      "fuse": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.53,
+          "parse_integers": 0.189,
+          "userfunc_mandelbrot": 0.185,
+          "recursion_quicksort": 2.243,
+          "iteration_pi_sum": 7.836,
+          "matrix_statistics": 455.814,
+          "matrix_multiply": 166.706,
+          "print_to_file": 22.058
+        },
+        "wall_s": 4.006789166945964,
+        "load_before": 3.44580078125,
+        "load_after": 3.44580078125
+      }
+    },
+    {
+      "fuse": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.53,
+          "parse_integers": 0.181,
+          "userfunc_mandelbrot": 0.185,
+          "recursion_quicksort": 2.231,
+          "iteration_pi_sum": 7.743,
+          "matrix_statistics": 457.687,
+          "matrix_multiply": 166.083,
+          "print_to_file": 23.122
+        },
+        "wall_s": 3.999802250182256,
+        "load_before": 3.44580078125,
+        "load_after": 4.53076171875
+      },
+      "bounce": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.533,
+          "parse_integers": 0.188,
+          "userfunc_mandelbrot": 0.195,
+          "recursion_quicksort": 2.314,
+          "iteration_pi_sum": 8.353,
+          "matrix_statistics": 461.553,
+          "matrix_multiply": 165.709,
+          "print_to_file": 21.998
+        },
+        "wall_s": 4.042384875006974,
+        "load_before": 4.53076171875,
+        "load_after": 4.32763671875
+      }
+    },
+    {
+      "bounce": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.54,
+          "parse_integers": 0.185,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.289,
+          "iteration_pi_sum": 8.579,
+          "matrix_statistics": 461.191,
+          "matrix_multiply": 167.542,
+          "print_to_file": 22.056
+        },
+        "wall_s": 4.037290957989171,
+        "load_before": 4.32763671875,
+        "load_after": 4.06103515625
+      },
+      "fuse": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.519,
+          "parse_integers": 0.188,
+          "userfunc_mandelbrot": 0.185,
+          "recursion_quicksort": 2.301,
+          "iteration_pi_sum": 7.789,
+          "matrix_statistics": 456.988,
+          "matrix_multiply": 162.803,
+          "print_to_file": 22.445
+        },
+        "wall_s": 4.007109875092283,
+        "load_before": 4.06103515625,
+        "load_after": 4.1357421875
+      }
+    },
+    {
+      "fuse": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.522,
+          "parse_integers": 0.184,
+          "userfunc_mandelbrot": 0.194,
+          "recursion_quicksort": 2.301,
+          "iteration_pi_sum": 7.814,
+          "matrix_statistics": 455.87,
+          "matrix_multiply": 165.327,
+          "print_to_file": 22.067
+        },
+        "wall_s": 4.021437834016979,
+        "load_before": 4.1357421875,
+        "load_after": 4.1357421875
+      },
+      "bounce": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.535,
+          "parse_integers": 0.192,
+          "userfunc_mandelbrot": 0.186,
+          "recursion_quicksort": 2.279,
+          "iteration_pi_sum": 8.202,
+          "matrix_statistics": 461.747,
+          "matrix_multiply": 167.797,
+          "print_to_file": 22.429
+        },
+        "wall_s": 4.028136666864157,
+        "load_before": 4.1357421875,
+        "load_after": 4.84521484375
+      }
+    },
+    {
+      "bounce": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.564,
+          "parse_integers": 0.187,
+          "userfunc_mandelbrot": 0.193,
+          "recursion_quicksort": 2.307,
+          "iteration_pi_sum": 8.388,
+          "matrix_statistics": 462.791,
+          "matrix_multiply": 165.937,
+          "print_to_file": 22.454
+        },
+        "wall_s": 4.086444874992594,
+        "load_before": 4.84521484375,
+        "load_after": 4.6171875
+      },
+      "fuse": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.521,
+          "parse_integers": 0.186,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.263,
+          "iteration_pi_sum": 7.742,
+          "matrix_statistics": 457.094,
+          "matrix_multiply": 166.844,
+          "print_to_file": 21.832
+        },
+        "wall_s": 4.010792708024383,
+        "load_before": 4.6171875,
+        "load_after": 4.4072265625
+      }
+    },
+    {
+      "fuse": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.522,
+          "parse_integers": 0.19,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.269,
+          "iteration_pi_sum": 7.82,
+          "matrix_statistics": 457.165,
+          "matrix_multiply": 166.122,
+          "print_to_file": 22.415
+        },
+        "wall_s": 4.001200374914333,
+        "load_before": 4.4072265625,
+        "load_after": 4.21435546875
+      },
+      "bounce": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.54,
+          "parse_integers": 0.185,
+          "userfunc_mandelbrot": 0.192,
+          "recursion_quicksort": 2.32,
+          "iteration_pi_sum": 8.153,
+          "matrix_statistics": 463.266,
+          "matrix_multiply": 165.513,
+          "print_to_file": 21.992
+        },
+        "wall_s": 4.036058416822925,
+        "load_before": 4.21435546875,
+        "load_after": 4.21435546875
+      }
+    }
+  ]
+}

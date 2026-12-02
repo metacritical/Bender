@@ -1,0 +1,22 @@
+
+# AI-authored measurement driver appended to the vendored kernel.
+(defn main [&]
+  (def warm (pisum))
+  (assert (= warm 1.6448340718480652))
+  (if (os/getenv "PI_PROFILE")
+    (do (def before (get ((proc/lanes-stats) :lanes) 0))
+        (assert (= warm (pisum)))
+        (def after (get ((proc/lanes-stats) :lanes) 0))
+        (each k [:tasks-run :fair-ticks :polls]
+          (printf "delta %s %d" k (- (after k) (before k))))
+        (print "ready") (flush)
+        (def until (+ 4 (os/clock :monotonic)))
+        (while (< (os/clock :monotonic) until) (assert (= warm (pisum))))
+        (print "profile-ok"))
+    (for _ 0 7
+      (def begin (os/clock :monotonic))
+      (def result (pisum))
+      (def ms (* 1000 (- (os/clock :monotonic) begin)))
+      (printf "pi %.17g %.9f" result ms))))
+(main)
+(os/exit 0)

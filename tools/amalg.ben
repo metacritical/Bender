@@ -9,9 +9,31 @@
 (print ```#include "bender.h"```)
 
 # Body
+(def driver-directive `#include "ev_root_driver.inc"`)
+(defn expand-turn-body [source dir]
+  (def directive `#include "ev_turn_body.inc"`)
+  (if (string/find directive source)
+    (string/replace-all directive (slurp (string dir "ev_turn_body.inc")) source)
+    source))
+
+(var ev-dir nil)
 (each path (tuple/slice (dyn :args) 1)
+  (var source (slurp path))
+  (def normalized (string/replace-all "\\" "/" path))
+  (when (= "ev.c" (last (string/split "/" normalized)))
+    (def dir (string/slice normalized 0 (- (length normalized) (length "ev.c"))))
+    (when (string/find driver-directive source)
+      (set ev-dir dir)
+      (set source (string/replace-all driver-directive "" source)))
+    (set source (expand-turn-body source dir)))
   (print "\n/* " path " */\n")
-  (print (slurp path)))
+  (print source))
+
+# The modular include was dropped above; emit the driver once at the end.
+(when ev-dir
+  (print "#if defined(BENDER_EV) && defined(BENDER_ROOT_TURN_REUSE)")
+  (print (expand-turn-body (slurp (string ev-dir "ev_root_driver.inc")) ev-dir))
+  (print "#endif"))
 
 # maybe will help
 (:flush stdout)

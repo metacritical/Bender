@@ -1,0 +1,56 @@
+{
+  "authorship": "AI-authored same-lane service check",
+  "source_sha256": "9bd261beffa1dff1a8786714a0819df4eb5ea01f2b4be49fb1020ee767acd0fd",
+  "binary_sha256": "e537e233e87593d7abc860cb6bedc7908080e51637dd67fffe13f27b22eb2823",
+  "runtime_sha256": "7f0dd519c248298425b88ff308bd294a1c61bfeae388638e4d264038322319fd",
+  "rows": [
+    {
+      "result": "1.6448340718480652",
+      "peer_ms": 0.088,
+      "timer_elapsed_ms": 0.49,
+      "kernel_ms": 10.0
+    },
+    {
+      "result": "1.6448340718480652",
+      "peer_ms": 0.059,
+      "timer_elapsed_ms": 0.449,
+      "kernel_ms": 10.055
+    },
+    {
+      "result": "1.6448340718480652",
+      "peer_ms": 0.061,
+      "timer_elapsed_ms": 0.376,
+      "kernel_ms": 9.659
+    },
+    {
+      "result": "1.6448340718480652",
+      "peer_ms": 0.062,
+      "timer_elapsed_ms": 0.696,
+      "kernel_ms": 12.12
+    },
+    {
+      "result": "1.6448340718480652",
+      "peer_ms": 0.063,
+      "timer_elapsed_ms": 0.534,
+      "kernel_ms": 12.144
+    },
+    {
+      "result": "1.6448340718480652",
+      "peer_ms": 0.06,
+      "timer_elapsed_ms": 0.369,
+      "kernel_ms": 10.145
+    },
+    {
+      "result": "1.6448340718480652",
+      "peer_ms": 0.063,
+      "timer_elapsed_ms": 0.182,
+      "kernel_ms": 10.907
+    },
+    {
+      "result": "1.6448340718480652",
+      "peer_ms": 0.062,
+      "timer_elapsed_ms": 0.261,
+      "kernel_ms": 9.716
+    }
+  ]
+}

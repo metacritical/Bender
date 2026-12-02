@@ -1,0 +1,68 @@
+--- a/build/c/bender.c
++++ b/build/c/bender.c
+@@ -22458,2 +22458,8 @@
+-static BENDER_THREAD_LOCAL BenderFiber *bender_runnext_fiber = NULL;
+-static BENDER_THREAD_LOCAL uint32_t bender_runnext_sched = 0;
++static BENDER_THREAD_LOCAL struct {
++    BenderFiber *next_fiber;
++    uint32_t next_sched_id;
++    uint32_t next_streak;
++    uint32_t tick;
++    uint64_t last_poll_ns;
++} bender_run_queue_state;
++
+@@ -22483 +22489 @@
+-static BENDER_THREAD_LOCAL uint32_t bender_runnext_streak = 0;
++
+@@ -22506,2 +22512,2 @@
+-    if (0 != cap && ++bender_runnext_streak > cap) {
+-        bender_runnext_streak = 0;
++    if (0 != cap && ++bender_run_queue_state.next_streak > cap) {
++        bender_run_queue_state.next_streak = 0;
+@@ -22512 +22518 @@
+-    if (NULL != bender_runnext_fiber && bender_vm.spawn.head != bender_vm.spawn.tail) {
++    if (NULL != bender_run_queue_state.next_fiber && bender_vm.spawn.head != bender_vm.spawn.tail) {
+@@ -22514,2 +22520,2 @@
+-        if (head->fiber == bender_runnext_fiber &&
+-                head->expected_sched_id == bender_runnext_sched) {
++        if (head->fiber == bender_run_queue_state.next_fiber &&
++                head->expected_sched_id == bender_run_queue_state.next_sched_id) {
+@@ -22525,2 +22531,2 @@
+-    bender_runnext_fiber = fiber;
+-    bender_runnext_sched = fiber->sched_id;
++    bender_run_queue_state.next_fiber = fiber;
++    bender_run_queue_state.next_sched_id = fiber->sched_id;
+@@ -24446,2 +24452,2 @@
+-static BENDER_THREAD_LOCAL uint32_t bender_sched_tick = 0;
+-static BENDER_THREAD_LOCAL uint64_t bender_sched_last_poll_ns = 0;
++
++
+@@ -24490,3 +24496,3 @@
+-        if (0 != fair_period && ++bender_sched_tick >= fair_period) {
+-            bender_sched_tick = 0;
+-            if (bender_probe_now_ns() - bender_sched_last_poll_ns >= BENDER_SCHED_FAIR_NS) {
++        if (0 != fair_period && ++bender_run_queue_state.tick >= fair_period) {
++            bender_run_queue_state.tick = 0;
++            if (bender_probe_now_ns() - bender_run_queue_state.last_poll_ns >= BENDER_SCHED_FAIR_NS) {
+@@ -24494 +24500 @@
+-                bender_loop1_poll_now(); /* stamps bender_sched_last_poll_ns */
++                bender_loop1_poll_now(); /* stamps bender_run_queue_state.last_poll_ns */
+@@ -24498 +24504 @@
+-                if (0 != bender_runnext_cap()) bender_runnext_streak = bender_runnext_cap();
++                if (0 != bender_runnext_cap()) bender_run_queue_state.next_streak = bender_runnext_cap();
+@@ -24504,3 +24510,3 @@
+-        if (NULL != bender_runnext_fiber && task.fiber == bender_runnext_fiber) {
+-            inherit = (task.expected_sched_id == bender_runnext_sched);
+-            bender_runnext_fiber = NULL;
++        if (NULL != bender_run_queue_state.next_fiber && task.fiber == bender_run_queue_state.next_fiber) {
++            inherit = (task.expected_sched_id == bender_run_queue_state.next_sched_id);
++            bender_run_queue_state.next_fiber = NULL;
+@@ -24509 +24515 @@
+-            if (bender_runnext_streak < bender_runnext_cap()) bender_runnext_streak = 0;
++            if (bender_run_queue_state.next_streak < bender_runnext_cap()) bender_run_queue_state.next_streak = 0;
+@@ -24712 +24718 @@
+-            if (!skip_poll) bender_sched_last_poll_ns = bender_probe_now_ns();
++            if (!skip_poll) bender_run_queue_state.last_poll_ns = bender_probe_now_ns();
+@@ -24735 +24741 @@
+-    bender_sched_last_poll_ns = bender_probe_now_ns();
++    bender_run_queue_state.last_poll_ns = bender_probe_now_ns();

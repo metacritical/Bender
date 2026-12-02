@@ -1,0 +1,5 @@
+# AI-authored fixed replay input. The term depends on the general seed.
+(fn [a b z]
+  (var s z)
+  (for i a b (+= s (+ (* i i) z)))
+  s)

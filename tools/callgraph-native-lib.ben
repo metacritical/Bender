@@ -308,12 +308,7 @@
   (each s ffi-alias-skips
     (print "ffi-alias-skip " (s 0) " " (s 1)))
   (def cout @"")
-  (buffer/push-string cout "#include <bender.h>\n#include <inttypes.h>\n#include <math.h>\n#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif\n")
-  (buffer/push-string cout native-fp-prologue)
-  (buffer/push-string cout "\n")
-  # Static-inline NaN-box helpers for every kernel and executor below.
-  (buffer/push-string cout loop-executor/nanbox-inline-prelude)
-  (buffer/push-string cout "\n")
+  (buffer/push-string cout (native-lib-preamble loop-executor/nanbox-inline-prelude))
   (set native-inline-kernels kernels)
   (def executors (emit-executors cout outdir))
   (buffer/push-string cout "/* int32-domain bitwise helpers: boxed Bender errors outside int32\n * (integral doubles accepted); results wrap int32; shift counts mask\n * to 5 bits. Callers range/integrality-check operands (fail loud). */\nstatic int32_t k_band32(int32_t a, int32_t b) { return a & b; }\nstatic int32_t k_bor32(int32_t a, int32_t b) { return a | b; }\nstatic int32_t k_bxor32(int32_t a, int32_t b) { return a ^ b; }\nstatic int32_t k_sl32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a << ((uint32_t)b & 31u)); }\nstatic int32_t k_sr32(int32_t a, int32_t b) { uint32_t n = (uint32_t)b & 31u; int32_t r = (int32_t)((uint32_t)a >> n); if ((a < 0) && (n != 0)) { r |= (int32_t)(~0u << (32u - n)); } return r; }\nstatic int32_t k_sru32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a >> ((uint32_t)b & 31u)); }\n\n")

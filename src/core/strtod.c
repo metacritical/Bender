@@ -256,6 +256,23 @@ int bender_scan_number_base(
     int32_t base,
     double *out) {
     const uint8_t *end = str + len;
+    /* An unsigned plain hex integer of at most 13 digits is exactly
+     * representable in binary64. Use the full reader for signs, radix
+     * points, separators, exponents and longer (potentially rounded) inputs. */
+    if (base == 16 && len > 0 && len <= 13) {
+        uint64_t n = 0;
+        const uint8_t *p = str;
+        for (; p < end; p++) {
+            uint8_t c = *p;
+            unsigned digit = digit_lookup[c & 127];
+            if (c > 127 || digit >= 16) break;
+            n = (n << 4) | digit;
+        }
+        if (p == end) {
+            *out = (double)n;
+            return 0;
+        }
+    }
     int seenadigit = 0;
     int ex = 0;
     int seenpoint = 0;

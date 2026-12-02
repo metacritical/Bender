@@ -1,0 +1,116 @@
+{
+  "authorship": "AI-generated disassembly comparison",
+  "commands": [
+    "otool -s __TEXT __text_hot -vV <image>",
+    "nm -n <image>"
+  ],
+  "images": {
+    "previous": {
+      "binary_sha256": "2385a0d1ca0d3cbf24559e3703c3b0bb0548cf4fd1a8977734058efe943ff4bb",
+      "tlv_symbols_before_first_private_dispatch": [
+        "_private_enabled",
+        "_bender_vm"
+      ],
+      "calls_to_revalidate": 0,
+      "instructions_through_first_tlv_lookups": [
+        "00000001000e2024\tsub\tsp, sp, #0xc0",
+        "00000001000e2028\tstp\tx26, x25, [sp, #0x70]",
+        "00000001000e202c\tstp\tx24, x23, [sp, #0x80]",
+        "00000001000e2030\tstp\tx22, x21, [sp, #0x90]",
+        "00000001000e2034\tstp\tx20, x19, [sp, #0xa0]",
+        "00000001000e2038\tstp\tx29, x30, [sp, #0xb0]",
+        "00000001000e203c\tadd\tx29, sp, #0xb0",
+        "00000001000e2040\tmov\tx19, x2",
+        "00000001000e2044\tmov\tx22, x1",
+        "00000001000e2048\tmov\tx20, x0",
+        "00000001000e204c\tadrp\tx0, 280 ; 0x1001fa000",
+        "00000001000e2050\tadd\tx0, x0, #0x4f8",
+        "00000001000e2054\tldr\tx8, [x0]",
+        "00000001000e2058\tblr\tx8",
+        "00000001000e205c\tldr\tw24, [x0]",
+        "00000001000e2060\tcbz\tw24, 0x1000e2074",
+        "00000001000e2064\tmovi.2d\tv0, #0000000000000000",
+        "00000001000e2068\tstp\tq0, q0, [sp, #0x50]",
+        "00000001000e206c\tstp\tq0, q0, [sp, #0x30]",
+        "00000001000e2070\tstp\tq0, q0, [sp, #0x10]",
+        "00000001000e2074\tadrp\tx0, 280 ; 0x1001fa000",
+        "00000001000e2078\tadd\tx0, x0, #0x4b0",
+        "00000001000e207c\tldr\tx8, [x0]",
+        "00000001000e2080\tblr\tx8"
+      ]
+    },
+    "initial": {
+      "binary_sha256": "7a272169609832041e7d51cae4a22c91acc3969225dd131bdc6ca6fce03dff52",
+      "tlv_symbols_before_first_private_dispatch": [
+        "_private_enabled",
+        "_bender_vm",
+        "_bender_native_revalidate.last"
+      ],
+      "calls_to_revalidate": 0,
+      "instructions_through_first_tlv_lookups": [
+        "00000001000e2024\tsub\tsp, sp, #0xc0",
+        "00000001000e2028\tstp\tx26, x25, [sp, #0x70]",
+        "00000001000e202c\tstp\tx24, x23, [sp, #0x80]",
+        "00000001000e2030\tstp\tx22, x21, [sp, #0x90]",
+        "00000001000e2034\tstp\tx20, x19, [sp, #0xa0]",
+        "00000001000e2038\tstp\tx29, x30, [sp, #0xb0]",
+        "00000001000e203c\tadd\tx29, sp, #0xb0",
+        "00000001000e2040\tmov\tx19, x2",
+        "00000001000e2044\tmov\tx23, x1",
+        "00000001000e2048\tmov\tx20, x0",
+        "00000001000e204c\tadrp\tx0, 280 ; 0x1001fa000",
+        "00000001000e2050\tadd\tx0, x0, #0x510",
+        "00000001000e2054\tldr\tx8, [x0]",
+        "00000001000e2058\tblr\tx8",
+        "00000001000e205c\tldr\tw25, [x0]",
+        "00000001000e2060\tcbz\tw25, 0x1000e2074",
+        "00000001000e2064\tmovi.2d\tv0, #0000000000000000",
+        "00000001000e2068\tstp\tq0, q0, [sp, #0x50]",
+        "00000001000e206c\tstp\tq0, q0, [sp, #0x30]",
+        "00000001000e2070\tstp\tq0, q0, [sp, #0x10]",
+        "00000001000e2074\tadrp\tx0, 280 ; 0x1001fa000",
+        "00000001000e2078\tadd\tx0, x0, #0x4b0",
+        "00000001000e207c\tldr\tx8, [x0]",
+        "00000001000e2080\tblr\tx8",
+        "00000001000e2084\tmov\tx21, x0",
+        "00000001000e2088\tadrp\tx0, 280 ; 0x1001fa000",
+        "00000001000e208c\tadd\tx0, x0, #0x4c8",
+        "00000001000e2090\tldr\tx8, [x0]",
+        "00000001000e2094\tblr\tx8"
+      ]
+    },
+    "final": {
+      "binary_sha256": "6c6fd2eb401eb8ef120d323e16d25974a69fd5c2a7ada8bde4de77e562267c42",
+      "tlv_symbols_before_first_private_dispatch": [
+        "_private_enabled",
+        "_bender_vm"
+      ],
+      "calls_to_revalidate": 1,
+      "instructions_through_first_tlv_lookups": [
+        "00000001000e2024\tsub\tsp, sp, #0xb0",
+        "00000001000e2028\tstp\tx24, x23, [sp, #0x70]",
+        "00000001000e202c\tstp\tx22, x21, [sp, #0x80]",
+        "00000001000e2030\tstp\tx20, x19, [sp, #0x90]",
+        "00000001000e2034\tstp\tx29, x30, [sp, #0xa0]",
+        "00000001000e2038\tadd\tx29, sp, #0xa0",
+        "00000001000e203c\tmov\tx19, x2",
+        "00000001000e2040\tmov\tx22, x1",
+        "00000001000e2044\tmov\tx20, x0",
+        "00000001000e2048\tadrp\tx0, 280 ; 0x1001fa000",
+        "00000001000e204c\tadd\tx0, x0, #0x510",
+        "00000001000e2050\tldr\tx8, [x0]",
+        "00000001000e2054\tblr\tx8",
+        "00000001000e2058\tldr\tw23, [x0]",
+        "00000001000e205c\tcbz\tw23, 0x1000e2070",
+        "00000001000e2060\tmovi.2d\tv0, #0000000000000000",
+        "00000001000e2064\tstp\tq0, q0, [sp, #0x50]",
+        "00000001000e2068\tstp\tq0, q0, [sp, #0x30]",
+        "00000001000e206c\tstp\tq0, q0, [sp, #0x10]",
+        "00000001000e2070\tadrp\tx0, 280 ; 0x1001fa000",
+        "00000001000e2074\tadd\tx0, x0, #0x4b0",
+        "00000001000e2078\tldr\tx8, [x0]",
+        "00000001000e207c\tblr\tx8"
+      ]
+    }
+  }
+}

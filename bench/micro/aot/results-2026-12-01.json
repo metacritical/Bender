@@ -1,0 +1,643 @@
+{
+  "authorship": "AI-authored comparison",
+  "revision": "20409ed4eb1dae7268c67e1c2460124b7d11aecf",
+  "settings": {
+    "BENDER_TOOLS": "/Users/pankajdoharey/Development/Projects/janet/tools",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_TIMESLICE": "1",
+    "JULIA_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1"
+  },
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+  "julia": "julia version 1.13.4",
+  "blas": "LBTConfig([ILP64] libopenblas64_p-r0.3.34.dylib)\n1",
+  "hashes": {
+    "bench/micro/upstream/bender/perf.ben": "000c61e0c4535d7551d6e9637c83edfd1243a2e7e78c337f35bcb705886c5aca",
+    "bench/micro/upstream/julia/perf.jl": "3b9f85363824195a6630ebef55b7972f2e9b81f031b67998b9b307506cb762a4",
+    "build/bender": "09a89a934cf8041c36c501e6a263f5d7a8109edb30ba2ccf4d850daef12f514c",
+    "build/libbender.a": "13915de3f227fabc455addae2fef144e4fb5295719dbb52aa624ceb5a86e536f"
+  },
+  "builds": {
+    "plain": {
+      "command": [
+        "/Users/pankajdoharey/Development/Projects/janet/build/bender",
+        "--aot",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/upstream/bender/perf.ben",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/plain"
+      ],
+      "settings": {
+        "BENDER_NATIVE_EXECUTORS": "0",
+        "BENDER_NATIVE_SCALAR_STRIPS": "0"
+      },
+      "sha256": "24a2400a0106ac67a1e4254a607823f041fb493cf5897a2530e12b0eed0f210d",
+      "build_s": 0.2691934590693563,
+      "codegen": []
+    },
+    "native": {
+      "command": [
+        "/Users/pankajdoharey/Development/Projects/janet/build/bender",
+        "--aot",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/upstream/bender/perf.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native"
+      ],
+      "settings": {
+        "BENDER_NATIVE_EXECUTORS": "1",
+        "BENDER_NATIVE_SCALAR_STRIPS": "0"
+      },
+      "sha256": "6f8abb08f4339864b06a5406bec71bb008d3f9ff8c1b41ac79642a78573096bf",
+      "build_s": 1.362389083020389,
+      "codegen": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 clock zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 2 timeit loop requires resumable VM quantum polls",
+        "native-skip 4 parseintperf loop requires resumable VM quantum polls",
+        "native-skip 5 mandel loop requires resumable VM quantum polls",
+        "native-skip 6 mandelperf loop requires resumable VM quantum polls",
+        "native-skip 7 qsort! loop requires resumable VM quantum polls",
+        "native-skip 8 sortperf loop requires resumable VM quantum polls",
+        "native-skip 9 pisum loop requires resumable VM quantum polls",
+        "native-skip 10 fill-rand! loop requires resumable VM quantum polls",
+        "native-skip 11 randn-state zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 12 randn! loop requires resumable VM quantum polls",
+        "native-skip 13 fill-randn! loop requires resumable VM quantum polls",
+        "native-skip 14 matmul! loop requires resumable VM quantum polls",
+        "native-skip 15 gram! loop requires resumable VM quantum polls",
+        "native-skip 16 trace4 loop requires resumable VM quantum polls",
+        "native-skip 17 mean loop requires resumable VM quantum polls",
+        "native-skip 18 sample-std loop requires resumable VM quantum polls",
+        "native-skip 19 randmatstat loop requires resumable VM quantum polls",
+        "native-skip 20 cblas_dgemm param type not in the ABI set: unknown: params [long long long long long long long ? long ? long long ? long] ret ?",
+        "native-skip 21 buffer-rand! loop requires resumable VM quantum polls",
+        "native-skip 22 randmatmul loop requires resumable VM quantum polls",
+        "native-skip 23 printfd loop requires resumable VM quantum polls",
+        "native-skip 24 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 25  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret long",
+        "native-skip 26  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 27  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 28  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret double",
+        "native-skip 29  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 30  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret long",
+        "native-skip 3 fib unhandled op lds",
+        "native-executor 2 timeit",
+        "native-executor 5 mandel",
+        "native-executor 6 mandelperf",
+        "native-executor 8 sortperf",
+        "native-executor 9 pisum",
+        "native-executor 10 fill-rand!",
+        "native-executor 12 randn!",
+        "native-executor 13 fill-randn!",
+        "native-executor 14 matmul!",
+        "native-executor 15 gram!",
+        "native-executor 16 trace4",
+        "native-executor 17 mean",
+        "native-executor 18 sample-std",
+        "native-executor 19 randmatstat",
+        "native-executor 21 buffer-rand!",
+        "native-executor 22 randmatmul",
+        "native-executor 23 printfd",
+        "native-lib 0 kernels /private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native-native"
+      ]
+    },
+    "native-strips": {
+      "command": [
+        "/Users/pankajdoharey/Development/Projects/janet/build/bender",
+        "--aot",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/upstream/bender/perf.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native-strips"
+      ],
+      "settings": {
+        "BENDER_NATIVE_EXECUTORS": "1",
+        "BENDER_NATIVE_SCALAR_STRIPS": "1"
+      },
+      "sha256": "2385a0d1ca0d3cbf24559e3703c3b0bb0548cf4fd1a8977734058efe943ff4bb",
+      "build_s": 1.6691364580765367,
+      "codegen": [
+        "native-skip 0 thunk zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 1 clock zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 2 timeit loop requires resumable VM quantum polls",
+        "native-skip 4 parseintperf loop requires resumable VM quantum polls",
+        "native-skip 5 mandel loop requires resumable VM quantum polls",
+        "native-skip 6 mandelperf loop requires resumable VM quantum polls",
+        "native-skip 7 qsort! loop requires resumable VM quantum polls",
+        "native-skip 8 sortperf loop requires resumable VM quantum polls",
+        "native-skip 9 pisum loop requires resumable VM quantum polls",
+        "native-skip 10 fill-rand! loop requires resumable VM quantum polls",
+        "native-skip 11 randn-state zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 12 randn! loop requires resumable VM quantum polls",
+        "native-skip 13 fill-randn! loop requires resumable VM quantum polls",
+        "native-skip 14 matmul! loop requires resumable VM quantum polls",
+        "native-skip 15 gram! loop requires resumable VM quantum polls",
+        "native-skip 16 trace4 loop requires resumable VM quantum polls",
+        "native-skip 17 mean loop requires resumable VM quantum polls",
+        "native-skip 18 sample-std loop requires resumable VM quantum polls",
+        "native-skip 19 randmatstat loop requires resumable VM quantum polls",
+        "native-skip 20 cblas_dgemm param type not in the ABI set: unknown: params [long long long long long long long ? long ? long long ? long] ret ?",
+        "native-skip 21 buffer-rand! loop requires resumable VM quantum polls",
+        "native-skip 22 randmatmul loop requires resumable VM quantum polls",
+        "native-skip 23 printfd loop requires resumable VM quantum polls",
+        "native-skip 24 main zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 25  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret long",
+        "native-skip 26  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 27  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 28  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret double",
+        "native-skip 29  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?",
+        "native-skip 30  zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret long",
+        "native-skip 3 fib unhandled op lds",
+        "native-executor 2 timeit",
+        "native-executor 5 mandel",
+        "native-executor 6 mandelperf",
+        "native-executor 8 sortperf",
+        "native-executor 9 pisum",
+        "native-executor 10 fill-rand!",
+        "native-executor 12 randn!",
+        "native-executor 13 fill-randn!",
+        "native-executor 14 matmul!",
+        "native-executor 15 gram!",
+        "native-executor 16 trace4",
+        "native-executor 17 mean",
+        "native-executor 18 sample-std",
+        "native-executor 19 randmatstat",
+        "native-executor 21 buffer-rand!",
+        "native-executor 22 randmatmul",
+        "native-executor 23 printfd",
+        "native-lib 0 kernels /private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native-strips-native"
+      ]
+    }
+  },
+  "validation": {
+    "vm": {
+      "values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808"
+    },
+    "plain": {
+      "values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808"
+    },
+    "native": {
+      "values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808"
+    },
+    "native-strips": {
+      "values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808"
+    }
+  },
+  "blocks": [
+    {
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.025292,
+          "parse_integers": 0.041625,
+          "userfunc_mandelbrot": 0.039958,
+          "recursion_quicksort": 0.254292,
+          "iteration_pi_sum": 4.28775,
+          "matrix_statistics": 3.229791,
+          "matrix_multiply": 39.943042,
+          "print_to_file": 5.847917
+        },
+        "wall_s": 2.4993550840299577,
+        "load_before": 38.36767578125,
+        "load_after": 38.658203125
+      },
+      "vm": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.53,
+          "parse_integers": 0.182,
+          "userfunc_mandelbrot": 0.492,
+          "recursion_quicksort": 2.121,
+          "iteration_pi_sum": 74.491,
+          "matrix_statistics": 835.874,
+          "matrix_multiply": 97.067,
+          "print_to_file": 21.796
+        },
+        "wall_s": 6.317713666940108,
+        "load_before": 38.658203125,
+        "load_after": 38.205078125
+      },
+      "native-strips": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.562,
+          "parse_integers": 0.194,
+          "userfunc_mandelbrot": 0.196,
+          "recursion_quicksort": 2.362,
+          "iteration_pi_sum": 9.388,
+          "matrix_statistics": 471.324,
+          "matrix_multiply": 172.277,
+          "print_to_file": 23.054
+        },
+        "wall_s": 4.224623207934201,
+        "load_before": 38.205078125,
+        "load_after": 36.1865234375
+      },
+      "plain": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.516,
+          "parse_integers": 0.182,
+          "userfunc_mandelbrot": 0.497,
+          "recursion_quicksort": 2.088,
+          "iteration_pi_sum": 73.478,
+          "matrix_statistics": 842.298,
+          "matrix_multiply": 97.341,
+          "print_to_file": 21.804
+        },
+        "wall_s": 6.412590292049572,
+        "load_before": 36.1865234375,
+        "load_after": 35.69091796875
+      },
+      "native": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.537,
+          "parse_integers": 0.191,
+          "userfunc_mandelbrot": 0.193,
+          "recursion_quicksort": 2.312,
+          "iteration_pi_sum": 118.01,
+          "matrix_statistics": 468.265,
+          "matrix_multiply": 166.346,
+          "print_to_file": 22.447
+        },
+        "wall_s": 4.774575207848102,
+        "load_before": 35.69091796875,
+        "load_after": 34.43408203125
+      }
+    },
+    {
+      "vm": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.504,
+          "parse_integers": 0.181,
+          "userfunc_mandelbrot": 0.5,
+          "recursion_quicksort": 2.097,
+          "iteration_pi_sum": 73.922,
+          "matrix_statistics": 834.47,
+          "matrix_multiply": 98.031,
+          "print_to_file": 21.377
+        },
+        "wall_s": 6.260014541912824,
+        "load_before": 34.43408203125,
+        "load_after": 32.87744140625
+      },
+      "plain": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.515,
+          "parse_integers": 0.184,
+          "userfunc_mandelbrot": 0.516,
+          "recursion_quicksort": 2.072,
+          "iteration_pi_sum": 74.535,
+          "matrix_statistics": 824.645,
+          "matrix_multiply": 95.753,
+          "print_to_file": 21.518
+        },
+        "wall_s": 6.305400125216693,
+        "load_before": 32.87744140625,
+        "load_after": 32.40673828125
+      },
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.024375,
+          "parse_integers": 0.044959,
+          "userfunc_mandelbrot": 0.040208,
+          "recursion_quicksort": 0.254375,
+          "iteration_pi_sum": 4.422167,
+          "matrix_statistics": 3.237334,
+          "matrix_multiply": 40.696708,
+          "print_to_file": 5.653834
+        },
+        "wall_s": 2.361913667060435,
+        "load_before": 32.40673828125,
+        "load_after": 31.4931640625
+      },
+      "native": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.552,
+          "parse_integers": 0.188,
+          "userfunc_mandelbrot": 0.193,
+          "recursion_quicksort": 2.304,
+          "iteration_pi_sum": 122.083,
+          "matrix_statistics": 467.3,
+          "matrix_multiply": 164.535,
+          "print_to_file": 22.027
+        },
+        "wall_s": 4.750698124989867,
+        "load_before": 31.4931640625,
+        "load_after": 30.49267578125
+      },
+      "native-strips": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.538,
+          "parse_integers": 0.186,
+          "userfunc_mandelbrot": 0.193,
+          "recursion_quicksort": 2.307,
+          "iteration_pi_sum": 9.375,
+          "matrix_statistics": 465.923,
+          "matrix_multiply": 170.568,
+          "print_to_file": 23.364
+        },
+        "wall_s": 4.25669674994424,
+        "load_before": 30.49267578125,
+        "load_after": 30.453125
+      }
+    },
+    {
+      "plain": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.531,
+          "parse_integers": 0.19,
+          "userfunc_mandelbrot": 0.52,
+          "recursion_quicksort": 2.197,
+          "iteration_pi_sum": 74.885,
+          "matrix_statistics": 828.023,
+          "matrix_multiply": 95.243,
+          "print_to_file": 21.422
+        },
+        "wall_s": 6.3766447498928756,
+        "load_before": 30.453125,
+        "load_after": 30.33642578125
+      },
+      "native": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.538,
+          "parse_integers": 0.186,
+          "userfunc_mandelbrot": 0.192,
+          "recursion_quicksort": 2.306,
+          "iteration_pi_sum": 117.276,
+          "matrix_statistics": 465.468,
+          "matrix_multiply": 167.515,
+          "print_to_file": 23.142
+        },
+        "wall_s": 4.7727932499255985,
+        "load_before": 30.33642578125,
+        "load_after": 30.22900390625
+      },
+      "vm": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.526,
+          "parse_integers": 0.183,
+          "userfunc_mandelbrot": 0.517,
+          "recursion_quicksort": 2.177,
+          "iteration_pi_sum": 76.091,
+          "matrix_statistics": 835.115,
+          "matrix_multiply": 97.559,
+          "print_to_file": 21.987
+        },
+        "wall_s": 6.4084681670647115,
+        "load_before": 30.22900390625,
+        "load_after": 29.89013671875
+      },
+      "native-strips": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.544,
+          "parse_integers": 0.186,
+          "userfunc_mandelbrot": 0.193,
+          "recursion_quicksort": 2.301,
+          "iteration_pi_sum": 9.026,
+          "matrix_statistics": 471.101,
+          "matrix_multiply": 163.552,
+          "print_to_file": 21.706
+        },
+        "wall_s": 4.117912499932572,
+        "load_before": 29.89013671875,
+        "load_after": 29.65869140625
+      },
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.023708,
+          "parse_integers": 0.044625,
+          "userfunc_mandelbrot": 0.040542,
+          "recursion_quicksort": 0.252125,
+          "iteration_pi_sum": 4.412291,
+          "matrix_statistics": 3.117042,
+          "matrix_multiply": 39.579416,
+          "print_to_file": 5.546625
+        },
+        "wall_s": 2.3660848329309374,
+        "load_before": 29.65869140625,
+        "load_after": 29.4453125
+      }
+    },
+    {
+      "native": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.566,
+          "parse_integers": 0.181,
+          "userfunc_mandelbrot": 0.189,
+          "recursion_quicksort": 2.398,
+          "iteration_pi_sum": 121.988,
+          "matrix_statistics": 471.017,
+          "matrix_multiply": 167.951,
+          "print_to_file": 22.338
+        },
+        "wall_s": 4.833457124885172,
+        "load_before": 29.4453125,
+        "load_after": 29.3291015625
+      },
+      "native-strips": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.551,
+          "parse_integers": 0.184,
+          "userfunc_mandelbrot": 0.192,
+          "recursion_quicksort": 2.341,
+          "iteration_pi_sum": 9.23,
+          "matrix_statistics": 477.913,
+          "matrix_multiply": 172.402,
+          "print_to_file": 21.84
+        },
+        "wall_s": 4.453507790807635,
+        "load_before": 29.3291015625,
+        "load_after": 29.3291015625
+      },
+      "plain": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.516,
+          "parse_integers": 0.186,
+          "userfunc_mandelbrot": 0.493,
+          "recursion_quicksort": 2.079,
+          "iteration_pi_sum": 74.546,
+          "matrix_statistics": 842.382,
+          "matrix_multiply": 97.147,
+          "print_to_file": 21.962
+        },
+        "wall_s": 6.379562582820654,
+        "load_before": 29.3291015625,
+        "load_after": 29.505859375
+      },
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.025333,
+          "parse_integers": 0.042875,
+          "userfunc_mandelbrot": 0.040792,
+          "recursion_quicksort": 0.251708,
+          "iteration_pi_sum": 4.564875,
+          "matrix_statistics": 3.149167,
+          "matrix_multiply": 40.023917,
+          "print_to_file": 5.779083
+        },
+        "wall_s": 2.506203958997503,
+        "load_before": 29.505859375,
+        "load_after": 29.505859375
+      },
+      "vm": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.519,
+          "parse_integers": 0.181,
+          "userfunc_mandelbrot": 0.492,
+          "recursion_quicksort": 2.103,
+          "iteration_pi_sum": 74.321,
+          "matrix_statistics": 842.303,
+          "matrix_multiply": 98.227,
+          "print_to_file": 22.362
+        },
+        "wall_s": 6.50356779107824,
+        "load_before": 29.505859375,
+        "load_after": 29.953125
+      }
+    },
+    {
+      "native-strips": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.559,
+          "parse_integers": 0.193,
+          "userfunc_mandelbrot": 0.198,
+          "recursion_quicksort": 2.4,
+          "iteration_pi_sum": 9.52,
+          "matrix_statistics": 474.712,
+          "matrix_multiply": 167.054,
+          "print_to_file": 22.134
+        },
+        "wall_s": 4.130497416015714,
+        "load_before": 29.953125,
+        "load_after": 29.953125
+      },
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.02525,
+          "parse_integers": 0.043458,
+          "userfunc_mandelbrot": 0.041292,
+          "recursion_quicksort": 0.25575,
+          "iteration_pi_sum": 4.404584,
+          "matrix_statistics": 3.215958,
+          "matrix_multiply": 39.349458,
+          "print_to_file": 5.692709
+        },
+        "wall_s": 2.4868614999577403,
+        "load_before": 29.953125,
+        "load_after": 29.15576171875
+      },
+      "native": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.541,
+          "parse_integers": 0.188,
+          "userfunc_mandelbrot": 0.194,
+          "recursion_quicksort": 2.334,
+          "iteration_pi_sum": 120.016,
+          "matrix_statistics": 466.256,
+          "matrix_multiply": 166.7,
+          "print_to_file": 22.682
+        },
+        "wall_s": 4.789868874941021,
+        "load_before": 29.15576171875,
+        "load_after": 28.18212890625
+      },
+      "vm": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.51,
+          "parse_integers": 0.18,
+          "userfunc_mandelbrot": 0.507,
+          "recursion_quicksort": 2.13,
+          "iteration_pi_sum": 73.786,
+          "matrix_statistics": 839.895,
+          "matrix_multiply": 99.027,
+          "print_to_file": 22.63
+        },
+        "wall_s": 6.41849320800975,
+        "load_before": 28.18212890625,
+        "load_after": 26.96630859375
+      },
+      "plain": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.525,
+          "parse_integers": 0.187,
+          "userfunc_mandelbrot": 0.508,
+          "recursion_quicksort": 2.149,
+          "iteration_pi_sum": 73.805,
+          "matrix_statistics": 827.278,
+          "matrix_multiply": 98.192,
+          "print_to_file": 21.595
+        },
+        "wall_s": 6.21807474992238,
+        "load_before": 26.96630859375,
+        "load_after": 26.328125
+      }
+    }
+  ],
+  "commands": {
+    "julia": [
+      "/opt/homebrew/bin/julia",
+      "--startup-file=no",
+      "-t1",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/upstream/julia/perf.jl"
+    ],
+    "vm": [
+      "/Users/pankajdoharey/Development/Projects/janet/build/bender",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/upstream/bender/perf.ben"
+    ],
+    "plain": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/plain"
+    ],
+    "native": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native"
+    ],
+    "native-strips": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/julia-suite-aot.6GbkWvN1/panel/native-strips"
+    ]
+  }
+}

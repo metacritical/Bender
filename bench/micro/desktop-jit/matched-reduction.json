@@ -1,0 +1,404 @@
+{
+  "authorship": "AI-authored matched one-reduction panel",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "julia": "julia version 1.13.4",
+  "calls": 1024,
+  "terms": 100000,
+  "summary": {
+    "vm": {
+      "warm_ms": 1.4199128582600196,
+      "wall_ms": 1509.1086670290679
+    },
+    "jit": {
+      "warm_ms": 0.18825547800586512,
+      "wall_ms": 592.6437290618196
+    },
+    "julia": {
+      "warm_ms": 0.08990017106549364,
+      "wall_ms": 267.26999948732555
+    }
+  },
+  "blocks": [
+    {
+      "vm": {
+        "warm_ms": 1.419061623655914,
+        "wall_ms": 1517.0116249937564,
+        "observations": {
+          "after_threshold_calls_ms": 1451.700041,
+          "calls": 1024,
+          "cold_calls_ms": 1.468042,
+          "compile_link_ms": null,
+          "emit_ms": 0.0,
+          "entries": 0,
+          "first_native_call": 0,
+          "first_native_ms": 0.0,
+          "first_result_ms": 7.892708,
+          "jit_ms": 0.0,
+          "load_lookup_ms": 0.0,
+          "native_return_exits": 0,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 0,
+          "process_ms": 1466.1887921392918,
+          "result": "1.64492406689824",
+          "status": "off",
+          "verify_install_ms": 0.0
+        }
+      },
+      "jit": {
+        "warm_ms": 0.19866573020527858,
+        "wall_ms": 1111.4015830680728,
+        "observations": {
+          "after_threshold_calls_ms": 203.235042,
+          "calls": 1024,
+          "cold_calls_ms": 1.42475,
+          "compile_link_ms": 325.4284590948373,
+          "emit_ms": 12.559167,
+          "entries": 514569,
+          "first_native_call": 2,
+          "first_native_ms": 857.772417,
+          "first_result_ms": 3.395292,
+          "jit_ms": 854.050708,
+          "load_lookup_ms": 515.93475,
+          "native_return_exits": 1023,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 818917638,
+          "process_ms": 1065.9315830562264,
+          "result": "1.64492406689824",
+          "status": "installed",
+          "verify_install_ms": 0.022584
+        }
+      },
+      "julia": {
+        "warm_ms": 0.08999173216031281,
+        "wall_ms": 721.4595410041511,
+        "observations": {
+          "kernel_ms": "0.08999173216031281",
+          "bits": "3ffa519be5fbb345"
+        }
+      }
+    },
+    {
+      "vm": {
+        "warm_ms": 1.4234412678396873,
+        "wall_ms": 1510.0544590968639,
+        "observations": {
+          "after_threshold_calls_ms": 1456.180417,
+          "calls": 1024,
+          "cold_calls_ms": 1.433792,
+          "compile_link_ms": null,
+          "emit_ms": 0.0,
+          "entries": 0,
+          "first_native_call": 0,
+          "first_native_ms": 0.0,
+          "first_result_ms": 3.450625,
+          "jit_ms": 0.0,
+          "load_lookup_ms": 0.0,
+          "native_return_exits": 0,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 0,
+          "process_ms": 1464.5268749445677,
+          "result": "1.64492406689824",
+          "status": "off",
+          "verify_install_ms": 0.0
+        }
+      },
+      "julia": {
+        "warm_ms": 0.08978331769305962,
+        "wall_ms": 244.3224578164518,
+        "observations": {
+          "kernel_ms": "0.08978331769305962",
+          "bits": "3ffa519be5fbb345"
+        }
+      },
+      "jit": {
+        "warm_ms": 0.18727154643206256,
+        "wall_ms": 584.0738750994205,
+        "observations": {
+          "after_threshold_calls_ms": 191.578792,
+          "calls": 1024,
+          "cold_calls_ms": 1.452875,
+          "compile_link_ms": 160.0269170012325,
+          "emit_ms": 8.475709,
+          "entries": 514569,
+          "first_native_call": 2,
+          "first_native_ms": 341.021416,
+          "first_result_ms": 3.455166,
+          "jit_ms": 337.254917,
+          "load_lookup_ms": 168.656708,
+          "native_return_exits": 1023,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 818917638,
+          "process_ms": 537.1737498790026,
+          "result": "1.64492406689824",
+          "status": "installed",
+          "verify_install_ms": 0.013083
+        }
+      }
+    },
+    {
+      "jit": {
+        "warm_ms": 0.18600264711632453,
+        "wall_ms": 583.5209169890732,
+        "observations": {
+          "after_threshold_calls_ms": 190.280708,
+          "calls": 1024,
+          "cold_calls_ms": 1.477708,
+          "compile_link_ms": 161.48499981500208,
+          "emit_ms": 8.610875,
+          "entries": 514569,
+          "first_native_call": 2,
+          "first_native_ms": 337.522709,
+          "first_result_ms": 3.5635,
+          "jit_ms": 333.771625,
+          "load_lookup_ms": 163.58925,
+          "native_return_exits": 1023,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 818917638,
+          "process_ms": 533.2075417973101,
+          "result": "1.64492406689824",
+          "status": "installed",
+          "verify_install_ms": 0.006042
+        }
+      },
+      "vm": {
+        "warm_ms": 1.4191608015640274,
+        "wall_ms": 1504.4171249028295,
+        "observations": {
+          "after_threshold_calls_ms": 1451.8015,
+          "calls": 1024,
+          "cold_calls_ms": 1.422625,
+          "compile_link_ms": null,
+          "emit_ms": 0.0,
+          "entries": 0,
+          "first_native_call": 0,
+          "first_native_ms": 0.0,
+          "first_result_ms": 3.405875,
+          "jit_ms": 0.0,
+          "load_lookup_ms": 0.0,
+          "native_return_exits": 0,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 0,
+          "process_ms": 1459.3520830385387,
+          "result": "1.64492406689824",
+          "status": "off",
+          "verify_install_ms": 0.0
+        }
+      },
+      "julia": {
+        "warm_ms": 0.08980860997067448,
+        "wall_ms": 252.81591597013175,
+        "observations": {
+          "kernel_ms": "0.08980860997067448",
+          "bits": "3ffa519be5fbb345"
+        }
+      }
+    },
+    {
+      "jit": {
+        "warm_ms": 0.18923940957966764,
+        "wall_ms": 606.4964579418302,
+        "observations": {
+          "after_threshold_calls_ms": 193.591916,
+          "calls": 1024,
+          "cold_calls_ms": 1.457708,
+          "compile_link_ms": 168.76587504521012,
+          "emit_ms": 8.509417,
+          "entries": 514569,
+          "first_native_call": 2,
+          "first_native_ms": 357.891459,
+          "first_result_ms": 3.619125,
+          "jit_ms": 353.894292,
+          "load_lookup_ms": 176.518458,
+          "native_return_exits": 1023,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 818917638,
+          "process_ms": 557.749125175178,
+          "result": "1.64492406689824",
+          "status": "installed",
+          "verify_install_ms": 0.0165
+        }
+      },
+      "julia": {
+        "warm_ms": 0.09007754936461387,
+        "wall_ms": 246.45150010474026,
+        "observations": {
+          "kernel_ms": "0.09007754936461387",
+          "bits": "3ffa519be5fbb345"
+        }
+      },
+      "vm": {
+        "warm_ms": 1.4206649149560118,
+        "wall_ms": 1508.1628749612719,
+        "observations": {
+          "after_threshold_calls_ms": 1453.340208,
+          "calls": 1024,
+          "cold_calls_ms": 1.431083,
+          "compile_link_ms": null,
+          "emit_ms": 0.0,
+          "entries": 0,
+          "first_native_call": 0,
+          "first_native_ms": 0.0,
+          "first_result_ms": 3.40475,
+          "jit_ms": 0.0,
+          "load_lookup_ms": 0.0,
+          "native_return_exits": 0,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 0,
+          "process_ms": 1461.4187499973923,
+          "result": "1.64492406689824",
+          "status": "off",
+          "verify_install_ms": 0.0
+        }
+      }
+    },
+    {
+      "julia": {
+        "warm_ms": 0.0905927008797654,
+        "wall_ms": 281.72408300451934,
+        "observations": {
+          "kernel_ms": "0.0905927008797654",
+          "bits": "3ffa519be5fbb345"
+        }
+      },
+      "vm": {
+        "warm_ms": 1.4540605650048877,
+        "wall_ms": 1543.0992499459535,
+        "observations": {
+          "after_threshold_calls_ms": 1487.503958,
+          "calls": 1024,
+          "cold_calls_ms": 1.438167,
+          "compile_link_ms": null,
+          "emit_ms": 0.0,
+          "entries": 0,
+          "first_native_call": 0,
+          "first_native_ms": 0.0,
+          "first_result_ms": 3.521167,
+          "jit_ms": 0.0,
+          "load_lookup_ms": 0.0,
+          "native_return_exits": 0,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 0,
+          "process_ms": 1495.5536250490695,
+          "result": "1.64492406689824",
+          "status": "off",
+          "verify_install_ms": 0.0
+        }
+      },
+      "jit": {
+        "warm_ms": 0.19234424926686217,
+        "wall_ms": 601.2135830242187,
+        "observations": {
+          "after_threshold_calls_ms": 196.768167,
+          "calls": 1024,
+          "cold_calls_ms": 1.424625,
+          "compile_link_ms": 159.2444588895887,
+          "emit_ms": 8.455708,
+          "entries": 514569,
+          "first_native_call": 2,
+          "first_native_ms": 353.55625,
+          "first_result_ms": 3.431625,
+          "jit_ms": 349.808083,
+          "load_lookup_ms": 182.020125,
+          "native_return_exits": 1023,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 818917638,
+          "process_ms": 555.0670409575105,
+          "result": "1.64492406689824",
+          "status": "installed",
+          "verify_install_ms": 0.018375
+        }
+      }
+    },
+    {
+      "julia": {
+        "warm_ms": 0.08955588172043011,
+        "wall_ms": 346.638459013775,
+        "observations": {
+          "kernel_ms": "0.08955588172043011",
+          "bits": "3ffa519be5fbb345"
+        }
+      },
+      "jit": {
+        "warm_ms": 0.18241340762463343,
+        "wall_ms": 582.2859168983996,
+        "observations": {
+          "after_threshold_calls_ms": 186.608916,
+          "calls": 1024,
+          "cold_calls_ms": 1.443875,
+          "compile_link_ms": 159.9984171334654,
+          "emit_ms": 8.475042,
+          "entries": 514569,
+          "first_native_call": 2,
+          "first_native_ms": 345.452792,
+          "first_result_ms": 3.54575,
+          "jit_ms": 341.589167,
+          "load_lookup_ms": 173.025875,
+          "native_return_exits": 1023,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 818917638,
+          "process_ms": 537.7339588012546,
+          "result": "1.64492406689824",
+          "status": "installed",
+          "verify_install_ms": 0.017292
+        }
+      },
+      "vm": {
+        "warm_ms": 1.4128844086021506,
+        "wall_ms": 1498.9341660402715,
+        "observations": {
+          "after_threshold_calls_ms": 1445.38075,
+          "calls": 1024,
+          "cold_calls_ms": 1.504541,
+          "compile_link_ms": null,
+          "emit_ms": 0.0,
+          "entries": 0,
+          "first_native_call": 0,
+          "first_native_ms": 0.0,
+          "first_result_ms": 3.540042,
+          "jit_ms": 0.0,
+          "load_lookup_ms": 0.0,
+          "native_return_exits": 0,
+          "number_bits": "3ffa519be5fbb345",
+          "ops": 0,
+          "process_ms": 1454.0300001390278,
+          "result": "1.64492406689824",
+          "status": "off",
+          "verify_install_ms": 0.0
+        }
+      }
+    }
+  ],
+  "commands": {
+    "vm": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/build/bender-jit",
+      "--threshold",
+      "1",
+      "--calls",
+      "1024",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/examples/desktop-jit/reciprocal-squares.ben",
+      "1",
+      "100001",
+      "0"
+    ],
+    "jit": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/build/bender-jit",
+      "--threshold",
+      "1",
+      "--calls",
+      "1024",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/examples/desktop-jit/reciprocal-squares.ben",
+      "1",
+      "100001",
+      "0"
+    ],
+    "julia": [
+      "/opt/homebrew/bin/julia",
+      "--startup-file=no",
+      "-t1",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/bench/micro/desktop-jit/reduction.jl",
+      "100001",
+      "1024",
+      "3ffa519be5fbb345"
+    ]
+  }
+}

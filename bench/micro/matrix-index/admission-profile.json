@@ -1,0 +1,423 @@
+{
+  "authorship": "AI-authored per-image admission diagnostic",
+  "targets": {
+    "21": "buffer-rand!",
+    "22": "randmatmul"
+  },
+  "probes": {
+    "off": {
+      "schema": 1,
+      "deterministic": {
+        "interpreted_dispatches": 42617990,
+        "interpreted_calls": 819687,
+        "chained_calls": 0,
+        "native_ops": 1972702090,
+        "native_entries": 35487976,
+        "vm_exits": 32842480,
+        "native_boundary_exits": 977222,
+        "continuation_refusals": 0
+      },
+      "advisory_gc": {
+        "allocations": 686104,
+        "requested_bytes": 25187560,
+        "barrier_calls": 119945419,
+        "major_cycles": 53,
+        "minor_cycles": 1,
+        "fiber_minor_cycles": 18,
+        "process_minor_cycles": 0
+      },
+      "top_native_ops": [
+        {
+          "id": 14,
+          "name": "matmul!",
+          "entries": 1744304,
+          "ops": 1286566085,
+          "vm_exits": 24000,
+          "chained_calls": 0
+        },
+        {
+          "id": 9,
+          "name": "pisum",
+          "entries": 150775,
+          "ops": 240183811,
+          "vm_exits": 6,
+          "chained_calls": 0
+        },
+        {
+          "id": 15,
+          "name": "gram!",
+          "entries": 299356,
+          "ops": 235582469,
+          "vm_exits": 12000,
+          "chained_calls": 0
+        },
+        {
+          "id": 21,
+          "name": "buffer-rand!",
+          "entries": 24180918,
+          "ops": 120180942,
+          "vm_exits": 12,
+          "chained_calls": 0
+        },
+        {
+          "id": 22,
+          "name": "randmatmul",
+          "entries": 6030174,
+          "ops": 54030306,
+          "vm_exits": 6,
+          "chained_calls": 0
+        },
+        {
+          "id": 12,
+          "name": "randn!",
+          "entries": 1671453,
+          "ops": 14615830,
+          "vm_exits": 898476,
+          "chained_calls": 0
+        },
+        {
+          "id": 23,
+          "name": "printfd",
+          "entries": 603141,
+          "ops": 7803429,
+          "vm_exits": 0,
+          "chained_calls": 0
+        },
+        {
+          "id": 19,
+          "name": "randmatstat",
+          "entries": 78226,
+          "ops": 5153592,
+          "vm_exits": 0,
+          "chained_calls": 0
+        },
+        {
+          "id": 13,
+          "name": "fill-randn!",
+          "entries": 630123,
+          "ops": 4902123,
+          "vm_exits": 24000,
+          "chained_calls": 0
+        },
+        {
+          "id": 16,
+          "name": "trace4",
+          "entries": 61886,
+          "ops": 1704000,
+          "vm_exits": 12000,
+          "chained_calls": 0
+        }
+      ],
+      "top_vm_exits": [
+        {
+          "id": 12,
+          "name": "randn!",
+          "entries": 1671453,
+          "ops": 14615830,
+          "vm_exits": 898476,
+          "chained_calls": 0
+        },
+        {
+          "id": 13,
+          "name": "fill-randn!",
+          "entries": 630123,
+          "ops": 4902123,
+          "vm_exits": 24000,
+          "chained_calls": 0
+        },
+        {
+          "id": 14,
+          "name": "matmul!",
+          "entries": 1744304,
+          "ops": 1286566085,
+          "vm_exits": 24000,
+          "chained_calls": 0
+        },
+        {
+          "id": 15,
+          "name": "gram!",
+          "entries": 299356,
+          "ops": 235582469,
+          "vm_exits": 12000,
+          "chained_calls": 0
+        },
+        {
+          "id": 16,
+          "name": "trace4",
+          "entries": 61886,
+          "ops": 1704000,
+          "vm_exits": 12000,
+          "chained_calls": 0
+        },
+        {
+          "id": 6,
+          "name": "mandelperf",
+          "entries": 3421,
+          "ops": 20833,
+          "vm_exits": 3408,
+          "chained_calls": 0
+        },
+        {
+          "id": 5,
+          "name": "mandel",
+          "entries": 3725,
+          "ops": 1627596,
+          "vm_exits": 3276,
+          "chained_calls": 0
+        },
+        {
+          "id": 17,
+          "name": "mean",
+          "entries": 144,
+          "ops": 72192,
+          "vm_exits": 24,
+          "chained_calls": 0
+        },
+        {
+          "id": 21,
+          "name": "buffer-rand!",
+          "entries": 24180918,
+          "ops": 120180942,
+          "vm_exits": 12,
+          "chained_calls": 0
+        },
+        {
+          "id": 2,
+          "name": "timeit",
+          "entries": 96,
+          "ops": 564,
+          "vm_exits": 8,
+          "chained_calls": 0
+        }
+      ],
+      "explicit_refusals": []
+    },
+    "on": {
+      "schema": 1,
+      "deterministic": {
+        "interpreted_dispatches": 186708627,
+        "interpreted_calls": 819687,
+        "chained_calls": 0,
+        "native_ops": 1798490842,
+        "native_entries": 5276884,
+        "vm_exits": 2721839,
+        "native_boundary_exits": 977204,
+        "continuation_refusals": 0
+      },
+      "advisory_gc": {
+        "allocations": 686104,
+        "requested_bytes": 25187560,
+        "barrier_calls": 119945419,
+        "major_cycles": 53,
+        "minor_cycles": 1,
+        "fiber_minor_cycles": 18,
+        "process_minor_cycles": 0
+      },
+      "top_native_ops": [
+        {
+          "id": 14,
+          "name": "matmul!",
+          "entries": 1744304,
+          "ops": 1286566085,
+          "vm_exits": 24000,
+          "chained_calls": 0
+        },
+        {
+          "id": 9,
+          "name": "pisum",
+          "entries": 150775,
+          "ops": 240183811,
+          "vm_exits": 6,
+          "chained_calls": 0
+        },
+        {
+          "id": 15,
+          "name": "gram!",
+          "entries": 299356,
+          "ops": 235582469,
+          "vm_exits": 12000,
+          "chained_calls": 0
+        },
+        {
+          "id": 12,
+          "name": "randn!",
+          "entries": 1671453,
+          "ops": 14615830,
+          "vm_exits": 898476,
+          "chained_calls": 0
+        },
+        {
+          "id": 23,
+          "name": "printfd",
+          "entries": 603141,
+          "ops": 7803429,
+          "vm_exits": 0,
+          "chained_calls": 0
+        },
+        {
+          "id": 19,
+          "name": "randmatstat",
+          "entries": 78226,
+          "ops": 5153592,
+          "vm_exits": 0,
+          "chained_calls": 0
+        },
+        {
+          "id": 13,
+          "name": "fill-randn!",
+          "entries": 630123,
+          "ops": 4902123,
+          "vm_exits": 24000,
+          "chained_calls": 0
+        },
+        {
+          "id": 16,
+          "name": "trace4",
+          "entries": 61886,
+          "ops": 1704000,
+          "vm_exits": 12000,
+          "chained_calls": 0
+        },
+        {
+          "id": 5,
+          "name": "mandel",
+          "entries": 3725,
+          "ops": 1627596,
+          "vm_exits": 3276,
+          "chained_calls": 0
+        },
+        {
+          "id": 8,
+          "name": "sortperf",
+          "entries": 30168,
+          "ops": 210246,
+          "vm_exits": 0,
+          "chained_calls": 0
+        }
+      ],
+      "top_vm_exits": [
+        {
+          "id": 12,
+          "name": "randn!",
+          "entries": 1671453,
+          "ops": 14615830,
+          "vm_exits": 898476,
+          "chained_calls": 0
+        },
+        {
+          "id": 13,
+          "name": "fill-randn!",
+          "entries": 630123,
+          "ops": 4902123,
+          "vm_exits": 24000,
+          "chained_calls": 0
+        },
+        {
+          "id": 14,
+          "name": "matmul!",
+          "entries": 1744304,
+          "ops": 1286566085,
+          "vm_exits": 24000,
+          "chained_calls": 0
+        },
+        {
+          "id": 15,
+          "name": "gram!",
+          "entries": 299356,
+          "ops": 235582469,
+          "vm_exits": 12000,
+          "chained_calls": 0
+        },
+        {
+          "id": 16,
+          "name": "trace4",
+          "entries": 61886,
+          "ops": 1704000,
+          "vm_exits": 12000,
+          "chained_calls": 0
+        },
+        {
+          "id": 6,
+          "name": "mandelperf",
+          "entries": 3421,
+          "ops": 20833,
+          "vm_exits": 3408,
+          "chained_calls": 0
+        },
+        {
+          "id": 5,
+          "name": "mandel",
+          "entries": 3725,
+          "ops": 1627596,
+          "vm_exits": 3276,
+          "chained_calls": 0
+        },
+        {
+          "id": 17,
+          "name": "mean",
+          "entries": 144,
+          "ops": 72192,
+          "vm_exits": 24,
+          "chained_calls": 0
+        },
+        {
+          "id": 2,
+          "name": "timeit",
+          "entries": 96,
+          "ops": 564,
+          "vm_exits": 8,
+          "chained_calls": 0
+        },
+        {
+          "id": 9,
+          "name": "pisum",
+          "entries": 150775,
+          "ops": 240183811,
+          "vm_exits": 6,
+          "chained_calls": 0
+        }
+      ],
+      "explicit_refusals": [
+        "21",
+        "22"
+      ]
+    }
+  },
+  "settings": {
+    "BENDER_TOOLS": "/Users/pankajdoharey/Development/Projects/janet/tools",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_SCALAR_STRIPS": "1",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_TIMESLICE": "1",
+    "BENDER_ROOT_TURN_REUSE": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1"
+  },
+  "link": [
+    "/usr/bin/cc",
+    "-O3",
+    "-fwrapv",
+    "-fno-math-errno",
+    "-fno-trapping-math",
+    "-ffp-contract=off",
+    "-DBENDER_AOT_NATIVE_INIT",
+    "-Ibuild",
+    "-Isrc/include",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate.c",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/candidate.c",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/tree/build/libbender.a",
+    "-lm",
+    "-lpthread",
+    "-o",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/select"
+  ],
+  "link_s": 1.3786909589543939,
+  "hashes": {
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate.c": "f9cb77f34611558b5e5ad394679a0e46faed752b0af70cf7328e629b351e4655",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate-native/native.c": "b5785dd919a58b8a659a8953967d254a29d238080dd98c27c0d5620c452b0a6a",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/candidate.c": "223795d5ecca1301a6fb1f1cb416154ac25e7b39bf1c418c36e692abcd1d671d",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/select": "cb84df88eebe63a7eee97a7eba37c35db3a0d9375b886ef3b31b19393fc7065e",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/tree/build/libbender.a": "6aa73d03e206fde8cb64967615bbd7869dadcdb167eca0e101311c2f1dc50834"
+  }
+}

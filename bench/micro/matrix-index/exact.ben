@@ -1,0 +1,72 @@
+# AI-authored matrix-only test body. build.py places the real helpers above it.
+
+(def index-probe-output (file/open (os/getenv "BENDER_MATRIX_INDEX_OUTPUT") :wb))
+(defn matrix-index-record [label xs]
+  (def buf (buffer/new (* 8 (length xs))))
+  (each x xs (buffer/push-float64 buf :le x))
+  (file/write index-probe-output (string/format "%s %d\n" label (length xs)))
+  (file/write index-probe-output buf))
+
+# Replace the marker with the real helper source, optionally adding probes.
+# MATRIX_HELPERS
+
+(def negzero (/ -1.0 math/inf))
+(def min-subnormal 4.9406564584124654e-324)
+(def palettes
+  [[0.0 negzero 1.0 -1.0 3.0 -9.0 0.125 12.0]
+   [1e150 -1e150 1e-150 -1e-150 1.0 -1.0 min-subnormal (- min-subnormal)]
+   [math/inf 0.0 (- math/inf) negzero math/nan 2.0 -2.0 4.0]])
+
+(defn matrix-data [count phase]
+  (def a (array/new-filled (+ count 2) 0.0))
+  (def palette (palettes (% phase (length palettes))))
+  (for i 0 count (put a i (palette (% (+ (* 11 i) phase) (length palette)))))
+  (put a count 1234.0)
+  (put a (+ count 1) -7654.0)
+  a)
+
+(each n [0 1 2 3 5 7]
+  (each phase [0 1 2]
+    (each alias [:none :a :b :both]
+      (def a (matrix-data (* n n) phase))
+      (def b (if (= alias :both) a (matrix-data (* n n) (+ phase 1))))
+      (def c (case alias :none (matrix-data (* n n) (+ phase 2)) :b b a))
+      (assert (= c (matmul! c a b n)))
+      (matrix-index-record "mul.a" a)
+      (matrix-index-record "mul.b" b)
+      (matrix-index-record "mul.c" c))
+    (matrix-index-record "trace" [(trace4 (matrix-data (* n n) phase) n)])))
+
+(each [m n] [[0 0] [0 5] [5 0] [1 1] [2 3] [3 2] [5 7] [7 5]]
+  (each phase [0 1 2]
+    (each alias [false true]
+      (def a (matrix-data (if alias (max (* m n) (* n n)) (* m n)) phase))
+      (def g (if alias a (matrix-data (* n n) (+ phase 1))))
+      (assert (= g (gram! g a m n)))
+      (matrix-index-record "gram.a" a)
+      (matrix-index-record "gram.g" g))))
+
+(each seed [0 1 1776 99991]
+  (def rng (math/rng seed))
+  (def st (randn-state))
+  (matrix-index-record "rng.st0" st)
+  (each count [0 1 2 7]
+    (def u (array/new-filled count 0.0))
+    (def z (array/new-filled count 0.0))
+    (assert (= u (fill-rand! u rng)))
+    (assert (= z (fill-randn! z rng st)))
+    (matrix-index-record "rng.u" u)
+    (matrix-index-record "rng.z" z)
+    (matrix-index-record "rng.st" st)
+    (matrix-index-record "rng.next-normal" [(randn! st rng)])
+    (matrix-index-record "rng.next-uniform" [(math/rng-uniform rng)])))
+
+(each xs [@[] @[0.0] @[negzero 0.0] @[1e150 1.0 -1e150]
+          @[math/inf 1.0] @[math/nan negzero] @[min-subnormal]]
+  (matrix-index-record "mean" [(mean xs)])
+  (matrix-index-record "std" [(sample-std xs)]))
+
+(each t [0 1 2 5 9]
+  (matrix-index-record "randmatstat" [(randmatstat t)]))
+
+(file/close index-probe-output)

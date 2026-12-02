@@ -1,0 +1,719 @@
+{
+  "authorship": "AI-authored workload screen",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "commands": {
+    "baseline": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline"
+    ],
+    "candidate": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate"
+    ],
+    "julia": [
+      "/opt/homebrew/bin/julia",
+      "--startup-file=no",
+      "-t1",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/upstream/julia/perf.jl"
+    ],
+    "combined": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/combined"
+    ]
+  },
+  "revision": "b437556013de101e98c602e1006f8059053282b9",
+  "settings": {
+    "BENDER_ROOT_TURN_REUSE": "1",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_TIMESLICE": "1",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1"
+  },
+  "julia": "VERSION = v\"1.13.4\"\nThreads.nthreads() = 1\nBLAS.get_num_threads() = 1\nBLAS.get_config() = LBTConfig([ILP64] libopenblas64_p-r0.3.34.dylib)",
+  "hashes": {
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline": "be1100a07e13aa12adaba79c518b51402b9f012a848afbdfc49a0e59ba749d00",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate": "908d61fb8ce8eb703a8315eb7ca0e77963e75615bfaa89c09b99e33e30f90389",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/combined": "67035bfcd80c1ebe2dfc170cb943541f195034aa786292b3cd4212617adc3009",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/upstream/julia/perf.jl": "3b9f85363824195a6630ebef55b7972f2e9b81f031b67998b9b307506cb762a4",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/aot/results-2026-12-01.json": "dadebbe39f54b56421518c7a258c4dc3cd5a931ad8813c14271947ec19a06a3e"
+  },
+  "validation": {
+    "combined": {
+      "values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+      "stdout": "bender,recursion_fibonacci,0.620000\ncheck,recursion_fibonacci,6765\nbender,parse_integers,0.170000\ncheck,parse_integers,2002148758\nbender,userfunc_mandelbrot,0.216000\ncheck,userfunc_mandelbrot,14791\nbender,recursion_quicksort,2.819000\ncheck,recursion_quicksort,0.48583715455486565\nbender,iteration_pi_sum,7.950000\ncheck,iteration_pi_sum,1.6448340718480652\nbender,matrix_statistics,431.194000\ncheck,matrix_statistics,0.8104067694291972\nbender,matrix_multiply,164.013000\ncheck,matrix_multiply,251.759215809403\nbender,print_to_file,21.646000\ncheck,print_to_file,100000\n",
+      "stderr": "native_init: available 17 frame executors\n",
+      "print_path": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/full-panel/combined.txt"
+    },
+    "candidate": {
+      "values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+      "stdout": "bender,recursion_fibonacci,0.535000\ncheck,recursion_fibonacci,6765\nbender,parse_integers,0.191000\ncheck,parse_integers,2002148758\nbender,userfunc_mandelbrot,0.185000\ncheck,userfunc_mandelbrot,14791\nbender,recursion_quicksort,2.292000\ncheck,recursion_quicksort,0.48583715455486565\nbender,iteration_pi_sum,7.959000\ncheck,iteration_pi_sum,1.6448340718480652\nbender,matrix_statistics,431.708000\ncheck,matrix_statistics,0.8104067694291972\nbender,matrix_multiply,176.271000\ncheck,matrix_multiply,251.759215809403\nbender,print_to_file,22.206000\ncheck,print_to_file,100000\n",
+      "stderr": "native_init: available 17 frame executors\n",
+      "print_path": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/full-panel/candidate.txt"
+    },
+    "baseline": {
+      "values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+      "stdout": "bender,recursion_fibonacci,0.517000\ncheck,recursion_fibonacci,6765\nbender,parse_integers,0.182000\ncheck,parse_integers,2002148758\nbender,userfunc_mandelbrot,0.190000\ncheck,userfunc_mandelbrot,14791\nbender,recursion_quicksort,2.297000\ncheck,recursion_quicksort,0.48583715455486565\nbender,iteration_pi_sum,7.744000\ncheck,iteration_pi_sum,1.6448340718480652\nbender,matrix_statistics,449.608000\ncheck,matrix_statistics,0.8104067694291972\nbender,matrix_multiply,161.555000\ncheck,matrix_multiply,251.759215809403\nbender,print_to_file,22.715000\ncheck,print_to_file,100000\n",
+      "stderr": "native_init: available 17 frame executors\n",
+      "print_path": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/full-panel/baseline.txt"
+    }
+  },
+  "blocks": [
+    {
+      "baseline": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.534,
+          "parse_integers": 0.182,
+          "userfunc_mandelbrot": 0.193,
+          "recursion_quicksort": 2.285,
+          "iteration_pi_sum": 7.792,
+          "matrix_statistics": 452.084,
+          "matrix_multiply": 164.686,
+          "print_to_file": 22.079
+        },
+        "wall_s": 3.96200054185465,
+        "load_before": 3.041015625,
+        "load_after": 2.95751953125
+      },
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.53,
+          "parse_integers": 0.188,
+          "userfunc_mandelbrot": 0.184,
+          "recursion_quicksort": 2.294,
+          "iteration_pi_sum": 7.83,
+          "matrix_statistics": 432.837,
+          "matrix_multiply": 179.427,
+          "print_to_file": 21.803
+        },
+        "wall_s": 3.9339379579760134,
+        "load_before": 2.95751953125,
+        "load_after": 3.28076171875
+      },
+      "combined": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.555,
+          "parse_integers": 0.152,
+          "userfunc_mandelbrot": 0.185,
+          "recursion_quicksort": 2.315,
+          "iteration_pi_sum": 7.97,
+          "matrix_statistics": 434.751,
+          "matrix_multiply": 177.751,
+          "print_to_file": 22.181
+        },
+        "wall_s": 3.9937053329776973,
+        "load_before": 3.28076171875,
+        "load_after": 3.28076171875
+      },
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.024541,
+          "parse_integers": 0.0415,
+          "userfunc_mandelbrot": 0.040084,
+          "recursion_quicksort": 0.254916,
+          "iteration_pi_sum": 4.271041,
+          "matrix_statistics": 3.076042,
+          "matrix_multiply": 40.163709,
+          "print_to_file": 5.614791
+        },
+        "wall_s": 2.2977652500849217,
+        "load_before": 3.28076171875,
+        "load_after": 3.2578125
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.538,
+          "parse_integers": 0.183,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.311,
+          "iteration_pi_sum": 7.831,
+          "matrix_statistics": 439.508,
+          "matrix_multiply": 168.447,
+          "print_to_file": 21.639
+        },
+        "wall_s": 3.9149998750071973,
+        "load_before": 3.2578125,
+        "load_after": 3.07666015625
+      },
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.023583,
+          "parse_integers": 0.041583,
+          "userfunc_mandelbrot": 0.038667,
+          "recursion_quicksort": 0.251875,
+          "iteration_pi_sum": 4.25575,
+          "matrix_statistics": 3.120584,
+          "matrix_multiply": 39.308958,
+          "print_to_file": 5.567958
+        },
+        "wall_s": 1.8387067909352481,
+        "load_before": 3.07666015625,
+        "load_after": 3.07666015625
+      },
+      "baseline": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.537,
+          "parse_integers": 0.182,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.309,
+          "iteration_pi_sum": 8.158,
+          "matrix_statistics": 452.578,
+          "matrix_multiply": 167.477,
+          "print_to_file": 22.252
+        },
+        "wall_s": 3.980374125065282,
+        "load_before": 3.07666015625,
+        "load_after": 2.990234375
+      },
+      "combined": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.557,
+          "parse_integers": 0.15,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.257,
+          "iteration_pi_sum": 8.099,
+          "matrix_statistics": 436.33,
+          "matrix_multiply": 172.435,
+          "print_to_file": 21.779
+        },
+        "wall_s": 3.944163457956165,
+        "load_before": 2.990234375,
+        "load_after": 2.990234375
+      }
+    },
+    {
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.023625,
+          "parse_integers": 0.041791,
+          "userfunc_mandelbrot": 0.039125,
+          "recursion_quicksort": 0.263917,
+          "iteration_pi_sum": 4.367875,
+          "matrix_statistics": 3.1085,
+          "matrix_multiply": 42.273125,
+          "print_to_file": 5.714084
+        },
+        "wall_s": 2.190055583138019,
+        "load_before": 2.990234375,
+        "load_after": 4.27197265625
+      },
+      "combined": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.549,
+          "parse_integers": 0.143,
+          "userfunc_mandelbrot": 0.199,
+          "recursion_quicksort": 2.299,
+          "iteration_pi_sum": 8.042,
+          "matrix_statistics": 445.043,
+          "matrix_multiply": 181.089,
+          "print_to_file": 22.733
+        },
+        "wall_s": 4.178580416133627,
+        "load_before": 4.27197265625,
+        "load_after": 5.931640625
+      },
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.536,
+          "parse_integers": 0.189,
+          "userfunc_mandelbrot": 0.2,
+          "recursion_quicksort": 2.332,
+          "iteration_pi_sum": 8.106,
+          "matrix_statistics": 445.6,
+          "matrix_multiply": 176.081,
+          "print_to_file": 22.342
+        },
+        "wall_s": 4.0928007499314845,
+        "load_before": 5.931640625,
+        "load_after": 6.17724609375
+      },
+      "baseline": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.575,
+          "parse_integers": 0.184,
+          "userfunc_mandelbrot": 0.201,
+          "recursion_quicksort": 2.401,
+          "iteration_pi_sum": 8.421,
+          "matrix_statistics": 467.552,
+          "matrix_multiply": 169.442,
+          "print_to_file": 22.278
+        },
+        "wall_s": 4.140358207980171,
+        "load_before": 6.17724609375,
+        "load_after": 6.17724609375
+      }
+    },
+    {
+      "combined": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.55,
+          "parse_integers": 0.15,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.317,
+          "iteration_pi_sum": 8.219,
+          "matrix_statistics": 447.901,
+          "matrix_multiply": 179.588,
+          "print_to_file": 22.062
+        },
+        "wall_s": 4.0780658749863505,
+        "load_before": 6.17724609375,
+        "load_after": 5.92236328125
+      },
+      "baseline": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.544,
+          "parse_integers": 0.193,
+          "userfunc_mandelbrot": 0.188,
+          "recursion_quicksort": 2.412,
+          "iteration_pi_sum": 8.249,
+          "matrix_statistics": 450.938,
+          "matrix_multiply": 163.914,
+          "print_to_file": 21.775
+        },
+        "wall_s": 3.980345416115597,
+        "load_before": 5.92236328125,
+        "load_after": 5.92822265625
+      },
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.024291,
+          "parse_integers": 0.042583,
+          "userfunc_mandelbrot": 0.040416,
+          "recursion_quicksort": 0.252875,
+          "iteration_pi_sum": 4.278208,
+          "matrix_statistics": 3.14025,
+          "matrix_multiply": 39.5815,
+          "print_to_file": 5.628333
+        },
+        "wall_s": 2.2144880420528352,
+        "load_before": 5.92822265625,
+        "load_after": 5.92822265625
+      },
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.541,
+          "parse_integers": 0.184,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.293,
+          "iteration_pi_sum": 7.959,
+          "matrix_statistics": 430.625,
+          "matrix_multiply": 170.159,
+          "print_to_file": 21.834
+        },
+        "wall_s": 3.8536824171897024,
+        "load_before": 5.92822265625,
+        "load_after": 5.61328125
+      }
+    },
+    {
+      "combined": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.541,
+          "parse_integers": 0.15,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.275,
+          "iteration_pi_sum": 7.906,
+          "matrix_statistics": 433.492,
+          "matrix_multiply": 161.589,
+          "print_to_file": 21.72
+        },
+        "wall_s": 3.8373167500831187,
+        "load_before": 5.61328125,
+        "load_after": 5.40380859375
+      },
+      "baseline": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.538,
+          "parse_integers": 0.189,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.293,
+          "iteration_pi_sum": 7.955,
+          "matrix_statistics": 456.985,
+          "matrix_multiply": 166.916,
+          "print_to_file": 22.649
+        },
+        "wall_s": 4.03265841701068,
+        "load_before": 5.40380859375,
+        "load_after": 5.451171875
+      },
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.024042,
+          "parse_integers": 0.043292,
+          "userfunc_mandelbrot": 0.038708,
+          "recursion_quicksort": 0.253125,
+          "iteration_pi_sum": 4.3825,
+          "matrix_statistics": 3.082334,
+          "matrix_multiply": 39.407416,
+          "print_to_file": 5.817417
+        },
+        "wall_s": 2.3086848750244826,
+        "load_before": 5.451171875,
+        "load_after": 5.451171875
+      },
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.538,
+          "parse_integers": 0.19,
+          "userfunc_mandelbrot": 0.186,
+          "recursion_quicksort": 2.296,
+          "iteration_pi_sum": 7.94,
+          "matrix_statistics": 429.398,
+          "matrix_multiply": 172.489,
+          "print_to_file": 21.48
+        },
+        "wall_s": 3.9289415418170393,
+        "load_before": 5.451171875,
+        "load_after": 5.1748046875
+      }
+    },
+    {
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.024166,
+          "parse_integers": 0.042458,
+          "userfunc_mandelbrot": 0.038917,
+          "recursion_quicksort": 0.253,
+          "iteration_pi_sum": 4.375833,
+          "matrix_statistics": 3.318542,
+          "matrix_multiply": 39.844708,
+          "print_to_file": 5.824625
+        },
+        "wall_s": 1.8554805831518024,
+        "load_before": 5.1748046875,
+        "load_after": 5.1748046875
+      },
+      "combined": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.524,
+          "parse_integers": 0.156,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.289,
+          "iteration_pi_sum": 8.007,
+          "matrix_statistics": 433.366,
+          "matrix_multiply": 171.683,
+          "print_to_file": 22.073
+        },
+        "wall_s": 3.8989151248242706,
+        "load_before": 5.1748046875,
+        "load_after": 5.48095703125
+      },
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.532,
+          "parse_integers": 0.183,
+          "userfunc_mandelbrot": 0.189,
+          "recursion_quicksort": 2.277,
+          "iteration_pi_sum": 7.888,
+          "matrix_statistics": 428.762,
+          "matrix_multiply": 172.45,
+          "print_to_file": 21.229
+        },
+        "wall_s": 3.8519300408661366,
+        "load_before": 5.48095703125,
+        "load_after": 5.1220703125
+      },
+      "baseline": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.537,
+          "parse_integers": 0.183,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.275,
+          "iteration_pi_sum": 8.007,
+          "matrix_statistics": 448.461,
+          "matrix_multiply": 167.396,
+          "print_to_file": 21.773
+        },
+        "wall_s": 3.9465733328834176,
+        "load_before": 5.1220703125,
+        "load_after": 4.79150390625
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.53,
+          "parse_integers": 0.184,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.277,
+          "iteration_pi_sum": 7.915,
+          "matrix_statistics": 431.082,
+          "matrix_multiply": 170.893,
+          "print_to_file": 21.457
+        },
+        "wall_s": 3.8746430419851094,
+        "load_before": 4.79150390625,
+        "load_after": 4.64794921875
+      },
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.023542,
+          "parse_integers": 0.042709,
+          "userfunc_mandelbrot": 0.040209,
+          "recursion_quicksort": 0.254458,
+          "iteration_pi_sum": 4.274542,
+          "matrix_statistics": 3.168458,
+          "matrix_multiply": 40.254709,
+          "print_to_file": 5.764834
+        },
+        "wall_s": 2.0361304581165314,
+        "load_before": 4.64794921875,
+        "load_after": 4.64794921875
+      },
+      "baseline": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.53,
+          "parse_integers": 0.184,
+          "userfunc_mandelbrot": 0.189,
+          "recursion_quicksort": 2.264,
+          "iteration_pi_sum": 8.067,
+          "matrix_statistics": 452.46,
+          "matrix_multiply": 166.691,
+          "print_to_file": 21.464
+        },
+        "wall_s": 4.0164411251898855,
+        "load_before": 4.64794921875,
+        "load_after": 4.435546875
+      },
+      "combined": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.536,
+          "parse_integers": 0.15,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.31,
+          "iteration_pi_sum": 7.922,
+          "matrix_statistics": 431.115,
+          "matrix_multiply": 176.368,
+          "print_to_file": 21.73
+        },
+        "wall_s": 3.9102070829831064,
+        "load_before": 4.435546875,
+        "load_after": 4.240234375
+      }
+    },
+    {
+      "baseline": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.519,
+          "parse_integers": 0.188,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.315,
+          "iteration_pi_sum": 7.996,
+          "matrix_statistics": 452.747,
+          "matrix_multiply": 167.658,
+          "print_to_file": 21.958
+        },
+        "wall_s": 4.01706691714935,
+        "load_before": 4.240234375,
+        "load_after": 4.240234375
+      },
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.558,
+          "parse_integers": 0.198,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.294,
+          "iteration_pi_sum": 7.892,
+          "matrix_statistics": 429.525,
+          "matrix_multiply": 180.615,
+          "print_to_file": 21.633
+        },
+        "wall_s": 3.9625634578987956,
+        "load_before": 4.240234375,
+        "load_after": 4.060546875
+      },
+      "combined": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.545,
+          "parse_integers": 0.153,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.311,
+          "iteration_pi_sum": 8.188,
+          "matrix_statistics": 437.196,
+          "matrix_multiply": 171.863,
+          "print_to_file": 22.627
+        },
+        "wall_s": 3.988069416023791,
+        "load_before": 4.060546875,
+        "load_after": 4.0556640625
+      },
+      "julia": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.024209,
+          "parse_integers": 0.042583,
+          "userfunc_mandelbrot": 0.040667,
+          "recursion_quicksort": 0.253958,
+          "iteration_pi_sum": 4.38375,
+          "matrix_statistics": 3.237625,
+          "matrix_multiply": 39.269917,
+          "print_to_file": 5.565042
+        },
+        "wall_s": 2.176180541049689,
+        "load_before": 4.0556640625,
+        "load_after": 4.0556640625
+      }
+    }
+  ],
+  "summary": {
+    "recursion_fibonacci": {
+      "median": {
+        "baseline": 0.537,
+        "candidate": 0.537,
+        "julia": 0.024104,
+        "combined": 0.547
+      },
+      "candidate_over_julia": 22.278460006637903,
+      "candidate_over_baseline_paired": 0.9977121535631203,
+      "candidate_faster_blocks": 4,
+      "combined_over_julia": 22.69332890806505,
+      "combined_over_candidate_paired": 1.0124966849876231,
+      "combined_faster_blocks": 2
+    },
+    "parse_integers": {
+      "median": {
+        "baseline": 0.184,
+        "candidate": 0.186,
+        "julia": 0.0425205,
+        "combined": 0.15
+      },
+      "candidate_over_julia": 4.374360602532896,
+      "candidate_over_baseline_paired": 1.009302210689439,
+      "candidate_faster_blocks": 1,
+      "combined_over_julia": 3.5277101633329804,
+      "combined_over_candidate_paired": 0.8032450401852391,
+      "combined_faster_blocks": 8
+    },
+    "userfunc_mandelbrot": {
+      "median": {
+        "baseline": 0.1905,
+        "candidate": 0.19,
+        "julia": 0.0396045,
+        "combined": 0.19
+      },
+      "candidate_over_julia": 4.797434634953099,
+      "candidate_over_baseline_paired": 0.9914509257282962,
+      "candidate_faster_blocks": 5,
+      "combined_over_julia": 4.797434634953099,
+      "combined_over_candidate_paired": 1.0040345340428436,
+      "combined_faster_blocks": 2
+    },
+    "recursion_quicksort": {
+      "median": {
+        "baseline": 2.301,
+        "candidate": 2.294,
+        "julia": 0.2535415,
+        "combined": 2.3045
+      },
+      "candidate_over_julia": 9.047828462007207,
+      "candidate_over_baseline_paired": 0.9905253746394101,
+      "candidate_faster_blocks": 3,
+      "combined_over_julia": 9.089241800651966,
+      "combined_over_candidate_paired": 0.9999336187174634,
+      "combined_faster_blocks": 3
+    },
+    "iteration_pi_sum": {
+      "median": {
+        "baseline": 8.036999999999999,
+        "candidate": 7.9035,
+        "julia": 4.3230415,
+        "combined": 8.0245
+      },
+      "candidate_over_julia": 1.8282267241709338,
+      "candidate_over_baseline_paired": 0.9803296260859277,
+      "candidate_faster_blocks": 7,
+      "combined_over_julia": 1.8562162773593542,
+      "combined_over_candidate_paired": 1.015617846538094,
+      "combined_faster_blocks": 2
+    },
+    "matrix_statistics": {
+      "median": {
+        "baseline": 452.519,
+        "candidate": 430.8535,
+        "julia": 3.130417,
+        "combined": 435.54049999999995
+      },
+      "candidate_over_julia": 137.63453878508838,
+      "candidate_over_baseline_paired": 0.9541789077396463,
+      "candidate_faster_blocks": 8,
+      "combined_over_julia": 139.1317834013807,
+      "combined_over_candidate_paired": 1.0091903408298935,
+      "combined_faster_blocks": 2
+    },
+    "matrix_multiply": {
+      "median": {
+        "baseline": 167.156,
+        "candidate": 172.46949999999998,
+        "julia": 39.713104,
+        "combined": 174.4015
+      },
+      "candidate_over_julia": 4.342886418548396,
+      "candidate_over_baseline_paired": 1.0420152921127126,
+      "candidate_faster_blocks": 0,
+      "combined_over_julia": 4.391535348130934,
+      "combined_over_candidate_paired": 1.0010156487369757,
+      "combined_faster_blocks": 4
+    },
+    "print_to_file": {
+      "median": {
+        "baseline": 22.0185,
+        "candidate": 21.636,
+        "julia": 5.6712085,
+        "combined": 22.067500000000003
+      },
+      "candidate_over_julia": 3.8150598765677546,
+      "candidate_over_baseline_paired": 0.9840691117044285,
+      "candidate_faster_blocks": 6,
+      "combined_over_julia": 3.8911459524015037,
+      "combined_over_candidate_paired": 1.020078929434274,
+      "combined_faster_blocks": 0
+    },
+    "process_s": {
+      "median": {
+        "baseline": 3.9984076251275837,
+        "candidate": 3.9219707084121183,
+        "julia": 2.183118062093854,
+        "combined": 3.966116436989978
+      },
+      "candidate_over_julia": 1.7964995922623215,
+      "candidate_over_baseline_paired": 0.9792809586566382,
+      "candidate_faster_blocks": 8,
+      "combined_over_julia": 1.8167210037124741,
+      "combined_over_candidate_paired": 1.0130742322058994,
+      "combined_faster_blocks": 1
+    }
+  }
+}

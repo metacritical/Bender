@@ -1,0 +1,346 @@
+{
+  "authorship": "AI-authored same-image diagnostic",
+  "builds": [
+    [
+      "cc",
+      "-O2",
+      "-std=c99",
+      "-fPIC",
+      "-fvisibility=hidden",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-I",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/pi-sum",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/runtime.c",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/runtime.o"
+    ],
+    [
+      "cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/strips.c",
+      "-I",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/pi-sum",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/profile-executor.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/runtime.o",
+      "-lm",
+      "-lpthread",
+      "-ldl",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/turn-profile"
+    ]
+  ],
+  "hashes": {
+    "/Users/pankajdoharey/Development/Projects/janet/build/c/bender.c": "ba796790300004ef57fc9ec6ebde4054134883a7b31d879db80406212cbb8d6c",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/runtime.c": "7c59da3fe31a45fe6392dff8ef661d0c01db8b9fe63dec142da2d3c4667536af",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/turn-profile": "53363c7db2725438a18cd49be3a3f51aa7e60ca4e15a732e1991f9af2fd17eee",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-resume.6rabWV1P/baseline/profile-executor.c": "4167d94969d9bddb510997ebe058ab74150bea28c3b8f85d4750a736821dda55"
+  },
+  "pairs": [
+    {
+      "off": {
+        "kernel_ms": [
+          17.111000139,
+          15.547000105,
+          13.118000003,
+          11.253000004,
+          9.66500002,
+          8.996000048,
+          8.873000043
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          8.92599998,
+          9.055000031,
+          8.986999979,
+          8.87400005,
+          9.009999922,
+          8.920999942,
+          8.992000017
+        ],
+        "observed": 201025,
+        "samples": 6931,
+        "strips": 13956,
+        "ns_per_sample": {
+          "resume": 47.1132,
+          "dispatch": 51.129,
+          "executor": 11.2899,
+          "guards": 23.1869,
+          "body": 173.6883,
+          "publish": 17.0069,
+          "vm_return": 8.4944,
+          "unwind": 10.7488
+        }
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          8.837000001,
+          8.87400005,
+          8.832999971,
+          8.816999849,
+          8.744999999,
+          8.80099996,
+          8.80499999
+        ],
+        "observed": 201025,
+        "samples": 6931,
+        "strips": 13956,
+        "ns_per_sample": {
+          "resume": 46.0972,
+          "dispatch": 45.5863,
+          "executor": 9.4443,
+          "guards": 21.696,
+          "body": 170.6223,
+          "publish": 17.1692,
+          "vm_return": 8.7109,
+          "unwind": 10.0274
+        }
+      },
+      "off": {
+        "kernel_ms": [
+          8.774999995,
+          9.551999858,
+          10.25000005,
+          10.475999909,
+          10.189000051,
+          9.727000026,
+          9.506999981
+        ]
+      }
+    },
+    {
+      "off": {
+        "kernel_ms": [
+          9.366000071,
+          8.944000117,
+          9.535999969,
+          9.421999799,
+          8.949000156,
+          9.030999849,
+          9.456000058
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          8.872000035,
+          9.214000078,
+          9.338999866,
+          9.021000005,
+          8.866999997,
+          8.82499991,
+          8.922999958
+        ],
+        "observed": 201025,
+        "samples": 6931,
+        "strips": 13956,
+        "ns_per_sample": {
+          "resume": 48.2494,
+          "dispatch": 46.5541,
+          "executor": 9.5886,
+          "guards": 22.748,
+          "body": 174.2954,
+          "publish": 17.7824,
+          "vm_return": 8.6628,
+          "unwind": 11.1756
+        }
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          8.89500021,
+          9.067999898,
+          9.098000126,
+          8.924999973,
+          8.809000021,
+          8.798999945,
+          8.790999884
+        ],
+        "observed": 201025,
+        "samples": 6931,
+        "strips": 13956,
+        "ns_per_sample": {
+          "resume": 46.4399,
+          "dispatch": 46.7044,
+          "executor": 9.276,
+          "guards": 22.7541,
+          "body": 173.1111,
+          "publish": 17.4758,
+          "vm_return": 8.3682,
+          "unwind": 10.6526
+        }
+      },
+      "off": {
+        "kernel_ms": [
+          11.158999987,
+          11.478000088,
+          9.971000021,
+          9.584000101,
+          9.126999881,
+          8.903000038,
+          9.035999887
+        ]
+      }
+    },
+    {
+      "off": {
+        "kernel_ms": [
+          8.890999947,
+          9.201999987,
+          9.138999972,
+          9.261999978,
+          8.846999845,
+          8.871000027,
+          8.825999917
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          9.345000144,
+          9.205000009,
+          9.021000005,
+          8.981999941,
+          10.265999939,
+          10.134000098,
+          9.527999908
+        ],
+        "observed": 201025,
+        "samples": 6931,
+        "strips": 13956,
+        "ns_per_sample": {
+          "resume": 52.3193,
+          "dispatch": 46.0251,
+          "executor": 9.7449,
+          "guards": 23.8963,
+          "body": 182.7538,
+          "publish": 18.8585,
+          "vm_return": 9.0535,
+          "unwind": 12.2457
+        }
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          9.630999994,
+          9.76200006,
+          9.465999901,
+          9.101999924,
+          9.490999859,
+          9.743999923,
+          9.49600013
+        ],
+        "observed": 201025,
+        "samples": 6931,
+        "strips": 13956,
+        "ns_per_sample": {
+          "resume": 51.5318,
+          "dispatch": 48.0811,
+          "executor": 9.9372,
+          "guards": 23.5536,
+          "body": 182.4111,
+          "publish": 18.8525,
+          "vm_return": 9.0956,
+          "unwind": 12.2577
+        }
+      },
+      "off": {
+        "kernel_ms": [
+          9.422999807,
+          9.096000111,
+          9.318999946,
+          9.180000052,
+          9.163000155,
+          9.177000029,
+          9.299000027
+        ]
+      }
+    },
+    {
+      "off": {
+        "kernel_ms": [
+          15.06799995,
+          10.281999828,
+          9.224999929,
+          9.317999939,
+          9.30899987,
+          9.50299995,
+          9.075999958
+        ]
+      },
+      "on": {
+        "kernel_ms": [
+          9.186000098,
+          9.138999972,
+          9.383999975,
+          9.317999939,
+          9.293999989,
+          9.346999926,
+          9.240999818
+        ],
+        "observed": 201025,
+        "samples": 6931,
+        "strips": 13956,
+        "ns_per_sample": {
+          "resume": 48.3216,
+          "dispatch": 45.7967,
+          "executor": 10.0094,
+          "guards": 23.7219,
+          "body": 177.7281,
+          "publish": 18.4136,
+          "vm_return": 8.783,
+          "unwind": 11.4943
+        }
+      }
+    },
+    {
+      "on": {
+        "kernel_ms": [
+          9.503999958,
+          9.314000141,
+          9.21300007,
+          9.054000024,
+          9.218999883,
+          9.220000124,
+          9.013999952
+        ],
+        "observed": 201025,
+        "samples": 6931,
+        "strips": 13956,
+        "ns_per_sample": {
+          "resume": 46.1513,
+          "dispatch": 44.7025,
+          "executor": 9.829,
+          "guards": 22.0807,
+          "body": 181.6958,
+          "publish": 18.6902,
+          "vm_return": 9.4623,
+          "unwind": 12.2938
+        }
+      },
+      "off": {
+        "kernel_ms": [
+          9.274000069,
+          9.010000154,
+          9.522000095,
+          9.635000024,
+          9.391999803,
+          9.273000062,
+          9.305999847
+        ]
+      }
+    }
+  ]
+}

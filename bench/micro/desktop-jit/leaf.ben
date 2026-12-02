@@ -1,0 +1,6 @@
+# AI-authored fixed leaf for the isolated desktop loader probe.
+(defn desktop-leaf [x y]
+  (def a (+ x y))
+  (def b (* a a))
+  (def c (- b y))
+  (+ c 3))

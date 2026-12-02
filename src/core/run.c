@@ -26,6 +26,15 @@
 #include "state.h"
 #endif
 
+#if defined(BENDER_EV) && defined(BENDER_ROOT_TURN_REUSE)
+#ifdef BENDER_AMALG
+static
+#elif defined(__GNUC__) && !defined(_WIN32)
+__attribute__((visibility("hidden")))
+#endif
+void bender_root_turn_driver(void);
+#endif
+
 /* Run a string of code. The return value is a set of error flags, BENDER_DO_ERROR_RUNTIME, BENDER_DO_ERROR_COMPILE, and BENDER_DOR_ERROR_PARSE if
  * any errors were encountered in those phases. More information is printed to stderr. */
 int bender_dobytes(BenderTable *env, const uint8_t *bytes, int32_t len, const char *sourcePath, Bender *out) {
@@ -154,7 +163,11 @@ int bender_loop_fiber(BenderFiber *fiber) {
 #ifdef BENDER_EV
     bender_vm.root_exit_fiber = fiber;
     bender_schedule(fiber, bender_wrap_nil());
+#ifdef BENDER_ROOT_TURN_REUSE
+    bender_root_turn_driver();
+#else
     bender_loop();
+#endif
     status = bender_fiber_status(fiber);
 #else
     Bender out;

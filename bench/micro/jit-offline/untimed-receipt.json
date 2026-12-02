@@ -1,0 +1,1629 @@
+{
+  "authorship": "AI-authored offline executor experiment under user direction",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "env": {
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_TIMESLICE": "1",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_SCALAR_STRIPS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "BENDER_TOOLS": "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/aot-root/tools"
+  },
+  "aot_only_env": {
+    "BENDER_EXEC_DEBUG": "1"
+  },
+  "scheduler_default_quantum_credits": 200,
+  "commands": {
+    "revision": {
+      "argv": [
+        "git",
+        "rev-parse",
+        "HEAD"
+      ],
+      "exit_status": 0
+    },
+    "vm-version": {
+      "argv": [
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/bender",
+        "-v"
+      ],
+      "exit_status": 0
+    },
+    "cc-version": {
+      "argv": [
+        "/usr/bin/cc",
+        "--version"
+      ],
+      "exit_status": 0
+    },
+    "normal-aot": {
+      "argv": [
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/bender",
+        "--aot",
+        "bench/micro/upstream/bender/perf.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/normal"
+      ],
+      "exit_status": 0
+    },
+    "extract": {
+      "argv": [
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/bender",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/bench/micro/jit-offline/extract.ben",
+        "bench/micro/upstream/bender/perf.ben",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6",
+        "adapter",
+        "3:fib",
+        "4:parseintperf",
+        "5:mandel",
+        "6:mandelperf",
+        "7:qsort!",
+        "8:sortperf",
+        "9:pisum",
+        "11:randn-state",
+        "12:randn!",
+        "13:fill-randn!",
+        "14:matmul!",
+        "15:gram!",
+        "16:trace4",
+        "17:mean",
+        "18:sample-std",
+        "19:randmatstat",
+        "20:cblas_dgemm",
+        "21:buffer-rand!",
+        "22:randmatmul",
+        "23:printfd"
+      ],
+      "exit_status": 0
+    },
+    "compile-unit-5": {
+      "argv": [
+        "/usr/bin/cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/src/include",
+        "-c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/5.unit.c",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/5.unit.o"
+      ],
+      "exit_status": 0
+    },
+    "link-unit-5": {
+      "argv": [
+        "/usr/bin/cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/unit-link.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/5.unit.o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/unit-link-5"
+      ],
+      "exit_status": 0
+    },
+    "run-unit-link-5": {
+      "argv": [
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/unit-link-5"
+      ],
+      "exit_status": 0
+    },
+    "compile-unit-9": {
+      "argv": [
+        "/usr/bin/cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/src/include",
+        "-c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/9.unit.c",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/9.unit.o"
+      ],
+      "exit_status": 0
+    },
+    "link-unit-9": {
+      "argv": [
+        "/usr/bin/cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/unit-link.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/9.unit.o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/unit-link-9"
+      ],
+      "exit_status": 0
+    },
+    "run-unit-link-9": {
+      "argv": [
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/unit-link-9"
+      ],
+      "exit_status": 0
+    },
+    "normal-run": {
+      "argv": [
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/normal"
+      ],
+      "exit_status": 0
+    },
+    "untimed-aot": {
+      "argv": [
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/bender",
+        "--aot",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/perf-untimed.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed"
+      ],
+      "exit_status": 0
+    },
+    "words-normal": {
+      "argv": [
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/bender",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/bench/micro/jit-offline/extract.ben",
+        "bench/micro/upstream/bender/perf.ben",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/words-normal",
+        "words",
+        "0:thunk",
+        "1:clock",
+        "2:timeit",
+        "3:fib",
+        "4:parseintperf",
+        "5:mandel",
+        "6:mandelperf",
+        "7:qsort!",
+        "8:sortperf",
+        "9:pisum",
+        "10:fill-rand!",
+        "11:randn-state",
+        "12:randn!",
+        "13:fill-randn!",
+        "14:matmul!",
+        "15:gram!",
+        "16:trace4",
+        "17:mean",
+        "18:sample-std",
+        "19:randmatstat",
+        "20:cblas_dgemm",
+        "21:buffer-rand!",
+        "22:randmatmul",
+        "23:printfd",
+        "24:main",
+        "25:<anon-25>",
+        "26:<anon-26>",
+        "27:<anon-27>",
+        "28:<anon-28>",
+        "29:<anon-29>",
+        "30:<anon-30>"
+      ],
+      "exit_status": 0
+    },
+    "words-untimed": {
+      "argv": [
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/bender",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/bench/micro/jit-offline/extract.ben",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/perf-untimed.ben",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/words-untimed",
+        "words",
+        "0:thunk",
+        "1:clock",
+        "2:timeit",
+        "3:fib",
+        "4:parseintperf",
+        "5:mandel",
+        "6:mandelperf",
+        "7:qsort!",
+        "8:sortperf",
+        "9:pisum",
+        "10:fill-rand!",
+        "11:randn-state",
+        "12:randn!",
+        "13:fill-randn!",
+        "14:matmul!",
+        "15:gram!",
+        "16:trace4",
+        "17:mean",
+        "18:sample-std",
+        "19:randmatstat",
+        "20:cblas_dgemm",
+        "21:buffer-rand!",
+        "22:randmatmul",
+        "23:printfd",
+        "24:main",
+        "25:<anon-25>",
+        "26:<anon-26>",
+        "27:<anon-27>",
+        "28:<anon-28>",
+        "29:<anon-29>",
+        "30:<anon-30>"
+      ],
+      "exit_status": 0
+    },
+    "compile-link-untimed-aot-observed": {
+      "argv": [
+        "/usr/bin/cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed-aot-observed.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed-aot-observed"
+      ],
+      "exit_status": 0
+    },
+    "untimed-aot-observed-run": {
+      "argv": [
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed-aot-observed",
+        "--work-profile",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed-aot-observed.work.json"
+      ],
+      "exit_status": 0
+    },
+    "compile-link-untimed-adapter-observed": {
+      "argv": [
+        "/usr/bin/cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-w",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/tree/src/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed-adapter-observed.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/libbender.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed-adapter-observed"
+      ],
+      "exit_status": 0
+    },
+    "untimed-adapter-observed-run": {
+      "argv": [
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed-adapter-observed",
+        "--work-profile",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed-adapter-observed.work.json"
+      ],
+      "exit_status": 0
+    }
+  },
+  "reference": {
+    "return_values": {
+      "recursion_fibonacci": "6765",
+      "parse_integers": "2002148758",
+      "userfunc_mandelbrot": "14791",
+      "recursion_quicksort": "0.48583715455486565",
+      "iteration_pi_sum": "1.6448340718480652",
+      "matrix_statistics": "0.8104067694291972",
+      "matrix_multiply": "251.759215809403",
+      "print_to_file": "100000"
+    },
+    "print_bytes": 1177795,
+    "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808"
+  },
+  "runtime_inputs": {
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/bender": "bcc2689fbfc2745de7bbb173b209ae24a27831546ab543cc6d3735dc79e8d42d",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/libbender.a": "e6bd9ed5dc50a32b9523e2995d07f44c5f4b6f47637959821e3764e8a2c1335e",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/eight-demand.4100LiDz/jit-tree/build/bender.h": "792c6ff45809e6d6e61828f55ebfad94f6a2a051e844e73691ce7956b90b1d8a"
+  },
+  "inputs_sha256": {
+    "bench/micro/upstream/bender/perf.ben": "000c61e0c4535d7551d6e9637c83edfd1243a2e7e78c337f35bcb705886c5aca",
+    "tools/jit-executor-unit.ben": "dd84d2e862e05f5eae6519f703ebcaa528cf3ff8e4f8e7b0ff0cf12302fac77a",
+    "bench/micro/jit-offline/extract.ben": "f086a19e02b1ce6b31173bb205cdd8186cdc0df70c6d9ce8906ed2ec723b2192",
+    "bench/micro/jit-offline/run.py": "3966ab4458d2b42cb57f1203bab92ad398fa2b65feeffd5dcbb4ec8e68ae3f70",
+    "bench/micro/vm-pgo/results-2026-12-01.json": "f6502b4c121dc34438b903d7d74d465536166eae5a0e51577c1b4408acc364c3",
+    "bench/micro/jit-offline/receipt.json": "4266fb2453e1b9a00233085df1cf57d2374d36b8689722b451a3d14d3311ad6a",
+    "tools/loop-executor.ben": "87f86edcba0b5a29b38ae966c91ec3f6f70f4139f62951b33b583d009d302eb5",
+    "tools/callgraph-executors.ben": "c46ffa7bd26d00f5ec9f272acfb9f5dd9d887979b360e191538d2f41eeb75b86",
+    "tools/callgraph-native-lib.ben": "d8b23db35b01137369ee89fba4c02f33820847fd50c1c032b6c0db58e4d4b401",
+    "tools/mkimage.ben": "0ef3c9aabecbb1a83997eb1f335c44f098d4d89a54063ed917d59e36fbfbb065",
+    "tools/work-profile-template.c": "fedb25fcb1871b113ce5ce6ab5ccf9536780e4a8feecda282f943a20196d8ceb",
+    "src/core/state.h": "b33243041afa4e5787b2aefc1b49fcfe7e643a2d0e884fa590f6f99504fe35b5"
+  },
+  "revision": "54ab9a7a735682de308a268aca0bf91050c9eb8d",
+  "vm_reported_version": "1.43.0-dev-df03d86f7",
+  "cc": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+  "real_clock_observation": {
+    "receipt_sha256": "4266fb2453e1b9a00233085df1cf57d2374d36b8689722b451a3d14d3311ad6a",
+    "varying_executor_id": 2,
+    "timeit_ops_left_right": {
+      "aot-vs-adapter": [
+        594,
+        593
+      ],
+      "aot-observed-repeat-1": [
+        594,
+        586
+      ],
+      "aot-observed-repeat-2": [
+        594,
+        587
+      ]
+    }
+  },
+  "benchmarks": {
+    "recursion_fibonacci": {
+      "primary": 3,
+      "helpers": [],
+      "aot_emitted_ids": [],
+      "substituted_active_ids": []
+    },
+    "parse_integers": {
+      "primary": 4,
+      "helpers": [],
+      "aot_emitted_ids": [],
+      "substituted_active_ids": []
+    },
+    "userfunc_mandelbrot": {
+      "primary": 6,
+      "helpers": [
+        5
+      ],
+      "aot_emitted_ids": [
+        6,
+        5
+      ],
+      "substituted_active_ids": [
+        5
+      ]
+    },
+    "recursion_quicksort": {
+      "primary": 8,
+      "helpers": [
+        7
+      ],
+      "aot_emitted_ids": [
+        8
+      ],
+      "substituted_active_ids": []
+    },
+    "iteration_pi_sum": {
+      "primary": 9,
+      "helpers": [],
+      "aot_emitted_ids": [
+        9
+      ],
+      "substituted_active_ids": [
+        9
+      ]
+    },
+    "matrix_statistics": {
+      "primary": 19,
+      "helpers": [
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "aot_emitted_ids": [
+        19,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "substituted_active_ids": []
+    },
+    "matrix_multiply": {
+      "primary": 22,
+      "helpers": [
+        20,
+        21
+      ],
+      "aot_emitted_ids": [
+        22,
+        21
+      ],
+      "substituted_active_ids": []
+    },
+    "print_to_file": {
+      "primary": 23,
+      "helpers": [],
+      "aot_emitted_ids": [
+        23
+      ],
+      "substituted_active_ids": []
+    }
+  },
+  "callgraph_log_sha256": "d6beace20bb48bf910a9e247e01b22634e48850915d69fc1cdd9cf713da1fa83",
+  "aot": {
+    "image_c_sha256": "ab60d565260658cce588bf244259ebd2ef266017956b2e3d1106cfde6b447328",
+    "native_c_sha256": "40520370ea23df231d457e47541b3b376dba54125855cb569ae1b8913e2df79c",
+    "executors": {
+      "2": "timeit",
+      "5": "mandel",
+      "6": "mandelperf",
+      "8": "sortperf",
+      "9": "pisum",
+      "10": "fill-rand!",
+      "12": "randn!",
+      "13": "fill-randn!",
+      "14": "matmul!",
+      "15": "gram!",
+      "16": "trace4",
+      "17": "mean",
+      "18": "sample-std",
+      "19": "randmatstat",
+      "21": "buffer-rand!",
+      "22": "randmatmul",
+      "23": "printfd"
+    },
+    "native_continuations": [],
+    "tier_a_kernels": 0,
+    "noncontributing_executors": {
+      "2": "timeit",
+      "10": "fill-rand!"
+    },
+    "substituted_c_sha256": "40520370ea23df231d457e47541b3b376dba54125855cb569ae1b8913e2df79c"
+  },
+  "definitions": {
+    "3": {
+      "name": "fib",
+      "arity": 1,
+      "slots": 6,
+      "instructions": 10,
+      "shape": {
+        "backedge": "no-loop",
+        "loop_eligibility": "not-loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=false leaf=false calls=0 region=true namebucket=1 envs=0 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "unhandled op lds"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit-leaf"
+      },
+      "tier_b": "not emitted",
+      "disassembled_words_sha256": "df37736c83ee3f29e84653b4554434a776405d97f83dc1b5f2bd561a33affc37",
+      "disassembly_sha256": "b3c7e2224321fada33276a2e788b10ee6f29b6834660158c7effdccb2fab3b84",
+      "selected_image_body": "VM fallback",
+      "activated_in_both_images": false
+    },
+    "4": {
+      "name": "parseintperf",
+      "arity": 1,
+      "slots": 9,
+      "instructions": 30,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "not-loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=false leaf=false calls=0 region=true namebucket=1 envs=0 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "not emitted",
+      "disassembled_words_sha256": "e16607e0c55f4bebdba19b93335efc6133a896127fe239f76601ba68195ec575",
+      "disassembly_sha256": "0edbfc20d941ec1d3589e358a396ee7aadd169d3eeb103ed6e35b80c2d490189",
+      "selected_image_body": "VM fallback",
+      "activated_in_both_images": false
+    },
+    "5": {
+      "name": "mandel",
+      "arity": 2,
+      "slots": 9,
+      "instructions": 23,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=0 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "ok",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "dd7b5ec82724f4cdc800a530dba8709b50b29044e8df186ea3586813a1bf3c06",
+      "unit": {
+        "unit_c_sha256": "076c0642a6bde5f81cc71b001114712ecacfea6872216ae5bd6205a1e4971cea",
+        "object_sha256": "ccf77dd3e6b76dbd6834fdba62c5235185718b5ea3639f64354ab032bef0cecd",
+        "getter_smoke_binary_sha256": "fdab10aeed73bb4204deba5d81ce1af6dc3468086beb488e88833d1dbc538f00"
+      },
+      "comparison": {
+        "status": "identical",
+        "body_bytes": 6236,
+        "body_sha256": "965ebc0ef550304351a9d18a90908666cb82efd60d380d19fd647fc0fd894dfb",
+        "aot_anchored_slot_sha256": "965ebc0ef550304351a9d18a90908666cb82efd60d380d19fd647fc0fd894dfb",
+        "aot_words_sha256": "fff5f880c23fdd1813a773a26b21ed8bf18bbb6d1e6f363c4e0397f6ad967a44",
+        "aot_byte_span": [
+          35787,
+          42023
+        ],
+        "aot_body_sha256": "965ebc0ef550304351a9d18a90908666cb82efd60d380d19fd647fc0fd894dfb"
+      },
+      "selected_image_body": "adapter substitution",
+      "activated_in_both_images": true
+    },
+    "6": {
+      "name": "mandelperf",
+      "arity": 0,
+      "slots": 11,
+      "instructions": 22,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=1 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "7442ee2e0138835dca49a283a727acd7d5a6b05bca32761d8c36f0b3d96f7bbb",
+      "disassembly_sha256": "79bc406737874ea02db0852ccad54aac65f9648ec3033e88baf98255b87170f5",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "7": {
+      "name": "qsort!",
+      "arity": 3,
+      "slots": 14,
+      "instructions": 39,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "not-loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=false leaf=false calls=0 region=true namebucket=1 envs=0 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "not emitted",
+      "disassembled_words_sha256": "5ee7d902e1e6b59b103033428a49904ccb89bbcfdd98621f4a926810cf643ae8",
+      "disassembly_sha256": "7fa20b4624dd39e4282d0a64cfdb2580c48ff89dda50119fdfb5b13a2b18c0d8",
+      "selected_image_body": "VM fallback",
+      "activated_in_both_images": false
+    },
+    "8": {
+      "name": "sortperf",
+      "arity": 1,
+      "slots": 8,
+      "instructions": 24,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=1 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "0ce3257f3f0d12eca82fb01c87c9795dacb3ffe8585c1b13317f725405c0a9af",
+      "disassembly_sha256": "da7bc7013c881302ed011abc6148d594bffba27b46dc3b9b2eb647b83d8d954d",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "9": {
+      "name": "pisum",
+      "arity": 0,
+      "slots": 10,
+      "instructions": 23,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=1 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "ok",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "e6a753965ad3f4fe44207c8d71f0c439e5e7c27a0386c921b24de667e41ed845",
+      "unit": {
+        "unit_c_sha256": "f42525286eef08d4f5b06064bf86e1a0643299878b98342529268240bbfbf7f5",
+        "object_sha256": "485a123b516b50e01bfe9ae01aeee00aceb32c8099f7fd47ad88bbf130843db5",
+        "getter_smoke_binary_sha256": "0e1d31224f631979234e5e1d312d8279642682be7c9277e86e271c407c4ed890"
+      },
+      "comparison": {
+        "status": "identical",
+        "body_bytes": 10638,
+        "body_sha256": "3a8bf25975063e7a7cf9a4acfa1982be25929f5094ac2174d85640eef9c19936",
+        "aot_anchored_slot_sha256": "3a8bf25975063e7a7cf9a4acfa1982be25929f5094ac2174d85640eef9c19936",
+        "aot_words_sha256": "5b79632ccf22152ac7e466374ac75c3f093ef93bea7790bee2f69e598beb41fc",
+        "aot_byte_span": [
+          71744,
+          82382
+        ],
+        "aot_body_sha256": "3a8bf25975063e7a7cf9a4acfa1982be25929f5094ac2174d85640eef9c19936"
+      },
+      "selected_image_body": "adapter substitution",
+      "activated_in_both_images": true
+    },
+    "11": {
+      "name": "randn-state",
+      "arity": 0,
+      "slots": 2,
+      "instructions": 5,
+      "shape": {
+        "backedge": "no-loop",
+        "loop_eligibility": "not-loop-eligible",
+        "leaf_eligibility": "leaf-eligible"
+      },
+      "aot_debug": "eligible= leaf=false calls=0 region=true namebucket=1 envs=0 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "zero-arity: no ABI inputs (a thunk's inputs live in its captured env): params [] ret ?"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :not-closed-arithmetic-leaf}",
+        "entrypoint": "emit-leaf"
+      },
+      "tier_b": "not emitted",
+      "disassembled_words_sha256": "0e033e0e2f8069e1884ca5b1fe121e0fdfc89122d19154197747921128477a21",
+      "disassembly_sha256": "d4b7f75fe521000f9d40968c33e42513469c3f6f14f0f4322142fd342e6c82b5",
+      "selected_image_body": "VM fallback",
+      "activated_in_both_images": false
+    },
+    "12": {
+      "name": "randn!",
+      "arity": 2,
+      "slots": 9,
+      "instructions": 43,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=false namebucket=1 envs=0 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "56ac8157fabdc68a0acfa7cdf2ddf0ec117561acbcb37a6fa7550c686e7e23e5",
+      "disassembly_sha256": "cfb3b39f585b6d28cd668a6313e8aca4a011f8f9e4d398f1fcb0d9ceed693e0d",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "13": {
+      "name": "fill-randn!",
+      "arity": 3,
+      "slots": 8,
+      "instructions": 11,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=1 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "90b3eff7efc104181e4840bc13ef0510d2c8495739370c038dc8401d341eb6d3",
+      "disassembly_sha256": "3eb8f504f4a421596b746197e1278e684a8e767d834d99d4f42b8f421c41d9be",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "14": {
+      "name": "matmul!",
+      "arity": 4,
+      "slots": 17,
+      "instructions": 38,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=0 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "3ff61326263e6ca0c852ea97894ce8c6f29f931849ee838793cdd6be1c1aeb29",
+      "disassembly_sha256": "516433666599665a64f20d7681b6eaddfa86208396dcdb142b1a1a9fe0c077fc",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "15": {
+      "name": "gram!",
+      "arity": 4,
+      "slots": 16,
+      "instructions": 30,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=0 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "3047955d3c04ede10031fa504dfd3391c4d5e81713ac07315a4a465f2425519b",
+      "disassembly_sha256": "dc194cbd600422dc575251b0a15d9d0ba021ba8787bdd6cac4f4beb5eb1db89b",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "16": {
+      "name": "trace4",
+      "arity": 2,
+      "slots": 9,
+      "instructions": 29,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=1 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "c67aef56b45a46a4cc32e817921f3fdc60a66707a57fd21f2279b66e1c765fb5",
+      "disassembly_sha256": "c347afaf9e5e5f1ab5383b2eb84b3afe406b8c40837bcc420929701dc5d42639",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "17": {
+      "name": "mean",
+      "arity": 1,
+      "slots": 6,
+      "instructions": 12,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=0 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "12a62004f25184ddf6db06198e14950546754151fe825e8f30d6cdb4552be3fc",
+      "disassembly_sha256": "a3e9204b23737bafeac7597b469f70393191cee6007cd1a2d55661ce16047380",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "18": {
+      "name": "sample-std",
+      "arity": 1,
+      "slots": 8,
+      "instructions": 19,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=false namebucket=1 envs=1 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "28b247fac59716a0910db4c03791f9454e64305962eed5d71c4a7f89ef440c59",
+      "disassembly_sha256": "ec145b0dd18a9e186446383486b051817b7553a2c2d0c13907bf11df7171175b",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "19": {
+      "name": "randmatstat",
+      "arity": 1,
+      "slots": 25,
+      "instructions": 163,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=1 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "2902fd75903076180397dcccdffc0a9b3cb172803348fa79b43d8c93704d41ae",
+      "disassembly_sha256": "5efee4531a1d094fce342ab4dc312def334e3f400da3dd91293d8548f67a51d4",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "20": {
+      "name": "cblas_dgemm",
+      "arity": 14,
+      "slots": 16,
+      "instructions": 10,
+      "shape": {
+        "backedge": "no-loop",
+        "loop_eligibility": "not-loop-eligible",
+        "leaf_eligibility": "leaf-eligible"
+      },
+      "aot_debug": "eligible= leaf=false calls=0 region=true namebucket=1 envs=1 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "param type not in the ABI set: unknown: params [long long long long long long long ? long ? long long ? long] ret ?"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :not-closed-arithmetic-leaf}",
+        "entrypoint": "emit-leaf"
+      },
+      "tier_b": "not emitted",
+      "disassembled_words_sha256": "935e491368992d5c4aabfe142daa448988e4394b6651a272a32f956f9cae5a10",
+      "disassembly_sha256": "141d2b261301f1ad78f63b1ce68562205e414b486bc9c351c48b5f53c3f21b3b",
+      "selected_image_body": "VM fallback",
+      "activated_in_both_images": false
+    },
+    "21": {
+      "name": "buffer-rand!",
+      "arity": 3,
+      "slots": 8,
+      "instructions": 12,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=0 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "a8a688a6d1a098a237ad83603f4eea771e48bd8c6e4c2ef2ce730a51d48fc244",
+      "disassembly_sha256": "e1d19cf31fcbfc1976c34a2c76005f869c0f48b57d640372d9fa6c7c3025c1aa",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "22": {
+      "name": "randmatmul",
+      "arity": 1,
+      "slots": 11,
+      "instructions": 46,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=1 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "559a0a275c08fb6428240980f9c4e3aa879a9484df83ad61943d6efa7882c2c6",
+      "disassembly_sha256": "c079e0eb7ca46d90588d3b5ca6c7b2f5438236ec27e3d5935e8c55d2f0548a0f",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    },
+    "23": {
+      "name": "printfd",
+      "arity": 1,
+      "slots": 9,
+      "instructions": 36,
+      "shape": {
+        "backedge": "loop",
+        "loop_eligibility": "loop-eligible",
+        "leaf_eligibility": "not-leaf-eligible"
+      },
+      "aot_debug": "eligible=true leaf=false calls=0 region=true namebucket=1 envs=1 defs=0 words=y vararg=false",
+      "tier_a": {
+        "status": "refused",
+        "reason": "loop requires resumable VM quantum polls"
+      },
+      "adapter": {
+        "status": "refused",
+        "refusal_jdn": "{:ok false :reason :unsupported-call}",
+        "entrypoint": "emit"
+      },
+      "tier_b": "emitted",
+      "disassembled_words_sha256": "9824ce265558c5d3c6989209c0008784c208c2826b47939ce42d8c1fa3732da5",
+      "disassembly_sha256": "6b8ff3897121109786f61767d0b7aa62e160135378a3c5fabea497b0b0c56e42",
+      "selected_image_body": "AOT fallback",
+      "activated_in_both_images": true
+    }
+  },
+  "substituted_ids": [
+    5,
+    9
+  ],
+  "validation": {
+    "normal": {
+      "oracle": "passed",
+      "return_values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+      "binary_sha256": "dd7fb9d8281cb29f0d01a6ecb5d004dd1d0b0d96cc9afcc4a66b439c6a03cd0c",
+      "stderr": "native_init: available 17 frame executors\n"
+    },
+    "untimed-aot-observed": {
+      "oracle": "passed",
+      "return_values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+      "binary_sha256": "e9995989a1b7389eed02ca5db92f64d0af876085198882e9dd0f4009c6581601",
+      "stderr": "native_init: available 17 frame executors\njit-offline-clock calls=80\nwork-profile: interpreted=43237512 native-ops=2215533528 vm-exits=32842374 chained=0 (/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed-aot-observed.work.json)\n",
+      "clock_calls": 80,
+      "work": {
+        "deterministic": {
+          "interpreted_dispatches": 43237512,
+          "interpreted_calls": 819687,
+          "chained_calls": 0,
+          "native_ops": 2215533528,
+          "native_entries": 35487954,
+          "vm_exits": 32842374,
+          "native_boundary_exits": 977219,
+          "continuation_refusals": 0
+        },
+        "advisory_gc": {
+          "allocations": 686114,
+          "requested_bytes": 25188807,
+          "barrier_calls": 119945579,
+          "major_cycles": 53,
+          "minor_cycles": 1,
+          "fiber_minor_cycles": 18,
+          "process_minor_cycles": 0
+        },
+        "all_executors": [
+          {
+            "id": 2,
+            "name": "timeit",
+            "entries": 96,
+            "ops": 576,
+            "vm_exits": 0,
+            "chained_calls": 0
+          },
+          {
+            "id": 5,
+            "name": "mandel",
+            "entries": 3729,
+            "ops": 1627596,
+            "vm_exits": 3276,
+            "chained_calls": 0
+          },
+          {
+            "id": 6,
+            "name": "mandelperf",
+            "entries": 3426,
+            "ops": 20838,
+            "vm_exits": 3408,
+            "chained_calls": 0
+          },
+          {
+            "id": 8,
+            "name": "sortperf",
+            "entries": 30168,
+            "ops": 210246,
+            "vm_exits": 0,
+            "chained_calls": 0
+          },
+          {
+            "id": 9,
+            "name": "pisum",
+            "entries": 150775,
+            "ops": 240183811,
+            "vm_exits": 6,
+            "chained_calls": 0
+          },
+          {
+            "id": 10,
+            "name": "fill-rand!",
+            "entries": 0,
+            "ops": 0,
+            "vm_exits": 0,
+            "chained_calls": 0
+          },
+          {
+            "id": 12,
+            "name": "randn!",
+            "entries": 1671572,
+            "ops": 14615887,
+            "vm_exits": 898481,
+            "chained_calls": 0
+          },
+          {
+            "id": 13,
+            "name": "fill-randn!",
+            "entries": 629988,
+            "ops": 4901988,
+            "vm_exits": 24000,
+            "chained_calls": 0
+          },
+          {
+            "id": 14,
+            "name": "matmul!",
+            "entries": 1744379,
+            "ops": 1508022645,
+            "vm_exits": 24000,
+            "chained_calls": 0
+          },
+          {
+            "id": 15,
+            "name": "gram!",
+            "entries": 299228,
+            "ops": 253314042,
+            "vm_exits": 12000,
+            "chained_calls": 0
+          },
+          {
+            "id": 16,
+            "name": "trace4",
+            "entries": 61923,
+            "ops": 1704000,
+            "vm_exits": 12000,
+            "chained_calls": 0
+          },
+          {
+            "id": 17,
+            "name": "mean",
+            "entries": 144,
+            "ops": 72192,
+            "vm_exits": 24,
+            "chained_calls": 0
+          },
+          {
+            "id": 18,
+            "name": "sample-std",
+            "entries": 66,
+            "ops": 48072,
+            "vm_exits": 6,
+            "chained_calls": 0
+          },
+          {
+            "id": 19,
+            "name": "randmatstat",
+            "entries": 78224,
+            "ops": 8796955,
+            "vm_exits": 0,
+            "chained_calls": 0
+          },
+          {
+            "id": 21,
+            "name": "buffer-rand!",
+            "entries": 24180916,
+            "ops": 120180940,
+            "vm_exits": 12,
+            "chained_calls": 0
+          },
+          {
+            "id": 22,
+            "name": "randmatmul",
+            "entries": 6030177,
+            "ops": 54030309,
+            "vm_exits": 6,
+            "chained_calls": 0
+          },
+          {
+            "id": 23,
+            "name": "printfd",
+            "entries": 603143,
+            "ops": 7803431,
+            "vm_exits": 0,
+            "chained_calls": 0
+          }
+        ]
+      },
+      "native_tu_sha256": "f07cc5fa442b037796091951351ce58f8391bb86316835335351e7af844e681d"
+    },
+    "untimed-adapter-observed": {
+      "oracle": "passed",
+      "return_values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+      "binary_sha256": "68598db54ce4f0f8a3e081aee3724bf4f65734d1a41a777ff474b957194b64b1",
+      "stderr": "native_init: available 17 frame executors\njit-offline-clock calls=80\nwork-profile: interpreted=43237512 native-ops=2215533528 vm-exits=32842374 chained=0 (/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/jit-offline-mci1lgn6/untimed-adapter-observed.work.json)\n",
+      "clock_calls": 80,
+      "work": {
+        "deterministic": {
+          "interpreted_dispatches": 43237512,
+          "interpreted_calls": 819687,
+          "chained_calls": 0,
+          "native_ops": 2215533528,
+          "native_entries": 35487954,
+          "vm_exits": 32842374,
+          "native_boundary_exits": 977219,
+          "continuation_refusals": 0
+        },
+        "advisory_gc": {
+          "allocations": 686114,
+          "requested_bytes": 25188851,
+          "barrier_calls": 119945579,
+          "major_cycles": 53,
+          "minor_cycles": 1,
+          "fiber_minor_cycles": 18,
+          "process_minor_cycles": 0
+        },
+        "all_executors": [
+          {
+            "id": 2,
+            "name": "timeit",
+            "entries": 96,
+            "ops": 576,
+            "vm_exits": 0,
+            "chained_calls": 0
+          },
+          {
+            "id": 5,
+            "name": "mandel",
+            "entries": 3729,
+            "ops": 1627596,
+            "vm_exits": 3276,
+            "chained_calls": 0
+          },
+          {
+            "id": 6,
+            "name": "mandelperf",
+            "entries": 3426,
+            "ops": 20838,
+            "vm_exits": 3408,
+            "chained_calls": 0
+          },
+          {
+            "id": 8,
+            "name": "sortperf",
+            "entries": 30168,
+            "ops": 210246,
+            "vm_exits": 0,
+            "chained_calls": 0
+          },
+          {
+            "id": 9,
+            "name": "pisum",
+            "entries": 150775,
+            "ops": 240183811,
+            "vm_exits": 6,
+            "chained_calls": 0
+          },
+          {
+            "id": 10,
+            "name": "fill-rand!",
+            "entries": 0,
+            "ops": 0,
+            "vm_exits": 0,
+            "chained_calls": 0
+          },
+          {
+            "id": 12,
+            "name": "randn!",
+            "entries": 1671572,
+            "ops": 14615887,
+            "vm_exits": 898481,
+            "chained_calls": 0
+          },
+          {
+            "id": 13,
+            "name": "fill-randn!",
+            "entries": 629988,
+            "ops": 4901988,
+            "vm_exits": 24000,
+            "chained_calls": 0
+          },
+          {
+            "id": 14,
+            "name": "matmul!",
+            "entries": 1744379,
+            "ops": 1508022645,
+            "vm_exits": 24000,
+            "chained_calls": 0
+          },
+          {
+            "id": 15,
+            "name": "gram!",
+            "entries": 299228,
+            "ops": 253314042,
+            "vm_exits": 12000,
+            "chained_calls": 0
+          },
+          {
+            "id": 16,
+            "name": "trace4",
+            "entries": 61923,
+            "ops": 1704000,
+            "vm_exits": 12000,
+            "chained_calls": 0
+          },
+          {
+            "id": 17,
+            "name": "mean",
+            "entries": 144,
+            "ops": 72192,
+            "vm_exits": 24,
+            "chained_calls": 0
+          },
+          {
+            "id": 18,
+            "name": "sample-std",
+            "entries": 66,
+            "ops": 48072,
+            "vm_exits": 6,
+            "chained_calls": 0
+          },
+          {
+            "id": 19,
+            "name": "randmatstat",
+            "entries": 78224,
+            "ops": 8796955,
+            "vm_exits": 0,
+            "chained_calls": 0
+          },
+          {
+            "id": 21,
+            "name": "buffer-rand!",
+            "entries": 24180916,
+            "ops": 120180940,
+            "vm_exits": 12,
+            "chained_calls": 0
+          },
+          {
+            "id": 22,
+            "name": "randmatmul",
+            "entries": 6030177,
+            "ops": 54030309,
+            "vm_exits": 6,
+            "chained_calls": 0
+          },
+          {
+            "id": 23,
+            "name": "printfd",
+            "entries": 603143,
+            "ops": 7803431,
+            "vm_exits": 0,
+            "chained_calls": 0
+          }
+        ]
+      },
+      "native_tu_sha256": "f07cc5fa442b037796091951351ce58f8391bb86316835335351e7af844e681d"
+    }
+  },
+  "untimed": {
+    "source_sha256": "cb98aae4ac2912a352a2422512382eb3f6305e6774af33bf4254a89872d5fe9f",
+    "clock_calls": 80,
+    "image_c_sha256": "2c32ba3dd323dea04e20e88baabffa98d4f380a865aa57803170eb00f87b4bc6",
+    "native_c_sha256": "40520370ea23df231d457e47541b3b376dba54125855cb569ae1b8913e2df79c",
+    "definition_words": {
+      "0": {
+        "name": "thunk",
+        "normal_sha256": "0137cc2bed20ed2346bbdab77faed7e4a049e946d1a8b5c2ac610c099b8a1802",
+        "untimed_sha256": "0137cc2bed20ed2346bbdab77faed7e4a049e946d1a8b5c2ac610c099b8a1802"
+      },
+      "1": {
+        "name": "clock",
+        "normal_sha256": "ab8392b4d29bd0d90d980cd2525a199ba0d67afeb0ed41a58dfb9ae733e5b2b3",
+        "untimed_sha256": "b66a22f1dfb8728832c7828bcaa00b823c2419eb771ae5359f0ba571d7fc2dd8"
+      },
+      "2": {
+        "name": "timeit",
+        "normal_sha256": "2f04928877dc37f45dabf2c79a88930770da47235cc20de5fc277d034433d373",
+        "untimed_sha256": "2f04928877dc37f45dabf2c79a88930770da47235cc20de5fc277d034433d373"
+      },
+      "3": {
+        "name": "fib",
+        "normal_sha256": "df37736c83ee3f29e84653b4554434a776405d97f83dc1b5f2bd561a33affc37",
+        "untimed_sha256": "df37736c83ee3f29e84653b4554434a776405d97f83dc1b5f2bd561a33affc37"
+      },
+      "4": {
+        "name": "parseintperf",
+        "normal_sha256": "e16607e0c55f4bebdba19b93335efc6133a896127fe239f76601ba68195ec575",
+        "untimed_sha256": "e16607e0c55f4bebdba19b93335efc6133a896127fe239f76601ba68195ec575"
+      },
+      "5": {
+        "name": "mandel",
+        "normal_sha256": "dd7b5ec82724f4cdc800a530dba8709b50b29044e8df186ea3586813a1bf3c06",
+        "untimed_sha256": "dd7b5ec82724f4cdc800a530dba8709b50b29044e8df186ea3586813a1bf3c06"
+      },
+      "6": {
+        "name": "mandelperf",
+        "normal_sha256": "7442ee2e0138835dca49a283a727acd7d5a6b05bca32761d8c36f0b3d96f7bbb",
+        "untimed_sha256": "7442ee2e0138835dca49a283a727acd7d5a6b05bca32761d8c36f0b3d96f7bbb"
+      },
+      "7": {
+        "name": "qsort!",
+        "normal_sha256": "5ee7d902e1e6b59b103033428a49904ccb89bbcfdd98621f4a926810cf643ae8",
+        "untimed_sha256": "5ee7d902e1e6b59b103033428a49904ccb89bbcfdd98621f4a926810cf643ae8"
+      },
+      "8": {
+        "name": "sortperf",
+        "normal_sha256": "0ce3257f3f0d12eca82fb01c87c9795dacb3ffe8585c1b13317f725405c0a9af",
+        "untimed_sha256": "0ce3257f3f0d12eca82fb01c87c9795dacb3ffe8585c1b13317f725405c0a9af"
+      },
+      "9": {
+        "name": "pisum",
+        "normal_sha256": "e6a753965ad3f4fe44207c8d71f0c439e5e7c27a0386c921b24de667e41ed845",
+        "untimed_sha256": "e6a753965ad3f4fe44207c8d71f0c439e5e7c27a0386c921b24de667e41ed845"
+      },
+      "10": {
+        "name": "fill-rand!",
+        "normal_sha256": "0746fb43afbb7a785959d2e831c6a278c38f9ed3231ed96befa620d955321f64",
+        "untimed_sha256": "0746fb43afbb7a785959d2e831c6a278c38f9ed3231ed96befa620d955321f64"
+      },
+      "11": {
+        "name": "randn-state",
+        "normal_sha256": "0e033e0e2f8069e1884ca5b1fe121e0fdfc89122d19154197747921128477a21",
+        "untimed_sha256": "0e033e0e2f8069e1884ca5b1fe121e0fdfc89122d19154197747921128477a21"
+      },
+      "12": {
+        "name": "randn!",
+        "normal_sha256": "56ac8157fabdc68a0acfa7cdf2ddf0ec117561acbcb37a6fa7550c686e7e23e5",
+        "untimed_sha256": "56ac8157fabdc68a0acfa7cdf2ddf0ec117561acbcb37a6fa7550c686e7e23e5"
+      },
+      "13": {
+        "name": "fill-randn!",
+        "normal_sha256": "90b3eff7efc104181e4840bc13ef0510d2c8495739370c038dc8401d341eb6d3",
+        "untimed_sha256": "90b3eff7efc104181e4840bc13ef0510d2c8495739370c038dc8401d341eb6d3"
+      },
+      "14": {
+        "name": "matmul!",
+        "normal_sha256": "3ff61326263e6ca0c852ea97894ce8c6f29f931849ee838793cdd6be1c1aeb29",
+        "untimed_sha256": "3ff61326263e6ca0c852ea97894ce8c6f29f931849ee838793cdd6be1c1aeb29"
+      },
+      "15": {
+        "name": "gram!",
+        "normal_sha256": "3047955d3c04ede10031fa504dfd3391c4d5e81713ac07315a4a465f2425519b",
+        "untimed_sha256": "3047955d3c04ede10031fa504dfd3391c4d5e81713ac07315a4a465f2425519b"
+      },
+      "16": {
+        "name": "trace4",
+        "normal_sha256": "c67aef56b45a46a4cc32e817921f3fdc60a66707a57fd21f2279b66e1c765fb5",
+        "untimed_sha256": "c67aef56b45a46a4cc32e817921f3fdc60a66707a57fd21f2279b66e1c765fb5"
+      },
+      "17": {
+        "name": "mean",
+        "normal_sha256": "12a62004f25184ddf6db06198e14950546754151fe825e8f30d6cdb4552be3fc",
+        "untimed_sha256": "12a62004f25184ddf6db06198e14950546754151fe825e8f30d6cdb4552be3fc"
+      },
+      "18": {
+        "name": "sample-std",
+        "normal_sha256": "28b247fac59716a0910db4c03791f9454e64305962eed5d71c4a7f89ef440c59",
+        "untimed_sha256": "28b247fac59716a0910db4c03791f9454e64305962eed5d71c4a7f89ef440c59"
+      },
+      "19": {
+        "name": "randmatstat",
+        "normal_sha256": "2902fd75903076180397dcccdffc0a9b3cb172803348fa79b43d8c93704d41ae",
+        "untimed_sha256": "2902fd75903076180397dcccdffc0a9b3cb172803348fa79b43d8c93704d41ae"
+      },
+      "20": {
+        "name": "cblas_dgemm",
+        "normal_sha256": "935e491368992d5c4aabfe142daa448988e4394b6651a272a32f956f9cae5a10",
+        "untimed_sha256": "935e491368992d5c4aabfe142daa448988e4394b6651a272a32f956f9cae5a10"
+      },
+      "21": {
+        "name": "buffer-rand!",
+        "normal_sha256": "a8a688a6d1a098a237ad83603f4eea771e48bd8c6e4c2ef2ce730a51d48fc244",
+        "untimed_sha256": "a8a688a6d1a098a237ad83603f4eea771e48bd8c6e4c2ef2ce730a51d48fc244"
+      },
+      "22": {
+        "name": "randmatmul",
+        "normal_sha256": "559a0a275c08fb6428240980f9c4e3aa879a9484df83ad61943d6efa7882c2c6",
+        "untimed_sha256": "559a0a275c08fb6428240980f9c4e3aa879a9484df83ad61943d6efa7882c2c6"
+      },
+      "23": {
+        "name": "printfd",
+        "normal_sha256": "9824ce265558c5d3c6989209c0008784c208c2826b47939ce42d8c1fa3732da5",
+        "untimed_sha256": "9824ce265558c5d3c6989209c0008784c208c2826b47939ce42d8c1fa3732da5"
+      },
+      "24": {
+        "name": "main",
+        "normal_sha256": "3562c65aca0104e014d4339f914a28702289d7d8e1a95c3c98d14d9d5a1194ef",
+        "untimed_sha256": "3562c65aca0104e014d4339f914a28702289d7d8e1a95c3c98d14d9d5a1194ef"
+      },
+      "25": {
+        "name": "<anon-25>",
+        "normal_sha256": "397d8bf63b9de19c3d9386930e0b7814d5675b8f35950548fc303ae10f09ffaa",
+        "untimed_sha256": "397d8bf63b9de19c3d9386930e0b7814d5675b8f35950548fc303ae10f09ffaa"
+      },
+      "26": {
+        "name": "<anon-26>",
+        "normal_sha256": "87d6712eb6824447c612bf04c563b5216c196c38a37f3cb6e8eed117b349cb6b",
+        "untimed_sha256": "87d6712eb6824447c612bf04c563b5216c196c38a37f3cb6e8eed117b349cb6b"
+      },
+      "27": {
+        "name": "<anon-27>",
+        "normal_sha256": "6875d3ee18feebc39d0187b57cc430c39941b3212aeff6450d89984028203146",
+        "untimed_sha256": "6875d3ee18feebc39d0187b57cc430c39941b3212aeff6450d89984028203146"
+      },
+      "28": {
+        "name": "<anon-28>",
+        "normal_sha256": "8de5802a7c299a4257197e1e803ec08050a572c84fa4cde0f476b768b3e1e130",
+        "untimed_sha256": "8de5802a7c299a4257197e1e803ec08050a572c84fa4cde0f476b768b3e1e130"
+      },
+      "29": {
+        "name": "<anon-29>",
+        "normal_sha256": "717643681f9f3d513197b9c1eb794b2379f7ed624916c4606d1a5a93614d3c30",
+        "untimed_sha256": "717643681f9f3d513197b9c1eb794b2379f7ed624916c4606d1a5a93614d3c30"
+      },
+      "30": {
+        "name": "<anon-30>",
+        "normal_sha256": "409c2efcfd4c13ddf2f19d5e273823fe355e64ff60e89a8b19e8bafb88d1c89d",
+        "untimed_sha256": "409c2efcfd4c13ddf2f19d5e273823fe355e64ff60e89a8b19e8bafb88d1c89d"
+      }
+    }
+  },
+  "work_parity_gate": {
+    "equal": true,
+    "totals_left_right": {},
+    "executors_left_right": []
+  },
+  "substituted_activation_gate": {
+    "passed": true,
+    "inactive_ids": []
+  }
+}

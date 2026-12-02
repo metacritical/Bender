@@ -1,0 +1,47 @@
+{
+  "julia": {
+    "argv": [
+      "julia",
+      "--startup-file=no",
+      "-t1",
+      "bench/micro/upstream/julia/perf.jl"
+    ],
+    "wall_s": 2.2698207919020206,
+    "stdout": "julia,recursion_fibonacci,0.023833\njulia,parse_integers,0.041583\njulia,userfunc_mandelbrot,0.039792\njulia,recursion_quicksort,0.259708\njulia,iteration_pi_sum,4.288167\njulia,matrix_statistics,3.057167\njulia,matrix_multiply,39.746250\njulia,print_to_file,5.899667\n",
+    "stderr": "",
+    "code": 0
+  },
+  "sbcl": {
+    "argv": [
+      "sbcl",
+      "--noinform",
+      "--no-userinit",
+      "--script",
+      "bench/micro/upstream/sbcl/perf.lisp"
+    ],
+    "wall_s": 38.82463279203512,
+    "stdout": "sbcl,recursion_fibonacci,0.043000\nsbcl,parse_integers,0.087000\nsbcl,userfunc_mandelbrot,0.048000\nsbcl,recursion_quicksort,0.329000\nsbcl,iteration_pi_sum,4.284000\nsbcl,matrix_statistics,136.815000\nsbcl,matrix_multiply,6243.185000\nsbcl,print_to_file,6.366000\n",
+    "stderr": "",
+    "code": 0
+  },
+  "node": {
+    "argv": [
+      "node",
+      "bench/micro/upstream/javascript/perf.js"
+    ],
+    "wall_s": 8.324891791213304,
+    "stdout": "javascript,recursion_fibonacci,0.04542875000000001\njavascript,parse_integers,0.21779041000000007\njavascript,print_to_file,4.055375000000026\njavascript,userfunc_mandelbrot,0.11637500000006185\njavascript,recursion_quicksort,0.3866599999999994\njavascript,iteration_pi_sum,4.517295799999999\njavascript,matrix_statistics,31.53237919999999\njavascript,matrix_multiply,1099.4965000000002\n",
+    "stderr": "",
+    "code": 0
+  },
+  "bender": {
+    "argv": [
+      "build/bender",
+      "bench/micro/upstream/bender/perf.ben"
+    ],
+    "wall_s": 6.254828958073631,
+    "stdout": "bender,recursion_fibonacci,0.512000\nbender,parse_integers,0.204000\nbender,userfunc_mandelbrot,0.502000\nbender,recursion_quicksort,2.078000\nbender,iteration_pi_sum,75.068000\nbender,matrix_statistics,834.863000\nbender,matrix_multiply,97.770000\nbender,print_to_file,21.948000\n",
+    "stderr": "",
+    "code": 0
+  }
+}

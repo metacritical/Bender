@@ -1,0 +1,11 @@
+function	argument_types	inferred_return	warm_bytes_3_calls
+recursion_fibonacci	Tuple{Int64}	Int64	0,0,0
+parse_integers	Tuple{Int64}	UInt32	64000,64000,64000
+userfunc_mandelbrot	Tuple{}	Matrix{Int64}	5200,5200,5200
+mandel_inner	Tuple{ComplexF64}	Int64	0,0,0
+recursion_quicksort	Tuple{Int64}	Vector{Float64}	49216,49216,49216
+qsort_inner	Tuple{Vector{Float64}, Int64, Int64}	Vector{Float64}	0,0,0
+iteration_pi_sum	Tuple{}	Float64	0,0,0
+matrix_statistics	Tuple{Int64}	Tuple{Float64, Float64}	16976512,16976512,16976512
+matrix_multiply	Tuple{}	Matrix{Float64}	24035568,24035568,24035568
+print_to_file	Tuple{Int64}	Nothing	11200320,11200320,11200320

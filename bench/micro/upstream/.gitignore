@@ -1,0 +1,61 @@
+# Compiled C/Fortran binaries
+/bin/perf*
+/bin/fperf*
+
+# Fortran module directories
+/mods/
+
+# Downloaded C dependency (dSFMT)
+/dSFMT/
+
+# Benchmark results (generated)
+/benchmarks/*.csv
+/benchmarks.csv
+/benchmarks.txt
+/benchmarks.html
+/gh_action_benchmarks.*
+/gh_action_versions.csv
+/gh_action_cpu.txt
+/versions.csv
+
+# Documenter build output
+/docs/build/
+/docs/Manifest.toml
+/docs/src/benchmarks.md
+/docs/src/benchmarks.svg
+/docs/src/benchmarks.csv
+/docs/src/versions.csv
+
+# C#
+/csharp/bin/
+/csharp/obj/
+
+# Go
+/go/go.sum
+
+# Rust
+/rust/target/
+
+# Java (Maven)
+/java/target/
+
+# Scala (sbt)
+/scala/target/
+/scala/project/target/
+
+# Swift
+/swift/.build/
+
+# Python
+__pycache__/
+*.pyc
+
+# LuaJIT (previously used ulua, now installed via apt)
+
+
+# Misc
+/gopath/
+/perf.h
+*~
+octave-core
+perf.log

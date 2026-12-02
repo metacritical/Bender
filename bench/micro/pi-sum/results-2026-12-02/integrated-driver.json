@@ -1,0 +1,1296 @@
+{
+  "authorship": "AI-authored integrated root-turn reuse panel",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "cwd": {
+    "link_and_suite": "/Users/pankajdoharey/Development/Projects/janet",
+    "matched": "/Users/pankajdoharey/Development/Projects/janet"
+  },
+  "archive_inputs": {
+    "previous": {
+      "path": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/base.a",
+      "expected_make_settings": {
+        "NATIVE_EXECUTORS": "1",
+        "ROOT_TURN_REUSE": "0"
+      }
+    },
+    "candidate": {
+      "path": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt.a",
+      "expected_make_settings": {
+        "NATIVE_EXECUTORS": "1",
+        "ROOT_TURN_REUSE": "1"
+      }
+    }
+  },
+  "settings": {
+    "BENDER_TOOLS": "/Users/pankajdoharey/Development/Projects/janet/tools",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_TIMESLICE": "1",
+    "JULIA_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "PI_PROFILE": null,
+    "PI_FUSE_TURN": null,
+    "BENDER_ROOT_TURN_REUSE": null,
+    "BENDER_MICRO_CHECK_FILE": null
+  },
+  "runtime_overrides": {
+    "julia": {},
+    "previous": {},
+    "candidate": {
+      "BENDER_ROOT_TURN_REUSE": "1"
+    }
+  },
+  "input_sha256": {
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate.c": "760d70012e77973328296c716465bb26f84c7c1f24b7736d80d24bafc64d0fb5",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate-native/native.c": "3469ee34784b89e8912204856382d1b18f602adc07c5c600e46dc9432cf00128",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate.c": "bb9df73b8ee97225de694e8f0f5df8bdacd4f5735106ada6b8b5dd73c7d2da9f",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate-native/native.c": "40520370ea23df231d457e47541b3b376dba54125855cb569ae1b8913e2df79c",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/pi.jl": "94c2dfa193f6c16abc8420fe7cf4a29a8041a2f54b99d3c429534a069b8514c6",
+    "/usr/bin/cc": "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9",
+    "/opt/homebrew/bin/julia": "a0b6a627edbb61bc96729d1333484d26e1a72014d18ccf4daa4107760044997c",
+    "/usr/bin/env": "75690864f0e7397db05bcc0f4439915559ce24c2d834d530e4e619c14b938556",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/pi-sum/integrated-driver-panel.py": "0d30324e390c5b9c3df05441bfedd70865d060ebdd0e6bc80864a66f18d0028a",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/pi-sum/run.py": "e3f61eaeff2e4871cefab2bbd60d0806e3c787acb148262c8d2aae121e81696e",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/vm-pgo/run.py": "c06f394ad3b37c03ad814ec78b69822b7543888766b0548c43c8e44452046455",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/aot/results-2026-12-01.json": "dadebbe39f54b56421518c7a258c4dc3cd5a931ad8813c14271947ec19a06a3e",
+    "/Users/pankajdoharey/Development/Projects/janet/Makefile": "b2cf4cb46a2edf4c3bdca33858c09f46ed0dfd5e1fbde9740b95d936bcaf5ac6",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender-native-cfun.h": "aea13471278bc1d8a0d7ace0594832e3b04717f6648d94d72d663566a7fb5881",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender-native-known-call.h": "4daa460652e3884b3370daabf833dd64d1705884f4862f3b28f607ae08559cf5",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender-native-poll.h": "eb11580dfea64ff0f3e7581ecf97ca47ed4b9c9e431f5961dc1d6757da8528f7",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender-native-private.h": "3afe334187d4747c333d2e8f0fd65a08bc2bad1fb9f0a89dec397be5e42cd1fa",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender-native-v2.h": "263c2b2096baa30aab14634e6053eb7cb0f8e6788e528e6214a462cf654161e8",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender.h": "b786c4f327c3f03b51711fcbe95968577372b7ab5140813e6b0e670391eac6b0",
+    "/Users/pankajdoharey/Development/Projects/janet/build/bender.h": "792c6ff45809e6d6e61828f55ebfad94f6a2a051e844e73691ce7956b90b1d8a",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/base.a": "a38b5440adf1e0a01f36439927505c1fb0e94c221463cf4dd0296b551d7fe30e",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt.a": "978099793d344714edf57f34606e2645897dcf14271c9cc4e6a1b5d22058060c"
+  },
+  "output_sha256": {
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/pi-previous": "2c29c15f3209b05f885dd7297b387c94a10cc3c820872ca0e37212cf883ddf12",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/pi-candidate": "4216317a022cb317670589fb42213867500148c4a00321b9198b46ee8337c353",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/suite-previous": "58465a08db87190c3feb86cb9b799a1ad919b397e050ed4d37c01fc6f0e5adf9",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/suite-candidate": "cb444d39b36badf3efc09b4579760b628f94e4464fb6cbf9fe376e293d2ef82e",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/suite-previous.txt": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/suite-candidate.txt": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/matched/panel.json": "ec595c4dbe39fb952c77348be05dbacdd78a43496a260b660cf2922a98c1cbb3"
+  },
+  "links": {
+    "pi-previous": [
+      "/usr/bin/cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate-native/native.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/base.a",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/pi-previous"
+    ],
+    "pi-candidate": [
+      "/usr/bin/cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate-native/native.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt.a",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/pi-candidate"
+    ],
+    "suite-previous": [
+      "/usr/bin/cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate-native/native.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/base.a",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/suite-previous"
+    ],
+    "suite-candidate": [
+      "/usr/bin/cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate-native/native.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt.a",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/suite-candidate"
+    ]
+  },
+  "suite_checks": {
+    "previous": {
+      "values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+      "stdout": "bender,recursion_fibonacci,1.435000\ncheck,recursion_fibonacci,6765\nbender,parse_integers,0.286000\ncheck,parse_integers,2002148758\nbender,userfunc_mandelbrot,0.302000\ncheck,userfunc_mandelbrot,14791\nbender,recursion_quicksort,2.856000\ncheck,recursion_quicksort,0.48583715455486565\nbender,iteration_pi_sum,8.610000\ncheck,iteration_pi_sum,1.6448340718480652\nbender,matrix_statistics,465.969000\ncheck,matrix_statistics,0.8104067694291972\nbender,matrix_multiply,169.017000\ncheck,matrix_multiply,251.759215809403\nbender,print_to_file,22.639000\ncheck,print_to_file,100000\n",
+      "stderr": "native_init: available 17 frame executors\n",
+      "print_path": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/suite-previous.txt"
+    },
+    "candidate": {
+      "values": {
+        "recursion_fibonacci": "6765",
+        "parse_integers": "2002148758",
+        "userfunc_mandelbrot": "14791",
+        "recursion_quicksort": "0.48583715455486565",
+        "iteration_pi_sum": "1.6448340718480652",
+        "matrix_statistics": "0.8104067694291972",
+        "matrix_multiply": "251.759215809403",
+        "print_to_file": "100000"
+      },
+      "print_bytes": 1177795,
+      "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+      "stdout": "bender,recursion_fibonacci,0.936000\ncheck,recursion_fibonacci,6765\nbender,parse_integers,0.317000\ncheck,parse_integers,2002148758\nbender,userfunc_mandelbrot,0.219000\ncheck,userfunc_mandelbrot,14791\nbender,recursion_quicksort,3.101000\ncheck,recursion_quicksort,0.48583715455486565\nbender,iteration_pi_sum,7.819000\ncheck,iteration_pi_sum,1.6448340718480652\nbender,matrix_statistics,460.377000\ncheck,matrix_statistics,0.8104067694291972\nbender,matrix_multiply,168.539000\ncheck,matrix_multiply,251.759215809403\nbender,print_to_file,23.356000\ncheck,print_to_file,100000\n",
+      "stderr": "native_init: available 17 frame executors\n",
+      "print_path": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/suite-candidate.txt"
+    }
+  },
+  "suite_blocks": [
+    {
+      "previous": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.519,
+          "parse_integers": 0.185,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.33,
+          "iteration_pi_sum": 8.119,
+          "matrix_statistics": 463.759,
+          "matrix_multiply": 167.322,
+          "print_to_file": 22.164
+        },
+        "wall_s": 4.079326666891575,
+        "load_before": 5.27197265625,
+        "load_after": 4.9296875
+      },
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.526,
+          "parse_integers": 0.182,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.333,
+          "iteration_pi_sum": 7.76,
+          "matrix_statistics": 459.727,
+          "matrix_multiply": 168.051,
+          "print_to_file": 21.966
+        },
+        "wall_s": 4.073537000222132,
+        "load_before": 4.9296875,
+        "load_after": 5.33544921875
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.537,
+          "parse_integers": 0.194,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.31,
+          "iteration_pi_sum": 7.809,
+          "matrix_statistics": 461.958,
+          "matrix_multiply": 167.574,
+          "print_to_file": 22.009
+        },
+        "wall_s": 4.041189375100657,
+        "load_before": 5.33544921875,
+        "load_after": 4.98779296875
+      },
+      "previous": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.532,
+          "parse_integers": 0.182,
+          "userfunc_mandelbrot": 0.192,
+          "recursion_quicksort": 2.308,
+          "iteration_pi_sum": 8.212,
+          "matrix_statistics": 462.471,
+          "matrix_multiply": 168.534,
+          "print_to_file": 21.775
+        },
+        "wall_s": 4.108669749926776,
+        "load_before": 4.98779296875,
+        "load_after": 4.98779296875
+      }
+    },
+    {
+      "previous": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.536,
+          "parse_integers": 0.183,
+          "userfunc_mandelbrot": 0.186,
+          "recursion_quicksort": 2.304,
+          "iteration_pi_sum": 8.355,
+          "matrix_statistics": 466.014,
+          "matrix_multiply": 166.593,
+          "print_to_file": 22.327
+        },
+        "wall_s": 4.063698041951284,
+        "load_before": 4.98779296875,
+        "load_after": 5.06884765625
+      },
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.535,
+          "parse_integers": 0.186,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.285,
+          "iteration_pi_sum": 8.08,
+          "matrix_statistics": 460.188,
+          "matrix_multiply": 168.753,
+          "print_to_file": 22.081
+        },
+        "wall_s": 4.059203708078712,
+        "load_before": 5.06884765625,
+        "load_after": 4.98291015625
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.528,
+          "parse_integers": 0.183,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.306,
+          "iteration_pi_sum": 8.079,
+          "matrix_statistics": 459.976,
+          "matrix_multiply": 167.566,
+          "print_to_file": 22.121
+        },
+        "wall_s": 4.0448290419299155,
+        "load_before": 4.98291015625,
+        "load_after": 4.98388671875
+      },
+      "previous": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.542,
+          "parse_integers": 0.182,
+          "userfunc_mandelbrot": 0.192,
+          "recursion_quicksort": 2.303,
+          "iteration_pi_sum": 8.421,
+          "matrix_statistics": 466.156,
+          "matrix_multiply": 168.528,
+          "print_to_file": 22.173
+        },
+        "wall_s": 4.092648749938235,
+        "load_before": 4.98388671875,
+        "load_after": 4.66455078125
+      }
+    },
+    {
+      "previous": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.532,
+          "parse_integers": 0.192,
+          "userfunc_mandelbrot": 0.197,
+          "recursion_quicksort": 2.326,
+          "iteration_pi_sum": 8.394,
+          "matrix_statistics": 464.492,
+          "matrix_multiply": 168.499,
+          "print_to_file": 22.484
+        },
+        "wall_s": 4.060345042031258,
+        "load_before": 4.66455078125,
+        "load_after": 4.53125
+      },
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.535,
+          "parse_integers": 0.184,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.276,
+          "iteration_pi_sum": 8.195,
+          "matrix_statistics": 461.537,
+          "matrix_multiply": 169.219,
+          "print_to_file": 22.466
+        },
+        "wall_s": 4.103164499858394,
+        "load_before": 4.53125,
+        "load_after": 4.53125
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.535,
+          "parse_integers": 0.185,
+          "userfunc_mandelbrot": 0.193,
+          "recursion_quicksort": 2.294,
+          "iteration_pi_sum": 8.055,
+          "matrix_statistics": 461.463,
+          "matrix_multiply": 167.238,
+          "print_to_file": 22.18
+        },
+        "wall_s": 4.0452966671437025,
+        "load_before": 4.53125,
+        "load_after": 4.48828125
+      },
+      "previous": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.553,
+          "parse_integers": 0.183,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.32,
+          "iteration_pi_sum": 8.312,
+          "matrix_statistics": 465.833,
+          "matrix_multiply": 168.259,
+          "print_to_file": 22.345
+        },
+        "wall_s": 4.119657542090863,
+        "load_before": 4.48828125,
+        "load_after": 5.64990234375
+      }
+    },
+    {
+      "previous": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.533,
+          "parse_integers": 0.189,
+          "userfunc_mandelbrot": 0.2,
+          "recursion_quicksort": 2.348,
+          "iteration_pi_sum": 8.319,
+          "matrix_statistics": 464.007,
+          "matrix_multiply": 167.333,
+          "print_to_file": 22.609
+        },
+        "wall_s": 4.079502708045766,
+        "load_before": 5.64990234375,
+        "load_after": 5.517578125
+      },
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.543,
+          "parse_integers": 0.182,
+          "userfunc_mandelbrot": 0.19,
+          "recursion_quicksort": 2.311,
+          "iteration_pi_sum": 8.188,
+          "matrix_statistics": 459.235,
+          "matrix_multiply": 167.96,
+          "print_to_file": 21.787
+        },
+        "wall_s": 4.095599333988503,
+        "load_before": 5.517578125,
+        "load_after": 5.23583984375
+      }
+    },
+    {
+      "candidate": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.567,
+          "parse_integers": 0.183,
+          "userfunc_mandelbrot": 0.191,
+          "recursion_quicksort": 2.316,
+          "iteration_pi_sum": 8.006,
+          "matrix_statistics": 460.336,
+          "matrix_multiply": 167.643,
+          "print_to_file": 22.551
+        },
+        "wall_s": 4.075435624923557,
+        "load_before": 5.23583984375,
+        "load_after": 5.23583984375
+      },
+      "previous": {
+        "kernel_ms": {
+          "recursion_fibonacci": 0.534,
+          "parse_integers": 0.187,
+          "userfunc_mandelbrot": 0.193,
+          "recursion_quicksort": 2.329,
+          "iteration_pi_sum": 8.274,
+          "matrix_statistics": 465.855,
+          "matrix_multiply": 167.629,
+          "print_to_file": 22.644
+        },
+        "wall_s": 4.104186833137646,
+        "load_before": 5.23583984375,
+        "load_after": 4.896484375
+      }
+    }
+  ],
+  "suite_run_order": [
+    [
+      "previous",
+      "candidate"
+    ],
+    [
+      "candidate",
+      "previous"
+    ],
+    [
+      "previous",
+      "candidate"
+    ],
+    [
+      "candidate",
+      "previous"
+    ],
+    [
+      "previous",
+      "candidate"
+    ],
+    [
+      "candidate",
+      "previous"
+    ],
+    [
+      "previous",
+      "candidate"
+    ],
+    [
+      "candidate",
+      "previous"
+    ]
+  ],
+  "commands": {
+    "matched": {
+      "julia": [
+        "/usr/bin/env",
+        "-u",
+        "PI_PROFILE",
+        "-u",
+        "PI_FUSE_TURN",
+        "OMP_NUM_THREADS=1",
+        "/opt/homebrew/bin/julia",
+        "--startup-file=no",
+        "-t1",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/pi.jl"
+      ],
+      "previous": [
+        "/usr/bin/env",
+        "-u",
+        "PI_PROFILE",
+        "-u",
+        "PI_FUSE_TURN",
+        "OMP_NUM_THREADS=1",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/pi-previous"
+      ],
+      "candidate": [
+        "/usr/bin/env",
+        "-u",
+        "PI_PROFILE",
+        "-u",
+        "PI_FUSE_TURN",
+        "OMP_NUM_THREADS=1",
+        "BENDER_ROOT_TURN_REUSE=1",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/pi-candidate"
+      ]
+    },
+    "suite": {
+      "previous": [
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/suite-previous"
+      ],
+      "candidate": [
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/suite-candidate"
+      ]
+    }
+  },
+  "matched": {
+    "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+    "blocks": [
+      {
+        "julia": {
+          "ms": [
+            4.434042,
+            4.2755,
+            4.480334,
+            4.426209,
+            4.330625,
+            4.311625,
+            4.531209
+          ],
+          "wall_s": 0.7900783340446651,
+          "load_before": [
+            5.3828125,
+            3.91943359375,
+            3.5703125
+          ],
+          "load_after": [
+            5.3828125,
+            3.91943359375,
+            3.5703125
+          ]
+        },
+        "previous": {
+          "ms": [
+            17.584000016,
+            14.623000054,
+            12.68699998,
+            10.85099997,
+            9.704999859,
+            8.983999956,
+            8.60800012
+          ],
+          "wall_s": 0.6234972078818828,
+          "load_before": [
+            5.3828125,
+            3.91943359375,
+            3.5703125
+          ],
+          "load_after": [
+            5.3828125,
+            3.91943359375,
+            3.5703125
+          ]
+        },
+        "candidate": {
+          "ms": [
+            11.149000144,
+            11.171000078,
+            12.037999928,
+            11.171999853,
+            9.384999983,
+            8.678999962,
+            8.056000108
+          ],
+          "wall_s": 0.6504834999796003,
+          "load_before": [
+            5.3828125,
+            3.91943359375,
+            3.5703125
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        }
+      },
+      {
+        "previous": {
+          "ms": [
+            8.393000113,
+            8.382000029,
+            8.406999987,
+            8.391999872,
+            8.391000098,
+            8.495000191,
+            8.405999979
+          ],
+          "wall_s": 0.07701595895923674,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        },
+        "candidate": {
+          "ms": [
+            8.00599996,
+            8.353000041,
+            7.983000018,
+            7.890000008,
+            7.963999873,
+            7.956000045,
+            8.03399994
+          ],
+          "wall_s": 0.07295170798897743,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        },
+        "julia": {
+          "ms": [
+            4.342125,
+            4.399666,
+            4.308916,
+            4.369625,
+            4.407459,
+            4.313417,
+            4.328083
+          ],
+          "wall_s": 0.4669383750297129,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        }
+      },
+      {
+        "candidate": {
+          "ms": [
+            8.379000006,
+            8.448000066,
+            8.188999956,
+            8.050000062,
+            7.915000198,
+            7.923000026,
+            7.852999959
+          ],
+          "wall_s": 0.07428229204379022,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        },
+        "julia": {
+          "ms": [
+            4.295875,
+            4.544791,
+            4.423875,
+            4.333708,
+            4.4155,
+            4.439334,
+            4.351542
+          ],
+          "wall_s": 0.45272004092112184,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        },
+        "previous": {
+          "ms": [
+            8.33800016,
+            8.468999993,
+            8.243000135,
+            8.313999977,
+            8.107999805,
+            8.403000189,
+            8.239000104
+          ],
+          "wall_s": 0.07422724994830787,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        }
+      },
+      {
+        "candidate": {
+          "ms": [
+            8.136999793,
+            8.000999922,
+            7.842999883,
+            7.95800006,
+            8.199000033,
+            8.374000201,
+            8.301000111
+          ],
+          "wall_s": 0.07320895814336836,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        },
+        "previous": {
+          "ms": [
+            8.624000009,
+            8.375999983,
+            8.436999982,
+            8.418999845,
+            8.257000009,
+            8.436999982,
+            8.680999978
+          ],
+          "wall_s": 0.07608516700565815,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        },
+        "julia": {
+          "ms": [
+            4.325459,
+            4.422166,
+            4.305584,
+            4.311625,
+            4.297292,
+            4.498375,
+            4.476042
+          ],
+          "wall_s": 0.4596257919911295,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        }
+      },
+      {
+        "julia": {
+          "ms": [
+            4.366834,
+            4.430792,
+            4.334917,
+            4.278583,
+            4.347916,
+            4.558167,
+            4.412
+          ],
+          "wall_s": 0.4487434590701014,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        },
+        "candidate": {
+          "ms": [
+            8.465000195,
+            8.177999873,
+            8.333999896,
+            7.925000042,
+            8.741999976,
+            8.027999895,
+            8.00199993
+          ],
+          "wall_s": 0.0740361250936985,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        },
+        "previous": {
+          "ms": [
+            8.227000013,
+            8.542000083,
+            8.616999956,
+            8.363000117,
+            8.24799994,
+            8.226000005,
+            8.146999869
+          ],
+          "wall_s": 0.07495012506842613,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        }
+      },
+      {
+        "previous": {
+          "ms": [
+            8.371999953,
+            8.264999837,
+            8.859000169,
+            8.480000077,
+            8.409000002,
+            8.233999833,
+            8.184000151
+          ],
+          "wall_s": 0.0746399590279907,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        },
+        "julia": {
+          "ms": [
+            4.534041,
+            4.277333,
+            4.341083,
+            4.386834,
+            4.516833,
+            4.362584,
+            4.542417
+          ],
+          "wall_s": 0.4471227910835296,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        },
+        "candidate": {
+          "ms": [
+            8.562000003,
+            8.24100012,
+            8.092000149,
+            8.169000037,
+            8.738999953,
+            8.135000011,
+            7.913999958
+          ],
+          "wall_s": 0.07468666695058346,
+          "load_before": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ],
+          "load_after": [
+            5.27197265625,
+            3.92041015625,
+            3.57275390625
+          ]
+        }
+      }
+    ],
+    "hashes": {
+      "/usr/bin/env": "75690864f0e7397db05bcc0f4439915559ce24c2d834d530e4e619c14b938556",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/pi.jl": "94c2dfa193f6c16abc8420fe7cf4a29a8041a2f54b99d3c429534a069b8514c6",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/pi-previous": "2c29c15f3209b05f885dd7297b387c94a10cc3c820872ca0e37212cf883ddf12",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/pi-candidate": "4216317a022cb317670589fb42213867500148c4a00321b9198b46ee8337c353"
+    },
+    "argv": {
+      "julia": [
+        "/usr/bin/env",
+        "-u",
+        "PI_PROFILE",
+        "-u",
+        "PI_FUSE_TURN",
+        "OMP_NUM_THREADS=1",
+        "/opt/homebrew/bin/julia",
+        "--startup-file=no",
+        "-t1",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/pi.jl"
+      ],
+      "previous": [
+        "/usr/bin/env",
+        "-u",
+        "PI_PROFILE",
+        "-u",
+        "PI_FUSE_TURN",
+        "OMP_NUM_THREADS=1",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/pi-previous"
+      ],
+      "candidate": [
+        "/usr/bin/env",
+        "-u",
+        "PI_PROFILE",
+        "-u",
+        "PI_FUSE_TURN",
+        "OMP_NUM_THREADS=1",
+        "BENDER_ROOT_TURN_REUSE=1",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/panel/pi-candidate"
+      ]
+    },
+    "run_order": [
+      [
+        "julia",
+        "previous",
+        "candidate"
+      ],
+      [
+        "previous",
+        "candidate",
+        "julia"
+      ],
+      [
+        "candidate",
+        "julia",
+        "previous"
+      ],
+      [
+        "candidate",
+        "previous",
+        "julia"
+      ],
+      [
+        "julia",
+        "candidate",
+        "previous"
+      ],
+      [
+        "previous",
+        "julia",
+        "candidate"
+      ]
+    ]
+  },
+  "summary": {
+    "matched_warm_ms": {
+      "median": {
+        "julia": 4.376834000000001,
+        "previous": 8.382500033,
+        "candidate": 8.152999914999999
+      },
+      "paired_geometric_ratio": {
+        "candidate/previous": 0.9794581525650261,
+        "candidate/julia": 1.9524009232850008
+      },
+      "within_block_ratios": {
+        "candidate/previous": [
+          1.0274629227558647,
+          0.9511497570022731,
+          0.9682463416249298,
+          0.9644423148465049,
+          0.9915130858984947,
+          0.9757525182585247
+        ],
+        "candidate/julia": [
+          2.518859851398793,
+          1.838500738233008,
+          1.8231231031593254,
+          1.8811875902649866,
+          1.8727526333723699,
+          1.8621630171098336
+        ]
+      }
+    },
+    "matched_process_ms": {
+      "median": {
+        "julia": 456.1729164561257,
+        "previous": 75.51764603704214,
+        "candidate": 74.15920856874436
+      },
+      "paired_geometric_ratio": {
+        "candidate/previous": 0.9898383542091513,
+        "candidate/julia": 0.21271749498376916
+      },
+      "within_block_ratios": {
+        "candidate/previous": [
+          1.0432821378453228,
+          0.9472284572550678,
+          1.0007415348880726,
+          0.9621975087197233,
+          0.9878052241554875,
+          1.0006257763696687
+        ],
+        "candidate/julia": [
+          0.8233151979368503,
+          0.15623412400905207,
+          0.16407997289594817,
+          0.15927948217662521,
+          0.16498541337431014,
+          0.1670383805969551
+        ]
+      }
+    },
+    "suite_process_ms": {
+      "median": {
+        "previous": 4086.075728992,
+        "candidate": 4066.370354150422
+      },
+      "paired_geometric_ratio": {
+        "candidate/previous": 0.9948064286050846
+      },
+      "within_block_ratios": {
+        "candidate/previous": [
+          0.9985807298257251,
+          0.9835761015284032,
+          0.9988940285852506,
+          0.9883157067879229,
+          1.0105457682497136,
+          0.9819497435921773,
+          1.003945732383261,
+          0.9929946638925039
+        ]
+      }
+    },
+    "suite_kernel_ms": {
+      "recursion_fibonacci": {
+        "median": {
+          "previous": 0.5335000000000001,
+          "candidate": 0.535
+        },
+        "paired_geometric_ratio": {
+          "candidate/previous": 1.0057411886015557
+        },
+        "within_block_ratios": {
+          "candidate/previous": [
+            1.0134874759152215,
+            1.0093984962406015,
+            0.9981343283582089,
+            0.974169741697417,
+            1.005639097744361,
+            0.9674502712477395,
+            1.0187617260787993,
+            1.0617977528089886
+          ]
+        }
+      },
+      "parse_integers": {
+        "median": {
+          "previous": 0.184,
+          "candidate": 0.1835
+        },
+        "paired_geometric_ratio": {
+          "candidate/previous": 0.997277411290897
+        },
+        "within_block_ratios": {
+          "candidate/previous": [
+            0.9837837837837837,
+            1.065934065934066,
+            1.0163934426229508,
+            1.0054945054945055,
+            0.9583333333333333,
+            1.010928961748634,
+            0.9629629629629629,
+            0.9786096256684492
+          ]
+        }
+      },
+      "userfunc_mandelbrot": {
+        "median": {
+          "previous": 0.192,
+          "candidate": 0.191
+        },
+        "paired_geometric_ratio": {
+          "candidate/previous": 0.9904658112871321
+        },
+        "within_block_ratios": {
+          "candidate/previous": [
+            1.0,
+            0.9895833333333334,
+            1.021505376344086,
+            0.9947916666666666,
+            0.9695431472081218,
+            1.0104712041884816,
+            0.95,
+            0.9896373056994818
+          ]
+        }
+      },
+      "recursion_quicksort": {
+        "median": {
+          "previous": 2.323,
+          "candidate": 2.308
+        },
+        "paired_geometric_ratio": {
+          "candidate/previous": 0.9926139466034656
+        },
+        "within_block_ratios": {
+          "candidate/previous": [
+            1.0012875536480688,
+            1.0008665511265165,
+            0.9917534722222223,
+            1.0013026487190622,
+            0.9785038693035253,
+            0.988793103448276,
+            0.9842419080068143,
+            0.9944182052382996
+          ]
+        }
+      },
+      "iteration_pi_sum": {
+        "median": {
+          "previous": 8.3155,
+          "candidate": 8.067
+        },
+        "paired_geometric_ratio": {
+          "candidate/previous": 0.9662486750985878
+        },
+        "within_block_ratios": {
+          "candidate/previous": [
+            0.95578273186353,
+            0.950925474914759,
+            0.9670855774985039,
+            0.9593872461702887,
+            0.976292589945199,
+            0.9690808469682387,
+            0.9842529150138237,
+            0.9676093787768916
+          ]
+        }
+      },
+      "matrix_statistics": {
+        "median": {
+          "previous": 465.1625,
+          "candidate": 460.262
+        },
+        "paired_geometric_ratio": {
+          "candidate/previous": 0.9908135254297306
+        },
+        "within_block_ratios": {
+          "candidate/previous": [
+            0.9913058291052033,
+            0.9988907412572897,
+            0.9874982296669198,
+            0.9867426355125751,
+            0.9936382112070821,
+            0.990618955720183,
+            0.9897156723928734,
+            0.9881529660516685
+          ]
+        }
+      },
+      "matrix_multiply": {
+        "median": {
+          "previous": 167.944,
+          "candidate": 167.8015
+        },
+        "paired_geometric_ratio": {
+          "candidate/previous": 1.0009746833767303
+        },
+        "within_block_ratios": {
+          "candidate/previous": [
+            1.0043568687919102,
+            0.9943038200007122,
+            1.012965730853037,
+            0.9942917497389159,
+            1.0042730223918244,
+            0.9939319739211574,
+            1.0037470194163733,
+            1.0000835177684053
+          ]
+        }
+      },
+      "print_to_file": {
+        "median": {
+          "previous": 22.336,
+          "candidate": 22.101
+        },
+        "paired_geometric_ratio": {
+          "candidate/previous": 0.9923947737061934
+        },
+        "within_block_ratios": {
+          "candidate/previous": [
+            0.9910665944775311,
+            1.0107462686567166,
+            0.9889819501052536,
+            0.9976548053939476,
+            0.99919943070628,
+            0.9926157977176102,
+            0.9636427971161925,
+            0.9958929517753047
+          ]
+        }
+      }
+    }
+  },
+  "correctness": {
+    "host": "host checks: 8 parked turns, queued GC, direct and driven interrupt/ack/resume passed",
+    "peer": [
+      "peer 1.6448340718480652 0.082000 0.604000 8.596000",
+      "peer 1.6448340718480652 0.058000 0.983000 8.439000",
+      "peer 1.6448340718480652 0.059000 0.536000 8.517000",
+      "peer 1.6448340718480652 0.073000 0.973000 8.502000",
+      "peer 1.6448340718480652 0.057000 0.474000 8.332000",
+      "peer 1.6448340718480652 0.060000 0.123000 8.449000",
+      "peer 1.6448340718480652 0.064000 0.642000 8.548000",
+      "peer 1.6448340718480652 0.059000 0.085000 8.402000"
+    ],
+    "trace": {
+      "0": {
+        "bytes": 40205176,
+        "sha256": "37b11bbcb8fd901186e79155aa3193f8cb3f5a5abf7943eb5b86460de8c9e041"
+      },
+      "1": {
+        "bytes": 40205176,
+        "sha256": "37b11bbcb8fd901186e79155aa3193f8cb3f5a5abf7943eb5b86460de8c9e041"
+      }
+    }
+  },
+  "restart_witness": {
+    "counts": {
+      "unset": 0,
+      "0": 0,
+      "1": 178689
+    },
+    "sha256": "9e34c3b259f3e305deff70c0602dd4ee8c809ba053d05924a4eeebecd49419f6"
+  },
+  "validation_notes": {
+    "suite": "executor-enabled make test, suite-native-executor.sh, 492 byte-identical callgraph goldens",
+    "optional_build": "modular build without native executors, ROOT_TURN_REUSE=1, returned 3000",
+    "default_build": "Make mode transitioned back to disabled; no bender_run_root_turns symbol in build/bender.o",
+    "meson": "option wired, not run (Meson unavailable locally)",
+    "post_panel_change": "Removed two unnecessary Make header prerequisites; measured Makefile hash describes the panel build."
+  }
+}

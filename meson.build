@@ -298,6 +298,7 @@ bender_boot = executable('bender-boot', core_src, boot_src,
 # Build bender.c
 benderc = custom_target('benderc',
   input : [bender_boot, 'src/boot/boot.ben'],
+  depend_files : ['src/core/ev_turn_body.inc', 'src/core/ev_root_driver.inc'],
   output : 'bender.c',
   capture : true,
   command : [
@@ -305,11 +306,17 @@ benderc = custom_target('benderc',
     'BENDER_PATH', bender_path
   ])
 
+# Keep the bootstrap interpreter unchanged; opt in on the finished runtimes.
+root_turn_cflags = []
+if get_option('root_turn_reuse')
+  root_turn_cflags += ['-DBENDER_ROOT_TURN_REUSE']
+endif
+
 # Allow building with no shared library
 if cc.has_argument('-fvisibility=hidden')
-  lib_cflags = ['-fvisibility=hidden']
+  lib_cflags = ['-fvisibility=hidden'] + root_turn_cflags
 else
-  lib_cflags = []
+  lib_cflags = root_turn_cflags
 endif
 if get_option('shared')
   libbender = library('bender', benderc,
@@ -351,7 +358,7 @@ if meson.is_cross_build()
   bender_nativeclient = executable('bender-native', benderc, mainclient_src,
     include_directories : incdir,
     dependencies : bender_native_dependencies,
-    c_args : extra_native_cflags,
+    c_args : extra_native_cflags + root_turn_cflags,
     native : true)
 else
   bender_nativeclient = bender_mainclient
@@ -435,6 +442,26 @@ endif
 install_man('bender.1')
 install_headers('src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
+# Offline executor emitter and its import/optional scalar-strip dependencies.
+install_data(
+  'tools/jit-executor-unit.ben',
+  'tools/callgraph-ctypes.ben',
+  'tools/callgraph-state.ben',
+  'tools/bytecode-compat.ben',
+  'tools/loop-executor.ben',
+  'tools/loop-executor-call.ben',
+  'tools/loop-executor-shift.ben',
+  'tools/loop-executor-tvec.ben',
+  'tools/native-main-select.ben',
+  'tools/native-numeric-loop.ben',
+  'tools/native-tuple-read.ben',
+  'tools/native-tuple-dot.ben',
+  'tools/native-scalar-strip.ben',
+  'tools/native-scalar-plan.ben',
+  'tools/native-tvec-decode.ben',
+  'tools/native-tvec-cfg.ben',
+  install_dir : join_paths(get_option('libdir'), 'bender', 'tools')
+)
 patched_bender = custom_target('patched-benderh',
   input : ['tools/patch-header.ben', 'src/include/bender.h', jconf],
   install : true,
@@ -448,4 +475,3 @@ if meson.version().version_compare('>=0.61')
   install_symlink('bender.h', pointing_to: 'bender/bender_' + meson.project_version() + '.h', install_dir: get_option('includedir'))
   install_symlink('bender.h', pointing_to: 'bender_' + meson.project_version() + '.h', install_dir: join_paths(get_option('includedir'), 'bender'))
 endif
-

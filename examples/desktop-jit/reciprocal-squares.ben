@@ -1,0 +1,5 @@
+# AI-authored bounded reduction. One ordered sum, not the full suite's pi workload.
+(fn [a b z]
+  (var s z)
+  (for i a b (+= s (/ 1.0 (* i i))))
+  s)

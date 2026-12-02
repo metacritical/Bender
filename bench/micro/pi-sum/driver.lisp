@@ -1,0 +1,20 @@
+
+;;; AI-authored measurement driver appended to the vendored kernel.
+(when (sb-ext:posix-getenv "PI_PROFILE")
+  (pushnew :pi-profile *features*)
+  (require :sb-sprof))
+(defun main ()
+  (let ((warm (pisum)))
+    (assert (= warm 1.6448340718480652d0))
+    #+pi-profile (progn
+          (write-line "ready") (finish-output)
+          (sb-sprof:with-profiling (:max-samples 5000 :sample-interval 0.001d0 :report :flat)
+            (dotimes (i 500) (assert (= warm (pisum)))))
+          (disassemble #'pisum)
+          (write-line "profile-ok"))
+    #-pi-profile (dotimes (i 7)
+          (let* ((start (get-internal-real-time))
+                 (result (pisum))
+                 (ms (/ (* 1000d0 (- (get-internal-real-time) start)) internal-time-units-per-second)))
+            (format t "pi ~,16F ~,9F~%" result ms)))))
+(main)

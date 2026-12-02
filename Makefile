@@ -74,7 +74,8 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/bytecode-private-call-verify.ben tools/native-private-call.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben tools/native-tuple-read.ben tools/native-tuple-dot.ben \
 	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-divide.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben \
-	tools/profile-divergence.ben tools/work-profile-template.c \
+	tools/profile-divergence.ben tools/work-profile-template.c tools/jit-executor-unit.ben \
+	tools/native-scalar-strip.ben tools/native-scalar-plan.ben tools/native-tvec-decode.ben tools/native-tvec-cfg.ben \
 	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
 BENDER_PKG_CONFIG_PATH?=$(LIBDIR)/pkgconfig
@@ -120,6 +121,13 @@ endif
 ifdef NATIVE_COMMIT_PROBE
 BUILD_CFLAGS+=-DBENDER_NATIVE_COMMIT_PROBE=1
 NATIVE_EXECUTORS_MODE:=$(NATIVE_EXECUTORS_MODE)-commit-probe
+endif
+
+# Experimental event-loop root turn reuse, independent of native executors.
+ROOT_TURN_REUSE_MODE=disabled
+ifeq ($(ROOT_TURN_REUSE), 1)
+BUILD_CFLAGS+=-DBENDER_ROOT_TURN_REUSE
+ROOT_TURN_REUSE_MODE=enabled
 endif
 
 # Disable amalgamated build
@@ -226,6 +234,8 @@ BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h
 					src/core/vm_superops.h \
 					src/core/vm_native_attach.h \
 					src/core/vm_ushr.h
+
+BENDER_EV_TURN_INCLUDES=src/core/ev_turn_body.inc src/core/ev_root_driver.inc
 
 BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/arena.c \
@@ -371,6 +381,8 @@ build/.amalgamation-mode: amalgamation-mode-check
 
 # Now the reason we bootstrap in the first place
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
+build/core/ev.boot.o build/core/ev.bin.o: $(BENDER_EV_TURN_INCLUDES)
+build/c/bender.c: $(BENDER_EV_TURN_INCLUDES)
 build/c/bender.c: $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_activation_v2.h src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
@@ -400,7 +412,22 @@ build/.native-executors-mode: native-executors-mode-check
 	   sleep 1 && printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; \
 	 else printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; fi
 
-build/%.bin.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile build/.native-executors-mode
+# Like the native mode stamp, but independent: toggling reuse rebuilds the
+# shipped runtime, not the bootstrap interpreter or the generated C source.
+.PHONY: root-turn-reuse-mode-check
+root-turn-reuse-mode-check:
+
+build/.root-turn-reuse-mode: root-turn-reuse-mode-check
+	@mode='$(ROOT_TURN_REUSE_MODE)'; stamp=$@; \
+	 if test -f "$$stamp" && test "$$(cat "$$stamp")" = "$$mode"; then :; \
+	 else \
+	   if test -f "$$stamp" || test -n '$(wildcard build/bender.o build/shell.o build/core/*.bin.o $(BENDER_STATIC_LIBRARY))'; then sleep 1 || exit; fi; \
+	   printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; \
+	 fi
+
+BENDER_BUILD_MODE_STAMPS=build/.native-executors-mode build/.root-turn-reuse-mode
+
+build/%.bin.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -o $@ -c $<
 
 ########################
@@ -427,10 +454,10 @@ build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER)
 build/benderconf.h: $(BENDERCONF_HEADER)
 	cp $< $@
 
-build/bender.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h build/.native-executors-mode
+build/bender.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
 
-build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h build/.native-executors-mode
+build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
 
 $(BENDER_TARGET): $(BENDER_TARGET_OBJECTS)
@@ -439,13 +466,12 @@ $(BENDER_TARGET): $(BENDER_TARGET_OBJECTS)
 $(BENDER_LIBRARY): $(BENDER_TARGET_OBJECTS)
 	$(HOSTCC) $(LIBBENDER_LDFLAGS) $(BUILD_CFLAGS) $(SONAME_SETTER)$(SONAME) -shared -o $@ $^ $(CLIBS)
 
-# The mode stamp is a real prerequisite: a native-mode switch always replaces
-# the archive, even if a future change decouples the objects from the stamp.
+# The mode stamps are real prerequisites: a mode switch always replaces the
+# archive, even if a future change decouples the objects from the stamps.
 # Start from an empty archive so stale members from another layout (e.g.
-# BENDER_NO_AMALG) cannot survive. Use the object list, not $^, so the stamp is
-# never handed to ar. Parallel safe: the stamp, each object and the archive are
-# single targets, and the archive recipe only runs after both.
-$(BENDER_STATIC_LIBRARY): $(BENDER_TARGET_OBJECTS) build/.native-executors-mode
+# BENDER_NO_AMALG) cannot survive. Use the object list, not $^, so stamps are
+# never handed to ar.
+$(BENDER_STATIC_LIBRARY): $(BENDER_TARGET_OBJECTS) $(BENDER_BUILD_MODE_STAMPS)
 	rm -f $@
 	$(HOSTAR) rcs $@ $(BENDER_TARGET_OBJECTS)
 
@@ -911,7 +937,7 @@ NATIVE_TEST_RUNTIME=$(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 test-gc-proc-minor-no-candidates: build/c/bender.c
 	BENDER_AOT_TEST_ROOT="$${TMPDIR:-/tmp}" CC="$(HOSTCC)" sh test/suite-gc-proc-minor-no-candidates.sh
 
-test-executors: test-gc-proc-minor-no-candidates $(NATIVE_TEST_RUNTIME) test-native-registry-hint test-native-captured-state test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-divide test-native-cfun-contained test-native-tvec test-fast-exit
+test-executors: test-gc-proc-minor-no-candidates $(NATIVE_TEST_RUNTIME) test-native-registry-hint test-native-captured-state test-build-mode test-forced-quantum test-native-op-cost test-native-diff test-native-weighted-loop test-native-numeric-source test-native-scalar-loop test-native-scalar-strip test-native-scalar-audit test-native-pc0-entry test-native-private-registration test-native-registry-overflow test-native-divide test-native-cfun-contained test-native-tvec test-fast-exit
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-executor.sh
@@ -988,6 +1014,13 @@ test-native-scalar-loop: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-scalar-loop.sh
+
+.PHONY: test-native-scalar-strip
+test-native-scalar-strip: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' || { echo 'test-native-scalar-strip requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@test -z '$(RUN)' || { echo 'test-native-scalar-strip does not support cross-RUN' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-scalar-strip.sh
 
 # AI-authored scalar value materialization audit (not a pointer-root proof).
 .PHONY: test-native-scalar-audit
@@ -1321,6 +1354,7 @@ help:
 	@echo
 	@echo Usage:
 	@echo '   make            Build Bender'
+	@echo '   make ROOT_TURN_REUSE=1  Build with experimental event-loop root turn reuse'
 	@echo '   make repl       Start a REPL from a built Bender'
 	@echo
 	@echo '   make test       Test a built Bender'
@@ -1471,3 +1505,5 @@ test-tvec: $(BENDER_TARGET)
 test-tvec-format-random: $(BENDER_TARGET)
 	$(CC) $(BUILD_CFLAGS) test/c/test-tvec-format-random.c $(CLIBS) -o build/test-tvec-format-random
 	$(RUN) ./build/test-tvec-format-random
+
+include tools/desktop-jit/targets.mk
