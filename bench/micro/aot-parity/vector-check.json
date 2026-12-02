@@ -1,0 +1,18 @@
+{
+  "authorship": "AI-authored untimed whole-output check",
+  "mandel_points": 546,
+  "fib_inputs": 21,
+  "sorted_lengths": [
+    5000,
+    5000
+  ],
+  "sha256": {
+    "mandel": "ba2e1b10dcd7b43f538c992f62aa9bc0c15634d8aacca7c465f4a6ee23d38244",
+    "fib": "fc775ac5a345e0d90fdcbf5ef18e2791e92fd5458ecf39d1a26046213d9fe5d4",
+    "uniform.input": "17bb0bbb9445197eeec2f5c8928df9d42556aefb13b54d13fbe89129baa16e54",
+    "uniform.sorted": "8301a98ae6d3dd0838fc64cd4d52875895047a673448e2e4a182f800d8b4820e",
+    "duplicates.input": "eb48ab409a35871291a4ed60d9bd60ed2883e8b723c2137c59cabf751c46ee03",
+    "duplicates.sorted": "43937bd233f2509ea461bf7c419c00553c07e79f8fe866af03e40a335fa30ac9"
+  },
+  "generated_source_sha256": "00648660f58ad4e0e85f0b7086ebcc4bd9a8228f8eaced625904b6055f5faf40"
+}
