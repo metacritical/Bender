@@ -50,14 +50,23 @@ still apply.
 
 The key covers the exact C bytes plus wrapper, the linked host/runtime,
 packaged ABI headers (including the private envelope), the compiler recipe,
-the toolchain and SDK selected by Apple's `xcrun` in a clean environment, and
-the OS, architecture and cache schema. A cacheable miss pins the selected
-Clang, linker, SDK and search paths and compiles against a private snapshot
-of the exact packaged header bytes used for the key. Clang's system-header
+the pinned toolchain and SDK, and the OS, architecture and cache schema.
+`make desktop-jit` packages the active Xcode Clang, linker, SDK and Clang
+resource directory as concrete paths in `build/desktop-jit/toolchain.json`.
+Those paths stay pinned across launches, regardless of launcher environment
+or later `xcode-select` changes. Run `make desktop-jit-refresh-toolchain`
+after switching Xcode to update the selection, or rebuild a clean package.
+If the selection is missing or unusable, caching is unavailable rather
+than guessed from the current default toolchain.
+
+A cacheable miss uses only the packaged recipe and compiles against a
+private snapshot of the exact packaged header bytes used for the key.
+Clang's system-header
 dependency file and the linker's dependency records identify concrete
-inputs and missing linker paths. On publish and on hit the cache verifies
-those inputs and checks the bounded search trees for new or removed names;
-it does not hash the whole SDK or start Clang on a hit.
+inputs and missing linker paths. On publish and on hit the cache revalidates
+the pinned files and concrete dependencies in place and checks the bounded
+search trees for new or removed names. A hit runs no selector, compiler, or
+linker and does not hash the whole SDK.
 
 A hit opens and checks a bounded manifest and dylib through the private
 directory and copies verified bytes to a different, private job inode before
@@ -66,7 +75,9 @@ checks its directory chain before creating or offering any artifact. If
 that cannot be done, the runner interprets without a cache lookup or compiler
 invocation; it does not fall back to the caller's `TMPDIR`. The same host
 verifies the live function and checks results against its interpreter
-reference.
+reference. If the job path becomes unsafe by the compile rendezvous, the
+current VM declines the artifact and keeps interpreting without compiling
+or loading anything.
 
 Only a successful host run with an installed executor and a native return
 can publish. Each publication atomically renames a complete manifest/dylib
