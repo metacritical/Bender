@@ -4,6 +4,13 @@
 
 ## Read first: status and requested next action
 
+**Latest user direction: move to the desktop JIT.** Start with J3.1 in
+the [reviewed execution plan](desktop-jit-execution-plan.md#first-patch-an-offline-adapter-not-a-loader):
+one structured executor unit from the shared emitter, verified offline against
+actual AOT output. Sol High review supports this first patch; live attachment
+has separate ownership and correctness gates. The AOT and frozen CLBG
+campaigns below retain their existing evidence and measurement rules.
+
 - **63/63 canonical CLBG published-size exact-output checks passed**, plus two optional N-body rows. Nine workloads have frozen SBCL disassembly and Bender bytecode/linked native evidence. **No guarded published-size baseline or scratch candidate panel completed.** Exact output, static code, work counts and native registration are not speed parity.
 - The last automatic goal reached **80/80**. `get_goal` returned phase `blocked`, reason `round-limit`, revision 18, activation `disarmed`, id `goal-6fb575b4-2e6d-4b99-8f0d-e9e87c340220`. It was **not completed**. The next session should use its own goal state and direct user authorization, not assume this session's goal or agent addresses transfer.
 - **Use a genuinely quiet measurement window, not another series of noisy retries.** First actual deliverable: one complete five-arm Spectralnorm N=5500 pilot. If no quiet window is available, report it and do nonmeasurement work or separately qualify another host. Do not stop unrelated apps or services without permission. Do not use `--skip-quiet-check` for a qualification or pick lucky blocks after veto.
@@ -38,6 +45,7 @@ AI-authored progress notes. The exported 105-node task tree remains the historic
 - [x] [Carry scalar locals and the poll view across adjacent AOT strips](../../bench/micro/pi-sum/README.md#carry-values-between-consecutive-scalar-strips). Normal 200-credit kernel: 8.819 ms vs 9.218 previous, Julia 4.586 ms. All 350 answers and the eight-workload exact-output panel passed. Pi sum still takes 1.93× Julia's warm time; keep it first.
 - [x] [Prototype bounded scheduler-frame reuse](../../bench/micro/pi-sum/scheduler-driver.md) for uncontested quantum yields. Final scratch AOT: 7.854 ms vs 8.227 previous and 4.354 Julia, normal fairness and byte-identical state across 201,025 pi interrupts. Parsing (+4.3%) and printing (+2.1%) regressed in the rebuilt full-suite panel. Keep the standard runtime; the prototype is available for attribution, not enabled in production.
 - [x] [Separate the rebuild penalty and test existing-section placement](../../bench/micro/pi-sum/scheduler-driver.md#keep-the-existing-mach-o-sections). Printing remained slower in the new-section binary even with reuse off. The no-new-section build preserved pi's gain (7.948 vs 8.230 ms, Julia 4.407 ms) and showed no resolved slowdown on the eight-workload panel. State and service checks passed. Retain for opt-in build integration; not the standard runtime.
+- [x] [Integrate root turn reuse behind a build option and a runtime opt-in](../../bench/micro/pi-sum/scheduler-driver.md#integrated-opt-in). Actual linked archives improved full-suite pi in 8/8 pairs. Keep the standard scheduler as the initial JIT control so the two effects are measurable independently.
 
 ## Workspace and preservation
 

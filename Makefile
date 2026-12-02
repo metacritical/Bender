@@ -123,6 +123,13 @@ BUILD_CFLAGS+=-DBENDER_NATIVE_COMMIT_PROBE=1
 NATIVE_EXECUTORS_MODE:=$(NATIVE_EXECUTORS_MODE)-commit-probe
 endif
 
+# Experimental event-loop root turn reuse, independent of native executors.
+ROOT_TURN_REUSE_MODE=disabled
+ifeq ($(ROOT_TURN_REUSE), 1)
+BUILD_CFLAGS+=-DBENDER_ROOT_TURN_REUSE
+ROOT_TURN_REUSE_MODE=enabled
+endif
+
 # Disable amalgamated build
 BENDER_AMALGAMATION_MODE=amalgam
 ifeq ($(BENDER_NO_AMALG), 1)
@@ -228,6 +235,8 @@ BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h
 					src/core/vm_superops.h \
 					src/core/vm_native_attach.h \
 					src/core/vm_ushr.h
+
+BENDER_EV_TURN_INCLUDES=src/core/ev_turn_body.inc src/core/ev_root_driver.inc
 
 BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/arena.c \
@@ -375,6 +384,8 @@ build/.amalgamation-mode: amalgamation-mode-check
 
 # Now the reason we bootstrap in the first place
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
+build/core/ev.boot.o build/core/ev.bin.o: $(BENDER_EV_TURN_INCLUDES)
+build/c/bender.c: $(BENDER_EV_TURN_INCLUDES)
 build/c/bender.c: src/core/gc_nursery_ticket.h src/core/gc_nursery_unlisted.c src/core/gc_nursery_lifecycle.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h $(BENDER_BOOT) src/boot/boot.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
 	cksum $@
@@ -404,7 +415,22 @@ build/.native-executors-mode: native-executors-mode-check
 	   sleep 1 && printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; \
 	 else printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; fi
 
-build/%.bin.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile build/.native-executors-mode
+# Like the native mode stamp, but independent: toggling reuse rebuilds the
+# shipped runtime, not the bootstrap interpreter or the generated C source.
+.PHONY: root-turn-reuse-mode-check
+root-turn-reuse-mode-check:
+
+build/.root-turn-reuse-mode: root-turn-reuse-mode-check
+	@mode='$(ROOT_TURN_REUSE_MODE)'; stamp=$@; \
+	 if test -f "$$stamp" && test "$$(cat "$$stamp")" = "$$mode"; then :; \
+	 else \
+	   if test -f "$$stamp" || test -n '$(wildcard build/bender.o build/shell.o build/core/*.bin.o $(BENDER_STATIC_LIBRARY))'; then sleep 1 || exit; fi; \
+	   printf '%s\n' "$$mode" > "$$stamp.tmp" && mv -f "$$stamp.tmp" "$$stamp"; \
+	 fi
+
+BENDER_BUILD_MODE_STAMPS=build/.native-executors-mode build/.root-turn-reuse-mode
+
+build/%.bin.o: src/%.c $(BENDER_HEADERS) $(BENDER_LOCAL_HEADERS) Makefile $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -o $@ -c $<
 
 ########################
@@ -431,10 +457,10 @@ build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER)
 build/benderconf.h: $(BENDERCONF_HEADER)
 	cp $< $@
 
-build/bender.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h build/.native-executors-mode
+build/bender.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
 
-build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h build/.native-executors-mode
+build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
 
 $(BENDER_TARGET): $(BENDER_TARGET_OBJECTS)
@@ -443,13 +469,12 @@ $(BENDER_TARGET): $(BENDER_TARGET_OBJECTS)
 $(BENDER_LIBRARY): $(BENDER_TARGET_OBJECTS)
 	$(HOSTCC) $(LIBBENDER_LDFLAGS) $(BUILD_CFLAGS) $(SONAME_SETTER)$(SONAME) -shared -o $@ $^ $(CLIBS)
 
-# The mode stamp is a real prerequisite: a native-mode switch always replaces
-# the archive, even if a future change decouples the objects from the stamp.
+# The mode stamps are real prerequisites: a mode switch always replaces the
+# archive, even if a future change decouples the objects from the stamps.
 # Start from an empty archive so stale members from another layout (e.g.
-# BENDER_NO_AMALG) cannot survive. Use the object list, not $^, so the stamp is
-# never handed to ar. Parallel safe: the stamp, each object and the archive are
-# single targets, and the archive recipe only runs after both.
-$(BENDER_STATIC_LIBRARY): $(BENDER_TARGET_OBJECTS) build/.native-executors-mode
+# BENDER_NO_AMALG) cannot survive. Use the object list, not $^, so stamps are
+# never handed to ar.
+$(BENDER_STATIC_LIBRARY): $(BENDER_TARGET_OBJECTS) $(BENDER_BUILD_MODE_STAMPS)
 	rm -f $@
 	$(HOSTAR) rcs $@ $(BENDER_TARGET_OBJECTS)
 
@@ -1380,6 +1405,7 @@ help:
 	@echo
 	@echo Usage:
 	@echo '   make            Build Bender'
+	@echo '   make ROOT_TURN_REUSE=1  Build with experimental event-loop root turn reuse'
 	@echo '   make repl       Start a REPL from a built Bender'
 	@echo
 	@echo '   make test       Test a built Bender'

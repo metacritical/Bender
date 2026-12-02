@@ -302,7 +302,8 @@ bender_boot = executable('bender-boot', core_src, boot_src,
 benderc = custom_target('benderc',
   input : [bender_boot, 'src/boot/boot.ben'],
   depend_files : ['src/core/native_binding_v2.inc', 'src/core/native_registry_v2.h',
-                  'src/core/native_recovery_v2.inc', 'src/core/native_frame_v2.inc', 'src/core/native_atomic_v2.h', 'src/core/native_activation_v2.h'],
+                  'src/core/native_recovery_v2.inc', 'src/core/native_frame_v2.inc', 'src/core/native_atomic_v2.h', 'src/core/native_activation_v2.h',
+                  'src/core/ev_turn_body.inc', 'src/core/ev_root_driver.inc'],
   output : 'bender.c',
   capture : true,
   command : [
@@ -310,11 +311,17 @@ benderc = custom_target('benderc',
     'BENDER_PATH', bender_path
   ])
 
+# Keep the bootstrap interpreter unchanged; opt in on the finished runtimes.
+root_turn_cflags = []
+if get_option('root_turn_reuse')
+  root_turn_cflags += ['-DBENDER_ROOT_TURN_REUSE']
+endif
+
 # Allow building with no shared library
 if cc.has_argument('-fvisibility=hidden')
-  lib_cflags = ['-fvisibility=hidden']
+  lib_cflags = ['-fvisibility=hidden'] + root_turn_cflags
 else
-  lib_cflags = []
+  lib_cflags = root_turn_cflags
 endif
 if get_option('shared')
   libbender = library('bender', benderc,
@@ -356,7 +363,7 @@ if meson.is_cross_build()
   bender_nativeclient = executable('bender-native', benderc, mainclient_src,
     include_directories : incdir,
     dependencies : bender_native_dependencies,
-    c_args : extra_native_cflags,
+    c_args : extra_native_cflags + root_turn_cflags,
     native : true)
 else
   bender_nativeclient = bender_mainclient
@@ -453,4 +460,3 @@ if meson.version().version_compare('>=0.61')
   install_symlink('bender.h', pointing_to: 'bender/bender_' + meson.project_version() + '.h', install_dir: get_option('includedir'))
   install_symlink('bender.h', pointing_to: 'bender_' + meson.project_version() + '.h', install_dir: join_paths(get_option('includedir'), 'bender'))
 endif
-

@@ -17,6 +17,15 @@ def replace_once(text, old, new):
     return text.replace(old, new)
 
 
+def replace_turn_site(text, old, new):
+    # Modern standalone amalgamations contain a second, build-guarded
+    # expansion of the ordinary turn body. Older receipts had only one.
+    expected = 2 if "BenderFiber *bender_run_root_turns(int drive)" in text else 1
+    if text.count(old) != expected:
+        raise ValueError(f"scheduler turn site changed: {old}")
+    return text.replace(old, new)
+
+
 def phase_sites(src, generated):
     src = replace_once(src, "BenderFiber *bender_loop1(void) {",
                        '#define PI_PHASE_RUNTIME\n#include "resume-phases.h"\nBenderFiber *bender_loop1(void) {')
@@ -50,7 +59,8 @@ def handoff_sites(src):
         ("bender_vm.fiber = tr_resumer;", "", "\nhandoff_mark(SWAP_OUT);"),
     )
     for site, before, after in sites:
-        src = replace_once(src, site, before + site + after)
+        replace = replace_turn_site if site.startswith("bender_schedule_signal(task.fiber") else replace_once
+        src = replace(src, site, before + site + after)
     return src
 
 
@@ -101,7 +111,7 @@ def run(root, phases, handoff=False):
     if (!matches) { d->native_inline_epoch = 0; return 0; }""")
     resume = "BenderSignal sig = bender_continue_signal(task.fiber, task.value, &res, task.sig);"
     guard = "" if phases or handoff else "if (measure_turns) "
-    src = replace_once(src, resume, guard + "before_resume(task.fiber);\n" + resume +
+    src = replace_turn_site(src, resume, guard + "before_resume(task.fiber);\n" + resume +
                        "\n" + guard + "after_resume(task.fiber, sig);")
     runtime = root / "runtime.c"
     runtime.write_text(src)

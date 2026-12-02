@@ -209,13 +209,50 @@ stream was byte-identical to the earlier 201,025-interrupt trace.
 
 The earlier rejection applies to the new-section builds. This existing-section
 version is a scratch ARM64 macOS prototype; the production driver and its
-defaults are unchanged. The next step is to implement an explicit build
-option from a shared scheduler body, then verify the actual linked image and
-rerun the same gates before adopting it.
+defaults were unchanged at that stage.
+
+### Integrated opt-in
+
+The AI-authored implementation uses `src/core/ev_turn_body.inc` for both
+the ordinary public turn and the bounded driver. The ordinary expansion
+preserves the previous C body byte for byte after removing the
+specialization-only preprocessor blocks. `ev_root_driver.inc` places the
+extra functions after the existing core in the amalgamation. Build with
+`make NATIVE_EXECUTORS=1 ROOT_TURN_REUSE=1`; set `BENDER_ROOT_TURN_REUSE=1`
+when running an AOT executable linked against that runtime. Exactly `1`
+selects the feature. Without the build option the private driver is absent;
+without the runtime setting an enabled build takes the ordinary path. The
+Meson build option is `-Droot_turn_reuse=true`.
+
+Against the actual Make archives, full-suite pi sum fell from **8.316 to
+8.067 ms** (8/8 blocks, paired ratio 0.966, exploratory 95% interval
+0.957–0.975). In the standalone three-arm panel it fell **8.383 → 8.153
+ms**; Julia was **4.377 ms**. The standalone incremental interval included
+no change (0.980, 0.952–1.008). Whole eight-call process medians were
+75.5, 74.2 and 456.2 ms respectively. Neither printing nor parsing had a
+resolved regression in the eight-workload panel. Both images produced all
+eight reference values and exact print bytes. A separate count build recorded
+0 restarts with the option unset or `0`, and 178,689 with `1`. On/off park
+traces were byte-identical to the previously checked 40,205,176-byte
+reference, and direct host, queued-GC, interrupt/ack and peer checks passed.
+[Integrated timing, linkage, checks and hashes](results-2026-12-02/integrated-driver.json).
+
+For the archive comparison, save the previous revision's
+`build/libbender.a` from `make NATIVE_EXECUTORS=1`, then save the integrated
+archive from `make NATIVE_EXECUTORS=1 ROOT_TURN_REUSE=1` separately. With
+the same generated pi and suite sources as below, run:
+
+```sh
+python3 -I bench/micro/pi-sum/integrated-driver-panel.py \
+  "$NEW_OUT" "$PI" "$SUITE" "$OLD_ARCHIVE" "$OPT_IN_ARCHIVE"
+```
 
 ## Reproduce
 
-On the measured ARM64 macOS setup, use the executor-enabled build, retained
+For the historical scratch transformer commands below, use the
+pre-integration `69672fed8` runtime amalgamation (the integrated tree
+already contains the second turn body). On the measured ARM64 macOS setup,
+use the executor-enabled build, retained
 matched `candidate` and `suite-candidate` from the scalar-strip panel
 (including adjacent generated C and `pi.jl`), and a `peer` image from
 `run.py peer`. Use a new private destination for each screen:
