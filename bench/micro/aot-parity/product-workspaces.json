@@ -1,0 +1,123 @@
+{
+  "authorship": "AI-authored unscored product workspace experiment",
+  "receipts": {
+    "allocate": {
+      "trace_sha256": "09c3fd1e1a661a420ba439b8a04efe34c281c1f9c877664c04796639e9247a6f",
+      "executor_ids": {
+        "trace4": 9,
+        "randmatstat": 12
+      },
+      "timing_binary_sha256": "70b5d6ec0b3d6f8ba95ea2f6523c64b75a3cd2035bba98681c5e6be2914553d7"
+    },
+    "reuse": {
+      "trace_sha256": "09c3fd1e1a661a420ba439b8a04efe34c281c1f9c877664c04796639e9247a6f",
+      "executor_ids": {
+        "trace4": 9,
+        "randmatstat": 12
+      },
+      "timing_binary_sha256": "df6c59298159319157cfa67e82a36b3bfe01aa6f7c1c28cb9c704b016e905aab"
+    }
+  },
+  "blocks": [
+    {
+      "allocate": {
+        "warm_ms": 54.091,
+        "tasks": 111363,
+        "minor_collections": 0
+      },
+      "reuse": {
+        "warm_ms": 51.949000000000005,
+        "tasks": 111332,
+        "minor_collections": 0
+      }
+    },
+    {
+      "reuse": {
+        "warm_ms": 52.186,
+        "tasks": 111332,
+        "minor_collections": 0
+      },
+      "allocate": {
+        "warm_ms": 53.481,
+        "tasks": 111363,
+        "minor_collections": 0
+      }
+    },
+    {
+      "allocate": {
+        "warm_ms": 53.241,
+        "tasks": 111363,
+        "minor_collections": 0
+      },
+      "reuse": {
+        "warm_ms": 51.721000000000004,
+        "tasks": 111332,
+        "minor_collections": 0
+      }
+    },
+    {
+      "reuse": {
+        "warm_ms": 51.790000000000006,
+        "tasks": 111332,
+        "minor_collections": 0
+      },
+      "allocate": {
+        "warm_ms": 55.176,
+        "tasks": 111363,
+        "minor_collections": 0
+      }
+    },
+    {
+      "allocate": {
+        "warm_ms": 63.949000000000005,
+        "tasks": 111363,
+        "minor_collections": 0
+      },
+      "reuse": {
+        "warm_ms": 52.516,
+        "tasks": 111332,
+        "minor_collections": 0
+      }
+    },
+    {
+      "reuse": {
+        "warm_ms": 52.362,
+        "tasks": 111332,
+        "minor_collections": 0
+      },
+      "allocate": {
+        "warm_ms": 56.484,
+        "tasks": 111363,
+        "minor_collections": 0
+      }
+    },
+    {
+      "allocate": {
+        "warm_ms": 55.748,
+        "tasks": 111363,
+        "minor_collections": 0
+      },
+      "reuse": {
+        "warm_ms": 54.229,
+        "tasks": 111332,
+        "minor_collections": 0
+      }
+    },
+    {
+      "reuse": {
+        "warm_ms": 52.556,
+        "tasks": 111332,
+        "minor_collections": 0
+      },
+      "allocate": {
+        "warm_ms": 53.934999999999995,
+        "tasks": 111363,
+        "minor_collections": 0
+      }
+    }
+  ],
+  "median_ms": {
+    "allocate": 54.6335,
+    "reuse": 52.274
+  }
+}

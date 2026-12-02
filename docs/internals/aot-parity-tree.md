@@ -86,6 +86,13 @@ is historical context, not the control arm for this campaign.
     cut suite statistics 67.854 → 53.794 ms in all six paired blocks.
   - [ ] Separate reusable buffers, kernel loops and VM service costs in
     the prepacked replay. Don't use changed polling budgets as a win.
+    - [x] [Matched Julia kernel](../../bench/micro/aot-parity/ordered-replay.md):
+      all 6,000 full products and both traces matched exactly, with
+      prepacked replay at 5.96 ms Julia vs 48.30 ms metered Bender.
+    - [x] [Bender workspace reuse](../../bench/micro/aot-parity/product-workspaces.md):
+      54.63 → 52.27 ms matrix-only, not a suite score.
+    - [ ] Measure and reduce C-call, poll-reservation and VM re-entry costs
+      without dropping work or weakening interrupt service.
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a
