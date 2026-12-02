@@ -36,30 +36,16 @@ def launch(args, compiler=compile_unit):
         print(f"bender-jit: unsupported backend {mode!r}; interpreting", file=sys.stderr)
     cache_dir = getattr(args, "cache_dir", None) if mode == "clang" else None
     with ArtifactCache(cache_dir, PACKAGE) as cache, cache.scratch_directory() as scratch:
-        root = Path(scratch)
-        artifact = root/"selected.dylib"
+        if scratch is None:
+            mode = ""
+        # The interpreter-only host never consults the placeholder path.
+        artifact = (scratch or Path("/nonexistent")) / "selected.dylib"
         start = time.monotonic()
-        try:
-            result = _run_host(args, source, mode, artifact, cache, compiler)
-        except _ArtifactHostError as exc:
-            if cache_dir is None:
-                raise
-            # A fatal loader/signing/native failure cannot be retried in the
-            # owner VM. This closed scalar workload has no guest side effects.
-            cache.reject()
-            print("bender-jit: artifact run failed; retrying without JIT", file=sys.stderr)
-            result = _run_host(args, source, "", artifact, cache, compiler)
-            result.update(exc.metrics, status="artifact-host-failed")
+        result = _run_host(args, source, mode, artifact, cache, compiler)
         result["process_ms"] = 1000 * (time.monotonic() - start)
         cache.finish(result, artifact)
         result.update(cache.fields())
         return result
-
-
-class _ArtifactHostError(RuntimeError):
-    def __init__(self, metrics):
-        super().__init__("host rejected input or could not complete")
-        self.metrics = metrics
 
 
 def _run_host(args, source, mode, artifact, cache, compiler):
@@ -90,9 +76,11 @@ def _run_host(args, source, mode, artifact, cache, compiler):
                     if not ready:
                         t = time.monotonic()
                         try:
+                            include = cache.compiler_input(PACKAGE / "include")
                             metrics["compiler_invocations"] += 1
-                            built = compiler(unit, root, PACKAGE/"include")
+                            built = compiler(unit, root, include)
                             os.link(built, artifact)
+                            cache.built = built
                             ready = True
                         except (CompileError, OSError) as exc:
                             print(f"bender-jit: {exc}; interpreting", file=sys.stderr)
@@ -103,21 +91,32 @@ def _run_host(args, source, mode, artifact, cache, compiler):
                 if key in result:
                     raise RuntimeError("duplicate host response")
                 result[key] = value
-        if proc.wait() != 0:
+        rc = proc.wait()
+        if rc:
             if ready:
-                raise _ArtifactHostError(metrics)
+                reason = f"signal {-rc}" if rc < 0 else f"exit {rc}"
+                raise RuntimeError(f"host failed after receiving a JIT artifact ({reason}); not replayed")
             raise RuntimeError("host rejected input or could not complete")
+        for key in ("calls", "entries", "ops", "first_native_call", "native_return_exits"):
+            result[key] = int(result[key])
+        for key in ("jit_ms", "cold_calls_ms", "after_threshold_calls_ms", "first_result_ms",
+                    "first_native_ms", "emit_ms", "load_lookup_ms", "verify_install_ms"):
+            result[key] = float(result[key])
+    except (OSError, RuntimeError, ValueError, KeyError) as exc:
+        if ready:
+            # Never rerun a failed artifact run; that would hide native bugs
+            # or interpret different source. Only the matching cache token
+            # (if any) is eligible for eviction.
+            cache.reject()
+        if isinstance(exc, KeyError):
+            raise RuntimeError("incomplete host response") from exc
+        raise
     finally:
         if proc.poll() is None:
             proc.kill()
         proc.wait()
         proc.stdin.close()
         proc.stdout.close()
-    for key in ("calls", "entries", "ops", "first_native_call", "native_return_exits"):
-        result[key] = int(result[key])
-    for key in ("jit_ms", "cold_calls_ms", "after_threshold_calls_ms", "first_result_ms",
-                "first_native_ms", "emit_ms", "load_lookup_ms", "verify_install_ms"):
-        result[key] = float(result[key])
     result.update(metrics)
     return result
 
@@ -126,7 +125,7 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--threshold",type=bounded_count,default=8,help="completed interpreted calls before compilation")
     parser.add_argument("--calls",type=bounded_count,default=32,help="total calls in one VM")
-    parser.add_argument("--cache-dir", help="opt in to a new or private same-user local code cache")
+    parser.add_argument("--cache-dir", help="store the cache in a versioned child of this private local directory")
     parser.add_argument("file",help="one (fn [args] expression)")
     parser.add_argument("numbers",nargs="*",help="one finite number per parameter")
     args=parser.parse_args()

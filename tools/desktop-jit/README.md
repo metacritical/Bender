@@ -31,9 +31,12 @@ verifies, installs, and executes the native code. It skips Clang/linking, not
 the threshold or verification. This stores neither profile history nor raw
 VM pointers. Existing AOT wins without a cache lookup.
 
-**Use a dedicated, private directory on this Mac.** The launcher can create
-the final directory (mode `0700`); its parent must already exist. Existing
+**Use a private directory on this Mac.** The launcher can create the
+specified directory (mode `0700`); its parent must already exist. Existing
 directories must be owned by your user and deny all group/other mode bits.
+Cache files are managed only in its marked `bender-desktop-jit-v2` child.
+Other files in the supplied directory are never scanned or removed; an
+unmarked child with the reserved name is not adopted.
 Ancestors must be root- or user-owned and not group/other-writable. Paths and
 entries are opened without following symlinks (the standard root-owned
 Darwin `/var` alias is recognized). ACLs that grant access are rejected,
@@ -48,12 +51,22 @@ still apply.
 The key covers the exact C bytes plus wrapper, the linked host/runtime,
 packaged ABI headers (including the private envelope), the compiler recipe,
 the toolchain and SDK selected by Apple's `xcrun` in a clean environment, and
-the OS, architecture and cache schema. A hit opens and checks a bounded
-manifest and dylib through the private directory and copies verified bytes
-to a separate, private job inode before `dlopen`. Cache mode prefers Darwin's
-per-user scratch directory and also checks the job's directory chain. The
-same host verifies the live function and checks results against its
-interpreter reference.
+the OS, architecture and cache schema. A cacheable miss pins the selected
+Clang, linker, SDK and search paths and compiles against a private snapshot
+of the exact packaged header bytes used for the key. Clang's system-header
+dependency file and the linker's dependency records identify concrete
+inputs and missing linker paths. On publish and on hit the cache verifies
+those inputs and checks the bounded search trees for new or removed names;
+it does not hash the whole SDK or start Clang on a hit.
+
+A hit opens and checks a bounded manifest and dylib through the private
+directory and copies verified bytes to a different, private job inode before
+`dlopen`. Cache mode requires Darwin's per-user scratch directory and
+checks its directory chain before creating or offering any artifact. If
+that cannot be done, the runner interprets without a cache lookup or compiler
+invocation; it does not fall back to the caller's `TMPDIR`. The same host
+verifies the live function and checks results against its interpreter
+reference.
 
 Only a successful host run with an installed executor and a native return
 can publish. Each publication atomically renames a complete manifest/dylib
@@ -61,19 +74,21 @@ pair stored in one file. A nonblocking lock arbitrates readers and writers;
 a busy cache may be bypassed and duplicate compilation is possible. The
 cache evicts the oldest published entries to stay within 32 entries and
 64 MiB of managed data. Each dylib is at most 8 MiB and each manifest at most
-512 bytes. Delete the dedicated directory while no runs are using it to
-clear the cache.
+256 KiB. To clear the cache, remove just the marked child directory while no
+runs are using it.
 
 No flag, JIT off, or an unknown backend reports `disabled`; no emitted
 request with caching enabled (for example, a one-shot run or AOT) reports
-`not-requested`. Unsafe paths, failed key selection, or lookup lock contention
-report `unavailable`. Missing or damaged entries (`miss` or `invalid`)
-permit one normal compiler attempt; compiler failure leaves the code
-interpreted. A validated copy that dyld or the host refuses (`rejected`)
-is evicted when possible; we do not try to compile again in that VM. If
-the host exits unsuccessfully after receiving an artifact in cache mode,
-the launcher retries once in a fresh interpreter-only host and reports
-`status: "artifact-host-failed"`. None of these refusals publish that image.
+`not-requested`. Unsafe paths, unsupported compiler configuration, or lookup
+lock contention report `unavailable`. Missing or damaged entries (`miss` or
+`invalid`) permit one compiler attempt; compiler failure leaves the code
+interpreted. An ordinary loader or descriptor refusal (`rejected` for a
+cached image) falls back in the same VM and the matching cache entry is
+evicted when possible. If the host exits unsuccessfully after receiving an
+artifact, including a crash or interpreter/native result mismatch, the
+launcher exits nonzero without replaying the source. Only the matching
+rejected cache entry can be evicted; a later independent run may compile
+again. None of these refusals publish the image.
 
 `cache_key` is the key or `null` if not computed. `compiler_invocations`
 counts actual calls to the compiler controller, not cache lookups.
@@ -176,8 +191,9 @@ live host: exact return boundaries, GC and preinstalled AOT priority, signed
 zero/subnormal/overflow results, bad input, cold/off/unsupported modes,
 compiler failure, malformed library, missing getter, ABI/word/mask mismatch.
 Cache tests also cover no-compiler native replay across independent processes,
-scope, corruption, stale keys, filesystem permissions and ACLs, and writer
-contention, quotas, and recovery.
+hard failure and recovery after a bad native result or crash, pinned
+dependency and header invalidation, safe scratch and store isolation, filesystem
+permissions and ACLs, writer contention, and quotas.
 The [bounded-loop replay](../../bench/micro/desktop-jit/reduction-replay/README.md)
 compares the dynamically loaded executor to the interpreter through real
 quantum parks, including slot bits, original PCs and remaining credits. A

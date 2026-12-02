@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import shutil
 import struct
 import subprocess
 import sys
@@ -17,9 +18,10 @@ def blob(label=b""):
     return struct.pack("<8I", 0xfeedfacf, 0x0100000c, 0, 6, 0, 0, 0, 0) + label
 
 
-def envelope(cache, key, data):
+def envelope(cache, key, data, deps=()):
     return (cache._json(dict(schema=cache.SCHEMA, key=key, size=len(data),
-                             sha256=hashlib.sha256(data).hexdigest())) + b"\n" + data)
+                             sha256=hashlib.sha256(data).hexdigest(), deps=deps,
+                             deps_sha256=cache.sha(cache._json(deps)))) + b"\n" + data)
 
 
 def private_write(path, data):
@@ -28,16 +30,23 @@ def private_write(path, data):
 
 
 def storage(cache, root, package):
-    path = root / "storage"
+    base = root / "storage"
+    base.mkdir(mode=0o700)
+    path = base / cache.STORE
     artifact = root / "selected.dylib"
     artifact.write_bytes(blob(b"first"))
     keys = [str(i) * 64 for i in range(1, 8)]
     entry = lambda key: path / (key + ".cache")
-    with cache.ArtifactCache(path, package) as store:
-        store.directory = cache._open_directory(path)
+    foreign_pending = base / cache.PENDING
+    foreign_entry = base / entry(keys[0]).name
+    foreign_data = envelope(cache, keys[0], blob(b"foreign data with valid manifest"))
+    private_write(foreign_pending, b"unrelated pending file")
+    private_write(foreign_entry, foreign_data)
+    with cache.ArtifactCache(base, package) as store:
+        store.directory = cache._open_store(base)
         store.key = keys[0]
         assert store._publish(artifact)
-        payload, token = cache._read_entry(store.directory, store.name, store.key)
+        payload, token, _ = cache._read_entry(store.directory, store.name, store.key)
         assert payload == artifact.read_bytes()
         assert token[1] != artifact.stat().st_ino
         assert not store._publish(artifact)
@@ -46,11 +55,11 @@ def storage(cache, root, package):
         # A private job receives verified bytes in a different inode. Cache
         # replacement after copying is immaterial and is not evicted by a
         # rejection of the earlier candidate.
-        with patch.object(cache, "_key", return_value=store.key):
-            with cache._locked(store.directory), cache.ArtifactCache(path, package) as busy:
+        with patch.object(cache, "Recipe", return_value=SimpleNamespace(key=store.key, verify=lambda _: None)):
+            with cache._locked(store.directory), cache.ArtifactCache(base, package) as busy:
                 assert not busy.restore(b"unit", artifact) and busy.status == "unavailable"
                 assert not artifact.exists() and entry(store.key).is_file()
-            with cache.ArtifactCache(path, package) as reader:
+            with cache.ArtifactCache(base, package) as reader:
                 assert reader.restore(b"unit", artifact)
                 assert artifact.stat().st_ino != entry(store.key).stat().st_ino
                 replacement = root / "replacement"
@@ -70,7 +79,7 @@ def storage(cache, root, package):
                     fd.write(b"x")
                 return read_data(stream, size)
 
-            with cache.ArtifactCache(path, package) as reader, patch.object(cache, "_read_data", grow):
+            with cache.ArtifactCache(base, package) as reader, patch.object(cache, "_read_data", grow):
                 assert not reader.restore(b"unit", artifact) and reader.status == "invalid"
                 assert not artifact.exists() and not entry(store.key).exists()
 
@@ -93,7 +102,7 @@ def storage(cache, root, package):
                         fd.truncate(cache.MAX_DYLIB + cache.MAX_MANIFEST + 1)
                 else:
                     private_write(candidate, b"{" * (cache.MAX_MANIFEST + 1) + b"\n" + payload)
-                with cache.ArtifactCache(path, package) as reader:
+                with cache.ArtifactCache(base, package) as reader:
                     assert not reader.restore(b"unit", artifact) and reader.status == "invalid", kind
                     assert not artifact.exists() and not candidate.exists(), kind
                     assert outside.read_bytes() == envelope(cache, store.key, payload), kind
@@ -112,6 +121,8 @@ def storage(cache, root, package):
             assert store._publish(artifact)
         assert list(path.glob("*.cache")) == [entry(keys[3])]
         assert (path / "unrelated").read_bytes() == b"leave me alone"
+        assert foreign_pending.read_bytes() == b"unrelated pending file"
+        assert foreign_entry.read_bytes() == foreign_data
 
     # Independent processes publish the same key after a barrier. A busy
     # writer may fail soft instead of waiting; exactly one renames its stage.
@@ -124,8 +135,8 @@ def storage(cache, root, package):
             rc = 3
             try:
                 os.read(rd, 1)
-                with cache.ArtifactCache(path, package) as writer:
-                    writer.directory = cache._open_directory(path)
+                with cache.ArtifactCache(base, package) as writer:
+                    writer.directory = cache._open_store(base)
                     writer.key = keys[4]
                     rc = 0 if writer._publish(artifact) else 1
             except BlockingIOError:
@@ -144,7 +155,7 @@ def storage(cache, root, package):
     unsafe.mkdir(mode=0o700)
     symlink = root / "storage-symlink"
     symlink.symlink_to(path, target_is_directory=True)
-    with patch.object(cache, "_key", return_value=keys[3]):
+    with patch.object(cache, "Recipe", return_value=SimpleNamespace(key=keys[3], verify=lambda _: None)):
         def refuses(p):
             with cache.ArtifactCache(p, package) as reader:
                 assert not reader.restore(b"unit", root / "refused")
@@ -161,8 +172,26 @@ def storage(cache, root, package):
         refuses(unsafe)
         subprocess.run(["/bin/chmod", "-N", unsafe], check=True)
 
+        # An unrelated directory colliding with our reserved name is not
+        # adopted. Even matching .pending and hex.cache names are untouched.
+        collision = root / "collision"
+        collision.mkdir(mode=0o700)
+        reserved = collision / cache.STORE
+        reserved.mkdir(mode=0o700)
+        pending = reserved / cache.PENDING
+        old_entry = reserved / entry(keys[3]).name
+        private_write(pending, b"not our pending file")
+        private_write(old_entry, foreign_data)
+        refuses(collision)
+        assert {p.name for p in reserved.iterdir()} == {pending.name, old_entry.name}
+        private_write(reserved / cache.MARKER, b"unrelated marker")
+        refuses(collision)
+        assert pending.read_bytes() == b"not our pending file" and old_entry.read_bytes() == foreign_data
+        assert (reserved / cache.MARKER).read_bytes() == b"unrelated marker"
+
 
 def key_invalidation(cache, root):
+    recipe_module = sys.modules[cache.Recipe.__module__]
     package = root / "key-package"
     include = package / "include"
     include.mkdir(parents=True)
@@ -170,27 +199,74 @@ def key_invalidation(cache, root):
         (include / name).write_bytes(b"header")
     host = package / "host"
     host.write_bytes(b"runtime linked into host")
+    tool = root.resolve() / "toolchain"
+    clang, ld, sdk, resource = [tool / name for name in ("clang", "ld", "sdk", "resource")]
+    for directory in (sdk / "usr/include", sdk / "usr/lib", resource / "include", resource / "lib"):
+        directory.mkdir(parents=True)
+    for binary in (clang, ld):
+        binary.write_bytes(b"executable")
+    (sdk / "SDKSettings.json").write_bytes(b"settings")
 
-    def key(data=b"exact emitted source\nwrapper"):
-        return cache._key(data, package, root, cache._token(host.stat()))
+    def recipe(data=b"exact emitted source\nwrapper"):
+        return cache.Recipe(data, package, root, cache._token(host.stat()), cache.SCHEMA)
 
-    with patch.object(cache, "_toolchain", return_value=["developer A", "clang X", "SDK Y"]):
-        original = key()
-        assert key(b"exact emitted source \nwrapper") != original
-        assert key(b"exact emitted source\nwrapper ") != original
+    with patch.object(recipe_module, "_toolchain", return_value=(clang, ld, sdk, resource)):
+        original = recipe().key
+        assert recipe(b"exact emitted source \nwrapper").key != original
+        assert recipe(b"exact emitted source\nwrapper ").key != original
         with patch.object(cache.child, "_FLAGS", (*cache.child._FLAGS, "-DTEST_CHANGED=1")):
-            assert key() != original
+            assert recipe().key != original
         for name in ("bender.h", "benderconf.h", "desktop-unit.h"):
             header = include / name
             header.write_bytes(b"changed header")
-            assert key() != original
+            assert recipe().key != original
             header.write_bytes(b"header")
         host.write_bytes(b"different host")
-        assert key() != original
+        assert recipe().key != original
         host.write_bytes(b"runtime linked into host")
-        assert key() == original
-    with patch.object(cache, "_toolchain", return_value=["developer A", "clang X", "SDK Z"]):
-        assert key() != original
+        assert recipe().key == original
+        (sdk / "SDKSettings.json").write_bytes(b"new SDK selection")
+        assert recipe().key != original
+
+        # Model the actual Clang depfile and ld records from a pinned compile.
+        # A nested header's in-place modification leaves its parent mtime and
+        # the recipe's search shape unchanged; the concrete closure rejects it.
+        nested = sdk / "usr/include/nested"
+        nested.mkdir()
+        header = nested / "active.h"
+        stub = sdk / "usr/lib/libSystem.tbd"
+        missing = sdk / "usr/lib/libSystem.dylib"
+        header.write_bytes(b"header bytes")
+        stub.write_bytes(b"stub bytes")
+        state = recipe()
+        snapshot = state.compiler_input().include
+        work = root / ".compile-synthetic"
+        work.mkdir()
+        (work / "headers.d").write_text(f"unit: unit.c {snapshot / 'bender.h'} {header}\n")
+        (work / "link.dep").write_bytes(
+            b"\x00@(#)PROGRAM:ld synthetic\n\0" + b"\x10" + os.fsencode(work / "unit-object.o") + b"\0"
+            + b"\x10" + os.fsencode(stub) + b"\0" + b"\x11" + os.fsencode(missing) + b"\0\x40unit.dylib\0")
+        deps = state.capture(work / "unit.dylib")
+        state.verify(deps)
+        before = nested.stat().st_mtime_ns
+        header.write_bytes(b"changed bytes")  # same size, same inode
+        assert nested.stat().st_mtime_ns == before and recipe().key == state.key
+
+        def refuses(operation):
+            try:
+                operation()
+            except cache.Unusable:
+                return
+            raise AssertionError("stale compiler dependencies were accepted")
+
+        refuses(lambda: state.capture(work / "unit.dylib"))
+        refuses(lambda: state.verify(deps))
+        current = recipe()
+        header_digest, _ = current._identify(str(header), True, recipe_module.MAX_INPUT_BYTES, None)
+        updated = [[name, header_digest if name == str(header) else digest] for name, digest in deps]
+        current.verify(updated)
+        missing.write_bytes(b"new search result")
+        refuses(lambda: current.verify(updated))
 
 
 def live(exe, cache, runner, root):
@@ -203,6 +279,7 @@ def live(exe, cache, runner, root):
     source.write_text(poly)
     path = root / "live-cache"
     fresh = root / "independent-cache"
+    store = path / cache.STORE
     args = SimpleNamespace(file=source, threshold=2, calls=7, numbers=["2", "3"], cache_dir=path)
 
     def no_cc(*_):
@@ -214,7 +291,7 @@ def live(exe, cache, runner, root):
     def invoke(compiler=real):
         return launch(args, compiler)
 
-    def cli(cache_path, *, hostile_env=False):
+    def cli(cache_path, *, hostile_env=False, expect_failure=False):
         env = dict(os.environ, BENDER_JIT="clang")
         if hostile_env:
             public_tmp = root / "public-tmp"
@@ -222,9 +299,10 @@ def live(exe, cache, runner, root):
             public_tmp.chmod(0o777)
             env.update(DEVELOPER_DIR="/nonexistent", SDKROOT="/nonexistent", TOOLCHAINS="nonexistent",
                        CPATH="/nonexistent", MACOSX_DEPLOYMENT_TARGET="99.9", TMPDIR=str(public_tmp))
-        return json.loads(subprocess.check_output(
+        proc = subprocess.run(
             [exe, "--cache-dir", cache_path, "--threshold", "3", "--calls", "7", source, "2", "3"],
-            env=env))
+            env=env, capture_output=True, check=not expect_failure)
+        return proc if expect_failure else json.loads(proc.stdout)
 
     def native(result, threshold, cache_status, cc):
         assert result["status"] == "installed" and result["cache_status"] == cache_status, result
@@ -247,6 +325,17 @@ def live(exe, cache, runner, root):
             assert not path.exists()
 
     args.calls = 7
+    bad_tmp = root / "unsafe-tmp"
+    bad_tmp.mkdir()
+    bad_tmp.chmod(0o777)
+    for options in ({"side_effect": OSError("forced confstr failure")}, {"return_value": str(bad_tmp)}):
+        with patch.object(cache.os, "confstr", **options), patch.dict(os.environ, TMPDIR=str(bad_tmp)), \
+                patch.object(cache.tempfile, "tempdir", str(bad_tmp)), patch.object(cache.ArtifactCache, "restore", no_cc):
+            unavailable = invoke(no_cc)
+        quiet(unavailable, "off", "unavailable")
+        assert unavailable["load_lookup_ms"] == 0 and unavailable["compiler_invocations"] == 0
+        assert not path.exists() and not list(bad_tmp.iterdir())
+
     args.cache_dir = None
     uncached = invoke()
     native(uncached, 2, "disabled", 1)
@@ -259,7 +348,7 @@ def live(exe, cache, runner, root):
     source.write_text(poly)
     failure = invoke(failed)
     quiet(failure, "compiler-unavailable", "miss")
-    assert failure["compiler_invocations"] == 1 and not list(path.glob("*.cache")), failure
+    assert failure["compiler_invocations"] == 1 and not list(store.glob("*.cache")), failure
 
     def bad_image(unit, parent, include):
         output = parent / "failed-signing-or-load.dylib"
@@ -268,7 +357,7 @@ def live(exe, cache, runner, root):
 
     unloaded = invoke(bad_image)
     quiet(unloaded, "load-failed", "miss")
-    assert unloaded["compiler_invocations"] == 1 and not list(path.glob("*.cache")), unloaded
+    assert unloaded["compiler_invocations"] == 1 and not list(store.glob("*.cache")), unloaded
 
     # A changed configuration during compilation cannot publish the old key.
     flags = cache.child._FLAGS
@@ -281,7 +370,30 @@ def live(exe, cache, runner, root):
     with patch.object(cache.child, "_FLAGS", flags):
         stale_result = invoke(stale)
     native(stale_result, 2, "miss", 1)
-    assert not stale_result["cache_published"] and not list(path.glob("*.cache")), stale_result
+    assert not stale_result["cache_published"] and not list(store.glob("*.cache")), stale_result
+
+    # Change the package after lookup. The actual child must build against the
+    # private snapshot (it still installs), but the old recipe cannot publish.
+    sidecar = root / "header-change-sidecar"
+    sidecar.mkdir()
+    shutil.copyfile(package / "host", sidecar / "host")
+    (sidecar / "host").chmod(0o700)
+    (sidecar / "tools").symlink_to(package / "tools", target_is_directory=True)
+    shutil.copytree(package / "include", sidecar / "include")
+    live_header = sidecar / "include/desktop-unit.h"
+    expected_header = live_header.read_bytes()
+
+    def change_header(unit, parent, command):
+        assert isinstance(command, cache.child.PinnedCompile)
+        assert command.include != live_header.parent
+        live_header.write_bytes(b"#error do not compile from the live package header\n")
+        assert (command.include / live_header.name).read_bytes() == expected_header
+        return real(unit, parent, command)
+
+    with patch.dict(launch.__globals__, PACKAGE=sidecar):
+        midway = invoke(change_header)
+    native(midway, 2, "miss", 1)
+    assert not midway["cache_published"] and not list(store.glob("*.cache")), midway
 
     captured = root / "capture.c"
 
@@ -293,7 +405,7 @@ def live(exe, cache, runner, root):
     native(cold, 2, "miss", 1)
     assert cold["cache_published"] and cold["number_bits"] == struct.pack(">d", 21).hex(), cold
     key = cold["cache_key"]
-    entry = path / (key + ".cache")
+    entry = store / (key + ".cache")
     hit = invoke(no_cc)
     native(hit, 2, "hit", 0)
     assert hit["cache_key"] == key and hit["number_bits"] == cold["number_bits"], hit
@@ -336,29 +448,43 @@ print(json.dumps(runner["launch"](args, forbidden)))
     changed = cli(path)
     native(changed, 3, "miss", 1)
     assert changed["cache_key"] != key and changed["number_bits"] != cold["number_bits"], changed
-    wrong = (path / (changed["cache_key"] + ".cache")).read_bytes().split(b"\n", 1)[1]
+    wrong = (store / (changed["cache_key"] + ".cache")).read_bytes().split(b"\n", 1)[1]
     source.write_text(poly)
 
     # Even correct integrity metadata cannot substitute for the live
     # bytecode and descriptor verification in a fresh host.
     good = entry.read_bytes()
-    private_write(entry, envelope(cache, key, wrong))
+    deps = json.loads(good.split(b"\n", 1)[0])["deps"]
+    assert any(name.endswith("/include/math.h") and digest is not None for name, digest in deps), deps
+    assert any(name.endswith("/lib/libSystem.tbd") and digest is not None for name, digest in deps), deps
+    private_write(entry, envelope(cache, key, wrong, deps))
     rejected = invoke(no_cc)
     quiet(rejected, "descriptor-refusal", "rejected")
     assert rejected["compiler_invocations"] == 0 and not entry.exists(), rejected
 
-    private_write(entry, envelope(cache, key, blob(b"not a mapped dylib")))
+    private_write(entry, envelope(cache, key, blob(b"not a mapped dylib"), deps))
     rejected = invoke(no_cc)
     quiet(rejected, "load-failed", "rejected")
     assert rejected["compiler_invocations"] == 0 and not entry.exists(), rejected
 
-    fatal = real(b'#include <unistd.h>\n__attribute__((constructor)) static void die(void) { _exit(99); }\n',
-                 root, package / "include")
-    private_write(entry, envelope(cache, key, fatal.read_bytes()))
-    rejected = invoke(no_cc)
-    quiet(rejected, "artifact-host-failed", "rejected")
-    assert rejected["compiler_invocations"] == 0 and not entry.exists(), rejected
-    assert rejected["number_bits"] == cold["number_bits"], rejected
+    # Keep authentic words, constants and ABI; change only native execution
+    # just before the leaf's return boundary. Neither failure can be hidden
+    # by running the source again in an interpreter-only process.
+    unit = captured.read_bytes()
+    boundary = b"NX_BOUNDARY(6);"
+    assert unit.count(boundary) == 1
+    for fault, diagnostic in (
+            (b"s[2] = bender_wrap_number(42.0);", b"result differed from interpreter"),
+            (b"__builtin_trap();", b"(signal ")):
+        fatal = real(unit.replace(boundary, fault + b"\n" + boundary), root, package / "include")
+        private_write(entry, envelope(cache, key, fatal.read_bytes(), deps))
+        failed_run = cli(path, expect_failure=True)
+        assert failed_run.returncode == 1 and not failed_run.stdout, failed_run
+        assert b"host failed after receiving a JIT artifact" in failed_run.stderr, failed_run
+        assert diagnostic in failed_run.stderr and not entry.exists(), failed_run
+        rebuilt = cli(path)
+        native(rebuilt, 3, "miss", 1)
+        assert rebuilt["cache_published"] and rebuilt["number_bits"] == cold["number_bits"], rebuilt
 
     private_write(entry, good[:-1] + bytes([good[-1] ^ 1]))
     repaired = invoke()
@@ -378,12 +504,12 @@ print(json.dumps(runner["launch"](args, forbidden)))
                     "-I", package / "include", "-I", repo / "src/core", repo / "tools/desktop-jit/host.c",
                     package / "runtime.o", "-Wl,-export_dynamic", "-lm", "-lpthread",
                     captured, "-o", testpkg / "host"], check=True)
-    before = set(path.iterdir())
+    before = set(store.iterdir())
     with patch.dict(launch.__globals__, PACKAGE=testpkg), patch.object(cache.ArtifactCache, "restore", no_cc):
         aot = invoke(no_cc)
     quiet(aot, "aot-priority", "not-requested")
     assert aot["aot_entries"] == "7" and aot["number_bits"] == cold["number_bits"], aot
-    assert aot["compiler_invocations"] == 0 and set(path.iterdir()) == before, aot
+    assert aot["compiler_invocations"] == 0 and set(store.iterdir()) == before, aot
 
 
 if __name__ == "__main__":
