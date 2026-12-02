@@ -1,9 +1,10 @@
 # Shared executor emitter: eight-microbenchmark offline diagnostic
 
-AI-authored verification under user direction. This checks the unmodified
-[vendored Bender port](../upstream/bender/perf.ben) on arm64 macOS. It is not
-a live JIT benchmark, a throughput comparison, or evidence of native
-coverage for every workload.
+AI-authored verification under user direction. This checks the
+[vendored Bender port](../upstream/bender/perf.ben) on arm64 macOS, first
+unmodified and then in an untimed replay of the same kernels. It is not a
+live JIT benchmark, a throughput comparison, or evidence of native coverage
+for every workload.
 
 ## Reproduce
 
@@ -17,10 +18,12 @@ python3 bench/micro/jit-offline/run.py --build /path/to/runtime/build
 
 Each subprocess is bounded by a 600-second timeout. The driver prints the
 scratch directory (under `$TMPDIR/opencode` unless given an explicit new
-directory). It keeps the AOT output, compiler logs, extracted words and
-disassembly, and work profiles there. It discards the suite's timer CSV rows.
-The [checked-in receipt](receipt.json) records the selected runtime hashes,
-input hashes, commands, refusals, checks, and work comparisons.
+directory). It keeps the generated source, AOT output, compiler logs,
+extracted words and disassembly, checks, printed files, and full work
+profiles there. It discards the suite's timer CSV rows. The
+[untimed receipt](untimed-receipt.json) records the equality gates, inputs,
+commands, refusals, oracles and runtime witnesses. The original
+[real-clock receipt](receipt.json) is retained unchanged.
 
 ## What the diagnostic checks
 
@@ -36,15 +39,28 @@ input hashes, commands, refusals, checks, and work comparisons.
   each complete adapter unit, link it on its own against the selected runtime
   archive, and call its getter without registering or executing it. The
   getter has the same symbol in every unit.
-- Substitute only byte-identical bodies into a copy of the normal AOT TU;
-  require the whole result to be byte-identical before adding the same
-  uncapped work-report instrumentation to both images. Run the normal AOT
-  launcher and both instrumented images with all official workload sizes.
+- Run the original, uninstrumented AOT launcher at the official sizes.
   Require the eight exact returned values and print-file byte count and
-  SHA-256 from the [VM oracle](../vm-pgo/results-2026-12-01.json), no
-  registration refusals, and nonzero entries and native operations for
-  each substituted executor. Require exact equality of the full work totals
-  and uncapped per-executor work rows, not just the substituted rows.
+  SHA-256 from the [VM oracle](../vm-pgo/results-2026-12-01.json).
+- In scratch only, replace `(defn clock [] (os/clock :monotonic))` with
+  a wrapper that returns consecutive positive integers, advancing once per
+  call. The original `timeit` still runs all its work and sees `dt = 1` on
+  every pass; `(< dt best)` is true only on the first measured pass of each
+  workload. The wrapper reports the 80th call and rejects any extra calls.
+  Require raw instruction words to be unchanged for every compiled
+  definition except `clock`, including `timeit`, and require the full
+  generated native TU and registration manifests to match the original
+  AOT output exactly.
+- Link the untimed image once with its real AOT native TU and once with
+  the adapter's matched bodies substituted in that TU. Require every
+  accepted adapter body and the resulting entire TU to be byte-identical
+  before adding the same uncapped work-report instrumentation to both
+  arms. Both arms must pass the same full answer and print-file oracles
+  and the clock-call witness, without registration refusals. Require
+  nonzero entries and native operations for each substituted executor.
+  Compare all native and interpreted work totals and every per-executor
+  row exactly, including `timeit` and zero rows. GC statistics remain
+  advisory as in the original work-report schema.
 
 ## Coverage
 
@@ -69,25 +85,26 @@ admitted. Both accepted units passed the separate getter/link smoke checks.
 The reused AOT loader, not the standalone adapter packaging, activates their
 bodies in the suite images. No continuation or live loop handoff is examined.
 
-## Observed result and failed gate
+## Untimed gate and real-clock observation
 
-The normal AOT image, both instrumented images, and two reruns of the very
-same instrumented AOT binary passed all eight answer oracles and matched
-the 1,177,795-byte print-file oracle. Both substituted executors did the
-same positive native work in both arms: `mandel` had 3,736 entries and
-1,627,596 native operations; `pisum` had 150,775 entries and 240,183,811
-native operations.
+The original uninstrumented AOT run and both untimed arms passed all eight
+answer oracles and matched the 1,177,795-byte print-file oracle. The untimed
+arms matched all work totals and all 17 executor rows exactly: 2,215,533,528
+native operations, 43,237,512 interpreted dispatches, and 576 native operations
+in `timeit`. `mandel` and `pisum` each did nonzero native work in both arms.
+Both arms witnessed 80 calls to the replacement clock; no elapsed times
+are reported.
 
-**Full work parity failed; the driver exited 1 after writing the receipt.**
-The only difference in the required work rows was `timeit` (ID 2, never
-substituted), at 594 native operations in the observed AOT arm and 593 in
-the adapter arm. Their instrumented C was byte-identical. The two repeats
-of the exact same AOT binary reported 586 and 587 operations for `timeit`,
-with no other differences in the required work rows. An initial run also
-failed only at `timeit` (585 versus 594). The suite's timing harness
-branches on `(< dt best)`, so discarding timing output does not remove
-timer-dependent work. The control documents that variation without
-excluding `timeit` from the gate.
+In the retained real-clock experiment, all oracles passed but strict work
+parity did not. `timeit` (ID 2, never substituted) did 594 native operations
+in the AOT arm and 593 in the adapter arm despite byte-identical
+instrumented native C. Two reruns of the exact same AOT binary reported
+586 and 587 operations for `timeit`. Those were the only work differences;
+an earlier run also differed only at `timeit` (585 versus 594).
+Discarding the timer CSV does not remove timer-dependent work in
+`(< dt best)`. The gate checks that the retained observation and its
+same-binary controls have exactly this pattern, then requires full equality
+in the untimed replay. It does not filter out `timeit` or accept a tolerance.
 
 ## Contrast with the live command
 

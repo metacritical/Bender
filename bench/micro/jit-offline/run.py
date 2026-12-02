@@ -16,6 +16,8 @@ REPO = HERE.parents[2]
 SUITE = Path("bench/micro/upstream/bender/perf.ben")
 ADAPTER = REPO / "tools/jit-executor-unit.ben"
 REFERENCE = HERE.parent / "vm-pgo/results-2026-12-01.json"
+CLOCK_OBSERVATION = HERE / "receipt.json"
+CLOCK_FORM = b"(defn clock [] (os/clock :monotonic))"
 PRIMARY = {
     "recursion_fibonacci": "fib",
     "parse_integers": "parseintperf",
@@ -175,8 +177,8 @@ def observe_all(tu):
     return tu.replace(anchor, addition + anchor)
 
 
-def validate(root, receipt, env, binary, manifest, reference, observed=True, label=None):
-    label = label or binary.name
+def validate(root, receipt, env, binary, manifest, reference, observed=True, clock_calls=None):
+    label = binary.name
     output = root / f"{label}.print"
     profile = root / f"{label}.work.json"
     argv = [binary, "--work-profile", profile] if observed else [binary]
@@ -193,6 +195,10 @@ def validate(root, receipt, env, binary, manifest, reference, observed=True, lab
     require("registration refused" not in p.stderr, f"{label}: {p.stderr}")
     entry = {"oracle": "passed", "return_values": values, "print_bytes": print_bytes, "print_sha256": print_sha,
              "binary_sha256": sha(binary), "stderr": p.stderr}
+    if clock_calls is not None:
+        markers = [line for line in p.stderr.splitlines() if line.startswith("jit-offline-clock ")]
+        require(markers == [f"jit-offline-clock calls={clock_calls}"], f"{label}: missing or extra clock witness")
+        entry["clock_calls"] = clock_calls
     if observed:
         data = json.loads(profile.read_text())
         rows = data["all_executors"]
@@ -218,6 +224,72 @@ def work_comparison(a, b):
     return {"equal": equal, "totals_left_right": totals, "executors_left_right": different}
 
 
+def check_clock_observation(suite_bytes, reference):
+    old = json.loads(CLOCK_OBSERVATION.read_text())
+    require(old["inputs_sha256"][str(SUITE)] == digest(suite_bytes),
+            "real-clock observation does not cover this suite source")
+    baseline, adapter = (old["validation"][k] for k in ("aot-observed", "adapter-observed"))
+    require(baseline["native_tu_sha256"] == adapter["native_tu_sha256"],
+            "real-clock observation did not use identical native C")
+    require(work_comparison(baseline["work"], adapter["work"]) == old["work_parity_gate"],
+            "recorded real-clock comparison disagrees with recorded profiles")
+    controls = old["same_binary_controls"]
+    require(controls and all(old["validation"][k]["binary_sha256"] == baseline["binary_sha256"]
+                             for k in controls), "missing same-binary real-clock controls")
+    for arm in [baseline, adapter, *(old["validation"][k] for k in controls)]:
+        require(arm["return_values"] == reference["returned_values"]["standard"]
+                and arm["print_bytes"] == reference["print_bytes"] and arm["print_sha256"] == reference["print_sha256"],
+                "real-clock observation failed an oracle")
+    clock_id = next(int(i) for i, name in old["aot"]["executors"].items() if name == "timeit")
+    ops = {}
+    for label, comp in {"aot-vs-adapter": old["work_parity_gate"], **controls}.items():
+        rows, totals = comp["executors_left_right"], comp["totals_left_right"]
+        require(not comp["equal"] and set(totals) == {"native_ops"} and len(rows) == 1
+                and rows[0]["id"] == clock_id and rows[0]["name"] == "timeit" and set(rows[0]["fields"]) == {"ops"},
+                f"{label}: unexplained real-clock work difference: {comp}")
+        left, right = rows[0]["fields"]["ops"]
+        total_left, total_right = totals["native_ops"]
+        require(right != left and right - left == total_right - total_left,
+                f"{label}: work delta not explained by timeit")
+        ops[label] = [left, right]
+    return {"receipt_sha256": sha(CLOCK_OBSERVATION), "varying_executor_id": clock_id,
+            "timeit_ops_left_right": ops}
+
+
+def replay_source(path, source):
+    count = re.findall(rb"(?m)^\(def NITER (\d+)\)$", source)
+    require(len(count) == 1 and source.count(CLOCK_FORM) == 1
+            and source.count(b"(when (< dt best) (set best dt))") == 1, "timing driver source changed")
+    calls = 2 * int(count[0]) * len(PRIMARY)
+    # The original timeit body still calls clock twice per pass and observes
+    # dt=1 on every pass. A fresh VM starts the private dynamic counter at 0.
+    form = (f'(defn clock [] (def tick (+ (dyn :jit-offline-clock 0) 1)) '
+            f'(assert (<= tick {calls}) "replay clock overflow") '
+            f'(setdyn :jit-offline-clock tick) '
+            f'(when (= tick {calls}) (eprint "jit-offline-clock calls={calls}")) tick)')
+    path.write_bytes(source.replace(CLOCK_FORM, form.encode()))
+    return calls
+
+
+def compare_replay_words(root, receipt, env, vm, replay, defs, replay_defs):
+    require(defs.keys() == replay_defs.keys() == set(range(len(defs))), "replay definition census changed")
+    clock = next(i for i, d in defs.items() if d["name"] == "clock")
+    require(all(defs[i] == replay_defs[i] for i in defs if i != clock),
+            "a non-clock AOT definition changed shape")
+    args = [f"{i}:{defs[i]['name']}" for i in sorted(defs)]
+    dirs = [root / f"words-{label}" for label in ("normal", "untimed")]
+    for source, out in zip((SUITE, replay), dirs):
+        out.mkdir()
+        result = execute(root, receipt, env, out.name, vm, HERE / "extract.ben", source, out, "words", *args)
+        require(result.stdout.strip() == f"definitions\t{len(defs)}", f"{out.name}: incomplete bytecode census")
+    rows = {}
+    for i, definition in defs.items():
+        a, b = [(out / f"{i}.words").read_bytes() for out in dirs]
+        require((a != b) == (i == clock), f"{definition['name']}: unexpected clock replacement bytecode")
+        rows[i] = {"name": definition["name"], "normal_sha256": digest(a), "untimed_sha256": digest(b)}
+    return rows
+
+
 def run(root, cc, build):
     vm = build / "bender"
     archive = build / "libbender.a"
@@ -238,6 +310,7 @@ def run(root, cc, build):
     require(re.search(r"(?m)^#define BENDER_QUANTUM_BUDGET 200$", (REPO / "src/core/state.h").read_text()),
             "runtime's default scheduling budget changed")
     reference = json.loads(REFERENCE.read_text())["validation"]
+    suite_bytes = (REPO / SUITE).read_bytes()
     receipt = {
         "authorship": "AI-authored offline executor experiment under user direction",
         "host": platform.platform(), "env": settings, "aot_only_env": {"BENDER_EXEC_DEBUG": "1"},
@@ -246,7 +319,7 @@ def run(root, cc, build):
                       "print_bytes": reference["print_bytes"], "print_sha256": reference["print_sha256"]},
         "runtime_inputs": {str(p): sha(p) for p in [vm, archive, build / "bender.h"]},
         "inputs_sha256": {str(p.relative_to(REPO)): sha(p) for p in [
-            REPO / SUITE, ADAPTER, HERE / "extract.ben", Path(__file__).resolve(), REFERENCE,
+            REPO / SUITE, ADAPTER, HERE / "extract.ben", Path(__file__).resolve(), REFERENCE, CLOCK_OBSERVATION,
             REPO / "tools/loop-executor.ben", REPO / "tools/callgraph-executors.ben",
             REPO / "tools/callgraph-native-lib.ben", REPO / "tools/mkimage.ben",
             REPO / "tools/work-profile-template.c", REPO / "src/core/state.h",
@@ -255,21 +328,21 @@ def run(root, cc, build):
     receipt["revision"] = execute(root, receipt, env, "revision", "git", "rev-parse", "HEAD").stdout.strip()
     receipt["vm_reported_version"] = execute(root, receipt, env, "vm-version", vm, "-v").stdout.strip()
     receipt["cc"] = execute(root, receipt, env, "cc-version", cc, "--version").stdout.strip()
+    receipt["real_clock_observation"] = check_clock_observation(suite_bytes, reference)
     normal = root / "normal"
-    aot = execute(root, receipt, dict(env, BENDER_EXEC_DEBUG="1"), "normal-aot",
-                  vm, "--aot", SUITE, "--native", "--no-auto-pgo", "-o", normal)
+    aot_env = dict(env, BENDER_EXEC_DEBUG="1")
+    aot = execute(root, receipt, aot_env, "normal-aot", vm, "--aot", SUITE, "--native", "--no-auto-pgo", "-o", normal)
     defs, skips, debug, targets, suites = index_graph(aot.stdout)
     receipt["benchmarks"] = suites
     receipt["callgraph_log_sha256"] = digest(aot.stdout.encode())
-    image = root / "normal.c"
     ndir = root / "normal-native"
     tu_path = ndir / "native.c"
     manifest = {int(i): n for i, n in (line.split() for line in (ndir / "native-executors.txt").read_text().splitlines())}
     cont = (ndir / "native-continuations.txt").read_text().splitlines()
-    receipt["aot"] = {"image_c_sha256": sha(image), "native_c_sha256": sha(tu_path),
+    receipt["aot"] = {"image_c_sha256": sha(root / "normal.c"), "native_c_sha256": sha(tu_path),
                       "executors": manifest, "native_continuations": cont, "tier_a_kernels": 0}
     receipt["aot"]["noncontributing_executors"] = {i: n for i, n in manifest.items() if i not in targets}
-    extracted = execute(root, receipt, env, "extract", vm, HERE / "extract.ben", SUITE, root,
+    extracted = execute(root, receipt, env, "extract", vm, HERE / "extract.ben", SUITE, root, "adapter",
                         *(f"{i}:{defs[i]['name']}" for i in targets))
     adapter, shape = adapter_rows(extracted.stdout, targets)
     tu = tu_path.read_bytes()
@@ -330,30 +403,39 @@ int main(void) { return bender_jit_executor_unit_v1() == 0; }
     require(alternative == tu, "equal-body substitutions changed unrelated AOT bytes")
     receipt["aot"]["substituted_c_sha256"] = digest(alternative)
     receipt["validation"] = {"normal": validate(root, receipt, env, normal, manifest, reference, observed=False)}
-    for label, text in (("aot-observed", tu), ("adapter-observed", alternative)):
+
+    replay = root / "perf-untimed.ben"
+    calls = replay_source(replay, suite_bytes)
+    untimed = root / "untimed"
+    replay_aot = execute(root, receipt, aot_env, "untimed-aot", vm, "--aot", replay,
+                         "--native", "--no-auto-pgo", "-o", untimed)
+    replay_defs, _, _, replay_targets, replay_suites = index_graph(replay_aot.stdout)
+    require(replay_targets == targets and replay_suites == suites, "untimed call graph changed workload coverage")
+    words = compare_replay_words(root, receipt, env, vm, replay, defs, replay_defs)
+    replay_native = root / "untimed-native"
+    for name in ("native-executors.txt", "native-continuations.txt", "native-names.txt"):
+        require((replay_native / name).read_bytes() == (ndir / name).read_bytes(), f"untimed {name} changed")
+    replay_tu = (replay_native / "native.c").read_bytes()
+    require(replay_tu == tu == alternative, "untimed native translation unit changed")
+    image = root / "untimed.c"
+    receipt["untimed"] = {
+        "source_sha256": sha(replay), "clock_calls": calls, "image_c_sha256": sha(image),
+        "native_c_sha256": digest(replay_tu), "definition_words": words,
+    }
+    for label, text in (("untimed-aot-observed", replay_tu), ("untimed-adapter-observed", alternative)):
         observed = root / f"{label}.c"
         observed.write_bytes(observe_all(text))
         binary = root / label
         execute(root, receipt, env, f"compile-link-{label}", cc, *flags, image, observed,
                 archive, "-lm", "-lpthread", "-o", binary)
-        result = validate(root, receipt, env, binary, manifest, reference)
+        result = validate(root, receipt, env, binary, manifest, reference, clock_calls=calls)
         result["native_tu_sha256"] = sha(observed)
         receipt["validation"][label] = result
     validation = receipt["validation"]
-    a = validation["aot-observed"]["work"]
-    b = validation["adapter-observed"]["work"]
+    a = validation["untimed-aot-observed"]["work"]
+    b = validation["untimed-adapter-observed"]["work"]
     parity = work_comparison(a, b)
     receipt["work_parity_gate"] = parity
-    if not parity["equal"]:
-        # A timer-dependent branch may vary even with byte-identical inputs.
-        # Same-binary controls characterize variation; they never excuse it.
-        binary = root / "aot-observed"
-        controls = receipt["same_binary_controls"] = {}
-        for number in (1, 2):
-            label = f"aot-observed-repeat-{number}"
-            result = validate(root, receipt, env, binary, manifest, reference, label=label)
-            controls[label] = work_comparison(a, result.pop("work"))
-            validation[label] = result
     for idx in targets:
         rows[idx]["activated_in_both_images"] = all(
             any(r["id"] == idx and r["entries"] > 0 and r["ops"] > 0 for r in arm["all_executors"])
@@ -365,9 +447,11 @@ int main(void) { return bender_jit_executor_unit_v1() == 0; }
         suite["aot_emitted_ids"] = [idx for idx in ids if idx in manifest]
         suite["substituted_active_ids"] = [
             idx for idx in ids if idx in swaps and rows[idx]["activated_in_both_images"]]
-    (root / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    print(root / "receipt.json", flush=True)
-    require(parity["equal"], f"substituted image did not execute the same deterministic work as AOT: {parity}")
+    (root / "untimed-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    print(root / "untimed-receipt.json", flush=True)
+    unmatched = [idx for idx, row in rows.items() if row["adapter"]["status"] == "ok" and idx not in swaps]
+    require(not unmatched, f"accepted adapter units did not match their AOT bodies: {unmatched}")
+    require(parity["equal"], f"untimed images did not execute the same deterministic work: {parity}")
     require(not inactive, f"substituted body did not execute: {inactive}")
 
 
