@@ -183,5 +183,17 @@ Default: nine serial blocks per metric, rotating all three launch
 positions, with 40 warm samples per process. Report the median startup
 process time and the median of per-process warm medians (not the older
 panel's minimum). Use `--blocks`, `--warmups` and `--samples` to adjust.
-`timings.json` retains the individual samples, launch order, host load,
-commands and provenance. No timing results are claimed here.
+The local `timings.json` retains the individual samples, launch order,
+host load, commands and provenance. The [published receipt](timings.json)
+omits local paths.
+
+| `fib(20)` | Bender VM | Scratch native | Julia |
+|---|---:|---:|---:|
+| Warm, µs | 485.0 | **859.0** | 24.5 |
+| Fresh process, ms | 6.684 | 6.462 | 172.738 |
+
+The verified native version lost every warm block (1.74–1.79× VM time).
+It still visits real frames, checks polls and runs GC gates; making the
+arithmetic native does not remove that work. The small difference in
+fresh Bender process times does not offset the warm regression. **Do not
+promote this lowering or use it as the default quicksort path.**
