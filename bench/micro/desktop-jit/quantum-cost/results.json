@@ -1,0 +1,787 @@
+{
+  "authorship": "AI-authored diagnostic only; alternative budgets change service cadence",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "base": "615d485ed49aa3deb926a8fe8f25443a8d2917ab",
+  "runtime_sha256": "412b1b0bed886bbe5cb0d77e7b6c7b87e02f1c02c4e005ed2ffcb2b9b7161a08",
+  "commands": [
+    [
+      "/usr/bin/clang",
+      "-O2",
+      "-std=c99",
+      "-fno-fast-math",
+      "-ffp-contract=off",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-fvisibility=hidden",
+      "-fPIC",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-Itools/desktop-jit",
+      "-I/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/bench/micro/desktop-jit/quantum-cost",
+      "-DSCREEN_WITNESS",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/budget-public/witness/runtime.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/budget-public/witness/host.c",
+      "-Wl,-export_dynamic",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/budget-public/witness/host"
+    ],
+    [
+      "/usr/bin/clang",
+      "-O2",
+      "-std=c99",
+      "-fno-fast-math",
+      "-ffp-contract=off",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-fvisibility=hidden",
+      "-fPIC",
+      "-DBENDER_NATIVE_EXECUTORS",
+      "-Isrc/include",
+      "-Isrc/conf",
+      "-Isrc/core",
+      "-Itools/desktop-jit",
+      "-I/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/bench/micro/desktop-jit/quantum-cost",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/budget-public/timing/runtime.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/budget-public/timing/host.c",
+      "-Wl,-export_dynamic",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/budget-public/timing/host"
+    ]
+  ],
+  "results": {
+    "witness": {
+      "initial_call": {
+        "result": "1.64492406689824",
+        "number_bits": "3ffa519be5fbb345",
+        "native_return_exits": 2,
+        "first_result_ms": 5.016917,
+        "first_native_ms": 691.415583,
+        "emit_ms": 11.916084,
+        "load_lookup_ms": 459.000125,
+        "verify_install_ms": 0.008417,
+        "status": "installed",
+        "calls": 3,
+        "first_native_call": 2,
+        "entries": 1006,
+        "ops": 1601012,
+        "jit_ms": 686.199292,
+        "cold_calls_ms": 1.491125,
+        "after_threshold_calls_ms": 0.368583,
+        "sampled": "147",
+        "strip_expiries": "18574",
+        "segments_ns": "13.327 86.129 34.333 17.823 18.932 15.347 16.442",
+        "clock_loop_ns": "10.083",
+        "process_ms": 1244.8214578907937,
+        "compiler_callback_with_listing_ms": 215.09954193606973
+      },
+      "blocks": [
+        {
+          "200": {
+            "ms": 0.164772511,
+            "entries": 18611,
+            "tasks": 18611,
+            "returns": 37,
+            "parks_per_call": 502
+          }
+        }
+      ],
+      "repeats": 37,
+      "load_before": [
+        2.900390625,
+        4.03076171875,
+        4.5205078125
+      ],
+      "load_after": [
+        2.748046875,
+        3.97998046875,
+        4.49951171875
+      ],
+      "compiled_sha256": "b76a37ed484001c38d50c2624d84a1700c90a2150e86b392a89267e6735f4bb1",
+      "assembly_sha256": "93cfc2d1bc2c052810d0c7374fbbeb5813755dfe6464b714140dd7e01e8624c1",
+      "emitted_sha256": "d3a57c1c470fa288591b58ebf74d098652d35d3c69fce8a88e29dc412eecf3a4",
+      "sampled_segment_ns": {
+        "native exit to outbound swap": 13.327,
+        "outbound swap and scheduler to inbound swap": 86.129,
+        "inbound swap to run_vm": 34.333,
+        "VM resume to revalidation": 17.823,
+        "revalidation": 18.932,
+        "post-validation to native entry": 15.347,
+        "retry latch and strip guards": 16.442
+      }
+    },
+    "timing": {
+      "initial_call": {
+        "result": "1.64492406689824",
+        "number_bits": "3ffa519be5fbb345",
+        "native_return_exits": 2,
+        "first_result_ms": 4.513458,
+        "first_native_ms": 663.8175,
+        "emit_ms": 8.903125,
+        "load_lookup_ms": 445.282958,
+        "verify_install_ms": 0.003792,
+        "status": "installed",
+        "calls": 3,
+        "first_native_call": 2,
+        "entries": 1006,
+        "ops": 1601012,
+        "jit_ms": 659.095208,
+        "cold_calls_ms": 1.530417,
+        "after_threshold_calls_ms": 0.381083,
+        "process_ms": 3041.9263751246035,
+        "compiler_callback_with_listing_ms": 204.76220804266632
+      },
+      "blocks": [
+        {
+          "100": {
+            "ms": 0.238615016,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.165753042,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.129464625,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.102878037,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.092016276,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.09344835,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        },
+        {
+          "100": {
+            "ms": 0.238399958,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.166062062,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.12938737,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.102207251,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.092464843,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.092677735,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        },
+        {
+          "100": {
+            "ms": 0.238903865,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.166794053,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.128702256,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.101801651,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.092836589,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.092072052,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        },
+        {
+          "100": {
+            "ms": 0.237970485,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.165271703,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.129026042,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.102034724,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.091577474,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.092294484,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        },
+        {
+          "100": {
+            "ms": 0.235939015,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.165065322,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.130009979,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.10442036,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.091736979,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.094117407,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        },
+        {
+          "100": {
+            "ms": 0.239397354,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.164251303,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.129531464,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.10195226,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.092698354,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.092855031,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        },
+        {
+          "100": {
+            "ms": 0.23700998,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.164408203,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.128415583,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.102922959,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.092814016,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.093699656,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        },
+        {
+          "100": {
+            "ms": 0.240009114,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.166985463,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.131236766,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.103378469,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.092106771,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.0925625,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        },
+        {
+          "100": {
+            "ms": 0.238901692,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.166393666,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.129122832,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.102284073,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.091540802,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.092229817,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        },
+        {
+          "100": {
+            "ms": 0.235490234,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.164992839,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.129220271,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.101742405,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.091710724,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.092199869,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        },
+        {
+          "100": {
+            "ms": 0.236807724,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.164560114,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.129299479,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.105103297,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.091206379,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.093790583,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        },
+        {
+          "100": {
+            "ms": 0.238830948,
+            "entries": 194112,
+            "tasks": 194112,
+            "returns": 192,
+            "parks_per_call": 1010
+          },
+          "200": {
+            "ms": 0.165615448,
+            "entries": 96576,
+            "tasks": 96576,
+            "returns": 192,
+            "parks_per_call": 502
+          },
+          "400": {
+            "ms": 0.129665578,
+            "entries": 48192,
+            "tasks": 48192,
+            "returns": 192,
+            "parks_per_call": 250
+          },
+          "1600": {
+            "ms": 0.102528647,
+            "entries": 12096,
+            "tasks": 12096,
+            "returns": 192,
+            "parks_per_call": 62
+          },
+          "1000000": {
+            "ms": 0.092691625,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          },
+          "0": {
+            "ms": 0.091441192,
+            "entries": 192,
+            "tasks": 192,
+            "returns": 192,
+            "parks_per_call": 0
+          }
+        }
+      ],
+      "repeats": 192,
+      "load_before": [
+        2.748046875,
+        3.97998046875,
+        4.49951171875
+      ],
+      "load_after": [
+        2.748046875,
+        3.97998046875,
+        4.49951171875
+      ],
+      "compiled_sha256": "b23e7be9281350ed26bdbaefc086e0854362a9d6cc21d69dfa0e5a0719e1f736",
+      "assembly_sha256": "4252f4a7dca8e750d3691b9aa128d3aae8641cbc04bd9141515c40bfe7333bba",
+      "emitted_sha256": "d3a57c1c470fa288591b58ebf74d098652d35d3c69fce8a88e29dc412eecf3a4",
+      "summary": {
+        "100": {
+          "median_ms": 0.23850748700000002,
+          "mean_paired_saving_ms": -0.07251018058333333,
+          "paired_interval_ms": [
+            -0.07324879072117782,
+            -0.07177157044548885
+          ]
+        },
+        "200": {
+          "median_ms": 0.1654435755,
+          "mean_paired_saving_ms": 0.0,
+          "paired_interval_ms": [
+            0.0,
+            0.0
+          ]
+        },
+        "400": {
+          "median_ms": 0.1293434245,
+          "mean_paired_saving_ms": 0.03608924775,
+          "paired_interval_ms": [
+            0.03549293433218055,
+            0.036685561167819444
+          ]
+        },
+        "1600": {
+          "median_ms": 0.10240636,
+          "mean_paired_saving_ms": 0.06274159041666666,
+          "paired_interval_ms": [
+            0.061754910219457726,
+            0.06372827061387559
+          ]
+        },
+        "1000000": {
+          "median_ms": 0.09206152349999999,
+          "mean_paired_saving_ms": 0.07339603216666667,
+          "paired_interval_ms": [
+            0.07273887236332897,
+            0.07405319197000436
+          ]
+        },
+        "0": {
+          "median_ms": 0.0926201175,
+          "mean_paired_saving_ms": 0.0727303785,
+          "paired_interval_ms": [
+            0.07178147638380589,
+            0.07367928061619411
+          ]
+        }
+      },
+      "julia_bracketing_controls": [
+        {
+          "command": [
+            "/opt/homebrew/bin/julia",
+            "--startup-file=no",
+            "-t1",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/bench/micro/desktop-jit/reduction.jl",
+            "100001",
+            "1024",
+            "3ffa519be5fbb345"
+          ],
+          "kernel_ms": "0.09370287585532747",
+          "bits": "3ffa519be5fbb345"
+        },
+        {
+          "command": [
+            "/opt/homebrew/bin/julia",
+            "--startup-file=no",
+            "-t1",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/bench/micro/desktop-jit/reduction.jl",
+            "100001",
+            "1024",
+            "3ffa519be5fbb345"
+          ],
+          "kernel_ms": "0.09410895210166179",
+          "bits": "3ffa519be5fbb345"
+        }
+      ],
+      "metered_fit_ns_per_additional_park": {
+        "blocks": [
+          144.28909536844657,
+          144.21776033440466,
+          144.9478721294971,
+          144.26515722035478,
+          140.9481308450095,
+          144.76833858799785,
+          142.20267800267678,
+          145.30027163634117,
+          145.27772511458238,
+          141.85686030516476,
+          141.77943481640665,
+          144.22491021387918
+        ],
+        "mean": 143.67318621456346,
+        "interval": [
+          142.69916648120287,
+          144.64720594792405
+        ]
+      }
+    }
+  }
+}
