@@ -1,0 +1,20 @@
+# AI-authored glue loaded in the transformed benchmark at runtime, not import time.
+(def small-matrix-env
+  (native (assert (os/getenv "BENDER_SMALL_MATRIX_MODULE")
+                  "set BENDER_SMALL_MATRIX_MODULE to the small matrix module's absolute path")))
+(def small-matrix-mul-step (get-in small-matrix-env ['matmul-step! :value]))
+(def small-matrix-gram-step (get-in small-matrix-env ['gram-step! :value]))
+
+(defn matmul! [c a b n]
+  (def end (* n n n))
+  (var pos 0)
+  (while (< pos end)
+    (set pos (small-matrix-mul-step c a b n pos)))
+  c)
+
+(defn gram! [g a m n]
+  (def end (* m n n))
+  (var pos 0)
+  (while (< pos end)
+    (set pos (small-matrix-gram-step g a m n pos)))
+  g)

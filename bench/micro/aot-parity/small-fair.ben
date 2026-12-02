@@ -1,0 +1,30 @@
+# AI-authored scheduler witness. The queued peer must run mid-matmul, not
+# merely between products, and the interrupted cursor must resume exactly.
+(assert (ev/timeslice) "use normal quantum scheduling for this witness")
+(def input (tvec/new :f64 400 1.0))
+(def dst (tvec/new :f64 400 -1.0))
+(def supervisor (ev/chan 2))
+
+(def worker (fiber/new (fn [] (matmul! dst input input 20))))
+
+(def task (ev/go (fn []
+  (assert (= :paused-by-peer (resume worker)))
+  (assert (= (tvec/get dst 399) -1.0) "the interrupt must stop before completion")
+  (assert (= dst (resume worker)))
+  (assert (= :dead (fiber/status worker)))) nil supervisor))
+(def peer (ev/go (fn []
+  (while (= (tvec/get dst 0) -1.0) (ev/sleep 0))
+  (assert (= (tvec/get dst 0) 20.0))
+  (assert (= (tvec/get dst 399) -1.0) "the peer must see an unfinished product")
+  (ev/interrupt worker :paused-by-peer))))
+(def [status target] (ev/take supervisor))
+(assert (and (= status :ok) (= target task)) (fiber/last-value target))
+(for i 0 400 (assert (= (tvec/get dst i) 20.0) "lost or repeated a product after resume"))
+
+(defn errors? [thunk] (try (do (thunk) false) ([_] true)))
+(assert (errors? (fn [] (small-matrix-mul-step dst input input 21 0))))
+(assert (errors? (fn [] (small-matrix-mul-step dst input input 20 -1))))
+(assert (errors? (fn [] (small-matrix-mul-step input input input 20 0))))
+(assert (errors? (fn [] (small-matrix-mul-step dst input (tvec/new :f32 400) 20 0))))
+(assert (errors? (fn [] (small-matrix-gram-step dst input 19 20 0))))
+(print "mid-product peer service, interrupt and exact resume; operand guards passed")
