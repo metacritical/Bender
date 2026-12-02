@@ -143,3 +143,8 @@ The published build emitted byte-identical C and produced the same witness
 DSO as the archive. All 17 raw trace streams, all logical trace hashes, and
 all count records matched the historical replay. No timing was run on the
 published base.
+
+To repeat that public-base proof after later JIT tools have changed, use
+`git worktree add --detach ../jit-quiet-replay ff97c1a55` and run the
+commands at the top in that checkout. It contains both the benchmark and
+the pinned pre-cache runtime/emitter. Do not remove the source-identity gate.
