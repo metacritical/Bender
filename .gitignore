@@ -4,6 +4,8 @@ dst
 bender
 !*/**/bender
 /build
+# Machine-local campaign receipts (published evidence is tracked under bench/).
+/.local-evidence/
 /builddir
 /Build
 /Release
