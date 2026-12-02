@@ -8,6 +8,20 @@ static int qt_mode;
 enum { QT_NO_TAG, QT_TERMINAL, QT_EXTERNAL };
 static int qt_tag;
 
+#ifdef QT_PUBLISHED_BASE
+static int qt_v2_busy(void) {
+    /* The pinned published runtime contains the dormant registry, but not
+     * the archived fast count or VM recovery hooks. Check the actual lists
+     * under their own lock and decline on contention; never wait for v2. */
+    if (nv2_top || bender_vm.native_v2_activations || pthread_mutex_trylock(&nv2_lock)) return 1;
+    int busy = nv2_attachments || nv2_records || nv2_privates;
+    nv2_release();
+    return busy;
+}
+#else
+#define qt_v2_busy() bender_native_v2_attachment_fast_count()
+#endif
+
 #ifndef QT_TIMED
 #define QT_WITNESS(stmt) do { stmt; } while (0)
 static BenderFiber *qt_peer;
@@ -132,7 +146,7 @@ static int qt_guard(BenderFiber *f, int live_try) {
             bender_vm.stackn != live_try || bender_vm.gc_suspend || bender_vm.coerce_error ||
             bender_vm.quantum != 1 || bender_vm.quantum_remaining || bender_vm.quantum_inherit ||
             !bender_vm.native_possible || native_stepping || bender_vm.profile_table ||
-            bender_native_private_enabled() || bender_native_v2_attachment_fast_count() ||
+            bender_native_private_enabled() || qt_v2_busy() ||
             bender_vm.native_code_epoch != qt_code_epoch ||
             bender_native_registry_generation_hint() != qt_publication ||
             bender_vm.spawn.capacity < 2 || bender_runnext_fiber || bender_inbox_nslots)
@@ -323,7 +337,7 @@ int qt_drive(BenderFiber *f, BenderFiber *peer, const BenderNativeCode *code, in
     if (qt_target || bender_vm.fiber || bender_vm.root_fiber ||
             (bender_vm.root_exit_fiber && bender_fiber_status(bender_vm.root_exit_fiber) != BENDER_STATUS_DEAD) ||
             bender_vm.stackn || bender_vm.lane_id || !bender_loop_done() ||
-            bender_native_registry_count() || bender_native_v2_attachment_fast_count() ||
+            bender_native_registry_count() || qt_v2_busy() ||
             bender_native_private_enabled() || bender_native_registry_generation_hint() != 0 ||
             bender_fiber_status(f) != BENDER_STATUS_NEW) abort();
     qt_def = bender_fiber_frame(f)->func->def;

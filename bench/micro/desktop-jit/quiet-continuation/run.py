@@ -20,6 +20,7 @@ REPLAY = runpy.run_path(str(HERE.parent / "reduction-replay/run.py"))
 ONCE = runpy.run_path(str(HERE.parents[1] / "pi-sum/turn-profile.py"))["replace_once"]
 CLANG = "/usr/bin/clang"
 BASE = "890c8860805fb431b00a6276c9b68ab8ccb308c8"
+PUBLISHED_BASE = "20cdf77a5efd8e0b22c9e25b7791034cef72cf9b"
 EXACT_UNIT = "81e0192c5e620682ce852675e494a9b8c59e5e63678ebc8bd97fe22b88d86d47"
 
 FIELDS = """vm_entries trampoline_entries switch_in switch_out physical_parks carry_parks trampoline_parks
@@ -37,7 +38,28 @@ def sha(value):
     return hashlib.sha256(value.read_bytes() if isinstance(value, Path) else value).hexdigest()
 
 
-def runtime(src, *, timed=False):
+def replay_base(env):
+    for base in (PUBLISHED_BASE, BASE):
+        diff = subprocess.run(["git", "diff", "--quiet", base, "--", "src", "tools", "Makefile"],
+                              env=env, cwd=REPO, capture_output=True, timeout=90)
+        if diff.returncode == 0:
+            return base
+    raise RuntimeError("replay requires unchanged runtime and emitter sources from 20cdf77a5 or 890c88608")
+
+
+def runtime(src, *, timed=False, base=BASE):
+    require(base in (BASE, PUBLISHED_BASE) and (not timed or base == BASE), "unsupported runtime base")
+    published = base == PUBLISHED_BASE
+    if published:
+        for anchor in ("static pthread_mutex_t nv2_lock = PTHREAD_MUTEX_INITIALIZER;",
+                       "static NativeV2Record *nv2_records;", "static NativeV2Private *nv2_privates;",
+                       "static NativeV2Attachment *nv2_attachments;",
+                       "static BENDER_THREAD_LOCAL BenderNativeActivationV2 *nv2_top;"):
+            require(src.count(anchor) == 1, f"unexpected published v2 registry anchor: {anchor}")
+        require("bender_native_v2_attachment_fast_count" not in src and
+                "bender_native_activation_v2_switch" not in src and
+                "bender_native_activation_v2_try(" not in src,
+                "unexpected active v2 runtime on the published base")
     validate = """#if defined(BENDER_NATIVE_EXECUTORS) && (defined(__GNUC__) || defined(__clang__))
 __attribute__((noinline))
 #endif
@@ -90,7 +112,7 @@ static void qt_return(BenderFiber *f, BenderSignal sig);
         swap = "bender_fiber_ctx_swap(&fiber->ctx, fiber->resume_ctx);"
         require(src.count(swap) == 2, "unexpected fiber switch sites")
         src = src.replace(swap, "if (fiber == qt_target) ++qt_switch_out;\n    " + swap, 1)
-    return src + '\n#include "runtime.inc"\n'
+    return src + ('\n#define QT_PUBLISHED_BASE 1\n' if published else '\n') + '#include "runtime.inc"\n'
 
 
 def executor(unit, *, timed=False):
@@ -282,7 +304,7 @@ def main():
 
     fixture = HERE.parent / "reduction-replay/reciprocal.ben"
     raw = BUILD / "c/bender.c"
-    command("git", "diff", "--quiet", BASE, "--", "src", "tools", "Makefile")
+    base = replay_base(env)
     replay = REPLAY["Replay"](out, BUILD)
     source = replay.command(replay.host, "emit", fixture)
     (out / "emitted.c").write_bytes(source)
@@ -296,7 +318,7 @@ def main():
             [b"_desktop_jit_unit", b"_quiet_unit_stats"], "unexpected DSO exports")
     (out / "unit.arm64.txt").write_bytes(command("/usr/bin/otool", "-tvV", dso))
     scratch_runtime = out / "runtime.c"
-    scratch_runtime.write_text(runtime(raw.read_text()))
+    scratch_runtime.write_text(runtime(raw.read_text(), base=base))
     host = out / "quiet-host"
     flags = ("-std=c99", "-O2", "-fno-fast-math", "-ffp-contract=off", "-fwrapv", "-fno-math-errno",
              "-fno-trapping-math", "-fvisibility=hidden", "-fPIC", "-DBENDER_NATIVE_EXECUTORS",
@@ -321,7 +343,7 @@ def main():
     gates(rows)
     receipt = {
         "authorship": "AI-authored closed JIT continuation differential under user direction",
-        "base": BASE,
+        "base": base,
         "revision": command("git", "rev-parse", "HEAD").decode().strip(),
         "compiler": command(CLANG, "--version").decode().strip(),
         "platform": platform.platform(),

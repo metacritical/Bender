@@ -78,8 +78,11 @@ index register.
 
 ## Base scope
 
-This is from the isolated `890c88608` runtime and emitter. The published
-stripped branch at `615d485ed` differs in `src/core/vm.c`, the scalar-strip
-emitter, and other runtime files. The builder records the source diff but
-does not certify that branch or extrapolate to it. A port requires a fresh
-emitter pin, proof, and matched timing on that tree.
+These numbers are historical evidence from the isolated `890c88608` runtime
+and emitter. The stripped public branch differs in `src/core/vm.c`, the
+scalar-strip emitter, and other runtime files. The
+[untimed proof now reproduces on `20cdf77a5`](published-replay-receipt.json)
+using scratch-only compatibility guards. The timing runner remains pinned
+to the archive; the documented `prepare`/`score` steps do not run on the
+published tree. No public-base speedup or scheduler-cost number is implied
+by exact untimed parity, and the published guard has a different cost.
