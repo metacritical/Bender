@@ -35,11 +35,15 @@ campaigns below retain their existing evidence and measurement rules.
 - The last automatic goal reached **80/80**. `get_goal` returned phase `blocked`, reason `round-limit`, revision 18, activation `disarmed`, id `goal-6fb575b4-2e6d-4b99-8f0d-e9e87c340220`. It was **not completed**. The next session should use its own goal state and direct user authorization, not assume this session's goal or agent addresses transfer.
 - **Use a genuinely quiet measurement window, not another series of noisy retries.** First actual deliverable: one complete five-arm Spectralnorm N=5500 pilot. If no quiet window is available, report it and do nonmeasurement work or separately qualify another host. Do not stop unrelated apps or services without permission. Do not use `--skip-quiet-check` for a qualification or pick lucky blocks after veto.
 - Next after a complete baseline: independent per-arm gap interpretation; a **separate** baseline/candidate Spectralnorm measurement if justified; N-body 50M and Fannkuch 12 canonical pilots; then complete the other six workload panels. Do not take pilot/diagnostic wins as a reason to flip defaults. Real production call attribution remains unfinished.
-- **Don't push.** User has not revoked that instruction. No history surgery, blanket staging, reset or shared stash. Publication blocker: `9998ca7af` accidentally includes 63 unrelated files; requires user-approved handling without losing those files. Preserve all five stashes. A past completed todo for a user-run push is historical, not current permission.
+- **Scoped publication:** the user subsequently authorized pushing the compiler
+  changes and benchmarks. `origin/perf/desktop-jit-benchmarks` was created
+  from `origin/master` (`a55ec4f55`) to publish that work without the unrelated
+  history in `9998ca7af`; no force push or remote-master update. Keep future
+  publications scoped. Preserve the five stashes and the historical task export.
 
 ### Paste into the new session
 
-> Read `docs/internals/campaign-handoff.md` and `docs/internals/campaign-handoff-todo.json` in `/Users/pankajdoharey/Development/Projects/janet`. Verify live status and treat the current shared worktree as mixed ownership. Continue from the first actionable gate rather than re-running old vetoes. First priority is a guarded exact-output Spectralnorm five-arm pilot in a quiet window; otherwise prepare independent work without guessing performance. Do not push, rewrite history, flip defaults, change ABI, or reopen stopped typed execution or P1 without the required user decision. Report exactness, diagnostic timing, and qualified timing separately.
+> Read `docs/internals/campaign-handoff.md` and `docs/internals/campaign-handoff-todo.json` in `/Users/pankajdoharey/Development/Projects/janet`. Verify live status and treat the current shared worktree as mixed ownership. Follow the latest user priority. The separate Spectralnorm five-arm pilot still requires a qualified quiet window. Do not publish unrelated history, rewrite history, flip defaults, change ABI, or reopen stopped typed execution or P1 without the required user decision. Report exactness, diagnostic timing, and qualified timing separately.
 
 ## Live gate checklist
 
