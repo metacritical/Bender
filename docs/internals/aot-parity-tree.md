@@ -62,6 +62,8 @@ is historical context, not the control arm for this campaign.
     eliminated `snprintf` for bare integer specifiers: 0.146 → 0.101 ms
     parsing, 14.984 → 5.613 ms printing in identical-image AOT links.
 - [ ] **5. Iterate until the parity gate, then run the trampoline wave.**
+  - [ ] Rerun with the same runtime containing the bare-integer formatter
+    and with `--direct-print`, so one executable earns the combined numbers.
   - [ ] Profile time in small-matrix preparation, ordered arithmetic,
     polling, native call boundaries and VM park/re-entry. Compare kernels
     that vectorize across independent outputs without changing a dot
