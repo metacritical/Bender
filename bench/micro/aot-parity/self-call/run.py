@@ -8,8 +8,8 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[3]
-SUITE = HERE.parents[1] / "upstream/bender/perf.ben"
+sys.path.insert(0, str(HERE))  # use our sibling module even with python -I
+from scratch import ROOT, SUITE, admit_fib_lds, bender_fib
 
 
 def run(out):
@@ -24,14 +24,10 @@ def run(out):
             (out / capture).write_text(proc.stdout)
             print(proc.stdout, end="", flush=True)
 
-    suite = SUITE.read_text()
-
-    def fragment(start, end):
-        a = suite.index(start)
-        return suite[a:suite.index(end, a)]
-
+    suite = (SUITE / "bender/perf.ben").read_text()
+    a = suite.index("(defn qsort! ")
     src = out / "defs.ben"
-    src.write_text(fragment("(defn fib ", "# -----") + fragment("(defn qsort! ", "(defn sortperf"))
+    src.write_text(bender_fib() + suite[a:suite.index("(defn sortperf", a)])
     census = out / "census.ben"
     census.write_text(src.read_text() + (HERE / "census.ben").read_text())
     invoke([ROOT / "build/bender", census], capture="census.txt", SELF_CALL_SORTED=str(out / "duplicates.sorted"))
@@ -51,18 +47,9 @@ def run(out):
 
     # Alter only the disposable amalgamated runtime copy; use the real
     # registration and exact verifier, not a test that sets their result bits.
-    switch = "        switch (n->words[i] & 0xFF) {\n"
-    anchor = switch + "            case JOP_NOOP: case JOP_RETURN: case JOP_RETURN_NIL:"
-    probe = """            case JOP_LOAD_SELF: {
-                extern const BenderNativeCode fib_code;
-                if (n != &fib_code || i != 0 || d->environments_length != 0) return 0;
-                break;
-            }
-"""
     original = (ROOT / "build/c/bender.c").read_text()
-    assert original.count(anchor) == 1
     amalg = out / "bender.c"
-    amalg.write_text(original.replace(anchor, anchor.replace(switch, switch + probe)))
+    amalg.write_text(admit_fib_lds(original))
     obj = out / "bender.o"
     invoke([*common, "-c", amalg, "-o", obj])
     proof = out / "proof"

@@ -5,7 +5,12 @@
 #include "fib-executor.h"
 #include <math.h>
 
+#ifdef BENDER_FIB_NO_PROBE
+#define FIB_COUNT(field) ((void)0)
+#else
 FibProbe fib_probe;
+#define FIB_COUNT(field) ((void)++fib_probe.field)
+#endif
 
 static int small_natural(Bender x, int32_t max) {
     if (!bender_checktype(x, BENDER_NUMBER)) return -1;
@@ -17,19 +22,20 @@ static int small_natural(Bender x, int32_t max) {
 
 static BenderNativeStep self_call(BenderFiber *f, BenderFunction *self, Bender *s,
                                   uint32_t *callpc, uint32_t **pc, int site) {
+    (void)site; /* Only the untimed differential build records per-site work. */
     *pc = callpc;
     Bender callee = s[1];
     if (!bender_checktype(callee, BENDER_FUNCTION) || bender_unwrap_function(callee) != self) {
-        fib_probe.identity++;
+        FIB_COUNT(identity);
         return BENDER_NATIVE_VM;
     }
     if (small_natural(s[3], 20) < 0) {
-        fib_probe.numeric++;
+        FIB_COUNT(numeric);
         return BENDER_NATIVE_VM;
     }
     int32_t top = f->stacktop;
     if (top != f->stackstart) {
-        fib_probe.pending++;
+        FIB_COUNT(pending);
         return BENDER_NATIVE_VM;
     }
     /* CALL_1 normally polls with an empty pending stack, then pushes.
@@ -40,26 +46,26 @@ static BenderNativeStep self_call(BenderFiber *f, BenderFunction *self, Bender *
      * In particular, if the prospective push would exceed maxstack, the
      * VM owns both the pre-push poll and the subsequent overflow error. */
     if (top >= f->maxstack) {
-        fib_probe.limit++;
+        FIB_COUNT(limit);
         return BENDER_NATIVE_VM;
     }
     if (top >= f->capacity || top > INT32_MAX / 2 - (6 + BENDER_FRAME_SIZE)) {
-        fib_probe.capacity++;
+        FIB_COUNT(capacity);
         return BENDER_NATIVE_VM;
     }
     f->data[top] = s[3];
     f->stacktop = top + 1;
     int result = bender_native_call_enter(f, callee, 1, callpc, pc);
     if (result == 1) {
-        fib_probe.entered_call[site]++;
+        FIB_COUNT(entered_call[site]);
         return BENDER_NATIVE_FRAME;
     }
     f->stacktop = top;
     if (result == 2) {
-        fib_probe.parked_call[site]++;
+        FIB_COUNT(parked_call[site]);
         return BENDER_NATIVE_INTERRUPT;
     }
-    fib_probe.refused_call[site]++;
+    FIB_COUNT(refused_call[site]);
     return BENDER_NATIVE_VM;
 }
 
@@ -71,7 +77,7 @@ static BenderNativeStep execute_fib(BenderFiber *f, BenderFuncDef *d, uint32_t *
     Bender *s = f->data + f->frame;
     uint32_t *base = d->bytecode;
     int32_t n, x, y;
-    fib_probe.entered++;
+    FIB_COUNT(entered);
     switch (*pc - base) {
         case 0: s[1] = bender_wrap_function(self); /* lds */
                 /* fall through */
@@ -102,7 +108,7 @@ static BenderNativeStep execute_fib(BenderFiber *f, BenderFuncDef *d, uint32_t *
         default: return BENDER_NATIVE_VM;
     }
 guard:
-    fib_probe.numeric++;
+    FIB_COUNT(numeric);
     return BENDER_NATIVE_VM;
 }
 
