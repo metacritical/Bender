@@ -36,8 +36,11 @@ static int unclaimed(BenderFunction *f) {
 }
 
 /* Independent of surface syntax. Before even the interpreted first call,
- * exclude calls, allocation, mutable values, backward jumps and captures. */
+ * exclude calls, allocation, nonlocal mutations and captures. A bounded
+ * reduction has one backward unconditional edge; the surface validator
+ * independently establishes the loop's immutable parameters and induction. */
 static int scalar_only(BenderFuncDef *d) {
+    int backward=0;
     if (d->defs_length || d->environments_length || d->min_arity!=d->arity || d->max_arity!=d->arity ||
         d->bytecode_length<=0 || d->bytecode_length>128 || d->slotcount>32 ||
         d->constants_length<0 || d->constants_length>128) return 0;
@@ -46,7 +49,10 @@ static int scalar_only(BenderFuncDef *d) {
     for (int i=0;i<d->bytecode_length;i++) {
         uint32_t w=d->bytecode[i];
         switch (w&255) {
-            case JOP_JUMP: if ((int32_t)w>>8 <= 0) return 0; break;
+            case JOP_JUMP:
+                if (((int32_t)w>>8)==0) return 0;
+                if (((int32_t)w>>8)<0 && (++backward>1 || d->arity!=3)) return 0;
+                break;
             case JOP_JUMP_IF: case JOP_JUMP_IF_NOT: if ((int32_t)w>>16 <= 0) return 0; break;
             case JOP_ADD: case JOP_ADD_NUM: case JOP_ADD_IMMEDIATE:
             case JOP_SUBTRACT: case JOP_SUBTRACT_NUM: case JOP_SUBTRACT_IMMEDIATE:
@@ -60,13 +66,13 @@ static int scalar_only(BenderFuncDef *d) {
             default: return 0;
         }
     }
-    return 1;
+    return backward ? 2 : 1;
 }
 
 /* Between completed calls only. No worker sees a VM address; while waiting
  * for Clang this owner runs no guest code. Failure cannot replace an AOT
  * descriptor. Never unload a DSO once its pointers become reachable. */
-static const Unit *prepare(BenderTable *env, BenderFunction *emit, Bender leaf,
+static const Unit *prepare(BenderTable *env, BenderFunction *emit, Bender leaf, int reduction,
                            const char *artifact, const char **reason, Timings *times) {
     BenderFunction *fn=bender_unwrap_function(leaf);
     BenderFuncDef *d=fn->def;
@@ -78,7 +84,8 @@ static const Unit *prepare(BenderTable *env, BenderFunction *emit, Bender leaf,
     memcpy(words,d->bytecode,(size_t)length*sizeof(*words));
     Bender text;
     double t=now_ms();
-    int emitted=apply(env,emit,1,&leaf,&text);
+    Bender input[]={leaf,bender_wrap_boolean(reduction)};
+    int emitted=apply(env,emit,2,input,&text);
     times->emit_ms=now_ms()-t;
     if (!emitted || !bender_checktype(text,BENDER_STRING)) {
         *reason="emitter-refusal"; return NULL;
@@ -154,8 +161,12 @@ int main(int argc,char **argv) {
         return fail("unsupported function");
     bender_gcroot(leaf); bender_gcunroot(text);
     BenderFunction *fn=bender_unwrap_function(leaf);
-    if (!scalar_only(fn->def)) return fail("outside closed scalar bytecode subset");
+    int kind=scalar_only(fn->def);
+    if (!kind) return fail("outside closed scalar bytecode subset");
     if (arity!=fn->def->arity) return fail("wrong argument count");
+    if (kind==2 && (arity!=3 || nums[0]<0 || nums[1]<nums[0] || nums[1]>1000000 ||
+        floor(nums[0])!=nums[0] || floor(nums[1])!=nums[1] ||
+        (nums[1]-nums[0])*total>500000000.0)) return fail("bounded reduction requires integral limits 0 <= start <= stop <= 1000000 and <=500M total iterations");
 #ifdef DESKTOP_JIT_TEST_AOT
     extern const Unit *desktop_jit_unit(void);
     const Unit *aot=desktop_jit_unit();
@@ -178,7 +189,7 @@ int main(int argc,char **argv) {
             double t=now_ms();
             cold_ms=t-cold_start;
             if (enabled) {
-                u=prepare(env,bender_unwrap_function(emit),leaf,argv[4],&reason,&times);
+                u=prepare(env,bender_unwrap_function(emit),leaf,kind==2,argv[4],&reason,&times);
                 jit_ms=now_ms()-t;
             }
             if (u) start_exits=bender_native_exit_stat(JOP_RETURN);

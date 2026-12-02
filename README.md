@@ -61,6 +61,12 @@ Ahead-of-time compilation is a deliberate choice, not a fallback. Most
 mainstream devices — iOS and Nintendo Switch among them — do not permit JIT
 compilation, so Bender treats AOT as the primary path to speed.
 
+On arm64 macOS, `make desktop-jit` also builds a separate experimental
+command. `BENDER_JIT=clang build/bender-jit --threshold 1 --calls 32
+examples/desktop-jit/reciprocal-squares.ben 1 10001 0` starts in the
+interpreter and compiles the hot reduction between calls. See the
+[supported function forms, measurements and checks](tools/desktop-jit/README.md).
+
 Profile-guided optimisation (PGO) closes the loop. When you ask for it, the
 VM records call counts, value shapes, and unboxed type information observed
 at runtime: `bender --aot app.ben --native --pgo ARGS` trains on a workload
@@ -236,7 +242,8 @@ and the [history](docs/internals/cross-language-history.md).
 - [~] Efficient GC (non-moving slab mark-sweep with scoped minors; sweep/drain work continues)
 - [x] Designed with game development in mind (raylib proven end to end)
 - [~] Cross platform (macOS/Linux/Windows build; mobile/consoles later)
-- [~] Smallest JIT available (`ffi/jitfn`, `unsafe/exec-alloc`, trampolines; full JIT later)
+- [~] Optional desktop JIT for closed arithmetic leaves and bounded reductions;
+  general programs still use the interpreter or AOT
 - [ ] Faster than Chez by a factor of 3 at least (unmeasured)
 - [x] Ease of use over dogma and tradition
 - [~] Profiler and database for type detection (collector + dump shipped; seeded widening next)

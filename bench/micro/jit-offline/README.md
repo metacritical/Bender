@@ -108,9 +108,8 @@ in the untimed replay. It does not filter out `timeit` or accept a tolerance.
 
 ## Contrast with the live command
 
-The live `BENDER_JIT=clang build/bender-jit` command on the same host targets
-one closed arithmetic function (for example
-[`polynomial.ben`](../../../examples/desktop-jit/polynomial.ben)). It does not
-take the suite or install these loop executors in a running VM. Offline
-coverage here means two active shared-emitter bodies across eight checked
-workloads; it does not extend the live command's leaf-only coverage.
+The live `BENDER_JIT=clang build/bender-jit` command accepts one closed
+arithmetic function or a [bounded range reduction](../../../tools/desktop-jit/README.md).
+It does not accept the whole suite or attach its `mandel`/`pisum` functions
+in flight. Offline coverage here means two active shared-emitter bodies
+across eight checked workloads; the live command has separate execution witnesses.

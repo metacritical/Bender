@@ -32,3 +32,5 @@ build/bender-jit: build/desktop-jit/host tools/desktop-jit/run.py tools/desktop-
 test-desktop-jit: desktop-jit
 	python3 -I -m unittest discover -s tools/desktop-jit -p test_child.py
 	python3 -I tools/desktop-jit/test_driver.py build/bender-jit
+	python3 -I tools/desktop-jit/test_reduction.py build/bender-jit
+	python3 -I bench/micro/desktop-jit/reduction-replay/run.py

@@ -2,7 +2,7 @@
 
 **Implemented checkpoint:** the [opt-in arm64 macOS command](../../tools/desktop-jit/README.md)
 now transitions a real running owner VM from interpreted calls to a freshly
-compiled straight-line arithmetic leaf. It uses synchronous compilation
+compiled straight-line arithmetic leaf or bounded scalar reduction. It uses synchronous compilation
 between invocations and a restricted input language; the asynchronous queue,
 general hot-function detection and running-loop entry below remain separate.
 

@@ -36,7 +36,7 @@ def launch(args, compiler=compile_unit):
         print(f"bender-jit: unsupported backend {mode!r}; interpreting", file=sys.stderr)
     env = {"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C", "BENDER_JIT": mode,
            "BENDER_LANES": "0", "BENDER_TIMESLICE": "1", "BENDER_NO_PROFILE": "1",
-           "BENDER_NATIVE_EXECUTORS": "1"}
+           "BENDER_NATIVE_EXECUTORS": "1","BENDER_NATIVE_SCALAR_STRIPS":"1"}
     with tempfile.TemporaryDirectory(prefix="bender-desktop-jit-") as scratch:
         root = Path(scratch)
         env.update(HOME=scratch,TMPDIR=scratch)

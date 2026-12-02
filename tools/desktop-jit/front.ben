@@ -4,14 +4,18 @@
   (def forms (parse-all source))
   (assert (= 1 (length forms)) "expected one (fn [args] expression)")
   (def form (first forms))
-  (assert (and (tuple? form) (= :parens (tuple/type form)) (= 3 (length form)) (= 'fn (first form))) "expected a closed function")
+  (defn call? [x op n]
+    (and (tuple? x) (= :parens (tuple/type x)) (= n (length x)) (= op (first x))))
+  (def reduction (call? form 'fn 5))
+  (assert (or reduction (call? form 'fn 3)) "expected a closed arithmetic function or bounded reduction")
   (def params (form 1))
   (assert (and (tuple? params) (= :brackets (tuple/type params)) (<= (length params) 8)) "expected [parameters], at most eight")
   (def names @{})
-  (each p params
+  (defn bind [p]
     (assert (and (symbol? p) (= 1 (length p)) (<= 97 (get p 0) 122) (not (in names p)))
             "use unique, single-letter lowercase parameters")
     (put names p true))
+  (each p params (bind p))
   (var nodes 0)
   (defn check [x depth]
     (++ nodes)
@@ -25,13 +29,28 @@
                                      '<= true '>= true '= true} op) (= (length x) 3)))
                       "expected binary arithmetic, comparison or if")
               (for i 1 (length x) (check (x i) (+ depth 1))))))
-  (check (form 2) 0)
-  (def factory (compile form (make-env) "<desktop-jit-leaf>"))
+  (if reduction
+    (do
+      # No arbitrary looping or mutation. Only two fresh scalar locals;
+      # the original first two parameters are the immutable range bounds.
+      (def init (form 2))
+      (def loop-form (form 3))
+      (assert (and (= 3 (length params)) (call? init 'var 3)
+                   (= (init 2) (params 2)) (= (form 4) (init 1))
+                   (call? loop-form 'for 5) (= (loop-form 2) (params 0))
+                   (= (loop-form 3) (params 1))) "expected [start stop seed] scalar sum")
+      (bind (init 1))
+      (bind (loop-form 1))
+      (def update (loop-form 4))
+      (assert (and (call? update '+= 3) (= (update 1) (init 1))) "expected one += to the accumulator")
+      (check (update 2) 0))
+    (check (form 2) 0))
+  (def factory (compile form (make-env) "<desktop-jit-function>"))
   (assert (function? factory) "function did not compile")
   (factory))
 
-(defn jit-unit [leaf]
+(defn jit-unit [leaf reduction]
   # Reuse the tool installed with this host, on its owner VM, only after warm-up.
   (def module (dofile "tools/jit-executor-unit.ben"))
-  (def result (((module 'emit-leaf) :value) 1 leaf))
+  (def result (((module (if reduction 'emit 'emit-leaf)) :value) 1 leaf))
   (if (result :ok) (result :unit) (result :reason)))

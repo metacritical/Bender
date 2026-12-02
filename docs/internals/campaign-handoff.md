@@ -6,7 +6,7 @@
 
 **Latest user direction: prioritize adding and enabling the desktop JIT.**
 The [live command and its checks](../../tools/desktop-jit/README.md) cover
-closed arithmetic leaves with normal AOT/VM builds unaffected. Keep benchmark
+closed arithmetic leaves and bounded scalar reductions with normal AOT/VM builds unaffected. Keep benchmark
 results, native execution and unsupported workloads explicit. The lazy tensor
 and wider optimization work is parked.
 
