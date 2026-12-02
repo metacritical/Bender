@@ -47,8 +47,11 @@ is historical context, not the control arm for this campaign.
     checks, dynamic fallback and interruption semantics. The
     [scratch proof](../../bench/micro/aot-parity/self-call/README.md)
     observed 21,889 native recursive calls and all 109 expected retries.
-  - [ ] Time guarded Fibonacci on normal quantum before widening admission;
+  - [x] Time guarded Fibonacci on normal quantum before widening admission;
     keep quicksort VM-only until typed mutation and recursion both pass.
+    The prototype lost all nine warm blocks (859 µs vs 485 µs VM); do not
+    promote it. Profile the retained frame, validation and return costs
+    before choosing the next recursion optimization.
   - [x] Test register-resident Mandelbrot arithmetic in an
     [exact-shape bench-only witness](../../bench/micro/aot-parity/mandel-register.md).
     No runtime or emitter change. For pi, general scheduling safety must
@@ -62,8 +65,10 @@ is historical context, not the control arm for this campaign.
     eliminated `snprintf` for bare integer specifiers: 0.146 → 0.101 ms
     parsing, 14.984 → 5.613 ms printing in identical-image AOT links.
 - [ ] **5. Iterate until the parity gate, then run the trampoline wave.**
-  - [ ] Rerun with the same runtime containing the bare-integer formatter
+  - [x] Rerun with the same runtime containing the bare-integer formatter
     and with `--direct-print`, so one executable earns the combined numbers.
+    [Ten blocks](../../bench/micro/aot-parity/integrated-panel-1.md) confirmed
+    the multiply and whole-process wins; the other seven rows still lagged.
   - [ ] Profile time in small-matrix preparation, ordered arithmetic,
     polling, native call boundaries and VM park/re-entry. Compare kernels
     that vectorize across independent outputs without changing a dot
