@@ -1,0 +1,131 @@
+# AI-authored bounded step and interrupted continuation witnesses.
+# The driver prepends the original scalar helpers and the opt-in wrapper.
+(defn f64-bytes [xs]
+  (def out (buffer/new (* 8 (length xs))))
+  (each x xs (buffer/push-float64 out :le x))
+  (string out))
+
+(defn rng-bytes [rng] (string (marshal rng)))
+(defn rejects-pair! [rng]
+  (def u (- (* 2.0 (math/rng-uniform rng)) 1.0))
+  (def v (- (* 2.0 (math/rng-uniform rng)) 1.0))
+  (def s (+ (* u u) (* v v)))
+  (or (>= s 1.0) (= s 0.0)))
+
+# A rejected single attempt must advance exactly two draws without
+# advancing the destination cursor or changing the cached spare.
+(def reject-seed (assert (find (fn [seed] (rejects-pair! (math/rng seed))) (range 64))))
+(def rejected (math/rng reject-seed))
+(def after-two (math/rng reject-seed))
+(math/rng-uniform after-two)
+(math/rng-uniform after-two)
+(def sentinel -999.0)
+(def target (array/new-filled 5 sentinel))
+(def state @[0.0 17.0])
+(assert (= 2 (normal-prep-step! target rejected state 2 5 1)))
+(assert (= (rng-bytes after-two) (rng-bytes rejected)))
+(assert (deep= target @[sentinel sentinel sentinel sentinel sentinel]))
+(assert (= (f64-bytes state) (f64-bytes [0.0 17.0])))
+
+(def double-reject-seed (assert (find (fn [seed]
+  (def rng (math/rng seed))
+  (and (rejects-pair! rng) (rejects-pair! rng))) (range 256))))
+(def two-rejected (math/rng double-reject-seed))
+(def after-four (math/rng double-reject-seed))
+(for _ 0 4 (math/rng-uniform after-four))
+(assert (= 2 (normal-prep-step! target two-rejected state 2 5 2)))
+(assert (= (rng-bytes after-four) (rng-bytes two-rejected)))
+(assert (deep= target @[sentinel sentinel sentinel sentinel sentinel]))
+(assert (= (f64-bytes state) (f64-bytes [0.0 17.0])))
+
+# An empty range consumes nothing, and taking the only cached spare
+# never prefetches. Test the sign of the cached value, not just equality.
+(def seed64 (math/rng 64))
+(def seed-bytes (rng-bytes seed64))
+(defn normal-negzero [] (/ -1.0 math/inf))
+(def cached @[1.0 (normal-negzero)])
+(assert (= 1 (normal-prep-step! target seed64 cached 1 1 32)))
+(assert (= (f64-bytes cached) (f64-bytes [1.0 (normal-negzero)])))
+(assert (= 2 (normal-prep-step! target seed64 cached 1 2 32)))
+(assert (= (f64-bytes [(target 1)]) (f64-bytes [(normal-negzero)])))
+(assert (= (f64-bytes cached) (f64-bytes [0.0 (normal-negzero)])))
+(assert (= seed-bytes (rng-bytes seed64)))
+
+# Against the untouched scalar fill, compare varied subranges at every
+# boundary, not just a final buffer or moment of the distribution.
+(each seed [reject-seed 0 1 1776 82487]
+  (def rr (math/rng seed))
+  (def rc (math/rng seed))
+  (def sr (randn-state))
+  (def sc (randn-state))
+  (def data (array/new-filled 55 sentinel))
+  (var start 3)
+  (each [end cap] [[3 1] [4 1] [10 2] [17 3] [23 32] [50 1] [52 7]]
+    (def expected (normal-stock-fill! (array/new-filled (- end start) 0.0) rr sr))
+    (var pos start)
+    (while (< pos end)
+      (set pos (normal-prep-step! data rc sc pos end cap)))
+    (assert (= (f64-bytes expected) (f64-bytes (array/slice data start end))))
+    (assert (= (f64-bytes sr) (f64-bytes sc)))
+    (assert (= (rng-bytes rr) (rng-bytes rc)))
+    (set start end))
+  (assert (= (data 2) (data 52) sentinel)))
+
+# Every failure must precede RNG, state and output mutation.
+(def saved (f64-bytes target))
+(def saved-state (f64-bytes state))
+(defn rejects? [thunk] (try (do (thunk) false) ([_] true)))
+(assert (rejects? (fn [] (normal-prep-step! target seed64 state 1 6 1))))
+(assert (rejects? (fn [] (normal-prep-step! target seed64 state 3 2 1))))
+(assert (rejects? (fn [] (normal-prep-step! target seed64 state 0 1 0))))
+(assert (rejects? (fn [] (normal-prep-step! target seed64 state 0 1 33))))
+(assert (rejects? (fn [] (normal-prep-step! target seed64 @[1.0] 0 1 1))))
+(assert (rejects? (fn [] (normal-prep-step! target seed64 @[2.0 4.0] 0 1 1))))
+(assert (rejects? (fn [] (normal-prep-step! target seed64 @[1.0 nil] 0 1 1))))
+(assert (rejects? (fn [] (normal-prep-step! state seed64 state 0 1 1))))
+(assert (rejects? (fn [] (normal-prep-step! target nil state 0 1 1))))
+(assert (= saved (f64-bytes target)))
+(assert (= saved-state (f64-bytes state)))
+(assert (= seed-bytes (rng-bytes seed64)))
+
+# Actual quantum requeues and a peer interrupt between attempts. Clone
+# the paused RNG and spare, then reproduce the suffix using scalar Bender.
+(assert (ev/timeslice))
+(def n 8193)
+(def out (array/new-filled n sentinel))
+(def stream (math/rng 1776))
+(def st (randn-state))
+(def worker (fiber/new (fn [] (fill-randn! out stream st))))
+(def supervisor (ev/chan 2))
+(defn scheduled [] (get-in (proc/lanes-stats) [:lanes 0 :tasks-run]))
+(def task (ev/go (fn []
+  (assert (= :normal-pause (resume worker)))
+  (assert (= sentinel (out (- n 1))) "a peer must stop an unfinished stream")
+  (def captured-rng (unmarshal (marshal stream)))
+  (def captured-st (array ;st))
+  (var done 0)
+  (while (not= sentinel (out done)) (++ done))
+  (assert (and (< 0 done) (< done n)))
+  (def before (scheduled))
+  (assert (= out (resume worker)))
+  (def delta (- (scheduled) before))
+  (assert (> delta 20) "expected real quantum resumes attributable to the native fill")
+  [captured-rng captured-st done delta]) nil supervisor))
+(def peer (ev/go (fn []
+  (while (= sentinel (out 0)) (ev/sleep 0))
+  (assert (= sentinel (out (- n 1))))
+  (ev/interrupt worker :normal-pause))))
+(def [status target-task] (ev/take supervisor))
+(assert (and (= status :ok) (= task target-task)) (fiber/last-value target-task))
+(def [saved-rng saved-st prefix resumes] (fiber/last-value task))
+(def suffix (normal-stock-fill! (array/new-filled (- n prefix) 0.0) saved-rng saved-st))
+(assert (= (f64-bytes suffix) (f64-bytes (array/slice out prefix))))
+(assert (= (f64-bytes saved-st) (f64-bytes st)))
+(assert (= (rng-bytes saved-rng) (rng-bytes stream)))
+(def whole-rng (math/rng 1776))
+(def whole-st (randn-state))
+(def whole (normal-stock-fill! (array/new-filled n 0.0) whole-rng whole-st))
+(assert (= (f64-bytes out) (f64-bytes whole)))
+(assert (= (f64-bytes whole-st) (f64-bytes st)))
+(assert (= (rng-bytes whole-rng) (rng-bytes stream)))
+(printf "normal-guard,%d,%d,%d" reject-seed prefix resumes)
