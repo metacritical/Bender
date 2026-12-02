@@ -23,6 +23,11 @@ machine code, not a new PGO optimization or a faster warm arithmetic loop.
 All three timed arms request native execution; the comparison does not
 recommend compiling rather than interpreting a nine-call program.
 
+The [discovery-at-launch baseline](discovery-baseline.md) records the
+initial negative result that motivated moving toolchain selection out of
+each hit. The pinned-recipe audit permits only the native host as a child
+of the controller.
+
 The [native PGO experiment](../native-pgo/README.md) tested recompiling the
 same JIT unit with execution counts. That profiled library is not inserted
 into this cache. A future promoted variant would need its own recipe and
