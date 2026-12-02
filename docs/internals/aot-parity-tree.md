@@ -80,9 +80,12 @@ is historical context, not the control arm for this campaign.
     [Attribution](../../bench/micro/aot-parity/small-diagnostic.md) found
     SIMD improved the metered diagnostic only 66.8 → 63.6 ms; input
     preparation alone was 17.7 ms. The no-meter result is not scored.
-  - [ ] Batch the same normal generator and packing without changing its
-    RNG stream, rounding, complete products or bounded interrupt service.
-    Verify identical results before the next timing panel.
+  - [x] Batch the same normal generator without changing its RNG stream,
+    rounding, complete products or bounded interrupt service. Packing is
+    unchanged. The [exact fill](../../bench/micro/aot-parity/normal-prep.md)
+    cut suite statistics 67.854 → 53.794 ms in all six paired blocks.
+  - [ ] Separate reusable buffers, kernel loops and VM service costs in
+    the prepacked replay. Don't use changed polling budgets as a win.
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a
