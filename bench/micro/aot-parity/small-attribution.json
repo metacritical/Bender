@@ -1,0 +1,1130 @@
+{
+  "unscored": true,
+  "native_aot": true,
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin\n",
+  "bender_sha256": "d39010cf5aedc5a5b47ec0f5395397afd8dba7955df5cbadd4579435425e714c",
+  "reference_sha256": "f73857a030aa47dc57f3465e0a27c2930c36e2dddf1dacf95c99df8263accc70",
+  "driver_sha256": {
+    "reference": "de806a01f9fda85b9b08a81706e104ff95cc907cf33278bb705089170954c57d",
+    "exact": "4b1820a4fb89e086dfea174b1e83c4104292502089713642ca1c79702dae978c",
+    "fair": "f47872a60da2561f68d6fb44af86ab989041438beaf9d072f6ebe6d00d25dfd6",
+    "phases": "68c8c2f1b53f16a8f7e20084e0880350963e9cc591cf73cca555e7f6310eb859"
+  },
+  "arms": {
+    "original": {
+      "cflags": "",
+      "module_sha256": "0e7dd92895ff2dd2cfaf544f7b075a1050cd7c170c416ca214b9e1e70f4a66d3",
+      "emit": null,
+      "counters": {
+        "calls": 219773,
+        "products": 21000116,
+        "charged": 21000116,
+        "room_checks": 2593426,
+        "denied": 767948,
+        "reservations": 1825478,
+        "max_call": 128,
+        "max_reservation": 20,
+        "instrumented_c_ns": 0
+      },
+      "scheduler_witness_resumes": 44,
+      "phase_executor_entries": {
+        "matmul!": 567348,
+        "gram!": 98953,
+        "randmatstat": 13041,
+        "diag-prepare": 8040,
+        "diag-replay": 6003
+      },
+      "clock_module_sha256": "b9f485deda522b207a387a80aa6ff98157a0a9dc17422c63d63c6eec78b6b0a2"
+    },
+    "tile-scalar": {
+      "cflags": "-DSMALL_MATRIX_TILE -fno-vectorize -fno-slp-vectorize",
+      "module_sha256": "6d3b9cf716252d20811e9d191935a6a78f56373c09a6409bcf4b9b25f19a7e96",
+      "emit": {
+        "packed_mul": 0,
+        "packed_add": 0,
+        "fused": 0,
+        "sha256": "041b75b62ae7dcb98f3537a89696c5ffbd8620694429ddc065783db6c45431c8"
+      },
+      "counters": {
+        "calls": 219773,
+        "products": 21000116,
+        "charged": 21000116,
+        "room_checks": 1293508,
+        "denied": 107773,
+        "reservations": 1185735,
+        "max_call": 128,
+        "max_reservation": 20,
+        "instrumented_c_ns": 0
+      },
+      "scheduler_witness_resumes": 44,
+      "phase_executor_entries": {
+        "matmul!": 567348,
+        "gram!": 98953,
+        "randmatstat": 13041,
+        "diag-prepare": 8040,
+        "diag-replay": 6003
+      },
+      "clock_module_sha256": "5122675c3f7933a314cd8fb722da5d99794c63e604f62eb40fc1bb773196f3ba"
+    },
+    "tile-simd": {
+      "cflags": "-DSMALL_MATRIX_TILE -DSMALL_MATRIX_SIMD -fno-vectorize -fno-slp-vectorize",
+      "module_sha256": "d45a3b405edefe1fcba5e546c87006ae8da63e1123237fe0b1ab41da77a09e05",
+      "emit": {
+        "packed_mul": 2,
+        "packed_add": 2,
+        "fused": 0,
+        "sha256": "bcf4106aaf6155617be22386a8522aaaa45c0c8e4f16ff19e7cebb1cfc25aef0"
+      },
+      "counters": {
+        "calls": 219773,
+        "products": 21000116,
+        "charged": 21000116,
+        "room_checks": 1293508,
+        "denied": 107773,
+        "reservations": 1185735,
+        "max_call": 128,
+        "max_reservation": 20,
+        "instrumented_c_ns": 0
+      },
+      "scheduler_witness_resumes": 44,
+      "phase_executor_entries": {
+        "matmul!": 567348,
+        "gram!": 98953,
+        "randmatstat": 13041,
+        "diag-prepare": 8040,
+        "diag-replay": 6003
+      },
+      "clock_module_sha256": "d47d6166bc153123a93abfb363ee14569c73d8733fd727d51d9f2a1637f4854b"
+    },
+    "sensitivity-NO-METER": {
+      "cflags": "-DSMALL_MATRIX_TILE -DSMALL_MATRIX_SIMD -DSMALL_MATRIX_NOMETER -fno-vectorize -fno-slp-vectorize",
+      "module_sha256": "2edf04adedb545810002c3a2384d5e8671f438bf26f5a6e680ee76623c2e253d",
+      "emit": {
+        "packed_mul": 2,
+        "packed_add": 2,
+        "fused": 0,
+        "sha256": "e695fb65abdae58ac68e071641cb8f02e7c619e33cd0114fae0fbfb26fa6132c"
+      },
+      "counters": {
+        "calls": 166856,
+        "products": 21000116,
+        "charged": 0,
+        "room_checks": 1425782,
+        "denied": 851,
+        "reservations": 1424931,
+        "max_call": 128,
+        "max_reservation": 20,
+        "instrumented_c_ns": 0
+      },
+      "scheduler_witness_resumes": null,
+      "phase_executor_entries": {
+        "matmul!": 296253,
+        "gram!": 52681,
+        "randmatstat": 13035,
+        "diag-prepare": 8040,
+        "diag-replay": 6003
+      },
+      "clock_module_sha256": "e6475258a289fe42d64d879b78578b9e360c6de15dc300c4fec8d529853a6fc6"
+    }
+  },
+  "runtime_archive_sha256": "7d3d109f9c7ef3173f5571bf1e64fc7e6a58b236cdffbb1057c83d6e0879cd33",
+  "aot_driver_sha256": {
+    "exact": "ce1c3352618ea5a54d558134d4e1ad5a1b41e1e3c164b18fe503d2814e87af68",
+    "phases": "006f2c4ada879ccbe1c48554f28bb28718d7489ac0153b9c336ebd8ab9702edc",
+    "fair": "16a26d728dd6807e2bea2d143a58008810e39659544acd054db7938b6c883400"
+  },
+  "aot_executor_ids": {
+    "exact": {
+      "matmul!": 7,
+      "gram!": 8,
+      "randmatstat": 12
+    },
+    "phases": {
+      "matmul!": 5,
+      "gram!": 6,
+      "randmatstat": 10,
+      "diag-prepare": 11,
+      "diag-replay": 12
+    },
+    "fair": {
+      "matmul!": 1
+    }
+  },
+  "samples": {
+    "original/full": {
+      "median_ms": 66.78099999999999,
+      "runs": [
+        {
+          "ms": 67.63900000000001,
+          "tasks": 112445,
+          "event_polls": 66,
+          "minors": 0
+        },
+        {
+          "ms": 66.78099999999999,
+          "tasks": 112445,
+          "event_polls": 65,
+          "minors": 0
+        },
+        {
+          "ms": 66.866,
+          "tasks": 112445,
+          "event_polls": 65,
+          "minors": 0
+        },
+        {
+          "ms": 66.559,
+          "tasks": 112445,
+          "event_polls": 65,
+          "minors": 0
+        },
+        {
+          "ms": 66.77900000000001,
+          "tasks": 112445,
+          "event_polls": 65,
+          "minors": 0
+        },
+        {
+          "ms": 66.54599999999999,
+          "tasks": 112445,
+          "event_polls": 65,
+          "minors": 0
+        },
+        {
+          "ms": 66.79400000000001,
+          "tasks": 112445,
+          "event_polls": 65,
+          "minors": 0
+        }
+      ]
+    },
+    "original/replay": {
+      "median_ms": 47.955,
+      "runs": [
+        {
+          "ms": 48.195,
+          "tasks": 108145,
+          "event_polls": 47,
+          "minors": 0
+        },
+        {
+          "ms": 48.307,
+          "tasks": 108145,
+          "event_polls": 48,
+          "minors": 0
+        },
+        {
+          "ms": 48.550000000000004,
+          "tasks": 108145,
+          "event_polls": 48,
+          "minors": 0
+        },
+        {
+          "ms": 47.889,
+          "tasks": 108145,
+          "event_polls": 47,
+          "minors": 0
+        },
+        {
+          "ms": 47.650999999999996,
+          "tasks": 108145,
+          "event_polls": 47,
+          "minors": 0
+        },
+        {
+          "ms": 47.789,
+          "tasks": 108145,
+          "event_polls": 47,
+          "minors": 0
+        },
+        {
+          "ms": 47.955,
+          "tasks": 108145,
+          "event_polls": 47,
+          "minors": 0
+        }
+      ]
+    },
+    "original/prep": {
+      "median_ms": 17.746000000000002,
+      "runs": [
+        {
+          "ms": 17.663,
+          "tasks": 4310,
+          "event_polls": 16,
+          "minors": 0
+        },
+        {
+          "ms": 17.571,
+          "tasks": 4310,
+          "event_polls": 15,
+          "minors": 0
+        },
+        {
+          "ms": 17.784000000000002,
+          "tasks": 4310,
+          "event_polls": 17,
+          "minors": 0
+        },
+        {
+          "ms": 17.766000000000002,
+          "tasks": 4310,
+          "event_polls": 16,
+          "minors": 0
+        },
+        {
+          "ms": 17.746000000000002,
+          "tasks": 4310,
+          "event_polls": 16,
+          "minors": 0
+        },
+        {
+          "ms": 17.694000000000003,
+          "tasks": 4310,
+          "event_polls": 16,
+          "minors": 0
+        },
+        {
+          "ms": 17.783,
+          "tasks": 4310,
+          "event_polls": 16,
+          "minors": 0
+        }
+      ]
+    },
+    "tile-scalar/full": {
+      "median_ms": 82.808,
+      "runs": [
+        {
+          "ms": 82.188,
+          "tasks": 112445,
+          "event_polls": 79,
+          "minors": 0
+        },
+        {
+          "ms": 83.157,
+          "tasks": 112445,
+          "event_polls": 81,
+          "minors": 0
+        },
+        {
+          "ms": 82.751,
+          "tasks": 112445,
+          "event_polls": 80,
+          "minors": 0
+        },
+        {
+          "ms": 83.089,
+          "tasks": 112445,
+          "event_polls": 79,
+          "minors": 0
+        },
+        {
+          "ms": 82.808,
+          "tasks": 112445,
+          "event_polls": 80,
+          "minors": 0
+        },
+        {
+          "ms": 82.616,
+          "tasks": 112445,
+          "event_polls": 80,
+          "minors": 0
+        },
+        {
+          "ms": 86.612,
+          "tasks": 112445,
+          "event_polls": 83,
+          "minors": 0
+        }
+      ]
+    },
+    "tile-scalar/replay": {
+      "median_ms": 63.40899999999999,
+      "runs": [
+        {
+          "ms": 63.46,
+          "tasks": 108145,
+          "event_polls": 62,
+          "minors": 0
+        },
+        {
+          "ms": 66.331,
+          "tasks": 108145,
+          "event_polls": 64,
+          "minors": 0
+        },
+        {
+          "ms": 63.385999999999996,
+          "tasks": 108145,
+          "event_polls": 62,
+          "minors": 0
+        },
+        {
+          "ms": 63.4,
+          "tasks": 108145,
+          "event_polls": 62,
+          "minors": 0
+        },
+        {
+          "ms": 63.666,
+          "tasks": 108145,
+          "event_polls": 62,
+          "minors": 0
+        },
+        {
+          "ms": 63.04,
+          "tasks": 108145,
+          "event_polls": 62,
+          "minors": 0
+        },
+        {
+          "ms": 63.40899999999999,
+          "tasks": 108145,
+          "event_polls": 62,
+          "minors": 0
+        }
+      ]
+    },
+    "tile-simd/full": {
+      "median_ms": 63.605999999999995,
+      "runs": [
+        {
+          "ms": 63.474000000000004,
+          "tasks": 112445,
+          "event_polls": 62,
+          "minors": 0
+        },
+        {
+          "ms": 62.797000000000004,
+          "tasks": 112445,
+          "event_polls": 61,
+          "minors": 0
+        },
+        {
+          "ms": 63.54899999999999,
+          "tasks": 112445,
+          "event_polls": 62,
+          "minors": 0
+        },
+        {
+          "ms": 64.136,
+          "tasks": 112445,
+          "event_polls": 62,
+          "minors": 0
+        },
+        {
+          "ms": 64.057,
+          "tasks": 112445,
+          "event_polls": 62,
+          "minors": 0
+        },
+        {
+          "ms": 63.605999999999995,
+          "tasks": 112445,
+          "event_polls": 62,
+          "minors": 0
+        },
+        {
+          "ms": 64.00699999999999,
+          "tasks": 112445,
+          "event_polls": 62,
+          "minors": 0
+        }
+      ]
+    },
+    "tile-simd/replay": {
+      "median_ms": 43.832,
+      "runs": [
+        {
+          "ms": 44.138999999999996,
+          "tasks": 108145,
+          "event_polls": 43,
+          "minors": 0
+        },
+        {
+          "ms": 43.784,
+          "tasks": 108145,
+          "event_polls": 43,
+          "minors": 0
+        },
+        {
+          "ms": 43.823,
+          "tasks": 108145,
+          "event_polls": 43,
+          "minors": 0
+        },
+        {
+          "ms": 44.303000000000004,
+          "tasks": 108145,
+          "event_polls": 44,
+          "minors": 0
+        },
+        {
+          "ms": 43.668,
+          "tasks": 108145,
+          "event_polls": 43,
+          "minors": 0
+        },
+        {
+          "ms": 43.832,
+          "tasks": 108145,
+          "event_polls": 43,
+          "minors": 0
+        },
+        {
+          "ms": 43.93,
+          "tasks": 108145,
+          "event_polls": 43,
+          "minors": 0
+        }
+      ]
+    },
+    "sensitivity-NO-METER/full": {
+      "median_ms": 39.254999999999995,
+      "runs": [
+        {
+          "ms": 39.618,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0
+        },
+        {
+          "ms": 39.214,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0
+        },
+        {
+          "ms": 39.299,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0
+        },
+        {
+          "ms": 39.069,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0
+        },
+        {
+          "ms": 38.861,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0
+        },
+        {
+          "ms": 39.763,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0
+        },
+        {
+          "ms": 39.254999999999995,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0
+        }
+      ]
+    },
+    "sensitivity-NO-METER/replay": {
+      "median_ms": 20.377,
+      "runs": [
+        {
+          "ms": 20.309,
+          "tasks": 2088,
+          "event_polls": 18,
+          "minors": 0
+        },
+        {
+          "ms": 20.377,
+          "tasks": 2088,
+          "event_polls": 18,
+          "minors": 0
+        },
+        {
+          "ms": 20.898,
+          "tasks": 2088,
+          "event_polls": 18,
+          "minors": 0
+        },
+        {
+          "ms": 20.302,
+          "tasks": 2088,
+          "event_polls": 18,
+          "minors": 0
+        },
+        {
+          "ms": 20.41,
+          "tasks": 2088,
+          "event_polls": 18,
+          "minors": 0
+        },
+        {
+          "ms": 20.164,
+          "tasks": 2088,
+          "event_polls": 18,
+          "minors": 0
+        },
+        {
+          "ms": 20.63,
+          "tasks": 2088,
+          "event_polls": 18,
+          "minors": 0
+        }
+      ]
+    },
+    "original-CLOCK-INSTRUMENTED/full": {
+      "median_ms": 72.416,
+      "runs": [
+        {
+          "ms": 74.09599999999999,
+          "tasks": 112445,
+          "event_polls": 72,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 2589671,
+            "denied": 767171,
+            "reservations": 1822500,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 26057000
+          },
+          "inclusive_c_ms": 26.057,
+          "outside_c_ms": 48.03899999999999
+        },
+        {
+          "ms": 72.74799999999999,
+          "tasks": 112445,
+          "event_polls": 71,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 2589671,
+            "denied": 767171,
+            "reservations": 1822500,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 26231000
+          },
+          "inclusive_c_ms": 26.231,
+          "outside_c_ms": 46.51699999999999
+        },
+        {
+          "ms": 72.208,
+          "tasks": 112445,
+          "event_polls": 70,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 2589671,
+            "denied": 767171,
+            "reservations": 1822500,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 25893000
+          },
+          "inclusive_c_ms": 25.893,
+          "outside_c_ms": 46.315
+        },
+        {
+          "ms": 72.274,
+          "tasks": 112445,
+          "event_polls": 70,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 2589671,
+            "denied": 767171,
+            "reservations": 1822500,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 26014000
+          },
+          "inclusive_c_ms": 26.014,
+          "outside_c_ms": 46.260000000000005
+        },
+        {
+          "ms": 72.072,
+          "tasks": 112445,
+          "event_polls": 70,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 2589671,
+            "denied": 767171,
+            "reservations": 1822500,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 25897000
+          },
+          "inclusive_c_ms": 25.897,
+          "outside_c_ms": 46.175000000000004
+        },
+        {
+          "ms": 72.416,
+          "tasks": 112445,
+          "event_polls": 70,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 2589671,
+            "denied": 767171,
+            "reservations": 1822500,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 25881000
+          },
+          "inclusive_c_ms": 25.881,
+          "outside_c_ms": 46.535
+        },
+        {
+          "ms": 72.61099999999999,
+          "tasks": 112445,
+          "event_polls": 70,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 2589671,
+            "denied": 767171,
+            "reservations": 1822500,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 26110000
+          },
+          "inclusive_c_ms": 26.11,
+          "outside_c_ms": 46.50099999999999
+        }
+      ]
+    },
+    "tile-scalar-CLOCK-INSTRUMENTED/full": {
+      "median_ms": 87.158,
+      "runs": [
+        {
+          "ms": 87.455,
+          "tasks": 112445,
+          "event_polls": 85,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 39940000
+          },
+          "inclusive_c_ms": 39.94,
+          "outside_c_ms": 47.515
+        },
+        {
+          "ms": 87.158,
+          "tasks": 112445,
+          "event_polls": 85,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 39998000
+          },
+          "inclusive_c_ms": 39.998,
+          "outside_c_ms": 47.160000000000004
+        },
+        {
+          "ms": 86.70899999999999,
+          "tasks": 112445,
+          "event_polls": 85,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 39648000
+          },
+          "inclusive_c_ms": 39.648,
+          "outside_c_ms": 47.060999999999986
+        },
+        {
+          "ms": 86.679,
+          "tasks": 112445,
+          "event_polls": 85,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 39651000
+          },
+          "inclusive_c_ms": 39.651,
+          "outside_c_ms": 47.028
+        },
+        {
+          "ms": 86.434,
+          "tasks": 112445,
+          "event_polls": 85,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 39648000
+          },
+          "inclusive_c_ms": 39.648,
+          "outside_c_ms": 46.785999999999994
+        },
+        {
+          "ms": 87.25099999999999,
+          "tasks": 112445,
+          "event_polls": 85,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 40023000
+          },
+          "inclusive_c_ms": 40.023,
+          "outside_c_ms": 47.22799999999999
+        },
+        {
+          "ms": 87.342,
+          "tasks": 112445,
+          "event_polls": 85,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 39877000
+          },
+          "inclusive_c_ms": 39.877,
+          "outside_c_ms": 47.464999999999996
+        }
+      ]
+    },
+    "tile-simd-CLOCK-INSTRUMENTED/full": {
+      "median_ms": 69.61,
+      "runs": [
+        {
+          "ms": 70.533,
+          "tasks": 112445,
+          "event_polls": 68,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 22685000
+          },
+          "inclusive_c_ms": 22.685,
+          "outside_c_ms": 47.848
+        },
+        {
+          "ms": 69.49600000000001,
+          "tasks": 112445,
+          "event_polls": 68,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 22690000
+          },
+          "inclusive_c_ms": 22.69,
+          "outside_c_ms": 46.80600000000001
+        },
+        {
+          "ms": 69.61,
+          "tasks": 112445,
+          "event_polls": 67,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 22288000
+          },
+          "inclusive_c_ms": 22.288,
+          "outside_c_ms": 47.322
+        },
+        {
+          "ms": 69.90599999999999,
+          "tasks": 112445,
+          "event_polls": 68,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 22509000
+          },
+          "inclusive_c_ms": 22.509,
+          "outside_c_ms": 47.39699999999999
+        },
+        {
+          "ms": 69.19500000000001,
+          "tasks": 112445,
+          "event_polls": 67,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 22502000
+          },
+          "inclusive_c_ms": 22.502,
+          "outside_c_ms": 46.69300000000001
+        },
+        {
+          "ms": 69.89399999999999,
+          "tasks": 112445,
+          "event_polls": 67,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 22486000
+          },
+          "inclusive_c_ms": 22.486,
+          "outside_c_ms": 47.40799999999999
+        },
+        {
+          "ms": 69.155,
+          "tasks": 112445,
+          "event_polls": 67,
+          "minors": 0,
+          "metrics": {
+            "calls": 219446,
+            "products": 21000000,
+            "charged": 21000000,
+            "room_checks": 1293136,
+            "denied": 107617,
+            "reservations": 1185519,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 22422000
+          },
+          "inclusive_c_ms": 22.422,
+          "outside_c_ms": 46.733000000000004
+        }
+      ]
+    },
+    "sensitivity-NO-METER-CLOCK-INSTRUMENTED/full": {
+      "median_ms": 43.502,
+      "runs": [
+        {
+          "ms": 44.3,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0,
+          "metrics": {
+            "calls": 166849,
+            "products": 21000000,
+            "charged": 0,
+            "room_checks": 1420171,
+            "denied": 849,
+            "reservations": 1419322,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 15774000
+          },
+          "inclusive_c_ms": 15.774,
+          "outside_c_ms": 28.525999999999996
+        },
+        {
+          "ms": 43.502,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0,
+          "metrics": {
+            "calls": 166849,
+            "products": 21000000,
+            "charged": 0,
+            "room_checks": 1420171,
+            "denied": 849,
+            "reservations": 1419322,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 15551000
+          },
+          "inclusive_c_ms": 15.551,
+          "outside_c_ms": 27.951
+        },
+        {
+          "ms": 43.611999999999995,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0,
+          "metrics": {
+            "calls": 166849,
+            "products": 21000000,
+            "charged": 0,
+            "room_checks": 1420171,
+            "denied": 849,
+            "reservations": 1419322,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 15511000
+          },
+          "inclusive_c_ms": 15.511,
+          "outside_c_ms": 28.100999999999996
+        },
+        {
+          "ms": 43.406,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0,
+          "metrics": {
+            "calls": 166849,
+            "products": 21000000,
+            "charged": 0,
+            "room_checks": 1420171,
+            "denied": 849,
+            "reservations": 1419322,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 15495000
+          },
+          "inclusive_c_ms": 15.495,
+          "outside_c_ms": 27.911
+        },
+        {
+          "ms": 43.111999999999995,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0,
+          "metrics": {
+            "calls": 166849,
+            "products": 21000000,
+            "charged": 0,
+            "room_checks": 1420171,
+            "denied": 849,
+            "reservations": 1419322,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 15275000
+          },
+          "inclusive_c_ms": 15.275,
+          "outside_c_ms": 27.836999999999996
+        },
+        {
+          "ms": 44.219,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0,
+          "metrics": {
+            "calls": 166849,
+            "products": 21000000,
+            "charged": 0,
+            "room_checks": 1420171,
+            "denied": 849,
+            "reservations": 1419322,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 15711000
+          },
+          "inclusive_c_ms": 15.711,
+          "outside_c_ms": 28.508000000000003
+        },
+        {
+          "ms": 43.193000000000005,
+          "tasks": 6389,
+          "event_polls": 35,
+          "minors": 0,
+          "metrics": {
+            "calls": 166849,
+            "products": 21000000,
+            "charged": 0,
+            "room_checks": 1420171,
+            "denied": 849,
+            "reservations": 1419322,
+            "max_call": 128,
+            "max_reservation": 20,
+            "instrumented_c_ns": 15396000
+          },
+          "inclusive_c_ms": 15.396,
+          "outside_c_ms": 27.797000000000004
+        }
+      ]
+    }
+  }
+}

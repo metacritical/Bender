@@ -31,7 +31,7 @@ Omit `--native-aot` for VM-only checks. Assembly checks support AArch64 and
 x86-64; the results below are from arm64 Darwin. The runner saves generated
 sources, binaries, assembly, and `unscored.json`. Timing, when enabled,
 launches one process at a time in rotated case order, with a warm-up and a
-collection before the sample. No timings were measured for this change.
+collection before the sample.
 
 ## What the comparisons mean
 
@@ -75,3 +75,22 @@ observed 44 scheduler resumes and completed all 400 outputs exactly.
 The no-meter sensitivity arm matched the bits and recorded zero charges;
 it was intentionally not checked for scheduler parity. These are work
 counters, not performance measurements.
+
+## Measured attribution
+
+Medians of seven native-AOT diagnostic samples on Apple M2 Pro, with
+the same runtime archive as the integrated panel. [Raw samples](small-attribution.json).
+
+| Matrix-only diagnostic (ms) | Original | Scalar tile | SIMD tile | SIMD, no meter (sensitivity only) |
+|---|---:|---:|---:|---:|
+| Full, uninstrumented | 66.781 | 82.808 | **63.606** | 39.255 |
+| Prepacked replay, uninstrumented | 47.955 | 63.409 | **43.832** | 20.377 |
+| RNG and packing only | 17.746 | — | — | — |
+
+The metered arms each recorded **112,445** scheduler tasks in the full
+diagnostic (including requeues). SIMD beat scalar tiling but only won
+about **5%** over the original metered kernel. Removing charges changed
+work accounting and the number of requeues; that arm is **not** a
+candidate for promotion or a Julia comparison. Its full timing still
+shows that arithmetic and scheduling alone will not close the gap:
+RNG/packing and native call boundaries need attention too.

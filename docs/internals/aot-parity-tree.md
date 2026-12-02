@@ -69,7 +69,7 @@ is historical context, not the control arm for this campaign.
     and with `--direct-print`, so one executable earns the combined numbers.
     [Ten blocks](../../bench/micro/aot-parity/integrated-panel-1.md) confirmed
     the multiply and whole-process wins; the other seven rows still lagged.
-  - [ ] Profile time in small-matrix preparation, ordered arithmetic,
+  - [x] Profile time in small-matrix preparation, ordered arithmetic,
     polling, native call boundaries and VM park/re-entry. Compare kernels
     that vectorize across independent outputs without changing a dot
     product's operation order. Keep current charging as the control.
@@ -77,6 +77,12 @@ is historical context, not the control arm for this campaign.
     call; at one charge per pair, the 200-credit schedule alone implies
     more than 100,000 quantum boundaries in a single continuously runnable
     fiber. Measure that cost rather than assuming SIMD will erase it.
+    [Attribution](../../bench/micro/aot-parity/small-diagnostic.md) found
+    SIMD improved the metered diagnostic only 66.8 → 63.6 ms; input
+    preparation alone was 17.7 ms. The no-meter result is not scored.
+  - [ ] Batch the same normal generator and packing without changing its
+    RNG stream, rounding, complete products or bounded interrupt service.
+    Verify identical results before the next timing panel.
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a
