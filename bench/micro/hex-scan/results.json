@@ -1,0 +1,186 @@
+{
+  "authorship": "AI-authored short hex scan screen",
+  "summary": {
+    "old_ms": 0.2014609375,
+    "new_ms": 0.1725234375,
+    "paired_ratio": 0.853553153612547,
+    "faster_pairs": 10
+  },
+  "build_s": 3.0793392909690738,
+  "checked": 37192,
+  "settings": {
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_TIMESLICE": "1",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_ROOT_TURN_REUSE": "1",
+    "BENDER_TOOLS": "/Users/pankajdoharey/Development/Projects/janet/tools",
+    "BENDER_NATIVE_SCALAR_STRIPS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1"
+  },
+  "blocks": [
+    {
+      "old": {
+        "kernel_ms": 0.20396875,
+        "wall_s": 0.6370815830305219
+      },
+      "new": {
+        "kernel_ms": 0.172671875,
+        "wall_s": 0.5956010420341045
+      }
+    },
+    {
+      "new": {
+        "kernel_ms": 0.173671875,
+        "wall_s": 0.08122625015676022
+      },
+      "old": {
+        "kernel_ms": 0.199828125,
+        "wall_s": 0.09360675001516938
+      }
+    },
+    {
+      "old": {
+        "kernel_ms": 0.201,
+        "wall_s": 0.09207529202103615
+      },
+      "new": {
+        "kernel_ms": 0.1748125,
+        "wall_s": 0.08082300005480647
+      }
+    },
+    {
+      "new": {
+        "kernel_ms": 0.17390625,
+        "wall_s": 0.0828174171037972
+      },
+      "old": {
+        "kernel_ms": 0.20734375,
+        "wall_s": 0.0933766660746187
+      }
+    },
+    {
+      "old": {
+        "kernel_ms": 0.198015625,
+        "wall_s": 0.0911762909963727
+      },
+      "new": {
+        "kernel_ms": 0.172375,
+        "wall_s": 0.07916416600346565
+      }
+    },
+    {
+      "new": {
+        "kernel_ms": 0.171015625,
+        "wall_s": 0.07812450011260808
+      },
+      "old": {
+        "kernel_ms": 0.20528125,
+        "wall_s": 0.09120187489315867
+      }
+    },
+    {
+      "old": {
+        "kernel_ms": 0.203640625,
+        "wall_s": 0.09119791607372463
+      },
+      "new": {
+        "kernel_ms": 0.171375,
+        "wall_s": 0.08094404195435345
+      }
+    },
+    {
+      "new": {
+        "kernel_ms": 0.1704375,
+        "wall_s": 0.07950362516567111
+      },
+      "old": {
+        "kernel_ms": 0.20125,
+        "wall_s": 0.09172504208981991
+      }
+    },
+    {
+      "old": {
+        "kernel_ms": 0.201671875,
+        "wall_s": 0.09163833293132484
+      },
+      "new": {
+        "kernel_ms": 0.17059375,
+        "wall_s": 0.07855237484909594
+      }
+    },
+    {
+      "new": {
+        "kernel_ms": 0.176015625,
+        "wall_s": 0.07916333409957588
+      },
+      "old": {
+        "kernel_ms": 0.20121875,
+        "wall_s": 0.09195862500928342
+      }
+    }
+  ],
+  "expected": "2002148758",
+  "commands": [
+    [
+      "/Users/pankajdoharey/Development/Projects/janet/build/bender",
+      "--aot",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/parse.ben",
+      "--native",
+      "--no-auto-pgo",
+      "-c",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/parse"
+    ],
+    [
+      "cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/parse.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/parse-native/native.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt.a",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/old"
+    ],
+    [
+      "cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/parse.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/parse-native/native.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/tree/build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/new"
+    ]
+  ],
+  "sha256": {
+    "/Users/pankajdoharey/Development/Projects/janet/build/libbender.dylib": "83fecc4a768828258ade0dc7bf77072adf71cf59a240a1ffe8c080c77ea2f502",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/tree/build/libbender.dylib": "15b039cd5568fc79af85e3c3f0eb33d39332448f1afb7297babc340bfcf75a4d",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt.a": "978099793d344714edf57f34606e2645897dcf14271c9cc4e6a1b5d22058060c",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/tree/build/libbender.a": "6aa73d03e206fde8cb64967615bbd7869dadcdb167eca0e101311c2f1dc50834",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/upstream/bender/perf.ben": "000c61e0c4535d7551d6e9637c83edfd1243a2e7e78c337f35bcb705886c5aca",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/parse.ben": "733a837c4eb5d7308d2b1c2922c9b79492c588396db8f71b988b32716b102564",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/parse.c": "459a2b33598acfdfe4662c924b3e0fc6cd951102fc3a6ac11e9ee4c6138460d1",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/parse-native/native.c": "40520370ea23df231d457e47541b3b376dba54125855cb569ae1b8913e2df79c",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/old": "72f658a839e09e5fa7019ef365d1a8a51a35146c6ed2305da63c1da697ff6aa1",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/screen/new": "1f4d803d0ab7521b4e3b192af6be869033e37fe9857a287112ddd67fb700460f"
+  }
+}

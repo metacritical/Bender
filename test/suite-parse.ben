@@ -21,6 +21,14 @@
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
+# Plain explicit hexadecimal and cases that must still use the full reader.
+(each [text expected] [["aBcD" 43981] ["0000000000000" 0]
+                       ["fffffffffffff" 4503599627370495]
+                       ["20000000000002" 9007199254740994]
+                       ["-f" -15] ["1_0" 16] ["1.fp1" 3.875]
+                       ["" nil] ["f\xE1" nil] ["deadg" nil]]
+  (assert (= expected (scan-number text 16)) (string "explicit hex: " (describe text))))
+
 # 7e46ead2f
 (assert (not false) "false literal")
 (assert true "true literal")
@@ -218,4 +226,3 @@
 (assert (= -0.5 -0x1p-1))
 
 (end-suite)
-
