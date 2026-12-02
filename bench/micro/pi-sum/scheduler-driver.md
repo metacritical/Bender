@@ -123,11 +123,53 @@ same host, interrupt, timer, and cross-lane checks, reproduced the same
 and print bytes. [Final raw panels, code-section flags, hashes and
 correctness checks](results-2026-12-02/turn-code-section.json).
 
-The next discriminator is to attribute parsing and printing time in the
-**final** binary with and without restarts, then compare their hot code
-against the baseline. The measured win is about 15 ns per scheduled pi
-turn; a faster whole-suite process is insufficient evidence for enabling
-the change for every workload.
+### Does switching on frame reuse itself slow parsing or printing?
+
+**No slowdown was resolved for either kernel in the final executable.**
+The [eight alternating on/off pairs](results-2026-12-02/turn-code-section-switch-suite.json)
+used the same SHA-256-verified suite image as the rebuilt comparison above,
+normal 200-credit scheduling, and all eight workloads. One-minute load was
+2.52–3.60. Intervals are exploratory and unadjusted for multiple comparisons.
+
+| Kernel | Reuse off, ms | Reuse on, ms | Paired on/off (95% interval) |
+|---|---:|---:|---:|
+| Parse integers | 0.1855 | 0.1810 | 0.975 [0.954, 0.996] |
+| Print to file | 21.964 | 22.053 | 1.003 [0.989, 1.017] |
+| Pi sum | 8.108 | 7.877 | 0.969 [0.950, 0.988] |
+
+Median whole-suite process times were 4.002 s off and 3.975 s on (ratio
+0.995, interval 0.989–1.0005). These toggles compare behavior within the
+experimental binary; they do not establish what happens when replacing the
+existing executable with a rebuilt one.
+
+An [unscored counter witness](results-2026-12-02/turn-code-section-attribution.json)
+measured the intervals between suite reports, including warm-up, five timed
+invocations and harness/GC work. All eight requeue counts matched between
+modes, as did all reference values and 1,177,795 print bytes. Parsing
+reused the driver **134 times across six calls**, printing **8,041**, and
+pi sum **134,017**. This makes it implausible that parsing's multi-percent
+change is simply the per-turn saving observed in pi sum.
+
+The same receipt records linked addresses: `bender_buffer_format`,
+`bender_scan_number_base` and the emitted printing executor all moved by
+160 bytes relative to the previous image, changing their offset modulo 64
+by 32. `run_vm` did not move. These observations establish code placement
+changed, **not** that a particular alignment caused a slowdown.
+
+The [three-arm comparison](results-2026-12-02/turn-code-section-three-arm.json)
+then ran the previous executable, rebuilt-off, and rebuilt-on in all six
+orders. Printing was **21.909 / 22.357 / 22.365 ms**. Rebuilding with reuse
+still off cost **2.14%** [1.14%, 3.15%]; enabling reuse in that executable
+changed time by **+0.10%** [−1.37%, +1.59%]. For parsing, none of those
+contrasts resolved a slowdown. Pi sum was **8.229 / 8.101 / 7.800 ms**;
+the enabled/off ratio was **0.960** [0.949, 0.972]. The previous-to-enabled
+printing penalty is reproducible without doing any frame reuse. The
+original parsing penalty was not reproducible in this panel.
+
+Two extra Mach-O section records (`__sched_trial` for code and
+`__init_offsets` for the switch constructor) added 160 bytes to the
+header's load commands; `__text` started 160 bytes later. This gives a
+specific build change to test rather than guessing at an alignment.
 
 ## Reproduce
 
@@ -142,6 +184,11 @@ python3 -I bench/micro/pi-sum/scheduler-turn-screen.py "$PI" "$OUT" --followup-s
 python3 -I bench/micro/pi-sum/scheduler-turn-screen.py "$PI" "$OUT" --switch-suite
 python3 -I bench/micro/pi-sum/scheduler-turn-check.py "$PI" "$PEER" "$OUT"
 ```
+
+On a completed `--isolated` build, `scheduler-turn-attribution.py "$OUT"`
+builds and runs the separate counter witness; `scheduler-turn-screen.py
+"$PI" "$OUT" --three-arm` balances previous, experimental-off, and
+experimental-on within the same six full-suite blocks.
 
 Omit `--bounded` to reproduce the first screen. `PI_FUSE_TURN` is a private
 switch in scratch-built binaries only. Use `--isolated` in place of

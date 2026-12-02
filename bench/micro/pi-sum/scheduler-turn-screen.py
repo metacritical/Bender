@@ -19,7 +19,7 @@ def once(source, old, new):
     return source.replace(old, new)
 
 
-def fuse(source, bounded=False, isolated=False):
+def fuse(source, bounded=False, isolated=False, same_sections=False):
     start = "BenderFiber *bender_loop1(void) {\n"
     first = source.index(start)
     last = source.index("/* Expire due deadlines and sample ready I/O once", first)
@@ -83,16 +83,34 @@ pi_next_turn:
                           ordinary + attr + "static BenderFiber *pi_run_turns(int drive) {")
             source = once(source, "BenderFiber *bender_loop1(void) { return pi_run_turns(0); }", "")
             source = once(source, "static void pi_root_driver(void) {", attr + "static void pi_root_driver(void) {")
+            if same_sections:
+                # Both the constructor and a new section add a Mach-O
+                # section_64 record, displacing even previously linked app
+                # code. Read the switch at root entry and append the two new
+                # functions to the existing hot section after its old members.
+                start = source.index("static int pi_fuse_turn;")
+                end = source.index("#ifdef PI_COUNT_TURNS", start)
+                source = source[:start] + source[end:]
+                head = source.index(attr + "static BenderFiber *pi_run_turns(")
+                end = source.index("/* Expire due deadlines and sample ready I/O once", head)
+                turns = source[head:end]
+                source = source[:head] + source[end:]
+                head = source.index(attr + "static void pi_root_driver(")
+                end = source.index("void bender_loop(void) {", head)
+                root = source[head:end].replace("if (!pi_fuse_turn ||", 'const char *v = getenv("PI_FUSE_TURN");\n'
+                                                '    if (!v || strcmp(v, "1") ||')
+                source = source[:head] + "static void pi_root_driver(void);\n" + source[end:]
+                source += "\n" + (turns + root).replace("__sched_trial,regular", "__text_hot,regular")
         return source
     return once(source, "BenderFiber *interrupted_fiber = bender_loop1();\n        if",
                 "BenderFiber *interrupted_fiber = pi_run_turns(pi_fuse_turn);\n        if")
 
 
-def run(old, root, bounded=False, isolated=False):
+def run(old, root, bounded=False, isolated=False, same_sections=False):
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
     original = REPO / "build/c/bender.c"
     src = root / "fused.c"
-    src.write_text(fuse(original.read_text(), bounded, isolated))
+    src.write_text(fuse(original.read_text(), bounded, isolated, same_sections))
     commands = []
     hashes = {}
     unit = Path(str(old) + "-native/native.c")
@@ -137,7 +155,8 @@ def run(old, root, bounded=False, isolated=False):
     for order in list(itertools.permutations(("previous", "bounce", "fuse"))) * 2:
         blocks.append({arm: launch("previous" if arm == "previous" else "switch", arm == "fuse")[0]
                        for arm in order})
-    receipt = {"authorship": "AI-authored scratch scheduler experiment", "bounded_root": bounded, "isolated": isolated, "commands": commands,
+    receipt = {"authorship": "AI-authored scratch scheduler experiment", "bounded_root": bounded, "isolated": isolated,
+               "same_sections": same_sections, "commands": commands,
                "hashes": hashes, "restarts": witness, "blocks": blocks}
     (root / "results.json").write_text(json.dumps(receipt, indent=2) + "\n")
     for arm in blocks[0]:
@@ -197,20 +216,50 @@ def switch_suite(root):
     dest.write_text(json.dumps(dict(binary_sha256=pi["digest"](binary), blocks=blocks), indent=2) + "\n")
 
 
+def compare_three(root):
+    """Separate rebuilding from selecting the driver, both within each block."""
+    suite = runpy.run_path(str(Path(__file__).resolve().parents[1] / "vm-pgo/run.py"))
+    folder = root / "followup"
+    saved = json.loads((folder / "suite.json").read_text())
+    images = {"previous": folder / "previous", "bounce": folder / "candidate", "fuse": folder / "candidate"}
+    hashes = {name: pi["digest"](path) for name, path in images.items()}
+    if any(hashes[name] != saved["hashes"][str(path)] for name, path in images.items()):
+        raise ValueError("suite binary changed since the rebuilt panel")
+    out = folder / "three-arm"
+    out.mkdir()
+    env = dict(pi["env"](), OMP_NUM_THREADS="1")
+    env.pop("PI_FUSE_TURN", None)
+    env.pop("BENDER_MICRO_CHECK_FILE", None)
+    result = dict(authorship="AI-authored three-arm suite comparison", hashes=hashes, blocks=[])
+    for order in itertools.permutations(images):
+        block = {}
+        for name in order:
+            e = dict(env, PI_FUSE_TURN="1") if name == "fuse" else env
+            block[name] = suite["run_suite"]([images[name]], "bender", e)
+        result["blocks"].append(block)
+        (out / "partial.json").write_text(json.dumps(result, indent=2) + "\n")
+    (out / "partial.json").rename(out / "results.json")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path, help="retained native pi image with adjacent C sources")
     parser.add_argument("output", type=Path)
     parser.add_argument("--bounded", action="store_true", help="root-only driver with at most eight restarts per call")
     parser.add_argument("--isolated", action="store_true", help="put a generated copy of the bounded driver in a Mach-O section")
+    parser.add_argument("--same-sections", action="store_true", help="append the isolated driver to existing hot code without a constructor")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--followup-suite", type=Path,
                         help="use completed screen objects with prebuilt suite image (pi.jl alongside)")
     group.add_argument("--switch-suite", action="store_true", help="run additional same-binary full-suite pairs")
+    group.add_argument("--three-arm", action="store_true", help="balance previous, rebuilt-off and rebuilt-on in the same blocks")
     args = parser.parse_args()
-    if args.switch_suite:
+    if args.three_arm:
+        compare_three(args.output.resolve())
+    elif args.switch_suite:
         switch_suite(args.output.resolve())
     elif args.followup_suite:
         followup(args.followup_suite.resolve(), args.output.resolve())
     else:
-        run(args.previous.resolve(), args.output.resolve(), args.bounded or args.isolated, args.isolated)
+        run(args.previous.resolve(), args.output.resolve(), args.bounded or args.isolated or args.same_sections,
+            args.isolated or args.same_sections, args.same_sections)

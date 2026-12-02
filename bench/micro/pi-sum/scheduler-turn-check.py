@@ -61,10 +61,10 @@ def verify_images(old, peer, root, out, env, receipt):
     # Same binary in both modes. Instrument all pi parks, not just a sample.
     src = (root / "fused.c").read_text()
     once = screen["once"]
-    site = "static int pi_fuse_turn;"
+    site = "static int pi_fuse_turn;" if "static int pi_fuse_turn;" in src else "#ifdef PI_COUNT_TURNS\nstatic BENDER_THREAD_LOCAL uint64_t pi_turn_restarts;"
     src = once(src, site, '#include "scheduler-turn-trace.h"\n' + site)
     site = "BenderSignal sig = bender_continue_signal(task.fiber, task.value, &res, task.sig);"
-    copies = 2 if '__TEXT,__sched_trial' in src else 1
+    copies = 2 if ('__TEXT,__sched_trial' in src or 'static void pi_root_driver(void);' in src) else 1
     if src.count(site) != copies:
         raise ValueError("unexpected number of scheduler resume sites")
     src = src.replace(site, site + "\npi_trace_park(task.fiber, sig);")
