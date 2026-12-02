@@ -68,6 +68,10 @@ is historical context, not the control arm for this campaign.
     polling, native call boundaries and VM park/re-entry. Compare kernels
     that vectorize across independent outputs without changing a dot
     product's operation order. Keep current charging as the control.
+    The source computes 21 million multiply/add pairs per matrix-statistics
+    call; at one charge per pair, the 200-credit schedule alone implies
+    more than 100,000 quantum boundaries in a single continuously runnable
+    fiber. Measure that cost rather than assuming SIMD will erase it.
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a
