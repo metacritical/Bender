@@ -1,0 +1,52 @@
+{
+  "authorship": "AI-authored untimed published-base reproduction under user direction",
+  "published_base": "20cdf77a5efd8e0b22c9e25b7791034cef72cf9b",
+  "historical_base": "890c8860805fb431b00a6276c9b68ab8ccb308c8",
+  "cherry_picks_before_scratch_compatibility": ["76b907d15", "d86bb18ad"],
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "compiler": "Apple clang 21.0.0 (clang-2100.4.1.1)",
+  "only_compatibility": "Pin both source bases; on the published base refuse live/parked v2 or a nonempty or contended dormant registry. No v2 recovery or GC code imported.",
+  "production_files_changed": false,
+  "timing_run": false,
+  "full_receipt_sha256": {
+    "published_quiet": "351fdda7da84b16c7b158730668f1f420cc5a4d8f0603dd5862662ef8d74cfe6",
+    "historical_quiet_with_compatible_runner": "8140b42fb7fafbf03fe7830a731f3b837f0346715fed568f023692047d86b32f",
+    "historical_quiet_original": "858490931a70a0c106d433465b64d71a0fd7d93f31c5a7a0efd2e8dd30529786",
+    "published_unmodified_reduction_replay": "736915851aae5c2358c095ceab852ccda522c7f56fcf509fc4b71b4f3cccc237"
+  },
+  "proof_input_sha256": {
+    "run.py": "c43bcec42971e9cbf9ca752e0b5fec75d30ab774a69688b33ac7098d06a1019b",
+    "runtime.inc": "679b01ebdeef0fef83a394f19977ed3a5b9db833314a36ccfab37ea83fb6eae4",
+    "probe.h": "334ef4fc0ce6be3d3ed1b97521811321cdbbbc09f241ab942385ea8be700c928",
+    "host.c": "86ac2744ad45568f0ca8fbdb5e9336458d2463d81f6dd3b153f7ed704ff5989d"
+  },
+  "published_artifact_sha256": {
+    "bender.c": "d959eeaaeab4ea1bc2d8a37b3d4d17d6e0086a3976187a76b62e62e5a137f800",
+    "runtime.c": "1be741e5fca8e5eabdcd37f9833672e1253619d976bb5d52f373402396c0d0a3",
+    "emitted.c": "81e0192c5e620682ce852675e494a9b8c59e5e63678ebc8bd97fe22b88d86d47",
+    "unit.c": "98b0b59c8158a7b63f0b595545d50b4116bdcb9f1495cd77ac7a8aa1d36ad016",
+    "quiet-host": "ca2a427bd07f85e1ae66367f7a482a3791a3fba7e3a25e7ebbfeaa17d4d95d21",
+    "unit.dylib": "ac3768e06dd8bacdde64b4732f90c17b2fd5f1b9eb97778f3ae1f76e4d4f129e"
+  },
+  "equal_across_the_three_quiet_receipts": {
+    "case_count": 17,
+    "entire_run_censuses": true,
+    "all_raw_trace_hashes": true,
+    "all_logical_trace_hashes": true,
+    "emitted_c": true,
+    "witness_c": true,
+    "witness_dso": true,
+    "counts_and_logical_hashes": "See replay-receipt.json; these exact values apply to the published replay as well."
+  },
+  "closed_fixture": {
+    "result_bits": "3ffa519be5fbb345",
+    "logical_parks": 502,
+    "native_carries": 494,
+    "physical_vm_entries_off": 503,
+    "physical_vm_entries_carry": 9,
+    "physical_executor_entries_off": 503,
+    "physical_executor_entries_carry": 9,
+    "full_structural_validations_carry": 503,
+    "fairness_rollovers": 8
+  }
+}

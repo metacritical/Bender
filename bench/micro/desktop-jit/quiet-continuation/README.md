@@ -16,7 +16,10 @@ python3 -I bench/micro/desktop-jit/quiet-continuation/run.py
 
 The controller writes the exact original and patched C, private host and DSO,
 arm64 disassembly, per-arm traces, hashes, and a receipt under
-`build/quiet-jit-*`. See the [compact replay receipt](replay-receipt.json).
+`build/quiet-jit-*`. The untimed proof accepts the unchanged source trees of
+archived `890c88608` and published `20cdf77a5` only. See the
+[archived replay receipt](replay-receipt.json) and the
+[published-base replay receipt](published-replay-receipt.json).
 There are four reference/experimental paths: independent interpreter, quiet disabled
 (same DSO), quiet renewal on the fiber trampoline (fresh try/VM/executor), and
 quiet continuation inside the existing executor activation.
@@ -55,6 +58,12 @@ native arms had SHA-256
   code and real queue operations never call guest code, invoke a finalizer,
   allocate, or allow another thread to access the VM. An embedding host or an
   externally instrumented process does not satisfy this proof.
+  On `20cdf77a5`, the v2 registry is dormant and has no VM try/switch recovery
+  hooks or attachment fast count. The scratch guard checks for a live or
+  parked activation, then uses the existing registry mutex with `trylock`;
+  contention or any record, private spec, or attachment forces the real
+  path. This imports no v2 or GC implementation from the archive. The
+  archived branch retains its original fast-count guard.
 - **Exact unit and guards.** The transformer pins the digest of the original
   live-emitted C and checks the exact insertion points. The 11 bytecode words
   contain no calls, GC points, environment accesses, or constant loads; there
@@ -129,3 +138,8 @@ quiesce request arriving between the last guard and virtual selection.
 That race is outside the closed-host proof and unsafe to assume away in a
 general deployment. The injected events are same-thread boundary witnesses,
 not a race proof or authority for a production policy.
+
+The published build emitted byte-identical C and produced the same witness
+DSO as the archive. All 17 raw trace streams, all logical trace hashes, and
+all count records matched the historical replay. No timing was run on the
+published base.
