@@ -39,6 +39,8 @@ def run(exe,out):
     assert (count(prime)==1 and prime["cache_status"]=="miss" and prime["cache_published"]
             and prime["number_bits"]=="3ffa519be5fbb345"),prime
     proof=call(shared,out/"execs.json",args=("1","1","-0.0"),n=4)
+    launches=json.loads((out/"execs.json").read_text())
+    assert len(launches)==1 and launches[0]["executable"]=="host",launches
     assert (count(proof)==0 and proof["cache_status"]=="hit" and proof["cache_key"]==prime["cache_key"]
             and proof["number_bits"]=="8000000000000000"),proof
     blocks=[]
@@ -65,7 +67,7 @@ def run(exe,out):
     m=statistics.mean(z);h=2.201*statistics.stdev(z)/math.sqrt(len(z))
     result=dict(authorship="AI-authored persistent JIT artifact screen",host=platform.platform(),summary=summary,
                 paired_hit_over_off=[math.exp(v) for v in (m,m-h,m+h)],prime=prime,audited_hit=proof,
-                controller_process_launches=json.loads((out/"execs.json").read_text()),blocks=blocks,
+                controller_process_launches=launches,blocks=blocks,
                 launcher_sha256=hashlib.sha256(exe.read_bytes()).hexdigest(),source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
                 package_sha256={name:hashlib.sha256((exe.parent/"desktop-jit"/name).read_bytes()).hexdigest()
                                 for name in ("host","cache.py","cache_recipe.py","child.py")})
