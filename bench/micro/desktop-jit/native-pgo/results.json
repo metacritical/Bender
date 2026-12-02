@@ -1,0 +1,492 @@
+{
+  "build": {
+    "authorship": "AI-authored native-PGO training on the actual JIT-emitted C",
+    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+    "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin\n",
+    "training": [
+      {
+        "args": [
+          1,
+          10001,
+          0.0
+        ],
+        "calls": 32,
+        "result_bits": "3ffa513d881ef17a",
+        "native_entries": 1632,
+        "raw_sha256": "812096ddc23a2c7d60fd6e8df4dda3504e6dfa7e85db8036293af66d72c7f70b"
+      },
+      {
+        "args": [
+          128,
+          30128,
+          0.5
+        ],
+        "calls": 16,
+        "result_bits": "3fe03ffa8eb433fd",
+        "native_entries": 2416,
+        "raw_sha256": "f75bfb3643d1543c55de0f5d9f8be3cf3e806730527ba79784cbd256b2655515"
+      },
+      {
+        "args": [
+          0,
+          1000,
+          0.0
+        ],
+        "calls": 4,
+        "result_bits": "7ff0000000000000",
+        "native_entries": 4024,
+        "raw_sha256": "3aa9cdd5d9023b94f5455c36fa0d6744480369315d4ba7e4e814ab24173f8109"
+      }
+    ],
+    "commands": [
+      {
+        "label": "instrument",
+        "argv": [
+          "/usr/bin/clang",
+          "-O3",
+          "-std=c99",
+          "-fPIC",
+          "-fno-fast-math",
+          "-ffp-contract=off",
+          "-fwrapv",
+          "-fno-math-errno",
+          "-fno-trapping-math",
+          "-fvisibility=hidden",
+          "-fprofile-instr-generate",
+          "-I/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include",
+          "-c",
+          "unit.c",
+          "-o",
+          "train.o"
+        ],
+        "exit": 0,
+        "ms": 194.0017498563975
+      },
+      {
+        "label": "trainer",
+        "argv": [
+          "/usr/bin/clang",
+          "-O2",
+          "-std=c99",
+          "-fno-fast-math",
+          "-ffp-contract=off",
+          "-fwrapv",
+          "-DBENDER_NATIVE_EXECUTORS",
+          "-DDESKTOP_JIT_TEST_AOT",
+          "-I/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include",
+          "-I/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/screen/src/core",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/screen/tools/desktop-jit/host.c",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/runtime.o",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/train.o",
+          "-fprofile-instr-generate",
+          "-Wl,-export_dynamic",
+          "-lm",
+          "-lpthread",
+          "-o",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/trainer"
+        ],
+        "exit": 0,
+        "ms": 122.59212508797646
+      },
+      {
+        "label": "train-0",
+        "argv": [
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/trainer",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/screen/examples/desktop-jit/reciprocal-squares.ben",
+          "1",
+          "32",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/unused",
+          "1",
+          "10001",
+          "0.0"
+        ],
+        "exit": 0,
+        "ms": 509.8729580640793
+      },
+      {
+        "label": "train-1",
+        "argv": [
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/trainer",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/screen/examples/desktop-jit/reciprocal-squares.ben",
+          "1",
+          "16",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/unused",
+          "128",
+          "30128",
+          "0.5"
+        ],
+        "exit": 0,
+        "ms": 16.64358307607472
+      },
+      {
+        "label": "train-2",
+        "argv": [
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/trainer",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/screen/examples/desktop-jit/reciprocal-squares.ben",
+          "1",
+          "4",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/unused",
+          "0",
+          "1000",
+          "0.0"
+        ],
+        "exit": 0,
+        "ms": 10.933791985735297
+      },
+      {
+        "label": "merge",
+        "argv": [
+          "/usr/bin/xcrun",
+          "llvm-profdata",
+          "merge",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/train-0.profraw",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/train-1.profraw",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/train-2.profraw",
+          "-o",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/training.profdata"
+        ],
+        "exit": 0,
+        "ms": 33.352083060890436
+      },
+      {
+        "label": "show",
+        "argv": [
+          "/usr/bin/xcrun",
+          "llvm-profdata",
+          "show",
+          "--all-functions",
+          "--counts",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/training.profdata"
+        ],
+        "exit": 0,
+        "ms": 13.458624947816133
+      },
+      {
+        "label": "compile-plain",
+        "argv": [
+          "/usr/bin/clang",
+          "-O3",
+          "-std=c99",
+          "-fPIC",
+          "-fno-fast-math",
+          "-ffp-contract=off",
+          "-fwrapv",
+          "-fno-math-errno",
+          "-fno-trapping-math",
+          "-fvisibility=hidden",
+          "-dynamiclib",
+          "-undefined",
+          "dynamic_lookup",
+          "-I/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include",
+          "unit.c",
+          "-o",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/plain.dylib"
+        ],
+        "exit": 0,
+        "ms": 81.58033294603229
+      },
+      {
+        "label": "asm-plain",
+        "argv": [
+          "/usr/bin/otool",
+          "-tvV",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/plain.dylib"
+        ],
+        "exit": 0,
+        "ms": 29.503332916647196
+      },
+      {
+        "label": "compile-pgo",
+        "argv": [
+          "/usr/bin/clang",
+          "-O3",
+          "-std=c99",
+          "-fPIC",
+          "-fno-fast-math",
+          "-ffp-contract=off",
+          "-fwrapv",
+          "-fno-math-errno",
+          "-fno-trapping-math",
+          "-fvisibility=hidden",
+          "-dynamiclib",
+          "-undefined",
+          "dynamic_lookup",
+          "-fprofile-instr-use=/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/training.profdata",
+          "-Werror=profile-instr-out-of-date",
+          "-Werror=profile-instr-unprofiled",
+          "-I/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include",
+          "unit.c",
+          "-o",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/pgo.dylib"
+        ],
+        "exit": 0,
+        "ms": 84.56329209730029
+      },
+      {
+        "label": "asm-pgo",
+        "argv": [
+          "/usr/bin/otool",
+          "-tvV",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/native-pgo/pgo.dylib"
+        ],
+        "exit": 0,
+        "ms": 17.138374969363213
+      },
+      {
+        "label": "compiler-version",
+        "argv": [
+          "/usr/bin/clang",
+          "--version"
+        ],
+        "exit": 0,
+        "ms": 13.934749877080321
+      }
+    ],
+    "source_sha256": "d3a57c1c470fa288591b58ebf74d098652d35d3c69fce8a88e29dc412eecf3a4",
+    "profdata_sha256": "e8a901b7b7ad158ca7128427e1ad881321da7c1666abcb1af7e3e81e9d346c63",
+    "build_inputs": {
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/bender-jit": "795a80a9b2b88fc2810dfafb37cefdcf40cd6ed03ede80ed79a337c8d4dbf831",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/host": "0e435b3bb1230b2c3f956d479145b11fd41bac777a4a5a01ee4e4edc9c57cd87",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/runtime.o": "3f3666cbe88b9a29cdcdb772b1dbd837d0397ec6f8ab6eba39ef65542d705468",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/child.py": "9660aa11bba96df4bde1ae6b259f4df94e2ff20d3609265e82558162e71b18ae",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/screen/examples/desktop-jit/reciprocal-squares.ben": "61292f91e89c973ba348058c3005dec9003bbe55c8c95f89b508fea70da61fea",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/screen/tools/desktop-jit/host.c": "166ce7c0d3d1aefeeeb3eb3f985a910b0bd0d75de866b68b1ccb79d406256f24",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include/bender-native-cfun.h": "aea13471278bc1d8a0d7ace0594832e3b04717f6648d94d72d663566a7fb5881",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include/bender-native-known-call.h": "4daa460652e3884b3370daabf833dd64d1705884f4862f3b28f607ae08559cf5",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include/bender-native-poll.h": "eb11580dfea64ff0f3e7581ecf97ca47ed4b9c9e431f5961dc1d6757da8528f7",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include/bender-native-private.h": "3afe334187d4747c333d2e8f0fd65a08bc2bad1fb9f0a89dec397be5e42cd1fa",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include/bender-native-v2.h": "263c2b2096baa30aab14634e6053eb7cb0f8e6788e528e6214a462cf654161e8",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include/bender.h": "b786c4f327c3f03b51711fcbe95968577372b7ab5140813e6b0e670391eac6b0",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include/benderconf.h": "847e7a299d78a2946619f57f03b8e1a26b163431d1db1b5fd059d14f80f300af",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/publish-jit.aj2mQjrV/tree/build/desktop-jit/include/desktop-unit.h": "9f603a8bc02cb478d85a592aaf5f2f25377d7aa4e78ed8ba80bb88c95c6374c0"
+    },
+    "artifacts": {
+      "plain": {
+        "sha256": "af3ae205df017a1a15eeed9d264cee65c5987b72216077aeca12f8287c0ebf87",
+        "bytes": 51096
+      },
+      "pgo": {
+        "sha256": "a617a9e8c79835a93a3e1293ff86d27bd55ab75be99dd95488efcf19950f8948",
+        "bytes": 51320
+      }
+    }
+  },
+  "validation": {
+    "(1, 1, -0.0)": {
+      "bits": "8000000000000000",
+      "entries": 2
+    },
+    "(1, 2, 5e-324)": {
+      "bits": "3ff0000000000000",
+      "entries": 2
+    },
+    "(0, 201, 0.0)": {
+      "bits": "7ff0000000000000",
+      "entries": 406
+    },
+    "(500000, 500128, -1.5)": {
+      "bits": "bff7ffffffdcd318",
+      "entries": 2
+    }
+  },
+  "held_out_args": [
+    1,
+    100001,
+    0.0
+  ],
+  "calls": 1025,
+  "blocks": [
+    {
+      "plain": {
+        "warm_ms": 0.1639261474609375,
+        "controller_ms": 186.3021249882877,
+        "load_lookup_ms": 0.227125,
+        "emit_ms": 8.047833,
+        "entries": 515072,
+        "ops": 819718144
+      },
+      "pgo": {
+        "warm_ms": 0.161079548828125,
+        "controller_ms": 184.8699999973178,
+        "load_lookup_ms": 0.280209,
+        "emit_ms": 8.131042,
+        "entries": 515072,
+        "ops": 819718144
+      }
+    },
+    {
+      "pgo": {
+        "warm_ms": 0.1614066982421875,
+        "controller_ms": 188.46270814538002,
+        "load_lookup_ms": 0.2945,
+        "emit_ms": 11.8545,
+        "entries": 515072,
+        "ops": 819718144
+      },
+      "plain": {
+        "warm_ms": 0.1609038486328125,
+        "controller_ms": 186.92658306099474,
+        "load_lookup_ms": 3.690709,
+        "emit_ms": 8.019333,
+        "entries": 515072,
+        "ops": 819718144
+      }
+    },
+    {
+      "plain": {
+        "warm_ms": 0.15818778515625,
+        "controller_ms": 181.1334160156548,
+        "load_lookup_ms": 0.2965,
+        "emit_ms": 7.98825,
+        "entries": 515072,
+        "ops": 819718144
+      },
+      "pgo": {
+        "warm_ms": 0.1597332763671875,
+        "controller_ms": 185.93999999575317,
+        "load_lookup_ms": 3.419917,
+        "emit_ms": 8.112917,
+        "entries": 515072,
+        "ops": 819718144
+      }
+    },
+    {
+      "pgo": {
+        "warm_ms": 0.1590375576171875,
+        "controller_ms": 181.48820800706744,
+        "load_lookup_ms": 0.276208,
+        "emit_ms": 8.072708,
+        "entries": 515072,
+        "ops": 819718144
+      },
+      "plain": {
+        "warm_ms": 0.1609820556640625,
+        "controller_ms": 183.41787485405803,
+        "load_lookup_ms": 0.248166,
+        "emit_ms": 8.095583,
+        "entries": 515072,
+        "ops": 819718144
+      }
+    },
+    {
+      "plain": {
+        "warm_ms": 0.16180574609375,
+        "controller_ms": 190.417333971709,
+        "load_lookup_ms": 3.896958,
+        "emit_ms": 8.403708,
+        "entries": 515072,
+        "ops": 819718144
+      },
+      "pgo": {
+        "warm_ms": 0.1581394453125,
+        "controller_ms": 182.9033331014216,
+        "load_lookup_ms": 3.374667,
+        "emit_ms": 8.026666,
+        "entries": 515072,
+        "ops": 819718144
+      }
+    },
+    {
+      "pgo": {
+        "warm_ms": 0.159002197265625,
+        "controller_ms": 180.2674161735922,
+        "load_lookup_ms": 0.237042,
+        "emit_ms": 8.097833,
+        "entries": 515072,
+        "ops": 819718144
+      },
+      "plain": {
+        "warm_ms": 0.1580672607421875,
+        "controller_ms": 180.91695802286267,
+        "load_lookup_ms": 0.23725,
+        "emit_ms": 8.046708,
+        "entries": 515072,
+        "ops": 819718144
+      }
+    },
+    {
+      "plain": {
+        "warm_ms": 0.1600635166015625,
+        "controller_ms": 182.88954091258347,
+        "load_lookup_ms": 0.230792,
+        "emit_ms": 7.967959,
+        "entries": 515072,
+        "ops": 819718144
+      },
+      "pgo": {
+        "warm_ms": 0.159259521484375,
+        "controller_ms": 181.76724994555116,
+        "load_lookup_ms": 0.263,
+        "emit_ms": 7.995416,
+        "entries": 515072,
+        "ops": 819718144
+      }
+    },
+    {
+      "pgo": {
+        "warm_ms": 0.15942236328125,
+        "controller_ms": 184.74016711115837,
+        "load_lookup_ms": 3.326667,
+        "emit_ms": 7.907042,
+        "entries": 515072,
+        "ops": 819718144
+      },
+      "plain": {
+        "warm_ms": 0.161070068359375,
+        "controller_ms": 185.91995793394744,
+        "load_lookup_ms": 3.482459,
+        "emit_ms": 8.075667,
+        "entries": 515072,
+        "ops": 819718144
+      }
+    },
+    {
+      "plain": {
+        "warm_ms": 0.1609198818359375,
+        "controller_ms": 184.25024999305606,
+        "load_lookup_ms": 0.262,
+        "emit_ms": 8.283833,
+        "entries": 515072,
+        "ops": 819718144
+      },
+      "pgo": {
+        "warm_ms": 0.1605111083984375,
+        "controller_ms": 184.95624978095293,
+        "load_lookup_ms": 0.283333,
+        "emit_ms": 8.530167,
+        "entries": 515072,
+        "ops": 819718144
+      }
+    },
+    {
+      "pgo": {
+        "warm_ms": 0.1791393642578125,
+        "controller_ms": 206.14941720850766,
+        "load_lookup_ms": 0.293792,
+        "emit_ms": 9.168875,
+        "entries": 515072,
+        "ops": 819718144
+      },
+      "plain": {
+        "warm_ms": 0.1659447431640625,
+        "controller_ms": 196.0767910350114,
+        "load_lookup_ms": 5.574041,
+        "emit_ms": 9.427375,
+        "entries": 515072,
+        "ops": 819718144
+      }
+    }
+  ],
+  "summary": {
+    "warm_ms": {
+      "plain": 0.16095096875,
+      "pgo": 0.15957781982421876
+    },
+    "ratio": 1.0024829192842077,
+    "interval": [
+      0.9826128933305345,
+      1.0227547493807734
+    ],
+    "faster_pairs": 6
+  }
+}
