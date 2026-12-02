@@ -95,6 +95,40 @@ the `pure_instructions` attribute. That build is retained as an
 not a deliverable. The `--isolated` command marks the section explicitly
 as `regular,pure_instructions`.
 
+**Final decision: retain the prototype and measurements, not a production
+scheduler change.** The corrected build linked without the section warning.
+Matched warm pi was **7.854 ms** vs **8.227 ms** previous and **4.354 ms**
+Julia. It won 6/6 paired blocks (candidate/previous 0.956, 0.945–0.967;
+candidate/Julia 1.802, 1.783–1.822). Whole eight-call process medians
+were 70.9, 71.9 and 426.7 ms respectively. The new section occupied 3,804
+bytes; full-suite one-minute load was 2.74–4.09.
+
+| Kernel, eight paired suite blocks | Previous ms | Final prototype ms | Paired time ratio (95% exploratory interval) |
+|---|---:|---:|---:|
+| Fibonacci | 0.534 | 0.527 | 0.993 [0.980, 1.006] |
+| Parse integers | 0.183 | 0.191 | **1.043 [1.024, 1.062]** |
+| Mandelbrot | 0.192 | 0.190 | 0.990 [0.964, 1.017] |
+| Quicksort | 2.310 | 2.297 | 0.995 [0.983, 1.007] |
+| Pi sum | 8.116 | 7.850 | 0.967 [0.958, 0.976] |
+| Matrix statistics | 459.664 | 453.332 | 0.985 [0.977, 0.994] |
+| Matrix multiply | 164.898 | 163.965 | 1.000 [0.986, 1.015] |
+| Print to file | 21.876 | 22.359 | **1.021 [1.005, 1.038]** |
+
+The full-suite process improved 4.034 → 3.968 s, but both regressions
+appeared in **8/8** pairs. Neither cut in scope nor section placement gave
+a reliable no-regression runtime. The first isolated run's inconclusive
+print interval is not a reason to select it. The final build passed the
+same host, interrupt, timer, and cross-lane checks, reproduced the same
+40,205,176-byte park trace, and matched all eight suite reference values
+and print bytes. [Final raw panels, code-section flags, hashes and
+correctness checks](results-2026-12-02/turn-code-section.json).
+
+The next discriminator is to attribute parsing and printing time in the
+**final** binary with and without restarts, then compare their hot code
+against the baseline. The measured win is about 15 ns per scheduled pi
+turn; a faster whole-suite process is insufficient evidence for enabling
+the change for every workload.
+
 ## Reproduce
 
 On the measured ARM64 macOS setup, use the executor-enabled build, retained
@@ -110,4 +144,8 @@ python3 -I bench/micro/pi-sum/scheduler-turn-check.py "$PI" "$PEER" "$OUT"
 ```
 
 Omit `--bounded` to reproduce the first screen. `PI_FUSE_TURN` is a private
-switch in scratch-built binaries only.
+switch in scratch-built binaries only. Use `--isolated` in place of
+`--bounded` for the isolated code-section build. Its `switch.o` can also
+be linked into a separate experimental AOT executable using the existing
+image and executor C, as the `links` records show. Compilation is offline;
+the resulting executable does not launch a compiler.
