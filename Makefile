@@ -584,6 +584,12 @@ test-callback-refresh: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY) 
 		test/c/test-vm-callback-refresh.c $(CLIBS) -o build/test-vm-callback-refresh
 	BENDER_LANES=0 BENDER_LANE_PAGES=1 $(RUN) ./build/test-vm-callback-refresh
 
+.PHONY: test-loader-compile-gc
+test-loader-compile-gc: $(BENDER_STATIC_LIBRARY) build/bender.h
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG $(LDFLAGS) \
+		test/c/test-loader-compile-gc.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-loader-compile-gc
+	BENDER_LANES=0 $(RUN) ./build/test-loader-compile-gc
+
 # AI-authored locale and snprintf boundary contract (POSIX locale APIs).
 .PHONY: test-number-locale
 test-number-locale: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
@@ -880,6 +886,7 @@ test-layout: $(BENDER_TARGET)
 	@if test -n '$(RUN)'; then echo 'layout gate: skipped (cross RUN build)'; else $(PYTHON) test/layout-hot-text.py $(BENDER_TARGET) '$(BUILD_CFLAGS)'; fi
 
 test: test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-layout test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
+test: test-loader-compile-gc
 	for f in test/suite*.ben; do $(RUN) ./$(BENDER_TARGET) "$$f" || exit; done
 	for f in examples/*.ben; do $(RUN) ./$(BENDER_TARGET) -k "$$f" || exit; done
 
