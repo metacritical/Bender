@@ -285,7 +285,8 @@ def run(args):
         "shared_environment": runner.env, "measured_env_overrides": {},
         "runtime_modes": modes, "input_sha256": input_hashes,
         "baseline": "vendored Bender + existing row-offset index.patch + selective VM fill; "
-                    "deny buffer-rand! and randmatmul in both lazy and explicit native admission for every arm",
+                    "deny buffer-rand! and randmatmul in both lazy and explicit native admission for every arm" +
+                    ("; all Bender arms format directly to the print buffer" if args.direct_print else ""),
         "quantum": "normal preemptive runtime quantum; no scheduler tuning override",
         "transforms": plan, "skipped_bender_arms": skipped, "builds": {}, "blocks": [],
     }
@@ -301,7 +302,7 @@ def run(args):
     if not {"threads=1", "interactive=0", "blas_threads=1"}.issubset(probe["stdout"].splitlines()):
         raise ValueError(f"Julia is not using one compute thread and one BLAS thread: {probe['stdout']}")
     obs["julia"] = probe
-    sources, obs["row_offset_patch"] = generate_sources(root, runner, plan_paths, plan)
+    sources, obs["row_offset_patch"] = generate_sources(root, runner, plan_paths, plan, args.direct_print)
     if small_inputs:
         obs["small_module"] = runner.build_small_module(root, small_inputs[1])
         after_inputs.update(obs["small_module"]["sha256"])
@@ -358,6 +359,7 @@ if __name__ == "__main__":
     p.add_argument("--julia", default="julia", help="path or executable on PATH (not an updating shim)")
     p.add_argument("--cc", help="Clang path (default: xcrun --find clang)")
     p.add_argument("--smoke", action="store_true", help="skip all scored blocks; allows missing transforms")
+    p.add_argument("--direct-print", action="store_true", help="apply direct decimal buffer formatting to all Bender arms")
     p.add_argument("--cycles", type=int, default=1, help="five position-balanced blocks per cycle (default: 1)")
     args = p.parse_args()
     if args.cycles < 1:

@@ -97,3 +97,8 @@ five timed batches of 128 calls to `mandelperf`. Batch times exclude process
 startup; every batch checks the aggregate, and `panel.json` records each
 sample, order, process wall time, load and binary hashes. No suite timing or
 Julia timing is involved.
+
+The [six paired blocks](mandel-register.panel.json) gave **0.1814 ms →
+0.1059 ms** per Bender grid; all six candidate/original ratios were
+between 0.580 and 0.598. This is the exact-shape standalone experiment,
+not a full-suite score or a claim of Julia parity.
