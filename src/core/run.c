@@ -57,7 +57,11 @@ int bender_dobytes(BenderTable *env, const uint8_t *bytes, int32_t len, const ch
         /* Evaluate parsed values */
         while (bender_parser_has_more(parser)) {
             Bender form = bender_parser_produce(parser);
+            /* The parser no longer owns this form. Macro expansion can
+             * collect while the compiler is still walking its AST. */
+            bender_gcroot(form);
             BenderCompileResult cres = bender_compile(form, env, where);
+            bender_gcunroot(form);
             if (cres.status == BENDER_COMPILE_OK) {
                 BenderFunction *f = bender_thunk(cres.funcdef);
                 fiber = bender_fiber(f, 64, 0, NULL);
