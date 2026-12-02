@@ -1141,6 +1141,8 @@ BenderBuffer *bender_formatb(BenderBuffer *buffer, const char *format, ...) {
 
 /* Shared implementation between string/format and
  * buffer/format */
+#include "pp_integer.h"
+
 void bender_buffer_format(
     BenderBuffer *b,
     const char *strfrmt,
@@ -1168,6 +1170,12 @@ void bender_buffer_format(
 #endif
                 if (++arg >= argc)
                     bender_panic("not enough values for format");
+            enum PPIntegerMode bare_integer = pp_integer_mode(*strfrmt);
+            if (bare_integer) {
+                pp_integer_append(b, bare_integer, arg, argv);
+                ++strfrmt;
+                continue;
+            }
             strfrmt = scanformat(strfrmt, form, width, precision);
             switch (*strfrmt++) {
 #ifdef BENDER_PLAN9
