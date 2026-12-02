@@ -133,3 +133,55 @@ python3 -I bench/micro/aot-parity/self-call/run.py "$PWD/build/self-call-check"
 Use a new output directory. The runner builds two untimed harnesses,
 runs the census and differential assertions, and checks the hashes in
 [`vector-check.json`](../vector-check.json). The parent suite is not run.
+
+## Independent timing harness
+
+The AI-authored timing harness is separate from the proof runner and
+benchmarks only `fib(20)`. Prepare it before running a quiet-host panel:
+
+```sh
+make NATIVE_EXECUTORS=1 HAS_SHARED=0
+python3 -IB bench/micro/aot-parity/self-call/timing.py prepare "$PWD/build/fib-timing"
+# Later, while no other panel is running:
+python3 -IB bench/micro/aot-parity/self-call/timing.py measure "$PWD/build/fib-timing"
+```
+
+`prepare` builds one scratch runtime archive and one counter-free
+executor object. The same `time-fib` executable, driver, Bender source
+and archive run both Bender arms; only native mode registers the
+descriptor. The scratch build disables dispatcher/work telemetry,
+omits the executor's probes, and removes unconditional diagnostic
+increments on the exercised VM/native paths. It keeps the real poll,
+chain budget, GC gates and debugger/profile fallback guards. Both arms
+use the normal 200-poll quantum and resume actual interrupts. There is
+no peer scheduler load in this isolated comparison.
+
+An untimed binary links that **same executor object and runtime archive**
+but taps the descriptor entry to verify 21,889 native frame pushes,
+one VM call fallback, and all 109 parks. The tap is not linked into the
+timing binary. Julia's timed definition is the exact line extracted
+from the vendored `perf.jl`, not a substitute. A separate untimed Julia
+witness adds an entry count to that definition and requires 21,891
+entries, including the root. All arms run the recurrence on CLI input
+`20` and validate and print `6765`. `prepare` runs these witnesses and
+one untimed result check per actual timing arm; it records their evidence
+and artifact hashes in `prepared.json` without reading clocks.
+
+`measure` uses separate process launches for the two metrics:
+
+- **Startup:** wall time from spawn to exit for one checked result.
+  It includes runtime loading, Bender source compilation/optional
+  registration or Julia JIT, output, and teardown. Processes are fresh;
+  OS caches are not flushed.
+- **Warm:** in-process monotonic elapsed time per invocation after 12
+  discarded invocations. In Bender it includes all quantum resumes but
+  excludes root-fiber creation and result validation/output. Each root
+  starts with capacity 64, like the proof; clocks exclude print and
+  result checks in Julia as well.
+
+Default: nine serial blocks per metric, rotating all three launch
+positions, with 40 warm samples per process. Report the median startup
+process time and the median of per-process warm medians (not the older
+panel's minimum). Use `--blocks`, `--warmups` and `--samples` to adjust.
+`timings.json` retains the individual samples, launch order, host load,
+commands and provenance. No timing results are claimed here.
