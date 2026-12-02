@@ -1,0 +1,225 @@
+"""AI-authored build support for the offline AOT matrix campaign."""
+
+import hashlib
+import importlib.util
+from pathlib import Path
+import subprocess
+import time
+
+HERE = Path(__file__).resolve().parent
+MICRO = HERE.parent
+SUITE = MICRO / "upstream/bender/perf.ben"
+JULIA_SUITE = MICRO / "upstream/julia/perf.jl"
+INDEX_PATCH = MICRO / "matrix-index/index.patch"
+WITNESS = MICRO / "matrix-index/dgemm-witness.c"
+ORACLE = MICRO / "aot/results-2026-12-01.json"
+OLD_FILL = {"buffer-rand!", "randmatmul"}
+ARM_TRANSFORMS = {
+    "baseline": (),
+    "bulk_only": ("fill",),
+    "typed_only": ("small",),
+    "combined": ("fill", "small"),
+}
+BLAS = "/System/Library/Frameworks/Accelerate.framework/Accelerate"
+SETTINGS = {
+    "LC_ALL": "C",
+    "TZ": "UTC",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_SCALAR_STRIPS": "1",
+    "BENDER_NATIVE_TVEC": "1",
+    "BENDER_TIMESLICE": "1",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_BLAS_LIB": BLAS,
+    "JULIA_NUM_THREADS": "1",
+    "JULIA_NUM_GC_THREADS": "1,0",
+    "JULIA_PKG_OFFLINE": "true",
+    "OPENBLAS_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "BLIS_NUM_THREADS": "1",
+}
+LINK_FLAGS = (
+    "-O3", "-fwrapv", "-fno-math-errno", "-fno-trapping-math", "-ffp-contract=off",
+    "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_NO_PGO", "-rdynamic",
+)
+
+
+def sha(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def hashes(paths):
+    return {str(p): sha(p) for p in sorted(set(paths))}
+
+
+def replace_once(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError(f"expected exactly one occurrence of {old!r}")
+    return text.replace(old, new)
+
+
+def arm_plan(paths, smoke):
+    missing = [name for name, path in paths.items() if not path.is_file()]
+    if missing and not smoke:
+        raise ValueError(f"missing transform(s): {', '.join(missing)}; partial arms require --smoke")
+    enabled = {a: steps for a, steps in ARM_TRANSFORMS.items() if not set(steps).intersection(missing)}
+    return enabled, [a for a in ARM_TRANSFORMS if a not in enabled]
+
+
+def load_transform(path):
+    # Compile the exact hashed source, not a potentially stale local .pyc.
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
+    if not callable(getattr(module, "transform", None)):
+        raise ValueError(f"{path}: expected transform(source: str) -> str")
+    return module.transform
+
+
+def generate_sources(root, runner, paths, plan):
+    base = root / "baseline" / "perf.ben"
+    base.parent.mkdir()
+    patch = runner.run(root / "row-offsets", [
+        "/usr/bin/patch", "-f", "-F", "0", "-o", base, SUITE, INDEX_PATCH,
+    ])
+    if any(word in patch["stdout"].lower() for word in ("offset ", "fuzz")):
+        raise ValueError("row-offset patch no longer applies exactly")
+    available = {step for steps in plan.values() for step in steps}
+    transforms = {step: load_transform(paths[step]) for step in sorted(available)}
+    text = {"baseline": base.read_text()}
+    for arm, steps in plan.items():
+        if not steps:
+            continue
+        value = text["baseline"]
+        for step in steps:
+            changed = transforms[step](value)
+            if not isinstance(changed, str) or not changed or changed == value:
+                raise ValueError(f"{arm}: {step} produced no transformed source")
+            value = changed
+        text[arm] = value
+    if "combined" in text and transforms["fill"](text["typed_only"]) != text["combined"]:
+        raise ValueError("transforms do not commute on the row-offset baseline")
+    if len(set(text.values())) != len(plan):
+        raise ValueError("two Bender arms produced identical source")
+    sources = {}
+    for arm, source in text.items():
+        path = root / arm / "perf.ben"
+        # Keep this launcher and the vendored timing loop unchanged.
+        dispatch = "(defn main [&]"
+        if source.count(dispatch) != 1 or source.split(dispatch)[1] != text["baseline"].split(dispatch)[1]:
+            raise ValueError(f"{arm}: suite entrypoint changed")
+        start, end = "(def NITER 5)", "# ------------------------------------------------------------- fibonacci"
+        if (source.count(start) != 1 or source.count(end) != 1
+                or source.split(start)[1].split(end)[0] != text["baseline"].split(start)[1].split(end)[0]):
+            raise ValueError(f"{arm}: vendored best-of-five timing changed")
+        if arm != "baseline":
+            path.parent.mkdir()
+            path.write_text(source)
+        sources[arm] = path
+    return sources, patch
+
+
+def selective_native(text, manifest, require_old):
+    rows = [line.split(" ", 1) for line in manifest.splitlines()]
+    if not rows or any(len(r) != 2 or not r[0].isdigit() or not r[1] for r in rows):
+        raise ValueError("invalid or empty executor manifest")
+    names = dict(rows)
+    if len(names) != len(rows):
+        raise ValueError("duplicate executor IDs")
+    excluded = {i: name for i, name in names.items() if name in OLD_FILL}
+    if require_old and (set(excluded.values()) != OLD_FILL or len(excluded) != len(OLD_FILL)):
+        raise ValueError("old fill must have both expected executor descriptors before selective admission")
+    for i in excluded:
+        register = f"case {i}: ok = bender_native_register(f, &nx_{i}_code); break;"
+        registry = f"    bender_native_registry_add(&nx_{i}_code);"
+        # Keep descriptor/counter code, but disable lazy and eager attachment.
+        text = replace_once(text, register, f"case {i}: break; /* matrix panel: VM fill */")
+        text = replace_once(text, registry, "    /* matrix panel: VM fill */")
+    return text, names, excluded
+
+
+class Runner:
+    def __init__(self, root, runtime, compiler, sdk):
+        self.cwd = runtime
+        self.vm = runtime / "build/bender"
+        self.archive = runtime / "build/libbender.a"
+        self.cc = compiler
+        self.env = dict(SETTINGS, PATH="/usr/bin:/bin:/usr/sbin:/sbin",
+                        SDKROOT=str(sdk), BENDER_TOOLS=str(runtime / "tools"))
+        for key, name in (("HOME", "home"), ("XDG_CACHE_HOME", "cache"), ("TMPDIR", "tmp")):
+            path = root / name
+            path.mkdir()
+            self.env[key] = str(path)
+        # No name-specific Julia init, global user depot, or package server.
+        self.env["JULIA_DEPOT_PATH"] = str(root / "julia-depot") + ":"
+
+    def run(self, log, cmd, *, overrides=None, timeout=180):
+        argv = [str(x) for x in cmd]
+        started = time.perf_counter_ns()
+        p = subprocess.run(argv, cwd=self.cwd, env={**self.env, **(overrides or {})},
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+        elapsed_ms = (time.perf_counter_ns() - started) / 1_000_000
+        log.with_suffix(".stdout").write_bytes(p.stdout)
+        log.with_suffix(".stderr").write_bytes(p.stderr)
+        if p.returncode:
+            raise RuntimeError(f"{argv}: exit {p.returncode}; see {log.with_suffix('.stderr')}")
+        return dict(command=argv, elapsed_ms=elapsed_ms,
+                    stdout=p.stdout.decode(errors="replace"), stderr=p.stderr.decode(errors="replace"))
+
+    def link(self, log, binary, image, native):
+        return self.run(log, [self.cc, *LINK_FLAGS, "-Ibuild", "-Isrc/include",
+                              image, native, self.archive, "-lm", "-lpthread", "-o", binary])
+
+    def build_small_module(self, root, source):
+        # The transformed port loads this bundle, which resolves public Bender
+        # APIs against the exact statically linked provider. All launch
+        # environments get the same module path; only typed sources load it.
+        module = root / "small.so"
+        build = self.run(root / "small-build", [
+            self.cc, "-O3", "-std=c99", "-Wall", "-Wextra", "-fPIC", "-fvisibility=hidden",
+            "-fno-fast-math", "-ffp-contract=off", "-bundle", "-undefined", "dynamic_lookup",
+            "-Isrc/include", "-Isrc/conf", "-Isrc/core", source, "-o", module,
+        ])
+        self.env["BENDER_SMALL_MATRIX_MODULE"] = str(module)
+        return dict(compile_and_link=build, sha256=hashes([module]))
+
+    def build(self, src, arm):
+        binary = src.parent / "suite"
+        emit = self.run(src.parent / "emit", [
+            self.vm, "--aot", src, "--native", "--no-auto-pgo", "-c", "-o", binary,
+        ])
+        image = binary.with_suffix(".c")
+        native_dir = binary.with_name("suite-native")
+        emitted = native_dir / "native.c"
+        manifest = native_dir / "native-executors.txt"
+        text, names, excluded = selective_native(emitted.read_text(), manifest.read_text(),
+                                                 arm in {"baseline", "typed_only"})
+        native = src.parent / "native-selective.c"
+        native.write_text(text)
+        if "      native_init(env);" not in image.read_text():
+            raise ValueError(f"{image}: missing native initializer")
+        link = self.link(src.parent / "link", binary, image, native)
+        return binary, dict(emit=emit, link=link, executor_manifest=names,
+                            refused_executor_ids=excluded,
+                            sha256=hashes([src, image, native, binary,
+                                           *(p for p in native_dir.glob("*") if p.is_file())]))
+
+    def build_witness_driver(self, src, driver_text):
+        folder = src.parent / "witness"
+        folder.mkdir()
+        driver = folder / "driver.ben"
+        driver.write_text(driver_text)
+        image = driver.with_suffix(".c")
+        binary = folder / "driver"
+        native_names = src.parent / "suite-native/native-names.txt"
+        native = src.parent / "native-selective.c"
+        emit = self.run(folder / "emit", [
+            self.vm, self.cwd / "tools/mkimage.ben", driver, "--native", native_names, image,
+        ])
+        link = self.link(folder / "link", binary, image, native)
+        return binary, dict(emit=emit, link=link, sha256=hashes([driver, image, native, binary]))
