@@ -1,18 +1,29 @@
 /* AI-authored closed-fixture experiment: appended only to a fresh scratch amalgamation.
  * The scheduler mutations below are adapted from pi-sum/quantum-renewal.inc. */
-static BenderFiber *qt_selected, *qt_peer;
+static BenderFiber *qt_selected;
 static const BenderNativeCode *qt_code;
 static uint32_t qt_publication;
-static uint64_t qt_code_epoch, qt_start_epoch;
+static uint64_t qt_code_epoch;
+static int qt_mode;
+enum { QT_NO_TAG, QT_TERMINAL, QT_EXTERNAL };
+static int qt_tag;
+
+#ifndef QT_TIMED
+#define QT_WITNESS(stmt) do { stmt; } while (0)
+static BenderFiber *qt_peer;
+static uint64_t qt_start_epoch;
 static double qt_start_wakes, qt_start_runs;
-static int qt_mode, qt_test, qt_injected, qt_acked, qt_collected;
+static int qt_test, qt_injected, qt_acked, qt_collected;
 static unsigned qt_last, qt_epoch_proofs, qt_peer_seen;
-static unsigned qt_vm_entries, qt_trampoline_entries, qt_switch_in, qt_switch_out;
 static unsigned qt_physical_parks, qt_carry_parks, qt_trampoline_parks;
 static unsigned qt_refused_peer, qt_refused_timer, qt_refused_interrupt, qt_refused_fair;
+static unsigned qt_failed_validation, qt_restored_word;
+static uint32_t qt_saved_word, qt_injected_sched;
+static int qt_injected_head, qt_injected_tail, qt_injected_tick;
+static uint64_t qt_injected_epoch, qt_injected_code_epoch;
+static double qt_injected_wakes, qt_injected_runs;
 
-enum { QT_NO_TAG, QT_TERMINAL, QT_EXTERNAL };
-static int qt_tag, qt_credit_before;
+static int qt_credit_before;
 enum { QT_MAX_PARKS = 1024 };
 typedef struct {
     uint64_t slots[QT_SLOTS], epoch, payload, last, in;
@@ -69,8 +80,11 @@ static void qt_ack(BenderEVGenericMessage msg) {
     uint64_t slots[QT_SLOTS];
     for (unsigned i = 0; i < QT_SLOTS; ++i)
         slots[i] = qt_target->data[qt_target->frame + i].u64;
+    uint32_t cycle = bender_vm.gc_visit_cycle;
+    double major = bender_lane_probe_self()->major;
     bender_collect();
-    if (bender_fiber_frame(qt_target)->pc != qt_def->bytecode + QT_LATCH) abort();
+    if (bender_vm.gc_visit_cycle != cycle + 1 || bender_lane_probe_self()->major != major + 1 ||
+            bender_fiber_frame(qt_target)->pc != qt_def->bytecode + QT_LATCH) abort();
     for (unsigned i = 0; i < QT_SLOTS; ++i)
         if (slots[i] != qt_target->data[qt_target->frame + i].u64) abort();
     qt_collected++;
@@ -98,6 +112,9 @@ void qt_before_retry(BenderFiber *f, uint64_t retries) {
     if (qt_mode != QT_OFF) ++qt_refused_interrupt;
     qt_inject_interrupt();
 }
+#else
+#define QT_WITNESS(stmt) ((void)0)
+#endif
 
 static int qt_guard(BenderFiber *f, int live_try) {
     if (qt_tag != QT_TERMINAL || f != qt_target || f != qt_selected ||
@@ -121,15 +138,15 @@ static int qt_guard(BenderFiber *f, int live_try) {
             bender_vm.spawn.capacity < 2 || bender_runnext_fiber || bender_inbox_nslots)
         return 0;
     if (bender_atomic_load_relaxed(&bender_vm.auto_suspend)) {
-        ++qt_refused_interrupt;
+        QT_WITNESS(++qt_refused_interrupt);
         return 0;
     }
     if (bender_vm.spawn.head != bender_vm.spawn.tail) {
-        ++qt_refused_peer;
+        QT_WITNESS(++qt_refused_peer);
         return 0;
     }
     if (bender_vm.tq_count) {
-        ++qt_refused_timer;
+        QT_WITNESS(++qt_refused_timer);
         return 0;
     }
     if (bender_atomic_load(&bender_vm.listener_count)) return 0;
@@ -141,7 +158,7 @@ static int qt_guard(BenderFiber *f, int live_try) {
         return 0;
     uint32_t period = bender_sched_fairtick();
     if (!period || period > 61 || bender_sched_tick + 1 >= period) {
-        ++qt_refused_fair;
+        QT_WITNESS(++qt_refused_fair);
         return 0;
     }
     return 1;
@@ -169,11 +186,15 @@ static void qt_renew_queue(BenderFiber *f) {
 }
 
 int qt_terminal(BenderFiber *f, BenderFuncDef *d, uint32_t *pc, int32_t before) {
+#ifdef QT_TIMED
+    if (qt_mode == QT_OFF) return 0;
+#endif
     if (f != qt_target || f != qt_selected || d != qt_def) return 0;
     if (pc != d->bytecode + QT_LATCH) abort();
     bender_fiber_frame(f)->pc = pc;
-    qt_credit_before = before;
     qt_tag = before == 1 && bender_vm.quantum_remaining == 0 ? QT_TERMINAL : QT_EXTERNAL;
+#ifndef QT_TIMED
+    qt_credit_before = before;
     if (qt_last == 4 && qt_test == QT_INTERRUPT_DUE) qt_inject_interrupt();
     if (qt_last == 4 && qt_test == QT_PEER) {
         ++qt_injected;
@@ -187,7 +208,23 @@ int qt_terminal(BenderFiber *f, BenderFuncDef *d, uint32_t *pc, int32_t before) 
         to.sched_id = qt_peer->sched_id;
         add_timeout(to);
     }
+    if (qt_last == 4 && qt_test == QT_MUTATION) {
+        /* A raw edit that changes neither the authenticator's latch nor
+         * the runtime's mutation epoch. Only full revalidation can see it. */
+        ++qt_injected;
+        qt_saved_word = d->bytecode[0];
+        qt_injected_sched = f->sched_id;
+        qt_injected_head = bender_vm.spawn.head;
+        qt_injected_tail = bender_vm.spawn.tail;
+        qt_injected_tick = bender_sched_tick;
+        qt_injected_epoch = bender_vm.native_epoch;
+        qt_injected_code_epoch = bender_vm.native_code_epoch;
+        qt_injected_wakes = bender_lane_probe_self()->wakes;
+        qt_injected_runs = bender_lane_probe_self()->tasks_run;
+        d->bytecode[0] ^= 1u << 16;
+    }
     if (qt_tag == QT_EXTERNAL && qt_mode != QT_OFF) ++qt_refused_interrupt;
+#endif
     if (qt_mode != QT_CARRY || !qt_guard(f, 1)) return 0;
 
     /* Obtain the actual VM validator verdict at the proposed next epoch,
@@ -200,6 +237,7 @@ int qt_terminal(BenderFiber *f, BenderFuncDef *d, uint32_t *pc, int32_t before) 
     bender_vm.native_epoch = epoch;
     if (!proved) {
         d->native_inline_epoch = inline_epoch;
+        QT_WITNESS(++qt_failed_validation);
         return 0;
     }
 
@@ -212,25 +250,25 @@ int qt_terminal(BenderFiber *f, BenderFuncDef *d, uint32_t *pc, int32_t before) 
     f->out_signal = BENDER_SIGNAL_INTERRUPT;
     f->suspend_mode = 0;
     bender_fiber_set_status(f, BENDER_SIGNAL_INTERRUPT);
-    qt_record(f);
-    ++qt_carry_parks;
+    QT_WITNESS(qt_record(f));
+    QT_WITNESS(++qt_carry_parks);
     qt_tag = QT_NO_TAG;
-    qt_credit_before = 0;
+    QT_WITNESS(qt_credit_before = 0);
     qt_renew_queue(f);
     f->flags &= ~BENDER_FIBER_FLAG_MASK;
 
     /* The verified epoch now becomes live, just as on a fresh run_vm. */
     ++bender_vm.native_epoch;
-    ++qt_epoch_proofs;
+    QT_WITNESS(++qt_epoch_proofs);
     return 1;
 }
 
 static int qt_trampoline_resume(BenderFiber *f) {
     if (qt_mode != QT_TRAMPOLINE || !qt_guard(f, 0)) return 0;
-    qt_record(f);
-    ++qt_trampoline_parks;
+    QT_WITNESS(qt_record(f));
+    QT_WITNESS(++qt_trampoline_parks);
     qt_tag = QT_NO_TAG;
-    qt_credit_before = 0;
+    QT_WITNESS(qt_credit_before = 0);
     qt_renew_queue(f);
     bender_vmregs_save(f);
     return 1;
@@ -239,26 +277,51 @@ static int qt_trampoline_resume(BenderFiber *f) {
 static void qt_select(BenderTask task) {
     qt_selected = task.fiber == qt_target && task.sig == BENDER_SIGNAL_OK &&
         bender_checktype(task.value, BENDER_NIL) ? qt_target : NULL;
+#ifndef QT_TIMED
     if (qt_peer && task.fiber == qt_peer) {
         /* The runnable task / expired timer must actually be served by the
          * normal scheduler after the fourth park, not just counted pending. */
         if (qt_physical_parks + qt_carry_parks + qt_trampoline_parks < 4) abort();
         qt_peer_seen++;
     }
+#endif
 }
 
 static void qt_return(BenderFiber *f, BenderSignal sig) {
+#ifndef QT_TIMED
     if (f == qt_selected && sig == BENDER_SIGNAL_INTERRUPT) {
         ++qt_physical_parks;
         qt_record(f);
+        if (qt_test == QT_MUTATION && qt_injected && !qt_restored_word) {
+            if (bender_vm.fiber || bender_vm.stackn || bender_vm.quantum_remaining ||
+                    (f->gc.flags & BENDER_FIBER_EV_GCFLAG_SUSPENDED) ||
+                    qt_failed_validation != (qt_mode == QT_CARRY) ||
+                    f->sched_id != qt_injected_sched || bender_sched_tick != (uint32_t)qt_injected_tick ||
+                    bender_vm.spawn.head != qt_injected_head || bender_vm.spawn.tail != qt_injected_tail ||
+                    bender_vm.native_epoch != qt_injected_epoch ||
+                    bender_vm.native_code_epoch != qt_injected_code_epoch ||
+                    bender_lane_probe_self()->wakes != qt_injected_wakes ||
+                    bender_lane_probe_self()->tasks_run != qt_injected_runs ||
+                    qt_def->bytecode[0] != (qt_saved_word ^ (1u << 16))) abort();
+            qt_def->bytecode[0] = qt_saved_word;
+            ++qt_restored_word; /* before the real scheduler requeues it */
+        }
     }
+#else
+    (void)f;
+    (void)sig;
+#endif
     qt_selected = NULL;
     qt_tag = QT_NO_TAG;
-    qt_credit_before = 0;
+    QT_WITNESS(qt_credit_before = 0);
 }
 
 int qt_drive(BenderFiber *f, BenderFiber *peer, const BenderNativeCode *code, int mode, int test) {
-    if (qt_target || bender_vm.fiber || bender_vm.root_fiber || bender_vm.root_exit_fiber ||
+    /* The timed host roots the preceding completed fiber until the next
+     * bender_loop_fiber has replaced root_exit_fiber, just like a normal
+     * sequence of root invocations. Never skip pending driver teardown. */
+    if (qt_target || bender_vm.fiber || bender_vm.root_fiber ||
+            (bender_vm.root_exit_fiber && bender_fiber_status(bender_vm.root_exit_fiber) != BENDER_STATUS_DEAD) ||
             bender_vm.stackn || bender_vm.lane_id || !bender_loop_done() ||
             bender_native_registry_count() || bender_native_v2_attachment_fast_count() ||
             bender_native_private_enabled() || bender_native_registry_generation_hint() != 0 ||
@@ -268,21 +331,28 @@ int qt_drive(BenderFiber *f, BenderFiber *peer, const BenderNativeCode *code, in
             qt_def->bytecode_length != QT_WORDS || qt_def->constants_length ||
             qt_def->environments_length) abort();
     qt_target = f;
-    qt_peer = peer;
     qt_code = code;
     qt_mode = mode;
-    qt_test = test;
     qt_publication = bender_native_registry_generation_hint();
     qt_code_epoch = bender_vm.native_code_epoch;
+#ifdef QT_TIMED
+    if (peer || test != QT_CLOSED) abort();
+#else
+    qt_peer = peer;
+    qt_test = test;
     qt_start_epoch = bender_vm.native_epoch;
     qt_start_wakes = bender_lane_probe_self()->wakes;
     qt_start_runs = bender_lane_probe_self()->tasks_run;
+#endif
     int status = bender_loop_fiber(f);
-    qt_target = qt_peer = NULL;
-    if (qt_selected || qt_tag || qt_credit_before || !bender_loop_done()) abort();
+    qt_target = NULL;
+    QT_WITNESS(qt_peer = NULL);
+    QT_WITNESS(if (qt_credit_before) abort());
+    if (qt_selected || qt_tag || !bender_loop_done()) abort();
     return status;
 }
 
+#ifndef QT_TIMED
 void qt_report(void) {
     for (unsigned i = 0; i < qt_nparks; ++i) {
         const QuietPark *r = qt_parks + i;
@@ -294,12 +364,14 @@ void qt_report(void) {
         for (unsigned j = 0; j < QT_SLOTS; ++j) printf(" %016llx", (unsigned long long)r->slots[j]);
         printf(" %u %u %u %u %u\n", r->prior_credit, r->raw_flags, r->gc_flags, r->suspend_mode, r->gc_suspend);
     }
-    printf("counts %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %llu %u %u %u %u %u\n",
+    printf("counts %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %llu %u %u %u %u %u %u %u\n",
            qt_vm_entries, qt_trampoline_entries, qt_switch_in, qt_switch_out,
            qt_physical_parks, qt_carry_parks, qt_trampoline_parks, qt_nparks, qt_epoch_proofs,
            qt_refused_peer, qt_refused_timer, qt_refused_interrupt, qt_refused_fair, qt_injected,
            qt_acked, qt_peer_seen, (unsigned long long)(bender_vm.native_epoch - qt_start_epoch),
            (unsigned)(bender_lane_probe_self()->wakes - qt_start_wakes),
            (unsigned)(bender_lane_probe_self()->tasks_run - qt_start_runs), qt_fair_rollovers,
-           qt_actual_validations, qt_collected);
+           qt_actual_validations, qt_collected, qt_failed_validation, qt_restored_word);
 }
+#endif
+#undef QT_WITNESS

@@ -24,7 +24,7 @@ EXACT_UNIT = "81e0192c5e620682ce852675e494a9b8c59e5e63678ebc8bd97fe22b88d86d47"
 
 FIELDS = """vm_entries trampoline_entries switch_in switch_out physical_parks carry_parks trampoline_parks
     parks epoch_proofs refused_peer refused_timer refused_interrupt refused_fair injected acked peer_seen
-    epochs wakes runs fair_rollovers actual_validations collected""".split()
+    epochs wakes runs fair_rollovers actual_validations collected failed_validation restored_word""".split()
 UNIT_FIELDS = "entries edges fallbacks ops vmexits conts retries".split()
 
 
@@ -37,7 +37,7 @@ def sha(value):
     return hashlib.sha256(value.read_bytes() if isinstance(value, Path) else value).hexdigest()
 
 
-def runtime(src):
+def runtime(src, *, timed=False):
     validate = """#if defined(BENDER_NATIVE_EXECUTORS) && (defined(__GNUC__) || defined(__clang__))
 __attribute__((noinline))
 #endif
@@ -45,10 +45,10 @@ int bender_native_revalidate(BenderFuncDef *d) {"""
     src = ONCE(src, validate, """
 static BenderFiber *qt_target;
 static BenderFuncDef *qt_def;
-static unsigned qt_actual_validations;
-""" + validate)
-    anchor = "d->native_verified_epoch == bender_vm.native_epoch)\n        return 1;\n"
-    src = ONCE(src, anchor, anchor + "    if (qt_target && d == qt_def) ++qt_actual_validations;\n")
+""" + ("" if timed else "static unsigned qt_actual_validations;\n") + validate)
+    if not timed:
+        anchor = "d->native_verified_epoch == bender_vm.native_epoch)\n        return 1;\n"
+        src = ONCE(src, anchor, anchor + "    if (qt_target && d == qt_def) ++qt_actual_validations;\n")
     header = "BenderFiber *bender_loop1(void) {"
     src = ONCE(src, header, """
 #include "probe.h"
@@ -56,8 +56,10 @@ static unsigned qt_actual_validations;
 #error This fixed experiment uses the ordinary unbounded event driver and 200-credit quanta.
 #endif
 typedef char QuietCreditMustMatch[(BENDER_QUANTUM_BUDGET == QT_CREDIT) ? 1 : -1];
+#ifndef QT_TIMED
 static unsigned qt_vm_entries, qt_trampoline_entries, qt_switch_in, qt_switch_out;
 static unsigned qt_fair_rollovers;
+#endif
 static int qt_trampoline_resume(BenderFiber *f);
 static void qt_select(BenderTask task);
 static void qt_return(BenderFiber *f, BenderSignal sig);
@@ -65,39 +67,47 @@ static void qt_return(BenderFiber *f, BenderSignal sig);
     stmt = "BenderSignal sig = bender_continue_signal(task.fiber, task.value, &res, task.sig);"
     require(src.count(stmt) == 2, "unexpected event driver source")
     src = src.replace(stmt, f"qt_select(task);\n        {stmt}\n        qt_return(task.fiber, sig);", 1)
-    stmt = "bender_sched_tick = 0;\n            if (bender_probe_now_ns()"
-    require(src.count(stmt) == 2, "unexpected fairness rollover source")
-    src = src.replace(stmt, "if (qt_target) ++qt_fair_rollovers;\n            " + stmt, 1)
-    for anchor, point, counter in (
-        ("static BenderSignal run_vm(BenderFiber *fiber, Bender in) {", "fiber", "qt_vm_entries"),
-        ("static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {",
-         "f", "qt_trampoline_entries"),
-    ):
-        src = ONCE(src, anchor, f"{anchor}\n    if ({point} == qt_target) ++{counter};")
-    switch = "bender_fiber_ctx_swap(caller_ctx, &fiber->ctx);"
-    src = ONCE(src, switch, "if (fiber == qt_target) ++qt_switch_in;\n    " + switch)
     anchor = "bender_fiber_set_status(fiber, sig);\n        /* Hand control back"
     src = ONCE(src, anchor, """bender_fiber_set_status(fiber, sig);
         if (sig == BENDER_SIGNAL_INTERRUPT && qt_trampoline_resume(fiber)) continue;
+#ifndef QT_TIMED
         if (fiber == qt_target) ++qt_switch_out;
+#endif
         /* Hand control back""")
-    # The fixed unit never calls swap-suspend; count that actual switch if it ever does.
-    swap = "bender_fiber_ctx_swap(&fiber->ctx, fiber->resume_ctx);"
-    require(src.count(swap) == 2, "unexpected fiber switch sites")
-    src = src.replace(swap, "if (fiber == qt_target) ++qt_switch_out;\n    " + swap, 1)
+    if not timed:
+        stmt = "bender_sched_tick = 0;\n            if (bender_probe_now_ns()"
+        require(src.count(stmt) == 2, "unexpected fairness rollover source")
+        src = src.replace(stmt, "if (qt_target) ++qt_fair_rollovers;\n            " + stmt, 1)
+        for anchor, point, counter in (
+            ("static BenderSignal run_vm(BenderFiber *fiber, Bender in) {", "fiber", "qt_vm_entries"),
+            ("static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {",
+             "f", "qt_trampoline_entries"),
+        ):
+            src = ONCE(src, anchor, f"{anchor}\n    if ({point} == qt_target) ++{counter};")
+        switch = "bender_fiber_ctx_swap(caller_ctx, &fiber->ctx);"
+        src = ONCE(src, switch, "if (fiber == qt_target) ++qt_switch_in;\n    " + switch)
+        # The fixed unit never calls swap-suspend; count that actual switch if it ever does.
+        swap = "bender_fiber_ctx_swap(&fiber->ctx, fiber->resume_ctx);"
+        require(src.count(swap) == 2, "unexpected fiber switch sites")
+        src = src.replace(swap, "if (fiber == qt_target) ++qt_switch_out;\n    " + swap, 1)
     return src + '\n#include "runtime.inc"\n'
 
 
-def executor(unit):
+def executor(unit, *, timed=False):
     require(sha(unit) == EXACT_UNIT, f"the emitted C changed; review the proof before reuse: {sha(unit)}")
     src = unit.decode()
-    src = '#include "probe.h"\n#define BENDER_NATIVE_RETIRE_CENSUS 1\n' + src
-    src = ONCE(src, "static BenderNativeStep nx_1(", "static BENDER_THREAD_LOCAL uint64_t qt_retries;\n"
-               "static BenderNativeStep nx_1(")
-    src = ONCE(src, "L9:;\nNX_TICK();", "L9:;\nqt_before_retry(f, ++qt_retries);\nNX_TICK();")
+    if timed:
+        src = '#include "probe.h"\n#define QT_TIMED 1\n#define BENDER_NATIVE_TELEMETRY 0\n' + src
+    else:
+        src = '#include "probe.h"\n#define BENDER_NATIVE_RETIRE_CENSUS 1\n' + src
+        src = ONCE(src, "static BenderNativeStep nx_1(", "static BENDER_THREAD_LOCAL uint64_t qt_retries;\n"
+                   "static BenderNativeStep nx_1(")
+        src = ONCE(src, "L9:;\nNX_TICK();", "L9:;\nqt_before_retry(f, ++qt_retries);\nNX_TICK();")
     poll = "if (bender_native_poll_visible(&nxss_view_, 1)) NX_EXIT(9,BENDER_NATIVE_INTERRUPT);"
     src = ONCE(src, poll, """int32_t qt_before = *nxss_view_.remaining;
+#ifndef QT_TIMED
   qt_before_last(f);
+#endif
   if (bender_native_poll_visible(&nxss_view_, 1)) {
       /* Normal strip stores are already complete. Set the trampoline's
        * in/out PC; qt_terminal commits it to the real frame. */
@@ -109,14 +119,19 @@ def executor(unit):
       /* Execute exactly L9's original retry: edges, ops, and one credit.
        * The generic L9 has no retire-census increment; neither does this.
        * Do not count a physical NX_ENTRY: this activation never exited. */
+#ifndef QT_TIMED
       qt_before_retry(f, ++qt_retries);
+#endif
       NX_TICK();
       NX_EDGE(); if (bender_native_poll(1)) NX_EXIT(9,BENDER_NATIVE_INTERRUPT);
       if (!bender_native_poll_view(1u, sizeof nxss_view_, &nxss_view_) ||
           !nxss_view_.auto_suspend || !nxss_view_.quantum || !nxss_view_.remaining) goto nxss_generic_2_;
       continue;
   }""")
-    return (src + REPLAY["EXPORT"].decode() + """
+    src += REPLAY["EXPORT"].decode()
+    if timed:
+        return src.encode()
+    return (src + """
 __attribute__((visibility("default"))) const QuietUnitStats *quiet_unit_stats(void) {
     static BENDER_THREAD_LOCAL QuietUnitStats v;
     v = (QuietUnitStats){.edges = nx_1_edges, .fallbacks = nx_1_fallbacks, .ops = nx_1_ops,
@@ -194,7 +209,7 @@ def gates(rows):
         unit = census["unit"]
         external_retry = int(label.startswith("interrupt-retry"))
         require(unit["entries"] == census["trampoline_entries"] == census["vm_entries"] and
-                census["actual_validations"] == unit["entries"] + census["carry_parks"] and
+                census["actual_validations"] == unit["entries"] + census["carry_parks"] + census["failed_validation"] and
                 unit["entries"] > 0 and unit["retries"] == census["parks"] and
                 unit["edges"] == 100000 + census["parks"] and
                 unit["retired"][:9] == [1, 1, 100001, 100001, 100000, 100000, 100000, 100000, 100000] and
@@ -207,7 +222,7 @@ def gates(rows):
             require(census["trampoline_parks"] > 0 and not census["carry_parks"], "zero trampoline renewals")
         else:
             require(census["carry_parks"] > 0 and not census["trampoline_parks"], f"{label}: zero carry renewals")
-        if label in ("trampoline", "carry", "peer", "timer", "interrupt", "interrupt-due", "interrupt-retry"):
+        if label in ("trampoline", "carry", "peer", "timer", "interrupt", "interrupt-due", "interrupt-retry", "mutation"):
             reference_trace, reference = rows.get(label + "-off", rows["off"])
             require(trace == reference_trace, f"{label}: logical park records differ")
             require({k: v for k, v in unit.items() if k != "entries"} ==
@@ -234,6 +249,13 @@ def gates(rows):
                         "interrupt-retry": ["200", "200", "2"]}[mode]
             require([row[29], row[2], row[4]] == expected and census["collected"] == 1,
                     f"{mode}: wrong credit/provenance, or missed ordinary host GC")
+    mutation = rows["mutation"][1]
+    mutation_off = rows["mutation-off"][1]
+    require(mutation["failed_validation"] == mutation["injected"] == mutation["restored_word"] ==
+            mutation_off["injected"] == mutation_off["restored_word"] == 1 and
+            not mutation_off["failed_validation"] and
+            mutation["carry_parks"] == rows["carry"][1]["carry_parks"] - 1,
+            "raw bytecode edit did not refuse the attempted renewal cleanly")
 
 
 def main():
@@ -285,7 +307,7 @@ def main():
         "oracle": (0, 0, None), "off": (0, 0, dso), "trampoline": (1, 0, dso), "carry": (2, 0, dso),
         "fair": (2, 0, dso),
     }
-    for i, label in enumerate(("peer", "timer", "interrupt", "interrupt-due", "interrupt-retry"), start=1):
+    for i, label in enumerate(("peer", "timer", "interrupt", "interrupt-due", "interrupt-retry", "mutation"), start=1):
         runs[label + "-off"] = (0, i, dso)
         runs[label] = (2, i, dso)
     rows = {}
@@ -304,6 +326,7 @@ def main():
         "compiler": command(CLANG, "--version").decode().strip(),
         "platform": platform.platform(),
         "env": {k: v for k, v in env.items() if k.startswith("BENDER_")},
+        "proof_input_sha256": {name: sha(HERE / name) for name in ("run.py", "runtime.inc", "probe.h", "host.c")},
         "sha256": {path.name: sha(path) for path in (raw, scratch_runtime, out / "emitted.c", out / "unit.c", host, dso)},
         "raw_trace_sha256": traces,
         "logical_trace_sha256": {k: sha(json.dumps(v[0], separators=(",", ":")).encode()) for k, v in rows.items()},

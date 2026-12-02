@@ -4,8 +4,10 @@ AI-authored scratch prototype under user direction. It is **not** a desktop JIT
 feature or an embedding API. It only admits the fixed 100,000-term
 reciprocal-squares invocation `(1, 100001, 0.0)`. The runner builds a fresh
 private host and a live-emitted Darwin/arm64 DSO. It patches only scratch
-copies of the runtime and emitted C. This is an untimed differential, not
-the independent quantum-cost floor screen.
+copies of the runtime and emitted C. This guide describes the untimed
+differential; see [the matched warm-call timing procedure](TIMING.md) for
+the separate witness-free binary. Neither is the independent
+quantum-cost floor screen.
 
 ```sh
 make desktop-jit
@@ -13,8 +15,9 @@ python3 -I bench/micro/desktop-jit/quiet-continuation/run.py
 ```
 
 The controller writes the exact original and patched C, private host and DSO,
-arm64 disassembly, per-arm traces, hashes, and a receipt under `build/quiet-jit-*`. There are
-four reference/experimental paths: independent interpreter, quiet disabled
+arm64 disassembly, per-arm traces, hashes, and a receipt under
+`build/quiet-jit-*`. See the [compact replay receipt](replay-receipt.json).
+There are four reference/experimental paths: independent interpreter, quiet disabled
 (same DSO), quiet renewal on the fiber trampoline (fresh try/VM/executor), and
 quiet continuation inside the existing executor activation.
 
@@ -100,8 +103,17 @@ native arms had SHA-256
   the final credit, after the due poll, or just before polling the retry.
   The respective credit transitions are `1 → 1`, `1 → 0`, and `200 → 200`.
   In each case the normal self-pipe callback sees the actual parked fiber on
-  the scheduler stack and runs GC while its frame is parked. A runnable peer
-  and a real queued timeout are tested separately and must run normally.
+  the scheduler stack and runs GC while its frame is parked. Both the GC
+  visit cycle and real global-major count must advance before rechecking
+  the frame. A runnable peer and a real queued timeout are tested separately
+  and must run normally.
+- **Raw code edit refusal.** The witness changes a non-latch bytecode word
+  without advancing the mutation epoch. Full structural revalidation must
+  fail once, before a virtual enqueue or refill. The real scheduler sees
+  the unretired latch with zero credits, unchanged resume/mutation epochs,
+  scheduler ID, queue indices, fairness tick, wakes and run count. The
+  witness restores the word on the host before normal requeue; the resulting
+  execution agrees with the matching off trace.
 
 The witness compares the original PC/word, all slot bits, full fiber and GC
 flags, suspend state, remaining budget, signal/payload, scheduler ID,
@@ -112,3 +124,8 @@ logical turns. Refusal cases are compared with matching off runs, and a
 fairness period of one must disallow all renewals. The carried arm must
 actually renew. This is not a general theorem for arbitrary JIT code, dynamic
 registry updates, signals from other threads, or a host with debugger support.
+In particular, the check of `auto_suspend` does not exclude an asynchronous
+quiesce request arriving between the last guard and virtual selection.
+That race is outside the closed-host proof and unsafe to assume away in a
+general deployment. The injected events are same-thread boundary witnesses,
+not a race proof or authority for a production policy.
