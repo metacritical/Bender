@@ -418,6 +418,14 @@ is an unscored diagnostic, not a counters-preserving optimization.
 All 448 timed answers across the two experiments were exact.
 [Raw pairs, build commands and counts](results-2026-12-02/executor-counters.json).
 
+### Uncontested scheduler handoff
+
+The [scheduler driver experiment](scheduler-driver.md) compares returning
+to the outer driver after every quantum with reusing its C stack frame for
+complete, ordinary scheduling turns. It includes matched Julia timings,
+all eight Bender workloads, direct host single-step checks, and a byte
+comparison of every parked pi frame.
+
 ## Reproduce
 
 Requires the toolchains above and `make NATIVE_EXECUTORS=1`. From the repo

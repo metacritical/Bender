@@ -1,0 +1,113 @@
+# Reuse the scheduler's C stack frame
+
+AI-authored native AOT experiment on the retained `a7dc56425` scalar strips,
+under user direction. The Julia comparison is warm kernel time; the builds
+and exact-output service checks run outside the timing panels.
+
+## What changes on a turn
+
+Normally `bender_loop` calls `bender_loop1`, checks liveness, and calls it
+again. After a quantum interrupt the scheduler had already unwound the VM,
+published the fiber's state, and queued it at the tail. The prototype
+restarts the scheduler's C function at its entry after its poll epilogue
+when the queue was empty just before that requeue. It does **not** skip the
+queue or either fiber-stack switch. The next turn still expires timers,
+drains the inbox, checks quiescence and fairness, pops the actual selected
+task, grants the normal budget, and revalidates native execution. If a peer
+arrives, the queue decides who runs; the interrupted fiber has no special
+right to the next turn. No register state is borrowed across the scheduler
+call. The `bender_loop1` entry used by embedding hosts still runs a single
+ordinary turn.
+
+Each implementation used the same generated image C, native executor C,
+poll credit count (200) and compiler flags in its before/after pair. The
+screen alternated all six orders of three arms twice: an unmodified
+runtime, the experimental binary falling back to the driver after each
+turn, and that **same binary** restarting internally. The follow-up
+compared the unmodified runtime, enabled build and Julia over six
+position-balanced blocks, then checked all eight Bender workloads in eight
+alternating pairs. Ratios and exploratory 95% log-*t* intervals use
+within-block times, not a ratio of medians. No comparisons are pooled
+across rebuilds.
+
+## First two implementations
+
+| Driver | Previous pi, ms | Candidate pi, ms | Julia pi, ms | Paired candidate/previous | Full-suite printing, candidate/previous |
+|---|---:|---:|---:|---:|---:|
+| General run-to-completion driver | 8.304 | 7.881 | 4.383 | 0.950 [0.936, 0.964] | 1.021 [1.006, 1.036] |
+| Top-level driver, at most eight extra turns | 8.386 | 7.970 | 4.372 | 0.950 [0.923, 0.977] | 1.017 [1.007, 1.029] |
+
+The second version only admits lane zero with no current fiber or nested VM
+stack in `bender_loop_fiber`. A restart requires runnable work at the end
+of the poll epilogue (so the outer liveness check would continue). Every
+ninth uncontested turn returns to the outer driver regardless. Worker and
+host entry points keep their ordinary turn boundaries.
+
+In separate counter builds, 201,025 general or 178,689 bounded restarts
+were observed per eight-call process; zero when the switch was off.
+Restarting won **12/12 same-binary pi pairs** in each version. The bounded
+driver also improved full-suite pi sum in **8/8** blocks, but its rebuilt
+printing kernel was slower in **8/8**. A separate bounded **same-binary**
+suite panel found printing 22.025 ms off vs 22.063 ms on (ratio 1.005,
+0.985–1.026), while pi improved 8.249 → 7.769 ms (0.938, 0.922–0.953).
+Thus the print regression in the rebuilt executable did not reproduce by
+toggling the scheduling decision itself. This does not prove its cause.
+
+The bounded Bender process, including startup, warm-up and seven measured
+calls, took 72.6 ms vs 74.6 ms previous and 444.4 ms Julia. Both Bender
+images matched all eight return values and 1,177,795 print bytes.
+
+## Checking what a host or peer can observe
+
+* The [embedding check](scheduler-host-check.c) calls public `bender_loop1`
+  once at a time and compares all slots, the original PC and remaining
+  budget to direct interpreter replay at each of eight quantum yields. It
+  collects while the task is queued and checks both direct host interrupt/
+  acknowledge/resume and an interrupt posted inside a driven computation.
+* The [trace](scheduler-turn-trace.h) records the scheduler ID, original PC,
+  frame and stack bounds, remaining credits and ten typed slot values at
+  every interrupted pi frame. Number bits are preserved, and the result
+  array is compared by contents. The bounded on/off streams were
+  **40,205,176 bytes, byte-identical**: 201,003 interrupts at PC 14 and 22
+  at PC 18, all with zero remaining credits. The trace is separate from
+  timed builds and does not compare process-local pointer addresses.
+* The runnable peer and its timer completed during pi in all eight calls.
+  The experimental interpreter passed the quantum (16), external interrupt
+  (15), scheduler fairness (4), and run-next fairness (24) assertions,
+  including cross-lane messages while siblings run.
+
+[General screen and suite](results-2026-12-02/turn-driver.json) ·
+[Bounded screen and suite](results-2026-12-02/turn-bounded.json) ·
+[Bounded same-binary suite](results-2026-12-02/turn-bounded-switch-suite.json) ·
+[Bounded correctness receipt](results-2026-12-02/turn-bounded-checks.json).
+
+## Code placement control
+
+Rather than selecting the best timing block, a third build kept the ordinary
+`bender_loop1` implementation and compiled a second copy of its body for
+the bounded root driver in a separate Mach-O section. The scratch generator
+derives the two copies from the same scheduler source. The first isolated
+build improved matched pi **8.281 → 7.960 ms**. Paired printing time was
+1.009 [0.988, 1.030] relative to its unmodified runtime. However, Apple's
+linker warned that the new section containing unwindable functions lacked
+the `pure_instructions` attribute. That build is retained as an
+[intermediate layout diagnostic](results-2026-12-02/turn-isolated.json),
+not a deliverable. The `--isolated` command marks the section explicitly
+as `regular,pure_instructions`.
+
+## Reproduce
+
+On the measured ARM64 macOS setup, use the executor-enabled build, retained
+matched `candidate` and `suite-candidate` from the scalar-strip panel
+(including adjacent generated C and `pi.jl`), and a `peer` image from
+`run.py peer`. Use a new private destination for each screen:
+
+```sh
+python3 -I bench/micro/pi-sum/scheduler-turn-screen.py "$PI" "$OUT" --bounded
+python3 -I bench/micro/pi-sum/scheduler-turn-screen.py "$PI" "$OUT" --followup-suite "$SUITE"
+python3 -I bench/micro/pi-sum/scheduler-turn-screen.py "$PI" "$OUT" --switch-suite
+python3 -I bench/micro/pi-sum/scheduler-turn-check.py "$PI" "$PEER" "$OUT"
+```
+
+Omit `--bounded` to reproduce the first screen. `PI_FUSE_TURN` is a private
+switch in scratch-built binaries only.

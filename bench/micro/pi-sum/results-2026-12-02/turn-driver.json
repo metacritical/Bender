@@ -1,0 +1,1383 @@
+{
+  "screen": {
+    "authorship": "AI-authored scratch scheduler experiment",
+    "commands": [
+      [
+        "cc",
+        "-O2",
+        "-std=c99",
+        "-fvisibility=hidden",
+        "-fPIC",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-c",
+        "/Users/pankajdoharey/Development/Projects/janet/build/c/bender.c",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/previous.o"
+      ],
+      [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate-native/native.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/previous.o",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/previous"
+      ],
+      [
+        "cc",
+        "-O2",
+        "-std=c99",
+        "-fvisibility=hidden",
+        "-fPIC",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/fused.c",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/switch.o"
+      ],
+      [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate-native/native.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/switch.o",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/switch"
+      ],
+      [
+        "cc",
+        "-O2",
+        "-std=c99",
+        "-fvisibility=hidden",
+        "-fPIC",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-DPI_COUNT_TURNS",
+        "-c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/fused.c",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/witness.o"
+      ],
+      [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate-native/native.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/witness.o",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/witness"
+      ]
+    ],
+    "hashes": {
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/previous": "9371c1ac5289142c59d48e1bf1c841aac03c81c8053216ebd3c46d28b9b5d587",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/switch": "e52f244564b98bf5408a74ce95f15cf0fefcc2f84297ccabff4a25733f58a3f9",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/witness": "1a5bef1e52bd7e92052e81fbf136726065e3bf1f53d69e711152f24a2ccac3ec",
+      "/Users/pankajdoharey/Development/Projects/janet/build/c/bender.c": "8943e811596a58f0b6b8144cb054ed1ffff3f10e4cca34dad41e3f6ca2f059ca",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/fused.c": "3e6fd342d1270c4efe59729ab8c082f4f88ce465c63145556a3d365510b8d7b7",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate.c": "760d70012e77973328296c716465bb26f84c7c1f24b7736d80d24bafc64d0fb5",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate-native/native.c": "3469ee34784b89e8912204856382d1b18f602adc07c5c600e46dc9432cf00128"
+    },
+    "restarts": {
+      "bounce": 0,
+      "fuse": 201025
+    },
+    "blocks": [
+      {
+        "previous": {
+          "ms": [
+            14.687000075,
+            11.820000131,
+            10.268999962,
+            9.367999854,
+            8.523999946,
+            8.694000077,
+            8.309000172
+          ],
+          "wall_s": 0.5958522080909461,
+          "load": 4.08837890625
+        },
+        "bounce": {
+          "ms": [
+            18.288000021,
+            14.629999874,
+            12.000000104,
+            10.675000027,
+            9.304000065,
+            8.768999949,
+            8.312999969
+          ],
+          "wall_s": 0.6071615419350564,
+          "load": 4.08837890625
+        },
+        "fuse": {
+          "ms": [
+            8.059000131,
+            8.084999863,
+            7.661000127,
+            7.83999986,
+            7.679000031,
+            7.914999966,
+            7.956000045
+          ],
+          "wall_s": 0.0709434999153018,
+          "load": 4.08837890625
+        }
+      },
+      {
+        "previous": {
+          "ms": [
+            8.277999936,
+            8.059999906,
+            8.21999996,
+            8.125999942,
+            8.300000103,
+            8.217999944,
+            8.131999988
+          ],
+          "wall_s": 0.07216458301991224,
+          "load": 4.08837890625
+        },
+        "fuse": {
+          "ms": [
+            7.800000021,
+            7.904000115,
+            7.988000056,
+            7.80900009,
+            7.825999986,
+            7.806999842,
+            8.069999982
+          ],
+          "wall_s": 0.06917062518186867,
+          "load": 4.08837890625
+        },
+        "bounce": {
+          "ms": [
+            8.236000082,
+            8.373999968,
+            8.298000088,
+            8.436999982,
+            8.241999894,
+            8.27199989,
+            8.231000043
+          ],
+          "wall_s": 0.07216766709461808,
+          "load": 4.08837890625
+        }
+      },
+      {
+        "bounce": {
+          "ms": [
+            8.137000026,
+            8.468999993,
+            8.467999985,
+            8.443000028,
+            8.422999876,
+            8.234000066,
+            8.274000138
+          ],
+          "wall_s": 0.07245395891368389,
+          "load": 4.08837890625
+        },
+        "previous": {
+          "ms": [
+            8.318000007,
+            8.291000035,
+            8.272000123,
+            8.112999843,
+            8.231000043,
+            8.115000091,
+            8.129999973
+          ],
+          "wall_s": 0.07293549994938076,
+          "load": 4.08837890625
+        },
+        "fuse": {
+          "ms": [
+            8.259000024,
+            8.218000177,
+            7.840999868,
+            7.842000108,
+            7.86100002,
+            7.807000075,
+            7.88499997
+          ],
+          "wall_s": 0.06997354212217033,
+          "load": 4.08837890625
+        }
+      },
+      {
+        "bounce": {
+          "ms": [
+            8.308000164,
+            8.306999924,
+            8.149999892,
+            8.151000133,
+            8.166000014,
+            8.268999867,
+            8.17200006
+          ],
+          "wall_s": 0.07230458408594131,
+          "load": 4.08837890625
+        },
+        "fuse": {
+          "ms": [
+            8.074000012,
+            7.933000103,
+            7.952000014,
+            7.91000016,
+            7.765999995,
+            7.739999797,
+            7.762000198
+          ],
+          "wall_s": 0.06986899999901652,
+          "load": 4.08837890625
+        },
+        "previous": {
+          "ms": [
+            8.367000148,
+            8.172999835,
+            8.089000126,
+            8.026999887,
+            8.435999975,
+            8.361999877,
+            8.524000179
+          ],
+          "wall_s": 0.07266724994406104,
+          "load": 4.08837890625
+        }
+      },
+      {
+        "fuse": {
+          "ms": [
+            7.741000038,
+            7.769000018,
+            7.71200005,
+            7.630999899,
+            7.61500001,
+            7.685000077,
+            7.749999873
+          ],
+          "wall_s": 0.06787554197944701,
+          "load": 4.08837890625
+        },
+        "previous": {
+          "ms": [
+            8.405999979,
+            8.458999917,
+            8.326000068,
+            8.453000104,
+            8.110000053,
+            8.975999895,
+            8.415000048
+          ],
+          "wall_s": 0.07352420804090798,
+          "load": 4.08837890625
+        },
+        "bounce": {
+          "ms": [
+            8.241999894,
+            8.134000003,
+            8.251999971,
+            8.096999954,
+            8.20000004,
+            8.137000026,
+            8.24799994
+          ],
+          "wall_s": 0.07238583313301206,
+          "load": 4.08837890625
+        }
+      },
+      {
+        "fuse": {
+          "ms": [
+            7.635000162,
+            7.653000066,
+            7.905999897,
+            8.088000119,
+            8.21999996,
+            8.479999844,
+            8.360000094
+          ],
+          "wall_s": 0.0699809999205172,
+          "load": 4.08837890625
+        },
+        "bounce": {
+          "ms": [
+            8.976000128,
+            9.041999932,
+            9.01499996,
+            8.598000044,
+            8.575000102,
+            8.529999992,
+            8.369999938
+          ],
+          "wall_s": 0.07716395799070597,
+          "load": 4.08837890625
+        },
+        "previous": {
+          "ms": [
+            8.319000015,
+            8.519999916,
+            8.27599992,
+            8.240000112,
+            8.349000011,
+            8.111000061,
+            8.080000058
+          ],
+          "wall_s": 0.07219029101543128,
+          "load": 4.08837890625
+        }
+      },
+      {
+        "previous": {
+          "ms": [
+            8.12000013,
+            8.323000045,
+            8.293999825,
+            8.058000123,
+            8.064999944,
+            8.197000017,
+            8.051999845
+          ],
+          "wall_s": 0.07175791682675481,
+          "load": 4.08837890625
+        },
+        "bounce": {
+          "ms": [
+            8.557999972,
+            8.357999846,
+            8.44200002,
+            8.20000004,
+            8.261000039,
+            8.165000007,
+            8.387999842
+          ],
+          "wall_s": 0.073316500056535,
+          "load": 4.08837890625
+        },
+        "fuse": {
+          "ms": [
+            8.044000017,
+            7.812999887,
+            7.819999941,
+            7.690000115,
+            7.698999951,
+            7.745000068,
+            7.991000079
+          ],
+          "wall_s": 0.0686615000013262,
+          "load": 4.08837890625
+        }
+      },
+      {
+        "previous": {
+          "ms": [
+            8.504000027,
+            8.349000011,
+            8.358000079,
+            8.41800007,
+            8.089999901,
+            8.182000136,
+            8.12699995
+          ],
+          "wall_s": 0.07222670805640519,
+          "load": 4.08837890625
+        },
+        "fuse": {
+          "ms": [
+            7.889,
+            8.013000013,
+            7.76399998,
+            8.095999947,
+            8.089999901,
+            7.805000059,
+            7.71899987
+          ],
+          "wall_s": 0.06950320792384446,
+          "load": 4.08837890625
+        },
+        "bounce": {
+          "ms": [
+            8.445000043,
+            8.354999823,
+            8.315999992,
+            8.216000162,
+            8.13099998,
+            8.1509999,
+            8.192999987
+          ],
+          "wall_s": 0.07231841702014208,
+          "load": 4.08837890625
+        }
+      },
+      {
+        "bounce": {
+          "ms": [
+            8.905000053,
+            8.604999864,
+            8.300999878,
+            8.165000007,
+            8.231000043,
+            8.384000044,
+            8.498999989
+          ],
+          "wall_s": 0.07368883397430182,
+          "load": 4.08837890625
+        },
+        "previous": {
+          "ms": [
+            8.100999985,
+            8.088999894,
+            8.074000012,
+            8.138000034,
+            8.073000005,
+            8.553999942,
+            8.176999865
+          ],
+          "wall_s": 0.07184666604734957,
+          "load": 4.08837890625
+        },
+        "fuse": {
+          "ms": [
+            7.750999881,
+            7.709000027,
+            7.916999981,
+            7.870999863,
+            8.186999941,
+            8.99500004,
+            7.901999867
+          ],
+          "wall_s": 0.07060666591860354,
+          "load": 4.08837890625
+        }
+      },
+      {
+        "bounce": {
+          "ms": [
+            8.373999968,
+            8.325000061,
+            8.593000006,
+            8.239999879,
+            8.296000073,
+            8.239999879,
+            8.234000066
+          ],
+          "wall_s": 0.07254608301445842,
+          "load": 4.08837890625
+        },
+        "fuse": {
+          "ms": [
+            7.943999954,
+            7.93299987,
+            7.800000021,
+            8.054999867,
+            8.084000088,
+            8.104000008,
+            7.976999972
+          ],
+          "wall_s": 0.06986354081891477,
+          "load": 4.08837890625
+        },
+        "previous": {
+          "ms": [
+            8.325999836,
+            8.237999864,
+            8.336000144,
+            8.165000007,
+            8.089999901,
+            8.058000123,
+            8.068999974
+          ],
+          "wall_s": 0.07136654108762741,
+          "load": 4.08837890625
+        }
+      },
+      {
+        "fuse": {
+          "ms": [
+            7.873000111,
+            7.915999973,
+            8.176999865,
+            8.087000111,
+            8.084000088,
+            7.881999947,
+            8.300000103
+          ],
+          "wall_s": 0.07019029092043638,
+          "load": 4.08837890625
+        },
+        "previous": {
+          "ms": [
+            8.186999941,
+            8.954999968,
+            8.279999951,
+            8.284999989,
+            8.118999889,
+            8.116000099,
+            8.070999989
+          ],
+          "wall_s": 0.07228833297267556,
+          "load": 4.08837890625
+        },
+        "bounce": {
+          "ms": [
+            8.370000171,
+            8.523999946,
+            8.27199989,
+            8.319000015,
+            8.305999916,
+            8.569000056,
+            8.509000065
+          ],
+          "wall_s": 0.07319729099981487,
+          "load": 4.08837890625
+        }
+      },
+      {
+        "fuse": {
+          "ms": [
+            8.00199993,
+            7.745000068,
+            7.985000033,
+            7.825000212,
+            7.8540002,
+            7.683999836,
+            7.748000091
+          ],
+          "wall_s": 0.06862695887684822,
+          "load": 4.08837890625
+        },
+        "bounce": {
+          "ms": [
+            8.463999955,
+            8.343999973,
+            8.524999954,
+            8.249000181,
+            8.300999878,
+            8.181999903,
+            8.14800011
+          ],
+          "wall_s": 0.07243841607123613,
+          "load": 4.08837890625
+        },
+        "previous": {
+          "ms": [
+            8.801000193,
+            8.262000047,
+            8.203000063,
+            8.209999884,
+            8.044000017,
+            8.07500002,
+            8.080000058
+          ],
+          "wall_s": 0.07224062504246831,
+          "load": 4.08837890625
+        }
+      }
+    ]
+  },
+  "followup": {
+    "checks": {
+      "previous": {
+        "values": {
+          "recursion_fibonacci": "6765",
+          "parse_integers": "2002148758",
+          "userfunc_mandelbrot": "14791",
+          "recursion_quicksort": "0.48583715455486565",
+          "iteration_pi_sum": "1.6448340718480652",
+          "matrix_statistics": "0.8104067694291972",
+          "matrix_multiply": "251.759215809403",
+          "print_to_file": "100000"
+        },
+        "print_bytes": 1177795,
+        "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808"
+      },
+      "candidate": {
+        "values": {
+          "recursion_fibonacci": "6765",
+          "parse_integers": "2002148758",
+          "userfunc_mandelbrot": "14791",
+          "recursion_quicksort": "0.48583715455486565",
+          "iteration_pi_sum": "1.6448340718480652",
+          "matrix_statistics": "0.8104067694291972",
+          "matrix_multiply": "251.759215809403",
+          "print_to_file": "100000"
+        },
+        "print_bytes": 1177795,
+        "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808"
+      }
+    },
+    "blocks": [
+      {
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.532,
+            "parse_integers": 0.185,
+            "userfunc_mandelbrot": 0.197,
+            "recursion_quicksort": 2.237,
+            "iteration_pi_sum": 8.006,
+            "matrix_statistics": 452.383,
+            "matrix_multiply": 161.174,
+            "print_to_file": 21.438
+          },
+          "wall_s": 3.9203895409591496,
+          "load_before": 4.578125,
+          "load_after": 5.01220703125
+        },
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.523,
+            "parse_integers": 0.179,
+            "userfunc_mandelbrot": 0.184,
+            "recursion_quicksort": 2.2,
+            "iteration_pi_sum": 7.639,
+            "matrix_statistics": 449.024,
+            "matrix_multiply": 162.678,
+            "print_to_file": 21.639
+          },
+          "wall_s": 4.029467416927218,
+          "load_before": 5.01220703125,
+          "load_after": 4.8505859375
+        }
+      },
+      {
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.536,
+            "parse_integers": 0.18,
+            "userfunc_mandelbrot": 0.185,
+            "recursion_quicksort": 2.238,
+            "iteration_pi_sum": 7.712,
+            "matrix_statistics": 446.977,
+            "matrix_multiply": 164.037,
+            "print_to_file": 22.378
+          },
+          "wall_s": 3.960377542069182,
+          "load_before": 4.8505859375,
+          "load_after": 7.3447265625
+        },
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.535,
+            "parse_integers": 0.188,
+            "userfunc_mandelbrot": 0.186,
+            "recursion_quicksort": 2.274,
+            "iteration_pi_sum": 8.158,
+            "matrix_statistics": 453.12,
+            "matrix_multiply": 165.081,
+            "print_to_file": 21.407
+          },
+          "wall_s": 3.96344624995254,
+          "load_before": 7.3447265625,
+          "load_after": 8.19775390625
+        }
+      },
+      {
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.519,
+            "parse_integers": 0.187,
+            "userfunc_mandelbrot": 0.187,
+            "recursion_quicksort": 2.347,
+            "iteration_pi_sum": 8.018,
+            "matrix_statistics": 456.857,
+            "matrix_multiply": 164.765,
+            "print_to_file": 21.314
+          },
+          "wall_s": 4.020928959129378,
+          "load_before": 8.19775390625,
+          "load_after": 8.19775390625
+        },
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.535,
+            "parse_integers": 0.184,
+            "userfunc_mandelbrot": 0.185,
+            "recursion_quicksort": 2.243,
+            "iteration_pi_sum": 7.621,
+            "matrix_statistics": 450.853,
+            "matrix_multiply": 163.162,
+            "print_to_file": 22.192
+          },
+          "wall_s": 3.934834084007889,
+          "load_before": 8.19775390625,
+          "load_after": 7.94140625
+        }
+      },
+      {
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.52,
+            "parse_integers": 0.185,
+            "userfunc_mandelbrot": 0.19,
+            "recursion_quicksort": 2.269,
+            "iteration_pi_sum": 7.635,
+            "matrix_statistics": 446.567,
+            "matrix_multiply": 162.189,
+            "print_to_file": 21.515
+          },
+          "wall_s": 3.9225235420744866,
+          "load_before": 7.94140625,
+          "load_after": 7.70556640625
+        },
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.522,
+            "parse_integers": 0.178,
+            "userfunc_mandelbrot": 0.192,
+            "recursion_quicksort": 2.284,
+            "iteration_pi_sum": 7.989,
+            "matrix_statistics": 455.259,
+            "matrix_multiply": 163.621,
+            "print_to_file": 21.74
+          },
+          "wall_s": 3.992079166928306,
+          "load_before": 7.70556640625,
+          "load_after": 7.40869140625
+        }
+      },
+      {
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.541,
+            "parse_integers": 0.178,
+            "userfunc_mandelbrot": 0.187,
+            "recursion_quicksort": 2.239,
+            "iteration_pi_sum": 8.378,
+            "matrix_statistics": 453.563,
+            "matrix_multiply": 161.612,
+            "print_to_file": 21.492
+          },
+          "wall_s": 3.944586249999702,
+          "load_before": 7.40869140625,
+          "load_after": 7.40869140625
+        },
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.52,
+            "parse_integers": 0.179,
+            "userfunc_mandelbrot": 0.185,
+            "recursion_quicksort": 2.225,
+            "iteration_pi_sum": 7.615,
+            "matrix_statistics": 453.059,
+            "matrix_multiply": 165.21,
+            "print_to_file": 21.996
+          },
+          "wall_s": 3.981862625107169,
+          "load_before": 7.40869140625,
+          "load_after": 7.53564453125
+        }
+      },
+      {
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.533,
+            "parse_integers": 0.188,
+            "userfunc_mandelbrot": 0.186,
+            "recursion_quicksort": 2.286,
+            "iteration_pi_sum": 7.863,
+            "matrix_statistics": 451.346,
+            "matrix_multiply": 162.91,
+            "print_to_file": 22.156
+          },
+          "wall_s": 3.99673775001429,
+          "load_before": 7.53564453125,
+          "load_after": 7.33251953125
+        },
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.525,
+            "parse_integers": 0.179,
+            "userfunc_mandelbrot": 0.186,
+            "recursion_quicksort": 2.278,
+            "iteration_pi_sum": 8.22,
+            "matrix_statistics": 457.3,
+            "matrix_multiply": 165.948,
+            "print_to_file": 21.936
+          },
+          "wall_s": 4.016558750066906,
+          "load_before": 7.33251953125,
+          "load_after": 6.9853515625
+        }
+      },
+      {
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.537,
+            "parse_integers": 0.178,
+            "userfunc_mandelbrot": 0.186,
+            "recursion_quicksort": 2.344,
+            "iteration_pi_sum": 8.112,
+            "matrix_statistics": 458.735,
+            "matrix_multiply": 170.244,
+            "print_to_file": 21.784
+          },
+          "wall_s": 4.088096874998882,
+          "load_before": 6.9853515625,
+          "load_after": 6.505859375
+        },
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.541,
+            "parse_integers": 0.183,
+            "userfunc_mandelbrot": 0.184,
+            "recursion_quicksort": 2.285,
+            "iteration_pi_sum": 7.895,
+            "matrix_statistics": 451.398,
+            "matrix_multiply": 164.593,
+            "print_to_file": 22.163
+          },
+          "wall_s": 4.019016624893993,
+          "load_before": 6.505859375,
+          "load_after": 6.505859375
+        }
+      },
+      {
+        "candidate": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.539,
+            "parse_integers": 0.184,
+            "userfunc_mandelbrot": 0.193,
+            "recursion_quicksort": 2.262,
+            "iteration_pi_sum": 7.636,
+            "matrix_statistics": 450.938,
+            "matrix_multiply": 165.144,
+            "print_to_file": 22.205
+          },
+          "wall_s": 4.019101625075564,
+          "load_before": 6.505859375,
+          "load_after": 5.98486328125
+        },
+        "previous": {
+          "kernel_ms": {
+            "recursion_fibonacci": 0.541,
+            "parse_integers": 0.183,
+            "userfunc_mandelbrot": 0.192,
+            "recursion_quicksort": 2.278,
+            "iteration_pi_sum": 8.129,
+            "matrix_statistics": 456.522,
+            "matrix_multiply": 165.925,
+            "print_to_file": 21.53
+          },
+          "wall_s": 4.090680541004986,
+          "load_before": 5.98486328125,
+          "load_after": 5.66552734375
+        }
+      }
+    ],
+    "links": {
+      "previous": [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate-native/native.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/previous.o",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/followup/previous"
+      ],
+      "candidate": [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate-native/native.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/switch.o",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/followup/candidate"
+      ]
+    },
+    "hashes": {
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/followup/previous": "6c0ed0843a9b57373988568ead3bcdfa4b08d2b810dd39b43ac03767c0b6e038",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate.c": "bb9df73b8ee97225de694e8f0f5df8bdacd4f5735106ada6b8b5dd73c7d2da9f",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/suite-candidate-native/native.c": "40520370ea23df231d457e47541b3b376dba54125855cb569ae1b8913e2df79c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/previous.o": "6b2e7bc42f5ae3445eabb9e2488058d8f01f5480edc4affdb0f8ecb980b80d1e",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/followup/candidate": "975460b64dd788366cd94b40373c0754623a3749aef33362fe0980786475544e",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/switch.o": "499eca7bc0cdf10a1abf5edc825f240e9e2643893fe5a96acdff5de9effa46b9"
+    },
+    "matched": {
+      "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+      "blocks": [
+        {
+          "julia": {
+            "ms": [
+              4.356,
+              4.516208,
+              4.572584,
+              4.4765,
+              4.54125,
+              4.462333,
+              4.337416
+            ],
+            "wall_s": 0.9640497080981731,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "previous": {
+            "ms": [
+              8.568000048,
+              8.53799982,
+              8.365000132,
+              9.152000071,
+              8.682999993,
+              8.596000029,
+              9.028999833
+            ],
+            "wall_s": 0.07770029199309647,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "candidate": {
+            "ms": [
+              8.050000062,
+              8.382000029,
+              8.39000009,
+              8.017000044,
+              7.770000026,
+              7.806999842,
+              7.83700007
+            ],
+            "wall_s": 0.07377137499861419,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          }
+        },
+        {
+          "previous": {
+            "ms": [
+              8.181000128,
+              8.505000034,
+              8.436999982,
+              8.698000107,
+              8.376999991,
+              8.34200019,
+              8.361999877
+            ],
+            "wall_s": 0.07406158302910626,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "candidate": {
+            "ms": [
+              8.309999947,
+              8.045000024,
+              8.227000013,
+              7.902000099,
+              8.042000001,
+              7.836000063,
+              8.115000091
+            ],
+            "wall_s": 0.07254899991676211,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "julia": {
+            "ms": [
+              4.284333,
+              4.397875,
+              4.474583,
+              4.985875,
+              4.4065,
+              4.456625,
+              4.664875
+            ],
+            "wall_s": 0.4405544160399586,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          }
+        },
+        {
+          "candidate": {
+            "ms": [
+              7.991000079,
+              7.795999991,
+              7.951000007,
+              7.812999887,
+              7.631000131,
+              7.640999975,
+              7.828000002
+            ],
+            "wall_s": 0.07125391694717109,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "julia": {
+            "ms": [
+              4.346125,
+              4.428625,
+              4.29375,
+              4.282541,
+              4.414875,
+              4.337709,
+              4.374042
+            ],
+            "wall_s": 0.42965524992905557,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "previous": {
+            "ms": [
+              8.339999942,
+              8.202000055,
+              8.242999902,
+              8.150000125,
+              8.093999932,
+              8.114000084,
+              8.284999989
+            ],
+            "wall_s": 0.0722276249434799,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          }
+        },
+        {
+          "candidate": {
+            "ms": [
+              7.979999995,
+              8.020000067,
+              7.857999997,
+              7.85699999,
+              7.892000023,
+              7.947999984,
+              7.952000014
+            ],
+            "wall_s": 0.07107170787639916,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "previous": {
+            "ms": [
+              8.074000012,
+              8.388000075,
+              8.275000146,
+              8.323000045,
+              8.127000183,
+              8.338999934,
+              8.170999819
+            ],
+            "wall_s": 0.07226512487977743,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "julia": {
+            "ms": [
+              4.3005,
+              4.320458,
+              4.32275,
+              4.411125,
+              4.276542,
+              4.2845,
+              4.310667
+            ],
+            "wall_s": 0.4294768748804927,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          }
+        },
+        {
+          "julia": {
+            "ms": [
+              4.353083,
+              4.309208,
+              4.4205,
+              4.270125,
+              4.42875,
+              4.660334,
+              4.481584
+            ],
+            "wall_s": 0.42854625009931624,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "candidate": {
+            "ms": [
+              8.011999773,
+              7.992999861,
+              7.756000152,
+              7.696999935,
+              7.777999854,
+              7.826999994,
+              7.770000026
+            ],
+            "wall_s": 0.07109175017103553,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "previous": {
+            "ms": [
+              8.042000001,
+              8.415000048,
+              8.39299988,
+              8.33800016,
+              8.17200006,
+              8.332999889,
+              8.175000083
+            ],
+            "wall_s": 0.07194887497462332,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          }
+        },
+        {
+          "previous": {
+            "ms": [
+              8.233000059,
+              8.131000213,
+              8.059999906,
+              8.069999982,
+              8.453999879,
+              8.061000146,
+              8.131999988
+            ],
+            "wall_s": 0.07160179107449949,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "julia": {
+            "ms": [
+              4.329083,
+              4.320542,
+              4.330958,
+              4.332125,
+              4.50575,
+              4.282209,
+              4.256917
+            ],
+            "wall_s": 0.433592583052814,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          },
+          "candidate": {
+            "ms": [
+              8.013000013,
+              7.978999987,
+              7.80900009,
+              7.813999895,
+              7.715000072,
+              7.793999976,
+              7.738000015
+            ],
+            "wall_s": 0.07076483406126499,
+            "load_before": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ],
+            "load_after": [
+              4.578125,
+              4.0439453125,
+              3.4365234375
+            ]
+          }
+        }
+      ],
+      "hashes": {
+        "/opt/homebrew/bin/julia": "a0b6a627edbb61bc96729d1333484d26e1a72014d18ccf4daa4107760044997c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/pi.jl": "94c2dfa193f6c16abc8420fe7cf4a29a8041a2f54b99d3c429534a069b8514c6",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/previous": "9371c1ac5289142c59d48e1bf1c841aac03c81c8053216ebd3c46d28b9b5d587",
+        "/usr/bin/env": "75690864f0e7397db05bcc0f4439915559ce24c2d834d530e4e619c14b938556",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/switch": "e52f244564b98bf5408a74ce95f15cf0fefcc2f84297ccabff4a25733f58a3f9"
+      },
+      "argv": {
+        "julia": [
+          "julia",
+          "--startup-file=no",
+          "-t1",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/pi.jl"
+        ],
+        "previous": [
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/previous"
+        ],
+        "candidate": [
+          "/usr/bin/env",
+          "PI_FUSE_TURN=1",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/turn-driver/switch"
+        ]
+      }
+    }
+  }
+}

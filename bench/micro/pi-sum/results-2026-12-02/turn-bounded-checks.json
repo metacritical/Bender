@@ -1,0 +1,32 @@
+{
+  "suite-p2-runnext-fair": "24/24 passed",
+  "suite-interrupt": "15/15 passed",
+  "suite-sched-fairness": "4/4 passed",
+  "suite-quantum": "16/16 passed",
+  "host": "host checks: 8 parked turns, queued GC, direct and driven interrupt/ack/resume passed",
+  "peer": [
+    "peer 1.6448340718480652 0.160000 0.364000 16.921000",
+    "peer 1.6448340718480652 0.063000 0.405000 11.823000",
+    "peer 1.6448340718480652 0.066000 0.575000 9.848000",
+    "peer 1.6448340718480652 0.070000 0.715000 12.148000",
+    "peer 1.6448340718480652 0.088000 0.532000 11.284000",
+    "peer 1.6448340718480652 0.074000 0.254000 9.905000",
+    "peer 1.6448340718480652 0.064000 0.352000 8.754000",
+    "peer 1.6448340718480652 0.058000 0.602000 8.083000"
+  ],
+  "trace": {
+    "bounce": {
+      "bytes": 40205176,
+      "sha256": "37b11bbcb8fd901186e79155aa3193f8cb3f5a5abf7943eb5b86460de8c9e041"
+    },
+    "fuse": {
+      "bytes": 40205176,
+      "sha256": "37b11bbcb8fd901186e79155aa3193f8cb3f5a5abf7943eb5b86460de8c9e041"
+    }
+  },
+  "parks_by_original_pc": {
+    "14": 201003,
+    "18": 22
+  },
+  "trace_header_sha256": "dbd0c5e9ceacd27777eba3472a77590ac43b1f6331e8f7d79983c04ad628e21f"
+}
