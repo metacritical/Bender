@@ -1,0 +1,56 @@
+{
+  "authorship": "AI-authored exact replay of the staged cache-hit artifact",
+  "hit": {
+    "result": "1.64492406689824",
+    "number_bits": "3ffa519be5fbb345",
+    "native_return_exits": 4,
+    "first_result_ms": 3.623917,
+    "first_native_ms": 253.402334,
+    "emit_ms": 9.179917,
+    "load_lookup_ms": 177.073834,
+    "verify_install_ms": 0.013042,
+    "status": "installed",
+    "calls": 5,
+    "first_native_call": 2,
+    "entries": 2012,
+    "ops": 3202024,
+    "jit_ms": 249.467,
+    "cold_calls_ms": 1.473167,
+    "after_threshold_calls_ms": 1.155,
+    "compile_link_ms": null,
+    "compiler_invocations": 0,
+    "process_ms": 261.90266688354313,
+    "cache_status": "hit",
+    "cache_key": "c3ee390e41d0caabfcf8c3e07f83eacd94ff9d17d167d7c6d4b9c376a1341620",
+    "cache_lookup_ms": 62.7549581695348,
+    "cache_publish_ms": null,
+    "cache_published": false
+  },
+  "staged_sha256": "b23e7be9281350ed26bdbaefc086e0854362a9d6cc21d69dfa0e5a0719e1f736",
+  "trace_sha256": "b0f08fc4a830566e475305b58bd68921fff43386a791dc9147254e6bdac25169",
+  "observed": {
+    "completed": 14,
+    "parks": 27,
+    "entries": 177,
+    "divide_exits": 136,
+    "latch_pcs": [
+      9
+    ],
+    "result_bits": {
+      "empty-neg-zero": "8000000000000000",
+      "one-pos-subnormal": "3ff0000000000000",
+      "one-neg-subnormal": "3ff0000000000000",
+      "narrow": "40029130c4858601",
+      "sole-credit": "3fec68937c20087e",
+      "width-minus-one": "3ffe31864cfdc38c",
+      "width": "3fec638c99fb871f",
+      "width-plus-one": "3fec640a9febaec0",
+      "multi": "3ffe49ac5e00b082",
+      "near-bound": "3df198c1e1a6fb5f",
+      "unmetered": "3ffc41ce009622f3",
+      "preset-first": "3feacf501526b8d4",
+      "preset-retry": "4002b3d40549ae34",
+      "start-zero": "7ff0000000000000"
+    }
+  }
+}
