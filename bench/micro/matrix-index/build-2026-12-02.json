@@ -1,0 +1,627 @@
+{
+  "authorship": "AI-authored matrix index screen under user direction",
+  "cwd": "/Users/pankajdoharey/Development/Projects/janet",
+  "revision_at_receipt": "32bd64253f175f00cd8b0491ce82908c5d93c283",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+  "settings": {
+    "BENDER_TOOLS": "/Users/pankajdoharey/Development/Projects/janet/tools",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_SCALAR_STRIPS": "1",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_TIMESLICE": "1"
+  },
+  "patch": [
+    "patch",
+    "-f",
+    "-F",
+    "0",
+    "-s",
+    "-o",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/perf.ben",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/upstream/bender/perf.ben",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/matrix-index/index.patch"
+  ],
+  "archive_sha256": "978099793d344714edf57f34606e2645897dcf14271c9cc4e6a1b5d22058060c",
+  "input_sha256": {
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/upstream/bender/perf.ben": "000c61e0c4535d7551d6e9637c83edfd1243a2e7e78c337f35bcb705886c5aca",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/perf.ben": "0c04f77224b630d04f84b873491c4903778beab93483b717e03fd4bc6eb0bae2",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt.a": "978099793d344714edf57f34606e2645897dcf14271c9cc4e6a1b5d22058060c",
+    "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt-vm": "ded405786dd454d1ecc21061083775bd253ccf3c95473eee2bd50b94d0ee95a5",
+    "/usr/bin/cc": "b8763cf250e607a778bb4603cecb5b90338814d0a3dfcba0d57b1de242f610e9",
+    "/Users/pankajdoharey/Development/Projects/janet/build/bender.h": "792c6ff45809e6d6e61828f55ebfad94f6a2a051e844e73691ce7956b90b1d8a",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/matrix-index/index.patch": "77c052c58631a9d8f7550080a2cef6215a75d614987a55d7913082d246967a7d",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/matrix-index/build.py": "6c93a3b30438c2c3e4a27434a639cae10a7783b10e4e8c1f7c327c26a3671b67",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/matrix-index/exact.ben": "fab24dfd834b34a006265d3cc71409d7dd20ddf11b3be173d13a255b7e414d76",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/matrix-index/counters.ben": "dcd409fce2f347df9f34b8df1969c9cdd1c75190002e842a20de05356669c88c",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender-native-cfun.h": "aea13471278bc1d8a0d7ace0594832e3b04717f6648d94d72d663566a7fb5881",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender-native-known-call.h": "4daa460652e3884b3370daabf833dd64d1705884f4862f3b28f607ae08559cf5",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender-native-poll.h": "eb11580dfea64ff0f3e7581ecf97ca47ed4b9c9e431f5961dc1d6757da8528f7",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender-native-private.h": "3afe334187d4747c333d2e8f0fd65a08bc2bad1fb9f0a89dec397be5e42cd1fa",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender-native-v2.h": "263c2b2096baa30aab14634e6053eb7cb0f8e6788e528e6214a462cf654161e8",
+    "/Users/pankajdoharey/Development/Projects/janet/src/include/bender.h": "b786c4f327c3f03b51711fcbe95968577372b7ab5140813e6b0e670391eac6b0",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/amalg.ben": "3d2f8bd188a0558bad33931d16e703eb9b47b12645dd10811604eaf325ea7577",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bender-diff.ben": "4f3c5fc4f5a2a2fcfefad3a3282b67094615155d245ab111e23b514f011bafb7",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bytecode-compat.ben": "850a2782684298af5773d37965eb8700949689aeedc28ca9519ec2af0ed61f2d",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bytecode-private-call-verify.ben": "44e9bf19c4ef08efd2cbd877b50977314d280217a72b2a76f86b4f4c92aff08c",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bytecode-range-verify.ben": "a13d9d55fcd69715f521df25d96828547486b4cee405bf03b3df79e9096a26d3",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bytecode-rep-snapshot.ben": "c9c88b7e08d75b584378e9609bb8327bef7c05f966cd6d4e94d2b16df0f68e7c",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bytecode-rep-verify-c1.ben": "d49009dda9214cc99f675296dddecbdd25e43acc3fb6d1335ac5efaae82d1c25",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bytecode-rep-verify-c2.ben": "2e6be261f40d24ef236526ffb034298fd08bc18238042803989b336800cae4ed",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bytecode-rep-verify-c3.ben": "8c0711bacdbc17770ef1797f3c5480db994340764b474b81b42b1c78cb8ee213",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bytecode-rep-verify.ben": "2d239b7e87a9b095e9f3a2bfe6a93e76eb3194137e0699a5d9566662e34f0a89",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bytecode-type-verify.ben": "62499e483dd2d6d1e866bcd780f210e626bed18f5ded8eea3ba2561f1aa01ee1",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bytecode-types.ben": "bfdb6ab7245b62dccc906306c2683b52166a8d7b06db0d1e678102c3a84f1c2b",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/bytecode-write-tags.ben": "64929d58a7083edee39d9438bc72a66fb9c4cc48d4edcc493212e193073d052c",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-cli.ben": "759abb4ae8b5ea7d6fc5810e9683ba71125fde29134552a8801bf642f6fd3600",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-ctypes.ben": "a4e760083d38e058d60f56c778c71eca7cea1d51ea2663a9ca0ebfebc48a12a7",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-dce.ben": "97c50f4c1f7aaa6ef789ee6e4d97db042d6c96cde4fefda0b0362c76089342ec",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-dispatch.ben": "f6b6d8d32ed558dee8c09a3b5b155f6bcc7b5c8ca7f8797e4afe3c07f137d768",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-emit-native.ben": "ff83807a6b8cb101fe9ac942106cc25b274b37ac6e27009ae45b95d379939379",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-executors.ben": "c46ffa7bd26d00f5ec9f272acfb9f5dd9d887979b360e191538d2f41eeb75b86",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-ffi-alias.ben": "df01ea18334b8b70f7f0cac69206e3309c78a1ff6547c03c4f1d7d19d0da896a",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-ffi-census.ben": "d83f5c2de970dafa5e95c8774dfa9c44ad067b621872a476835f8e565b309482",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-graph.ben": "90af986852d743e71076e780b5193285664fccd85e6f5f40c4f62c36f23ae017",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-hints.ben": "fb3dbfc0cc0834c9bcc7318f6a944847b9ba806eed87fd373974809186c53925",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-inference.ben": "9907a15163a7eb558997af8e5590a33663fdefe526f35974eb3271f6e7557392",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-linkage.ben": "baac0cf8785fd1498bb93578d928822b2254b0e4a4dd7e900d894b6f9902aa11",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-native-lib.ben": "d8b23db35b01137369ee89fba4c02f33820847fd50c1c032b6c0db58e4d4b401",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-profile-identity.ben": "1d292fae13eeb3531bb6b6f519c11c1a3481cc3cb96d22ba7cfc1ee07290ebf5",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-profile.ben": "60696a75250a1a3720f3853d09bf1aac0ee37eacfc6cffbb9a4c2ffcc3c0d21d",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-registry.ben": "07a8b48244ea6d6076b6b371a459eee0ddf575582c6453aff5b17bace86eeed8",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-state.ben": "23d015192b644cd1e979aaa9cbaade51a47f46fc02b4a692c6cefe011efe8087",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-superops.ben": "5f0d832fa12ed11fb98f088bddafa6af64ab42cf0b8b2144c207542657ce6fd2",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-tier-a-flow.ben": "2b927aba7e29693465bb0163c02f1dea76f69a576679fd59ca208058a434f72c",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-tier-a-ops.ben": "51fdd5ded6de56fa6106d0cc7f16bec1e4fc19bdc0da391366d5a69921a01937",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-tier-a.ben": "99f7706ba64f0feb80cde1e20f246caeb9882c72002398a1e3cca59cb72e94b5",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-units.ben": "592ce7f9f358d862d8654ebf7ad246db37174a798a63ed8b507d1a2a23750f55",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-walk.ben": "a2d30bf3555fb6e03ecb5fa892f79a28df64e84dff762073f5e34645206545e1",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph-wrappers.ben": "8b31fcc4f6f2ce675a9019f4e9c52a7e43c9929b24b01777f4b034218f7529d4",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/callgraph.ben": "2735fced04ef39ac4e5ba8924ee9a1cbb3ad60f3ce1cd4f1787eba14526b56a7",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/dce-crosscheck.ben": "e75fbe66eb2640f492b15940388c6a042e8c15991bdb1c612f9f05326935b320",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/fiber-c-test.c": "3eb5bd266132096d0047a9d50dfef79b307bd79adef96cde986639c42c0e03bb",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/gendoc.ben": "043c7c1602bb6c7238acfa9f063f59cc42f1782c34e4ff6258703378ff44e75d",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/infer.ben": "9a1ac13c479991806585c9bd881b80a0d5b8451da0d2172c613b3f082223b287",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/jit-executor-unit.ben": "e81d127c772dce24a30170d080af889943a6ebfbc88b0577202b22d315c4a0d8",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/linguist_grammar.ben": "f3a32c24bb42c64b2d79903e718d8aab0a97058074ac642fbdedd73a726af4c6",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/loop-executor-call.ben": "94fa7834124ad687729a2f8e365fe3ccf86e04a4d9e18e7120c2c461ea94bef8",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/loop-executor-shift.ben": "11ed30627f927a9cebb617fd932b5d4a8d345b1f9b584bc58dd565de9c3295a8",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/loop-executor-tvec.ben": "45878cbb9e3c686872bfa867bdf6d5ae1954c480febc7f6a125781e0edf9eb2f",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/loop-executor.ben": "87f86edcba0b5a29b38ae966c91ec3f6f70f4139f62951b33b583d009d302eb5",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/mkimage.ben": "0ef3c9aabecbb1a83997eb1f335c44f098d4d89a54063ed917d59e36fbfbb065",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-backend-arm64.ben": "15cf8d8514eef1b5a3cbf87b0b6ee1378bbe4feab836b5551aa6e4a43edff070",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-backend-c.ben": "74c390e8d20507d69c2c9c74baf4c1e1caf4c54f45a872512f38959909911b7c",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-backend-common.ben": "3bd6f5bf0a59a301d1e94d6f2742798f0190fb00a34922b0fead9f611b331dfa",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-backend-llvm.ben": "b18d4b7df14c18f8540666b7c7fc9653faedd1f6ccac0809ba97a230dfcba55f",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-bit-immediate.ben": "d4e6955014679c2983f346b0bbd8f4a32488eb8211012f693eb29f7e620b1814",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-captured-state-leaf.ben": "b48b9bf33a03e5362b755e003e654d8a6aa9b3896f758739e8ee1d9410651ead",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-captured-state-production.ben": "79a574848f47a3fab274b41c5f19bb90306efb09658658556ef9ac966022833f",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-divide.ben": "127ad860e3ddfb29320b641c139834d42cc9223ee9eaa3d69ba96130287d7a0c",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-inline-tree.ben": "97fbd30fde2dc62a6042e30dcf4e5669ae2bbde87d8cca7a02b6cd0c13ff8638",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-inline.ben": "398ebe3984934fa948f7316d0cd09a7b14b75ea7500355d2898d9ed35809e56d",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-known-call.ben": "704af7fd523282abbc09c790d54dabdb3a9c0e3ba8fc0ea1cb2ad39e20abdb4c",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-main-region.ben": "f17afeddbc85c5fb911eb707aaef2e7a61c91268d91a86f25f9ab926e71327d5",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-main-select.ben": "359dd8332f3f40d5490627495afc0158c65d91ae8203f59f2d91d83ec8539c45",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-mandel-region.ben": "e174b17c2036ffbfa933496b32d5b44c74a77548f0d97c6b29575f9d559580e5",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-numeric-loop.ben": "0e89e7dad3b65140b11a53cc098188bad329a23a5364d0d9aade4a711e9094cf",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-pc0-entry.ben": "7eaa847ccc1d74f14d447e976c605fdf3cd35ee690bee15d42ede8c5d55b819a",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-private-call.ben": "5f1fdb6501151c1829dde206e8cd44be2142233e34f905e8f406f4c3308c53dd",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-pure-leaf.ben": "694501f3490cf4ae5b3336f18ab324cd7c60181cc5a013f072732442e049b5fb",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-region-accumulate.ben": "944af9f8afdc13d573034818e48a7c9f083ee800bd7bb62ee61610927a3fb66d",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-region-core.ben": "0634f449c2f3eca4f5aa8462f26c9ab91a3aefd37492df141a62de4b38d96ac1",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-region-emit.ben": "c034829bf2ab22aaeb26d6c9cd6c47cd4329f273a9cb60b59f644d4eded28c62",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-region-loop.ben": "3ef2671abc37b967d473a5141fcd601328102dac58f079d681eafeb145ec4298",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-region-proof.ben": "7bcec95f8ec26b78ad050e8431a35c608b8b8f4b29a7964283132b74381c6a12",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-scalar-loop.ben": "2d81c41d0b18b1b2ccd7dece220db7b24f0a8437f15aa3f5c4881e1dea91728d",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-scalar-strip.ben": "367a4c9dbfb931deb60437ebf390b2bf4238b243fbb34c8150be907e0712a976",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-spec-cfun.ben": "ca1209ce867285de1b590e0b61e961b545224ddcc31c5ed96140a9943ac6a73b",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-spec.ben": "f759def440653995e3e57770a90089122cf84b838f8a98675a27363115c850c1",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-tuple-dot.ben": "ff5593b8e6ef1526a575c6765d7494d4376a035f45ff87a9395b9c3ae30de61c",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-tuple-read.ben": "9fc700427330c80e82db12bd2e63ec536ea0bb046f6d27b3faf7c135bd49dabe",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-tvec-bounds.ben": "d82316bd8947cf2c04398a207fc3ccc9ec203c177e83f1aec1015e1ecbc9ae20",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-tvec-cfg.ben": "e46ef0f83116ccb25fda2f695fbc4fb8057762a38713792e85c13ed853cf8a47",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-tvec-decode.ben": "4b275a2c5a927b4fd53822d6037255609aa4e0c70ef620cdca3154277718804e",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-tvec-loop.ben": "46f04e28b86fbbe491df175443fd373bf07baf24807dab9171bc4aec4b78faa3",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-tvec-resident.ben": "4873918c61e1c2770b73d0c85d69a7cbcbb519b6542a0dcfa2cc7aecbe25376c",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-typed-body.ben": "bd38d2cf90b07b3d5644587307f6bc2ebafafcf3519a16c0f88a5be14f38c03d",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-typed-c2.ben": "8c30f5e3d0353525bcf386c82bf055c9de4fafef79b57068162801f6534ad332",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-typed-c3.ben": "fde1359ccedcce6379a6f78f54ed81bc6d7b96bb61fcc27c740f9c7d3900fefc",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/native-typed-cfg.ben": "8a14b93ccba3fd572fa735b726626651b254c4f18926bdced6e075fd173b95ac",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/patch-header.ben": "57a8c1ad67078ffae1671c62b24f8305677c5fdbc93d66b37a17c1445426f6a5",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/profile-divergence.ben": "16fe84bfe1bb2ebae4dc5ade82d8885f8c63eb00783b3360d8dbaa8c7aa287ab",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/profile-merge.ben": "7c53f040a2be215398f218a8b986fcc4bcb86626d538a980b2c4224818aed187",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/removecr.ben": "0f73560d972ad6ca9a2b308412dc62daa6fd032ef288dec5271b37478d8f6dd0",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/symcharsgen.c": "313f18ff81477d6176e8ffcb2c2eaa39612e755931a7c1a2caa1a7b0683cd426",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/tm_lang_gen.ben": "16266001a7dc37207bdbe79cdede93cbd5ae8aacd4b8052e181c4403a2c02ff7",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/update_copyright.ben": "6254cab2fb69e20bc3dd5e542948a2564e33276ce8c62a5be4c881b07eb94034",
+    "/Users/pankajdoharey/Development/Projects/janet/tools/work-profile-template.c": "fedb25fcb1871b113ce5ce6ab5ccf9536780e4a8feecda282f943a20196d8ceb"
+  },
+  "builds": {
+    "baseline": {
+      "emit": [
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt-vm",
+        "--aot",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/upstream/bender/perf.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-c",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline"
+      ],
+      "link": [
+        "/usr/bin/cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline-native/native.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline"
+      ],
+      "sha256": {
+        "baseline": "be1100a07e13aa12adaba79c518b51402b9f012a848afbdfc49a0e59ba749d00",
+        "baseline.c": "7da3057731d6499bcd5b7a02ed2c9c95c7c7faa298e75517bf0d41ef55c94b60",
+        "native.c": "40520370ea23df231d457e47541b3b376dba54125855cb569ae1b8913e2df79c"
+      }
+    },
+    "candidate": {
+      "emit": [
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt-vm",
+        "--aot",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/perf.ben",
+        "--native",
+        "--no-auto-pgo",
+        "-c",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate"
+      ],
+      "link": [
+        "/usr/bin/cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate-native/native.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate"
+      ],
+      "sha256": {
+        "candidate": "908d61fb8ce8eb703a8315eb7ca0e77963e75615bfaa89c09b99e33e30f90389",
+        "candidate.c": "f9cb77f34611558b5e5ad394679a0e46faed752b0af70cf7328e629b351e4655",
+        "native.c": "b5785dd919a58b8a659a8953967d254a29d238080dd98c27c0d5620c452b0a6a"
+      }
+    }
+  },
+  "native": {
+    "manifest": [
+      "2 timeit",
+      "5 mandel",
+      "6 mandelperf",
+      "8 sortperf",
+      "9 pisum",
+      "10 fill-rand!",
+      "12 randn!",
+      "13 fill-randn!",
+      "14 matmul!",
+      "15 gram!",
+      "16 trace4",
+      "17 mean",
+      "18 sample-std",
+      "19 randmatstat",
+      "21 buffer-rand!",
+      "22 randmatmul",
+      "23 printfd"
+    ],
+    "static_sites": {
+      "matmul!": {
+        "NX_EDGE();": 4,
+        "bender_native_poll(1)": 22,
+        "bender_native_core_predicate_polled(": 3,
+        "case BENDER_ARRAY:": 3,
+        "NX_ARRAY_PUT(": 2
+      },
+      "gram!": {
+        "NX_EDGE();": 3,
+        "bender_native_poll(1)": 15,
+        "bender_native_core_predicate_polled(": 2,
+        "case BENDER_ARRAY:": 2,
+        "NX_ARRAY_PUT(": 1
+      },
+      "randmatstat": {
+        "NX_EDGE();": 3,
+        "bender_native_poll(1)": 166,
+        "bender_native_core_predicate_polled(": 29,
+        "case BENDER_ARRAY:": 29,
+        "NX_ARRAY_PUT(": 10
+      }
+    },
+    "unchanged_native_c_outside_matrix_statistics": true
+  },
+  "probe": {
+    "settings": {
+      "BENDER_TOOLS": "/Users/pankajdoharey/Development/Projects/janet/tools",
+      "BENDER_NATIVE_EXECUTORS": "1",
+      "BENDER_NATIVE_SCALAR_STRIPS": "1",
+      "BENDER_NO_PROFILE": "1",
+      "BENDER_TIMESLICE": "1",
+      "BENDER_ROOT_TURN_REUSE": "1"
+    },
+    "exactness": {
+      "exact": {
+        "sha256": "9e9bfd315baac7b79fffc828203a31d26c3c4afa1aec48b9966d6d212b8fa919",
+        "records": 433,
+        "values": 5319,
+        "bytes": 46631,
+        "files": [
+          "baseline.exact.vm.bin",
+          "baseline.exact.native.bin",
+          "candidate.exact.vm.bin",
+          "candidate.exact.native.bin"
+        ]
+      },
+      "intermediates": {
+        "sha256": "c11bb86db105dc2c5f87869cdf8db9e52282a988655e6dc56ee5237f609ddee0",
+        "records": 716,
+        "values": 36806,
+        "bytes": 301952,
+        "files": [
+          "baseline.intermediates.vm.bin",
+          "baseline.intermediates.native.bin",
+          "candidate.intermediates.vm.bin",
+          "candidate.intermediates.native.bin"
+        ]
+      }
+    },
+    "executor_counters": {
+      "baseline": {
+        "12": {
+          "entries": 4841,
+          "backedges": 1100,
+          "fallbacks": 0,
+          "ops": 42400,
+          "exits": 2628,
+          "continuations": 0
+        },
+        "13": {
+          "entries": 0,
+          "backedges": 0,
+          "fallbacks": 0,
+          "ops": 0,
+          "exits": 0,
+          "continuations": 0
+        },
+        "14": {
+          "entries": 5214,
+          "backedges": 355301,
+          "fallbacks": 0,
+          "ops": 4420717,
+          "exits": 176,
+          "continuations": 0
+        },
+        "15": {
+          "entries": 943,
+          "backedges": 63746,
+          "fallbacks": 0,
+          "ops": 759145,
+          "exits": 82,
+          "continuations": 0
+        },
+        "16": {
+          "entries": 0,
+          "backedges": 0,
+          "fallbacks": 0,
+          "ops": 0,
+          "exits": 0,
+          "continuations": 0
+        },
+        "17": {
+          "entries": 49,
+          "backedges": 56,
+          "fallbacks": 0,
+          "ops": 481,
+          "exits": 48,
+          "continuations": 0
+        },
+        "18": {
+          "entries": 0,
+          "backedges": 0,
+          "fallbacks": 0,
+          "ops": 0,
+          "exits": 0,
+          "continuations": 0
+        },
+        "19": {
+          "entries": 0,
+          "backedges": 0,
+          "fallbacks": 0,
+          "ops": 0,
+          "exits": 0,
+          "continuations": 0
+        }
+      },
+      "candidate": {
+        "12": {
+          "entries": 4841,
+          "backedges": 1100,
+          "fallbacks": 0,
+          "ops": 42400,
+          "exits": 2628,
+          "continuations": 0
+        },
+        "13": {
+          "entries": 0,
+          "backedges": 0,
+          "fallbacks": 0,
+          "ops": 0,
+          "exits": 0,
+          "continuations": 0
+        },
+        "14": {
+          "entries": 5214,
+          "backedges": 355301,
+          "fallbacks": 0,
+          "ops": 3773605,
+          "exits": 176,
+          "continuations": 0
+        },
+        "15": {
+          "entries": 943,
+          "backedges": 63746,
+          "fallbacks": 0,
+          "ops": 706456,
+          "exits": 82,
+          "continuations": 0
+        },
+        "16": {
+          "entries": 0,
+          "backedges": 0,
+          "fallbacks": 0,
+          "ops": 0,
+          "exits": 0,
+          "continuations": 0
+        },
+        "17": {
+          "entries": 49,
+          "backedges": 56,
+          "fallbacks": 0,
+          "ops": 481,
+          "exits": 48,
+          "continuations": 0
+        },
+        "18": {
+          "entries": 0,
+          "backedges": 0,
+          "fallbacks": 0,
+          "ops": 0,
+          "exits": 0,
+          "continuations": 0
+        },
+        "19": {
+          "entries": 0,
+          "backedges": 0,
+          "fallbacks": 0,
+          "ops": 0,
+          "exits": 0,
+          "continuations": 0
+        }
+      }
+    }
+  },
+  "image_driver": {
+    "baseline": {
+      "check": "check,0.17401073107578868",
+      "executor_counters": {
+        "12": {
+          "entries": 543,
+          "backedges": 121,
+          "fallbacks": 0,
+          "ops": 4758,
+          "exits": 300,
+          "continuations": 0
+        },
+        "13": {
+          "entries": 209,
+          "backedges": 200,
+          "fallbacks": 0,
+          "ops": 1633,
+          "exits": 8,
+          "continuations": 0
+        },
+        "14": {
+          "entries": 581,
+          "backedges": 40317,
+          "fallbacks": 0,
+          "ops": 502688,
+          "exits": 8,
+          "continuations": 0
+        },
+        "15": {
+          "entries": 101,
+          "backedges": 7077,
+          "fallbacks": 0,
+          "ops": 84446,
+          "exits": 4,
+          "continuations": 0
+        },
+        "16": {
+          "entries": 20,
+          "backedges": 60,
+          "fallbacks": 0,
+          "ops": 568,
+          "exits": 4,
+          "continuations": 0
+        },
+        "17": {
+          "entries": 4,
+          "backedges": 4,
+          "fallbacks": 0,
+          "ops": 36,
+          "exits": 4,
+          "continuations": 0
+        },
+        "18": {
+          "entries": 1,
+          "backedges": 2,
+          "fallbacks": 0,
+          "ops": 23,
+          "exits": 1,
+          "continuations": 0
+        },
+        "19": {
+          "entries": 30,
+          "backedges": 62,
+          "fallbacks": 0,
+          "ops": 2949,
+          "exits": 0,
+          "continuations": 0
+        }
+      },
+      "emit": [
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt-vm",
+        "/Users/pankajdoharey/Development/Projects/janet/tools/mkimage.ben",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline-driver.ben",
+        "--native",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline-native/native-names.txt",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline-driver.c"
+      ],
+      "link": [
+        "/usr/bin/cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline-driver.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline-native/native.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/baseline-driver"
+      ],
+      "sha256": {
+        "baseline-driver.ben": "0200674fbe737bfa4afd32aa87f4047e090341dcdda4710539cb26067c7dc27c",
+        "baseline-driver.c": "fbfa9af0bcc0860d79e53ff187e610a2d9c03872bfa43899549f7d121791b730",
+        "baseline-driver": "07e26fbe0c8d73ee092fbd2add7633e991f89f618fbefec25f831370b5f52014"
+      }
+    },
+    "candidate": {
+      "check": "check,0.17401073107578868",
+      "executor_counters": {
+        "12": {
+          "entries": 543,
+          "backedges": 121,
+          "fallbacks": 0,
+          "ops": 4758,
+          "exits": 300,
+          "continuations": 0
+        },
+        "13": {
+          "entries": 209,
+          "backedges": 200,
+          "fallbacks": 0,
+          "ops": 1633,
+          "exits": 8,
+          "continuations": 0
+        },
+        "14": {
+          "entries": 581,
+          "backedges": 40317,
+          "fallbacks": 0,
+          "ops": 428863,
+          "exits": 8,
+          "continuations": 0
+        },
+        "15": {
+          "entries": 101,
+          "backedges": 7077,
+          "fallbacks": 0,
+          "ops": 78527,
+          "exits": 4,
+          "continuations": 0
+        },
+        "16": {
+          "entries": 20,
+          "backedges": 60,
+          "fallbacks": 0,
+          "ops": 568,
+          "exits": 4,
+          "continuations": 0
+        },
+        "17": {
+          "entries": 4,
+          "backedges": 4,
+          "fallbacks": 0,
+          "ops": 36,
+          "exits": 4,
+          "continuations": 0
+        },
+        "18": {
+          "entries": 1,
+          "backedges": 2,
+          "fallbacks": 0,
+          "ops": 23,
+          "exits": 1,
+          "continuations": 0
+        },
+        "19": {
+          "entries": 30,
+          "backedges": 62,
+          "fallbacks": 0,
+          "ops": 1739,
+          "exits": 0,
+          "continuations": 0
+        }
+      },
+      "emit": [
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt-vm",
+        "/Users/pankajdoharey/Development/Projects/janet/tools/mkimage.ben",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate-driver.ben",
+        "--native",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate-native/native-names.txt",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate-driver.c"
+      ],
+      "link": [
+        "/usr/bin/cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate-driver.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate-native/native.c",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt.a",
+        "-lm",
+        "-lpthread",
+        "-o",
+        "/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate-driver"
+      ],
+      "sha256": {
+        "candidate-driver.ben": "b6af0e24f7d47d5ec8e9414ef524675d2c42657ffe9ad36067159bc7bdcf2ae5",
+        "candidate-driver.c": "45058f5f9bdac5ced35795158fb21b4f0a227f5450b9f74a041cbb2c84bc2c78",
+        "candidate-driver": "0b5b59d8f4cd853c32e7d2397804b1b85c7dc6771422156feacf7ad997d988cf"
+      }
+    }
+  }
+}

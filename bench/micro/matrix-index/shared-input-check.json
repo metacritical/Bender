@@ -1,0 +1,18 @@
+{
+  "authorship": "AI-authored unscored same-input check",
+  "hashes": {
+    "baseline": {
+      "source": "000c61e0c4535d7551d6e9637c83edfd1243a2e7e78c337f35bcb705886c5aca",
+      "probe": "199643651f411faf87e6de36110b9b5bd33edb134331a3653d4042b547d725f2",
+      "data": "45db4eb16fd746a5282a8ecde55e574edb1a5d502641fb1aa9d10e89eee11fc7"
+    },
+    "candidate": {
+      "source": "0c04f77224b630d04f84b873491c4903778beab93483b717e03fd4bc6eb0bae2",
+      "probe": "22a530147c75915782702dfaf81d745c17dcf6ef7e58c6ebf713be21ab53715c",
+      "data": "45db4eb16fd746a5282a8ecde55e574edb1a5d502641fb1aa9d10e89eee11fc7"
+    }
+  },
+  "bytes": 816016,
+  "julia": "1000 shared trials; Bender statistics 0.8104067694291972 1.1041289427253218; Julia 0.81040676942919676 1.1041289427253225; maximum relative errors v 5.24e-16 w 6.52e-16 statistics 6.03e-16",
+  "julia_probe_sha256": "796c9fcd23c6980c641bc56ccaeaea00cd0983fa24a5cc61258d758d16e190b6"
+}

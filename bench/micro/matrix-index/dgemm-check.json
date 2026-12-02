@@ -1,0 +1,46 @@
+{
+  "authorship": "AI-authored unscored forwarding witness",
+  "first_product_element": "251.759215809403",
+  "identical_bytes": 24000000,
+  "checked_initial_zero_bytes": 8000000,
+  "sha256": {
+    "0": "d599f8ab95dd31b951ff27116dcef4028079ef4ce5cb4492c239cf0a97d045a8",
+    "1": "d599f8ab95dd31b951ff27116dcef4028079ef4ce5cb4492c239cf0a97d045a8"
+  },
+  "commands": [
+    [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt-vm",
+      "/Users/pankajdoharey/Development/Projects/janet/tools/mkimage.ben",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/dgemm/check.ben",
+      "--native",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate-native/native-names.txt",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/dgemm/check.c"
+    ],
+    [
+      "/usr/bin/cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/dgemm/check.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/candidate.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/tree/build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/dgemm/check"
+    ],
+    [
+      "cc",
+      "-O2",
+      "-dynamiclib",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/matrix-index/dgemm-witness.c",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/dgemm/witness.dylib"
+    ]
+  ]
+}

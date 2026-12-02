@@ -1,5 +1,9 @@
 # Julia's eight microbenchmarks vs Bender AOT
 
+Latest [eight-workload panel](../matrix-index/suite-results.md): measured and
+merged the short hex reader; retained the matrix port and selective admission
+experiment with complete input/product checks.
+
 AI-authored comparison under user direction. All eight ran through the normal
 Julia and Bender entry points on an Apple M2 Pro. Plain `--aot` packages a
 bytecode image; `--aot --native` adds native code where the emitter accepts

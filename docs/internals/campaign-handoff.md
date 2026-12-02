@@ -4,8 +4,16 @@
 
 ## Read first: status and requested next action
 
-**Latest user direction: prioritize pi sum's ~25,000 scheduler turns;
-park printing and wider benchmark work.** The [closed-fixture renewal
+**Latest user direction: run all eight microbenchmarks against Julia, check the
+million-fiber wave, and merge benchmark-proven improvements frequently into
+local `master`.** The [suite panel](../../bench/micro/matrix-index/suite-results.md)
+records the merged hex-reader improvement (`3b496974b`), the opt-in matrix
+experiments, and their residual regression. Matrix statistics is the largest
+remaining absolute gap. The [wave witnesses](../../bench/micro/trampoline-wave-screen/README.md)
+found zero uncontested quantum requeues in either the fiber or proc chain.
+Printing was measured as part of the suite; its optimization track remains parked.
+
+For pi, the [closed-fixture renewal
 prototype](../../bench/micro/pi-sum/quiet-renewal.md) eliminates 98.35% of physical host
 returns while retaining every logical poll and VM re-entry. The remaining
 VM re-entry cost is the next pi-specific question.
@@ -42,7 +50,7 @@ AI-authored progress notes. The exported 105-node task tree remains the historic
 - [x] Under subsequent user direction, checkpoint the inherited work locally: scalar strips `4cf33e169`, typed-vector WIP `2f3e78b94`, campaign records and unchanged 105-node export `adaf7bb82`. The `.local-evidence/` archive remains local.
 - [x] Run all eight vendored Julia microbenchmarks in Julia, SBCL, Node and Bender VM. For the first targeted workload, run a matched four-language pi-sum panel, profile the kernels, and verify exact results and Bender's interrupt behavior. See [pi-sum measurements and profiles](../../bench/micro/pi-sum/README.md).
 - [x] Verify the rebuilt runtime after `8d165632a` (last native iteration before a due poll) and `ce3cfd6ca` (empty timer queue). Full executor-enabled `make test` and scalar replay passed. The six-block follow-up had 126 exact timed results; warm medians were 8.95 ms Bender native vs 4.33 ms Julia. The incremental timer effect in that panel was inconclusive.
-- [ ] Reach Julia's warm `iteration_pi_sum` time with Bender's normal scheduling. Keep this workload active before starting the next microbenchmark optimization.
+- [ ] Reach Julia's warm `iteration_pi_sum` time with Bender's normal scheduling alongside the other microbenchmark work.
 - [x] Compare a single suite-trained Clang-PGO interpreter against the standard interpreter and Julia across **all eight** vendored microbenchmarks. Twelve balanced blocks, identical VM return values and print bytes; gains and regressions are reported [per workload](../../bench/micro/vm-pgo/README.md). No default change.
 - [x] Run Julia, VM, plain AOT, native AOT and native AOT with opt-in scalar strips on all eight. [Per-workload gaps, correctness checks, work profile and AOT priorities](../../bench/micro/aot/README.md). The Bender BLAS binding now resolves at image startup. Every Bender mode matched eight reference values and all print bytes. Pi sum remains first; the other seven have diagnostic baselines, not qualified parity.
 - [x] Profile VM resume, native re-entry and interrupt return on pi sum (`a711039ad`). Reuse the immutable opcode scan on re-entry while rechecking live words, constants and closure bounds. The final matched panel was 9.214 ms Bender vs 9.612 ms previous and 4.520 ms Julia; a separately measured first version regressed matrix multiply, fixed by keeping TLS lookup out of ordinary native dispatch. [Suite regression panel, peer check and next pi-sum target](../../bench/micro/pi-sum/README.md#native-re-entry-reuse-only-the-immutable-opcode-check).

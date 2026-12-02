@@ -1,0 +1,10 @@
+# AI-authored counter probe appended only to the uninstrumented matrix test.
+(defn matrix-index-native [name]
+  (get (or ((curenv) (symbol (string "native/" name)))
+           ((curenv) (symbol name))) :value))
+(def index-global-stats (assert (matrix-index-native "executor-global-stats")))
+(def index-executor-stats (assert (matrix-index-native "executor-stats")))
+(printf "registry %d" ((index-global-stats) 5))
+(each id [12 13 14 15 16 17 18 19]
+  (def [entries edges fallbacks ops exits conts] (index-executor-stats id))
+  (printf "executor %d %d %d %d %d %d %d" id entries edges fallbacks ops exits conts))
