@@ -1,0 +1,6 @@
+# AI-authored fixed replay input. With z = 2^100, the first strip takes the
+# accumulator over its bound; generic VM divide exits identify the remainder.
+(fn [a b z]
+  (var s z)
+  (for i a b (+= s (+ 2251799813685248 (/ 1.0 i))))
+  s)

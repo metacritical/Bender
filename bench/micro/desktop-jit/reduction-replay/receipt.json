@@ -1,0 +1,417 @@
+{
+  "authorship": "AI-authored differential replay under user direction",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+  "revision": "0d197298fe83a937387846a95f566138f48d72c6",
+  "runtime_object_sha256": "639abb099a0846aa32da873a3640420135800185365631bcc357856cb7989d04",
+  "vm_environment": {
+    "BENDER_JIT": "clang",
+    "BENDER_LANES": "0",
+    "BENDER_TIMESLICE": "1",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_SCALAR_STRIPS": "1",
+    "BENDER_NATIVE_S4": "0"
+  },
+  "fixtures": {
+    "reciprocal": {
+      "source_sha256": "b356f169a1091baf385e19c06f3643551be3a150adc06acd804b361c19a4600d",
+      "emitted_tu_sha256": "81e0192c5e620682ce852675e494a9b8c59e5e63678ebc8bd97fe22b88d86d47",
+      "emitted_tu_bytes": 10371,
+      "dlopen_image_sha256": "b23e7be9281350ed26bdbaefc086e0854362a9d6cc21d69dfa0e5a0719e1f736",
+      "trace_sha256": {
+        "dlopen": "b0f08fc4a830566e475305b58bd68921fff43386a791dc9147254e6bdac25169",
+        "linked": "98eefe78992dd13bf55c6c5c2cae5e91274371676d5fe9659a8decfaf37f99c1"
+      },
+      "dlopen": {
+        "completed": 14,
+        "parks": 27,
+        "entries": 177,
+        "divide_exits": 136,
+        "latch_pcs": [
+          9
+        ],
+        "result_bits": {
+          "empty-neg-zero": "8000000000000000",
+          "one-pos-subnormal": "3ff0000000000000",
+          "one-neg-subnormal": "3ff0000000000000",
+          "narrow": "40029130c4858601",
+          "sole-credit": "3fec68937c20087e",
+          "width-minus-one": "3ffe31864cfdc38c",
+          "width": "3fec638c99fb871f",
+          "width-plus-one": "3fec640a9febaec0",
+          "multi": "3ffe49ac5e00b082",
+          "near-bound": "3df198c1e1a6fb5f",
+          "unmetered": "3ffc41ce009622f3",
+          "preset-first": "3feacf501526b8d4",
+          "preset-retry": "4002b3d40549ae34",
+          "start-zero": "7ff0000000000000"
+        }
+      },
+      "linked": {
+        "completed": 16,
+        "parks": 31,
+        "entries": 184,
+        "divide_exits": 137,
+        "latch_pcs": [
+          9
+        ],
+        "result_bits": {
+          "empty-neg-zero": "8000000000000000",
+          "one-pos-subnormal": "3ff0000000000000",
+          "one-neg-subnormal": "3ff0000000000000",
+          "narrow": "40029130c4858601",
+          "sole-credit": "3fec68937c20087e",
+          "width-minus-one": "3ffe31864cfdc38c",
+          "width": "3fec638c99fb871f",
+          "width-plus-one": "3fec640a9febaec0",
+          "multi": "3ffe49ac5e00b082",
+          "near-bound": "3df198c1e1a6fb5f",
+          "unmetered": "3ffc41ce009622f3",
+          "preset-first": "3feacf501526b8d4",
+          "preset-retry": "4002b3d40549ae34",
+          "start-zero": "7ff0000000000000",
+          "inject-last-credit": "3ffd744c6311c7df",
+          "inject-full-strip": "3fec9358bc0160ff"
+        }
+      },
+      "linked_witness": {
+        "batches": 52,
+        "credits": 2101,
+        "full": 10,
+        "last_polls": 27,
+        "rejects": 2,
+        "injections": 2,
+        "retired_latches": 2101,
+        "edges": 2296
+      },
+      "boundary_examples": [
+        {
+          "case": "sole-credit",
+          "round": 0,
+          "a": 1,
+          "b": 140,
+          "seed": "bfe8000000000000",
+          "budget": 1,
+          "vm_budget": 1,
+          "preset": 0,
+          "injected": 0,
+          "native_entries": 1,
+          "divide_exits": 0,
+          "progress": 1,
+          "parks": 1,
+          "witness": {
+            "batches": 1,
+            "credits": 0,
+            "full": 0,
+            "last_polls": 1,
+            "rejects": 0,
+            "injections": 0,
+            "retired_latches": 0,
+            "edges": 1
+          },
+          "pc": 9,
+          "word": "fffff91c",
+          "vm_remaining": 0,
+          "native_remaining": 0
+        },
+        {
+          "case": "preset-first",
+          "round": 0,
+          "a": 1,
+          "b": 18,
+          "seed": "bfe8000000000000",
+          "budget": 7,
+          "vm_budget": 7,
+          "preset": 1,
+          "injected": 0,
+          "native_entries": 2,
+          "divide_exits": 1,
+          "progress": 1,
+          "parks": 1,
+          "witness": {
+            "batches": 0,
+            "credits": 0,
+            "full": 0,
+            "last_polls": 0,
+            "rejects": 1,
+            "injections": 0,
+            "retired_latches": 0,
+            "edges": 1
+          },
+          "pc": 9,
+          "word": "fffff91c",
+          "vm_remaining": 7,
+          "native_remaining": 7
+        },
+        {
+          "case": "preset-retry",
+          "round": 1,
+          "a": 1,
+          "b": 18,
+          "seed": "3fe8000000000000",
+          "budget": 7,
+          "vm_budget": 7,
+          "preset": 1,
+          "injected": 0,
+          "native_entries": 2,
+          "divide_exits": 0,
+          "progress": 7,
+          "parks": 2,
+          "witness": {
+            "batches": 1,
+            "credits": 6,
+            "full": 0,
+            "last_polls": 1,
+            "rejects": 0,
+            "injections": 0,
+            "retired_latches": 6,
+            "edges": 8
+          },
+          "pc": 9,
+          "word": "fffff91c",
+          "vm_remaining": 7,
+          "native_remaining": 7
+        },
+        {
+          "case": "inject-last-credit",
+          "round": 0,
+          "a": 1,
+          "b": 19,
+          "seed": "3fd0000000000000",
+          "budget": 7,
+          "vm_budget": 7,
+          "preset": 0,
+          "injected": 1,
+          "native_entries": 1,
+          "divide_exits": 0,
+          "progress": 7,
+          "parks": 1,
+          "witness": {
+            "batches": 1,
+            "credits": 6,
+            "full": 0,
+            "last_polls": 1,
+            "rejects": 0,
+            "injections": 1,
+            "retired_latches": 6,
+            "edges": 7
+          },
+          "pc": 9,
+          "word": "fffff91c",
+          "vm_remaining": 0,
+          "native_remaining": 1
+        },
+        {
+          "case": "inject-full-strip",
+          "round": 0,
+          "a": 1,
+          "b": 514,
+          "seed": "bfe8000000000000",
+          "budget": 200,
+          "vm_budget": 129,
+          "preset": 0,
+          "injected": 1,
+          "native_entries": 2,
+          "divide_exits": 1,
+          "progress": 129,
+          "parks": 1,
+          "witness": {
+            "batches": 1,
+            "credits": 128,
+            "full": 1,
+            "last_polls": 0,
+            "rejects": 1,
+            "injections": 1,
+            "retired_latches": 128,
+            "edges": 129
+          },
+          "pc": 9,
+          "word": "fffff91c",
+          "vm_remaining": 0,
+          "native_remaining": 72
+        }
+      ]
+    },
+    "arithmetic": {
+      "source_sha256": "180c229fd6e636ee87dc1b902363edb219e0f7baab22c6129d36a8fae23c7fb7",
+      "emitted_tu_sha256": "0271485d1deac7b0b2495fb1c93386bc2910b1cecc05627eead0e7576606c945",
+      "emitted_tu_bytes": 6751,
+      "dlopen_image_sha256": "bcb1ab8e58f8c07c219d602e89d0380c6a4f0476ddb2e8fcda55bdaa4d647e4b",
+      "trace_sha256": {
+        "dlopen": "13ed06fe54e41963afa2282249ff39cd15bebca6643cb0aa8b3c705913cd0bd6",
+        "linked": "730ccaed91f04debf8c7df197877f682e553b7678ecf882cd02f250728a237c0"
+      },
+      "dlopen": {
+        "completed": 13,
+        "parks": 26,
+        "entries": 39,
+        "divide_exits": 0,
+        "latch_pcs": [
+          8
+        ],
+        "result_bits": {
+          "empty-neg-zero": "8000000000000000",
+          "one-pos-subnormal": "3ff0000000000000",
+          "one-neg-subnormal": "3ff0000000000000",
+          "narrow": "4089ec0000000000",
+          "sole-credit": "412b9ca200000000",
+          "width-minus-one": "412515c000000000",
+          "width": "412594be80000000",
+          "width-plus-one": "412616bf00000000",
+          "multi": "4185857c0c000000",
+          "near-bound": "42ed18aa7c72b000",
+          "unmetered": "4155f6e958000000",
+          "preset-first": "409bae0000000000",
+          "preset-retry": "409c1a0000000000"
+        }
+      },
+      "linked": {
+        "completed": 13,
+        "parks": 26,
+        "entries": 39,
+        "divide_exits": 0,
+        "latch_pcs": [
+          8
+        ],
+        "result_bits": {
+          "empty-neg-zero": "8000000000000000",
+          "one-pos-subnormal": "3ff0000000000000",
+          "one-neg-subnormal": "3ff0000000000000",
+          "narrow": "4089ec0000000000",
+          "sole-credit": "412b9ca200000000",
+          "width-minus-one": "412515c000000000",
+          "width": "412594be80000000",
+          "width-plus-one": "412616bf00000000",
+          "multi": "4185857c0c000000",
+          "near-bound": "42ed18aa7c72b000",
+          "unmetered": "4155f6e958000000",
+          "preset-first": "409bae0000000000",
+          "preset-retry": "409c1a0000000000"
+        }
+      },
+      "linked_witness": {
+        "batches": 0,
+        "credits": 0,
+        "full": 0,
+        "last_polls": 0,
+        "rejects": 0,
+        "injections": 0,
+        "retired_latches": 0,
+        "edges": 1625
+      },
+      "boundary_examples": [],
+      "zero_entry_control": {
+        "exit": 1,
+        "entries": 0,
+        "interpreter_parity_would_pass": true
+      }
+    },
+    "cross-limit": {
+      "source_sha256": "a01397697a6f72739cc0115858ce247251e09d2636bd3d2f785c206fb38964ee",
+      "emitted_tu_sha256": "8c92de4b429bb239fcb823e68db6e795346a36385349759b4495fa551ef47af4",
+      "emitted_tu_bytes": 10573,
+      "dlopen_image_sha256": "3dc75683b4a30f9b44c88366b0a9893383146eb225a7d28dd7ef52e3c6eb5a13",
+      "trace_sha256": {
+        "dlopen": "29b9873ec3c4cf063b5642a827bbe2e5c6dfacb44ff2ad609ae48cd18d8f45e6",
+        "linked": "492fa539c257c0c83a4bf565b53b9449926cc9449602559cc5116a0857aef51c"
+      },
+      "dlopen": {
+        "completed": 2,
+        "parks": 2,
+        "entries": 156,
+        "divide_exits": 152,
+        "latch_pcs": [
+          10
+        ],
+        "result_bits": {
+          "cross-130": "4630000000000488",
+          "cross-200": "4630000000000838"
+        }
+      },
+      "linked": {
+        "completed": 2,
+        "parks": 2,
+        "entries": 156,
+        "divide_exits": 152,
+        "latch_pcs": [
+          10
+        ],
+        "result_bits": {
+          "cross-130": "4630000000000488",
+          "cross-200": "4630000000000838"
+        }
+      },
+      "linked_witness": {
+        "batches": 2,
+        "credits": 256,
+        "full": 2,
+        "last_polls": 0,
+        "rejects": 0,
+        "injections": 0,
+        "retired_latches": 256,
+        "edges": 410
+      },
+      "boundary_examples": [
+        {
+          "case": "cross-130",
+          "round": 0,
+          "a": 1,
+          "b": 146,
+          "seed": "4630000000000000",
+          "budget": 130,
+          "vm_budget": 130,
+          "preset": 0,
+          "injected": 0,
+          "native_entries": 3,
+          "divide_exits": 2,
+          "progress": 130,
+          "parks": 1,
+          "witness": {
+            "batches": 1,
+            "credits": 128,
+            "full": 1,
+            "last_polls": 0,
+            "rejects": 0,
+            "injections": 0,
+            "retired_latches": 128,
+            "edges": 130
+          },
+          "pc": 10,
+          "word": "fffff81c",
+          "vm_remaining": 0,
+          "native_remaining": 0
+        },
+        {
+          "case": "cross-200",
+          "round": 0,
+          "a": 1,
+          "b": 264,
+          "seed": "4630000000000000",
+          "budget": 200,
+          "vm_budget": 200,
+          "preset": 0,
+          "injected": 0,
+          "native_entries": 73,
+          "divide_exits": 72,
+          "progress": 200,
+          "parks": 1,
+          "witness": {
+            "batches": 1,
+            "credits": 128,
+            "full": 1,
+            "last_polls": 0,
+            "rejects": 0,
+            "injections": 0,
+            "retired_latches": 128,
+            "edges": 200
+          },
+          "pc": 10,
+          "word": "fffff81c",
+          "vm_remaining": 0,
+          "native_remaining": 0
+        }
+      ]
+    }
+  }
+}
