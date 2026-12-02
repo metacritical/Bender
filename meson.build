@@ -170,6 +170,7 @@ core_src = [
   'src/core/array_cells.c',
   'src/core/asm.c',
   'src/core/buffer.c',
+  'src/core/buffer_bulk.c',
   'src/core/bytecode.c',
   'src/core/bytecode_flow.c',
   'src/core/bytecode_inline.c',

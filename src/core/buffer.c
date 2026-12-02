@@ -26,6 +26,7 @@
 #include "gc.h"
 #include "util.h"
 #include "state.h"
+#include "buffer_bulk.h"
 #endif
 
 /* Allow for managed buffers that cannot realloc/free their backing memory */
@@ -742,6 +743,7 @@ void bender_lib_buffer(BenderTable *env) {
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, buffer_cfuns);
+    bender_lib_buffer_bulk(env);
 }
 
 /* Borrow by TRANSFERRING ownership into this C frame, not by aliasing a

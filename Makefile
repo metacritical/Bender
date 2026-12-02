@@ -211,6 +211,7 @@ BENDER_HEADERS=src/include/bender.h src/include/bender-native-v2.h src/include/b
 
 BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/features.h \
+					src/core/buffer_bulk.h \
 					src/core/gc_fast.h \
 					src/core/util.h \
 					src/core/layout.h \
@@ -244,6 +245,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
                    src/core/array_cells.c \
 				   src/core/asm.c \
 				   src/core/buffer.c \
+				   src/core/buffer_bulk.c \
 				   src/core/bytecode.c \
 				   src/core/bytecode_flow.c \
 				   src/core/bytecode_inline.c \
@@ -965,6 +967,12 @@ test-benchmarksgame: $(BENDER_TARGET)
 	@test -z '$(RUN)' || { echo 'test-benchmarksgame does not support cross-RUN' >&2; exit 1; }
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	  sh bench/benchmarksgame/test-benchmarksgame.sh $(BENDER_TARGET)
+
+# AI-authored opt-in matrix-fill differential checks (no timing).
+.PHONY: test-matrix-fill
+test-matrix-fill: $(BENDER_TARGET)
+	BENDER_NO_PROFILE=1 $(RUN) ./$(BENDER_TARGET) test/matrix-fill.ben
+	$(PYTHON) test/test_matrix_fill.py
 
 # The native executor suite is a shell script, so `make test` (which globs
 # test/suite*.ben) never runs it. It asserts real executor entry counts and
