@@ -53,12 +53,14 @@ is historical context, not the control arm for this campaign.
     [exact-shape bench-only witness](../../bench/micro/aot-parity/mandel-register.md).
     No runtime or emitter change. For pi, general scheduling safety must
     precede any production adoption of the closed-fixture continuation.
-  - [ ] Time the verified Mandelbrot shape independently; do not apply its
+  - [x] Time the verified Mandelbrot shape independently; do not apply its
     result to the whole suite without scoring that executable.
   - [x] Separate base-16 formatting and parsing on the same stream; test
     direct decimal formatting into the print buffer against every output byte.
     The [native AOT text experiment](../../bench/micro/aot-parity/text.md)
-    reduced the full-suite print row in all six blocks.
+    reduced the full-suite print row in all six blocks. The follow-up
+    eliminated `snprintf` for bare integer specifiers: 0.146 → 0.101 ms
+    parsing, 14.984 → 5.613 ms printing in identical-image AOT links.
 - [ ] **5. Iterate until the parity gate, then run the trampoline wave.**
   - [ ] Profile time in small-matrix preparation, ordered arithmetic,
     polling, native call boundaries and VM park/re-entry. Compare kernels

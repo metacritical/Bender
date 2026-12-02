@@ -27,8 +27,31 @@ three launches). The checks, input accesses and allocations differ across
 paths, so these probes are not additive phases. Formatting is the next
 target before further reader specialization.
 
+## Bare integer conversion in the runtime
+
+The follow-up emits the **same** two AOT C files once, then links them
+against the old and new runtime archives. The AI-authored runtime change
+formats only bare `d`, `i`, `u`, `o`, `x`, and `X` directly; flags, widths,
+precision and other specifiers keep `snprintf`. It uses the original
+argument validation and preserves signed decimal, full unsigned range,
+case, partial writes and missing-argument errors. Both images in this
+comparison already use the direct `buffer/format` print port.
+
+| Warm row (ms) | Old runtime | New runtime | Julia |
+|---|---:|---:|---:|
+| Integer parsing | 0.146 | **0.101** | 0.0425 |
+| Print to file | 14.984 | **5.613** | 5.561 |
+
+Both changes won in all six paired blocks. Both images passed all eight
+result checks and matched every output byte. The new print median is
+0.9% slower than Julia here, too close to declare parity from this panel.
+The [receipt](format-suite.json) contains all samples, code hashes, link
+times and other suite rows. `test/suite-pp-integer.ben` also checks edge
+values and compares thousands of conversions with the old width route.
+
 ```sh
 make -j4 NATIVE_EXECUTORS=1 ROOT_TURN_REUSE=1
 python3 -I bench/micro/aot-parity/text-probe.py NEW_TEXT_DIRECTORY
 python3 -I bench/micro/aot-parity/text-suite.py NEW_SUITE_DIRECTORY
+python3 -I bench/micro/aot-parity/format-suite.py NEW_FORMAT_DIRECTORY OLD_RUNTIME_ARCHIVE
 ```

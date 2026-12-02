@@ -81,7 +81,7 @@ def load_transform(path):
     return module.transform
 
 
-def generate_sources(root, runner, paths, plan):
+def generate_sources(root, runner, paths, plan, direct_print=False):
     base = root / "baseline" / "perf.ben"
     base.parent.mkdir()
     patch = runner.run(root / "row-offsets", [
@@ -92,6 +92,11 @@ def generate_sources(root, runner, paths, plan):
     available = {step for steps in plan.values() for step in steps}
     transforms = {step: load_transform(paths[step]) for step in sorted(available)}
     text = {"baseline": base.read_text()}
+    if direct_print:
+        text["baseline"] = replace_once(
+            text["baseline"], '(buffer/push-string buf (string/format "%d %d\\n" i (+ i 1)))',
+            '(buffer/format buf "%d %d\\n" i (+ i 1))')
+        base.write_text(text["baseline"])
     for arm, steps in plan.items():
         if not steps:
             continue
