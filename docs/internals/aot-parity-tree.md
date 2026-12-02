@@ -14,10 +14,14 @@ is historical context, not the control arm for this campaign.
   - [ ] Verify byte equality, the next RNG draw, invalid input and bounded
     service. Check both million-element inputs and the entire product.
 - [ ] **2. Reduce per-element overhead in matrix statistics.**
-  - [ ] Use contiguous binary64 storage and bounded ordered product kernels.
+  - [x] Use contiguous binary64 storage and bounded ordered product kernels.
     Keep block layout, RNG and original accumulation order.
-  - [ ] Compare both trace vectors at all 1,000 trials and both final
+  - [x] Compare both trace vectors at all 1,000 trials and both final
     statistics; check scheduling and special-value cases separately.
+    The [library experiment](../../bench/micro/aot-parity/small.md) matched
+    14,017 binary records including the six complete products per trial.
+    Its queued peer interrupted an unfinished product, then the resumed
+    result matched. Full-suite native AOT scoring is still required.
 - [ ] **3. Score both experiments.**
   - [ ] Build baseline, fill-only, small-matrix-only and combined native AOT
     executables; one Julia control. Verify all eight answers and print bytes.
@@ -41,6 +45,18 @@ is historical context, not the control arm for this campaign.
     direct decimal formatting into the print buffer against every output byte.
     The [native AOT text experiment](../../bench/micro/aot-parity/text.md)
     reduced the full-suite print row in all six blocks.
+- [ ] **5. Iterate until the parity gate, then run the trampoline wave.**
+  - [ ] All eight must meet or beat Julia in a new comparable eight-workload
+    AOT panel, with every independent work and output check passing. Repeat
+    close comparisons; a ratio near 1 with unresolved direction is not a
+    demonstrated win. Report startup and offline build separately.
+    A confirmed parity run must also match output work across languages:
+    materialize the Mandelbrot grid and whole sort, compute both
+    matrix-statistics summaries, and force the full matrix product.
+    Retain the historical harness as a separate trend control.
+  - [ ] Only then run and report the trampoline wave with the candidate
+    runtime, against its own reference and complete output/work checks.
+    Existing historical wave receipts do not satisfy this step.
 
 Each optimization earns an integration decision only after correctness,
 service behavior and same-build timing. Do not change the canonical
