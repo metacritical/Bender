@@ -7668,6 +7668,7 @@
      "src/core/native_poll_v2.h"
      "src/core/native_activation_v2.h"
      "src/core/util.h"
+     "src/core/buffer_bulk.h"
      # AI-authored: code-placement controls (docs/internals/code-layout.md).
      "src/core/layout.h"
      "src/core/gc.h"
@@ -7826,7 +7827,8 @@
      # layout reason.
      "src/core/native_inline.c"
      # AI-authored (S4) whole-function specialization support; last too.
-     "src/core/native_spec.c"])
+      "src/core/native_spec.c"
+      "src/core/buffer_bulk.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

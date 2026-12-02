@@ -1,0 +1,149 @@
+# AI-authored: differential checks for explicit, bounded buffer appends.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn- scalar-rng! [buf n rng]
+  (for _ 0 n (buffer/push-float64 buf :native (math/rng-uniform rng))))
+
+(defn- bulk-rng! [buf n rng]
+  (var left n)
+  (while (> left 0)
+    (def chunk (min left 4096))
+    (buffer/push-rng-float64 buf rng chunk)
+    (-= left chunk)))
+
+(defn- scalar-zero! [buf n]
+  (for _ 0 n (buffer/push-float64 buf :native 0.0)))
+
+(defn- bulk-zero! [buf n]
+  (var left n)
+  (while (> left 0)
+    (def chunk (min left 4096))
+    (buffer/push-zero-float64 buf chunk)
+    (-= left chunk)))
+
+(each seed [0 1776 "\xFFseed\0"]
+  (each n [0 1 4095 4096 4097 8203]
+    (def rng (math/rng seed))
+    (def ref-rng (math/rng seed))
+    (def buf (buffer/new (+ 3 (* 8 n))))
+    (buffer/push-string buf "odd")
+    (def ref @"odd")
+    (bulk-rng! buf n rng)
+    (scalar-rng! ref n ref-rng)
+    (assert (= (+ 3 (* 8 n)) (length buf)) "appends exactly eight bytes per draw")
+    (assert (= (string ref) (string buf)) "native bytes match scalar at odd offset")
+    (assert (= (math/rng-uniform ref-rng) (math/rng-uniform rng)) "next RNG draw exact")))
+
+# Nonempty and stale capacity (from popn) must be overwritten with +0.0 bytes.
+(let [n 8203
+      buf (buffer/new-filled (+ 3 (* 8 n)) 255)
+      ref (buffer/from-bytes 255 255 255)]
+  (buffer/popn buf (* 8 n))
+  (bulk-zero! buf n)
+  (scalar-zero! ref n)
+  (assert (= (string ref) (string buf)) "zero fill has scalar bytes and preserves prefix"))
+
+(let [buf (buffer/new 12)
+      rng (math/rng 42)
+      ref (math/rng 42)]
+  (buffer/push-string buf "keep")
+  (assert (= buf (buffer/push-rng-float64 buf rng 0)) "zero draws return input")
+  (assert (= buf (buffer/push-zero-float64 buf 0)) "zero zeros return input")
+  (assert-error "wrong RNG type even for n=0" (buffer/push-rng-float64 buf nil 0))
+  (assert-error "wrong buffer type" (buffer/push-rng-float64 "keep" rng 1))
+  (assert-error "wrong RNG append arity" (buffer/push-rng-float64 buf rng))
+  (assert-error "wrong zero append arity" (buffer/push-zero-float64 buf 1 nil))
+  (each n [-1 1.5 math/inf math/nan "1" 0x80000000 2]
+    (assert-error "invalid RNG append count or insufficient capacity"
+                  (buffer/push-rng-float64 buf rng n))
+    (assert-error "invalid zero append count or insufficient capacity"
+                  (buffer/push-zero-float64 buf n))
+    (assert (= "keep" (string buf)) "invalid appends do not change bytes or length")
+    (assert (= (math/rng-uniform ref) (math/rng-uniform rng)) "invalid append leaves RNG alone"))
+  (assert (= buf (buffer/push-rng-float64 buf rng 1)) "exact remaining capacity works")
+  (assert (= buf (buffer/push-zero-float64 buf 0)) "zero count works at capacity"))
+
+(let [buf (buffer/new (* 8 4097))
+      rng (math/rng 42)
+      ref (math/rng 42)]
+  (assert-error "RNG append cap applies even with spare capacity"
+                (buffer/push-rng-float64 buf rng 4097))
+  (assert-error "zero append cap applies even with spare capacity"
+                (buffer/push-zero-float64 buf 4097))
+  (assert (zero? (length buf)) "oversize calls do not append a partial chunk")
+  (assert (= (math/rng-uniform ref) (math/rng-uniform rng)) "oversize leaves RNG alone"))
+
+(when-let [malloc (get (env-lookup root-env) 'unsafe/malloc)
+           pointer-buffer (get (env-lookup root-env) 'unsafe/pointer-buffer)
+           free (get (env-lookup root-env) 'unsafe/free)]
+  (def ptr (malloc 16))
+  (def buf (pointer-buffer ptr 16))
+  (buffer/push-string buf "keep")
+  (def rng (math/rng 42))
+  (def ref (math/rng 42))
+  (assert-error "RNG append rejects foreign memory" (buffer/push-rng-float64 buf rng 1))
+  (assert-error "zero append rejects foreign memory" (buffer/push-zero-float64 buf 1))
+  (assert (= "keep" (string buf)) "foreign buffer unchanged")
+  (assert (= (math/rng-uniform ref) (math/rng-uniform rng)) "foreign error leaves RNG alone")
+  (free ptr))
+
+# Order, not elapsed time: arrange a ready peer after the first complete
+# batch. No explicit yield in the producer. With quanta on, the peer must see
+# an in-progress fill; with them off it sees a completed fill. Interrupt must
+# yield its payload before further work and leave a byte-exact scalar prefix.
+# Scalar and bulk aren't required to stop at the same number of elements.
+(defn- check-peer [append check interrupt? chunk]
+  (ev/timeslice interrupt?)
+  (def n (+ (* 4096 256) 7))
+  (def buf (buffer/new (* 8 n)))
+  (def seen (ev/chan 1))
+  (def sup (ev/chan 10))
+  (def worker
+    (ev/go (fiber/new
+             (fn []
+               (append buf chunk)
+               (def self (fiber/current))
+               (ev/go (fn []
+                        (when interrupt? (ev/interrupt self :stop-fill))
+                        (ev/give seen (length buf))) nil (ev/chan 10))
+               (append buf (- n chunk)))
+             :ye)
+           nil sup))
+  (def observed (ev/take seen))
+  (def [tag f] (ev/take sup))
+  (assert (= f worker) "supervisor event is for fill worker")
+  (if interrupt?
+    (do
+      (assert (= :yield tag) "peer interrupt delivered as a yield")
+      (assert (= :stop-fill (fiber/last-value f)) "peer interrupt payload preserved")
+      (assert (<= (* 8 chunk) observed (* 8 (- n 1))) "peer sees incomplete fill")
+      (assert (= observed (length buf)) "no progress after the peer interrupts")
+      (assert (zero? (mod observed (* 8 chunk))) "only complete chunks visible")
+      (check buf (/ observed 8))
+      (ev/cancel worker :test-done))
+    (do
+      (assert (= :ok tag) "worker runs to completion with quanta disabled")
+      (assert (= (* n 8) observed (length buf)) "peer sees full buffer with quanta disabled"))))
+
+(each [append chunk] [[scalar-rng! 1] [bulk-rng! 4096]]
+  (def rng (math/rng 1776))
+  (check-peer (fn [buf n] (append buf n rng))
+              (fn [buf n]
+                (def ref (buffer/new (* n 8)))
+                (def ref-rng (math/rng 1776))
+                (scalar-rng! ref n ref-rng)
+                (assert (= (string ref) (string buf)) "interrupted RNG prefix matches scalar")
+                (assert (= (math/rng-uniform ref-rng) (math/rng-uniform rng))
+                        "next RNG draw exact after interrupt"))
+              true chunk))
+
+(each [append chunk] [[scalar-zero! 1] [bulk-zero! 4096]]
+  (defn check-zero [buf n]
+    (def ref (buffer/new (* n 8)))
+    (scalar-zero! ref n)
+    (assert (= (string ref) (string buf)) "interrupted zero prefix matches scalar"))
+  (check-peer append check-zero true chunk)
+  (check-peer append check-zero false chunk))
+
+(end-suite)
