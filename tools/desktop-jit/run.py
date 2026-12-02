@@ -17,21 +17,7 @@ from child import CompileError, compile_unit
 
 # Appended to the shared Tier-B emitter's complete TU, no changes to its
 # guards/arithmetic. Only the versioned getter is exported from the library.
-EXPORT = b"""
-typedef struct {
-    uint32_t version, bytes, descriptor_bytes, word_bytes;
-    const BenderNativeCode *code;
-    uint64_t (*entries)(void);
-    uint64_t (*ops)(void);
-} DesktopUnit;
-static uint64_t desktop_entries(void) { return nx_1_entries; }
-static uint64_t desktop_ops(void) { return nx_1_ops; }
-__attribute__((visibility("default"))) const DesktopUnit *desktop_jit_unit(void) {
-    static const DesktopUnit u={1,sizeof(DesktopUnit),sizeof(BenderNativeCode),sizeof(Bender),
-                                &nx_1_code,desktop_entries,desktop_ops};
-    return bender_jit_executor_unit_v1()==u.code ? &u : 0;
-}
-"""
+EXPORT = b'\n#include "desktop-unit.h"\nDESKTOP_EXPORT_LEAF(1)\n'
 
 
 def bounded_count(s):
@@ -97,9 +83,10 @@ def launch(args, compiler=compile_unit):
             proc.wait()
             proc.stdin.close()
             proc.stdout.close()
-        for key in ("calls","entries","ops","first_native_call"):
+        for key in ("calls","entries","ops","first_native_call","native_return_exits"):
             result[key]=int(result[key])
-        for key in ("jit_ms","cold_calls_ms","after_threshold_calls_ms"):
+        for key in ("jit_ms","cold_calls_ms","after_threshold_calls_ms","first_result_ms",
+                    "first_native_ms","emit_ms","load_lookup_ms","verify_install_ms"):
             result[key]=float(result[key])
         result.update(compile_link_ms=compile_ms,process_ms=1000*(time.monotonic()-start))
         return result

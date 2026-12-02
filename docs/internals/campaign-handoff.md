@@ -4,9 +4,15 @@
 
 ## Read first: status and requested next action
 
-**Latest user direction: run all eight microbenchmarks against Julia, check the
+**Latest user direction: prioritize adding and enabling the desktop JIT.**
+The [live command and its checks](../../tools/desktop-jit/README.md) cover
+closed arithmetic leaves with normal AOT/VM builds unaffected. Keep benchmark
+results, native execution and unsupported workloads explicit. The lazy tensor
+and wider optimization work is parked.
+
+The preceding direction was to run all eight microbenchmarks against Julia, check the
 million-fiber wave, and merge benchmark-proven improvements frequently into
-local `master`.** The [suite panel](../../bench/micro/matrix-index/suite-results.md)
+local `master`. The [suite panel](../../bench/micro/matrix-index/suite-results.md)
 records the merged hex-reader improvement (`3b496974b`), the opt-in matrix
 experiments, and their residual regression. Matrix statistics is the largest
 remaining absolute gap. The [wave witnesses](../../bench/micro/trampoline-wave-screen/README.md)
@@ -18,7 +24,7 @@ prototype](../../bench/micro/pi-sum/quiet-renewal.md) eliminates 98.35% of physi
 returns while retaining every logical poll and VM re-entry. The remaining
 VM re-entry cost is the next pi-specific question.
 
-For the parked desktop JIT track, start with J3.1 in
+For the original desktop JIT milestone sequence, see J3.1 in
 the [reviewed execution plan](desktop-jit-execution-plan.md#first-patch-an-offline-adapter-not-a-loader):
 one structured executor unit from the shared emitter, verified offline against
 actual AOT output. Sol High review supports this first patch; live attachment
