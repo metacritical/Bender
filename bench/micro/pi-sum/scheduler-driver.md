@@ -171,6 +171,48 @@ Two extra Mach-O section records (`__sched_trial` for code and
 header's load commands; `__text` started 160 bytes later. This gives a
 specific build change to test rather than guessing at an alignment.
 
+### Keep the existing Mach-O sections
+
+The `--same-sections` control moves the switch read to root-driver entry
+and appends the bounded driver functions to the existing `__text_hot`
+section instead of creating `__sched_trial`. It retains the same requeue,
+poll epilogue, restart limit and public single-turn path. Placement is
+checked on the **linked suite executables**: `scheduler-turn-layout.py`
+reports section addresses and SHA-256 of selected symbol spans, which
+can include trailing padding and relocated instructions. Matching the
+start of `__text` alone does not prove that a function is byte-identical.
+
+**Result: keep this version as the opt-in candidate for integration.** It
+preserved the previous executable's section set and `__text` start (file
+offset 1,992). The printing executor, buffer formatter and number scanner
+also regained their previous start addresses; their linked bytes still
+differ, and `cfun_string_format` starts 20 bytes earlier. This build tests
+both placement and switch initialization, not a single instruction address.
+
+| Comparison | Previous | Candidate | Paired time ratio (exploratory 95% interval) |
+|---|---:|---:|---:|
+| Matched pi, 6 blocks | 8.230 ms | **7.948 ms** | 0.965 [0.950, 0.980] |
+| Suite pi, 8 blocks | 8.260 ms | **7.897 ms** | 0.963 [0.943, 0.984] |
+| Suite parsing | 0.1855 ms | 0.1875 ms | 1.005 [0.978, 1.032] |
+| Suite printing | 22.124 ms | 22.016 ms | 0.991 [0.980, 1.002] |
+| Whole suite process | 4.041 s | 4.005 s | 0.990 [0.981, 0.998] |
+
+Matched Julia took **4.407 ms**: candidate/Julia **1.808** [1.775, 1.843].
+Whole eight-call process walls were 72.9 ms previous, 72.2 ms candidate,
+443.5 ms Julia. No workload showed a resolved slowdown in this panel; this
+does not rule out smaller regressions. Suite one-minute load: 3.23–4.60.
+The same-binary pi screen favored reuse in 12/12 blocks. Both suite arms
+matched all eight values and 1,177,795 print bytes, and the quantum,
+interrupt, fairness, queued-GC, peer and host checks passed. The parked-state
+stream was byte-identical to the earlier 201,025-interrupt trace.
+[Full panels, executable layout and correctness checks](results-2026-12-02/turn-same-sections.json).
+
+The earlier rejection applies to the new-section builds. This existing-section
+version is a scratch ARM64 macOS prototype; the production driver and its
+defaults are unchanged. The next step is to implement an explicit build
+option from a shared scheduler body, then verify the actual linked image and
+rerun the same gates before adopting it.
+
 ## Reproduce
 
 On the measured ARM64 macOS setup, use the executor-enabled build, retained
@@ -196,3 +238,8 @@ switch in scratch-built binaries only. Use `--isolated` in place of
 be linked into a separate experimental AOT executable using the existing
 image and executor C, as the `links` records show. Compilation is offline;
 the resulting executable does not launch a compiler.
+
+For the no-new-section control use `--same-sections` in place of
+`--isolated`, then run the same follow-up suite and correctness commands.
+`python3 -I bench/micro/pi-sum/scheduler-turn-layout.py "$OUT/followup"`
+prints the binary layout comparison without launching either image.
