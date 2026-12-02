@@ -53,7 +53,7 @@ static const Unit *load_unit(const char *path, const QuietUnitStats *(**stats)(v
 int main(int argc, char **argv) {
     assert(argc == 3 || argc == 4);
     int mode = atoi(argv[1]), test = atoi(argv[2]);
-    assert(mode >= QT_OFF && mode <= QT_CARRY && test >= QT_CLOSED && test <= QT_INTERRUPT_RETRY);
+    assert(mode >= QT_OFF && mode <= QT_CARRY && test >= QT_CLOSED && test <= QT_MUTATION);
     assert(argc == 4 || (mode == QT_OFF && test == QT_CLOSED));
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
