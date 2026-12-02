@@ -4,6 +4,14 @@
 
 ## Decision
 
+For the current pi-sum-first milestones, owner/attachment gates, and
+cold-versus-warm protocol, see the [desktop JIT execution plan](desktop-jit-execution-plan.md).
+This earlier feasibility study records the registry as it was at the
+inspected revision. Current v1 registry bucket/generation operations have a
+mutex and an atomic skip hint; that does not make attaching to a live
+definition a transactional operation or give dynamically compiled code a
+safe retirement policy.
+
 Design **J3 as a separate experimental standalone harness** using an opt-in clang subprocess → shared library → owner attachment backend, one native tier, whole-function VM-frame executors, `BENDER_JIT=clang` within that harness only. This is not approval to integrate a JIT into the ordinary runtime or embeddings. Use strict FP and initially `-O3`, retaining the current C emitter and its generic fallback. The measured ~109 ms compilation is material: compile only sufficiently hot functions asynchronously, never block initial load or claim that every call amortizes this cost. This is the least semantic/backend duplication on the path to the user's **SBCL-class speed objective**, not evidence that JIT compilation alone attains it.
 
 Keep **AOT and JIT as equal long-term modes**, with inference, guards, certificates and region lowering shared. iOS/no-JIT products use AOT plus the interpreter, not an attempted entitlement workaround. This follows the user's direction recorded in `docs/internals/aot-phase3-plan.md:3-5,18-25`.
