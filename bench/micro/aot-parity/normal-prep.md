@@ -83,3 +83,28 @@ unchanged RNG/cache/output. A queued peer interrupts an unfinished
 and cursor reproduces the entire remainder and final state; an
 independent scalar fill also matches the whole stream. The guard checks
 real scheduler requeues in both VM and native-AOT runs.
+
+## Full-suite AOT result
+
+In six position-balanced blocks on Apple M2 Pro, adding only this module
+and its `fill-randn!` transform to the previous combined AOT image cut
+**matrix statistics 67.854 → 53.794 ms** and **process time 0.622 → 0.538 s**.
+All six blocks favored it on both metrics. The median paired ratio was
+0.797 for statistics (range 0.788–0.804), and 0.864 for the process.
+Julia's vendored statistics row was 3.105 ms: Bender still took **17.3×**
+as long. Other rows are reported in the [complete panel](normal-panel.json);
+there is still no across-the-suite parity.
+
+Both images use native AOT with normal 200-credit timeslicing, no
+desktop JIT, no PGO, the same runtime/archive and original small-matrix
+kernel, and the same direct print path. The added module took 56 ms
+to compile offline, excluded from execution. The [native-AOT proof](normal-proof.json)
+matched all 23,017 records. All AOT arms also matched every Bender suite
+answer, the printed bytes and the full large DGEMM product and inputs.
+
+```sh
+make -j4 NATIVE_EXECUTORS=1
+python3 -B bench/micro/aot-parity/normal_check.py NEW_PROOF --native-aot
+python3 -B bench/micro/aot-parity/panel.py NEW_PANEL --runtime . --direct-print \
+  --normal-prep bench/micro/aot-parity/normal.py
+```

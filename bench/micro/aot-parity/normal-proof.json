@@ -1,0 +1,39 @@
+{
+  "records": 23017,
+  "trace_sha256": "09c3fd1e1a661a420ba439b8a04efe34c281c1f9c877664c04796639e9247a6f",
+  "bender_sha256": "d39010cf5aedc5a5b47ec0f5395397afd8dba7955df5cbadd4579435425e714c",
+  "normal_module_sha256": "7c790b3051530f2a0d46bb212d25ec4b040d2d3cf526af99916f4be495eee838",
+  "original_small_module_sha256": "91d13214fd4b934af527b84179db79a776c22cd099f63f2642d86dcea3012b0c",
+  "guard_vm": "1,56,172",
+  "native_aot": {
+    "exact": {
+      "executor_ids": {
+        "fill-randn!": 6,
+        "randmatstat": 12
+      },
+      "trace_sha256": "09c3fd1e1a661a420ba439b8a04efe34c281c1f9c877664c04796639e9247a6f"
+    },
+    "guard": {
+      "executor_ids": {
+        "fill-randn!": 4
+      },
+      "result": "1,56,172"
+    },
+    "original-phases": {
+      "executor_entries": {
+        "fill-randn!": 209991,
+        "randmatstat": 13041,
+        "diag-prepare": 8040,
+        "diag-replay": 6003
+      }
+    },
+    "normal-phases": {
+      "executor_entries": {
+        "fill-randn!": 24329,
+        "randmatstat": 13047,
+        "diag-prepare": 8032,
+        "diag-replay": 6003
+      }
+    }
+  }
+}
