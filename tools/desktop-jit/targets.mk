@@ -20,17 +20,18 @@ build/desktop-jit/host: build/desktop-jit/runtime.o tools/desktop-jit/host.c too
 	/usr/bin/clang $(DESKTOP_JIT_CFLAGS) tools/desktop-jit/host.c $< -Wl,-export_dynamic $(CLIBS) -o $@
 
 build/bender-jit: build/desktop-jit/host tools/desktop-jit/run.py tools/desktop-jit/front.ben \
-		tools/desktop-jit/child.py tools/jit-executor-unit.ben $(wildcard tools/*.ben src/include/bender-*.h)
+		tools/desktop-jit/child.py tools/desktop-jit/cache.py tools/jit-executor-unit.ben $(wildcard tools/*.ben src/include/bender-*.h)
 	mkdir -p build/desktop-jit/include build/desktop-jit/tools/desktop-jit
 	cp src/include/bender.h src/conf/benderconf.h src/include/bender-*.h tools/desktop-jit/desktop-unit.h build/desktop-jit/include/
 	cp tools/*.ben build/desktop-jit/tools/
 	cp tools/desktop-jit/front.ben build/desktop-jit/tools/desktop-jit/
-	cp tools/desktop-jit/child.py build/desktop-jit/
+	cp tools/desktop-jit/child.py tools/desktop-jit/cache.py build/desktop-jit/
 	cp tools/desktop-jit/run.py $@
 	chmod +x $@
 
 test-desktop-jit: desktop-jit
 	python3 -I -m unittest discover -s tools/desktop-jit -p test_child.py
 	python3 -I tools/desktop-jit/test_driver.py build/bender-jit
+	python3 -I tools/desktop-jit/test_cache.py build/bender-jit
 	python3 -I tools/desktop-jit/test_reduction.py build/bender-jit
 	python3 -I bench/micro/desktop-jit/reduction-replay/run.py
