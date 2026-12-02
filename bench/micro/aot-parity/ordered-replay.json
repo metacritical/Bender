@@ -1,0 +1,95 @@
+{
+  "authorship": "AI-authored ordered replay and diagnostics, not suite scoring",
+  "checked_product_matrices": 6000,
+  "checked_product_scalars": 1500000,
+  "checked_trace_values": 2000,
+  "trace_sha256": "3a4a7a730aa75f5f00000e9897e04f8c2cb4cbc04084f69501d3cd3d08822518",
+  "products_sha256": "6699f77271abd1df6a977735ed7a62aa97ee97549e3637b989ab2eba9d9f488c",
+  "input_sha256": "c8657e610ae9699412aac0a5a5a85ab61a80ba88b30f2f4742ce9391e48310bd",
+  "bender_aot_sha256": "e8df54890a462147a1d3393013b787a847cb360c573ea4ba439b9034049bbe2e",
+  "module_sha256": "91d13214fd4b934af527b84179db79a776c22cd099f63f2642d86dcea3012b0c",
+  "blocks": [
+    {
+      "julia": {
+        "warm_ms": 5.956208,
+        "process_s": 0.43732045916840434
+      },
+      "bender": {
+        "warm_ms": 48.271,
+        "process_s": 0.1308727499563247,
+        "tasks": 108145,
+        "polls": 48,
+        "minor_collections": 0
+      }
+    },
+    {
+      "bender": {
+        "warm_ms": 48.32,
+        "process_s": 0.12378387502394617,
+        "tasks": 108145,
+        "polls": 47,
+        "minor_collections": 0
+      },
+      "julia": {
+        "warm_ms": 5.963708,
+        "process_s": 0.4400615410413593
+      }
+    },
+    {
+      "julia": {
+        "warm_ms": 5.972208,
+        "process_s": 0.443249334115535
+      },
+      "bender": {
+        "warm_ms": 47.859,
+        "process_s": 0.12335224985145032,
+        "tasks": 108145,
+        "polls": 47,
+        "minor_collections": 0
+      }
+    },
+    {
+      "bender": {
+        "warm_ms": 48.476,
+        "process_s": 0.12313533294945955,
+        "tasks": 108145,
+        "polls": 48,
+        "minor_collections": 0
+      },
+      "julia": {
+        "warm_ms": 6.004208,
+        "process_s": 0.44049979210831225
+      }
+    },
+    {
+      "julia": {
+        "warm_ms": 5.942958,
+        "process_s": 0.44289441709406674
+      },
+      "bender": {
+        "warm_ms": 47.927,
+        "process_s": 0.12330141593702137,
+        "tasks": 108145,
+        "polls": 47,
+        "minor_collections": 0
+      }
+    },
+    {
+      "bender": {
+        "warm_ms": 49.845,
+        "process_s": 0.124773666029796,
+        "tasks": 108145,
+        "polls": 49,
+        "minor_collections": 0
+      },
+      "julia": {
+        "warm_ms": 5.902458,
+        "process_s": 0.439518874976784
+      }
+    }
+  ],
+  "median_warm_ms": {
+    "julia": 5.959958,
+    "bender": 48.295500000000004
+  }
+}
