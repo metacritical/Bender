@@ -1,0 +1,12 @@
+# AI-authored optional bulk normal stream. Module loading is at execution time.
+(def normal-prep-env
+  (native (assert (os/getenv "BENDER_NORMAL_PREP_MODULE")
+                  "set BENDER_NORMAL_PREP_MODULE to the absolute path of the normal module")))
+(def normal-prep-step! (get-in normal-prep-env ['fill-step! :value]))
+
+(defn fill-randn! [a rng st]
+  (var pos 0)
+  (def end (length a))
+  (while (< pos end)
+    (set pos (normal-prep-step! a rng st pos end 32)))
+  a)
