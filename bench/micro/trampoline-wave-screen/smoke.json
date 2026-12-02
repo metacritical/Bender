@@ -1,0 +1,402 @@
+{
+  "authorship": "AI-authored screen",
+  "workload": "bench/cross-runtime/wave-fiber.ben",
+  "workload_sha256": "b7cb49ac7460076a2299b12fa3f49776aaf8c2925d847f661d37fd2bb7d23ca8",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "hardware": "hw.model: Mac14,10\nhw.memsize: 17179869184\nhw.ncpu: 12",
+  "before": {
+    "utc": "2026-12-02T05:57:50+00:00",
+    "load": [
+      2.38330078125,
+      2.47607421875,
+      2.58203125
+    ],
+    "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 46%",
+    "free_percent": 46,
+    "swap": "total = 7168.00M  used = 6128.31M  free = 1039.69M  (encrypted)"
+  },
+  "rss_limit_kib": 3145728,
+  "wall_limit_s": 120,
+  "minimum_free_percent": 25,
+  "n": 100000,
+  "build": {
+    "head": "433ab24810627fdbc7908a3748a0c059ce069bb9",
+    "tracked_runtime_status": [],
+    "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+    "commands": [
+      [
+        "/Users/pankajdoharey/Development/Projects/janet/build/bender_boot",
+        ".",
+        "BENDER_PATH",
+        "/usr/local/lib/bender"
+      ],
+      [
+        "cc",
+        "-O2",
+        "-g",
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-fvisibility=hidden",
+        "-fPIC",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-DBENDER_ROOT_TURN_REUSE",
+        "-c",
+        "src/mainclient/shell.c",
+        "-o",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/shell.o"
+      ],
+      [
+        "cc",
+        "-O2",
+        "-g",
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-fvisibility=hidden",
+        "-fPIC",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-DBENDER_ROOT_TURN_REUSE",
+        "-c",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/bender.c",
+        "-o",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/bender.o"
+      ],
+      [
+        "cc",
+        "-rdynamic",
+        "-O2",
+        "-g",
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-fvisibility=hidden",
+        "-fPIC",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-DBENDER_ROOT_TURN_REUSE",
+        "-o",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/bender",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/bender.o",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/shell.o",
+        "-lm",
+        "-lpthread",
+        "-ldl"
+      ],
+      [
+        "cc",
+        "-O2",
+        "-g",
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-fvisibility=hidden",
+        "-fPIC",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-DBENDER_ROOT_TURN_REUSE",
+        "-c",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/witness.c",
+        "-o",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/witness.o"
+      ],
+      [
+        "cc",
+        "-rdynamic",
+        "-O2",
+        "-g",
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-fvisibility=hidden",
+        "-fPIC",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-DBENDER_ROOT_TURN_REUSE",
+        "-o",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/witness",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/witness.o",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/shell.o",
+        "-lm",
+        "-lpthread",
+        "-ldl"
+      ]
+    ],
+    "sha256": {
+      "bender_boot": "02b2e491c8d7f37875f07c1dd40e1bbbe88a53837054ebac11a8f5935dc861a5",
+      "bender.c": "0e7397d9757cfa86f281bdfaedd6597c4c6e10a1c8f1b457b9fb82edfd782d93",
+      "witness.c": "cad24cd47efed65e4ce7d2c582582de8ff507c961168d00568d083ca95ba91a9",
+      "bender": "e5e7e037753631222606251d81d22e401af5ab66fde695296657fb7836c05481",
+      "witness": "fb1ea3340aeed5d7262af6e6232df16459ebfc2f79bcfb2435ecbb4f79fb9f46"
+    }
+  },
+  "trials": [
+    {
+      "block": 0,
+      "kind": "bender",
+      "mode": "off",
+      "n": 100000,
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/bender",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/wave-fiber.ben",
+        "100000"
+      ],
+      "env_overrides": {
+        "BENDER_NO_PROFILE": "1",
+        "BENDER_LANES": "0",
+        "BENDER_HASHSEED": "wave-screen-00",
+        "BENDER_ROOT_TURN_REUSE": "0"
+      },
+      "before": {
+        "utc": "2026-12-02T05:57:50+00:00",
+        "load": [
+          2.38330078125,
+          2.47607421875,
+          2.58203125
+        ],
+        "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 46%",
+        "free_percent": 46,
+        "swap": "total = 7168.00M  used = 6128.31M  free = 1039.69M  (encrypted)"
+      },
+      "exit": 0,
+      "guard": null,
+      "ok": true,
+      "stdout": "fibers=100000 result=100000\n",
+      "stderr": "fibers=100000 result=100000 spawn_ms=150 wave_ms=40 total_ms=190\n",
+      "phase": {
+        "spawn_ms": 150,
+        "wave_ms": 40,
+        "total_ms": 190
+      },
+      "wall_s": 0.21406733407638967,
+      "user_s": 0.177472,
+      "sys_s": 0.030896,
+      "peak_rss_bytes": 201146368,
+      "peak_sampled_rss_kib": 171504,
+      "counts": null
+    },
+    {
+      "block": 0,
+      "kind": "bender",
+      "mode": "on",
+      "n": 100000,
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/bender",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/wave-fiber.ben",
+        "100000"
+      ],
+      "env_overrides": {
+        "BENDER_NO_PROFILE": "1",
+        "BENDER_LANES": "0",
+        "BENDER_HASHSEED": "wave-screen-00",
+        "BENDER_ROOT_TURN_REUSE": "1"
+      },
+      "before": {
+        "utc": "2026-12-02T05:57:50+00:00",
+        "load": [
+          2.38330078125,
+          2.47607421875,
+          2.58203125
+        ],
+        "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 45%",
+        "free_percent": 45,
+        "swap": "total = 7168.00M  used = 6128.31M  free = 1039.69M  (encrypted)"
+      },
+      "exit": 0,
+      "guard": null,
+      "ok": true,
+      "stdout": "fibers=100000 result=100000\n",
+      "stderr": "fibers=100000 result=100000 spawn_ms=130 wave_ms=39 total_ms=169\n",
+      "phase": {
+        "spawn_ms": 130,
+        "wave_ms": 39,
+        "total_ms": 169
+      },
+      "wall_s": 0.18869837489910424,
+      "user_s": 0.16203099999999998,
+      "sys_s": 0.021027999999999998,
+      "peak_rss_bytes": 201064448,
+      "peak_sampled_rss_kib": 171440,
+      "counts": null
+    },
+    {
+      "block": 0,
+      "kind": "witness",
+      "mode": "off",
+      "n": 100000,
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/witness",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/wave-fiber.ben",
+        "100000"
+      ],
+      "env_overrides": {
+        "BENDER_NO_PROFILE": "1",
+        "BENDER_LANES": "0",
+        "BENDER_HASHSEED": "wave-screen-00",
+        "BENDER_ROOT_TURN_REUSE": "0"
+      },
+      "before": {
+        "utc": "2026-12-02T05:57:50+00:00",
+        "load": [
+          2.38330078125,
+          2.47607421875,
+          2.58203125
+        ],
+        "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 45%",
+        "free_percent": 45,
+        "swap": "total = 7168.00M  used = 6128.31M  free = 1039.69M  (encrypted)"
+      },
+      "exit": 0,
+      "guard": null,
+      "ok": true,
+      "stdout": "fibers=100000 result=100000\n",
+      "stderr": "fibers=100000 result=100000 spawn_ms=131 wave_ms=40 total_ms=171\nwave-count 1 0 201509 100001 100001 1507 0 0\n",
+      "phase": {
+        "spawn_ms": 131,
+        "wave_ms": 40,
+        "total_ms": 171
+      },
+      "wall_s": 0.19071575021371245,
+      "user_s": 0.16744599999999998,
+      "sys_s": 0.017853,
+      "peak_rss_bytes": 201162752,
+      "peak_sampled_rss_kib": 171488,
+      "counts": {
+        "root_driver_calls": 1,
+        "specialized_entries": 0,
+        "resumes": 201509,
+        "event_waits": 100001,
+        "normal_completions": 100001,
+        "quantum_requeues": 1507,
+        "uncontested_requeues": 0,
+        "restarts": 0
+      }
+    },
+    {
+      "block": 0,
+      "kind": "witness",
+      "mode": "on",
+      "n": 100000,
+      "argv": [
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/trampoline-wave-screen/.build/witness",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/cross-runtime/wave-fiber.ben",
+        "100000"
+      ],
+      "env_overrides": {
+        "BENDER_NO_PROFILE": "1",
+        "BENDER_LANES": "0",
+        "BENDER_HASHSEED": "wave-screen-00",
+        "BENDER_ROOT_TURN_REUSE": "1"
+      },
+      "before": {
+        "utc": "2026-12-02T05:57:50+00:00",
+        "load": [
+          2.38330078125,
+          2.47607421875,
+          2.58203125
+        ],
+        "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 45%",
+        "free_percent": 45,
+        "swap": "total = 7168.00M  used = 6128.31M  free = 1039.69M  (encrypted)"
+      },
+      "exit": 0,
+      "guard": null,
+      "ok": true,
+      "stdout": "fibers=100000 result=100000\n",
+      "stderr": "fibers=100000 result=100000 spawn_ms=130 wave_ms=35 total_ms=165\nwave-count 1 1508 201509 100001 100001 1507 0 0\n",
+      "phase": {
+        "spawn_ms": 130,
+        "wave_ms": 35,
+        "total_ms": 165
+      },
+      "wall_s": 0.18489512498490512,
+      "user_s": 0.162095,
+      "sys_s": 0.017703,
+      "peak_rss_bytes": 200851456,
+      "peak_sampled_rss_kib": 171184,
+      "counts": {
+        "root_driver_calls": 1,
+        "specialized_entries": 1508,
+        "resumes": 201509,
+        "event_waits": 100001,
+        "normal_completions": 100001,
+        "quantum_requeues": 1507,
+        "uncontested_requeues": 0,
+        "restarts": 0
+      }
+    }
+  ],
+  "witness_counts": {
+    "off": {
+      "root_driver_calls": 1,
+      "specialized_entries": 0,
+      "resumes": 201509,
+      "event_waits": 100001,
+      "normal_completions": 100001,
+      "quantum_requeues": 1507,
+      "uncontested_requeues": 0,
+      "restarts": 0
+    },
+    "on": {
+      "root_driver_calls": 1,
+      "specialized_entries": 1508,
+      "resumes": 201509,
+      "event_waits": 100001,
+      "normal_completions": 100001,
+      "quantum_requeues": 1507,
+      "uncontested_requeues": 0,
+      "restarts": 0
+    }
+  },
+  "witness_shared_counts_match": true,
+  "paired_stats": {
+    "spawn_ms": {
+      "off_median": 150,
+      "on_median": 130,
+      "on_wins": 1,
+      "paired_geomean_on_over_off": 0.8666666666666667
+    },
+    "wave_ms": {
+      "off_median": 40,
+      "on_median": 39,
+      "on_wins": 1,
+      "paired_geomean_on_over_off": 0.975
+    },
+    "total_ms": {
+      "off_median": 190,
+      "on_median": 169,
+      "on_wins": 1,
+      "paired_geomean_on_over_off": 0.8894736842105263
+    },
+    "wall_s": {
+      "off_median": 0.21406733407638967,
+      "on_median": 0.18869837489910424,
+      "on_wins": 1,
+      "paired_geomean_on_over_off": 0.8814907501569924
+    },
+    "peak_rss_bytes": {
+      "off_median": 201146368,
+      "on_median": 201064448,
+      "on_wins": 1,
+      "paired_geomean_on_over_off": 0.9995927343813635
+    }
+  },
+  "after": {
+    "utc": "2026-12-02T05:57:50+00:00",
+    "load": [
+      2.38330078125,
+      2.47607421875,
+      2.58203125
+    ],
+    "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 45%",
+    "free_percent": 45,
+    "swap": "total = 7168.00M  used = 6128.31M  free = 1039.69M  (encrypted)"
+  }
+}
