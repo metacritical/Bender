@@ -11,7 +11,6 @@ from pathlib import Path
 import re
 import stat
 import struct
-import subprocess
 import sys
 import tempfile
 import time
@@ -35,6 +34,10 @@ PENDING = ".pending"
 READ_DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 CREATE = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+
+
+class UnsafeJob(Unusable):
+    """Do not offer or compile an artifact in the current owner job."""
 
 
 class _StatFS(C.Structure):
@@ -328,16 +331,21 @@ class ArtifactCache:
     def restore(self, source, artifact):
         if self.path is None:
             return False
+        # A private leaf under a writable ancestor is not a stable path
+        # for dyld. Recheck immediately before offering any artifact, and
+        # distinguish failure here from a cache miss in a safe job.
+        try:
+            os.close(_open_directory(artifact.parent, create=False))
+        except OSError as exc:
+            self.status = "unavailable"
+            raise UnsafeJob(f"private job no longer usable ({exc})") from exc
         start = time.monotonic()
         try:
-            # A private leaf under a writable ancestor is not a stable path
-            # for dyld. Verify the job chain just like the cache chain.
-            os.close(_open_directory(artifact.parent, create=False))
-            self.recipe = Recipe(source, self.package, artifact.parent, self.host, SCHEMA)
-            self.key = self.recipe.key
             try:
+                self.recipe = Recipe(source, self.package, artifact.parent, self.host, SCHEMA)
+                self.key = self.recipe.key
                 self.directory = _open_store(self.path)
-            except OSError as exc:
+            except (OSError, ValueError, RuntimeError) as exc:
                 print(f"bender-jit: cache unavailable: {exc}", file=sys.stderr)
                 raise
             with _locked(self.directory):
@@ -365,7 +373,7 @@ class ArtifactCache:
             self.token = token
             self.status = "candidate"
             return True
-        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        except (OSError, ValueError, RuntimeError):
             if self.status != "invalid":
                 self.status = "unavailable"
             return False
@@ -408,7 +416,7 @@ class ArtifactCache:
                 self.recipe.recheck()
                 self.recipe.verify(deps)
                 self.published = self._publish(artifact, deps)
-            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+            except (OSError, ValueError, RuntimeError) as exc:
                 print(f"bender-jit: cache publication skipped: {exc}", file=sys.stderr)
             finally:
                 self.publish_ms = 1000 * (time.monotonic() - start)

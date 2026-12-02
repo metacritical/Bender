@@ -12,7 +12,7 @@ import time
 PACKAGE = Path(__file__).resolve().parent / "desktop-jit"
 sys.path.insert(0, str(PACKAGE))
 from child import CompileError, compile_unit, _MAX_SOURCE
-from cache import ArtifactCache
+from cache import ArtifactCache, UnsafeJob
 
 
 # Appended to the shared Tier-B emitter's complete TU, no changes to its
@@ -72,19 +72,23 @@ def _run_host(args, source, mode, artifact, cache, compiler):
                     raise RuntimeError("truncated executor unit")
                 unit += EXPORT
                 if len(unit) <= _MAX_SOURCE:
-                    ready = cache.restore(unit, artifact)
-                    if not ready:
-                        t = time.monotonic()
-                        try:
-                            include = cache.compiler_input(PACKAGE / "include")
-                            metrics["compiler_invocations"] += 1
-                            built = compiler(unit, root, include)
-                            os.link(built, artifact)
-                            cache.built = built
-                            ready = True
-                        except (CompileError, OSError) as exc:
-                            print(f"bender-jit: {exc}; interpreting", file=sys.stderr)
-                        metrics["compile_link_ms"] = 1000 * (time.monotonic() - t)
+                    try:
+                        ready = cache.restore(unit, artifact)
+                    except UnsafeJob as exc:
+                        print(f"bender-jit: {exc}; interpreting in current VM", file=sys.stderr)
+                    else:
+                        if not ready:
+                            t = time.monotonic()
+                            try:
+                                include = cache.compiler_input(PACKAGE / "include")
+                                metrics["compiler_invocations"] += 1
+                                built = compiler(unit, root, include)
+                                os.link(built, artifact)
+                                cache.built = built
+                                ready = True
+                            except (CompileError, OSError) as exc:
+                                print(f"bender-jit: {exc}; interpreting", file=sys.stderr)
+                            metrics["compile_link_ms"] = 1000 * (time.monotonic() - t)
                 proc.stdin.write(b"ready\n" if ready else b"failed\n")
                 proc.stdin.flush()
             else:

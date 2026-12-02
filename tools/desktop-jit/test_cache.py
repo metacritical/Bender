@@ -205,13 +205,24 @@ def key_invalidation(cache, root):
         directory.mkdir(parents=True)
     for binary in (clang, ld):
         binary.write_bytes(b"executable")
+        binary.chmod(0o700)
     (sdk / "SDKSettings.json").write_bytes(b"settings")
+    selection = package / "toolchain.json"
+    pins = dict(format=1, clang=str(clang), ld=str(ld), sdk=str(sdk), resource=str(resource))
+    selection.write_text(json.dumps(pins))
 
     def recipe(data=b"exact emitted source\nwrapper"):
         return cache.Recipe(data, package, root, cache._token(host.stat()), cache.SCHEMA)
 
-    with patch.object(recipe_module, "_toolchain", return_value=(clang, ld, sdk, resource)):
+    with patch.object(subprocess, "run", side_effect=AssertionError("runtime selector invoked")):
         original = recipe().key
+        replacement = tool / "different-ld"
+        shutil.copy2(ld, replacement)
+        selection.write_text(json.dumps(dict(pins, ld=str(replacement))))
+        assert recipe().key != original
+        selection.write_text(json.dumps(pins))
+        assert recipe().key == original
+
         assert recipe(b"exact emitted source \nwrapper").key != original
         assert recipe(b"exact emitted source\nwrapper ").key != original
         with patch.object(cache.child, "_FLAGS", (*cache.child._FLAGS, "-DTEST_CHANGED=1")):
@@ -225,8 +236,12 @@ def key_invalidation(cache, root):
         assert recipe().key != original
         host.write_bytes(b"runtime linked into host")
         assert recipe().key == original
+        ld_mtime = ld.parent.stat().st_mtime_ns
+        ld.write_bytes(b"new linker")  # Changes file identity with identical selected paths.
+        assert ld.parent.stat().st_mtime_ns == ld_mtime and recipe().key != original
+        changed_linker = recipe().key
         (sdk / "SDKSettings.json").write_bytes(b"new SDK selection")
-        assert recipe().key != original
+        assert recipe().key != changed_linker
 
         # Model the actual Clang depfile and ld records from a pinned compile.
         # A nested header's in-place modification leaves its parent mtime and
@@ -336,6 +351,28 @@ def live(exe, cache, runner, root):
         assert unavailable["load_lookup_ms"] == 0 and unavailable["compiler_invocations"] == 0
         assert not path.exists() and not list(bad_tmp.iterdir())
 
+    # The launcher accepted the initial job, but its mode changed before
+    # the live compile rendezvous. The current owner must receive "failed",
+    # without consulting cache identity, compiling, loading or restarting.
+    checks = 0
+    open_directory = cache._open_directory
+
+    def reject_only_at_request(p, **options):
+        nonlocal checks
+        if Path(p).name.startswith("bender-desktop-jit-"):
+            checks += 1
+            if checks == 2:
+                Path(p).chmod(0o777)
+        return open_directory(p, **options)
+
+    with patch.object(cache, "_open_directory", reject_only_at_request), \
+            patch.object(cache, "Recipe", no_cc), patch.object(subprocess, "Popen", wraps=subprocess.Popen) as spawn:
+        unsafe_job = invoke(no_cc)
+    quiet(unsafe_job, "compiler-unavailable", "unavailable")
+    assert checks == 2 and spawn.call_count == 1 and not path.exists(), unsafe_job
+    assert unsafe_job["compiler_invocations"] == 0 and unsafe_job["load_lookup_ms"] == 0, unsafe_job
+    assert unsafe_job["cache_key"] is unsafe_job["cache_lookup_ms"] is unsafe_job["compile_link_ms"] is None
+
     args.cache_dir = None
     uncached = invoke()
     native(uncached, 2, "disabled", 1)
@@ -380,6 +417,7 @@ def live(exe, cache, runner, root):
     (sidecar / "host").chmod(0o700)
     (sidecar / "tools").symlink_to(package / "tools", target_is_directory=True)
     shutil.copytree(package / "include", sidecar / "include")
+    shutil.copyfile(package / "toolchain.json", sidecar / "toolchain.json")
     live_header = sidecar / "include/desktop-unit.h"
     expected_header = live_header.read_bytes()
 
@@ -394,6 +432,18 @@ def live(exe, cache, runner, root):
         midway = invoke(change_header)
     native(midway, 2, "miss", 1)
     assert not midway["cache_published"] and not list(store.glob("*.cache")), midway
+
+    live_header.write_bytes(expected_header)
+    (sidecar / "toolchain.json").unlink()
+
+    def only_uncached(unit, parent, command):
+        assert command == sidecar / "include", command
+        return real(unit, parent, command)
+
+    with patch.dict(launch.__globals__, PACKAGE=sidecar):
+        missing_pin = invoke(only_uncached)
+    native(missing_pin, 2, "unavailable", 1)
+    assert missing_pin["cache_key"] is None and not missing_pin["cache_published"] and not list(store.glob("*.cache"))
 
     captured = root / "capture.c"
 
@@ -420,18 +470,21 @@ def live(exe, cache, runner, root):
         [sys.executable, "-I", "-c", """
 import json, runpy, subprocess, sys
 from types import SimpleNamespace
-def forbidden(*_):
-    raise AssertionError("unexpected compiler invocation in warm child process")
+def forbidden(*a, **kw):
+    raise AssertionError(f"unexpected compiler or selector on a hit: {a!r}")
 runner = runpy.run_path(sys.argv[1])
-original = subprocess.run
-def only_selector(argv, *a, **kw):
-    assert argv in (["/usr/bin/xcrun", "--find", "clang"], ["/usr/bin/xcrun", "--find", "ld"],
-                    ["/usr/bin/xcrun", "--show-sdk-path"]), argv
+original = subprocess.Popen
+children = []
+def only_host(argv, *a, **kw):
+    assert argv[0] == str(runner["PACKAGE"] / "host") and not children, argv
+    children.append(argv[0])
     return original(argv, *a, **kw)
-subprocess.run = only_selector
+subprocess.Popen = only_host
+subprocess.run = forbidden
 args = SimpleNamespace(file=sys.argv[2], cache_dir=sys.argv[3],
                        threshold=3, calls=7, numbers=["2", "3"])
 print(json.dumps(runner["launch"](args, forbidden)))
+assert len(children) == 1, children
 """, exe, source, path]))
     native(warm, 3, "hit", 0)
     native(warm_no_cc, 3, "hit", 0)

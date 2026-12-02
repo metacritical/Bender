@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import shlex
 import stat
-import subprocess
 
 import child
 
@@ -15,6 +14,7 @@ import child
 MAX_DEPS = 768
 MAX_DEPFILE = 256 * 1024
 MAX_PATH = 4096
+MAX_SELECTION = 32 * 1024
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 MAX_TREE_ENTRIES = 40_000
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -56,67 +56,95 @@ def _snapshot(path):
     return (str(path), str(target), token(target.stat()))
 
 
-def _toolchain(job):
-    # Mirror child._run's environment. These xcrun operations select paths;
-    # they don't run clang, the linker, a preprocessor or a version command.
-    env = {"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C",
-           "HOME": str(job), "TMPDIR": str(job)}
-
-    def select(*args):
-        result = subprocess.run(
-            ["/usr/bin/xcrun", *args], cwd=job, env=env, stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=2, check=True)
-        value = os.fsdecode(result.stdout.rstrip(b"\n"))
-        if not value.startswith("/") or "\n" in value or len(value) > MAX_PATH:
-            raise Unusable("unexpected xcrun selection")
-        return Path(value).resolve(strict=True)
-
-    if child._CLANG != "/usr/bin/clang":
-        raise Unusable("cache requires Apple's default compiler selector")
-    clang = select("--find", "clang")
-    ld = select("--find", "ld")
-    sdk = select("--show-sdk-path")
-    resource_root = clang.parent.parent / "lib/clang"
-    resources = {p.resolve(strict=True) for p in resource_root.iterdir()
-                 if p.is_dir() and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", p.name)}
-    if len(resources) != 1 or not clang.is_file() or not ld.is_file() or not sdk.is_dir():
-        raise Unusable("unrecognized Darwin toolchain or resource directory")
-    return clang, ld, sdk, resources.pop()
+def _toolchain(package):
+    # Only packaging may resolve the active Xcode selection. Runtime cannot
+    # guess a replacement if the sidecar or one of its concrete paths is gone.
+    names = ("clang", "ld", "sdk", "resource")
+    try:
+        raw, _ = _read(package / "toolchain.json", MAX_SELECTION)
+        selected = json.loads(raw)
+    except (OSError, ValueError) as exc:
+        raise Unusable("missing or invalid packaged toolchain; run make desktop-jit-refresh-toolchain") from exc
+    if (not isinstance(selected, dict) or set(selected) != {"format", *names}
+            or type(selected["format"]) is not int or selected["format"] != 1):
+        raise Unusable("unrecognized packaged Darwin toolchain selection")
+    paths = []
+    for name in names:
+        value = selected[name]
+        if (not isinstance(value, str) or len(value) > MAX_PATH or not value.startswith("/")
+                or any(c in value for c in "\n\r\0")):
+            raise Unusable(f"invalid packaged {name} path")
+        path = Path(value)
+        if str(path) != value or path.resolve(strict=True) != path:
+            raise Unusable(f"noncanonical packaged {name} path; refresh toolchain")
+        paths.append(path)
+    clang, ld, sdk, resource = paths
+    if not (clang.is_file() and ld.is_file() and sdk.is_dir() and resource.is_dir()
+            and os.access(clang, os.X_OK) and os.access(ld, os.X_OK)):
+        raise Unusable("unusable packaged Darwin toolchain; refresh toolchain")
+    return clang, ld, sdk, resource
 
 
 def search_signature(roots, baseline=None):
     """Detect added/removed names, without hashing unused SDK file contents."""
-    paths = list(roots)
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     records = []
     count = 0
-    while paths:
-        path = paths.pop()
-        directory = _snapshot(path)
+
+    def scan(path, parent_fd, name, depth):
+        if depth > 64:
+            raise Unusable("compiler search tree exceeds depth bound")
+        fd = os.open(name, flags, dir_fd=parent_fd)
+        try:
+            directory = token(os.fstat(fd))
+            enumerate_directory(path, fd, depth, directory)
+            if (directory != token(os.fstat(fd))
+                    or directory != token(os.stat(name, dir_fd=parent_fd, follow_symlinks=False))):
+                raise Unusable("compiler search directory changed during enumeration")
+        finally:
+            os.close(fd)
+
+    def enumerate_directory(path, fd, depth, directory):
+        nonlocal count
         names = []
-        with os.scandir(path) as listing:
+        children = []
+        # Keep every ancestor open while visiting physical directories.
+        # Only actual symlinks need resolve(), not every SDK directory.
+        with os.scandir(fd) as listing:
             for item in listing:
                 count += 1
                 if count > MAX_TREE_ENTRIES:
                     raise Unusable("compiler search trees exceed cache bound")
                 if item.is_symlink():
-                    link = Path(item.path)
+                    link = path / item.name
                     target = link.resolve()
-                    is_dir = target.is_dir()
+                    try:
+                        info = target.stat()
+                    except (FileNotFoundError, NotADirectoryError):
+                        info = None
+                    is_dir = info is not None and stat.S_ISDIR(info.st_mode)
                     if is_dir and not _within(target, roots):
                         raise Unusable("compiler search directory symlink escapes the pinned trees")
-                    names.append((item.name, "link", str(target), target.exists(), is_dir))
-                    if baseline is not None and target.is_file():
-                        baseline[target] = token(target.stat())
+                    names.append((item.name, "link", str(target), info is not None, is_dir))
+                    if baseline is not None and info is not None and stat.S_ISREG(info.st_mode):
+                        baseline[target] = token(info)
                 elif item.is_dir(follow_symlinks=False):
-                    paths.append(Path(item.path))
+                    children.append(item.name)
                     names.append((item.name, "dir"))
                 else:
                     names.append((item.name, "file"))
                     if baseline is not None and item.is_file(follow_symlinks=False):
-                        baseline[Path(item.path)] = token(item.stat(follow_symlinks=False))
-        if directory != _snapshot(path):
-            raise Unusable("compiler search directory changed during enumeration")
-        records.append((directory, sorted(names)))
+                        baseline[path / item.name] = token(item.stat(follow_symlinks=False))
+        records.append((str(path), directory, sorted(names)))
+        for child_name in children:
+            scan(path / child_name, fd, child_name, depth + 1)
+
+    for root in roots:
+        if root.resolve(strict=True) != root:
+            raise Unusable("compiler search root changed")
+        scan(root, None, root, 0)
+        if root.resolve(strict=True) != root:
+            raise Unusable("compiler search root changed")
     return sha(json_bytes(sorted(records)))
 
 
@@ -178,7 +206,7 @@ class Recipe:
             left -= len(data)
         if not {"bender.h", "benderconf.h", "desktop-unit.h"} <= self.headers.keys():
             raise Unusable("missing desktop build headers")
-        self.clang, ld, self.sdk, self.resource = _toolchain(job)
+        self.clang, ld, self.sdk, self.resource = _toolchain(package)
         self.roots = tuple(p.resolve(strict=True) for p in (
             self.sdk / "usr/include", self.sdk / "usr/lib", self.resource / "include", self.resource / "lib"))
         self.shape = search_signature(self.roots)
@@ -188,7 +216,7 @@ class Recipe:
                       "-isystem", str(self.sdk / "usr/include"), "-fno-modules",
                       "-Wl,-Z", "-L" + str(self.sdk / "usr/lib"),
                       "-MD", "-MF", "headers.d", "-MT", "unit", "-Wl,-dependency_info,link.dep")
-        tools = [Path(child._CLANG), Path("/usr/bin/xcrun"), self.clang, ld, self.resource, self.sdk]
+        tools = [self.clang, ld, self.resource, self.sdk]
         lto = self.clang.parent.parent / "lib/libLTO.dylib"
         if lto.exists():
             tools.append(lto)
