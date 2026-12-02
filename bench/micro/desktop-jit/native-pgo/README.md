@@ -13,7 +13,8 @@ reduction. It does not install anything into a persistent user cache.
    training host at three argument sets; accumulate the raw profiles using
    `llvm-profdata merge`. Both strip-friendly cases and the zero-divisor
    guard path are exercised. The three training runs saw 1,632, 2,416 and
-   4,024 native entries. No instrumentation runtime is loaded in a normal
+   4,024 native entries. LLVM's merged `unit.c:nx_1` profile counted exactly
+   **8,072** entries and contained 181 instrumentation counters. No instrumentation runtime is loaded in a normal
    JIT process.
 3. Build two ordinary, uninstrumented dylibs from exactly that TU with the
    same strict Float64 options, one with `-fprofile-instr-use` and strict
