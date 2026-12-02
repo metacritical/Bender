@@ -12,7 +12,8 @@ def artifact_name(path):
 
 
 def compact(raw):
-    if raw["mode"] != "full_panel" or len(raw["blocks"]) % 5 or len(raw["blocks"]) < 5:
+    n = len(raw["commands"])
+    if raw["mode"] != "full_panel" or n not in (5, 6) or len(raw["blocks"]) % n or len(raw["blocks"]) < n:
         raise ValueError("expected a complete, position-balanced scored panel")
     names = ("kernel_min_of_five_ms", "process_ms", "load_before", "load_after")
     obs = {k: raw[k] for k in ("authorship", "started_utc", "finished_utc", "machine",
@@ -21,7 +22,8 @@ def compact(raw):
     obs["julia"] = raw["julia"]["stdout"].splitlines()
     obs["input_hashes"] = sorted((artifact_name(p), h) for p, h in raw["input_sha256"].items()
                                  if p.endswith(("bender", "bender.h", "libbender.a", "perf.ben", "perf.jl",
-                                                "index.patch", "fill.py", "small.c", "small.ben", "small.py")))
+                                                "index.patch", "fill.py", "small.c", "small.ben", "small.py",
+                                                "normal.py", "normal.c", "normal-prep.ben")))
     obs["builds"] = {arm: {"hashes": sorted((artifact_name(p), h) for p, h in build["sha256"].items()),
                            "offline_steps_ms": {k: build[k]["elapsed_ms"] for k in ("emit", "link")}}
                      for arm, build in raw["builds"].items()}
@@ -31,10 +33,11 @@ def compact(raw):
     obs["native_work"] = {a: {k: raw["suite_checks"][a]["run"]["native_work"]["deterministic"][k]
                                for k in ("native_entries", "native_ops")}
                           for a in raw["builds"]}
-    if "small_module" in raw:
-        module = raw["small_module"]
-        obs["small_module"] = {"hashes": [(artifact_name(p), h) for p, h in module["sha256"].items()],
-                               "offline_ms": module["compile_and_link"]["elapsed_ms"]}
+    for name in ("small_module", "normal_module"):
+        if name in raw:
+            module = raw[name]
+            obs[name] = {"hashes": [(artifact_name(p), h) for p, h in module["sha256"].items()],
+                         "offline_ms": module["compile_and_link"]["elapsed_ms"]}
     obs["dgemm"] = {k: raw["dgemm"][k] for k in ("identical_bytes", "initial_zero_bytes_checked")}
     obs["dgemm"]["A_B_C_sha256"] = raw["dgemm"]["snapshots"]["vm_reference"]["part_sha256"]
     obs["blocks"] = [{"index": b["index"], "order": b["order"],

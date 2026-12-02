@@ -67,8 +67,11 @@ def arm_plan(paths, smoke):
     missing = [name for name, path in paths.items() if not path.is_file()]
     if missing and not smoke:
         raise ValueError(f"missing transform(s): {', '.join(missing)}; partial arms require --smoke")
-    enabled = {a: steps for a, steps in ARM_TRANSFORMS.items() if not set(steps).intersection(missing)}
-    return enabled, [a for a in ARM_TRANSFORMS if a not in enabled]
+    arms = dict(ARM_TRANSFORMS)
+    if "normal" in paths:
+        arms["combined_normal"] = ("fill", "small", "normal")
+    enabled = {a: steps for a, steps in arms.items() if not set(steps).intersection(missing)}
+    return enabled, [a for a in arms if a not in enabled]
 
 
 def load_transform(path):
@@ -109,6 +112,10 @@ def generate_sources(root, runner, paths, plan, direct_print=False):
         text[arm] = value
     if "combined" in text and transforms["fill"](text["typed_only"]) != text["combined"]:
         raise ValueError("transforms do not commute on the row-offset baseline")
+    if "combined_normal" in text:
+        normal_baseline = transforms["normal"](text["baseline"])
+        if transforms["small"](transforms["fill"](normal_baseline)) != text["combined_normal"]:
+            raise ValueError("normal transform does not commute with both matrix transforms")
     if len(set(text.values())) != len(plan):
         raise ValueError("two Bender arms produced identical source")
     sources = {}
@@ -180,17 +187,17 @@ class Runner:
         return self.run(log, [self.cc, *LINK_FLAGS, "-Ibuild", "-Isrc/include",
                               image, native, self.archive, "-lm", "-lpthread", "-o", binary])
 
-    def build_small_module(self, root, source):
+    def build_module(self, root, source, name, env_key):
         # The transformed port loads this bundle, which resolves public Bender
         # APIs against the exact statically linked provider. All launch
         # environments get the same module path; only typed sources load it.
-        module = root / "small.so"
-        build = self.run(root / "small-build", [
+        module = root / f"{name}.so"
+        build = self.run(root / f"{name}-build", [
             self.cc, "-O3", "-std=c99", "-Wall", "-Wextra", "-fPIC", "-fvisibility=hidden",
             "-fno-fast-math", "-ffp-contract=off", "-bundle", "-undefined", "dynamic_lookup",
-            "-Isrc/include", "-Isrc/conf", "-Isrc/core", source, "-o", module,
+            "-Isrc/include", "-Isrc/conf", "-Isrc/core", source, "-lm", "-o", module,
         ])
-        self.env["BENDER_SMALL_MATRIX_MODULE"] = str(module)
+        self.env[env_key] = str(module)
         return dict(compile_and_link=build, sha256=hashes([module]))
 
     def build(self, src, arm):
