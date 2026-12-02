@@ -1,0 +1,82 @@
+{
+  "authorship": "AI-authored benchmark-only register witness",
+  "revision": "e4a09167605acb10f62b538f29506a738043747d",
+  "settings": {
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_TIMESLICE": "1",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_SCALAR_STRIPS": "1",
+    "BENDER_TOOLS": "tools/"
+  },
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "model": "Mac14,10",
+  "cpu": "Apple M2 Pro",
+  "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+  "julia": "julia version 1.13.4",
+  "tag": "nx_2",
+  "init_report": "native_init: available 5 frame executors",
+  "words": [
+    539,
+    66331,
+    1067,
+    1342440740,
+    1180958,
+    33687050,
+    50530058,
+    117835782,
+    67634722,
+    132638,
+    3100,
+    33687050,
+    50530058,
+    117835784,
+    525830,
+    133163,
+    34080522,
+    50792202,
+    17236742,
+    393755,
+    17040389,
+    4294962716,
+    1027
+  ],
+  "executor_sha256": "56fa239a0a5c378da81683667241bab517e310c31bab0ba7e1ee63d673a795d2",
+  "prelude_sha256": "0b2b148de63d17ad51d0e5b96b27990ac44211e0e5795d7abf3d80ee0fd8608f",
+  "shape_negative_tests": [
+    "word edit",
+    "poll condition edit"
+  ],
+  "differential": {
+    "enabled": "checks=1265 scalar_entries=298 parks=450 generic_entries=967 resumed=80",
+    "no-opt-in": "checks=1265 scalar_entries=0 parks=450 generic_entries=1265 resumed=80",
+    "auto-pgo": "checks=1265 scalar_entries=0 parks=450 generic_entries=1265 resumed=80",
+    "telemetry": "checks=1265 scalar_entries=0 parks=450 generic_entries=1265 resumed=80",
+    "retire": "checks=1265 scalar_entries=0 parks=450 generic_entries=1265 resumed=80",
+    "commit": "checks=1265 scalar_entries=0 parks=450 generic_entries=1265 resumed=80",
+    "site": "checks=1265 scalar_entries=0 parks=450 generic_entries=1265 resumed=80",
+    "opcode": "checks=1265 scalar_entries=0 parks=450 generic_entries=1265 resumed=80",
+    "no-interrupt": "checks=1265 scalar_entries=0 parks=450 generic_entries=1265 resumed=80",
+    "no-inline-boxing": "checks=1265 scalar_entries=0 parks=450 generic_entries=1265 resumed=80"
+  },
+  "mandel_witness_hits": 546,
+  "mandelperf_caller_hits": 546,
+  "vector_sha256": {
+    "mandel": "ba2e1b10dcd7b43f538c992f62aa9bc0c15634d8aacca7c465f4a6ee23d38244",
+    "fib": "fc775ac5a345e0d90fdcbf5ef18e2791e92fd5458ecf39d1a26046213d9fe5d4",
+    "uniform.input": "17bb0bbb9445197eeec2f5c8928df9d42556aefb13b54d13fbe89129baa16e54",
+    "uniform.sorted": "8301a98ae6d3dd0838fc64cd4d52875895047a673448e2e4a182f800d8b4820e",
+    "duplicates.input": "eb48ab409a35871291a4ed60d9bd60ed2883e8b723c2137c59cabf751c46ee03",
+    "duplicates.sorted": "43937bd233f2509ea461bf7c419c00553c07e79f8fe866af03e40a335fa30ac9"
+  },
+  "sha256": {
+    "mandel.ben": "043f434e0534aac2e64671d4b49d52c0365f15a001ecd3fdcbba36cc0d15750f",
+    "bender": "bb064886c2de35b30a13eee36f77d347852bbff725883c407e80e4530ed5564a",
+    "libbender.a": "9e1525100c3d641af252a5c2b0744b6181671454a9956e846dd0c0380a935868",
+    "image.c": "4007536adf6bec0239171dbb4611de2857201839e7baf1b1a89749f2c20a7844",
+    "native.c": "d35a3cfe599050cc38ebdb9f399501542bf38729e201ce351d9ffee1269f3984",
+    "candidate-native.c": "fa5a47c607eb8983d6301f17368183b2546a2dd2d4788876a704b129f42a3413",
+    "original": "0392696f39580542dfd666bf50ad47a343e5377e02a020d71dcef86ec92d70a8",
+    "candidate": "3784877c6c48769ecd43ee729c28c4cfac244d5df3f2b3c8c4fa35c4c14932ba",
+    "attested": "8a2b580612bed8059f399c1279de37169b94c90d7b53e9b9621c789a94c5456e"
+  }
+}

@@ -1,0 +1,20 @@
+# AI-authored single-row driver; mandel and mandelperf are from upstream.
+(defn mandel-batch []
+  (var check 0)
+  (for _ 0 128 (+= check (mandelperf)))
+  check)
+
+(defn mandel-panel []
+  (repeat 3 (assert (= (* 128 14791) (mandel-batch))))
+  (repeat 5
+    (def start (os/clock :monotonic))
+    (def check (mandel-batch))
+    (def elapsed (- (os/clock :monotonic) start))
+    (assert (= (* 128 14791) check))
+    (print (string/format "%.9f,%d" elapsed check))))
+
+(case (os/getenv "AOT_MANDEL_MODE")
+  "panel" (mandel-panel)
+  "sum" (assert (= 14791 (mandelperf)))
+  (main))
+(os/exit 0)

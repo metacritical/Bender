@@ -42,12 +42,19 @@ is historical context, not the control arm for this campaign.
     VM and AOT bytes, Julia's 546-point matrix, both full 5,000-element
     sorts (uniform and duplicate-heavy) and Fibonacci inputs 0–20. This does
     not change the timed port or claim a speedup.
-  - [ ] Profile recursive call frames; prototype guarded self-linkage for
+  - [x] Profile recursive call frames; prototype guarded self-linkage for
     Fibonacci before extending it to quicksort. Preserve overflow, stack
-    checks, dynamic fallback and interruption semantics.
-  - [ ] Use matched Mandelbrot output to test register-resident arithmetic.
-    For pi, general scheduling safety must precede any production adoption
-    of the closed-fixture continuation.
+    checks, dynamic fallback and interruption semantics. The
+    [scratch proof](../../bench/micro/aot-parity/self-call/README.md)
+    observed 21,889 native recursive calls and all 109 expected retries.
+  - [ ] Time guarded Fibonacci on normal quantum before widening admission;
+    keep quicksort VM-only until typed mutation and recursion both pass.
+  - [x] Test register-resident Mandelbrot arithmetic in an
+    [exact-shape bench-only witness](../../bench/micro/aot-parity/mandel-register.md).
+    No runtime or emitter change. For pi, general scheduling safety must
+    precede any production adoption of the closed-fixture continuation.
+  - [ ] Time the verified Mandelbrot shape independently; do not apply its
+    result to the whole suite without scoring that executable.
   - [x] Separate base-16 formatting and parsing on the same stream; test
     direct decimal formatting into the print buffer against every output byte.
     The [native AOT text experiment](../../bench/micro/aot-parity/text.md)

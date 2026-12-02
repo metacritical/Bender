@@ -12,17 +12,22 @@ ROOT = HERE.parents[2]
 SUITE = HERE.parent / "upstream"
 
 
+def fragment(suite, start, end):
+    a = suite.index(start)
+    return suite[a:suite.index(end, a)]
+
+
+def source(suite):
+    return (fragment(suite, "(defn fib ", "# -----") +
+            fragment(suite, "(defn mandel ", "(defn mandelperf") +
+            fragment(suite, "(defn qsort! ", "(defn sortperf") +
+            (HERE / "vector-check.ben").read_text())
+
+
 def verify(out):
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
-    suite = (SUITE / "bender/perf.ben").read_text()
-    def fragment(start, end):
-        a = suite.index(start)
-        return suite[a:suite.index(end, a)]
     src = out / "vector-check.ben"
-    src.write_text(fragment("(defn fib ", "# -----") +
-                   fragment("(defn mandel ", "(defn mandelperf") +
-                   fragment("(defn qsort! ", "(defn sortperf") +
-                   (HERE / src.name).read_text())
+    src.write_text(source((SUITE / "bender/perf.ben").read_text()))
     vm = ROOT / "build/bender"
     image = out / "vector-check"
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "JULIA_"))}
