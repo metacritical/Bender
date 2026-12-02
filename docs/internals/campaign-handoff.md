@@ -4,7 +4,13 @@
 
 ## Read first: status and requested next action
 
-**Latest user direction: move to the desktop JIT.** Start with J3.1 in
+**Latest user direction: prioritize pi sum's ~25,000 scheduler turns;
+park printing and wider benchmark work.** The [closed-fixture renewal
+prototype](../../bench/micro/pi-sum/quiet-renewal.md) eliminates 98.35% of physical host
+returns while retaining every logical poll and VM re-entry. The remaining
+VM re-entry cost is the next pi-specific question.
+
+For the parked desktop JIT track, start with J3.1 in
 the [reviewed execution plan](desktop-jit-execution-plan.md#first-patch-an-offline-adapter-not-a-loader):
 one structured executor unit from the shared emitter, verified offline against
 actual AOT output. Sol High review supports this first patch; live attachment

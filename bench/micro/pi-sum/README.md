@@ -420,6 +420,10 @@ All 448 timed answers across the two experiments were exact.
 
 ### Uncontested scheduler handoff
 
+The follow-up [quiet renewal experiment](quiet-renewal.md) reduced physical
+scheduler returns from ~25,128 to ~415 per pi call, with identical logical
+quantum traces. It also counted the VM re-entries that still remain.
+
 The [scheduler driver experiment](scheduler-driver.md) compares returning
 to the outer driver after every quantum with reusing its C stack frame for
 complete, ordinary scheduling turns. It includes matched Julia timings,

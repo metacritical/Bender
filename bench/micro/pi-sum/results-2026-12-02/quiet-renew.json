@@ -1,0 +1,1386 @@
+{
+  "screen": {
+    "authorship": "AI-authored scratch renewal screen",
+    "counts": {
+      "off": [
+        201025,
+        0,
+        201026,
+        201003
+      ],
+      "on": [
+        3317,
+        197708,
+        201026,
+        201003
+      ]
+    },
+    "commands": [
+      [
+        "cc",
+        "-O2",
+        "-std=c99",
+        "-fPIC",
+        "-fvisibility=hidden",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-DBENDER_ROOT_TURN_REUSE",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew",
+        "-c",
+        "/Users/pankajdoharey/Development/Projects/janet/build/c/bender.c",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/previous.o"
+      ],
+      [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate-native/native.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/previous.o",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/previous"
+      ],
+      [
+        "cc",
+        "-O2",
+        "-std=c99",
+        "-fPIC",
+        "-fvisibility=hidden",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-DBENDER_ROOT_TURN_REUSE",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew",
+        "-c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/runtime.c",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/switch.o"
+      ],
+      [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/pi.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/executor.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/switch.o",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/switch"
+      ],
+      [
+        "cc",
+        "-O2",
+        "-std=c99",
+        "-fPIC",
+        "-fvisibility=hidden",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-DBENDER_ROOT_TURN_REUSE",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew",
+        "-DPI_RENEW_WITNESS",
+        "-c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/runtime.c",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/witness.o"
+      ],
+      [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/pi.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/executor.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/witness.o",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/witness"
+      ]
+    ],
+    "hashes": {
+      "/Users/pankajdoharey/Development/Projects/janet/build/c/bender.c": "0e7397d9757cfa86f281bdfaedd6597c4c6e10a1c8f1b457b9fb82edfd782d93",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/runtime.c": "9dc9e383b4203812a6b6bff18ff6a1d6147fceca07450cd42d5fd4cd580a60b8",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate.c": "760d70012e77973328296c716465bb26f84c7c1f24b7736d80d24bafc64d0fb5",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/candidate-native/native.c": "3469ee34784b89e8912204856382d1b18f602adc07c5c600e46dc9432cf00128",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/pi.c": "5a7ddd9b299a670071f5cd58c10d87b4bdb3205c9fb30c055191461d82409282",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/executor.c": "581405c3ffa93e3db23ad173db673c3788d6e63b651144bb45e397db28135704",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/switch": "fbf8cf4993f0feed14c44070c5cf749ab053ef9184e834ecd0bc9789dab09ef5",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/previous": "09a60bfe17c82406b265c21a9147f621ca73048a3c141777345563dfb6a544d2",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/witness": "bafe99c2506aa58fcc312fd61c67d744de4ee919ff09476ca15ab4b007729c75"
+    },
+    "blocks": [
+      {
+        "0": {
+          "ms": [
+            7.966000121,
+            8.097999962,
+            7.98200001,
+            7.872999879,
+            7.90600013,
+            7.844999898,
+            7.867000066
+          ],
+          "wall_s": 0.0689107091166079,
+          "load": 2.4677734375
+        },
+        "1": {
+          "ms": [
+            6.002000067,
+            6.057000021,
+            5.906000035,
+            6.055000005,
+            5.911000073,
+            5.854000105,
+            5.896000192
+          ],
+          "wall_s": 0.05317145795561373,
+          "load": 2.4677734375
+        }
+      },
+      {
+        "1": {
+          "ms": [
+            5.911000073,
+            5.861000158,
+            5.967999808,
+            5.863999948,
+            5.852000089,
+            5.852000089,
+            5.860999925
+          ],
+          "wall_s": 0.05252166697755456,
+          "load": 2.4677734375
+        },
+        "0": {
+          "ms": [
+            7.964999881,
+            8.094999939,
+            8.174000075,
+            8.059000131,
+            7.859000005,
+            7.781000109,
+            7.898999844
+          ],
+          "wall_s": 0.06977212498895824,
+          "load": 2.4677734375
+        }
+      },
+      {
+        "0": {
+          "ms": [
+            7.987999823,
+            8.037000196,
+            8.348000003,
+            8.410000009,
+            8.215999929,
+            7.929000072,
+            8.017000044
+          ],
+          "wall_s": 0.07085133297368884,
+          "load": 2.4677734375
+        },
+        "1": {
+          "ms": [
+            6.410000147,
+            6.194000132,
+            6.19100011,
+            6.042999914,
+            5.851000082,
+            5.81500004,
+            5.88299986
+          ],
+          "wall_s": 0.054823084035888314,
+          "load": 2.4677734375
+        }
+      },
+      {
+        "1": {
+          "ms": [
+            6.107000168,
+            5.939000053,
+            5.855999887,
+            5.839999998,
+            5.81100001,
+            5.875000032,
+            5.829999922
+          ],
+          "wall_s": 0.0528479169588536,
+          "load": 2.4677734375
+        },
+        "0": {
+          "ms": [
+            7.828000002,
+            7.83300004,
+            7.819999941,
+            7.802000036,
+            7.71899987,
+            7.734999992,
+            7.723000133
+          ],
+          "wall_s": 0.06847437494434416,
+          "load": 2.4677734375
+        }
+      },
+      {
+        "0": {
+          "ms": [
+            7.755000144,
+            7.745000068,
+            7.736,
+            7.767000003,
+            8.109000046,
+            7.851999952,
+            7.808999857
+          ],
+          "wall_s": 0.06825041701085865,
+          "load": 2.4677734375
+        },
+        "1": {
+          "ms": [
+            5.875000032,
+            5.808999995,
+            5.940999836,
+            5.859000143,
+            5.947999889,
+            6.214000052,
+            5.868999986
+          ],
+          "wall_s": 0.0529699579346925,
+          "load": 2.4677734375
+        }
+      },
+      {
+        "1": {
+          "ms": [
+            5.791000091,
+            5.812000018,
+            5.769000156,
+            5.803999957,
+            5.849000067,
+            5.973999854,
+            5.829999922
+          ],
+          "wall_s": 0.05234325001947582,
+          "load": 2.4677734375
+        },
+        "0": {
+          "ms": [
+            8.195000002,
+            8.07900005,
+            7.978000212,
+            8.056999883,
+            7.931000087,
+            7.877000142,
+            7.860000012
+          ],
+          "wall_s": 0.06982824997976422,
+          "load": 2.4677734375
+        }
+      },
+      {
+        "0": {
+          "ms": [
+            7.918999996,
+            7.790999953,
+            7.974999957,
+            7.869999856,
+            7.845000131,
+            7.794999983,
+            7.809999865
+          ],
+          "wall_s": 0.0684574581682682,
+          "load": 2.4677734375
+        },
+        "1": {
+          "ms": [
+            5.824000109,
+            5.980999907,
+            5.81500004,
+            5.984000163,
+            5.839999998,
+            5.885000108,
+            6.066999864
+          ],
+          "wall_s": 0.05267387512139976,
+          "load": 2.4677734375
+        }
+      },
+      {
+        "1": {
+          "ms": [
+            5.948999897,
+            5.867999978,
+            5.866999971,
+            5.828999914,
+            5.909000058,
+            6.136999931,
+            6.128000095
+          ],
+          "wall_s": 0.05343399988487363,
+          "load": 2.4677734375
+        },
+        "0": {
+          "ms": [
+            7.963000098,
+            7.986000041,
+            8.047000039,
+            7.981000002,
+            7.802000036,
+            7.820999948,
+            7.843000116
+          ],
+          "wall_s": 0.06905841710977256,
+          "load": 2.4677734375
+        }
+      },
+      {
+        "0": {
+          "ms": [
+            7.871999871,
+            8.07900005,
+            7.961000083,
+            8.026999887,
+            8.183999918,
+            7.998000132,
+            7.896999829
+          ],
+          "wall_s": 0.06983620906248689,
+          "load": 2.4677734375
+        },
+        "1": {
+          "ms": [
+            5.95300016,
+            5.958999973,
+            5.801000167,
+            5.882000085,
+            5.88699989,
+            5.897000199,
+            5.849000067
+          ],
+          "wall_s": 0.05280033405870199,
+          "load": 2.4677734375
+        }
+      },
+      {
+        "1": {
+          "ms": [
+            5.911999848,
+            5.869999994,
+            5.812000018,
+            5.885999883,
+            5.828000139,
+            5.84199978,
+            5.824000109
+          ],
+          "wall_s": 0.05242104106582701,
+          "load": 2.4677734375
+        },
+        "0": {
+          "ms": [
+            7.804999826,
+            8.056000108,
+            7.967000129,
+            7.839000085,
+            7.862000028,
+            7.855999982,
+            7.846999913
+          ],
+          "wall_s": 0.06858541606925428,
+          "load": 2.4677734375
+        }
+      },
+      {
+        "0": {
+          "ms": [
+            7.879999932,
+            7.883000188,
+            7.864000043,
+            7.889,
+            7.850999944,
+            7.825999986,
+            7.845000131
+          ],
+          "wall_s": 0.0685222081374377,
+          "load": 2.4677734375
+        },
+        "1": {
+          "ms": [
+            5.80699998,
+            5.764999893,
+            5.771999946,
+            5.793000106,
+            5.764999893,
+            5.810000002,
+            6.055000005
+          ],
+          "wall_s": 0.052200666861608624,
+          "load": 2.4677734375
+        }
+      },
+      {
+        "1": {
+          "ms": [
+            5.990000209,
+            5.935000023,
+            5.839999998,
+            5.843000021,
+            5.928999977,
+            6.098999875,
+            5.878000055
+          ],
+          "wall_s": 0.05299804103560746,
+          "load": 2.4677734375
+        },
+        "0": {
+          "ms": [
+            7.88600021,
+            7.819999941,
+            8.060000138,
+            7.941999938,
+            7.926000049,
+            7.863000035,
+            7.831000024
+          ],
+          "wall_s": 0.06939049996435642,
+          "load": 2.4677734375
+        }
+      }
+    ],
+    "matched": {
+      "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+      "blocks": [
+        {
+          "julia": {
+            "ms": [
+              4.5915,
+              4.514333,
+              4.353125,
+              4.349666,
+              4.408125,
+              4.52925,
+              4.418292
+            ],
+            "wall_s": 0.9622700421605259,
+            "load_before": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ],
+            "load_after": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ]
+          },
+          "previous": {
+            "ms": [
+              8.254999993,
+              9.030999849,
+              8.183999918,
+              8.24500015,
+              8.264000062,
+              8.311999962,
+              8.296000073
+            ],
+            "wall_s": 0.668505874928087,
+            "load_before": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ],
+            "load_after": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ]
+          },
+          "renew": {
+            "ms": [
+              12.927000178,
+              11.476000072,
+              9.102999931,
+              8.485000115,
+              6.983000087,
+              7.49800005,
+              7.057999959
+            ],
+            "wall_s": 0.5924650828819722,
+            "load_before": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ],
+            "load_after": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ]
+          }
+        },
+        {
+          "previous": {
+            "ms": [
+              7.758000167,
+              7.904000115,
+              7.901000092,
+              8.064999944,
+              7.890000008,
+              7.964000106,
+              7.76100019
+            ],
+            "wall_s": 0.07166654081083834,
+            "load_before": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ],
+            "load_after": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ]
+          },
+          "renew": {
+            "ms": [
+              5.863000173,
+              6.05299999,
+              5.980000133,
+              5.960999988,
+              5.86299994,
+              5.878000055,
+              5.943999859
+            ],
+            "wall_s": 0.056040167110040784,
+            "load_before": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ],
+            "load_after": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ]
+          },
+          "julia": {
+            "ms": [
+              4.298,
+              4.298875,
+              4.325167,
+              4.29675,
+              4.304292,
+              4.260666,
+              4.487708
+            ],
+            "wall_s": 0.44012495782226324,
+            "load_before": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ],
+            "load_after": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ]
+          }
+        },
+        {
+          "renew": {
+            "ms": [
+              6.078999955,
+              5.861999933,
+              5.943999859,
+              5.992999999,
+              5.92799997,
+              5.868999986,
+              5.830999929
+            ],
+            "wall_s": 0.056326583959162235,
+            "load_before": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ],
+            "load_after": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ]
+          },
+          "julia": {
+            "ms": [
+              4.320625,
+              4.264083,
+              4.340125,
+              4.443083,
+              4.424583,
+              4.300666,
+              4.526125
+            ],
+            "wall_s": 0.43281008303165436,
+            "load_before": [
+              1.986328125,
+              2.39013671875,
+              2.75
+            ],
+            "load_after": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ]
+          },
+          "previous": {
+            "ms": [
+              7.911999943,
+              7.944999961,
+              8.002999937,
+              7.909999928,
+              7.835000055,
+              7.741000038,
+              7.826999994
+            ],
+            "wall_s": 0.07089599990285933,
+            "load_before": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ],
+            "load_after": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ]
+          }
+        },
+        {
+          "renew": {
+            "ms": [
+              5.836999975,
+              6.034000078,
+              5.965000018,
+              6.046999944,
+              5.909000058,
+              6.051999982,
+              5.937000038
+            ],
+            "wall_s": 0.05593941709958017,
+            "load_before": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ],
+            "load_after": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ]
+          },
+          "previous": {
+            "ms": [
+              7.76399998,
+              8.106000023,
+              7.88099994,
+              7.864000043,
+              7.744999835,
+              8.111000061,
+              7.86100002
+            ],
+            "wall_s": 0.07065591705031693,
+            "load_before": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ],
+            "load_after": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ]
+          },
+          "julia": {
+            "ms": [
+              4.377708,
+              4.445125,
+              4.377667,
+              4.398125,
+              4.451541,
+              4.49425,
+              4.488708
+            ],
+            "wall_s": 0.42413954180665314,
+            "load_before": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ],
+            "load_after": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ]
+          }
+        },
+        {
+          "julia": {
+            "ms": [
+              4.462458,
+              4.331625,
+              4.316583,
+              4.330083,
+              4.358792,
+              4.519917,
+              4.362792
+            ],
+            "wall_s": 0.45039675012230873,
+            "load_before": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ],
+            "load_after": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ]
+          },
+          "renew": {
+            "ms": [
+              5.850999849,
+              5.965000018,
+              5.947999889,
+              5.853999872,
+              5.843000021,
+              5.851000082,
+              5.829999922
+            ],
+            "wall_s": 0.056099000154063106,
+            "load_before": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ],
+            "load_after": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ]
+          },
+          "previous": {
+            "ms": [
+              7.804000052,
+              7.945999969,
+              7.942000171,
+              7.915999973,
+              7.866999833,
+              7.811000105,
+              7.847999921
+            ],
+            "wall_s": 0.07011500000953674,
+            "load_before": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ],
+            "load_after": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ]
+          }
+        },
+        {
+          "previous": {
+            "ms": [
+              8.047000039,
+              7.872999879,
+              7.8540002,
+              7.812000113,
+              7.829000009,
+              7.914000191,
+              7.926000049
+            ],
+            "wall_s": 0.07065716688521206,
+            "load_before": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ],
+            "load_after": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ]
+          },
+          "julia": {
+            "ms": [
+              4.485708,
+              4.50925,
+              4.3215,
+              4.4245,
+              4.316417,
+              4.307167,
+              4.275292
+            ],
+            "wall_s": 0.4253040000330657,
+            "load_before": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ],
+            "load_after": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ]
+          },
+          "renew": {
+            "ms": [
+              5.769999931,
+              5.804999964,
+              5.814000033,
+              5.950999912,
+              5.98100014,
+              5.845999811,
+              5.833000178
+            ],
+            "wall_s": 0.05602274998091161,
+            "load_before": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ],
+            "load_after": [
+              2.4677734375,
+              2.48291015625,
+              2.78076171875
+            ]
+          }
+        }
+      ],
+      "hashes": {
+        "/opt/homebrew/bin/julia": "a0b6a627edbb61bc96729d1333484d26e1a72014d18ccf4daa4107760044997c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/pi.jl": "94c2dfa193f6c16abc8420fe7cf4a29a8041a2f54b99d3c429534a069b8514c6",
+        "/usr/bin/env": "75690864f0e7397db05bcc0f4439915559ce24c2d834d530e4e619c14b938556",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/previous": "09a60bfe17c82406b265c21a9147f621ca73048a3c141777345563dfb6a544d2",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/switch": "fbf8cf4993f0feed14c44070c5cf749ab053ef9184e834ecd0bc9789dab09ef5"
+      },
+      "argv": {
+        "julia": [
+          "julia",
+          "--startup-file=no",
+          "-t1",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/pi.jl"
+        ],
+        "previous": [
+          "/usr/bin/env",
+          "BENDER_ROOT_TURN_REUSE=1",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/previous"
+        ],
+        "renew": [
+          "/usr/bin/env",
+          "BENDER_ROOT_TURN_REUSE=1",
+          "/usr/bin/env",
+          "PI_RENEW=1",
+          "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/switch"
+        ]
+      }
+    }
+  },
+  "replay": {
+    "authorship": "AI-authored scratch renewal checks",
+    "pi": {
+      "previous-bounce": [
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652"
+      ],
+      "switch-bounce": [
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652"
+      ],
+      "switch-renew": [
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652",
+        "1.6448340718480652"
+      ]
+    },
+    "witness": {
+      "bounce": {
+        "answers": [
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652"
+        ],
+        "physical_returns": 201025,
+        "virtual_renewals": 0,
+        "run_vm_entries": 201026,
+        "logical_latch_admissions": 201003
+      },
+      "renew": {
+        "answers": [
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652"
+        ],
+        "physical_returns": 3317,
+        "virtual_renewals": 197708,
+        "run_vm_entries": 201026,
+        "logical_latch_admissions": 201003
+      },
+      "cooperative": {
+        "answers": [
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652"
+        ],
+        "physical_returns": 0,
+        "virtual_renewals": 0,
+        "run_vm_entries": 1,
+        "logical_latch_admissions": 0
+      },
+      "fairness": {
+        "answers": [
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652",
+          "1.6448340718480652"
+        ],
+        "physical_returns": 201025,
+        "virtual_renewals": 0,
+        "run_vm_entries": 201026,
+        "logical_latch_admissions": 201003
+      },
+      "trace": {
+        "bytes": 40205176,
+        "sha256": "37b11bbcb8fd901186e79155aa3193f8cb3f5a5abf7943eb5b86460de8c9e041"
+      }
+    },
+    "host": {
+      "link": [
+        "cc",
+        "-O2",
+        "-Isrc/include",
+        "-Isrc/core",
+        "-Isrc/conf",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "/Users/pankajdoharey/Development/Projects/janet/bench/micro/pi-sum/scheduler-host-check.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/switch.o",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/renewal-check/host"
+      ],
+      "checks": "host checks: 8 parked turns, queued GC, direct and driven interrupt/ack/resume passed"
+    },
+    "peer": {
+      "link": [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/renewal-check/peer-image.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/renewal-check/peer-native.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/witness.o",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/renewal-check/peer"
+      ],
+      "checks": {
+        "bounce": {
+          "answers": [
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652"
+          ],
+          "physical_returns": 201024,
+          "virtual_renewals": 0,
+          "run_vm_entries": 201033,
+          "logical_latch_admissions": 201008
+        },
+        "renew": {
+          "answers": [
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652",
+            "1.6448340718480652"
+          ],
+          "physical_returns": 13101,
+          "virtual_renewals": 187923,
+          "run_vm_entries": 201033,
+          "logical_latch_admissions": 201008
+        }
+      }
+    }
+  },
+  "interrupt": {
+    "authorship": "AI-authored unscored gates",
+    "settings": {
+      "off": {
+        "PI_RENEW": "0"
+      },
+      "on": {},
+      "fair_every_turn": {
+        "BENDER_SCHED_FAIRTICK": "1"
+      },
+      "public_driver": {
+        "BENDER_ROOT_TURN_REUSE": "0"
+      },
+      "post_quiesce": {
+        "PI_POST_ON_FOURTH": "1"
+      }
+    },
+    "results": {
+      "off": {
+        "renew-count": [
+          201025,
+          0,
+          201026,
+          201003
+        ],
+        "physical-calls": [
+          201026,
+          201025,
+          201033
+        ],
+        "telemetry": [
+          201033,
+          40205025,
+          0,
+          320245081,
+          8,
+          0
+        ],
+        "retired": [
+          8,
+          8,
+          0,
+          0,
+          4000,
+          4000,
+          4000,
+          40004000,
+          40004000,
+          40000000,
+          40000000,
+          40000000,
+          40000000,
+          40000000,
+          39798997,
+          4000,
+          0,
+          0,
+          0,
+          8,
+          0,
+          8,
+          0
+        ],
+        "host_acknowledged": false
+      },
+      "on": {
+        "renew-count": [
+          3317,
+          197708,
+          201026,
+          201003
+        ],
+        "physical-calls": [
+          3318,
+          3317,
+          201033
+        ],
+        "telemetry": [
+          201033,
+          40205025,
+          0,
+          320245081,
+          8,
+          0
+        ],
+        "retired": [
+          8,
+          8,
+          0,
+          0,
+          4000,
+          4000,
+          4000,
+          40004000,
+          40004000,
+          40000000,
+          40000000,
+          40000000,
+          40000000,
+          40000000,
+          39798997,
+          4000,
+          0,
+          0,
+          0,
+          8,
+          0,
+          8,
+          0
+        ],
+        "host_acknowledged": false
+      },
+      "fair_every_turn": {
+        "renew-count": [
+          201025,
+          0,
+          201026,
+          201003
+        ],
+        "physical-calls": [
+          201026,
+          201025,
+          201033
+        ],
+        "telemetry": [
+          201033,
+          40205025,
+          0,
+          320245081,
+          8,
+          0
+        ],
+        "retired": [
+          8,
+          8,
+          0,
+          0,
+          4000,
+          4000,
+          4000,
+          40004000,
+          40004000,
+          40000000,
+          40000000,
+          40000000,
+          40000000,
+          40000000,
+          39798997,
+          4000,
+          0,
+          0,
+          0,
+          8,
+          0,
+          8,
+          0
+        ],
+        "host_acknowledged": false
+      },
+      "public_driver": {
+        "renew-count": [
+          201025,
+          0,
+          201026,
+          0
+        ],
+        "physical-calls": [
+          201026,
+          201025,
+          201033
+        ],
+        "telemetry": [
+          201033,
+          40205025,
+          0,
+          320245081,
+          8,
+          0
+        ],
+        "retired": [
+          8,
+          8,
+          0,
+          0,
+          4000,
+          4000,
+          4000,
+          40004000,
+          40004000,
+          40000000,
+          40000000,
+          40000000,
+          40000000,
+          40000000,
+          39798997,
+          4000,
+          0,
+          0,
+          0,
+          8,
+          0,
+          8,
+          0
+        ],
+        "host_acknowledged": false
+      },
+      "post_quiesce": {
+        "renew-count": [
+          3318,
+          197707,
+          201026,
+          201003
+        ],
+        "physical-calls": [
+          3319,
+          3318,
+          201033
+        ],
+        "telemetry": [
+          201033,
+          40205025,
+          0,
+          320245081,
+          8,
+          0
+        ],
+        "retired": [
+          8,
+          8,
+          0,
+          0,
+          4000,
+          4000,
+          4000,
+          40004000,
+          40004000,
+          40000000,
+          40000000,
+          40000000,
+          40000000,
+          40000000,
+          39798997,
+          4000,
+          0,
+          0,
+          0,
+          8,
+          0,
+          8,
+          0
+        ],
+        "host_acknowledged": true
+      }
+    },
+    "commands": [
+      [
+        "cc",
+        "-O2",
+        "-std=c99",
+        "-fPIC",
+        "-fvisibility=hidden",
+        "-DBENDER_NATIVE_EXECUTORS",
+        "-DBENDER_ROOT_TURN_REUSE",
+        "-DPI_RENEW_WITNESS",
+        "-Isrc/include",
+        "-Isrc/conf",
+        "-I",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew",
+        "-c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/counted/runtime.c",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/counted/runtime.o"
+      ],
+      [
+        "cc",
+        "-O3",
+        "-fwrapv",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-ffp-contract=off",
+        "-DBENDER_NATIVE_RETIRE_CENSUS=1",
+        "-DBENDER_AOT_NATIVE_INIT",
+        "-Ibuild",
+        "-Isrc/include",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/pi.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/counted/census.c",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/counted/runtime.o",
+        "-lm",
+        "-lpthread",
+        "-ldl",
+        "-o",
+        "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-poll-view.2v4mbqjb/quiet-renew/counted/check"
+      ]
+    ],
+    "hash": "7937926888a31e8768b4e7ddbd0627efeabcb06fe646650c49956c1361e50d51"
+  }
+}
