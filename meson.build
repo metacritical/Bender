@@ -139,6 +139,7 @@ core_headers = [
   'src/core/tvec_marshal.h',
   'src/core/tvec_print.h',
   'src/core/pp_tvec.h',
+  'src/core/pp_integer.h',
   'src/core/vector.h',
   'src/core/fiber.h',
   'src/core/regalloc.h',

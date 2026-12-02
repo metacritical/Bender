@@ -1,0 +1,35 @@
+# AI-authored: compare bare specifiers with the original `snprintf` route.
+# Width 1 never adds a space to a bare integer, including zero and INT64_MIN.
+(defn check-format [v specs]
+  (each spec specs
+    (def fmt (string "|%" spec "|%%|"))
+    (def legacy (string "|%1" spec "|%%|"))
+    (def a (string/format fmt v))
+    (assert (= a (string/format legacy v)))
+    (assert (= (string (buffer/format @"prefix" fmt v)) (string "prefix" a)))))
+
+(def signed-formats ["d" "i"])
+(def unsigned-formats ["u" "x" "X" "o"])
+(each v [0 -0.0 1 -1 31 -31 2147483647 -2147483648 9007199254740991 -9007199254740991
+         (int/s64 "-9223372036854775808") (int/s64 "9223372036854775807")]
+  (check-format v signed-formats))
+(each v [0 -0.0 1 7 8 15 16 31 31.0 4294967295 9007199254740991
+         (int/u64 "9223372036854775808") (int/u64 "18446744073709551615")]
+  (check-format v unsigned-formats))
+
+(def rng (math/rng 1776))
+(for i 0 4096
+  (def u (math/floor (* 4294967296.0 (math/rng-uniform rng))))
+  (check-format (- u 2147483648.0) signed-formats)
+  (check-format u unsigned-formats))
+
+(assert (= "-9223372036854775808" (string/format "%d" (int/s64 "-9223372036854775808"))))
+(assert (= "18446744073709551615 ffffffffffffffff FFFFFFFFFFFFFFFF 1777777777777777777777"
+           (let [v (int/u64 "18446744073709551615")] (string/format "%u %x %X %o" v v v v))))
+(assert (= "00000abc|0XABC|+7|0.50" (string/format "%08x|%#X|%+d|%.2f" 2748 2748 7 0.5)))
+(assert (= "d% 0" (string/format "d%% %d" 0)))
+(defn capture-error [fmt & args]
+  (try (string/format fmt ;args) ([msg] msg)))
+(each [plain legacy v] [["%x" "%1x" -1] ["%d" "%1d" 1.25] ["%u" "%1u" "1"]]
+  (assert (= (capture-error plain v) (capture-error legacy v))))
+(assert (= (capture-error "%d") "not enough values for format"))
