@@ -1,0 +1,28 @@
+# AI-authored validation driver appended to the actual vendored definitions.
+(defn save-values [file values]
+  (def b (buffer/new (* (length values) 8)))
+  (each v values (buffer/push-float64 b :le v))
+  (def f (file/open (string (os/getenv "AOT_VECTOR_OUT") "/" file) :wb))
+  (file/write f b)
+  (file/close f))
+
+(defn main [&]
+  (def grid @[])
+  (for i 0 21
+    (for j 0 26
+      (array/push grid (mandel (/ (- j 20) 10.0) (/ (- i 10) 10.0)))))
+  (save-values "mandel" grid)
+  (def rng (math/rng 1776))
+  (each kind ["uniform" "duplicates"]
+    (def a (array/new-filled 5000 0.0))
+    (for i 0 5000
+      (def x (math/rng-uniform rng))
+      (put a i (if (= kind "uniform") x (math/floor (* 8 x)))))
+    (save-values (string kind ".input") a)
+    (qsort! a 0 4999)
+    (save-values (string kind ".sorted") a))
+  (def fibs @[])
+  (for n 0 21 (array/push fibs (fib n)))
+  (save-values "fib" fibs))
+(main)
+(os/exit 0)
