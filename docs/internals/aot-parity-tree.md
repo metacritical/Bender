@@ -8,12 +8,17 @@ is historical context, not the control arm for this campaign.
 - [x] **0. Establish the baseline.** Verify the selective executable against
   the archived build hash and confirm the two explicit VM-fill refusals.
   Compare every new candidate with its own same-build baseline.
-- [ ] **1. Eliminate scalar buffer preparation in large matrix multiply.**
-  - [ ] Add a bounded operation consuming the existing RNG stream, writing
+- [x] **1. Eliminate scalar buffer preparation in large matrix multiply.**
+  - [x] Add a bounded operation consuming the existing RNG stream, writing
     native binary64 directly; zero the full destination before DGEMM.
-  - [ ] Verify byte equality, the next RNG draw, invalid input and bounded
-    service. Check both million-element inputs and the entire product.
-- [ ] **2. Reduce per-element overhead in matrix statistics.**
+  - [x] Verify byte equality, the next RNG draw, invalid input and bounded
+    service. Check both million-element inputs and the entire product. Bulk
+    fill won the matrix-multiply row in the first full panel.
+  - [ ] Once the bulk arm is measured, separate packed RNG conversion
+    from DGEMM again. The first bulk build still calls `ldexp` per draw;
+    only consider exact power-of-two scaling if it saves time after the
+    full RNG stream and floating-point contract are checked.
+- [x] **2. Reduce per-element overhead in matrix statistics.**
   - [x] Use contiguous binary64 storage and bounded ordered product kernels.
     Keep block layout, RNG and original accumulation order.
   - [x] Compare both trace vectors at all 1,000 trials and both final
@@ -21,13 +26,15 @@ is historical context, not the control arm for this campaign.
     The [library experiment](../../bench/micro/aot-parity/small.md) matched
     14,017 binary records including the six complete products per trial.
     Its queued peer interrupted an unfinished product, then the resumed
-    result matched. Full-suite native AOT scoring is still required.
-- [ ] **3. Score both experiments.**
-  - [ ] Build baseline, fill-only, small-matrix-only and combined native AOT
+    result matched. The first full panel measured 466.7 → 68.5 ms; this
+    is real progress but still about 22× Julia.
+- [x] **3. Score both experiments.**
+  - [x] Build baseline, fill-only, small-matrix-only and combined native AOT
     executables; one Julia control. Verify all eight answers and print bytes.
-  - [ ] Counterbalance whole-suite launches, one at a time; separate warm
+  - [x] Counterbalance whole-suite launches, one at a time; separate warm
     rows, process cost and offline build time. Publish individual-arm results
     and regressions. Keep a library/port win distinct from compiler lowering.
+    See [first matrix panel](../../bench/micro/aot-parity/matrix-panel-1.md).
 - [ ] **4. Other rows, in dependency order.**
   - [x] Validate Mandelbrot point-by-point and quicksort on entire identical
     input vectors before changing representation or recursion. The
@@ -46,6 +53,10 @@ is historical context, not the control arm for this campaign.
     The [native AOT text experiment](../../bench/micro/aot-parity/text.md)
     reduced the full-suite print row in all six blocks.
 - [ ] **5. Iterate until the parity gate, then run the trampoline wave.**
+  - [ ] Profile time in small-matrix preparation, ordered arithmetic,
+    polling, native call boundaries and VM park/re-entry. Compare kernels
+    that vectorize across independent outputs without changing a dot
+    product's operation order. Keep current charging as the control.
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a
