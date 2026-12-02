@@ -14,6 +14,103 @@ calls in the same VM. Look for `"status":"installed"`, `"first_native_call":3`,
 vary). Leaving `BENDER_JIT` unset runs the same command in the interpreter.
 At exactly the threshold with no more calls, no compiler is started.
 
+### Reuse compiled code across launches
+
+Pass `--cache-dir` to opt in. Run this twice to populate and reuse the cache:
+
+```sh
+BENDER_JIT=clang build/bender-jit --cache-dir "$HOME/.bender-desktop-jit-cache" \
+  --threshold 2 --calls 5 examples/desktop-jit/polynomial.ben 2 3
+```
+
+On a clean cache, a successful run reports `cache_status: "miss"`,
+`compiler_invocations: 1`, and `cache_published: true`. The next run reports
+`cache_status: "hit"` and `compiler_invocations: 0`. A hit still creates a fresh
+VM, interprets the configured number of calls, emits the live unit, and then
+verifies, installs, and executes the native code. It skips Clang/linking, not
+the threshold or verification. This stores neither profile history nor raw
+VM pointers. Existing AOT wins without a cache lookup.
+
+**Use a private directory on this Mac.** The launcher can create the
+specified directory (mode `0700`); its parent must already exist. Existing
+directories must be owned by your user and deny all group/other mode bits.
+Cache files are managed only in its marked `bender-desktop-jit-v2` child.
+Other files in the supplied directory are never scanned or removed; an
+unmarked child with the reserved name is not adopted.
+Ancestors must be root- or user-owned and not group/other-writable. Paths and
+entries are opened without following symlinks (the standard root-owned
+Darwin `/var` alias is recognized). ACLs that grant access are rejected,
+including ACLs on ancestors; deny-only ACLs are allowed. Non-local or
+ownership-disabled mounts are not supported. Do not use a shared, synced, or
+downloaded cache, or copy entries between users or machines. **This is not a
+boundary against a hostile process running as your user.** A Mach-O dylib can
+execute code at load time, before the VM verifier. SHA-256 detects accidental
+damage, not malicious replacement. Normal Darwin signing and loader policy
+still apply.
+
+The key covers the exact C bytes plus wrapper, the linked host/runtime,
+packaged ABI headers (including the private envelope), the compiler recipe,
+the pinned toolchain and SDK, and the OS, architecture and cache schema.
+`make desktop-jit` packages the active Xcode Clang, linker, SDK and Clang
+resource directory as concrete paths in `build/desktop-jit/toolchain.json`.
+Those paths stay pinned across launches, regardless of launcher environment
+or later `xcode-select` changes. Run `make desktop-jit-refresh-toolchain`
+after switching Xcode to update the selection, or rebuild a clean package.
+If the selection is missing or unusable, caching is unavailable rather
+than guessed from the current default toolchain.
+
+A cacheable miss uses only the packaged recipe and compiles against a
+private snapshot of the exact packaged header bytes used for the key.
+Clang's system-header
+dependency file and the linker's dependency records identify concrete
+inputs and missing linker paths. On publish and on hit the cache revalidates
+the pinned files and concrete dependencies in place and checks the bounded
+search trees for new or removed names. A hit runs no selector, compiler, or
+linker and does not hash the whole SDK.
+
+A hit opens and checks a bounded manifest and dylib through the private
+directory and copies verified bytes to a different, private job inode before
+`dlopen`. Cache mode requires Darwin's per-user scratch directory and
+checks its directory chain before creating or offering any artifact. If
+that cannot be done, the runner interprets without a cache lookup or compiler
+invocation; it does not fall back to the caller's `TMPDIR`. The same host
+verifies the live function and checks results against its interpreter
+reference. If the job path becomes unsafe by the compile rendezvous, the
+current VM declines the artifact and keeps interpreting without compiling
+or loading anything.
+
+Only a successful host run with an installed executor and a native return
+can publish. Each publication atomically renames a complete manifest/dylib
+pair stored in one file. A nonblocking lock arbitrates readers and writers;
+a busy cache may be bypassed and duplicate compilation is possible. The
+cache evicts the oldest published entries to stay within 32 entries and
+64 MiB of managed data. Each dylib is at most 8 MiB and each manifest at most
+256 KiB. To clear the cache, remove just the marked child directory while no
+runs are using it.
+
+No flag, JIT off, or an unknown backend reports `disabled`; no emitted
+request with caching enabled (for example, a one-shot run or AOT) reports
+`not-requested`. Unsafe paths, unsupported compiler configuration, or lookup
+lock contention report `unavailable`. Missing or damaged entries (`miss` or
+`invalid`) permit one compiler attempt; compiler failure leaves the code
+interpreted. An ordinary loader or descriptor refusal (`rejected` for a
+cached image) falls back in the same VM and the matching cache entry is
+evicted when possible. If the host exits unsuccessfully after receiving an
+artifact, including a crash or interpreter/native result mismatch, the
+launcher exits nonzero without replaying the source. Only the matching
+rejected cache entry can be evicted; a later independent run may compile
+again. None of these refusals publish the image.
+
+`cache_key` is the key or `null` if not computed. `compiler_invocations`
+counts actual calls to the compiler controller, not cache lookups.
+`cache_lookup_ms` covers keying and lookup/copy; `cache_publish_ms` covers
+the post-run publication attempt. Unused timings are `null`. Both timings
+are separate from `compile_link_ms` and the host's `load_lookup_ms`;
+`process_ms` does not include post-run publication. Caching has no effect on
+ordinary `bender`, AOT images, or iOS.
+
+### Numeric loops
+
 For a numeric loop, run:
 
 ```sh
@@ -104,6 +201,10 @@ result. `number_bits` preserves the exact numeric value including signed zero.
 live host: exact return boundaries, GC and preinstalled AOT priority, signed
 zero/subnormal/overflow results, bad input, cold/off/unsupported modes,
 compiler failure, malformed library, missing getter, ABI/word/mask mismatch.
+Cache tests also cover no-compiler native replay across independent processes,
+hard failure and recovery after a bad native result or crash, pinned
+dependency and header invalidation, safe scratch and store isolation, filesystem
+permissions and ACLs, writer contention, and quotas.
 The [bounded-loop replay](../../bench/micro/desktop-jit/reduction-replay/README.md)
 compares the dynamically loaded executor to the interpreter through real
 quantum parks, including slot bits, original PCs and remaining credits. A
