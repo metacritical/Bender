@@ -1,0 +1,139 @@
+# AI-authored J3.1 offline adapter. This emits text only; it is not a loader
+# or an authority to install/execute a descriptor.
+
+(import ./callgraph-ctypes :as ctypes)
+(import ./bytecode-compat :as bc)
+(import ./loop-executor :as lx)
+(import ./loop-executor-tvec :as tvec)
+(import ./native-numeric-loop :as numeric)
+(import ./native-tvec-decode :as word)
+
+(def- preamble (ctypes/native-lib-preamble lx/nanbox-inline-prelude))
+(def- pc-limit 4096)
+(def- slot-limit 4096)
+(def- constant-limit 4096)
+(def- name-limit 1024)
+(def- closed-leaf-data '{ldi true ldc true movf true movn true})
+
+(defn- check [test reason]
+  (unless test (error reason)))
+
+(defn- check-configuration []
+  # Keep the ordinary no-profile AOT body. In particular, even loading PC0
+  # changes scalar-strip selection. Some emitter switches are read on import.
+  (check (not (or tvec/enabled numeric/enabled)) :unsupported-configuration)
+  (each name ["BENDER_NATIVE_PC0_ENTRY" "BENDER_NATIVE_MAIN_REGION"
+              "BENDER_NATIVE_TVEC" "BENDER_NATIVE_TVEC_REGION"
+              "BENDER_NATIVE_NUMERIC_LOOP" "BENDER_NATIVE_SCALAR_LOOP"
+              "BENDER_NATIVE_DIVIDE" "BENDER_NATIVE_KNOWN_CALL"]
+    (check (not= "1" (os/getenv name)) :unsupported-configuration))
+  (check (and lx/eq-identity-on
+              (= "1" (os/getenv "BENDER_NATIVE_TUPLE_READ" "1"))
+              (= "1" (os/getenv "BENDER_NATIVE_TUPLE_DOT" "1")))
+         :unsupported-configuration))
+
+(defn- checked-disassembly [subject]
+  (def d (if (function? subject) (disasm subject) subject))
+  (check (and (dictionary? d) (nil? (getproto d))) :invalid-disassembly)
+  (def name (d :name))
+  (check (or (nil? name) (and (string? name) (<= (length name) name-limit)))
+         :invalid-name)
+  (def bc (d :bytecode))
+  (def raw (d :bytecode-words))
+  (check (and (indexed? bc) (indexed? raw) (= (length bc) (length raw)))
+         :invalid-disassembly)
+  (check (<= 1 (length bc) pc-limit) :instruction-limit)
+  (def slots (d :slotcount))
+  (check (word/nat? slots slot-limit) :slot-limit)
+  (def consts (d :constants))
+  (check (indexed? consts) :invalid-disassembly)
+  (check (<= (length consts) constant-limit) :constant-limit)
+  (def flags (d :flags))
+  (check (word/nat? flags 2147483647) :invalid-disassembly)
+  (check (and (not (d :vararg)) (not (d :structarg)) (not (d :namedargs))
+              # VARARG | NEEDSENV | HASDEFS | STRUCTARG | NAMEDARGS |
+              # FFI_ALIAS | FFI_ALIAS_DECL.
+              (zero? (band flags 0x1D230000))
+              (indexed? (d :defs)) (empty? (d :defs)))
+         :unsupported-definition)
+  (check (and (indexed? (d :environments)) (<= (length (d :environments)) 256))
+         :invalid-disassembly)
+  (each k [:min-arity :arity :max-arity]
+    (check (word/nat? (d k) slots) :invalid-arity))
+  (check (<= (d :min-arity) (d :arity) (d :max-arity)) :invalid-arity)
+  (for pc 0 (length bc)
+    (check (indexed? (bc pc)) :invalid-instruction)
+    # Validate agreement with the original words, operands and local bounds;
+    # the runtime's exact match and bytecode verifier remain authoritative.
+    (def op ((word/decode d pc) :op))
+    # Ordinary non-tail calls can emit references to private AOT C helpers.
+    # A TCALL is a pure VM exit when no inline plan is supplied (e.g. pi).
+    (check (not (or (= op 'call) (lx/call-superops op))) :unsupported-call))
+  d)
+
+(defn- checked-leaf [d]
+  (def code (d :bytecode))
+  (check (<= (length code) 128) :instruction-limit)
+  (check (<= (d :slotcount) 32) :slot-limit)
+  (check (<= (length (d :constants)) 128) :constant-limit)
+  (check (and (empty? (d :environments))
+              (= (d :min-arity) (d :arity) (d :max-arity))) :not-closed-arithmetic-leaf)
+  (each c (d :constants)
+    (check (and (number? c) (lx/primitive-constant? c)) :not-closed-arithmetic-leaf))
+  (check (= 'ret ((last code) 0)) :not-closed-arithmetic-leaf)
+  (var arithmetic false)
+  (for i 0 (- (length code) 1)
+    (def op ((code i) 0))
+    (def math-op (lx/arithmetic (bc/canonical-op op)))
+    (check (or math-op (closed-leaf-data op)) :not-closed-arithmetic-leaf)
+    (when math-op (set arithmetic true)))
+  # The common region mask marks every PC of <=16-word definitions, even
+  # trivial returns. Insist on actual arithmetic before its VM return.
+  (check arithmetic :ineligible)
+  (check (and (lx/straight-line-eligible? d) (lx/region-entry? d)) :ineligible))
+
+(defn- emit-one [id subject leaf]
+  (try
+    (do
+      (check (word/nat? id 2147483647) :invalid-id)
+      (check-configuration)
+      (def d (checked-disassembly subject))
+      (if leaf (checked-leaf d) (check (lx/eligible? d) :ineligible))
+      # The numeric value -0 is accepted as ID 0, never printed as C `nx_-0`.
+      (def id (if (zero? id) 0 id))
+      (def body (lx/emit id d))
+      {:ok true :body body
+       :unit (string preamble body
+                     "\n#if defined(__GNUC__) || defined(__clang__)\n"
+                     "__attribute__((visibility(\"hidden\")))\n"
+                     "#endif\n"
+                     "const BenderNativeCode *bender_jit_executor_unit_v1(void) {\n"
+                     "  return &nx_" id "_code;\n}\n")})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :emission-error)})))
+
+(defn emit
+  ``Emit one offline Tier-B loop-executor translation unit from a live
+  function or its complete (disasm) from this runtime. The input is trusted,
+  not untrusted assembly or a serialized job. `id` is a nonnegative 32-bit
+  signed integer matching the definition ID for AOT comparisons.
+
+  On success, returns {:ok true :body <exact loop-executor/emit C string>
+  :unit <common AOT preamble, exact body, private versioned getter>}.
+  Link one unit per harness and declare
+  `const BenderNativeCode *bender_jit_executor_unit_v1(void);`
+  in the harness. The unit does not register itself or publish a descriptor.
+  On refusal, returns {:ok false :reason <keyword>}.
+
+  Use the clean no-profile AOT settings; BENDER_NATIVE_SCALAR_STRIPS=1 is
+  optional. PC0 cloning and other opt-in emitter experiments are refused.
+  No non-tail calls, inline/tail plans, continuations or private AOT linkage.
+  VM exits in ordinary bodies (including unplanned tail calls) are retained.``
+  [id subject]
+  (emit-one id subject false))
+
+(defn emit-leaf
+  ``Emit the same packaging for a bounded straight-line arithmetic leaf.
+  No captures, calls, allocation, branches or nonnumeric constants. This
+  checks offline admission only, not authority to install or execute it.``
+  [id subject]
+  (emit-one id subject true))

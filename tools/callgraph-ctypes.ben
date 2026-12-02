@@ -24,6 +24,12 @@
           "#pragma GCC optimize (\"fp-contract=off\")\n"
           "#endif\n"))
 
+# AI-authored: shared native-library and offline executor TU preamble.
+# Accept the loop emitter's NaN-box text without changing AOT module order.
+(defn native-lib-preamble [nanbox-inline-prelude]
+  (string "#include <bender.h>\n#include <inttypes.h>\n#include <math.h>\n#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif\n"
+          native-fp-prologue "\n" nanbox-inline-prelude "\n"))
+
 # Step 4 (type hints): optional Clojure-style annotations. Surface:
 # (defn f {:hint {:params [:double :long] :returns :long}} [x y] ...)
 # — the dict modifier lands in the env metadata table and survives into

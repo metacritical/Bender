@@ -1,0 +1,43 @@
+# AI-authored parity and refusal fixture. Evaluate only the fixed definition
+# files; these contain no workload invocation.
+(import ../../../tools/jit-executor-unit :as adapter)
+
+(def [_ input name id out kind] (dyn :args))
+(def env (make-env))
+# Match callgraph's single top-level compilation unit so sibling definitions
+# can close over one another instead of loading a constant from the prior eval.
+(def program (tuple/slice @['do ;(parse-all (slurp input)) (symbol name)] 0))
+(def thunk (compile program env input))
+(assert (function? thunk) (string "could not compile " input))
+(def fn-value (thunk))
+(assert (function? fn-value) (string "could not resolve " name))
+(def id (scan-number id))
+(def emit (if (= kind "leaf") adapter/emit-leaf adapter/emit))
+(def d (disasm fn-value))
+(def result (emit id d))
+(assert (result :ok) (string/format "%j" result))
+(spit (string out "/body.c") (result :body))
+(spit (string out "/unit.c") (result :unit))
+(spit (string out "/disasm.jdn") (string/format "%j" d))
+
+(when (= kind "leaf")
+  (defn reject [case-name subject reason]
+    (def r (adapter/emit-leaf id subject))
+    (assert (deep= r {:ok false :reason reason}) (string case-name ": " r))
+    (print case-name " " (r :reason)))
+  (defn vararg [& xs] (length xs))
+  (defn allocating [x] @[x])
+  (defn calling [x] (def z (identity x)) (+ z 1))
+  (defn make-capture [x] (fn [y] (+ x y)))
+  (reject "varargs" vararg :unsupported-definition)
+  (reject "allocation" allocating :not-closed-arithmetic-leaf)
+  (reject "call" calling :unsupported-call)
+  (reject "capture" (make-capture 1) :not-closed-arithmetic-leaf)
+  (def changed @{})
+  (merge-into changed d)
+  (def raw @[(splice (d :bytecode-words))])
+  (put changed :bytecode-words raw)
+  (put raw 0 (+ (raw 0) 128))
+  (reject "breakpoint" changed :breakpoint)
+  (put raw 0 0)
+  (reject "changed word" changed :raw-symbolic-mismatch))
