@@ -31,6 +31,24 @@ def cstr(text):
     return json.dumps(str(text))
 
 
+def leaf_listing(disassembly, ident):
+    # Keep only the fixture executor. Normalize its placement and the direct
+    # local branch destinations, never arithmetic immediates or guards.
+    symbol = f"\n_nx_{ident}:\n"
+    require(disassembly.count(symbol) == 1, f"missing/ambiguous machine-code symbol: {symbol.strip()}")
+    rows = re.match(r"(?:[0-9a-f]+\t[^\n]+\n)+", disassembly.split(symbol)[1])[0].splitlines()
+    addresses = {int(row.split("\t", 1)[0], 16) for row in rows}
+    base = min(addresses)
+    lines = []
+    for row in rows:
+        address, instruction = row.split("\t", 1)
+        branch = re.fullmatch(r"((?:b(?:\.[a-z]+)?|[ct]b[n]?z)\t.*?)(0x[0-9a-f]+)", instruction)
+        if branch and (target := int(branch[2], 16)) in addresses:
+            instruction = f"{branch[1]}+0x{target - base:x}"
+        lines.append(f"+0x{int(address, 16) - base:03x}\t{instruction}\n")
+    return "".join(lines).encode()
+
+
 class Check:
     def __init__(self, root, build):
         self.root = root
@@ -149,11 +167,16 @@ class Check:
         require(set(deps) <= {"/usr/lib/libSystem.B.dylib"}
                 and not re.search(r"__mod_(?:init|term)_func|__init_offsets|LC_ROUTINES|LC_RPATH", load_cmds),
                 f"unexpected bundle dependencies/initializers: {deps}")
+        listing_hashes = {}
         for image in (bundle, loc / "linked-aot", loc / "linked-unit"):
-            # Keep the compiler listings separate from the exact C comparison.
-            (loc / f"{image.name}.asm").write_text(self.command("/usr/bin/otool", "-tvV", image).stdout)
+            disassembly = self.command("/usr/bin/otool", "-tvV", image).stdout
+            listing = leaf_listing(disassembly, receipt["definition_id"])
+            (loc / f"{image.name}.asm").write_bytes(listing)
+            listing_hashes[image.name] = sha(listing)
         receipt.update(bundle_sha256=sha(bundle), bundle_size=bundle.stat().st_size,
-                       exports=exports, imports=imports, dependencies=deps)
+                       exports=exports, imports=imports, dependencies=deps,
+                       normalized_leaf_listing_sha256=listing_hashes,
+                       normalized_leaf_listings_equal=len(set(listing_hashes.values())) == 1)
         off = subprocess.run([binary, "bundle"], env=self.env | {"BENDER_JIT": ""},
                              capture_output=True, text=True, timeout=10)
         require(off.returncode == 2 and "requires BENDER_JIT=clang" in off.stderr,

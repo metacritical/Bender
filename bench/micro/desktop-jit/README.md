@@ -19,7 +19,8 @@ BENDER_JIT=clang python3 bench/micro/desktop-jit/check.py
 
 The output directory under `build/` keeps the unmodified AOT `native.c`,
 adapter executor/descriptor `body.c`, standalone `unit.c`, disassembly,
-admission reasons, and `receipt.json`. The C comparison requires the
+normalized machine-code listings for the leaf, admission reasons, and
+`receipt.json`. The C comparison requires the
 adapter's preamble and every byte through its descriptor to match the
 actual AOT TU, not a second call to the adapter. Both arms use strict FP,
 no profile, scalar strips on, PC0 cloning off, and S4 off (to omit an
