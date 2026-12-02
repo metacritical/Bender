@@ -1,0 +1,64 @@
+{
+  "authorship": "AI-authored untimed closed JIT continuation differential under user direction",
+  "base": "890c8860805fb431b00a6276c9b68ab8ccb308c8",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "compiler": "Apple clang 21.0.0 (clang-2100.4.1.1)",
+  "full_receipt_sha256": "858490931a70a0c106d433465b64d71a0fd7d93f31c5a7a0efd2e8dd30529786",
+  "proof_input_sha256": {
+    "run.py": "4ffdfb8a04b8d68bad958fe911ddff0fffa492ffdedda753699c0a3f4728e18f",
+    "runtime.inc": "af64eea58373291ab0141973b1fd19f705ce7cce407851ff8428c9d026314174",
+    "probe.h": "334ef4fc0ce6be3d3ed1b97521811321cdbbbc09f241ab942385ea8be700c928",
+    "host.c": "86ac2744ad45568f0ca8fbdb5e9336458d2463d81f6dd3b153f7ed704ff5989d"
+  },
+  "artifact_sha256": {
+    "bender.c": "61a4b76d696c353613c1c56b624101bc5ef456f21913bd2d750ef8b2af6f5042",
+    "runtime.c": "cac42a9ced4a2369ac372d7dd44696ce9742f5f33a9ae19fbfe08d90a07504c4",
+    "emitted.c": "81e0192c5e620682ce852675e494a9b8c59e5e63678ebc8bd97fe22b88d86d47",
+    "unit.c": "98b0b59c8158a7b63f0b595545d50b4116bdcb9f1495cd77ac7a8aa1d36ad016",
+    "quiet-host": "68198b89090b4155bf91c4c711882577f4f6d8cfb175b4a0126abf0dc35bd910",
+    "unit.dylib": "ac3768e06dd8bacdde64b4732f90c17b2fd5f1b9eb97778f3ae1f76e4d4f129e"
+  },
+  "all_result_bits": "3ffa519be5fbb345",
+  "closed_native_counters_except_entries": {
+    "edges": 100502, "fallbacks": 0, "ops": 800506, "vmexits": 1, "conts": 0, "retries": 502,
+    "retired": [1, 1, 100001, 100001, 100000, 100000, 100000, 100000, 100000, 99498, 0]
+  },
+  "interrupt_credit_before_after": {
+    "interrupt": [1, 1],
+    "interrupt-due": [1, 0],
+    "interrupt-retry": [200, 200]
+  },
+  "counts_columns": [
+    "parks", "physical_parks", "carry_parks", "trampoline_parks", "vm_entries", "trampoline_entries",
+    "switch_in", "switch_out", "actual_validations", "fair_rollovers", "failed_validation",
+    "restored_word", "acked", "collected", "peer_seen"
+  ],
+  "counts": {
+    "oracle":              [502, 502,   0,   0, 503,   0, 503, 503,   0,   8, 0, 0, 0, 0, 0],
+    "off":                 [502, 502,   0,   0, 503, 503, 503, 503, 503,   8, 0, 0, 0, 0, 0],
+    "trampoline":          [502,   8,   0, 494, 503, 503,   9,   9, 503,   8, 0, 0, 0, 0, 0],
+    "carry":               [502,   8, 494,   0,   9,   9,   9,   9, 503,   8, 0, 0, 0, 0, 0],
+    "fair":                [502, 502,   0,   0, 503, 503, 503, 503, 503, 503, 0, 0, 0, 0, 0],
+    "peer-off":            [502, 502,   0,   0, 503, 503, 503, 503, 503,   8, 0, 0, 0, 0, 1],
+    "peer":                [502,   9, 493,   0,  10,  10,  10,  10, 503,   8, 0, 0, 0, 0, 1],
+    "timer-off":           [502, 502,   0,   0, 503, 503, 503, 503, 503,   8, 0, 0, 0, 0, 1],
+    "timer":               [502,  10, 492,   0,  11,  11,  11,  11, 503,   8, 0, 0, 0, 0, 1],
+    "interrupt-off":       [502, 502,   0,   0, 503, 503, 503, 503, 503,   8, 0, 0, 1, 1, 0],
+    "interrupt":           [502,   9, 493,   0,  10,  10,  10,  10, 503,   8, 0, 0, 1, 1, 0],
+    "interrupt-due-off":   [502, 502,   0,   0, 503, 503, 503, 503, 503,   8, 0, 0, 1, 1, 0],
+    "interrupt-due":       [502,   9, 493,   0,  10,  10,  10,  10, 503,   8, 0, 0, 1, 1, 0],
+    "interrupt-retry-off": [503, 503,   0,   0, 504, 504, 504, 504, 504,   8, 0, 0, 1, 1, 0],
+    "interrupt-retry":     [503,   9, 494,   0,  10,  10,  10,  10, 504,   8, 0, 0, 1, 1, 0],
+    "mutation-off":        [502, 502,   0,   0, 503, 503, 503, 503, 503,   8, 0, 1, 0, 0, 0],
+    "mutation":            [502,   9, 493,   0,  10,  10,  10,  10, 504,   8, 1, 1, 0, 0, 0]
+  },
+  "matched_logical_trace_sha256": {
+    "oracle": "a6bd1da3e59fa9b3525c304e59b2a4a65b13f091faa8eb5b5916c79749e045ec",
+    "off,trampoline,carry,mutation-off,mutation,interrupt-due-off,interrupt-due": "96029e583be6dbd3969f675ec941ca300aa2dc45c2a6195fb22d3da11a5cf4bf",
+    "fair": "063cde4e58d139b7ee068a389c2572e2d65d46b57205cc697a85247504d17fd1",
+    "peer-off,peer": "5e166ea4dd43bff4f475fe0f57f686dab8d72436bd4c4b96380a9d1f1e702f4a",
+    "timer-off,timer": "17c2384ec8357a6f2ce7e4577ba34ba0cc71edcebcb8168a8c02e69237ba663c",
+    "interrupt-off,interrupt": "71147d2d58692a313248433039f7a9d1a006b208043ef96ac6451e419f8e7531",
+    "interrupt-retry-off,interrupt-retry": "84eba8288018a40508991f19e6154d20fee991cb1b7793168caaa5cc04978afc"
+  }
+}
