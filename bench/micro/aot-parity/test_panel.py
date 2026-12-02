@@ -67,6 +67,14 @@ class PanelTest(unittest.TestCase):
         preceding = Counter(pair for order in blocks for pair in zip(order, order[1:]))
         self.assertEqual(len(preceding), 20)
         self.assertEqual(set(preceding.values()), {2})
+        arms.insert(-1, "combined_normal")
+        blocks = list(schedule(arms, 1))
+        self.assertEqual(len(blocks), 6)
+        for position in zip(*blocks, strict=True):
+            self.assertEqual(Counter(position), Counter(arms))
+        preceding = Counter(pair for order in blocks for pair in zip(order, order[1:]))
+        self.assertEqual(len(preceding), 30)
+        self.assertEqual(set(preceding.values()), {1})
 
     def test_summary_preserves_pairing_not_difference_of_medians(self):
         def samples(ms):
