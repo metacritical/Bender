@@ -8,6 +8,8 @@ extern BENDER_API const BenderAbstractType bender_tvec_type;
 
 enum { MATRIX_SIDE = 20, MATRIX_CHUNK = 128 };
 
+#include "small_diag_probe.h"
+
 static int matrix_side(const Bender *argv, int slot) {
     int n = bender_getinteger(argv, slot);
     if (n < 1 || n > MATRIX_SIDE) bender_panic("small-matrix: side must be in [1, 20]");
@@ -40,6 +42,9 @@ static inline double matrix_add_product(double sum, double a, double b) {
  * Charge one inner-loop poll per product, leaving the trip to an ordinary
  * Bender call/backedge. A zero-progress return leaves that boundary to
  * deliver a pending interrupt; it is not a request to suspend inside C. */
+#ifdef SMALL_MATRIX_TILE
+#include "small_tile_kernel.h"
+#else
 static int matrix_step(double *c, const double *a, const double *b,
                        int n, int inner, int gram, int pos) {
     int end = n * n * inner;
@@ -49,9 +54,10 @@ static int matrix_step(double *c, const double *a, const double *b,
         int k = pos % inner;
         int count = inner - k;
         if (count > end - pos) count = end - pos;
-        while (count && !bender_native_poll_room(count)) count /= 2;
+        while (count && !MATRIX_ROOM(bender_native_poll_room(count))) count /= 2;
         if (!count) break;
         bender_native_poll_consume(count);
+        MATRIX_RESERVE(count, count);
         int i = cell / n, j = cell % n;
         double sum = k ? c[cell] : 0.0;
         if (gram) {
@@ -66,8 +72,10 @@ static int matrix_step(double *c, const double *a, const double *b,
     }
     return pos;
 }
+#endif
 
 static Bender matrix_call(int32_t argc, Bender *argv, int gram) {
+    MATRIX_BEGIN();
     bender_fixarity(argc, 5);
     int n = matrix_side(argv, 3);
     int inner = gram ? matrix_side(argv, 2) : n;
@@ -78,7 +86,9 @@ static Bender matrix_call(int32_t argc, Bender *argv, int gram) {
     BenderTVec *b = gram ? a : matrix_vector(argv, 2, n * n);
     if (c->block == a->block || c->block == b->block)
         bender_panic("small-matrix: destination must not alias an input");
-    return bender_wrap_integer(matrix_step(c->data, a->data, b->data, n, inner, gram, pos));
+    int next = matrix_step(c->data, a->data, b->data, n, inner, gram, pos);
+    MATRIX_END(next - pos);
+    return bender_wrap_integer(next);
 }
 
 static Bender gram_step(int32_t argc, Bender *argv) {
@@ -93,6 +103,9 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
     static const BenderReg cfuns[] = {
         {"gram-step!", gram_step, "(gram-step! dst src rows cols cursor)"},
         {"matmul-step!", matmul_step, "(matmul-step! dst left right side cursor)"},
+#ifdef SMALL_MATRIX_PROBE
+        {"diagnostics", matrix_diagnostics, "(diagnostics reset?)"},
+#endif
         {NULL, NULL, NULL}
     };
     bender_cfuns(env, "micro-small-matrix", cfuns);

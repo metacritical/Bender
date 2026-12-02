@@ -1,0 +1,61 @@
+# AI-authored matrix-only driver suffix. Exact mode does not read the clock.
+(def diag-metrics (get-in small-matrix-env ['diagnostics :value]))
+(defn diag-lane [] (get-in (proc/lanes-stats) [:lanes 0]))
+
+(defn diag-traces [result]
+  (def bytes (buffer/new 16008))
+  (buffer/push-float64 bytes :le (result 0))
+  (for stage 1 3
+    (each x (result stage) (buffer/push-float64 bytes :le x)))
+  bytes)
+
+(defn diag-inputs [dest blocks]
+  (each pair blocks (each data pair (file/write dest (tvec/to-buffer data)))))
+
+(defn diag-proof [prefix]
+  (def blocks (diag-prepare 1000))
+  (def a (diag-traces (randmatstat 1000)))
+  (def b (diag-traces (diag-replay blocks)))
+  (assert (= (string a) (string b)) "prepacked replay must produce both exact traces")
+  (spit (string prefix ".traces") a)
+  (def f (file/open (string prefix ".inputs") :wb))
+  (diag-inputs f blocks)
+  (file/close f))
+
+(defn diag-sample [phase]
+  # The prepacked arm's setup is deliberately outside both samples.
+  (def blocks (when (= phase "replay") (diag-prepare 1000)))
+  (defn work []
+    (case phase "full" (randmatstat 1000)
+                "replay" (diag-replay blocks)
+                "prep" (diag-prepare 1000)
+                (error "unknown diagnostic phase")))
+  (work)
+  (gccollect)
+  (when diag-metrics (diag-metrics true))
+  (def before (diag-lane))
+  (def start (os/clock :monotonic))
+  (def result (work))
+  (def elapsed (- (os/clock :monotonic) start))
+  (def after (diag-lane))
+  (printf "sample,%.9f,%d,%d,%d" elapsed
+          (- (after :tasks-run) (before :tasks-run))
+          (- (after :polls) (before :polls))
+          (- (after :global-minors) (before :global-minors)))
+  (when diag-metrics (printf "metrics,%s" (string/join (map string (diag-metrics false)) ",")))
+  (if (= phase "prep")
+    (assert (= (length result) 1000))
+    (assert (= (length (diag-traces result)) 16008))))
+
+(if-let [prefix (os/getenv "BENDER_SMALL_DIAG_PROOF")]
+  (do
+    (diag-proof prefix)
+    (when-let [ids (os/getenv "BENDER_SMALL_DIAG_NATIVE_IDS")]
+      (def e (curenv))
+      (def stats (assert (or (get-in e ['native/executor-stats :value])
+                             (get-in e ['executor-stats :value]))))
+      (each id (string/split "," ids)
+        (def counter (stats (scan-number id)))
+        (assert (> (counter 0) 0) "expected a native executor to run")
+        (printf "executor,%s,%d" id (counter 0)))))
+  (diag-sample (assert (os/getenv "BENDER_SMALL_DIAG_PHASE"))))

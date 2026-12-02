@@ -71,3 +71,6 @@ feeding rounded BLAS outputs into subsequent stages. On this host,
 Accelerate differed in 642,151 of 1,500,000 output bit patterns; the largest
 absolute error was `9.31322575e-10` in fourth-power outputs. There are no
 timings or performance claims in this check.
+
+The [unscored attribution runner](small-diagnostic.md) compares the original
+and two metered tiled kernels without changing this default module build.
