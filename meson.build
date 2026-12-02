@@ -447,6 +447,26 @@ endif
 install_man('bender.1')
 install_headers('src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
+# Offline executor emitter and its import/optional scalar-strip dependencies.
+install_data(
+  'tools/jit-executor-unit.ben',
+  'tools/callgraph-ctypes.ben',
+  'tools/callgraph-state.ben',
+  'tools/bytecode-compat.ben',
+  'tools/loop-executor.ben',
+  'tools/loop-executor-call.ben',
+  'tools/loop-executor-shift.ben',
+  'tools/loop-executor-tvec.ben',
+  'tools/native-main-select.ben',
+  'tools/native-numeric-loop.ben',
+  'tools/native-tuple-read.ben',
+  'tools/native-tuple-dot.ben',
+  'tools/native-scalar-strip.ben',
+  'tools/native-tvec-loop.ben',
+  'tools/native-tvec-decode.ben',
+  'tools/native-tvec-cfg.ben',
+  install_dir : join_paths(get_option('libdir'), 'bender', 'tools')
+)
 patched_bender = custom_target('patched-benderh',
   input : ['tools/patch-header.ben', 'src/include/bender.h', jconf],
   install : true,
