@@ -5,7 +5,6 @@ import ctypes as C
 import errno
 import fcntl
 from functools import lru_cache
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,14 +12,19 @@ import re
 import stat
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 
 import child
+from cache_recipe import Recipe, Unusable, json_bytes as _json, sha, token as _token
 
 
-SCHEMA = 1
-MAX_MANIFEST = 512
+SCHEMA = 2
+STORE = f"bender-desktop-jit-v{SCHEMA}"
+MARKER = ".bender-store"
+MARKER_BYTES = f"Bender desktop JIT code cache, Darwin arm64, schema {SCHEMA}\n".encode("ascii")
+MAX_MANIFEST = 256 * 1024
 MAX_DYLIB = child._MAX_DYLIB
 MAX_ENTRIES = 32
 MAX_BYTES = 64 * 1024 * 1024
@@ -28,12 +32,9 @@ MAX_SCAN = 4 * MAX_ENTRIES + 32
 ENTRY = re.compile(r"[0-9a-f]{64}\.cache")
 LOCK = ".lock"
 PENDING = ".pending"
+READ_DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 CREATE = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-
-
-class Unusable(OSError):
-    """Unsafe storage or a cache entry that cannot be used."""
 
 
 class _StatFS(C.Structure):
@@ -100,8 +101,7 @@ def _open_directory(path, *, create=True):
         parts = ("private", *parts)
     if not parts:
         raise Unusable("expected a private cache directory")
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-    fd = os.open("/", flags)
+    fd = os.open("/", READ_DIR)
     try:
         for i, name in enumerate(parts):
             info = os.fstat(fd)
@@ -109,7 +109,7 @@ def _open_directory(path, *, create=True):
                 raise Unusable("untrusted cache ancestor")
             _check_acl(fd)
             try:
-                next_fd = os.open(name, flags, dir_fd=fd)
+                next_fd = os.open(name, READ_DIR, dir_fd=fd)
             except FileNotFoundError:
                 if not create or i != len(parts) - 1:
                     raise
@@ -117,104 +117,55 @@ def _open_directory(path, *, create=True):
                     os.mkdir(name, 0o700, dir_fd=fd)
                 except FileExistsError:  # Concurrent creation.
                     pass
-                next_fd = os.open(name, flags, dir_fd=fd)
+                next_fd = os.open(name, READ_DIR, dir_fd=fd)
             os.close(fd)
             fd = next_fd
-        info = os.fstat(fd)
-        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
-            raise Unusable("cache directory must be owned by this user and private")
-        _check_acl(fd)
-        _local_mount(fd)
+        _private_directory(fd)
         return fd
     except BaseException:
         os.close(fd)
         raise
 
 
-def _token(info):
-    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+def _private_directory(fd):
+    info = os.fstat(fd)
+    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise Unusable("cache directory must be owned by this user and private")
+    _check_acl(fd)
+    _local_mount(fd)
 
 
-def _snapshot(path):
-    # Record the resolved selection, and replacement or in-place modification.
-    target = path.resolve(strict=True)
-    return (str(path), str(target), _token(target.stat()))
-
-
-def _digest_file(path):
-    with path.open("rb") as stream:
-        before = _token(os.fstat(stream.fileno()))
-        digest = hashlib.sha256()
-        for chunk in iter(lambda: stream.read(128 * 1024), b""):
-            digest.update(chunk)
-        if before != _token(path.stat()):
-            raise Unusable("build input changed while hashing")
-    return digest.hexdigest()
-
-
-def _toolchain(job):
-    # Mirror child._run's clean environment; do not honor the launcher's
-    # DEVELOPER_DIR, TOOLCHAINS, SDKROOT, CPATH or deployment target. Query
-    # Apple's selector, never start clang or the linker on a cache hit.
-    env = {"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C",
-           "HOME": str(job), "TMPDIR": str(job)}
-
-    def select(*args):
-        result = subprocess.run(
-            ["/usr/bin/xcrun", *args], cwd=job, env=env, stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=2, check=True)
-        value = os.fsdecode(result.stdout.rstrip(b"\n"))
-        if not value.startswith("/") or "\n" in value or len(value) > 4096:
-            raise Unusable("unexpected xcrun selection")
-        return Path(value)
-
-    if child._CLANG != "/usr/bin/clang":
-        raise Unusable("cache requires Apple's default compiler selector")
-    clang = select("--find", "clang")
-    ld = select("--find", "ld")
-    sdk = select("--show-sdk-path")
-    # The fixed flags use the clang driver's sibling linker, with no -B
-    # or -fuse-ld override. Don't cache a nonstandard split selection.
-    if (not clang.is_file() or not ld.is_file() or not sdk.is_dir()
-            or clang.with_name("ld").resolve(strict=True) != ld.resolve(strict=True)):
-        raise Unusable("no usable Darwin toolchain selection")
-    toolchain = clang.parent.parent
-    tracked = [Path(child._CLANG), Path("/usr/bin/xcrun"), clang, ld, sdk]
-    tracked += [p for p in (toolchain / "lib/libLTO.dylib", sdk / "usr/include",
-                            sdk / "usr/lib", sdk / "System/Library/Frameworks") if p.exists()]
-    tracked += sorted((toolchain / "lib/clang").glob("*"))
-    settings = [p for p in (sdk / "SDKSettings.json", sdk / "SDKSettings.plist") if p.is_file()]
-    if not settings:
-        raise Unusable("no Darwin SDK settings")
-    return ([_snapshot(p) for p in tracked], [(p.name, _digest_file(p)) for p in settings])
-
-
-def _key(source, package, job, pre_spawn):
-    host = package / "host"
-    include = package / "include"
-    system = os.uname()
-    if (system.sysname, system.machine) != ("Darwin", "arm64"):
-        raise Unusable("desktop cache requires Darwin arm64")
-    if pre_spawn is None or pre_spawn != _token(host.stat()):
-        raise Unusable("host changed after launch")
-    binaries = {"host": _digest_file(host), "child.py": _digest_file(Path(child.__file__))}
-    headers = sorted(include.glob("*.h"))
-    if not {"bender.h", "benderconf.h", "desktop-unit.h"} <= {p.name for p in headers}:
-        raise Unusable("missing desktop build headers")
-    config = {
-        "schema": SCHEMA, "unit": hashlib.sha256(source).hexdigest(), "binaries": binaries,
-        "headers": [(p.name, _digest_file(p)) for p in headers], "include": str(include.resolve()),
-        "flags": child._FLAGS, "toolchain": _toolchain(job),
-        "system": (system.sysname, system.machine, system.release, system.version,
-                   _digest_file(Path("/System/Library/CoreServices/SystemVersion.plist"))),
-    }
-    if pre_spawn != _token(host.stat()):
-        raise Unusable("host changed while making cache key")
-    return hashlib.sha256(_json(config)).hexdigest()
-
-
-def _json(value):
-    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode("ascii")
+def _open_store(path):
+    base = _open_directory(path)
+    try:
+        try:
+            os.mkdir(STORE, 0o700, dir_fd=base)
+            created = True
+        except FileExistsError:
+            created = False
+        fd = os.open(STORE, READ_DIR, dir_fd=base)
+        try:
+            _private_directory(fd)
+            if created:
+                with os.fdopen(os.open(MARKER, CREATE, 0o600, dir_fd=fd), "wb") as stream:
+                    stream.write(MARKER_BYTES)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            # Never bless a pre-existing unmarked directory, even when empty.
+            # A concurrent opener may bypass the store until initialization ends.
+            try:
+                with os.fdopen(os.open(MARKER, READ, dir_fd=fd), "rb") as stream:
+                    if (_private_file(stream.fileno()).st_size != len(MARKER_BYTES)
+                            or stream.read(len(MARKER_BYTES) + 1) != MARKER_BYTES):
+                        raise Unusable("invalid cache marker")
+            except OSError as exc:
+                raise Unusable(f"reserved subdirectory {STORE!r} is not a marked private cache") from exc
+            return fd
+        except BaseException:
+            os.close(fd)
+            raise
+    finally:
+        os.close(base)
 
 
 def _private_file(fd):
@@ -278,16 +229,18 @@ def _read_entry(directory, name, key):
         except (ValueError, RecursionError) as exc:
             raise Unusable("invalid cache manifest") from exc
         size = info.st_size - len(line)
-        if (not isinstance(manifest, dict) or set(manifest) != {"schema", "key", "size", "sha256"}
+        if (not isinstance(manifest, dict)
+                or set(manifest) != {"schema", "key", "size", "sha256", "deps", "deps_sha256"}
                 or type(manifest["schema"]) is not int or manifest["schema"] != SCHEMA
                 or manifest["key"] != key or type(manifest["size"]) is not int
                 or manifest["size"] != size or not 0 < size <= MAX_DYLIB):
             raise Unusable("cache manifest does not match artifact")
         data = _read_data(stream, size)
         token = _token(info)
-        if manifest["sha256"] != hashlib.sha256(data).hexdigest() or token != _token(os.fstat(fd)):
+        if (manifest["sha256"] != sha(data) or manifest["deps_sha256"] != sha(_json(manifest["deps"]))
+                or token != _token(os.fstat(fd))):
             raise Unusable("cache artifact changed or failed integrity check")
-        return data, token
+        return data, token, manifest["deps"]
 
 
 def _make_room(directory, amount):
@@ -324,7 +277,7 @@ class ArtifactCache:
     def __init__(self, path, package):
         self.path = path
         self.package = package
-        self.directory = self.key = self.token = self.source = self.host = None
+        self.directory = self.key = self.token = self.recipe = self.built = self.host = None
         self.lookup_ms = self.publish_ms = None
         self.status = "not-requested" if path is not None else "disabled"
         self.published = False
@@ -341,17 +294,32 @@ class ArtifactCache:
         if self.directory is not None:
             os.close(self.directory)
 
+    @contextmanager
     def scratch_directory(self):
         prefix = "bender-desktop-jit-"
-        if self.path is not None and os.uname().sysname == "Darwin":
-            try:
-                # _CS_DARWIN_USER_TEMP_DIR, independent of caller TMPDIR.
-                base = os.confstr(65537)
-                if base:
-                    return tempfile.TemporaryDirectory(prefix=prefix, dir=base)
-            except (OSError, ValueError):
-                pass
-        return tempfile.TemporaryDirectory(prefix=prefix)
+        if self.path is None:
+            with tempfile.TemporaryDirectory(prefix=prefix) as directory:
+                yield Path(directory)
+            return
+        job = None
+        try:
+            if os.uname().sysname != "Darwin":
+                raise Unusable("desktop cache requires Darwin")
+            base = os.confstr(65537)  # _CS_DARWIN_USER_TEMP_DIR; never fall back to caller TMPDIR.
+            if not base:
+                raise Unusable("no Darwin per-user temporary directory")
+            os.close(_open_directory(base, create=False))
+            job = tempfile.TemporaryDirectory(prefix=prefix, dir=base)
+            os.close(_open_directory(job.name, create=False))
+        except (OSError, ValueError) as exc:
+            if job is not None:
+                job.cleanup()
+            self.status = "unavailable"
+            print(f"bender-jit: no safe private job ({exc}); interpreting without JIT", file=sys.stderr)
+            yield None
+            return
+        with job as directory:
+            yield Path(directory)
 
     @property
     def name(self):
@@ -362,19 +330,29 @@ class ArtifactCache:
             return False
         start = time.monotonic()
         try:
-            self.source = source
             # A private leaf under a writable ancestor is not a stable path
             # for dyld. Verify the job chain just like the cache chain.
             os.close(_open_directory(artifact.parent, create=False))
-            self.key = _key(source, self.package, artifact.parent, self.host)
-            self.directory = _open_directory(self.path)
+            self.recipe = Recipe(source, self.package, artifact.parent, self.host, SCHEMA)
+            self.key = self.recipe.key
+            try:
+                self.directory = _open_store(self.path)
+            except OSError as exc:
+                print(f"bender-jit: cache unavailable: {exc}", file=sys.stderr)
+                raise
             with _locked(self.directory):
                 try:
-                    data, token = _read_entry(self.directory, self.name, self.key)
+                    data, token, deps = _read_entry(self.directory, self.name, self.key)
                 except FileNotFoundError:
                     self.status = "miss"
                     return False
                 except OSError:
+                    self.status = "invalid"
+                    _discard(self.directory, self.name)
+                    return False
+                try:
+                    self.recipe.verify(deps)
+                except (OSError, ValueError, RuntimeError):
                     self.status = "invalid"
                     _discard(self.directory, self.name)
                     return False
@@ -393,6 +371,14 @@ class ArtifactCache:
             return False
         finally:
             self.lookup_ms = 1000 * (time.monotonic() - start)
+
+    def compiler_input(self, default):
+        if self.recipe is not None and self.status in ("miss", "invalid"):
+            try:
+                return self.recipe.compiler_input()
+            except OSError:
+                self.status = "unavailable"
+        return default
 
     def reject(self):
         """Evict only the rejected image, not a concurrent replacement."""
@@ -415,32 +401,34 @@ class ArtifactCache:
                 self.status = "hit"
             else:
                 self.reject()
-        elif native and self.status in ("miss", "invalid"):
+        elif native and self.built is not None and self.status in ("miss", "invalid"):
             start = time.monotonic()
             try:
-                # A concurrent rebuild or toolchain change must not populate
-                # the old key with bytes linked against the new inputs.
-                if self.key == _key(self.source, self.package, artifact.parent, self.host):
-                    self.published = self._publish(artifact)
-            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
-                pass
+                deps = self.recipe.capture(self.built)
+                self.recipe.recheck()
+                self.recipe.verify(deps)
+                self.published = self._publish(artifact, deps)
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                print(f"bender-jit: cache publication skipped: {exc}", file=sys.stderr)
             finally:
                 self.publish_ms = 1000 * (time.monotonic() - start)
 
-    def _publish(self, artifact):
+    def _publish(self, artifact, deps=()):
         with os.fdopen(os.open(artifact, READ), "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_DYLIB:
                 raise Unusable("invalid fresh artifact")
             data = _read_data(stream, info.st_size)
-        line = _json(dict(schema=SCHEMA, key=self.key, size=len(data),
-                          sha256=hashlib.sha256(data).hexdigest())) + b"\n"
+        line = _json(dict(schema=SCHEMA, key=self.key, size=len(data), sha256=sha(data),
+                          deps=deps, deps_sha256=sha(_json(deps)))) + b"\n"
         if len(line) > MAX_MANIFEST:
             raise Unusable("cache manifest too large")
         with _locked(self.directory):
             _discard(self.directory, PENDING)  # Unpublished leftovers from a killed writer.
             try:
-                _read_entry(self.directory, self.name, self.key)
+                _, _, previous_deps = _read_entry(self.directory, self.name, self.key)
+                if self.recipe is not None:
+                    self.recipe.verify(previous_deps)
             except OSError:
                 _discard(self.directory, self.name)
             else:

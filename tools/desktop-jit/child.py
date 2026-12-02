@@ -1,6 +1,7 @@
 """Controller-only Darwin compiler for trusted, generated C."""
 
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 import os
 from pathlib import Path
 import select
@@ -28,6 +29,14 @@ _TIMEOUT = 5.0
 
 class CompileError(RuntimeError):
     """The controller could not produce a usable compilation artifact."""
+
+
+@dataclass(frozen=True)
+class PinnedCompile:
+    """Trusted cache recipe: concrete driver, fixed flags and private headers."""
+    clang: Path
+    flags: tuple
+    include: Path
 
 
 @contextmanager
@@ -128,13 +137,17 @@ def _kill_and_reap(proc):
 
 
 def _run(workdir, include):
+    if isinstance(include, PinnedCompile):
+        clang, flags, headers = include.clang, include.flags, include.include
+    else:
+        clang, flags, headers = _CLANG, _FLAGS, include.absolute()
     diagnostics = _Diagnostics()
     deadline = time.monotonic() + _TIMEOUT
     proc = None
     try:
         with _defer_default_sigint():
             proc = subprocess.Popen(
-                [_CLANG, *_FLAGS, f"-I{include}", "unit.c", "-o", "unit.dylib"],
+                [clang, *flags, f"-I{headers}", "unit.c", "-o", "unit.dylib"],
                 cwd=workdir,
                 env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C",
                      "HOME": str(workdir), "TMPDIR": str(workdir)},
@@ -156,7 +169,7 @@ def _run(workdir, include):
         raise CompileError(diagnostics.describe(f"clang exited with status {proc.returncode}"))
 
 
-def compile_unit(source: bytes, directory: Path, include: Path) -> Path:
+def compile_unit(source: bytes, directory: Path, include) -> Path:
     """Compile trusted C; return a fresh dylib under an existing private parent.
 
     The caller owns the returned artifact's directory on success; failures
@@ -184,7 +197,7 @@ def compile_unit(source: bytes, directory: Path, include: Path) -> Path:
         input_path = workdir / "unit.c"
         with input_path.open("xb") as stream:
             stream.write(source)
-        _run(workdir, include.absolute())
+        _run(workdir, include)
         output = workdir / "unit.dylib"
         info = output.lstat()
         if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= _MAX_DYLIB:
