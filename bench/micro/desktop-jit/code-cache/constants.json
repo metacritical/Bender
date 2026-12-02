@@ -1,0 +1,31 @@
+{
+  "authorship": "AI-authored constant-only invalidation check",
+  "bytecode_words": "266,556,33620742,771",
+  "words_sha256": "1785b505ce8932d5786290ce49c0d41c69b36f13f2419b0202c2071718355f2c",
+  "runs": [
+    {
+      "cache_status": "miss",
+      "cache_key": "766a03974eb3d78a026cca1db4249cd4c5aac910225bd52a11ac989b4316277a",
+      "compiler_invocations": 1,
+      "number_bits": "4015000000000000",
+      "entries": 2,
+      "native_return_exits": 2
+    },
+    {
+      "cache_status": "miss",
+      "cache_key": "d2cdc358eabe92a49db5a0f4fe23041ba5cbabf9457efba3d88ba433cdacf3de",
+      "compiler_invocations": 1,
+      "number_bits": "4016000000000000",
+      "entries": 2,
+      "native_return_exits": 2
+    },
+    {
+      "cache_status": "hit",
+      "cache_key": "766a03974eb3d78a026cca1db4249cd4c5aac910225bd52a11ac989b4316277a",
+      "compiler_invocations": 0,
+      "number_bits": "4015000000000000",
+      "entries": 2,
+      "native_return_exits": 2
+    }
+  ]
+}
