@@ -1,0 +1,46 @@
+# AI-authored differential witnesses; includes the real matrix helpers below.
+(def matrix-output (file/open (os/getenv "BENDER_SMALL_MATRIX_TRACE") :wb))
+
+(defn matrix-bytes [tag bytes]
+  (file/write matrix-output (string/format "%s %d\n" tag (length bytes)))
+  (file/write matrix-output bytes))
+
+(defn matrix-record [tag xs]
+  (def buf (buffer/new (* 8 (length xs))))
+  (each x xs (buffer/push-float64 buf :le x))
+  (matrix-bytes tag buf))
+
+# MATRIX_HELPERS
+
+# Use a call to keep negative and positive zeros out of the same constant pool
+# (boxed numeric constant dedup compares them equal).
+(defn neg-zero [] (/ -1.0 math/inf))
+(defn matrix-input [xs]
+  (if (os/getenv "BENDER_SMALL_MATRIX_CANDIDATE") (tvec/from :f64 xs) (array ;xs)))
+
+(defn matrix-witness [tag a b n expected]
+  (def left (matrix-input a))
+  (def right (matrix-input b))
+  (def dst (matrix-input (array/new-filled (* n n) (neg-zero))))
+  (assert (= dst (matmul! dst left right n)))
+  (assert (= (get dst 0) expected))
+  (matrix-record (string tag ".left") left)
+  (matrix-record (string tag ".right") right)
+  (matrix-record (string tag ".product") dst))
+
+(matrix-witness "zero" [(neg-zero)] [1.0] 1 0.0)
+(matrix-witness "order"
+  [1e16 1.0 -1e16 1e16 -1e16 1.0 (neg-zero) 0.0 (neg-zero)]
+  [1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0 1.0] 3 0.0)
+# FMA would leave a nonzero remainder in the top-left cell.
+(def step (/ 1.0 134217728.0))
+(matrix-witness "round"
+  [-1.0 (+ 1.0 step) (neg-zero) 0.0] [1.0 0.0 (- 1.0 step) -1.0] 2 0.0)
+
+(def gram-in (matrix-input [1e16 1.0 1.0 1.0 -1e16 1.0 (neg-zero) 1.0]))
+(def gram-out (matrix-input (array/new-filled 4 (neg-zero))))
+(assert (= gram-out (gram! gram-out gram-in 4 2)))
+(matrix-record "witness.gram" gram-out)
+
+(matrix-record "stats.return" [(randmatstat 1000)])
+(file/close matrix-output)
