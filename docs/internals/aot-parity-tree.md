@@ -37,8 +37,10 @@ is historical context, not the control arm for this campaign.
   - [ ] Use matched Mandelbrot output to test register-resident arithmetic.
     For pi, general scheduling safety must precede any production adoption
     of the closed-fixture continuation.
-  - [ ] Separate base-16 formatting and parsing on the same stream; test
+  - [x] Separate base-16 formatting and parsing on the same stream; test
     direct decimal formatting into the print buffer against every output byte.
+    The [native AOT text experiment](../../bench/micro/aot-parity/text.md)
+    reduced the full-suite print row in all six blocks.
 
 Each optimization earns an integration decision only after correctness,
 service behavior and same-build timing. Do not change the canonical

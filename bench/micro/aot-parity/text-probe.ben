@@ -1,0 +1,25 @@
+# AI-authored characterization; runner prepends the vendored functions.
+(defn main [&]
+  (def mode (os/getenv "TEXT_ARM"))
+  (if (= mode "parse")
+    (do
+      (def ns (array/new-filled 1000 0))
+      (def ss (array/new-filled 1000 nil))
+      (def rng (math/rng 1776))
+      (for i 0 1000
+        (def n (math/floor (* 4294967296.0 (math/rng-uniform rng))))
+        (put ns i n)
+        (put ss i (string/format "%x" n)))
+      (assert (= (ns 999) (parseintperf 1000)))
+      (timeit "full" (fn [] (parseintperf 1000)))
+      (timeit "format_and_check" (fn []
+        (for i 0 1000 (assert (= (ss i) (string/format "%x" (ns i)))))
+        (ns 999)))
+      (timeit "scan_and_check" (fn []
+        (for i 0 1000 (assert (= (ns i) (scan-number (ss i) 16))))
+        (ns 999))))
+    (if (= mode "direct")
+      (timeit "direct" (fn [] (printfd-direct 100000)))
+      (timeit "original" (fn [] (printfd 100000))))))
+(main)
+(os/exit 0)
