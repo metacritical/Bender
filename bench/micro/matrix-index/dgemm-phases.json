@@ -1,0 +1,671 @@
+{
+  "authorship": "AI-authored decomposition; not official suite scores",
+  "blocks": [
+    {
+      "bender": {
+        "wall_s": 1.79700995888561,
+        "warmup": {
+          "total": 133.169000037,
+          "multiply": 10.825875,
+          "other": 122.343125037,
+          "shared": 6.888000062,
+          "shared_blas": 6.88575
+        },
+        "warm": [
+          {
+            "total": 110.596999992,
+            "multiply": 7.610125,
+            "other": 102.986874992,
+            "shared": 5.982999923,
+            "shared_blas": 5.980916
+          },
+          {
+            "total": 108.198999893,
+            "multiply": 7.04,
+            "other": 101.158999893,
+            "shared": 5.744999973,
+            "shared_blas": 5.74375
+          },
+          {
+            "total": 107.505999971,
+            "multiply": 6.920125,
+            "other": 100.585874971,
+            "shared": 5.697000073,
+            "shared_blas": 5.692084
+          },
+          {
+            "total": 108.258999884,
+            "multiply": 7.2165,
+            "other": 101.04249988400001,
+            "shared": 6.469999906,
+            "shared_blas": 6.467584
+          },
+          {
+            "total": 107.825000072,
+            "multiply": 6.708042,
+            "other": 101.11695807199999,
+            "shared": 6.463000085,
+            "shared_blas": 6.458541
+          }
+        ]
+      },
+      "julia": {
+        "wall_s": 0.9938306661788374,
+        "warmup": {
+          "total": 45.511333,
+          "multiply": 43.086583,
+          "other": 2.424750000000003,
+          "shared": 8.65575,
+          "shared_blas": 8.653125
+        },
+        "warm": [
+          {
+            "total": 49.578542,
+            "multiply": 41.819959,
+            "other": 7.758583000000002,
+            "shared": 6.605833,
+            "shared_blas": 6.6045
+          },
+          {
+            "total": 46.966125,
+            "multiply": 45.764333,
+            "other": 1.2017919999999975,
+            "shared": 7.273,
+            "shared_blas": 7.271459
+          },
+          {
+            "total": 43.680042,
+            "multiply": 42.35225,
+            "other": 1.3277920000000023,
+            "shared": 6.676167,
+            "shared_blas": 6.675416
+          },
+          {
+            "total": 42.195208,
+            "multiply": 41.196917,
+            "other": 0.9982910000000018,
+            "shared": 5.781916,
+            "shared_blas": 5.781666
+          },
+          {
+            "total": 40.914875,
+            "multiply": 40.007083,
+            "other": 0.9077920000000006,
+            "shared": 6.179833,
+            "shared_blas": 6.178459
+          }
+        ]
+      }
+    },
+    {
+      "julia": {
+        "wall_s": 0.6562312920577824,
+        "warmup": {
+          "total": 42.706625,
+          "multiply": 40.486417,
+          "other": 2.2202079999999995,
+          "shared": 7.792417,
+          "shared_blas": 7.789416
+        },
+        "warm": [
+          {
+            "total": 46.15575,
+            "multiply": 39.766167,
+            "other": 6.389582999999995,
+            "shared": 7.24725,
+            "shared_blas": 7.245917
+          },
+          {
+            "total": 44.8805,
+            "multiply": 43.553333,
+            "other": 1.3271669999999958,
+            "shared": 6.7535,
+            "shared_blas": 6.752125
+          },
+          {
+            "total": 42.578458,
+            "multiply": 41.685958,
+            "other": 0.8924999999999983,
+            "shared": 6.108042,
+            "shared_blas": 6.10775
+          },
+          {
+            "total": 40.475167,
+            "multiply": 39.548292,
+            "other": 0.9268750000000026,
+            "shared": 6.34475,
+            "shared_blas": 6.343209
+          },
+          {
+            "total": 42.237958,
+            "multiply": 41.304625,
+            "other": 0.9333329999999975,
+            "shared": 7.133917,
+            "shared_blas": 7.132833
+          }
+        ]
+      },
+      "bender": {
+        "wall_s": 0.752188540995121,
+        "warmup": {
+          "total": 120.701000094,
+          "multiply": 8.941792,
+          "other": 111.759208094,
+          "shared": 7.328999927,
+          "shared_blas": 7.323417
+        },
+        "warm": [
+          {
+            "total": 119.012999814,
+            "multiply": 8.666,
+            "other": 110.346999814,
+            "shared": 6.232999964,
+            "shared_blas": 6.229292
+          },
+          {
+            "total": 114.146000007,
+            "multiply": 6.894292,
+            "other": 107.25170800699999,
+            "shared": 6.004999857,
+            "shared_blas": 6.001583
+          },
+          {
+            "total": 112.791999942,
+            "multiply": 6.62575,
+            "other": 106.16624994200001,
+            "shared": 5.975000095,
+            "shared_blas": 5.969959
+          },
+          {
+            "total": 112.334999954,
+            "multiply": 6.417584,
+            "other": 105.91741595399999,
+            "shared": 5.684999982,
+            "shared_blas": 5.683833
+          },
+          {
+            "total": 112.667999929,
+            "multiply": 6.994125,
+            "other": 105.67387492900001,
+            "shared": 5.876000039,
+            "shared_blas": 5.875167
+          }
+        ]
+      }
+    },
+    {
+      "bender": {
+        "wall_s": 0.9894581669941545,
+        "warmup": {
+          "total": 112.482000142,
+          "multiply": 7.963042,
+          "other": 104.518958142,
+          "shared": 26.895999908,
+          "shared_blas": 26.888667
+        },
+        "warm": [
+          {
+            "total": 110.648000147,
+            "multiply": 7.7705,
+            "other": 102.877500147,
+            "shared": 8.614999941,
+            "shared_blas": 8.609458
+          },
+          {
+            "total": 110.435000155,
+            "multiply": 6.731541,
+            "other": 103.70345915499999,
+            "shared": 19.448000006,
+            "shared_blas": 19.442167
+          },
+          {
+            "total": 108.617000049,
+            "multiply": 6.790625,
+            "other": 101.82637504899999,
+            "shared": 10.51199995,
+            "shared_blas": 10.496375
+          },
+          {
+            "total": 126.985999988,
+            "multiply": 9.216958,
+            "other": 117.769041988,
+            "shared": 10.100000072,
+            "shared_blas": 10.094458
+          },
+          {
+            "total": 299.650000175,
+            "multiply": 90.922875,
+            "other": 208.727125175,
+            "shared": 8.793999907,
+            "shared_blas": 8.787792
+          }
+        ]
+      },
+      "julia": {
+        "wall_s": 2.3180002910085022,
+        "warmup": {
+          "total": 75.338375,
+          "multiply": 72.202583,
+          "other": 3.135791999999995,
+          "shared": 14.991375,
+          "shared_blas": 14.987167
+        },
+        "warm": [
+          {
+            "total": 232.792958,
+            "multiply": 209.995042,
+            "other": 22.797915999999987,
+            "shared": 8.184334,
+            "shared_blas": 8.183083
+          },
+          {
+            "total": 85.093291,
+            "multiply": 80.55525,
+            "other": 4.538040999999993,
+            "shared": 6.936959,
+            "shared_blas": 6.936083
+          },
+          {
+            "total": 76.681959,
+            "multiply": 75.629834,
+            "other": 1.0521250000000038,
+            "shared": 8.749792,
+            "shared_blas": 8.748583
+          },
+          {
+            "total": 149.680209,
+            "multiply": 147.367875,
+            "other": 2.312333999999993,
+            "shared": 6.763291,
+            "shared_blas": 6.762167
+          },
+          {
+            "total": 204.470542,
+            "multiply": 200.628292,
+            "other": 3.842250000000007,
+            "shared": 6.537125,
+            "shared_blas": 6.536375
+          }
+        ]
+      }
+    },
+    {
+      "julia": {
+        "wall_s": 0.9236969170160592,
+        "warmup": {
+          "total": 48.192625,
+          "multiply": 45.733875,
+          "other": 2.458750000000002,
+          "shared": 9.188541,
+          "shared_blas": 9.183208
+        },
+        "warm": [
+          {
+            "total": 51.077375,
+            "multiply": 43.037625,
+            "other": 8.039750000000005,
+            "shared": 8.246667,
+            "shared_blas": 8.244334
+          },
+          {
+            "total": 46.521333,
+            "multiply": 45.468917,
+            "other": 1.052416000000001,
+            "shared": 7.674042,
+            "shared_blas": 7.672291
+          },
+          {
+            "total": 45.767875,
+            "multiply": 44.703833,
+            "other": 1.0640419999999935,
+            "shared": 7.525958,
+            "shared_blas": 7.524792
+          },
+          {
+            "total": 44.895791,
+            "multiply": 43.905208,
+            "other": 0.9905830000000009,
+            "shared": 6.846209,
+            "shared_blas": 6.845458
+          },
+          {
+            "total": 60.212875,
+            "multiply": 59.239709,
+            "other": 0.9731659999999991,
+            "shared": 7.318709,
+            "shared_blas": 7.317708
+          }
+        ]
+      },
+      "bender": {
+        "wall_s": 0.9237012499943376,
+        "warmup": {
+          "total": 118.686999893,
+          "multiply": 9.182375,
+          "other": 109.504624893,
+          "shared": 7.561999839,
+          "shared_blas": 7.549917
+        },
+        "warm": [
+          {
+            "total": 121.729999781,
+            "multiply": 8.471417,
+            "other": 113.258582781,
+            "shared": 6.45700004,
+            "shared_blas": 6.453208
+          },
+          {
+            "total": 119.560000021,
+            "multiply": 7.890625,
+            "other": 111.669375021,
+            "shared": 6.762999808,
+            "shared_blas": 6.759375
+          },
+          {
+            "total": 238.744999981,
+            "multiply": 9.457917,
+            "other": 229.287082981,
+            "shared": 6.823000032,
+            "shared_blas": 6.809
+          },
+          {
+            "total": 118.370999815,
+            "multiply": 7.343833,
+            "other": 111.027166815,
+            "shared": 7.28400005,
+            "shared_blas": 7.279
+          },
+          {
+            "total": 135.812000139,
+            "multiply": 7.644958,
+            "other": 128.167042139,
+            "shared": 7.049000124,
+            "shared_blas": 7.043917
+          }
+        ]
+      }
+    },
+    {
+      "bender": {
+        "wall_s": 0.7621113751083612,
+        "warmup": {
+          "total": 115.073000081,
+          "multiply": 7.88125,
+          "other": 107.19175008100001,
+          "shared": 8.839000016,
+          "shared_blas": 8.828
+        },
+        "warm": [
+          {
+            "total": 132.546000183,
+            "multiply": 8.244833,
+            "other": 124.30116718299999,
+            "shared": 7.519999985,
+            "shared_blas": 7.509875
+          },
+          {
+            "total": 115.196000086,
+            "multiply": 6.921084,
+            "other": 108.274916086,
+            "shared": 6.882000016,
+            "shared_blas": 6.876625
+          },
+          {
+            "total": 112.206999911,
+            "multiply": 7.463791,
+            "other": 104.743208911,
+            "shared": 6.062000059,
+            "shared_blas": 6.05425
+          },
+          {
+            "total": 110.735999886,
+            "multiply": 6.973167,
+            "other": 103.762832886,
+            "shared": 6.463000085,
+            "shared_blas": 6.457125
+          },
+          {
+            "total": 114.760000026,
+            "multiply": 7.680125,
+            "other": 107.079875026,
+            "shared": 6.178000011,
+            "shared_blas": 6.172625
+          }
+        ]
+      },
+      "julia": {
+        "wall_s": 0.7878658331464976,
+        "warmup": {
+          "total": 45.152458,
+          "multiply": 43.079333,
+          "other": 2.0731250000000045,
+          "shared": 7.399666,
+          "shared_blas": 7.396667
+        },
+        "warm": [
+          {
+            "total": 48.026833,
+            "multiply": 41.226875,
+            "other": 6.799958000000004,
+            "shared": 5.948541,
+            "shared_blas": 5.947916
+          },
+          {
+            "total": 47.117042,
+            "multiply": 45.896667,
+            "other": 1.220374999999997,
+            "shared": 5.9095,
+            "shared_blas": 5.907708
+          },
+          {
+            "total": 42.754375,
+            "multiply": 41.8705,
+            "other": 0.8838750000000033,
+            "shared": 5.752791,
+            "shared_blas": 5.752666
+          },
+          {
+            "total": 40.761375,
+            "multiply": 39.812625,
+            "other": 0.948750000000004,
+            "shared": 5.968375,
+            "shared_blas": 5.967542
+          },
+          {
+            "total": 41.086459,
+            "multiply": 40.181917,
+            "other": 0.9045419999999993,
+            "shared": 6.026333,
+            "shared_blas": 6.024583
+          }
+        ]
+      }
+    },
+    {
+      "julia": {
+        "wall_s": 0.644062832929194,
+        "warmup": {
+          "total": 44.8715,
+          "multiply": 42.917209,
+          "other": 1.9542909999999978,
+          "shared": 7.383208,
+          "shared_blas": 7.376791
+        },
+        "warm": [
+          {
+            "total": 49.657625,
+            "multiply": 42.831666,
+            "other": 6.8259590000000046,
+            "shared": 6.267375,
+            "shared_blas": 6.266417
+          },
+          {
+            "total": 46.225667,
+            "multiply": 45.098417,
+            "other": 1.1272500000000036,
+            "shared": 6.669833,
+            "shared_blas": 6.668917
+          },
+          {
+            "total": 43.420792,
+            "multiply": 42.503458,
+            "other": 0.9173339999999968,
+            "shared": 6.571042,
+            "shared_blas": 6.570375
+          },
+          {
+            "total": 41.398458,
+            "multiply": 40.487583,
+            "other": 0.9108749999999972,
+            "shared": 5.791625,
+            "shared_blas": 5.79125
+          },
+          {
+            "total": 40.100458,
+            "multiply": 39.182625,
+            "other": 0.9178330000000017,
+            "shared": 5.983583,
+            "shared_blas": 5.982875
+          }
+        ]
+      },
+      "bender": {
+        "wall_s": 0.7204438329208642,
+        "warmup": {
+          "total": 112.398999976,
+          "multiply": 7.692333,
+          "other": 104.706666976,
+          "shared": 7.386999903,
+          "shared_blas": 7.383125
+        },
+        "warm": [
+          {
+            "total": 114.090000046,
+            "multiply": 7.946584,
+            "other": 106.143416046,
+            "shared": 6.832999876,
+            "shared_blas": 6.830167
+          },
+          {
+            "total": 107.484999811,
+            "multiply": 6.371,
+            "other": 101.113999811,
+            "shared": 6.993999938,
+            "shared_blas": 6.985292
+          },
+          {
+            "total": 109.272999922,
+            "multiply": 6.704709,
+            "other": 102.568290922,
+            "shared": 6.62999996,
+            "shared_blas": 6.623
+          },
+          {
+            "total": 108.782000141,
+            "multiply": 6.836,
+            "other": 101.946000141,
+            "shared": 6.015999941,
+            "shared_blas": 6.01425
+          },
+          {
+            "total": 109.10500004,
+            "multiply": 7.493417,
+            "other": 101.61158304,
+            "shared": 6.671000039,
+            "shared_blas": 6.66775
+          }
+        ]
+      }
+    }
+  ],
+  "summary": {
+    "bender": {
+      "total": 111.72000004450001,
+      "multiply": 7.2518955,
+      "other": 104.9348545485,
+      "shared": 6.567000062,
+      "shared_blas": 6.5624375
+    },
+    "julia": {
+      "total": 43.550416999999996,
+      "multiply": 42.1617085,
+      "other": 1.0005830000000024,
+      "shared": 6.6796665,
+      "shared_blas": 6.6783125000000005
+    }
+  },
+  "settings": {
+    "BENDER_TOOLS": "/Users/pankajdoharey/Development/Projects/janet/tools",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_NATIVE_SCALAR_STRIPS": "1",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_TIMESLICE": "1",
+    "BENDER_ROOT_TURN_REUSE": "1",
+    "BENDER_MICRO_VM_FILL": "1",
+    "BENDER_BLAS_LIB": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2/clock.dylib",
+    "MATRIX_DATA": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2",
+    "JULIA_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1"
+  },
+  "commands": [
+    [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt-vm",
+      "/Users/pankajdoharey/Development/Projects/janet/tools/mkimage.ben",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2/phase.ben",
+      "--native",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/candidate-native/native-names.txt",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2/phase.c"
+    ],
+    [
+      "/usr/bin/cc",
+      "-O3",
+      "-fwrapv",
+      "-fno-math-errno",
+      "-fno-trapping-math",
+      "-ffp-contract=off",
+      "-DBENDER_AOT_NATIVE_INIT",
+      "-Ibuild",
+      "-Isrc/include",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2/phase.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/candidate.c",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/tree/build/libbender.a",
+      "-lm",
+      "-lpthread",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2/phase"
+    ],
+    [
+      "cc",
+      "-O2",
+      "-dynamiclib",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/matrix-index/dgemm-clock.c",
+      "-o",
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2/clock.dylib"
+    ]
+  ],
+  "runners": {
+    "bender": [
+      "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2/phase"
+    ],
+    "julia": [
+      "/opt/homebrew/bin/julia",
+      "--startup-file=no",
+      "-t1",
+      "/Users/pankajdoharey/Development/Projects/janet/bench/micro/matrix-index/dgemm-phases.jl"
+    ]
+  },
+  "build_s": 1.6812957080546767,
+  "hashes": {
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/micro-parse-fast.TqktRg6b/tree/build/libbender.a": "6aa73d03e206fde8cb64967615bbd7869dadcdb167eca0e101311c2f1dc50834",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2/phase": "da1e3c04a32fffa9da943df85e0bc609364e5db463f11659cf0e3072db04fbed",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2/clock.dylib": "05a8c9a1254aca661578f11457b7cb09f9c34157b3cf0a28801c177dfc4375d1",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/suite-index-screen-v1/selection/candidate.c": "223795d5ecca1301a6fb1f1cb416154ac25e7b39bf1c418c36e692abcd1d671d",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2/phase.ben": "2d0eba499de64f4795ea88e67dc7f715342810d8c8c1ffe650db3b0de7c88a1e",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/pi-integrated.8lrdcpXy/opt-vm": "ded405786dd454d1ecc21061083775bd253ccf3c95473eee2bd50b94d0ee95a5",
+    "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/dgemm-phase-v2/product": "8d378bd48fb2d8d61dbb0102d0d01e6042af19da0dcfe34f825b64e7c76b0790",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/matrix-index/dgemm-phases.jl": "784562850040e297ddda2a33952eaac60d64ea905d4580c8f94aa3b547e8caf7",
+    "/Users/pankajdoharey/Development/Projects/janet/bench/micro/matrix-index/dgemm-clock.c": "cc39cc4ae04bcfc14fb9b2d9fb929fbb2af1b54e34cb255646b7e780e7b0437a"
+  }
+}

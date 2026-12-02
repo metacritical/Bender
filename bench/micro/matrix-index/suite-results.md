@@ -80,6 +80,9 @@ configuration, separately reproduced the eight recorded VM answers and
   matched across modes. Julia used OpenBLAS rather than Accelerate: 2.73×
   is the gap between complete ports, not an estimate for DGEMM alone.
   [DGEMM receipt](dgemm-check.json).
+  The [follow-up phase measurement](dgemm-phases.md) found ~94% of Bender's
+  ordinary time outside DGEMM and no resolved gap on shared, preallocated
+  inputs with the same BLAS backend.
 * Mandelbrot's Julia result is a matrix, Bender's a sum. Julia quicksort and
   Bender quicksort use different random streams. See the [per-workload work
   inventory](../aot/README.md#where-to-spend-aot-work) and [actual Julia
