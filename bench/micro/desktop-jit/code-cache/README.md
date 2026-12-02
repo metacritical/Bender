@@ -1,0 +1,35 @@
+# Cross-process cache measurement
+
+AI-authored diagnostic for the opt-in Darwin desktop JIT. This times the
+public launcher from process creation to exit, not an in-process call to a
+cache lookup. The workload performs nine calls of 100,000 ordered reciprocal
+squares. The first call is interpreted even on a hit. Each later call must
+reach the actual native return boundary and match the interpreter result.
+
+The three arms have the same inputs and scheduling:
+
+- **Uncached (`off` in raw data):** ordinary `BENDER_JIT=clang`, code cache
+  off. This arm still runs native code.
+- **First use:** a fresh private cache directory for this launch.
+- **Hit:** a fresh process using the same previously primed private cache.
+
+Twelve complete blocks use all six launch orders twice. Each hit must report **zero
+compiler invocations**; both other arms must report one. A separate audited
+fresh-process hit uses different numeric arguments and checks the exact
+signed-zero result. The Python process-launch audit fails if the controller
+tries to launch Clang or the linker; it complements the runtime's actual
+native entry and return counts. This is reuse of validated locally generated
+machine code, not a new PGO optimization or a faster warm arithmetic loop.
+All three timed arms request native execution; the comparison does not
+recommend compiling rather than interpreting a nine-call program.
+
+The [native PGO experiment](../native-pgo/README.md) tested recompiling the
+same JIT unit with execution counts. That profiled library is not inserted
+into this cache. A future promoted variant would need its own recipe and
+profile identity, semantic replay, and a demonstrated gain; it must not
+overwrite the selected code of a running VM.
+
+```sh
+make desktop-jit
+python3 -I bench/micro/desktop-jit/code-cache/measure.py build/bender-jit NEW_SCRATCH
+```
