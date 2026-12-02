@@ -1,0 +1,122 @@
+{
+  "authorship": "AI-authored native-AOT text path diagnostic",
+  "source_sha256": "7e7b9ea15cee6a970ce8ecf162a957e35aec6d11cf656df38466ded7843d4841",
+  "print_bytes": 1177795,
+  "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+  "blocks": [
+    {
+      "original": {
+        "warm_ms": {
+          "original": 21.595
+        },
+        "process_s": 0.13997237500734627
+      },
+      "direct": {
+        "warm_ms": {
+          "direct": 14.937
+        },
+        "process_s": 0.09733308292925358
+      }
+    },
+    {
+      "direct": {
+        "warm_ms": {
+          "direct": 14.956
+        },
+        "process_s": 0.09700962505303323
+      },
+      "original": {
+        "warm_ms": {
+          "original": 21.735
+        },
+        "process_s": 0.14031908311881125
+      }
+    },
+    {
+      "original": {
+        "warm_ms": {
+          "original": 21.575
+        },
+        "process_s": 0.13916208292357624
+      },
+      "direct": {
+        "warm_ms": {
+          "direct": 15.086
+        },
+        "process_s": 0.1020496659912169
+      }
+    },
+    {
+      "direct": {
+        "warm_ms": {
+          "direct": 14.803
+        },
+        "process_s": 0.09862283291295171
+      },
+      "original": {
+        "warm_ms": {
+          "original": 21.699
+        },
+        "process_s": 0.14071408286690712
+      }
+    },
+    {
+      "original": {
+        "warm_ms": {
+          "original": 21.384
+        },
+        "process_s": 0.1403982089832425
+      },
+      "direct": {
+        "warm_ms": {
+          "direct": 14.991
+        },
+        "process_s": 0.0975537090562284
+      }
+    },
+    {
+      "direct": {
+        "warm_ms": {
+          "direct": 14.916
+        },
+        "process_s": 0.09799375012516975
+      },
+      "original": {
+        "warm_ms": {
+          "original": 21.494
+        },
+        "process_s": 0.13952533388510346
+      }
+    }
+  ],
+  "parse": [
+    {
+      "warm_ms": {
+        "full": 0.143,
+        "format_and_check": 0.117,
+        "scan_and_check": 0.045
+      },
+      "process_s": 0.012688749935477972
+    },
+    {
+      "warm_ms": {
+        "full": 0.143,
+        "format_and_check": 0.118,
+        "scan_and_check": 0.046
+      },
+      "process_s": 0.011720458045601845
+    },
+    {
+      "warm_ms": {
+        "full": 0.143,
+        "format_and_check": 0.118,
+        "scan_and_check": 0.045
+      },
+      "process_s": 0.011869708076119423
+    }
+  ],
+  "median_warm_ms": {
+    "original": 21.585,
+    "direct": 14.9465
+  }
+}
