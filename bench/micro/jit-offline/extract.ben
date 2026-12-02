@@ -1,0 +1,41 @@
+# AI-authored benchmark driver. Compile and disassemble the unmodified suite
+# as one thunk (the same language boundary as callgraph-units.ben). Never
+# call the thunk or run a workload, BLAS setup, or another top-level form.
+(import ../../../tools/jit-executor-unit :as adapter)
+(import ../../../tools/loop-executor :as executor)
+
+(def [script source out & targets] (dyn :args))
+(def env (make-env))
+(put env :retain-hinted-exports-for-analysis true)
+(def forms (parse-all (slurp source)))
+(def program (tuple/slice @['do ;forms] 0))
+(def thunk (compile program env source))
+(assert (= :function (type thunk)) (string "suite compile failed: " thunk))
+(def defs @[])
+(defn visit [d]
+  (array/push defs d)
+  (each child (or (d :defs) []) (visit child)))
+(visit (disasm thunk))
+
+(each target targets
+  (def [idstr name] (string/split ":" target))
+  (def id (scan-number idstr))
+  (def d (defs id))
+  (assert (= name (d :name)) (string "callgraph/disasm identity mismatch: " target " got " (d :name)))
+  (def base (string out "/" idstr))
+  (spit (string base ".words") (string/join (map string (d :bytecode-words)) ","))
+  (spit (string base ".disasm") (string/join (map |(string/format "%j" $) (d :bytecode)) "\n"))
+  (def loop? (executor/has-loop? d))
+  (print "shape\t" id "\t" (if loop? "loop" "no-loop")
+         "\t" (if (executor/eligible? d) "loop-eligible" "not-loop-eligible")
+         "\t" (if (executor/straight-line-eligible? d) "leaf-eligible" "not-leaf-eligible"))
+  (def result (if loop? (adapter/emit id d) (adapter/emit-leaf id d)))
+  (if (result :ok)
+    (do
+      (assert (and (string? (result :body)) (string? (result :unit))) (string "bad successful result: " target))
+      (spit (string base ".body.c") (result :body))
+      (spit (string base ".unit.c") (result :unit))
+      (print "adapter\t" id "\tok"))
+    (do
+      (assert (result :reason) (string "adapter did not give a refusal reason: " target))
+      (print "adapter\t" id "\trefused\t" (string/format "%j" result)))))
