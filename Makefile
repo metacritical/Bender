@@ -1712,3 +1712,5 @@ test-gc-nursery-unlisted: build/bender.h build/c/bender.c
 	$(UNLISTED_CC) -DBENDER_NP_TEST_VERIFY_IGNORE_UNLISTED=1 test/c/test-gc-nursery-unlisted.c $(CLIBS) -o build/test-gc-nursery-unlisted-mutant
 	@for arena in 0 1; do $(UNLISTED_RUN) BENDER_GC_ARENA=$$arena ./build/test-gc-nursery-unlisted-mutant hole >build/unlisted-mutant.log 2>&1; \
 		status=$$?; test $$status -eq 42 || { echo "verifier mutant survived ($$status)"; exit 1; }; done
+
+include tools/desktop-jit/targets.mk
