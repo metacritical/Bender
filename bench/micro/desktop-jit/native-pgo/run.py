@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import re
 import runpy
 import statistics
 import subprocess
@@ -88,8 +89,9 @@ def run(out,build,prepare_only,existing):
         profdata=out/"training.profdata"
         cmd("merge",["/usr/bin/xcrun","llvm-profdata","merge",*raws,"-o",profdata])
         counts=cmd("show",["/usr/bin/xcrun","llvm-profdata","show","--all-functions","--counts",profdata])
-        if "nx_1" not in counts:
-            raise ValueError("profile does not contain the generated executor")
+        matches=re.findall(r"(?m)^  unit\.c:nx_1:\n    Hash: \S+\n    Counters: (\d+)\n    Function count: (\d+)$",counts)
+        if len(matches)!=1 or int(matches[0][1])!=sum(obs["native_entries"] for obs in observations):
+            raise ValueError("instrumented native entries do not match the actual training workload")
         (out/"training-counts.txt").write_text(counts)
         for a,path in paths.items():
             opt=[] if a=="plain" else [f"-fprofile-instr-use={profdata}","-Werror=profile-instr-out-of-date",
@@ -99,6 +101,7 @@ def run(out,build,prepare_only,existing):
         metadata=dict(authorship="AI-authored native-PGO training on the actual JIT-emitted C",
                       platform=platform.platform(),compiler=cmd("compiler-version",[CLANG,"--version"]),
                       training=observations,commands=commands,source_sha256=sha(source),profdata_sha256=sha(profdata),
+                      trained_function=dict(name="unit.c:nx_1",counters=int(matches[0][0]),entries=int(matches[0][1])),
                       build_inputs={str(p):sha(p) for p in build_files},
                       artifacts={k:dict(sha256=sha(p),bytes=p.stat().st_size) for k,p in paths.items()})
         (out/"build.json").write_text(json.dumps(metadata,indent=2)+"\n")

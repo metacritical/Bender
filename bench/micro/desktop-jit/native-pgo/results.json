@@ -269,6 +269,11 @@
         "sha256": "a617a9e8c79835a93a3e1293ff86d27bd55ab75be99dd95488efcf19950f8948",
         "bytes": 51320
       }
+    },
+    "trained_function": {
+      "name": "unit.c:nx_1",
+      "counters": 181,
+      "entries": 8072
     }
   },
   "validation": {
