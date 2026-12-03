@@ -93,12 +93,14 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(len(preceding), 30)
         self.assertEqual(set(preceding.values()), {1})
         arms.insert(-1, "combined_amortized")
+        arms.insert(-1, "combined_normal_mandel")
         blocks = list(schedule(arms, 2))
-        for cycle in (blocks[:7], blocks[7:]):
+        self.assertEqual(len(blocks), 16)
+        for cycle in (blocks[:8], blocks[8:]):
             for position in zip(*cycle, strict=True):
                 self.assertEqual(Counter(position), Counter(arms))
         preceding = Counter(pair for order in blocks for pair in zip(order, order[1:]))
-        self.assertEqual(len(preceding), 42)
+        self.assertEqual(len(preceding), 56)
         self.assertEqual(set(preceding.values()), {2})
 
     def test_summary_preserves_pairing_not_difference_of_medians(self):

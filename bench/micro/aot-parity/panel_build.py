@@ -6,6 +6,8 @@ from pathlib import Path
 import subprocess
 import time
 
+from mandel_lower import lower
+
 HERE = Path(__file__).resolve().parent
 MICRO = HERE.parent
 SUITE = MICRO / "upstream/bender/perf.ben"
@@ -204,36 +206,48 @@ class Runner:
         self.env[env_key] = str(module)
         return dict(compile_and_link=build, sha256=hashes([module]))
 
-    def build(self, src, arm):
-        binary = src.parent / "suite"
-        emit = self.run(src.parent / "emit", [
-            self.vm, "--aot", src, "--native", "--no-auto-pgo", "-c", "-o", binary,
-        ])
-        image = binary.with_suffix(".c")
-        native_dir = binary.with_name("suite-native")
+    def build(self, src, arm, *, mandel=None, control=None):
+        staged = src.parent / "suite"
+        folder = src.parent if control is None else src.parent.parent / arm
+        binary = folder / "suite"
+        if control is None:
+            emit = self.run(folder / "emit", [
+                self.vm, "--aot", src, "--native", "--no-auto-pgo", "-c", "-o", staged,
+            ])
+        else:
+            folder.mkdir()
+            emit = control["emit"]
+        image = staged.with_suffix(".c")
+        native_dir = staged.with_name("suite-native")
         emitted = native_dir / "native.c"
         manifest = native_dir / "native-executors.txt"
         text, names, excluded = selective_native(emitted.read_text(), manifest.read_text(),
-                                                 arm in {"baseline", "typed_only"})
-        native = src.parent / "native-selective.c"
+                                                  arm in {"baseline", "typed_only"})
+        receipt = dict(emit=emit, executor_manifest=names, refused_executor_ids=excluded)
+        native = folder / "native-selective.c"
+        if mandel is not None:
+            shape, text = lower(text, promote=mandel)
+            receipt["mandel_register"] = dict(shape.metadata(), promoted=mandel)
+        if control is not None and (names != control["executor_manifest"]
+                                    or excluded != control["refused_executor_ids"]):
+            raise ValueError(f"{arm}: refusing to change native admission relative to control")
         native.write_text(text)
         if "      native_init(env);" not in image.read_text():
             raise ValueError(f"{image}: missing native initializer")
-        link = self.link(src.parent / "link", binary, image, native)
-        return binary, dict(emit=emit, link=link, executor_manifest=names,
-                            refused_executor_ids=excluded,
-                            sha256=hashes([src, image, native, binary,
-                                           *(p for p in native_dir.glob("*") if p.is_file())]))
+        receipt["link"] = self.link(folder / "link", binary, image, native)
+        receipt["sha256"] = hashes([src, image, native, binary,
+                                    *(p for p in native_dir.glob("*") if p.is_file())])
+        return binary, receipt
 
-    def build_witness_driver(self, src, driver_text):
-        folder = src.parent / "witness"
+    def build_witness_driver(self, src, driver_text, *, folder=None, native=None):
+        folder = folder or (src.parent / "witness")
         folder.mkdir()
         driver = folder / "driver.ben"
         driver.write_text(driver_text)
         image = driver.with_suffix(".c")
         binary = folder / "driver"
         native_names = src.parent / "suite-native/native-names.txt"
-        native = src.parent / "native-selective.c"
+        native = native or (folder.parent / "native-selective.c")
         emit = self.run(folder / "emit", [
             self.vm, self.cwd / "tools/mkimage.ben", driver, "--native", native_names, image,
         ])
