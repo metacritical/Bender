@@ -21,3 +21,9 @@ array of records with columns before fixing the layout API. Introduce an index
 pool only for a workload that actually traverses graphs; reserve virtual space
 for user buffers only if relocation is measured and a maximum capacity is
 acceptable. None of these experiments requires removing dynamic values.
+
+**Experiment update:** [the measured feature batch](../../bench/micro/aot-parity/feature-batches/README.md)
+was faster in columns but used more peak process memory when built from records.
+Test direct construction before changing the allocator. The
+[scoped-borrow proposal](scoped-borrow-experiments.md) sets separate proof and
+measurement gates for compiler-internal views.

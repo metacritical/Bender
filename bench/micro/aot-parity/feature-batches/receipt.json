@@ -1,0 +1,163 @@
+{
+  "authorship": "AI-authored benchmark and experiment",
+  "execution": "source on bytecode VM; BENDER_NO_PROFILE=1 BENDER_LANES=0",
+  "vm_version": "1.43.0-dev-31b8e34f0",
+  "vm_sha256": "93d48131813200363b2d626f622d05b9da1804416bbe730fb3d02cda35cd631f",
+  "batch_sha256": "1e8714ad0a74f2d6d9f72a098074fad30e4cce1c44c71d1ee1bf1b91ee272c4d",
+  "runner_sha256": "ae73923512d926da0da69f765d4ec5594db094ce675a4398e77e3f565f82ec8f",
+  "host": [
+    "Darwin",
+    "25.6.0",
+    "arm64",
+    "Apple M2 Pro"
+  ],
+  "rows": 32000,
+  "passes": 12,
+  "pairs": 6,
+  "order": "fresh processes, sequential, records first in even zero-based pairs",
+  "wire_validation": "every byte of every timed and diagnostic output equals Python oracle",
+  "wire_bytes": 683224,
+  "wire_sha256": "70ec21621e61afe8e3fe4906f8934a2bb265dd7451e994a9686c72ba659191f0",
+  "logical_bytes": {
+    "label_content": 267224,
+    "packed_columns": 811224
+  },
+  "raw_seconds": [
+    {
+      "records": {
+        "generate": 0.02026,
+        "prepare": 0.0,
+        "compute": 0.028006,
+        "consume": 0.004152,
+        "from_records": 0.032158,
+        "end_to_end": 0.052418
+      },
+      "packed": {
+        "generate": 0.020283,
+        "prepare": 0.002993,
+        "compute": 0.016598,
+        "consume": 0.009124,
+        "from_records": 0.028715,
+        "end_to_end": 0.048998
+      }
+    },
+    {
+      "packed": {
+        "generate": 0.020372,
+        "prepare": 0.00301,
+        "compute": 0.016806,
+        "consume": 0.008849,
+        "from_records": 0.028665,
+        "end_to_end": 0.049037
+      },
+      "records": {
+        "generate": 0.020453,
+        "prepare": 0.0,
+        "compute": 0.028697,
+        "consume": 0.004162,
+        "from_records": 0.032859,
+        "end_to_end": 0.053312
+      }
+    },
+    {
+      "records": {
+        "generate": 0.021162,
+        "prepare": 0.0,
+        "compute": 0.028558,
+        "consume": 0.004245,
+        "from_records": 0.032803,
+        "end_to_end": 0.053965
+      },
+      "packed": {
+        "generate": 0.020868,
+        "prepare": 0.003124,
+        "compute": 0.017026,
+        "consume": 0.008879,
+        "from_records": 0.029029,
+        "end_to_end": 0.049897
+      }
+    },
+    {
+      "packed": {
+        "generate": 0.020758,
+        "prepare": 0.003161,
+        "compute": 0.016957,
+        "consume": 0.008766,
+        "from_records": 0.028884,
+        "end_to_end": 0.049642
+      },
+      "records": {
+        "generate": 0.020819,
+        "prepare": 0.0,
+        "compute": 0.028751,
+        "consume": 0.004331,
+        "from_records": 0.033082,
+        "end_to_end": 0.053901
+      }
+    },
+    {
+      "records": {
+        "generate": 0.020959,
+        "prepare": 1e-06,
+        "compute": 0.028697,
+        "consume": 0.004239,
+        "from_records": 0.032937,
+        "end_to_end": 0.053896
+      },
+      "packed": {
+        "generate": 0.020635,
+        "prepare": 0.002985,
+        "compute": 0.016812,
+        "consume": 0.008809,
+        "from_records": 0.028606,
+        "end_to_end": 0.049241
+      }
+    },
+    {
+      "packed": {
+        "generate": 0.020862,
+        "prepare": 0.003057,
+        "compute": 0.016791,
+        "consume": 0.008794,
+        "from_records": 0.028642,
+        "end_to_end": 0.049504
+      },
+      "records": {
+        "generate": 0.020697,
+        "prepare": 0.0,
+        "compute": 0.028462,
+        "consume": 0.004121,
+        "from_records": 0.032583,
+        "end_to_end": 0.05328
+      }
+    }
+  ],
+  "median_seconds": {
+    "records": {
+      "generate": 0.020758,
+      "prepare": 0.0,
+      "compute": 0.0286275,
+      "consume": 0.004200499999999999,
+      "from_records": 0.032831,
+      "end_to_end": 0.053604
+    },
+    "packed": {
+      "generate": 0.0206965,
+      "prepare": 0.0030334999999999997,
+      "compute": 0.016809,
+      "consume": 0.008829,
+      "from_records": 0.02869,
+      "end_to_end": 0.0493725
+    }
+  },
+  "separate_memory_processes": {
+    "records": {
+      "peak_process_rss_bytes": 14876672,
+      "whole_process_alloc_counts_if_instrumented": null
+    },
+    "packed": {
+      "peak_process_rss_bytes": 19628032,
+      "whole_process_alloc_counts_if_instrumented": null
+    }
+  }
+}

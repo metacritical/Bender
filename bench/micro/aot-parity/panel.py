@@ -169,8 +169,8 @@ def verify_witness(root, runner, builds, sources, oracle):
 
 def schedule(arms, cycles):
     n = len(arms)
-    if n not in (5, 6, 7, 8, 9):
-        raise ValueError("scored panels must have five through nine arms")
+    if n not in (5, 6, 7, 8, 9, 10):
+        raise ValueError("scored panels must have five through ten arms")
     # A Williams order gives position balance; for odd n the reversed second
     # cycle balances directional carryover too.
     row = [0] + [(i+1)//2 if i % 2 else n-i//2 for i in range(1, n)]
@@ -351,19 +351,23 @@ def run(args):
     commands = {}
     promoted_arm = f"{mandel_base}_mandel" if mandel_base else None
     fib_arm = f"{promoted_arm}_fib_frame" if args.fib_frame else None
+    array_arm = f"{fib_arm}_array_regions" if args.array_regions else None
     if promoted_arm:
         sources[promoted_arm] = sources[mandel_base]
         obs["mandel_register"] = dict(control=mandel_base, promoted=promoted_arm,
                                      settings="telemetry off for matched executor only, all Bender arms")
     if fib_arm:
         sources[fib_arm] = sources[promoted_arm]
+    if array_arm:
+        sources[array_arm] = sources[fib_arm]
     for arm, src in sources.items():
         print(f"Build {arm}", flush=True)
         binary, receipt = runner.build(
-            src, arm, mandel=(arm in (promoted_arm, fib_arm)) if mandel_base else None,
+            src, arm, mandel=(arm in (promoted_arm, fib_arm, array_arm)) if mandel_base else None,
             control=obs["builds"][mandel_base] if arm == promoted_arm else
-            obs["builds"][promoted_arm] if arm == fib_arm else None,
-            fib_frame=promoted_arm if arm == fib_arm else None,
+            obs["builds"][promoted_arm] if arm == fib_arm else obs["builds"][fib_arm] if arm == array_arm else None,
+            fib_frame=promoted_arm if arm == fib_arm else fib_arm if arm == array_arm else None,
+            array_regions=arm == array_arm,
         )
         check_inputs(runtime_artifacts)
         obs["builds"][arm] = receipt
@@ -429,7 +433,8 @@ if __name__ == "__main__":
     p.add_argument("--mandel-register", action="store_true",
                    help="add the combined arm with the exact-shape AOT Mandelbrot lowering")
     p.add_argument("--fib-frame", action="store_true",
-                   help="add the exact Fibonacci frame arm on top of --matrix-calls --mandel-register")
+                    help="add the exact Fibonacci frame arm on top of --matrix-calls --mandel-register")
+    p.add_argument("--array-regions", action="store_true", help="compare ordinary AOT array regions on the sealed Fibonacci control image")
     p.add_argument("--cycles", type=int, default=1, help="one position-balanced block per arm per cycle (default: 1)")
     args = p.parse_args()
     if args.cycles < 1:
@@ -438,4 +443,6 @@ if __name__ == "__main__":
         p.error("--matrix-calls requires --normal-prep")
     if args.fib_frame and not (args.matrix_calls and args.mandel_register):
         p.error("--fib-frame requires --matrix-calls and --mandel-register")
+    if args.array_regions and not args.fib_frame:
+        p.error("--array-regions requires --fib-frame")
     run(args)

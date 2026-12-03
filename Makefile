@@ -70,6 +70,8 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-ffi-alias.ben \
 	tools/callgraph-executors.ben \
 	tools/native-fib-frame.ben \
+	tools/native-array-regions.ben \
+	tools/native-array-clip.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
@@ -103,9 +105,9 @@ COMMON_CFLAGS:=-std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidd
 BOOT_CFLAGS:=-DBENDER_BOOTSTRAP -DBENDER_BUILD=$(BENDER_BUILD) -O0 $(COMMON_CFLAGS) -g
 BUILD_CFLAGS:=$(CFLAGS) $(COMMON_CFLAGS)
 
-# Native loop/leaf executor tier (experimental, opt-in at BOTH build and run
-# time). `make NATIVE_EXECUTORS=1` compiles the tier in; the runtime still
-# needs BENDER_NATIVE_EXECUTORS=1 in the environment. Without the compile-time
+# `make NATIVE_EXECUTORS=1` compiles the executor tier into the archive.
+# The AOT emitter normally selects just supported array regions; setting
+# BENDER_NATIVE_EXECUTORS=1 at emission enables the broader tier. Without the compile-time
 # define the tier is inert: every registration is refused and
 # bender_native_stat reports zeros, so any measurement taken against a plain
 # `make` build measures the interpreter only. See
@@ -235,6 +237,7 @@ BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h
 					src/core/superops.h \
 					src/core/vm_gc_gate_impl.h \
 					src/core/vm_poll_impl.h src/core/native_fib_frame.h \
+					src/core/native_array_scan.h \
 					src/core/vm_superops.h \
 					src/core/vm_native_attach.h \
 					src/core/vm_ushr.h
@@ -305,6 +308,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_divide.c \
 				   src/core/native_captured_state.c \
 				   src/core/native_fib_frame.c \
+				   src/core/native_array_scan.c \
 				   src/core/native_registry.c \
                    src/core/native_registry_v2.c \
                    src/core/native_activation_v2.c \
@@ -1334,8 +1338,8 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
 	ln -sf ./bender/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender.h'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)'
-	mkdir -p '$(DESTDIR)$(BENDER_PATH)/clojure'
-	cp lib/clojure/thread.ben '$(DESTDIR)$(BENDER_PATH)/clojure/thread.ben'
+	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender'
+	cp lib/bender/thread.ben '$(DESTDIR)$(BENDER_PATH)/bender/thread.ben'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
 	if test $(UNAME) = Darwin ; then \
 		cp $(BENDER_LIBRARY) '$(DESTDIR)$(LIBDIR)/libbender.$(BENDER_VERSION).dylib' ; \
@@ -1387,8 +1391,8 @@ uninstall:
 	-rm '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
 	-rm '$(DESTDIR)$(BENDER_MANPATH)/bender.1'
 	-rm -rf '$(DESTDIR)$(LIBDIR)/bender/tools'
-	-rm -f '$(DESTDIR)$(BENDER_PATH)/clojure/thread.ben'
-	-rmdir '$(DESTDIR)$(BENDER_PATH)/clojure'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/thread.ben'
+	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender'
 	-rm -f '$(DESTDIR)$(LIBDIR)/bender/build/bender.h' '$(DESTDIR)$(LIBDIR)/bender/build/bender-native-private.h' '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
 	-rmdir '$(DESTDIR)$(LIBDIR)/bender/build'
 	# -rm -rf '$(DESTDIR)$(BENDER_PATH)'/* - err on the side of correctness here

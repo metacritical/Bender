@@ -1,0 +1,88 @@
+# AI-authored VM benchmark. Both arms start with the very same record generator.
+(defn generate-rows [n]
+  (def rows (array/new n))
+  (for i 0 n
+    (def text (if (zero? (% i 11)) ""
+                 (string (if (zero? (% i 5)) "µ\0" "f:") i
+                         (in ["" "/x" "/long"] (% i 3)))))
+    (array/push rows @{:value (/ (- (% (* i 47) 257) 128) 4)
+                       :gain (% (* i 7) 17) :label text}))
+  rows)
+
+(defn pack [rows]
+  (def n (length rows))
+  (def values (tvec/new :f64 n))
+  (def gains (tvec/new :u8 n))
+  (def offsets (tvec/new :u32 n))
+  (def lengths (tvec/new :u32 n))
+  (def bytes (buffer/new n))
+  (for i 0 n
+    (def row (in rows i))
+    (def s (in row :label))
+    (put values i (in row :value))
+    (put gains i (in row :gain))
+    (put offsets i (length bytes))
+    (put lengths i (length s))
+    (buffer/push-string bytes s))
+  # No writes to the label store after this point; offsets are byte offsets.
+  [values gains offsets lengths bytes])
+
+(defmacro clipped [value gain bias]
+  ~(let [x (+ ,value (- ,gain 8) ,bias)]
+     (if (< x -16) -16 (if (> x 16) 16 x))))
+
+(defn compute-rows [rows passes]
+  (for p 0 passes
+    (def bias (if (even? p) 9.5 -9.5))
+    (each row rows
+      (put row :value (clipped (in row :value) (in row :gain) bias)))))
+
+(defn compute-packed [[values gains] passes]
+  (def n (length values))
+  (for p 0 passes
+    (def bias (if (even? p) 9.5 -9.5))
+    (for i 0 n
+      (put values i (clipped (in values i) (in gains i) bias)))))
+
+# Common consumer: numeric values, length prefix, and every byte of every label.
+(defn emit [out value gain text]
+  (buffer/push-float64 out :le value)
+  (buffer/push-byte out gain)
+  (buffer/push-word out (length text))
+  (buffer/push-string out text))
+
+(defn consume-rows [rows]
+  (def out (buffer/new (* 13 (length rows))))
+  (each row rows (emit out (in row :value) (in row :gain) (in row :label)))
+  out)
+
+(defn consume-packed [[values gains offsets lengths bytes]]
+  (def out (buffer/new (* 13 (length values))))
+  (for i 0 (length values)
+    (def start (in offsets i))
+    (emit out (in values i) (in gains i)
+          (string/slice bytes start (+ start (in lengths i)))))
+  out)
+
+(defn run [packed n passes]
+  (def start (os/clock :monotonic))
+  (var rows (generate-rows n))
+  (def generated (os/clock :monotonic))
+  (def batch (if packed (pack rows) rows))
+  (set rows nil)
+  (def prepared (os/clock :monotonic))
+  (if packed (compute-packed batch passes) (compute-rows batch passes))
+  (def computed (os/clock :monotonic))
+  (def out (if packed (consume-packed batch) (consume-rows batch)))
+  (def end (os/clock :monotonic))
+  [out (- generated start) (- prepared generated) (- computed prepared)
+   (- end computed) (- end generated) (- end start)])
+
+(def [arm n-str passes-str outfile] (array/slice (dyn :args) 1))
+(assert (or (= arm "packed") (= arm "records")))
+(def packed (= arm "packed"))
+(run packed 256 2)
+(gccollect)
+(def [out & timings] (run packed (scan-number n-str) (scan-number passes-str)))
+(each t timings (printf "%.9f" t))
+(with [f (file/open outfile :wb)] (file/write f out))

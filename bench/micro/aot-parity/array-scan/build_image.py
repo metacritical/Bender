@@ -23,7 +23,8 @@ def build(source, out, runtime, *, plan_only=False, audit=False):
         raise FileNotFoundError(source)
     out.mkdir(parents=True, exist_ok=False)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
-    env.update(BENDER_NATIVE_EXECUTORS="1", BENDER_NO_PROFILE="1", BENDER_TOOLS=str(runtime / "tools"))
+    env.update(BENDER_NATIVE_EXECUTORS="1", BENDER_NO_PROFILE="1", BENDER_TOOLS=str(runtime / "tools"),
+               BENDER_NATIVE_ARRAY_REGIONS="0")  # independent predecessor experiment
     vm = runtime / "build/bender"
     costs = {}
 

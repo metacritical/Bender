@@ -504,7 +504,17 @@
                                              :source ($0 :source) :arity (length ($0 :pt))
                                              :words ($0 :words) :constants ($0 :constants)}
                                           linked)}))
-  (spit (string outdir "/native.c") cout)
+  # Load after analysis and emission: unrelated generated functions keep
+  # their bytecode identities. The feature is local to static native images.
+  (if (array-regions-enabled?)
+    (do
+      (def m (array-region-module "native-array-regions.ben"))
+      (def scans (((m 'transform) :value) (string cout) defs outdir))
+      (def clip (array-region-module "native-array-clip.ben"))
+      (spit (string outdir "/native.c") (((clip 'transform) :value) scans defs outdir)))
+    (do
+      (try (os/rm (string outdir "/native-array-scans.jdn")) ([_] nil))
+      (spit (string outdir "/native.c") cout)))
   (def nl @"")
   (each k kernels
     (when (k :protected)

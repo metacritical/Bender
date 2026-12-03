@@ -1,0 +1,12 @@
+{
+  "scan": {
+    "vm_trace_sha256": "efd21d147f1f1d948ad296445fac50142d5d6516326e577f7f0b565a3d68cb91",
+    "sanitized_trace_sha256": "efd21d147f1f1d948ad296445fac50142d5d6516326e577f7f0b565a3d68cb91",
+    "observations": "scan entries 773 736 442"
+  },
+  "clip": {
+    "vm_trace_sha256": "25ddf0815861f64543f091e59a46fe0e5d444f748a55e2b6fb8c12a4a2f0b60a",
+    "sanitized_trace_sha256": "d79d8a111d5e76e226efad0f792a1fb622e1f37c26158814772ee2cb5b913a9f",
+    "observations": "array-clip: 1361 entries, 628 committed writes, 108 post-PUT GC exits"
+  }
+}

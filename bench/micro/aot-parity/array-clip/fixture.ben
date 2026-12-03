@@ -1,0 +1,29 @@
+# AI-authored ordinary loops. Keep the callable read: it has a VM poll.
+(defn cap-values [samples upper n]
+  (var i 0)
+  (while (< i n)
+    (when (> (samples i) upper) (put samples i upper))
+    (++ i))
+  samples)
+
+(defn floor-values [lower samples n]
+  (for i 0 n
+    (when (< (samples i) lower) (put samples i lower)))
+  samples)
+
+(setdyn :clip-cap cap-values)
+(setdyn :clip-floor floor-values)
+
+(defn main [&]
+  (case (os/getenv "CLIP_PHASE")
+    "time" (do
+      (def a (array/new-filled 40000 0))
+      (for trial 0 14
+        (for i 0 (length a) (put a i (band i 15)))
+        (def start (os/clock :monotonic))
+        (cap-values a 12 (length a))
+        (def elapsed (- (os/clock :monotonic) start))
+        (assert (= (a 39999) 12))
+        (print (string/format "%.0f" (* 1e9 elapsed)))))
+    (do (print (string/format "%j" (cap-values @[3 -4 9 0.5] 1 4)))
+        (print (string/format "%j" (floor-values 0 @[3 -4 9 0.5] 4))))))

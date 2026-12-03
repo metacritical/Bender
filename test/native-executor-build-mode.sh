@@ -13,7 +13,7 @@ git archive HEAD | tar -x -C "$root/repo"
 # Include the scoped build inputs being tested before they are committed.
 cp Makefile "$root/repo/Makefile"
 for path in src/core/native_activation_v2.c src/core/native_activation_v2.h src/core/native_recovery_v2.inc src/core/capi.c src/core/ev.c src/core/fiber.c src/core/vm_tvec.h src/core/tvec_fast.h src/core/tvec_marshal.h src/core/tvec.c src/core/tvec.h src/core/corelib.c src/core/state.c src/core/state.h src/core/vm.c src/core/vm_native_attach.h src/core/vm_ushr.h src/core/native_poll_v2.c src/core/native_poll_v2.h src/boot/boot.ben src/core/native_strict_fp.c src/core/native_strict_fp.h src/core/gc_fast.h src/core/value.c src/core/native_captured_state.c src/core/native_captured_state.h src/core/native_registry.c src/core/native_registry_internal.h src/include/bender.h src/core/array_cells.c src/core/array_cells.h src/core/util.h src/core/array.c src/core/gc_alloc.c src/core/gc_sweep.c \
-    src/core/native_fib_frame.c src/core/native_fib_frame.h src/core/vm_gc_gate_impl.h src/core/vm_poll_impl.h; do
+    src/core/native_fib_frame.c src/core/native_fib_frame.h src/core/native_array_scan.c src/core/native_array_scan.h src/core/vm_gc_gate_impl.h src/core/vm_poll_impl.h; do
     mkdir -p "$root/repo/$(dirname "$path")"
     cp "$path" "$root/repo/$path"
 done

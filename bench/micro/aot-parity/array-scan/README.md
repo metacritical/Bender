@@ -1,4 +1,16 @@
-# Experimental AOT compiler: numeric array scans
+# Numeric array scans in native AOT
+
+On an executor-enabled arm64 macOS build, the ordinary compiler now selects
+eligible scans and clipping loops. [Shared-archive results and reproduction](ordinary.md).
+For example:
+
+```sh
+make -j4 NATIVE_EXECUTORS=1
+BENDER_TOOLS="$PWD/tools" build/bender --aot bench/micro/aot-parity/array-scan/example.ben --native -o build/example
+build/example  # 3
+```
+
+## Historical image-local prototype
 
 AI-authored implementation and measurements under user direction. A single
 local rule lowered two scans in the unchanged vendored quicksort and a
@@ -13,8 +25,8 @@ standalone executable; plain AOT embeds bytecode and its VM. The existing
 `bender --aot ... --native` also emits native code for eligible operations.
 The scan experiment adds one *extra* offline lowering via `build_image.py`.
 “Stock” is native AOT without that lowering; “on” is native AOT with it.
-Neither arm uses the desktop JIT. Passing `--native` alone does not turn
-on the experimental scan pass.
+Neither arm uses the desktop JIT. At the time of this experiment `--native`
+alone did not turn on the scan pass.
 
 ## Use it on another program
 
