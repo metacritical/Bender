@@ -18,7 +18,7 @@ printf 'AI-authored measurement build artifacts: %s\n' "$root"
 printf '%s\n' '-O3 -g -ffp-contract=off -fno-fast-math -fno-lto -mcpu=apple-m1 -target arm64-apple-macosx26.0.0 -DBENDER_NATIVE_EXECUTORS -DBENDER_NATIVE_TELEMETRY=0' > "$root/flags.txt"
 "$clang" --version > "$root/compiler.txt"
 uname -a > "$root/platform.txt"
-"$bender" test/native-backend-prototype-emit.ben "$root" 0 > "$root/emission.log" 2>&1
+"$bender" test/native-backend-prototype-emit.ben "$root" 0 raw > "$root/emission.log" 2>&1
 # Driver-only provenance: -### records effective CPU/features without compiling
 # or executing an additional object. Same fixed target/CPU applies to all inputs.
 for extension in c ll S; do
@@ -49,7 +49,7 @@ done
   -DBENDER_NATIVE_EXECUTORS -DBENDER_NATIVE_TELEMETRY=0 -Isrc/include -Isrc/conf \
   -c build/c/bender.c -o "$root/runtime.o" > "$root/runtime-build.log" 2>&1
 "$clang" -O3 -g -ffp-contract=off -fno-fast-math -fno-lto -mcpu=apple-m1 -target arm64-apple-macosx26.0.0 \
-  -DBENDER_NATIVE_EXECUTORS -DBENDER_NATIVE_TELEMETRY=0 \
+  -DBENDER_NATIVE_EXECUTORS -DBENDER_NATIVE_TELEMETRY=0 -DNB_RAW=1 \
   -Isrc/include -Isrc/conf -Isrc/core -Itest \
   "-DNATIVE_BACKEND_GLUE=\"$root/glue.c\"" \
   test/native-backend-measure.c "$root/runtime.o" \
@@ -58,9 +58,9 @@ done
 nm "$root/native-backend-measure" > "$root/linked-symbols.txt"
 otool -tvV "$root/native-backend-measure" > "$root/linked-disassembly.txt"
 shasum -a 256 test/native-backend-measure.c test/native-backend-measure-build.sh \
-  test/native-backend-prototype-emit.ben test/native-backend-state.h \
+  test/native-backend-prototype-emit.ben test/native-backend-state.h test/native-backend-map.h \
   test/fixtures/native-scalar-loop.ben tools/native-backend-common.ben \
-  tools/native-backend-c.ben tools/native-backend-llvm.ben tools/native-backend-arm64.ben \
+  tools/native-backend-c.ben tools/native-backend-llvm.ben tools/native-backend-arm64.ben tools/native-backend-arm64-words.ben \
   "$root/native-backend-measure" "$root"/region-*.c "$root"/region-*.ll "$root"/region-*.S \
   "$root"/region-*-metadata.jdn > "$root/sha256.txt"
 printf 'BUILD ONLY complete; executable: %s/native-backend-measure\n' "$root"

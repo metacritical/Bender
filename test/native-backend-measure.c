@@ -3,7 +3,7 @@
  * whole-loop region call + actual dirty boxing/flush + full-frame semantic hash.
  * NOT source-call/VM end-to-end time: source loading, preheader execution, VM
  * postlude, allocation, validation, and the declared preflight are outside ROI.
- * All three separately compiled region objects use identical instrumentation=0.
+ * All regions use identical instrumentation=0.
  */
 #include "state.h"
 #include "fiber.h"
@@ -25,12 +25,25 @@
 #endif
 #pragma STDC FP_CONTRACT OFF
 #include NATIVE_BACKEND_GLUE
+#ifdef NB_RAW
+#include "native-backend-map.h"
+#endif
 #if BACKEND_OBSERVE
 #error measurement must use uniformly uninstrumented generated regions
 #endif
 
 static const char *case_names[]={"branch-weighted","branch-extra","branch-copy","branch-root"};
-static const char *backend_names[]={"c","llvm","arm"};
+static const char *backend_names[]={"c","llvm","arm",
+#ifdef NB_RAW
+    "raw"
+#endif
+};
+static void call_region(int k,int backend,BenderNativeBackendState *s) {
+#ifdef NB_RAW
+    if(backend==3) { nb_raw_functions[k](s,bender_native_poll); return; }
+#endif
+    regions[k][backend](s);
+}
 static Bender *slots(BenderFiber *f) { return f->data+f->frame; }
 static uint64_t bits(double x) { uint64_t u; memcpy(&u,&x,sizeof u); return u; }
 static uint64_t mix(uint64_t h,uint64_t word) {
@@ -95,12 +108,16 @@ int main(int argc,char **argv) {
     /* CASE BACKEND N SCALE REPS SOURCE. Study protocol freezes these externally;
      * there is no automatic calibration, repetition tuning, or trial scheduler. */
     assert(argc==7);
-    int k=named_arg(argv[1],case_names,4), backend=named_arg(argv[2],backend_names,3);
+    int k=named_arg(argv[1],case_names,4);
+    int backend=named_arg(argv[2],backend_names,sizeof backend_names/sizeof backend_names[0]);
     long n=integer_arg(argv[3],1,1000000), reps=integer_arg(argv[5],1,1000000);
     char *end; errno=0; double scale=strtod(argv[4],&end);
     assert(!errno && *argv[4] && !*end && isfinite(scale));
     uint64_t fpcr=fp_environment(); char *source=read_source(argv[6]);
     bender_init(); bender_vm.quantum=0; bender_vm.quantum_remaining=0; bender_vm.quantum_inherit=0;
+#ifdef NB_RAW
+    if(backend==3) nb_map_regions();
+#endif
     BenderTable *env=bender_core_env(NULL); bender_gcroot(bender_wrap_table(env));
     /* The original fixture's banner remains in raw stdout before JSON. */
     assert(bender_dostring(env,source,"native-backend-measure-source.ben",NULL)==BENDER_SIGNAL_OK);
@@ -136,7 +153,7 @@ int main(int argc,char **argv) {
      * the original VM from its outgoing PC and compare actual source output. */
     BenderNativeBackendState state;
     memcpy(work,seed,sizeof seed); assert(prepare(k,work,&state));
-    regions[k][backend](&state); no_counters(&state);
+    call_region(k,backend,&state); no_counters(&state);
     assert(state.status==0 && state.resume==observation.resume);
     flush(k,work,&state); assert(frame_hash(work,d->slotcount)==expected_frame_hash);
     BenderFiber *preflight=spawn(fn,args);
@@ -154,13 +171,12 @@ int main(int argc,char **argv) {
     uint64_t checksum=expected_checksum;
     char elapsed_field[80]="\"elapsed_ns\":null,";
     if(!preflight_only) {
-        BenderNativeBackendRegion region=regions[k][backend];
         checksum=UINT64_C(14695981039346656037);
         uint64_t start=monotonic_ns();
         for(long r=0;r<reps;r++) {
             memcpy(work,seed,sizeof seed); /* 64 boxed slots, identical for all three. */
             if(!prepare(k,work,&state)) abort(); /* Includes the complete state zero. */
-            region(&state); /* One separate-object call for the entire region. */
+            call_region(k,backend,&state); /* One call for the entire region. */
             flush(k,work,&state); /* Every actually dirty selected slot, actual tag. */
             checksum=mix(checksum,frame_hash(work,d->slotcount));
         }
@@ -183,5 +199,9 @@ int main(int argc,char **argv) {
            preflight_only?"true":"false",checksum,
            expected_frame_hash,result_bits,source_hash,d->slotcount,heads[k],state.resume,sizeof state,fpcr);
     release(capture); bender_gcunroot(root); bender_gcunroot(bender_wrap_table(env));
-    free(source); bender_deinit(); return 0;
+    free(source); bender_deinit();
+#ifdef NB_RAW
+    if(backend==3) nb_unmap_regions();
+#endif
+    return 0;
 }

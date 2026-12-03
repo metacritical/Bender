@@ -1,0 +1,71 @@
+# Raw ARM64 scalar-loop prototype
+
+This AI-authored experiment extends the
+[offline backend prototype](native-backend-comparison-results.md). It is
+not wired into production VM dispatch and does not change the default AOT
+or JIT. It does not add indexed memory operations, native Bender calls, or
+PGO-driven loop admission.
+
+`tools/native-backend-arm64.ben` lowers verified original bytecode PCs to
+one structured instruction stream. One output writes assembly text; the
+other uses `tools/native-backend-arm64-words.ben` to encode words and resolve
+local branches without invoking an assembler. The test executable copies
+those words into a writable mapping and seals it read/execute through the
+existing runtime policy before making a call. No instruction embeds an
+address of a VM object, descriptor, or process symbol.
+
+The private raw ABI accepts a prepared scalar-state pointer and a trusted,
+nonallocating poll callback. It preserves the AArch64 callee-saved registers
+and publishes the original PC on exit. Common C glue checks entry inputs
+before launching the region and boxes only dirty slots at exit. The baseline
+keeps scalar state in memory across polls; it does not yet allocate carried
+registers. Dropping unconditional branches to adjacent labels changes only
+physical layout, not the original instruction retirement or poll positions.
+
+## Correctness
+
+```sh
+make NATIVE_EXECUTORS=1 test-native-backend-prototype
+```
+
+The differential compares the raw words, assembled ARM64, C, LLVM, and
+original VM at the region boundary. It includes result bits, dirty slots,
+exact PC, retired operations, remaining poll credits, guard refusal,
+nonfinite arithmetic exits, GC after an interrupt, and an ABI canary.
+The clobber variant deliberately overwrites caller-saved registers during
+each poll. The canonical Mandelbrot definition is extracted from the
+vendored Bender source and checked at all 546 points and three poll budgets;
+the no-interrupt grid checksum must be 14,791.
+
+## Timing
+
+The four existing scalar fixtures use an identical uninstrumented state
+layout and common boundary work. A child validates its entire output
+frontier and final source-level result before timing. The timed section
+includes state preparation, one native region call, dirty-slot writeback,
+and a full-frame checksum. It excludes generation, mapping, and startup.
+This is a scalar-region diagnostic, not a Julia comparison or a change to
+the eight-workload parity score.
+
+| Fixture | C median (ms) | Raw median (ms) | Paired raw/C | Raw wins |
+|:---|---:|---:|---:|---:|
+| branch-weighted | 32.403 | 35.422 | 1.162 | 0/8 |
+| branch-extra | 34.147 | 37.819 | 1.091 | 1/8 |
+| branch-copy | 48.773 | 38.129 | 0.772 | 8/8 |
+| branch-root | 30.288 | 33.995 | 0.972 | 2/8 |
+
+The ratio is the geometric mean of per-pair elapsed ratios, not the ratio of
+the rounded medians. The branch-root samples do not establish a winner.
+Raw words won the copy fixture, but did not show a consistent advantage.
+The next comparison needs register carry and liveness across verified exits
+before extending the supported operations. The [timing receipt](native-backend-raw-arm64.json)
+records every launch in this screen.
+
+```sh
+scratch=$(mktemp -d "$PWD/build/raw-region.XXXXXX")
+BENDER_AOT_TEST_ROOT="$scratch" XDG_CACHE_HOME="$scratch/cache" \
+  sh test/native-backend-measure-build.sh
+# Use the executable path printed by the builder.
+python3 -B test/native-backend-raw-screen.py /path/to/native-backend-measure \
+  build/raw-region-timing.json
+```
