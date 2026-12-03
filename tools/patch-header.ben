@@ -1,3 +1,5 @@
 # Patch bender.h 
-(def [_ benderh benderconf output] (dyn :args))
-(spit output (string/replace `#include "benderconf.h"` (slurp benderconf) (slurp benderh)))
+(def [_ benderh benderconf output no-jit] (dyn :args))
+(spit output (string/replace `#include "benderconf.h"`
+             (string (if (= "--no-jit" no-jit) "#define BENDER_NO_JIT 1\n" "") (slurp benderconf))
+             (slurp benderh)))

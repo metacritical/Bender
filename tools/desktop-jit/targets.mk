@@ -4,6 +4,7 @@ desktop-jit: build/bender-jit
 
 .PHONY: desktop-jit-platform
 desktop-jit-platform:
+	@test '$(NO_JIT)' != 1 || { echo "desktop JIT is excluded by NO_JIT=1" >&2; exit 1; }
 	@test "$$(uname -sm)" = "Darwin arm64" || { echo "desktop JIT prototype requires arm64 macOS" >&2; exit 1; }
 	@test '$(BENDERCONF_HEADER)' = 'src/conf/benderconf.h' && test '$(BENDER_NO_AMALG)' != 1 && test -z '$(RUN)' || \
 		{ echo "desktop JIT requires the default native amalgamation and header configuration" >&2; exit 1; }

@@ -27,6 +27,7 @@ BLAS = "/System/Library/Frameworks/Accelerate.framework/Accelerate"
 SETTINGS = {
     "LC_ALL": "C",
     "TZ": "UTC",
+    "BENDER_JIT": "off",  # historical offline AOT arms never acquire a live unit
     "BENDER_NATIVE_EXECUTORS": "1",
     # Historical arms stay fixed. Only the additional ordinary compiler arm
     # opts back in at emission time (not during execution).

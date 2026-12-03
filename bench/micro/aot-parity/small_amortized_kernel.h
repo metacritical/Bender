@@ -47,13 +47,15 @@ static int matrix_step(double *c, const double *a, const double *b,
     if (!ok) return pos;
 
     int start = pos, end = pos + want;
+    /* Decode the resumable flat cursor once per grant. Every non-final
+     * slice below finishes one cell, including a resumed partial cell. */
+    int cell = pos / inner, k = pos % inner;
+    int i = cell / n, j = cell % n;
     do {
-        int cell = pos / inner, k = pos % inner;
         int count = inner - k;
         if (count > end - pos) count = end - pos;
         CROSS_CELL(count);
         /* Same scalar arithmetic, addressing and cell order as the original. */
-        int i = cell / n, j = cell % n;
         double sum = k ? c[cell] : 0.0;
         if (gram) {
             for (int stop = k + count; k < stop; ++k)
@@ -62,7 +64,9 @@ static int matrix_step(double *c, const double *a, const double *b,
             for (int stop = k + count; k < stop; ++k)
                 sum = matrix_add_product(sum, a[i * n + k], b[k * n + j]);
         }
-        c[cell] = sum;
+        c[cell++] = sum;
+        if (++j == n) { j = 0; ++i; }
+        k = 0;
         pos += count;
         MATRIX_TEST_SLICE();
         /* Preserve the old <=20-product async interrupt check interval.

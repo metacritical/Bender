@@ -28,6 +28,7 @@
 #endif
 
 #include <math.h>
+#include <float.h>
 
 static int bender_rng_get(void *p, Bender key, Bender *out);
 static Bender bender_rng_next(void *p, Bender key);
@@ -114,7 +115,13 @@ double bender_rng_double(BenderRNG *rng) {
     uint32_t hi = bender_rng_u32(rng);
     uint32_t lo = bender_rng_u32(rng);
     uint64_t big = (uint64_t)(lo) | (((uint64_t) hi) << 32);
+    /* All 52 bits are exact. The smallest nonzero result is 2^-52, well
+     * inside the normal range, so scaling cannot round or underflow. */
+#if FLT_RADIX == 2 && DBL_MANT_DIG >= 52
+    return (double)(big >> (64 - 52)) * 0x1p-52;
+#else
     return ldexp((double)(big >> (64 - 52)), -52);
+#endif
 }
 
 BENDER_CORE_FN(cfun_rng_make,

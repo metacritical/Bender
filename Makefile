@@ -118,6 +118,10 @@ NATIVE_EXECUTORS_MODE=enabled
 else
 NATIVE_EXECUTORS_MODE=disabled
 endif
+ifeq ($(NO_JIT),1)
+BUILD_CFLAGS+=-DBENDER_NO_JIT
+NATIVE_EXECUTORS_MODE:=$(NATIVE_EXECUTORS_MODE)-no-jit
+endif
 
 # Research-only fast-PUT commit protocol. Normal builds have no hook args,
 # callback checks, or counters. This flag does not enable a census reporter.
@@ -210,7 +214,7 @@ endif
 ##### Name Files #####
 ######################
 
-BENDER_HEADERS=src/include/bender.h src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
+BENDER_HEADERS=src/include/bender.h src/include/bender-auto-jit.h src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/features.h \
@@ -238,6 +242,7 @@ BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h
 					src/core/vm_gc_gate_impl.h \
 					src/core/vm_poll_impl.h src/core/native_fib_frame.h \
 					src/core/native_array_scan.h \
+					src/core/execmem.h \
 					src/core/vm_superops.h \
 					src/core/vm_native_attach.h \
 					src/core/vm_ushr.h
@@ -309,6 +314,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_captured_state.c \
 				   src/core/native_fib_frame.c \
 				   src/core/native_array_scan.c \
+				   src/core/execmem.c \
 				   src/core/native_registry.c \
                    src/core/native_registry_v2.c \
                    src/core/native_activation_v2.c \
@@ -460,8 +466,11 @@ endif
 build/c/shell.c: src/mainclient/shell.c
 	cp $< $@
 
-build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER)
-	$(RUN) ./$(BENDER_TARGET) tools/patch-header.ben src/include/bender.h $(BENDERCONF_HEADER) $@
+build/bender-auto-jit.h: src/include/bender-auto-jit.h
+	cp $< $@
+
+build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) build/bender-auto-jit.h
+	$(RUN) ./$(BENDER_TARGET) tools/patch-header.ben src/include/bender.h $(BENDERCONF_HEADER) $@ $(if $(filter 1,$(NO_JIT)),--no-jit)
 
 build/benderconf.h: $(BENDERCONF_HEADER)
 	cp $< $@
@@ -469,7 +478,7 @@ build/benderconf.h: $(BENDERCONF_HEADER)
 build/bender.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
 
-build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDER_BUILD_MODE_STAMPS)
+build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h src/include/bender-auto-jit.h $(BENDER_BUILD_MODE_STAMPS)
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
 
 $(BENDER_TARGET): $(BENDER_TARGET_OBJECTS)
@@ -1286,6 +1295,7 @@ build/bender-%.tar.gz: $(BENDER_TARGET) \
 	cp $(BENDER_TARGET) build/$(BENDER_DIST_DIR)/bin/
 	strip $(STRIPFLAGS) 'build/$(BENDER_DIST_DIR)/bin/bender'
 	mkdir -p build/$(BENDER_DIST_DIR)/include
+	cp src/include/bender-auto-jit.h build/$(BENDER_DIST_DIR)/include/
 	cp build/bender.h src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h build/$(BENDER_DIST_DIR)/include/
 	mkdir -p build/$(BENDER_DIST_DIR)/lib/
 	cp $(BENDER_STATIC_LIBRARY) build/$(BENDER_DIST_DIR)/lib/
@@ -1335,6 +1345,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	strip $(STRIPFLAGS) '$(DESTDIR)$(BINDIR)/bender'
 	mkdir -p '$(DESTDIR)$(INCLUDEDIR)/bender'
 	cp -r build/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender'
+	cp src/include/bender-auto-jit.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
 	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
 	ln -sf ./bender/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender.h'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)'
@@ -1357,6 +1368,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	cp $(BENDER_INSTALLED_TOOLS) src/core/tvec_layout.h src/core/tvec_load.h src/core/tvec_index.h src/core/tvec_store.h src/core/tvec_inline.h '$(DESTDIR)$(LIBDIR)/bender/tools'
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/build'
 	cp build/bender.h '$(DESTDIR)$(LIBDIR)/bender/build/bender.h'
+	cp src/include/bender-auto-jit.h '$(DESTDIR)$(LIBDIR)/bender/build/'
 	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(LIBDIR)/bender/build/'
 	cp $(BENDER_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
 	mkdir -p '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)'

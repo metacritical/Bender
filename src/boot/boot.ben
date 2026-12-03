@@ -6699,6 +6699,7 @@
   (var ldflags "")
   (var native false)
   (var native-fib-frame false)
+  (var jit-policy nil)
   (var size-opt false)
   (var release false)
   (var pack-upx false)
@@ -6728,6 +6729,10 @@
       (= a "-E") (do (set run-mode true) (++ i)
                      (while (< i n) (array/push appargs (in aotargs i)) (++ i)))
       (= a "--native") (do (set native true) (++ i))
+      (or (= a "--no-jit") (= a "--jit=auto"))
+      (do (when (and jit-policy (not= jit-policy a))
+            (aot-die "conflicting --no-jit and --jit=auto"))
+          (set jit-policy a) (++ i))
       (= a "--native-fib-frame") (do (set native-fib-frame true) (++ i))
       (= a "-Oz") (do (set size-opt true) (++ i))
       (= a "--release") (do (set release true) (++ i))
@@ -6867,7 +6872,7 @@
       (aot-die "C compiler does not support -Oz section flags")))
   (if (not native)
     # plain image build (also serves -E below)
-    (do (aot-run-tool tooldir "mkimage.ben" [src cfile])
+    (do (aot-run-tool tooldir "mkimage.ben" [src (or jit-policy "--jit=auto") cfile])
       (when print-c (file/write stdout (slurp cfile)) (os/rm cfile))
       (unless print-c
         (when only-c (print "wrote " cfile))
@@ -7214,6 +7219,7 @@
                      ;(if externs ["--externs" externs] [])])
       (aot-run-tool tooldir "mkimage.ben"
                     [src "--native" (string ndir "/native-names.txt")
+                     (or jit-policy "--jit=auto")
                      ;(if (and dce (os/stat dce-excluded-file))
                         ["--dce-excluded" dce-excluded-file] [])
                      cfile])
@@ -7408,7 +7414,9 @@
                                           --pgo-auto requires --native; merges and gates the auto-PGO
                                             runs this output key already collected (BENDER_AUTO_PGO=1),
                                             quarantining evidence that fails parity
-                                          --no-auto-pgo skips cached evidence during this build
+                                           --no-auto-pgo skips cached evidence during this build
+                                           --jit=auto (default) adds the supported desktop leaf tier;
+                                           --no-jit omits the runtime code generator from this image
                                           --release requires --native and verified cached evidence;
                                             final binary omits automatic profiling and native telemetry
                                           -Oz optimizes/strips a staged binary for size
@@ -7711,6 +7719,7 @@
      "src/core/native_divide.h"
      "src/core/native_fib_frame.h"
      "src/core/native_array_scan.h"
+     "src/core/execmem.h"
      "src/core/emit.h"
      "src/core/symcache.h"
      # AI-authored (bytecode increment 2): superinstruction support.
@@ -7753,6 +7762,7 @@
      "src/core/native_captured_state.c"
      "src/core/native_fib_frame.c"
      "src/core/native_array_scan.c"
+     "src/core/execmem.c"
      "src/core/native_registry.c"
      "src/core/native_registry_v2.c"
      "src/core/native_binding_v2.inc"
