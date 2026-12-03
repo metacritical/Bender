@@ -5,11 +5,19 @@
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"
-#include "native_atomic_v2.h"
 #include "native_activation_v2.h"
 #include "native_fib_frame.h"
 #include "vm_poll_impl.h"
 #include "vm_gc_gate_impl.h"
+#endif
+/* Older runtimes predate the v2 activation ledger; there is nothing to
+ * refuse when the feature does not exist. The amalgamation supplies the
+ * macro from its own prelude, so this fallback must stay outside the
+ * BENDER_AMALG guard. */
+#ifdef NV2_FRAME_ENABLED
+#define NFF_NV2_ACTIVE() (NV2_FRAME_ENABLED() || nv2_count_load(&nv2_frame_total))
+#else
+#define NFF_NV2_ACTIVE() 0
 #endif
 #include <limits.h>
 
@@ -87,7 +95,7 @@ BenderNativeStep bender_native_fib_frame_execute(BenderFiber *f, BenderFuncDef *
             v->profile_table || (f->flags & BENDER_FIBER_BREAKPOINT) ||
             (self->gc.flags & BENDER_FUNCFLAG_TRACE) || frame->env ||
             (frame->flags & BENDER_STACKFRAME_TAILCALL) ||
-            NV2_FRAME_ENABLED() || nv2_count_load(&nv2_frame_total) ||
+            NFF_NV2_ACTIVE() ||
             !nff_fp_ok() || !nff_natural(s[0]))
         return BENDER_NATIVE_VM;
 
