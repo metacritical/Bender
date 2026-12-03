@@ -447,6 +447,7 @@ if get_option('shared')
 endif
 
 # Installation
+install_data('lib/clojure/thread.ben', install_dir : join_paths(bender_path, 'clojure'))
 install_man('bender.1')
 install_headers('src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))

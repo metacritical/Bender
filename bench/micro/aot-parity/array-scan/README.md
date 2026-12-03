@@ -8,6 +8,14 @@ took 0.253 ms. The independent threshold benchmark went from **34.5 to
 18.75 µs** (6/6). This measures bounded CPU loops, not end-to-end ML, GPU
 performance, or C/Rust parity.
 
+**Which mode produced these numbers?** `bender --aot` already builds a
+standalone executable; plain AOT embeds bytecode and its VM. The existing
+`bender --aot ... --native` also emits native code for eligible operations.
+The scan experiment adds one *extra* offline lowering via `build_image.py`.
+“Stock” is native AOT without that lowering; “on” is native AOT with it.
+Neither arm uses the desktop JIT. Passing `--native` alone does not turn
+on the experimental scan pass.
+
 ## Use it on another program
 
 From a native-executor Make checkout on arm64 macOS with Apple Clang:

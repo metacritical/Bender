@@ -1334,6 +1334,8 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
 	ln -sf ./bender/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender.h'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)'
+	mkdir -p '$(DESTDIR)$(BENDER_PATH)/clojure'
+	cp lib/clojure/thread.ben '$(DESTDIR)$(BENDER_PATH)/clojure/thread.ben'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
 	if test $(UNAME) = Darwin ; then \
 		cp $(BENDER_LIBRARY) '$(DESTDIR)$(LIBDIR)/libbender.$(BENDER_VERSION).dylib' ; \
@@ -1385,6 +1387,8 @@ uninstall:
 	-rm '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'
 	-rm '$(DESTDIR)$(BENDER_MANPATH)/bender.1'
 	-rm -rf '$(DESTDIR)$(LIBDIR)/bender/tools'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/clojure/thread.ben'
+	-rmdir '$(DESTDIR)$(BENDER_PATH)/clojure'
 	-rm -f '$(DESTDIR)$(LIBDIR)/bender/build/bender.h' '$(DESTDIR)$(LIBDIR)/bender/build/bender-native-private.h' '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
 	-rmdir '$(DESTDIR)$(LIBDIR)/bender/build'
 	# -rm -rf '$(DESTDIR)$(BENDER_PATH)'/* - err on the side of correctness here
