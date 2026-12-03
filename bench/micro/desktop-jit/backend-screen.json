@@ -1,0 +1,496 @@
+{
+  "authorship": "AI-authored AOT residual numeric leaf backend screen",
+  "binary_sha256": {
+    "off": "c3f7fcb6ec264864128d279302d28c04075951e09ddd161dff7cf0e14889f2d1",
+    "arm64": "3317f41cefe2a4b9767455fc930a11853b4cbc9c6c43289c47bddc05602870fe",
+    "tinycc": "4bef68d6457b74a4622e71f5570e792ac49d2b5b5e637cb2d8f18ec38726c7b1",
+    "clang": "48564903c49afb7985289aaa86495bf31d1d18f20949737dcbdfdc38fd3d5cc7"
+  },
+  "source_sha256": "ed9c51155619e779826f781d07b53229f1ff984cf5799be4120f9e8ce7e36e8d",
+  "offline_build_ms": {
+    "off": 304.35983394272625,
+    "arm64": 185.40529208257794,
+    "tinycc": 199.5229588355869,
+    "clang": 206.08833292499185
+  },
+  "short": {
+    "calls_per_batch": 2048,
+    "batches": 1,
+    "blocks": [
+      {
+        "off": {
+          "process_ms": 505.62766613438725,
+          "compile_ms": 0,
+          "first_batch_ms": 0.428,
+          "steady_batch_ms": null
+        },
+        "arm64": {
+          "process_ms": 501.2370829936117,
+          "compile_ms": 0.022917,
+          "first_batch_ms": 0.439,
+          "steady_batch_ms": null
+        },
+        "clang": {
+          "process_ms": 1067.411582916975,
+          "compile_ms": 553.24125,
+          "first_batch_ms": 553.5980000000001,
+          "steady_batch_ms": null
+        },
+        "tinycc": {
+          "process_ms": 517.259124899283,
+          "compile_ms": 2.669416,
+          "first_batch_ms": 3.458,
+          "steady_batch_ms": null
+        }
+      },
+      {
+        "arm64": {
+          "process_ms": 15.485083917155862,
+          "compile_ms": 0.012834,
+          "first_batch_ms": 0.32,
+          "steady_batch_ms": null
+        },
+        "tinycc": {
+          "process_ms": 11.054874863475561,
+          "compile_ms": 0.915125,
+          "first_batch_ms": 1.431,
+          "steady_batch_ms": null
+        },
+        "off": {
+          "process_ms": 9.227250004187226,
+          "compile_ms": 0,
+          "first_batch_ms": 0.462,
+          "steady_batch_ms": null
+        },
+        "clang": {
+          "process_ms": 549.4903340004385,
+          "compile_ms": 540.511875,
+          "first_batch_ms": 540.86,
+          "steady_batch_ms": null
+        }
+      },
+      {
+        "tinycc": {
+          "process_ms": 21.94312517531216,
+          "compile_ms": 1.689125,
+          "first_batch_ms": 2.335,
+          "steady_batch_ms": null
+        },
+        "clang": {
+          "process_ms": 550.401457818225,
+          "compile_ms": 539.43125,
+          "first_batch_ms": 539.812,
+          "steady_batch_ms": null
+        },
+        "arm64": {
+          "process_ms": 6.425042171031237,
+          "compile_ms": 0.008833,
+          "first_batch_ms": 0.148,
+          "steady_batch_ms": null
+        },
+        "off": {
+          "process_ms": 7.046834100037813,
+          "compile_ms": 0,
+          "first_batch_ms": 0.263,
+          "steady_batch_ms": null
+        }
+      },
+      {
+        "clang": {
+          "process_ms": 540.1472910307348,
+          "compile_ms": 530.752708,
+          "first_batch_ms": 531.351,
+          "steady_batch_ms": null
+        },
+        "off": {
+          "process_ms": 22.08558307029307,
+          "compile_ms": 0,
+          "first_batch_ms": 0.414,
+          "steady_batch_ms": null
+        },
+        "tinycc": {
+          "process_ms": 12.776250019669533,
+          "compile_ms": 1.056333,
+          "first_batch_ms": 1.663,
+          "steady_batch_ms": null
+        },
+        "arm64": {
+          "process_ms": 9.434915846213698,
+          "compile_ms": 0.010792,
+          "first_batch_ms": 0.27399999999999997,
+          "steady_batch_ms": null
+        }
+      },
+      {
+        "tinycc": {
+          "process_ms": 9.639250114560127,
+          "compile_ms": 0.715,
+          "first_batch_ms": 1.1139999999999999,
+          "steady_batch_ms": null
+        },
+        "clang": {
+          "process_ms": 535.0124160759151,
+          "compile_ms": 526.330042,
+          "first_batch_ms": 526.673,
+          "steady_batch_ms": null
+        },
+        "arm64": {
+          "process_ms": 20.143750123679638,
+          "compile_ms": 0.026,
+          "first_batch_ms": 0.441,
+          "steady_batch_ms": null
+        },
+        "off": {
+          "process_ms": 10.8345418702811,
+          "compile_ms": 0,
+          "first_batch_ms": 0.759,
+          "steady_batch_ms": null
+        }
+      },
+      {
+        "clang": {
+          "process_ms": 553.9130419492722,
+          "compile_ms": 541.724916,
+          "first_batch_ms": 542.0939999999999,
+          "steady_batch_ms": null
+        },
+        "off": {
+          "process_ms": 18.825249979272485,
+          "compile_ms": 0,
+          "first_batch_ms": 0.412,
+          "steady_batch_ms": null
+        },
+        "tinycc": {
+          "process_ms": 15.867582987993956,
+          "compile_ms": 1.149375,
+          "first_batch_ms": 1.754,
+          "steady_batch_ms": null
+        },
+        "arm64": {
+          "process_ms": 10.81000012345612,
+          "compile_ms": 0.008833,
+          "first_batch_ms": 0.27099999999999996,
+          "steady_batch_ms": null
+        }
+      },
+      {
+        "off": {
+          "process_ms": 8.97941691800952,
+          "compile_ms": 0,
+          "first_batch_ms": 0.404,
+          "steady_batch_ms": null
+        },
+        "arm64": {
+          "process_ms": 7.987917168065906,
+          "compile_ms": 0.011333,
+          "first_batch_ms": 0.202,
+          "steady_batch_ms": null
+        },
+        "clang": {
+          "process_ms": 542.0877919532359,
+          "compile_ms": 531.927666,
+          "first_batch_ms": 532.264,
+          "steady_batch_ms": null
+        },
+        "tinycc": {
+          "process_ms": 20.36754204891622,
+          "compile_ms": 1.803333,
+          "first_batch_ms": 2.548,
+          "steady_batch_ms": null
+        }
+      },
+      {
+        "arm64": {
+          "process_ms": 9.425875032320619,
+          "compile_ms": 0.00775,
+          "first_batch_ms": 0.161,
+          "steady_batch_ms": null
+        },
+        "tinycc": {
+          "process_ms": 10.615041013807058,
+          "compile_ms": 0.929542,
+          "first_batch_ms": 1.5590000000000002,
+          "steady_batch_ms": null
+        },
+        "off": {
+          "process_ms": 8.502667071297765,
+          "compile_ms": 0,
+          "first_batch_ms": 0.45899999999999996,
+          "steady_batch_ms": null
+        },
+        "clang": {
+          "process_ms": 541.3361249957234,
+          "compile_ms": 532.208375,
+          "first_batch_ms": 532.559,
+          "steady_batch_ms": null
+        }
+      }
+    ],
+    "summary": {
+      "off": {
+        "process_ms": 10.030895937234163,
+        "compile_ms": 0.0,
+        "first_batch_ms": 0.421,
+        "steady_batch_ms": null
+      },
+      "arm64": {
+        "process_ms": 10.12245798483491,
+        "compile_ms": 0.0110625,
+        "first_batch_ms": 0.27249999999999996,
+        "steady_batch_ms": null
+      },
+      "tinycc": {
+        "process_ms": 14.321916503831744,
+        "compile_ms": 1.102854,
+        "first_batch_ms": 1.7085,
+        "steady_batch_ms": null
+      },
+      "clang": {
+        "process_ms": 545.7890629768372,
+        "compile_ms": 535.8198125,
+        "first_batch_ms": 536.1855,
+        "steady_batch_ms": null
+      }
+    }
+  },
+  "warm": {
+    "calls_per_batch": 200000,
+    "batches": 7,
+    "blocks": [
+      {
+        "off": {
+          "process_ms": 220.2109161298722,
+          "compile_ms": 0,
+          "first_batch_ms": 46.864999999999995,
+          "steady_batch_ms": 25.197000000000003
+        },
+        "arm64": {
+          "process_ms": 75.19999984651804,
+          "compile_ms": 0.007167,
+          "first_batch_ms": 9.915999999999999,
+          "steady_batch_ms": 9.9455
+        },
+        "clang": {
+          "process_ms": 646.9250831287354,
+          "compile_ms": 514.213458,
+          "first_batch_ms": 552.188,
+          "steady_batch_ms": 13.0455
+        },
+        "tinycc": {
+          "process_ms": 177.27862508036196,
+          "compile_ms": 0.582583,
+          "first_batch_ms": 24.097,
+          "steady_batch_ms": 23.912
+        }
+      },
+      {
+        "arm64": {
+          "process_ms": 77.03825016506016,
+          "compile_ms": 0.006541,
+          "first_batch_ms": 9.858,
+          "steady_batch_ms": 9.9885
+        },
+        "tinycc": {
+          "process_ms": 184.02129202149808,
+          "compile_ms": 0.541125,
+          "first_batch_ms": 27.924,
+          "steady_batch_ms": 23.5505
+        },
+        "off": {
+          "process_ms": 180.88366696611047,
+          "compile_ms": 0,
+          "first_batch_ms": 25.527,
+          "steady_batch_ms": 24.8675
+        },
+        "clang": {
+          "process_ms": 619.6414169389755,
+          "compile_ms": 514.394166,
+          "first_batch_ms": 527.384,
+          "steady_batch_ms": 12.8615
+        }
+      },
+      {
+        "tinycc": {
+          "process_ms": 172.62316681444645,
+          "compile_ms": 0.519417,
+          "first_batch_ms": 24.271,
+          "steady_batch_ms": 23.782999999999998
+        },
+        "clang": {
+          "process_ms": 652.6659589726478,
+          "compile_ms": 520.5505,
+          "first_batch_ms": 557.963,
+          "steady_batch_ms": 12.967
+        },
+        "arm64": {
+          "process_ms": 79.02625016868114,
+          "compile_ms": 0.010416,
+          "first_batch_ms": 10.113000000000001,
+          "steady_batch_ms": 10.133500000000002
+        },
+        "off": {
+          "process_ms": 179.58337510935962,
+          "compile_ms": 0,
+          "first_batch_ms": 24.795,
+          "steady_batch_ms": 24.904
+        }
+      },
+      {
+        "clang": {
+          "process_ms": 644.3576659075916,
+          "compile_ms": 514.709334,
+          "first_batch_ms": 548.865,
+          "steady_batch_ms": 12.9475
+        },
+        "off": {
+          "process_ms": 185.86670886725187,
+          "compile_ms": 0,
+          "first_batch_ms": 25.192,
+          "steady_batch_ms": 25.085
+        },
+        "tinycc": {
+          "process_ms": 197.87991605699062,
+          "compile_ms": 0.463709,
+          "first_batch_ms": 24.029,
+          "steady_batch_ms": 23.7715
+        },
+        "arm64": {
+          "process_ms": 76.76720805466175,
+          "compile_ms": 0.008167,
+          "first_batch_ms": 10.013,
+          "steady_batch_ms": 10.064
+        }
+      },
+      {
+        "tinycc": {
+          "process_ms": 171.35291709564626,
+          "compile_ms": 0.455125,
+          "first_batch_ms": 24.244999999999997,
+          "steady_batch_ms": 23.596000000000004
+        },
+        "clang": {
+          "process_ms": 636.4185838028789,
+          "compile_ms": 532.736875,
+          "first_batch_ms": 546.9000000000001,
+          "steady_batch_ms": 13.363
+        },
+        "arm64": {
+          "process_ms": 76.20670809410512,
+          "compile_ms": 0.007334,
+          "first_batch_ms": 9.99,
+          "steady_batch_ms": 9.9865
+        },
+        "off": {
+          "process_ms": 180.95641606487334,
+          "compile_ms": 0,
+          "first_batch_ms": 24.85,
+          "steady_batch_ms": 25.018
+        }
+      },
+      {
+        "clang": {
+          "process_ms": 644.4421669002622,
+          "compile_ms": 549.439333,
+          "first_batch_ms": 562.0469999999999,
+          "steady_batch_ms": 12.350999999999999
+        },
+        "off": {
+          "process_ms": 187.29470809921622,
+          "compile_ms": 0,
+          "first_batch_ms": 26.488,
+          "steady_batch_ms": 25.9655
+        },
+        "tinycc": {
+          "process_ms": 171.9439160078764,
+          "compile_ms": 0.594333,
+          "first_batch_ms": 24.011000000000003,
+          "steady_batch_ms": 23.445999999999998
+        },
+        "arm64": {
+          "process_ms": 76.8793341703713,
+          "compile_ms": 0.007167,
+          "first_batch_ms": 9.927,
+          "steady_batch_ms": 10.0775
+        }
+      },
+      {
+        "off": {
+          "process_ms": 186.3301252014935,
+          "compile_ms": 0,
+          "first_batch_ms": 24.902,
+          "steady_batch_ms": 26.2035
+        },
+        "arm64": {
+          "process_ms": 77.31812517158687,
+          "compile_ms": 0.009667,
+          "first_batch_ms": 9.991999999999999,
+          "steady_batch_ms": 10.265
+        },
+        "clang": {
+          "process_ms": 653.9386659860611,
+          "compile_ms": 520.485167,
+          "first_batch_ms": 557.4019999999999,
+          "steady_batch_ms": 13.223
+        },
+        "tinycc": {
+          "process_ms": 173.0787088163197,
+          "compile_ms": 0.529,
+          "first_batch_ms": 23.874,
+          "steady_batch_ms": 23.4465
+        }
+      },
+      {
+        "arm64": {
+          "process_ms": 76.0346669703722,
+          "compile_ms": 0.007542,
+          "first_batch_ms": 10.001,
+          "steady_batch_ms": 9.954
+        },
+        "tinycc": {
+          "process_ms": 172.6706251502037,
+          "compile_ms": 0.667375,
+          "first_batch_ms": 24.164,
+          "steady_batch_ms": 23.692
+        },
+        "off": {
+          "process_ms": 181.32583308033645,
+          "compile_ms": 0,
+          "first_batch_ms": 25.092,
+          "steady_batch_ms": 24.9295
+        },
+        "clang": {
+          "process_ms": 647.100584115833,
+          "compile_ms": 518.757333,
+          "first_batch_ms": 553.076,
+          "steady_batch_ms": 13.056000000000001
+        }
+      }
+    ],
+    "summary": {
+      "off": {
+        "process_ms": 183.59627097379416,
+        "compile_ms": 0.0,
+        "first_batch_ms": 25.142,
+        "steady_batch_ms": 25.0515
+      },
+      "arm64": {
+        "process_ms": 76.82327111251652,
+        "compile_ms": 0.007438,
+        "first_batch_ms": 9.991,
+        "steady_batch_ms": 10.026250000000001
+      },
+      "tinycc": {
+        "process_ms": 172.8746669832617,
+        "compile_ms": 0.5350625,
+        "first_batch_ms": 24.1305,
+        "steady_batch_ms": 23.644000000000002
+      },
+      "clang": {
+        "process_ms": 645.6836250144988,
+        "compile_ms": 519.62125,
+        "first_batch_ms": 552.6320000000001,
+        "steady_batch_ms": 13.006250000000001
+      }
+    }
+  }
+}

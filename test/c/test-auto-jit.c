@@ -27,7 +27,7 @@ int main(void) {
         }
         words[n] = JOP_RETURN | (words[n-1] & 0xff00u);
         unsigned inputs = 0;
-        int count = aj_translate(words, n, 8, 8, &inputs, code);
+        int count = aj_translate(words, n, 8, 8, &inputs, NULL, code);
         if (!count) continue;
         ++admitted;
         AJLeaf jit = aj_seal(code, count * sizeof(*code));
@@ -36,9 +36,9 @@ int main(void) {
         assert(!memcmp(ref, input, sizeof ref));
         munmap((void *)jit, (size_t)sysconf(_SC_PAGESIZE));
         words[n/2] |= 0x80;
-        assert(!aj_translate(words, n, 8, 8, &inputs, code));
+        assert(!aj_translate(words, n, 8, 8, &inputs, NULL, code));
         words[n/2] = JOP_MULTIPLY | (8u << 16);
-        assert(!aj_translate(words, n, 8, 8, &inputs, code));
+        assert(!aj_translate(words, n, 8, 8, &inputs, NULL, code));
     }
     assert(admitted >= 200);
     printf("%u whole-frame comparisons passed\n", admitted);

@@ -25,7 +25,7 @@
 (var args @[])
 (var native-names @{})
 (var native-names-file nil)
-(var auto-jit false)
+(var jit-backend nil)
 (var forbid-jit false)
 (def protected-expected @{})
 # B7.2 Part B, Piece 1c: names callgraph.ben's dce-reachable gate
@@ -38,7 +38,9 @@
 (while (< nai (length rawargs))
   (def a (rawargs nai))
   (cond
-    (= a "--jit=auto") (set auto-jit true)
+    (find |(= a $) ["--jit=auto" "--jit=arm64" "--jit=tinycc" "--jit=clang"])
+    (do (when (and jit-backend (not= jit-backend a)) (error "conflicting JIT backends"))
+        (set jit-backend a))
     (= a "--no-jit") (set forbid-jit true)
     (and (= a "--native") (< (+ nai 1) (length rawargs)))
     (do (set native-names-file (rawargs (+ nai 1)))
@@ -48,7 +50,7 @@
         (++ nai))
     (array/push args a))
   (++ nai))
-(when (and auto-jit forbid-jit) (error "conflicting JIT image policies"))
+(when (and jit-backend forbid-jit) (error "conflicting JIT image policies"))
 (when (< (length args) 2)
   (eprint "usage: mkimage.ben SRC.ben OUT.c [--native names.txt]"
           " [--dce-excluded dce-excluded.txt]")
@@ -707,8 +709,13 @@
                               ", image bytes: " (length image)
                               ", registry names: " (length regnames) " */\n"))
 (buffer/push-string out "#include <bender.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n")
-(if auto-jit
-  (buffer/push-string out "#include <bender-auto-jit.h>\n")
+(if jit-backend
+  (do (def backend-macro (case jit-backend
+                          "--jit=arm64" "BENDER_JIT_REQUIRE_ARM64"
+                          "--jit=tinycc" "BENDER_JIT_C_TINYCC"
+                          "--jit=clang" "BENDER_JIT_C_CLANG" nil))
+      (when backend-macro (buffer/push-string out "#define " backend-macro " 1\n"))
+      (buffer/push-string out "#include <bender-auto-jit.h>\n"))
   (buffer/push-string out "#define bender_auto_jit_start() ((void)0)\n"))
 (when forbid-jit (buffer/push-string out "#define BENDER_IMAGE_FORBID_JIT 1\n"))
 (when (next protected)
