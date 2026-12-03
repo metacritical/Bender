@@ -102,6 +102,15 @@ original PCs, slot bits, remaining poll counts, and final results.
 
 ## Images and emission
 
+The AI-authored `tools/loop-executor-plan.ben` holds the Tier-B opcode
+classes and entry policy: definition admission, backedge detection,
+fall-through run lengths, and the per-PC entry bitmap. Receiver profile data
+can influence entry placement, but this policy is not a type proof or a
+typed IR. The existing C emitter still owns guards and fallback. The
+[offline backend prototype](native-backend-comparison-results.md) has a
+separate verifier shared by its C and ARM64 assembly emitters; it is not an
+executable-memory backend.
+
 `tools/loop-executor.ben` lowers generic disassembled instructions directly to
 C labels, independently of scalar type inference and PGO. Stage 1 allows
 primitive loads, moves, numeric guarded add/subtract/multiply and comparisons,

@@ -1,0 +1,132 @@
+# AI-authored extraction of Tier-B region admission and entry planning.
+# These are admission heuristics, not a typed IR or an unboxing proof.
+# Run lengths follow fall-through; observed receiver types choose candidate
+# entries, but emitters still guard live values.
+
+(import ./bytecode-compat :as bc-compat)
+
+(def arithmetic {'add "+" 'sub "-" 'mul "*" 'addim "+" 'subim "-" 'mulim "*"})
+(def comparisons {'lt "<" 'gt ">" 'lte "<=" 'gte ">=" 'eq "==" 'neq "!="
+                  'ltim "<" 'gtim ">" 'eqim "==" 'neqim "!="})
+(def immediate {'addim true 'subim true 'mulim true 'ltim true 'gtim true 'eqim true 'neqim true})
+(def branches {'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
+(def bitwise {'band "&" 'bor "|" 'bxor "^"})
+(def shifts {'sl true 'sr true 'slim true 'srim true 'sru true 'sruim true})
+(def simple {'noop true 'ret true 'retn true 'ldn true 'ldt true 'ldf true
+             'ldi true 'ldc true 'ldu true 'movn true 'movf true 'jmp true 'geti true})
+# A growing write exits before its effect for the VM's zero-fill and GC
+# rules. An in-range put can run natively despite appearing in this table.
+(def boundaries {'tcall true
+                 'put true
+                 'mkarr true 'mkbuf true 'mktup true
+                 'mkstr true 'mkstu true 'mktab true 'mkbtp true
+                 'div true 'divim true 'divf true 'mod true 'rem true})
+(def native-control {'call true 'push true 'push2 true 'push3 true
+                     'mkscr true 'next true 'len true
+                     'callk true 'calli true 'call1 true})
+(def call-superops {'callk true 'calli true 'call1 true})
+
+(defn- allowed-op? [op]
+  (def op (bc-compat/canonical-op op))
+  (or (get simple op) (get arithmetic op) (get comparisons op)
+      (get branches op) (get boundaries op) (get native-control op)
+      (get bitwise op) (get shifts op) (= op 'bnot)
+      (= op 'in) (= op 'inim) (= op 'get) (= op 'puti)))
+
+(defn base-eligible? [d]
+  (and (d :bytecode-words) (not (d :vararg)) (not (d :structarg))
+       # NEEDSENV exposes this activation's locals to nested closures.
+       (not (d :namedargs)) (= 0 (band (or (d :flags) 0) 0x20000))
+       (empty? (or (d :defs) []))
+       (every? (map |(allowed-op? ($0 0)) (d :bytecode)))))
+
+(defn has-loop? [d]
+  (some |(or (and (= 'jmp ($0 0)) (<= ($0 1) 0))
+             (and (get branches ($0 0)) (<= ($0 2) 0))) (d :bytecode)))
+
+# A boundary or return ends the fall-through run before that instruction.
+(defn- native-run-lengths [bytecode]
+  (def n (length bytecode))
+  (def runs (array/new-filled n 0))
+  (var i (- n 1))
+  (while (>= i 0)
+    (def op (bc-compat/canonical-op ((bytecode i) 0)))
+    (set (runs i) (cond
+                    (get call-superops op) 0
+                    (or (and (get boundaries op) (not= op 'put)) (= op 'call)) 0
+                    (or (= op 'ret) (= op 'retn)) 0
+                    (= i (- n 1)) 1
+                    (+ 1 (runs (+ i 1)))))
+    (-- i))
+  runs)
+
+(defn- callee-loaded? [prev slot]
+  (if (= (get prev 1) slot)
+    (if (= 'ldc (prev 0)) true (if (= 'ldu (prev 0)) true (= 'lds (prev 0))))
+    false))
+
+# Count possible container reads as part of a run. A matching profile
+# chooses where, not whether, the live receiver can use the fast path.
+(defn- container-read-call? [bytecode i receivers]
+  (def op (bc-compat/canonical-op ((bytecode i) 0)))
+  (if (if (= 'call op) false (not (get call-superops op))) false
+    (if (if (indexed? receivers) (= (length receivers) (length bytecode)) false)
+      (indexed? (receivers i))
+      # calli/callk look like (p 9) / (a :k) unless the callee came from a
+      # preceding constant/upvalue/self load. call1 has a slot argument.
+      (if (if (= op 'calli) true (= op 'callk))
+        (if (< i 1) true (not (callee-loaded? (bytecode (- i 1)) ((bytecode i) 2))))
+      (if (= op 'call1) false
+      (if (< i 2) false
+        (if (not= 'push ((bytecode (- i 1)) 0)) false
+          (if (not= ((bytecode (- i 2)) 1) ((bytecode (- i 1)) 1)) false
+            (if (= 'ldi ((bytecode (- i 2)) 0)) true
+              (= 'ldc ((bytecode (- i 2)) 0)))))))))))
+
+(defn native-run-lengths-s1a [bytecode receivers]
+  (def n (length bytecode))
+  (def runs (array/new-filled n 0))
+  (var i (- n 1))
+  (while (>= i 0)
+    (def op (bc-compat/canonical-op ((bytecode i) 0)))
+    (set (runs i) (cond
+                    (container-read-call? bytecode i receivers)
+                    (if (= i (- n 1)) 1 (+ 1 (runs (+ i 1))))
+                    (if (get boundaries op) (not= op 'put) false) 0
+                    (= op 'call) 0
+                    (get call-superops op) 0
+                    (= op 'ret) 0
+                    (= op 'retn) 0
+                    (= i (- n 1)) 1
+                    (+ 1 (runs (+ i 1)))))
+    (-- i))
+  runs)
+
+# Amortize native entry unless whole-definition validation is already small.
+(def useful-min 3)
+(def small-def-max 16)
+
+(defn region-entry? [d]
+  (def bc (d :bytecode))
+  (def n (length bc))
+  (or (<= n small-def-max)
+      (>= ((native-run-lengths bc) 0) useful-min)))
+
+(defn region-mask [bytecode &opt runs]
+  # Existing descriptor encoding: one bit per original entry PC.
+  (def n (length bytecode))
+  (def marked (if (<= n small-def-max)
+               (seq [_ :range [0 n]] true)
+               (map |(>= $ useful-min) (if runs runs (native-run-lengths bytecode)))))
+  (def nwords (if (zero? n) 0 (+ 1 (div (- n 1) 64))))
+  (def words @[])
+  (for w 0 nwords
+    (def chars @[])
+    (each nib (range 15 -1 -1)
+      (var v 0)
+      (loop [b :range [0 4]]
+        (def i (+ (* w 64) (* nib 4) b))
+        (when (and (< i n) (marked i)) (set v (+ v (blshift 1 b)))))
+      (array/push chars (string/format "%x" v)))
+    (array/push words (string "0x" (string/join chars))))
+  words)

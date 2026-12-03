@@ -1,6 +1,6 @@
 #!/bin/sh
 # AI-authored N1 actual-emitter tests with isolated source/ABI provenance.
-# RIPWIRE_TEST_DEPS: tools/loop-executor.ben test/native-length-emit.ben test/native-length-differential.ben test/c/test-native-length.c test/c/test-native-length-differential.c test/n1-runner.py
+# RIPWIRE_TEST_DEPS: tools/loop-executor.ben tools/loop-executor-plan.ben test/native-length-emit.ben test/native-length-differential.ben test/c/test-native-length.c test/c/test-native-length-differential.c test/n1-runner.py
 set -eu
 if [ -n "${N1_SOURCE:-}" ]; then
     if [ -n "${N1_OUT:-}" ]; then

@@ -36,7 +36,7 @@ python3 - "$root" <<'PY'
 import hashlib,json,subprocess,sys
 from pathlib import Path
 r=Path(sys.argv[1]); files=['Makefile','src/include/bender.h','src/conf/benderconf.h',
-'build/c/bender.c','tools/loop-executor.ben','tools/native-numeric-loop.ben',
+'build/c/bender.c','tools/loop-executor.ben','tools/loop-executor-plan.ben','tools/native-numeric-loop.ben',
  'tools/bytecode-compat.ben','test/native-weighted-loop-emit.ben',
  'test/native-weighted-measure.c','test/native-weighted-measure.py',
  'test/native-weighted-measure-build.sh','docs/internals/numeric-loop-measurement-protocol.md']

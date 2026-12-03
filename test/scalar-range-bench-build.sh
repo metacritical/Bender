@@ -120,7 +120,7 @@ done
 shasum -a 256 build/c/bender.c "$bender" "$source" \
     test/scalar-range-bench.c test/scalar-range-bench-build.sh \
     tools/callgraph.ben tools/callgraph-native-lib.ben tools/callgraph-executors.ben \
-    tools/loop-executor.ben tools/native-scalar-loop.ben tools/bytecode-range-verify.ben \
+    tools/loop-executor.ben tools/loop-executor-plan.ben tools/native-scalar-loop.ben tools/bytecode-range-verify.ben \
     "$out/generated-before/native.c" "$out/generated-after/native.c" \
     "$out/generated-before/native-executors.txt" "$out/generated-after/native-executors.txt" \
     "$out/runtime-0.o" "$out/runtime-1.o" "$out"/harness-*.o \
