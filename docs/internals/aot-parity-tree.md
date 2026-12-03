@@ -91,8 +91,24 @@ is historical context, not the control arm for this campaign.
       prepacked replay at 5.96 ms Julia vs 48.30 ms metered Bender.
     - [x] [Bender workspace reuse](../../bench/micro/aot-parity/product-workspaces.md):
       54.63 → 52.27 ms matrix-only, not a suite score.
-    - [ ] Measure and reduce C-call, poll-reservation and VM re-entry costs
-      without dropping work or weakening interrupt service.
+    - [x] Measure and reduce C-call and poll-reservation costs without
+      dropping work or weakening interrupt service. [Metered amortization](../../bench/micro/aot-parity/matrix-calls.md)
+      halved native calls (219,395 → 112,585) and cut matrix-only time
+      56.7 → 42.9 ms in 12/12 pairs while charging one credit per product.
+      It removes extra calls inside a quantum, not the roughly 105,000
+      product-driven turns; it is still about 13.8× Julia's row.
+    - [ ] Reduce VM/native re-entry cost. Same-credit poll batching on the
+      fully-native pi loop lost all 12 pairs (K=128: +30%, K=200: +26%).
+      Pi attribution (branch `perf/aot-pi-poll`) shows the 1.83× gap is
+      handoff and codegen shape, not interpreter divides or FMA. Its
+      reduced-credit arm (6.29 ms) is sensitivity only.
+  - [x] Promote the verified Mandelbrot register-carry shape to an opt-in
+    exact suite arm. [The arm](../../bench/micro/aot-parity/mandel-promote.md)
+    matched all 546 points and the full witness with the original polls
+    intact; defaults and ordinary `--aot` are unchanged.
+  - [ ] Profile Fibonacci and quicksort frame cost for typed locals, smaller
+    frame headers and direct returns. Guarded self-call linkage stays
+    rejected (859 µs vs 485 µs VM).
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a
