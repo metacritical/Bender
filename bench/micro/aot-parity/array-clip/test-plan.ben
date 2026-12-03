@@ -1,0 +1,23 @@
+# AI-authored recognition tests, independent of function names and C anchors.
+(import ../../../../tools/native-array-clip :as clip)
+(import ./fixture :as fixture)
+
+(def d (disasm fixture/cap-values))
+(assert (clip/candidate? d))
+(assert (clip/candidate? (disasm fixture/floor-values)))
+
+(defn substituted [pc row]
+  (def bc (array/slice (d :bytecode)))
+  (put bc pc row)
+  {:bytecode bc :slotcount (d :slotcount)})
+
+(each cmp '[(gte 6 5 1) (lte 6 1 5) (gt 6 1 5)]
+  (assert (clip/candidate? (substituted 4 cmp))))
+(each [pc bad] '[(1 (lt 4 2 3)) (2 (jmpno 4 6)) (3 (calli 5 0 3))
+                 (4 (gt 0 5 1)) (4 (gt 6 2 1)) (4 (gt 7 5 1))
+                 (5 (jmpno 6 3)) (5 (jmpif 6 2))
+                 (6 (put 1 3 1)) (6 (put 0 1 1)) (6 (put 0 3 5))
+                 (7 (addim 3 3 2)) (8 (jmp -6))]
+  (assert (not (clip/candidate? (substituted pc bad))) (string "wrongly accepted " bad)))
+(assert (= "unrelated" (clip/transform "unrelated" [{:d d}] ".")))
+(print "array-clip matcher passed")

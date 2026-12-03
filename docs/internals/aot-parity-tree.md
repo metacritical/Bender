@@ -131,8 +131,14 @@ is historical context, not the control arm for this campaign.
     the threshold diagnostic fell 34.5 → 18.75 µs (6/6). Both full sort
     vectors and the VM park/peer gates passed. Writes and recursion
     remain ordinary operations. The backend is opt-in and image-local.
-  - [ ] Remove the measured hook/packaging overhead and test a transferable
-    read/compare/write region before a production integration decision.
+  - [x] [Ordinary shared-archive native AOT](../../bench/micro/aot-parity/array-scan/ordinary.md)
+    removes per-image runtime compilation. The quicksort wrapper fell
+    2.380 → 1.610 ms and the threshold search 36 → 27 µs (12/12 pairs).
+    A separate conditional write loop fell 388 → 291 µs (8/8), including
+    the normal barrier and post-PUT collection gate.
+  - [x] [Packed feature batches](../../bench/micro/aot-parity/feature-batches/README.md):
+    computation improved, but packing from records raised peak RSS and
+    limited end-to-end gains. Test direct construction next.
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a

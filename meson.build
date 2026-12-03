@@ -226,6 +226,7 @@ core_src = [
   'src/core/native_divide.c',
   'src/core/native_captured_state.c',
   'src/core/native_fib_frame.c',
+  'src/core/native_array_scan.c',
   'src/core/native_registry.c',
   'src/core/native_registry_v2.c',
   'src/core/native_activation_v2.c',
@@ -442,7 +443,7 @@ if get_option('shared')
 endif
 
 # Installation
-install_data('lib/clojure/thread.ben', install_dir : join_paths(bender_path, 'clojure'))
+install_data('lib/bender/thread.ben', install_dir : join_paths(bender_path, 'bender'))
 install_man('bender.1')
 install_headers('src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
@@ -452,6 +453,8 @@ install_data(
   'tools/callgraph-ctypes.ben',
   'tools/callgraph-state.ben',
   'tools/native-fib-frame.ben',
+  'tools/native-array-regions.ben',
+  'tools/native-array-clip.ben',
   'tools/bytecode-compat.ben',
   'tools/loop-executor.ben',
   'tools/loop-executor-call.ben',

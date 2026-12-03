@@ -1,4 +1,4 @@
-# AI-authored Clojure-style threading forms. All threading happens at macro
+# AI-authored pipeline macros for bender/thread. All threading happens at macro
 # expansion time; runtime code only binds values and branches.
 (defn- thread-some [thread x forms]
   (var result x)

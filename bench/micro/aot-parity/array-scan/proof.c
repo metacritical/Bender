@@ -9,7 +9,7 @@ static void value(Bender x) {
     BenderType t = bender_type(x);
     printf(" %d", (int)t);
     if (t == BENDER_NUMBER) printf(":%016" PRIx64, bender_u64(x));
-    if (t == BENDER_BOOLEAN) printf(":%d", bender_unwrap_boolean(x));
+    if (t == BENDER_BOOLEAN) printf(":%d", (int)bender_unwrap_boolean(x));
     if (t == BENDER_STRING) printf(":%s", bender_unwrap_string(x));
 }
 

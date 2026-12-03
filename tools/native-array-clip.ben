@@ -1,0 +1,168 @@
+# AI-authored local strip in an already registered, structurally verified
+# executor. Entry is *after* the stock CALL_1 stack and overflow checks.
+# No change to descriptor matching, entry masks, or debugger eligibility.
+
+(def- comparisons '{gt ">" lt "<" gte ">=" lte "<="})
+(def- gate (string "#if defined(__APPLE__) && defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64)"
+                   " && !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)"
+                   " && !(defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE)\n"))
+(def- declarations
+  (string gate "#ifndef NX_ARRAY_CLIP_DECLARED\n#define NX_ARRAY_CLIP_DECLARED\n"
+          "#include <bender-native-poll.h>\n"
+          "extern int bender_native_array_scan_view(BenderFiber *, BenderNativePollView *);\n"
+          "extern int bender_native_array_scan_store(BenderFiber *, uint32_t *, Bender, Bender, Bender);\n"
+          "#endif\n#endif\n"))
+
+(defn- plan [bc r slots]
+  (def rd (bc r))
+  (unless (= 'call1 (rd 0)) (break))
+  (def copied (= 'movn ((bc (- r 1)) 0)))
+  (def h (- r (if copied 3 2)))
+  (when (< h 0) (break))
+  (def test (bc h))
+  (def branch (bc (+ h 1)))
+  (def cmp (bc (+ r 1)))
+  (def skip (bc (+ r 2)))
+  (def store (bc (+ r 3)))
+  (def step (bc (+ r 4)))
+  (def jump (bc (+ r 5)))
+  (unless (and (= 'lt (test 0)) (= 'jmpno (branch 0))
+               (comparisons (cmp 0)) (= 'jmpno (skip 0))
+               (= 'put (store 0)) (= 'addim (step 0)) (= 'jmp (jump 0)))
+    (break))
+  (def [a i n lim val test-slot pred key] [(rd 2) (rd 3) (test 3) (store 3)
+                                      (rd 1) (test 1) (cmp 1) (store 2)])
+  (def left (= val (cmp 2)))
+  (unless (and (= i (test 2) (step 1) (step 2)) (= 1 (step 3))
+               (= a (store 1)) (= test-slot (branch 1)) (= pred (skip 1))
+               (= (+ r 6) (+ h 1 (branch 2))) (= 2 (skip 2))
+               (= h (+ r 5 (jump 1)))
+               (if left (= lim (cmp 3)) (and (= val (cmp 3)) (= lim (cmp 2))))
+               (if copied (deep= (bc (- r 1)) ['movn key i]) (= key i)))
+    (break))
+  # Invariant slots must not be overwritten by any iteration. This also
+  # excludes destructive compare/read aliases and the copied key aliasing i.
+  (def seen @{})
+  (each s (if copied [a i n lim val test-slot pred key] [a i n lim val test-slot pred])
+    (unless (and (number? s) (<= 0 s) (< s slots) (not (seen s)))
+      (break nil))
+    (put seen s true))
+  (unless (= (length seen) (if copied 8 7)) (break))
+  {:h h :r r :a a :i i :n n :lim lim :val val :cond test-slot :pred pred
+   :key key :copied copied :op (comparisons (cmp 0)) :left left})
+
+(defn candidate? [d]
+  (def bc (or (d :bytecode) []))
+  (var r 2)
+  (var found false)
+  (while (and (not found) (< r (- (length bc) 6)))
+    (when (plan bc r (d :slotcount)) (set found true))
+    (++ r))
+  found)
+
+(defn- slot [p k] (string "s[" (p k) "]"))
+(defn- special [x] (string "((" x ".u64 >> 52) & 2047u) == 2047u"))
+(defn- strip [p]
+  (def r (p :r))
+  (def i (slot p :i))
+  (def n (slot p :n))
+  (def cap (slot p :lim))
+  (def v (slot p :val))
+  (def op (p :op))
+  (def key (slot p :key))
+  (string gate
+    "/* AI-authored guarded array clipping strip. */\n"
+    "{\n"
+    "BenderNativePollView clip_view = {0};\n"
+    "if (!bender_native_array_scan_view(f, &clip_view) ||\n"
+    "    !bender_checktype(nxcallee_, BENDER_ARRAY) || " (special i) " || " (special n) " ||\n"
+    "    !bender_checkint(" i ") || !bender_checkint(" n ") || !bender_checktype(" cap ", BENDER_NUMBER)) NX_BOUNDARY(" r ");\n"
+    "BenderArray *clip_a = bender_unwrap_array(nxcallee_);\n"
+    "int32_t clip_i = bender_unwrap_integer(" i "), clip_n = bender_unwrap_integer(" n ");\n"
+    "if (clip_i < 0 || clip_i >= clip_n || clip_n > clip_a->count) NX_BOUNDARY(" r ");\n"
+    "int clip_lim_special = " (special cap) ";\n"
+    "double clip_lim = bender_unwrap_number(" cap ");\n"
+    "for (;;) {\n"
+    # Poll BEFORE reading/changing any state. A miss after a successful read
+    # must instead expose the new element and resume at the comparison.
+    "  if (bender_native_poll_visible(&clip_view, 1)) NX_EXIT(" r ", BENDER_NATIVE_INTERRUPT);\n"
+    "  bender_native_set_pc(f, d->bytecode + " r ");\n"
+    "  Bender clip_v = clip_a->data[clip_i]; " v " = clip_v;\n"
+    "  NX_TICK(); if (!bender_checktype(clip_v, BENDER_NUMBER) ||\n"
+    "      " (special "clip_v") " || clip_lim_special) NX_BOUNDARY(" (+ r 1) ");\n"
+    "  int clip_write = " (if (p :left)
+                             (string "bender_unwrap_number(clip_v) " op " clip_lim")
+                             (string "clip_lim " op " bender_unwrap_number(clip_v)")) ";\n"
+    "  " (slot p :pred) " = bender_wrap_boolean(clip_write); NX_TICK();\n"
+    "  if (clip_write) {\n"
+    "    NX_TICK();\n"
+    # An in-range numeric overwrite does not allocate or change GC pressure.
+    # Publish local telemetry before the only call that may run finalizers,
+    # without doing six TLS updates on every non-collecting write.
+    "#if BENDER_NATIVE_TELEMETRY\n"
+    "    if (bender_native_gc_due()) NX_FLUSH();\n"
+    "#endif\n"
+    # Use the real key slot even at an arbitrary resume after the optional
+    # movn. No assumed incoming temporary, raw store, or repeated mutation.
+    "    int clip_store = bender_native_array_scan_store(f, d->bytecode + " (+ r 3) ", nxcallee_, " key ", " cap ");\n"
+    "    if (!clip_store) NX_BOUNDARY(" (+ r 3) ");\n"
+    "    if (clip_store == 2) NX_BOUNDARY(" (+ r 4) ");\n"
+    "  }\n"
+    "  NX_TICK(); " i " = bender_wrap_integer(++clip_i);\n"
+    "  NX_TICK(); NX_EDGE(); if (bender_native_poll_visible(&clip_view, 1)) NX_EXIT(" (+ r 5) ", BENDER_NATIVE_INTERRUPT);\n"
+    "  NX_TICK(); " (slot p :cond) " = bender_wrap_boolean(clip_i < clip_n); NX_TICK();\n"
+    "  if (clip_i >= clip_n) goto L" (+ r 6) ";\n"
+    (if (p :copied) (string "  NX_TICK(); " key " = " i ";\n") "")
+    "  NX_TICK();\n"
+    "}\n}\n#endif\n"))
+
+(defn- insert [text pos new]
+  (string (string/slice text 0 pos) new (string/slice text pos)))
+
+(defn- apply-site [body p]
+  (def r (p :r))
+  (def prefix (string "\nL" r ":;\nNX_TICK();\n{ Bender nxcallee_ = " (slot p :a) ";\n"
+                     "  if (f->stack_overflowed) { NX_EXIT(" r ", BENDER_NATIVE_VM); }\n"))
+  (def start (string/find prefix body))
+  (unless start (break body))
+  (def argv (string "  Bender nxargv_[1]; nxargv_[0] = " (slot p :i) ";\n"))
+  (def pos (string/find argv body (+ start (length prefix))))
+  (unless pos (break body))
+  # Fail closed on other executor modes or changed call-ladder structure.
+  (def check (string/slice body (+ start (length prefix)) pos))
+  (def common "  if (f->stacktop != f->stackstart || f->stacktop + 1 > f->maxstack")
+  (def end (string ") { NX_BOUNDARY(" r "); }\n"))
+  (unless (or (= check (string common end))
+              (= check (string common " || f->stacktop + 1 > f->capacity" end)))
+    (break body))
+  (def put-label (string "\nL" (+ r 3) ":;\n"))
+  (def store (string/find (string put-label "NX_TICK();\n{ Bender nxds_ = ") body pos))
+  (unless store (break body))
+  # Arbitrary entry / deopt into the store must get VM flags, barrier, GC
+  # gate and error behavior for ANY operands (including nonnumeric values).
+  (insert (insert body (+ store (length put-label))
+                  (string gate "NX_BOUNDARY(" (+ r 3) "); /* VM owns generic PUT */\n#endif\n"))
+          pos (strip p)))
+
+(defn transform [text defs outdir]
+  (var result (string text))
+  (when (= "0" (os/getenv "BENDER_NATIVE_ARRAY_CLIP")) (break result))
+  (for id 0 (length defs)
+    (def d ((defs id) :d))
+    (def bc (or (d :bytecode) []))
+    (def plans @[])
+    (for r 2 (- (length bc) 6)
+      (def p (plan bc r (d :slotcount)))
+      (when p (array/push plans p)))
+    (unless (empty? plans)
+      (def tag (string "nx_" id))
+      (def head (string "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"))
+      (def start (string/find head result))
+      (def end (and start (string/find (string "static const BenderNativeCode " tag "_code = {") result start)))
+      (when end
+        (def original (string/slice result start end))
+        (var body original)
+        (each p plans (set body (apply-site body p)))
+        (unless (= original body)
+          (set result (string (string/slice result 0 start) declarations body (string/slice result end)))))))
+  result)

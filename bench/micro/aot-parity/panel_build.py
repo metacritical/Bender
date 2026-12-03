@@ -28,6 +28,9 @@ SETTINGS = {
     "LC_ALL": "C",
     "TZ": "UTC",
     "BENDER_NATIVE_EXECUTORS": "1",
+    # Historical arms stay fixed. Only the additional ordinary compiler arm
+    # opts back in at emission time (not during execution).
+    "BENDER_NATIVE_ARRAY_REGIONS": "0",
     "BENDER_NATIVE_SCALAR_STRIPS": "1",
     "BENDER_NATIVE_TVEC": "1",
     "BENDER_TIMESLICE": "1",
@@ -221,7 +224,7 @@ class Runner:
         self.env[env_key] = str(module)
         return dict(compile_and_link=build, sha256=hashes([module]))
 
-    def build(self, src, arm, *, mandel=None, control=None, fib_frame=None):
+    def build(self, src, arm, *, mandel=None, control=None, fib_frame=None, array_regions=False):
         folder = src.parent if control is None else src.parent.parent / arm
         binary = folder / "suite"
         if control is not None:
@@ -237,9 +240,11 @@ class Runner:
             emit = self.run(folder / "emit", [
                 self.vm, self.cwd / "tools/callgraph.ben", src, "--emit-native-lib", native_dir,
                 "--native-fib-frame",
-            ])
+            ], overrides={"BENDER_NATIVE_ARRAY_REGIONS": "1"} if array_regions else None)
             for original in staged.with_name("suite-native").iterdir():
-                if original.name != "native.c" and original.read_bytes() != (native_dir / original.name).read_bytes():
+                if original.name == "native.c" or (array_regions and original.name == "native-executors.txt"):
+                    continue
+                if original.read_bytes() != (native_dir / original.name).read_bytes():
                     raise ValueError(f"{arm}: native sidecar {original.name} changed")
         elif control is None:
             emit = self.run(folder / "emit", [
@@ -257,13 +262,23 @@ class Runner:
         if mandel is not None:
             shape, text = lower(text, promote=mandel)
             receipt["mandel_register"] = dict(shape.metadata(), promoted=mandel)
-        if control is not None and (names != control["executor_manifest"]
+        expected = dict(control["executor_manifest"]) if control is not None else {}
+        if array_regions:
+            added = {i: name for i, name in names.items() if i not in expected}
+            if list(added.values()) != ["qsort!"]:
+                raise ValueError(f"expected only the partition executor, got {added}")
+            expected.update(added)
+            report = (native_dir / "native-array-scans.jdn").read_text()
+            if '"qsort!" :partition @[12 17]' not in report:
+                raise ValueError("missing compiled scan heads")
+            receipt["array_regions"] = dict(control=fib_frame, compiler_plan=report)
+        if control is not None and (names != expected
                                      or excluded != control["refused_executor_ids"]):
             raise ValueError(f"{arm}: refusing to change native admission relative to control")
         if fib_frame:
-            if without_fib_frame(text) != (folder.parent / fib_frame / "native-selective.c").read_text():
+            if not array_regions and without_fib_frame(text) != (folder.parent / fib_frame / "native-selective.c").read_text():
                 raise ValueError(f"{arm}: only fib-frame publication may differ from its control")
-            receipt["fib_frame"] = {"control": fib_frame, "only_publication_differs": True}
+            receipt["fib_frame"] = {"control": fib_frame, "only_publication_differs": not array_regions}
         native.write_text(text)
         if "      native_init(env);" not in image.read_text():
             raise ValueError(f"{image}: missing native initializer")

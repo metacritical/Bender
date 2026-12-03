@@ -41,6 +41,13 @@
 # (including the analysed program's gensym numbering) matches the pre-S1-a
 # tools. The hook below avoids gensym-producing macros for the same reason.
 (def- s1a-self-file (dyn :current-file))
+(defn array-regions-enabled? []
+  (if (= :macos (os/which)) (if (= :aarch64 (os/arch))
+    (if (not= "0" (os/getenv "BENDER_NATIVE_EXECUTORS"))
+        (not= "0" (os/getenv "BENDER_NATIVE_ARRAY_REGIONS")) false) false) false))
+(defn array-region-module [file]
+  (def path (with-dyns [:current-file s1a-self-file] (module/expand-path file ":cur:/:all:")))
+  (require (string path)))
 (var- s1a-env nil)
 (defn- s1a-module []
   (if s1a-env s1a-env
@@ -94,6 +101,10 @@
   # exact duplicate descriptors are emitted once, and the runtime registry
   # resolves attachment by exact validation, never by name.
   (def executors @[])
+  (def regions (if (array-regions-enabled?) (array-region-module "native-array-regions.ben") nil))
+  (def clip (if regions (if (not= "0" (os/getenv "BENDER_NATIVE_ARRAY_CLIP"))
+                          (array-region-module "native-array-clip.ben") nil) nil))
+  (def full-tier (= "1" (os/getenv "BENDER_NATIVE_EXECUTORS")))
   (def private-env (private-module))
   (def captured-env (captured-module))
   (def captured-plans @{})
@@ -127,7 +138,7 @@
   # aliases, so leave those wrappers to the existing tier.
   (def ffi-alias-names @{})
   (each a ffi-aliases (put ffi-alias-names (a :bender) true))
-  (when (= "1" (os/getenv "BENDER_NATIVE_EXECUTORS"))
+  (when (if full-tier true regions)
     (each id (range (length defs))
       (def d ((get defs id) :d))
       (def private-plan
@@ -136,7 +147,10 @@
           (((private-env 'plan) :value) d) nil))
       (def private-eligible (if private-plan (private-plan :ok) false))
       (def captured-eligible (if captured-env (((captured-env 'pattern?) :value) d) false))
-      (def loop-eligible (loop-executor/eligible? d))
+      (def part (if regions (((regions 'partition?) :value) d) nil))
+      (def picked (if full-tier true (if part true (if (empty? (((regions 'heads) :value) d))
+                     (if clip (((clip 'candidate?) :value) d) false) true))))
+      (def loop-eligible (if part true (if picked (loop-executor/eligible? d) false)))
       (def leaf-eligible (and (not loop-eligible)
                               (not (get ffi-alias-names (d :name)))
                               (loop-executor/straight-line-eligible? d)
@@ -149,7 +163,7 @@
                " namebucket=" (length (get name-ids (string (d :name)) @[]))
                " envs=" (length (or (d :environments) [])) " defs=" (length (or (d :defs) []))
                " words=" (if (d :bytecode-words) "y" "n") " vararg=" (d :vararg)))
-      (when (and (nil? ((get defs id) :name-duplicate))
+      (when (and picked (nil? ((get defs id) :name-duplicate))
                  (or loop-eligible leaf-eligible private-eligible captured-eligible))
         (def key [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
                   (map (fn [x] (if (loop-executor/primitive-constant? x)
