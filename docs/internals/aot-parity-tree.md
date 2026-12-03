@@ -117,12 +117,16 @@ is historical context, not the control arm for this campaign.
     real frames and the original polls. The opt-in
     [integrated arm](../../bench/micro/aot-parity/self-call/frame-integrated.md)
     then cut the suite row 0.536 → 0.194 ms (18/18 pairs, ratio 0.365) on
-    the same archive; the other seven rows were unchanged and every result
-    stayed exact. It is still 8.0× Julia's 0.0242 ms and is one recognized
+    the same archive; the other seven median paired ratios were 0.995–1.009
+    and every result stayed exact. It is still 8.0× Julia's 0.0242 ms and is one recognized
     shape, not a general tier.
-  - [ ] Attribute quicksort partition and recursive-edge cost on the seeded
-    suite input. The 1,768-edge duplicate census is not the timed stream.
-    Guarded self-call linkage stays rejected (859 µs vs 485 µs VM).
+  - [x] [Measure seeded quicksort](../../bench/micro/aot-parity/quicksort/README.md):
+    2,145 recursive edges, 121,158 array reads; the duplicate fixture has
+    1,768 edges. Prefilled sort took 2.251 ms; the original full wrapper
+    took 2.406 ms. The stack sample favors partition dispatch over a
+    frame-only experiment. Guarded self-call linkage stays rejected.
+  - [ ] Test a resumable partition fast path against the original sort on
+    both full vectors, keeping collection reads, writes and poll sites exact.
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a

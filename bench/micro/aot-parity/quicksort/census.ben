@@ -1,0 +1,21 @@
+# AI-authored untimed driver appended to the canonical definitions. Record the
+# VM's committed branch outcomes, not attempts (an interrupted op can retry).
+(defn census [kind a]
+  (defn run-sort [] (qsort! a 0 4999))
+  (save-vector (string kind ".input") a)
+  (debug/profile-start)
+  (run-sort)
+  (def rows (values (debug/profile-stop)))
+  (def row (find |(= ($ :id-name) "qsort!") rows))
+  (assert row)
+  (save-vector (string kind ".sorted") a)
+  (print "frames," kind "," (row :calls))
+  (eachp [pc ins] ((disasm qsort!) :bytecode)
+    (def edges (row :edges))
+    (def edge (get (row :calledges) pc))
+    (print "pc," kind "," pc "," (string/join (map string ins) " ") ","
+           (edges (* 2 pc)) "," (edges (+ 1 (* 2 pc))) ","
+           (if edge (edge 0) "-") "," (if edge (edge 1) 0))))
+
+(census "uniform" (fill-input 5000))
+(census "duplicates" (duplicate-input))

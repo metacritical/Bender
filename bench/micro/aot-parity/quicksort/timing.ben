@@ -1,0 +1,48 @@
+# AI-authored timing driver; no VM profile or per-edge counters in this run.
+(defn check-vector [kind a]
+  (save-vector (string kind ".input") a)
+  (qsort! a 0 4999)
+  (save-vector (string kind ".sorted") a))
+
+(defn sample-in-place []
+  # Separate diagnostic process. Give the sampler a window containing only
+  # sorts of distinct prefilled vectors, with no per-edge clock or probes.
+  (def batch (array/new 1800))
+  (repeat 1800 (array/push batch (fill-input 5000)))
+  (print "prefilled") (file/flush stdout)
+  (each a batch (qsort! a 0 4999))
+  (print (string/format "%.17g" ((last batch) 2500))))
+
+(defn sample [phase]
+  (case phase
+    "fill" (do
+             (def t (os/clock :monotonic))
+             (def a (fill-input 5000))
+             (def dt (- (os/clock :monotonic) t))
+             [dt (a 2500)])
+    "sort" (do
+             (def a (fill-input 5000))
+             (def t (os/clock :monotonic))
+             (qsort! a 0 4999)
+             (def dt (- (os/clock :monotonic) t))
+             [dt (a 2500)])
+    "full" (do
+             (def t (os/clock :monotonic))
+             (def v (sortperf 5000))
+             (def dt (- (os/clock :monotonic) t))
+             [dt v])
+    (error phase)))
+
+(defn main [&]
+  (def phase (os/getenv "SORT_PHASE"))
+  (case phase
+    "startup" nil
+    "sample-in-place" (sample-in-place)
+    "check" (do (check-vector "uniform" (fill-input 5000))
+                (check-vector "duplicates" (duplicate-input)))
+    (do (sample phase) # discard warm-up
+        (for i 0 9
+          (def [dt v] (sample phase))
+          (print (string/format "%.0f,%.17g" (* 1e9 dt) v))))))
+(main)
+(os/exit 0)
