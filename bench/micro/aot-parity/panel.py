@@ -252,7 +252,10 @@ def run(args):
     if args.mandel_register:
         if platform.machine() != "arm64":
             raise ValueError("--mandel-register requires Apple Clang on macOS arm64")
-        mandel_base = "combined_normal" if "normal" in plan_paths else "combined"
+        # Promote on the strongest combined control so one executable earns
+        # both the amortized matrix calls and the exact-shape Mandelbrot loop.
+        mandel_base = ("combined_amortized" if "combined_amortized" in plan
+                       else "combined_normal" if "normal" in plan_paths else "combined")
         if mandel_base not in plan:
             raise ValueError("--mandel-register requires all combined-arm source transforms")
     small_inputs = ([plan_paths["small"].with_name(f"small.{ext}") for ext in ("ben", "c")]
