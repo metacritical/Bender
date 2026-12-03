@@ -6,9 +6,17 @@
 
 extern BENDER_API const BenderAbstractType bender_tvec_type;
 
-enum { MATRIX_SIDE = 20, MATRIX_CHUNK = 128 };
+enum { MATRIX_SIDE = 20, MATRIX_ORIGINAL_CHUNK = 128 };
+#if defined(SMALL_MATRIX_COARSE_SENSITIVITY) && !defined(SMALL_MATRIX_AMORTIZE)
+#error "coarse charges are a separate, never-scored amortization diagnostic"
+#endif
+#if defined(SMALL_MATRIX_AMORTIZE) && (defined(SMALL_MATRIX_TILE) || defined(SMALL_MATRIX_NOMETER))
+#error "this comparison changes scalar call/reservation boundaries only"
+#endif
+enum { MATRIX_CHUNK = MATRIX_ORIGINAL_CHUNK }; /* Unchanged tile experiment. */
 
 #include "small_diag_probe.h"
+#include "small_crossings_probe.h"
 
 static int matrix_side(const Bender *argv, int slot) {
     int n = bender_getinteger(argv, slot);
@@ -36,28 +44,29 @@ static inline double matrix_add_product(double sum, double a, double b) {
 #endif
 }
 
-/* The cursor counts products, not cells, so a short remaining quantum can
- * stop partway through a dot product. We never cross a cell in one poll
- * reservation (at most 20 products) or process >128 products per C call.
- * Charge one inner-loop poll per product, leaving the trip to an ordinary
- * Bender call/backedge. A zero-progress return leaves that boundary to
- * deliver a pending interrupt; it is not a request to suspend inside C. */
 #ifdef SMALL_MATRIX_TILE
 #include "small_tile_kernel.h"
 #else
-static int matrix_step(double *c, const double *a, const double *b,
-                       int n, int inner, int gram, int pos) {
+/* The original per-cell reservation also serves hosts lacking a poll view. */
+static int matrix_step_original(double *c, const double *a, const double *b,
+                                int n, int inner, int gram, int pos) {
     int end = n * n * inner;
-    if (end - pos > MATRIX_CHUNK) end = pos + MATRIX_CHUNK;
+    if (end - pos > MATRIX_ORIGINAL_CHUNK) end = pos + MATRIX_ORIGINAL_CHUNK;
     while (pos < end) {
         int cell = pos / inner;
         int k = pos % inner;
         int count = inner - k;
         if (count > end - pos) count = end - pos;
+        CROSS_BEGIN();
         while (count && !MATRIX_ROOM(bender_native_poll_room(count))) count /= 2;
-        if (!count) break;
+        if (!count) {
+            CROSS_PAUSE();
+            break;
+        }
         bender_native_poll_consume(count);
+        CROSS_PAUSE();
         MATRIX_RESERVE(count, count);
+        CROSS_CELL(count);
         int i = cell / n, j = cell % n;
         double sum = k ? c[cell] : 0.0;
         if (gram) {
@@ -72,6 +81,11 @@ static int matrix_step(double *c, const double *a, const double *b,
     }
     return pos;
 }
+#ifdef SMALL_MATRIX_AMORTIZE
+#include "small_amortized_kernel.h"
+#else
+#define matrix_step matrix_step_original
+#endif
 #endif
 
 static Bender matrix_call(int32_t argc, Bender *argv, int gram) {
@@ -105,6 +119,12 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
         {"matmul-step!", matmul_step, "(matmul-step! dst left right side cursor)"},
 #ifdef SMALL_MATRIX_PROBE
         {"diagnostics", matrix_diagnostics, "(diagnostics reset?)"},
+#endif
+#ifdef SMALL_MATRIX_CROSSINGS_PROBE
+        {"crossings", matrix_crossings, "(crossings reset?)"},
+#endif
+#ifdef SMALL_MATRIX_TEST_ASYNC
+        {"test-async-settlement", matrix_check_async_settlement, "(test-async-settlement)"},
 #endif
         {NULL, NULL, NULL}
     };

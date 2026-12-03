@@ -70,6 +70,10 @@ def arm_plan(paths, smoke):
     arms = dict(ARM_TRANSFORMS)
     if "normal" in paths:
         arms["combined_normal"] = ("fill", "small", "normal")
+    if "amortize" in paths:
+        if "normal" not in paths:
+            raise ValueError("matrix-call amortization requires the bulk normal control")
+        arms["combined_amortized"] = ("fill", "small", "normal", "amortize")
     enabled = {a: steps for a, steps in arms.items() if not set(steps).intersection(missing)}
     return enabled, [a for a in arms if a not in enabled]
 
@@ -187,7 +191,7 @@ class Runner:
         return self.run(log, [self.cc, *LINK_FLAGS, "-Ibuild", "-Isrc/include",
                               image, native, self.archive, "-lm", "-lpthread", "-o", binary])
 
-    def build_module(self, root, source, name, env_key):
+    def build_module(self, root, source, name, env_key, flags=()):
         # The transformed port loads this bundle, which resolves public Bender
         # APIs against the exact statically linked provider. All launch
         # environments get the same module path; only typed sources load it.
@@ -195,7 +199,7 @@ class Runner:
         build = self.run(root / f"{name}-build", [
             self.cc, "-O3", "-std=c99", "-Wall", "-Wextra", "-fPIC", "-fvisibility=hidden",
             "-fno-fast-math", "-ffp-contract=off", "-bundle", "-undefined", "dynamic_lookup",
-            "-Isrc/include", "-Isrc/conf", "-Isrc/core", source, "-lm", "-o", module,
+            "-Isrc/include", "-Isrc/conf", "-Isrc/core", *flags, source, "-lm", "-o", module,
         ])
         self.env[env_key] = str(module)
         return dict(compile_and_link=build, sha256=hashes([module]))

@@ -1,0 +1,23 @@
+# AI-authored matrix-only paired timer, with a separate opt-in telemetry DSO.
+(defn lane [] (get-in (proc/lanes-stats) [:lanes 0]))
+(def diag (get-in small-matrix-env ['diagnostics :value]))
+(def crossings (get-in small-matrix-env ['crossings :value]))
+(defn metered-work []
+  (assert (= (randmatstat 1000) MATRIX_EXPECTED_RESULT)))
+
+(metered-work)
+(gccollect)
+(when diag (diag true))
+(when crossings (crossings true))
+(def before (lane))
+(def start (os/clock :monotonic))
+(metered-work)
+(def elapsed (- (os/clock :monotonic) start))
+(def after (lane))
+(printf "sample,%.9f,%d,%d,%d" elapsed
+  (- (after :tasks-run) (before :tasks-run))
+  (- (after :polls) (before :polls))
+  (- (after :global-minors) (before :global-minors)))
+(when diag (printf "metrics,%s" (string/join (map |(string/format "%.0f" $) (diag false)) ",")))
+(when crossings
+  (printf "crossings,%s" (string/join (map |(string/format "%.0f" $) (crossings false)) ",")))
