@@ -12,7 +12,7 @@ VM = ROOT / "build/bender"
 FIX = ROOT / "test/fixtures"
 
 
-def main(out, tcc):
+def main(out, tcc, orc):
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": str(out),
            "BENDER_NO_PROFILE": "1", "BENDER_TOOLS": str(ROOT / "tools"), "BENDER_JIT_REPORT": "1",
            "BENDER_NATIVE_EXECUTORS": "1", "BENDER_LANES": "0", "XDG_CACHE_HOME": str(out / "profile")}
@@ -25,14 +25,19 @@ def main(out, tcc):
             raise RuntimeError(f"{cmd}: {p.returncode}: {p.stderr}")
         return p
 
-    for backend in ("arm64", "tinycc", "clang"):
+    for backend in ("arm64", "tinycc", "clang", *(["orc"] if orc else [])):
         link = ["--jit-tcc-lib", tcc] if backend == "tinycc" else []
+        if backend == "orc":
+            link = ["--jit-orc-prefix", orc]
         select = [f"--jit={backend}", *link]
         if backend != "arm64":
             oracle = out / f"frame-{backend}"
-            run(["cc", f"-DBENDER_JIT_C_{backend.upper()}", "-O2", "-std=c99", "-ffp-contract=off",
+            macro = "BENDER_JIT_LLVM_ORC" if backend == "orc" else f"BENDER_JIT_C_{backend.upper()}"
+            orc_link = ["-I", orc / "include", orc / "lib/libLLVM.dylib",
+                        "-Xlinker", "-rpath", "-Xlinker", orc / "lib"] if backend == "orc" else []
+            run(["cc", f"-D{macro}", "-O2", "-std=c99", "-ffp-contract=off",
                  "-Ibuild", "test/c/test-jit-c-leaf.c", "build/libbender.a",
-                 *([tcc] if backend == "tinycc" else []), "-o", oracle])
+                 *([tcc] if backend == "tinycc" else []), *orc_link, "-o", oracle])
             print(run([oracle]).stdout.strip())
         for shape, flags in (("plain", []), ("native", ["--native"]), ("pgo", ["--native", "--pgo", ""])):
             pgo = [] if shape == "pgo" else ["--no-auto-pgo"]
@@ -63,8 +68,9 @@ def main(out, tcc):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--tinycc", required=True, type=Path, help="pinned static TinyCC archive")
+    p.add_argument("--orc-prefix", type=Path, help="optional LLVM development prefix")
     a = p.parse_args()
     if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
         p.error("requires arm64 macOS")
     with tempfile.TemporaryDirectory(prefix="bender-jit-backends-") as tmp:
-        main(Path(tmp), a.tinycc.resolve(strict=True))
+        main(Path(tmp), a.tinycc.resolve(strict=True), a.orc_prefix.resolve(strict=True) if a.orc_prefix else None)

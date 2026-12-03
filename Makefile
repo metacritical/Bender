@@ -214,7 +214,7 @@ endif
 ##### Name Files #####
 ######################
 
-BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-c-leaf.h
+BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-c-leaf.h src/include/bender-jit-orc-leaf.h
 BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
@@ -470,7 +470,10 @@ build/bender-auto-jit.h: src/include/bender-auto-jit.h
 build/bender-jit-c-leaf.h: src/include/bender-jit-c-leaf.h
 	cp $< $@
 
-build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) build/bender-auto-jit.h build/bender-jit-c-leaf.h
+build/bender-jit-orc-leaf.h: src/include/bender-jit-orc-leaf.h
+	cp $< $@
+
+build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) build/bender-auto-jit.h build/bender-jit-c-leaf.h build/bender-jit-orc-leaf.h
 	$(RUN) ./$(BENDER_TARGET) tools/patch-header.ben src/include/bender.h $(BENDERCONF_HEADER) $@ $(if $(filter 1,$(NO_JIT)),--no-jit)
 
 build/benderconf.h: $(BENDERCONF_HEADER)

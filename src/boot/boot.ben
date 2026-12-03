@@ -6701,6 +6701,7 @@
   (var native-fib-frame false)
   (var jit-policy nil)
   (var jit-tcc-lib nil)
+  (var jit-orc-prefix nil)
   (var size-opt false)
   (var release false)
   (var pack-upx false)
@@ -6730,11 +6731,12 @@
       (= a "-E") (do (set run-mode true) (++ i)
                      (while (< i n) (array/push appargs (in aotargs i)) (++ i)))
       (= a "--native") (do (set native true) (++ i))
-      (or (= a "--no-jit") (= a "--jit=auto") (= a "--jit=arm64") (= a "--jit=tinycc") (= a "--jit=clang"))
+      (or (= a "--no-jit") (= a "--jit=auto") (= a "--jit=arm64") (= a "--jit=tinycc") (= a "--jit=clang") (= a "--jit=orc"))
       (do (when (and jit-policy (not= jit-policy a))
             (aot-die "conflicting JIT policies"))
           (set jit-policy a) (++ i))
       (= a "--jit-tcc-lib") (do (set jit-tcc-lib (aot-next aotargs i a)) (+= i 2))
+      (= a "--jit-orc-prefix") (do (set jit-orc-prefix (aot-next aotargs i a)) (+= i 2))
       (= a "--native-fib-frame") (do (set native-fib-frame true) (++ i))
       (= a "-Oz") (do (set size-opt true) (++ i))
       (= a "--release") (do (set release true) (++ i))
@@ -6755,14 +6757,25 @@
     (aot-die "usage: bender --aot app.ben [-o app] [-c] [-S] [-E args...] [--native] [--jit=auto|arm64|tinycc|clang | --no-jit] [--jit-tcc-lib FILE] [-Oz] [--release] [--upx] [--dce] [--externs FILE] [--include FILE] [-x FILE] [--ldflags STR] [--pgo ARGS] [--pgo-stdin FILE] [--pgo-auto] [--no-auto-pgo]"))
   (when (and jit-tcc-lib (not= jit-policy "--jit=tinycc"))
     (aot-die "--jit-tcc-lib requires --jit=tinycc"))
+  (when (and jit-orc-prefix (not= jit-policy "--jit=orc"))
+    (aot-die "--jit-orc-prefix requires --jit=orc"))
   (def jit-link
-    (if (and (= jit-policy "--jit=tinycc") (not (or only-c print-c)))
+    (cond (or only-c print-c) []
+      (= jit-policy "--jit=tinycc")
       (do (def lib (or jit-tcc-lib (os/getenv "BENDER_TINYCC_LIB")))
           (unless (and lib (string/has-prefix? "/" lib) (= :file (os/stat lib :mode)))
             (aot-die "--jit=tinycc requires --jit-tcc-lib /absolute/path/libtcc.a"))
           (unless (string/has-suffix? ".a" lib)
             (aot-die "--jit-tcc-lib must name a static libtcc archive"))
           [lib])
+      (= jit-policy "--jit=orc")
+      (do (def inc (string jit-orc-prefix "/include"))
+          (def lib (string jit-orc-prefix "/lib"))
+          (unless (and jit-orc-prefix (string/has-prefix? "/" jit-orc-prefix)
+                       (= :file (os/stat (string inc "/llvm-c/LLJIT.h") :mode))
+                       (= :file (os/stat (string lib "/libLLVM.dylib") :mode)))
+            (aot-die "--jit=orc requires --jit-orc-prefix /absolute/path/to/llvm"))
+          ["-I" inc (string lib "/libLLVM.dylib") "-Xlinker" "-rpath" "-Xlinker" lib])
       []))
   # --dce only has an effect on the native path: the dce-reachable gate
   # lives in callgraph.ben, which the plain-image path never invokes.
@@ -7430,6 +7443,7 @@
                                            --no-auto-pgo skips cached evidence during this build
                                            --jit=auto (default), --jit=arm64, --jit=clang,
                                            --jit=tinycc [--jit-tcc-lib /absolute/path/libtcc.a];
+                                           --jit=orc --jit-orc-prefix /absolute/path/to/llvm;
                                            --no-jit omits the runtime code generator from this image
                                           --release requires --native and verified cached evidence;
                                             final binary omits automatic profiling and native telemetry

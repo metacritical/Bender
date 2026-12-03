@@ -12,7 +12,7 @@ BENDER_API void bender_execmem_forbid(void);
 #define BENDER_AUTO_JIT_MAC 1
 #endif
 #endif
-#if (defined(BENDER_JIT_C_TINYCC) || defined(BENDER_JIT_C_CLANG) || defined(BENDER_JIT_REQUIRE_ARM64)) && !defined(BENDER_AUTO_JIT_MAC)
+#if (defined(BENDER_JIT_C_TINYCC) || defined(BENDER_JIT_C_CLANG) || defined(BENDER_JIT_LLVM_ORC) || defined(BENDER_JIT_REQUIRE_ARM64)) && !defined(BENDER_AUTO_JIT_MAC)
 #error Explicit JIT backend requires an arm64 macOS JIT-enabled runtime
 #endif
 
@@ -28,11 +28,16 @@ BENDER_API void bender_execmem_forbid(void);
 #if defined(BENDER_JIT_C_TINYCC) || defined(BENDER_JIT_C_CLANG)
 #define AJ_USE_C 1
 #include <bender-jit-c-leaf.h>
+#elif defined(BENDER_JIT_LLVM_ORC)
+#define AJ_USE_C 1
+#include <bender-jit-orc-leaf.h>
 #endif
 #if defined(BENDER_JIT_C_TINYCC)
 #define AJ_BACKEND "tinycc"
 #elif defined(BENDER_JIT_C_CLANG)
 #define AJ_BACKEND "clang"
+#elif defined(BENDER_JIT_LLVM_ORC)
+#define AJ_BACKEND "orc"
 #else
 #define AJ_BACKEND "arm64"
 #endif
@@ -175,7 +180,9 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
         if (!__atomic_compare_exchange_n(&aj_phase[id], &empty, AJ_BUILDING, 0,
                                          __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
         uint64_t start = aj_reporting ? clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) : 0;
-#ifdef AJ_USE_C
+#if defined(BENDER_JIT_LLVM_ORC)
+        AJCLeaf codeptr = aj_orc_compile(p->words, n, p->inputs, p->dirty, &p->backend_owner);
+#elif defined(AJ_USE_C)
         char source[2048];
         AJCLeaf codeptr = aj_c_source(source, sizeof source, p->words, n, p->inputs, p->dirty)
             ? aj_c_compile(source, &p->backend_owner) : NULL;
