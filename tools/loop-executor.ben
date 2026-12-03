@@ -453,7 +453,7 @@ static inline int nx_checkint(Bender x) {
   # Do not expand gensym-producing macros here: disabled mode must preserve
   # symbol names even in compiler thunks created later in this process.
   (def strip-module
-    (if (not= "1" (os/getenv "BENDER_NATIVE_SCALAR_STRIPS")) nil
+    (if (= "0" (os/getenv "BENDER_NATIVE_SCALAR_STRIPS")) nil
       (if (find identity [main scalar-region numeric-sum? numeric-loop? tuple-read? tuple-dot? (pc0-module)]) nil
         (do
           (def slashes (string/find-all "/" scalar-loop-source))

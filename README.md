@@ -167,6 +167,11 @@ and numerical libraries; this is not the full-demand parity gate.
 [Primary JSON](bench/micro/refresh-6e798421.json) ·
 [Java/EJML and Fortran follow-up JSON](bench/micro/refresh-followup-6e798421.json)
 
+Scalar strips later became the default for `--aot --native`: pi sum falls to
+**8.039 ms** and the suite total to **656.07 ms**, with the eight returned
+values and print file unchanged. The table above records the pre-change panel.
+[Probe receipt](bench/micro/scalar-strip-default.json)
+
 The [separate tuned AOT rerun](bench/micro/README.md#tuned-aot-experiment)
 used the earlier benchmark-specific transformations, with JIT off. It
 brought matrix statistics to 41.953 ms and pi sum to 8.348 ms. Against the

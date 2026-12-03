@@ -66,6 +66,16 @@ roughly 12.5–12.7 GiB of swap in use during the panel. Do not interpret small
 differences as stable rankings or treat these numbers as a full-demand
 parity result. [Primary timing receipt](refresh-6e798421.json)
 
+### Scalar strips are now the default
+
+The table above is the pre-change panel. `--aot --native` now enables the
+verified scalar loop strip unless `BENDER_NATIVE_SCALAR_STRIPS=0`. On the
+unmodified port, pi sum falls from **119.857 to 8.039 ms** and the suite total
+from **766.98 to 656.07 ms (−14.5%)**, with all eight returned values and the
+exact 1,177,795-byte print file unchanged. The disabled arm is also unchanged
+from the pre-change image. This is a three-launch probe, not the five-block
+panel. [Probe receipt](scalar-strip-default.json)
+
 ### Java and Fortran follow-up
 
 Java's jblas port could not load its native DGEMM implementation on this
