@@ -9,9 +9,20 @@
     "compiler": "Apple clang 21.0.0 (clang-2100.4.1.1)",
     "julia": "1.13.4"
   },
-  "scored_blocks": 0,
+  "scored_blocks": 18,
   "shape": {
-    "words": [302, 33554980, 131614, 3, 16777991, 50398292, 33555207, 50398548, 84148998, 771],
+    "words": [
+      302,
+      33554980,
+      131614,
+      3,
+      16777991,
+      50398292,
+      33555207,
+      50398548,
+      84148998,
+      771
+    ],
     "flags": 1625030656,
     "slots": 6,
     "arity": 1,
@@ -22,8 +33,8 @@
     "argument_domain": "exact integers +0 through 20, default FPCR"
   },
   "same_archive": {
-    "sha256": "e12de485bf0f5a01b9b04de51d934f7242ff7a51b1430e7fc16775abc5b4427d",
-    "vector_host_image_sha256": "0578c7cf8062b8a8794c1c0156232bc467bd38b6192c17c9c4827fb117ea3ae5",
+    "sha256": "99e9d5d5d7cb6b7de3c2a7cefb2ec8fa37427a18a7dcae2fa68349f10503989f",
+    "vector_host_image_sha256": "d82b7b10753fbf0c2d75087976eff0aacb03791181fa96229585b8f2ad037468",
     "control_descriptor_attached": false,
     "opt_in_descriptor_attached": true,
     "same_bytecode_image_between_panel_control_and_fib": true,
@@ -35,9 +46,18 @@
     "julia_witness": "calls=21891,result=6765",
     "fib20_frames": 21891,
     "fib20_result": 6765,
-    "recursive_pushes_by_pc_5_and_7": [10945, 10945],
-    "call_poll_attempts_by_pc_5_and_7": [11003, 10996],
-    "retries_by_pc_5_and_7": [58, 51],
+    "recursive_pushes_by_pc_5_and_7": [
+      10945,
+      10945
+    ],
+    "call_poll_attempts_by_pc_5_and_7": [
+      11003,
+      10996
+    ],
+    "retries_by_pc_5_and_7": [
+      58,
+      51
+    ],
     "max_park_depth": 18,
     "stack_growths": 2
   },
@@ -50,7 +70,10 @@
     "forced_call_collections": 1,
     "forced_return_collections": 1,
     "registration_refusals": 16,
-    "quantum_2_retry_witness": [90, 88],
+    "quantum_2_retry_witness": [
+      90,
+      88
+    ],
     "asan_ubsan": "same trace counts; ASan emitted its stack-switch __asan_handle_no_return warning"
   },
   "queued_peer": {
@@ -63,7 +86,10 @@
     "pushes": 20212,
     "pops": 18302,
     "parks": 100,
-    "push_pop_cap_exits": [216, 99],
+    "push_pop_cap_exits": [
+      216,
+      99
+    ],
     "telemetry_note": "Entries are executor invocations, not frames. Product native_continuations and native_returns omit private Fib transitions."
   },
   "emitter": {
@@ -76,8 +102,8 @@
   },
   "suite_attestation": {
     "binary_sha256": {
-      "combined_amortized_mandel": "bbc8336fd85d77b714c9b5b45a96755af48a2a15ad7b375f08e95ab0dc37e219",
-      "combined_amortized_mandel_fib_frame": "4462745e979a4e3b312a6a71f8f0f9a675ac3500600cb840984a354b136f114e"
+      "combined_amortized_mandel": "4f4357de7ea5fc06fd41e07b01b4403e29a1bcd2657fdd429df95946da54a627",
+      "combined_amortized_mandel_fib_frame": "54157163f80b4110e56f8bbd40dc7529d0220c2063d631c3f87ebbf56c6b0dac"
     },
     "literal_suite_caller": "timeit",
     "literal_callee": "fib",
@@ -85,7 +111,9 @@
     "tail_frame_vm_only": true,
     "first_accepted_recursive_argument": 19,
     "control_breakpoint_hits": 0,
-    "production_direct_callees": ["_nff_collect"],
+    "production_direct_callees": [
+      "_nff_collect"
+    ],
     "production_indirect_calls": "one TLS lookup",
     "suite_rows_identical": 8,
     "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
@@ -107,5 +135,33 @@
       "combined_amortized": "474ddeac894125fb19f4129b26cfc5db7a3cedb7112cc08cc64bf3d4011817c5",
       "combined_amortized_mandel": "02f196372c91d5a660cd8860013f7ea20b8b8cde93bc88884469e5b93b8d3d06"
     }
+  },
+  "integration_revision": "d806dd22a",
+  "final_revision": "5629e59fd",
+  "scored_panel": {
+    "arm": "combined_amortized_mandel_fib_frame",
+    "control": "combined_amortized_mandel",
+    "cycles": 2,
+    "blocks": 18,
+    "fibonacci_ms": {
+      "control": 0.5355,
+      "arm": 0.194,
+      "julia": 0.0242
+    },
+    "fibonacci_pairs": {
+      "n": 18,
+      "wins": 18,
+      "median_ratio": 0.365
+    },
+    "other_rows_unchanged": true,
+    "suite_rows_identical": 8,
+    "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+    "process_ms": {
+      "control": 482.3325,
+      "arm": 481.7791,
+      "julia": 2025.894
+    },
+    "receipt": "build/fib-full-panel-final/results.json",
+    "note": "Scored on the final revision after moving the NV2 fallback macro outside the BENDER_AMALG guard; the executor logic is unchanged from the untimed proof."
   }
 }
