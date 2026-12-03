@@ -1,0 +1,42 @@
+# AI-authored static image admission. Match both decoded CFG and encoded
+# words; the runtime verifier independently checks the actual loaded def.
+(def- cfg '[(lds 1) (ltim 2 0 2) (jmpno 2 2) (ret 0) (subim 3 0 1)
+             (call1 4 1 3) (subim 3 0 2) (call1 5 1 3) (add 3 4 5) (ret 3)])
+(def- words [302 33554980 131614 3 16777991 50398292 33555207 50398548 84148998 771])
+
+(defn- same-elements? [a b]
+  (and (= (length a) (length b))
+       (every? (map (fn [i] (= (a i) (b i))) (range (length a))))))
+
+(defn eligible? [d]
+  (def ops (or (d :bytecode) []))
+  (and (= 1625030656 (d :flags))
+       (= 6 (d :slotcount))
+       (= 1 (d :arity) (d :min-arity) (d :max-arity))
+       (empty? (or (d :constants) []))
+       (empty? (or (d :defs) []))
+       (empty? (or (d :environments) []))
+       (not (or (d :vararg) (d :structarg) (d :namedargs)))
+       (same-elements? words (or (d :bytecode-words) []))
+       (= (length cfg) (length ops))
+       (every? (map (fn [i] (same-elements? (cfg i) (ops i))) (range (length cfg))))))
+
+# No new public entrypoint: only this opt-in image references the archive's
+# hidden immutable descriptor. No mkimage or marshaling changes.
+(def declaration
+  "\n/* fib-frame image descriptor */\nextern const BenderNativeCode bender_native_fib_frame_code;\n")
+(def publish
+  (string
+    "    /* fib-frame image publication begin */\n"
+    "    if (!bender_native_fib_frame_code.execute) {\n"
+    "        fputs(\"native_init: unsupported fib-frame runtime\\n\", stderr);\n"
+    "        exit(1);\n"
+    "    }\n"
+    "    int fib_registry_before = bender_native_registry_count();\n"
+    "    bender_native_registry_add(&bender_native_fib_frame_code);\n"
+    "    if (bender_native_registry_count() != fib_registry_before + 1) {\n"
+    "        fputs(\"native_init: fib-frame descriptor publication failed\\n\", stderr);\n"
+    "        exit(1);\n"
+    "    }\n"
+    "    fputs(\"native_init: fib-frame descriptor published\\n\", stderr);\n"
+    "    /* fib-frame image publication end */\n"))

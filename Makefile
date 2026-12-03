@@ -69,6 +69,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-dispatch.ben \
 	tools/callgraph-ffi-alias.ben \
 	tools/callgraph-executors.ben \
+	tools/native-fib-frame.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
@@ -233,6 +234,7 @@ BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h
 					src/core/symcache.h \
 					src/core/superops.h \
 					src/core/vm_gc_gate_impl.h \
+					src/core/vm_poll_impl.h src/core/native_fib_frame.h \
 					src/core/vm_superops.h \
 					src/core/vm_native_attach.h \
 					src/core/vm_ushr.h
@@ -302,6 +304,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_strict_fp.c \
 				   src/core/native_divide.c \
 				   src/core/native_captured_state.c \
+				   src/core/native_fib_frame.c \
 				   src/core/native_registry.c \
                    src/core/native_registry_v2.c \
                    src/core/native_activation_v2.c \

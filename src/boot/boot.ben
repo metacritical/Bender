@@ -6698,6 +6698,7 @@
   (var extrac @[])
   (var ldflags "")
   (var native false)
+  (var native-fib-frame false)
   (var size-opt false)
   (var release false)
   (var pack-upx false)
@@ -6727,6 +6728,7 @@
       (= a "-E") (do (set run-mode true) (++ i)
                      (while (< i n) (array/push appargs (in aotargs i)) (++ i)))
       (= a "--native") (do (set native true) (++ i))
+      (= a "--native-fib-frame") (do (set native-fib-frame true) (++ i))
       (= a "-Oz") (do (set size-opt true) (++ i))
       (= a "--release") (do (set release true) (++ i))
       (= a "--upx") (do (set pack-upx true) (++ i))
@@ -6749,6 +6751,18 @@
   # Refuse loudly rather than silently ignoring the flag.
   (when (and dce (not native))
     (aot-die "--dce requires --native (the dce-reachable gate runs in the native callgraph pass)"))
+  (when native-fib-frame
+    (def modes "--native-fib-frame requires --native --no-auto-pgo, without --pgo/--pgo-auto/--release/--dce")
+    (def host "--native-fib-frame needs a static macOS arm64 runtime and BENDER_NATIVE_EXECUTORS=1")
+    (cond (not native) (aot-die modes)
+          (not no-auto-pgo) (aot-die modes)
+          pgo (aot-die modes)
+          pgo-auto (aot-die modes)
+          release (aot-die modes)
+          dce (aot-die modes)
+          (not= :macos (os/which)) (aot-die host)
+          (not= :aarch64 (os/arch)) (aot-die host)
+          (not= "1" (os/getenv "BENDER_NATIVE_EXECUTORS")) (aot-die host)))
   (when (and size-opt (or only-c print-c run-mode))
     (aot-die "-Oz needs a real binary build (no -c/-S/-E)"))
   (when pack-upx
@@ -7195,6 +7209,7 @@
       (when (os/stat dce-excluded-file) (try (os/rm dce-excluded-file) ([_] nil)))
       (aot-run-tool tooldir "callgraph.ben"
                     [src ;inc-args ;profile-args "--emit-native-lib" ndir
+                     ;(if native-fib-frame ["--native-fib-frame"] [])
                      ;(if dce ["--dce"] [])
                      ;(if externs ["--externs" externs] [])])
       (aot-run-tool tooldir "mkimage.ben"
@@ -7694,11 +7709,13 @@
      "src/core/native_registry_internal.h"
      "src/core/native_strict_fp.h"
      "src/core/native_divide.h"
+     "src/core/native_fib_frame.h"
      "src/core/emit.h"
      "src/core/symcache.h"
      # AI-authored (bytecode increment 2): superinstruction support.
      "src/core/superops.h"
      "src/core/vm_gc_gate_impl.h"
+     "src/core/vm_poll_impl.h"
      "src/core/vm_superops.h"
      "src/core/tvec.h"
      "src/core/vm_tvec.h"
@@ -7733,6 +7750,7 @@
      "src/core/native_strict_fp.c"
      "src/core/native_divide.c"
      "src/core/native_captured_state.c"
+     "src/core/native_fib_frame.c"
      "src/core/native_registry.c"
      "src/core/native_registry_v2.c"
      "src/core/native_binding_v2.inc"

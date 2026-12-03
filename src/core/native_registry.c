@@ -49,6 +49,7 @@
 #endif
 #ifndef BENDER_AMALG
 #include "native_captured_state.h"
+#include "native_fib_frame.h"
 #endif
 
 /* AI-authored private registry synchronization. Descriptors and their referenced
@@ -139,6 +140,11 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
             default: return 0;
         }
     }
+#ifdef BENDER_NATIVE_FIB_FRAME_SUPPORTED
+    /* All ten words matched the hidden immutable descriptor above. This is
+     * a separate admission, not permission for generic executors to use lds. */
+    if (n == &bender_native_fib_frame_code) return d->environments_length == 0;
+#endif
     if (last && last->code == n && last->environments_length == d->environments_length) return 1;
     for (int32_t i = 0; i < n->length; i++) {
         switch (n->words[i] & 0xFF) {

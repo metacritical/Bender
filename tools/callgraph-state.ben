@@ -28,6 +28,7 @@
 # raylib story).
 (var emit-native-dir nil)
 (var emit-native-lib-dir nil)
+(var native-fib-frame-emit false)
 # B7.2 Part B, Piece 1c: --dce opts in to WRITING the dce-reachable
 # verdict out as dce-excluded.txt (next to native-names.txt) for
 # mkimage.ben to consume. Without it the gate at the end of this

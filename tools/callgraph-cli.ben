@@ -22,6 +22,8 @@
       (do (set emit-native-dir (args (+ i 1))) (++ i))
       (and (= a "--emit-native-lib") (< (+ i 1) (length args)))
       (do (set emit-native-lib-dir (args (+ i 1))) (++ i))
+      (= a "--native-fib-frame")
+      (set native-fib-frame-emit true)
       (= a "--dce")
       (set dce-emit true)
       (and (= a "--externs") (< (+ i 1) (length args)))
@@ -38,6 +40,13 @@
       (array/push filtered a))
     (++ i))
   (set args filtered)
+  # Do not spend gensyms before compiling the input on the default path.
+  (when native-fib-frame-emit
+    (def message "--native-fib-frame requires profile-free --emit-native-lib and BENDER_NATIVE_EXECUTORS=1")
+    (cond (not emit-native-lib-dir) (error message)
+          dce-emit (error message)
+          profile-file (error message)
+          (not= "1" (os/getenv "BENDER_NATIVE_EXECUTORS")) (error message)))
   (when externs-file
     # the externs file must define an `externs` dictionary binding
     (set externs (get (get (dofile externs-file) (quote externs)) :value))

@@ -5,8 +5,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from panel import NAMES, checked_rows, schedule, summarize
-from panel_build import arm_plan, selective_native
+from panel import NAMES, checked_rows, schedule, summarize, verify_installation
+from panel_build import FIB_PUBLISHED, arm_plan, selective_native, without_fib_frame
 from matrix_calls import transform as matrix_calls_transform
 
 
@@ -61,6 +61,31 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(matrix_calls_transform('(os/getenv "BENDER_SMALL_MATRIX_MODULE")'),
                          '(os/getenv "BENDER_AMORTIZED_MATRIX_MODULE")')
 
+    def test_fib_arm_requires_exact_publication_delta(self):
+        plain = "preamble\nvoid native_init(void) {\n}\n"
+        marked = plain.replace(
+            "void native_init(void) {\n",
+            "\n/* fib-frame image descriptor */\n"
+            "extern const BenderNativeCode bender_native_fib_frame_code;\n"
+            "void native_init(void) {\n"
+            "    /* fib-frame image publication begin */\n"
+            "    bender_native_registry_add(&bender_native_fib_frame_code);\n"
+            "    /* fib-frame image publication end */\n",
+        )
+        self.assertEqual(without_fib_frame(marked), plain)
+        with self.assertRaisesRegex(ValueError, "missing exact"):
+            without_fib_frame(marked.replace("bender_native_registry_add(&", "other(&"))
+        with self.assertRaisesRegex(ValueError, "one fib-frame publication block"):
+            without_fib_frame(plain)
+        build = dict(executor_manifest={"1": "mandel"}, refused_executor_ids={})
+        log = "native_init: available 1 frame executors\n"
+        self.assertEqual(verify_installation("control", log, build), [])
+        self.assertEqual(verify_installation("tier", log + FIB_PUBLISHED, dict(build, fib_frame={})), [])
+        with self.assertRaisesRegex(ValueError, "publication status"):
+            verify_installation("control", log + FIB_PUBLISHED, build)
+        with self.assertRaisesRegex(ValueError, "publication status"):
+            verify_installation("tier", log, dict(build, fib_frame={}))
+
     def test_suite_parser_rejects_absent_duplicate_or_nonpositive_rows(self):
         stdout = "".join(f"bender,{name},1.23\n" for name in NAMES)
         self.assertEqual(list(checked_rows("test", stdout, "bender")), list(NAMES))
@@ -93,7 +118,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(len(preceding), 30)
         self.assertEqual(set(preceding.values()), {1})
         arms.insert(-1, "combined_amortized")
-        arms.insert(-1, "combined_normal_mandel")
+        arms.insert(-1, "combined_amortized_mandel")
         blocks = list(schedule(arms, 2))
         self.assertEqual(len(blocks), 16)
         for cycle in (blocks[:8], blocks[8:]):
@@ -101,6 +126,15 @@ class PanelTest(unittest.TestCase):
                 self.assertEqual(Counter(position), Counter(arms))
         preceding = Counter(pair for order in blocks for pair in zip(order, order[1:]))
         self.assertEqual(len(preceding), 56)
+        self.assertEqual(set(preceding.values()), {2})
+        arms.insert(-1, "combined_amortized_mandel_fib_frame")
+        blocks = list(schedule(arms, 2))
+        self.assertEqual(len(blocks), 18)
+        for cycle in (blocks[:9], blocks[9:]):
+            for position in zip(*cycle, strict=True):
+                self.assertEqual(Counter(position), Counter(arms))
+        preceding = Counter(pair for order in blocks for pair in zip(order, order[1:]))
+        self.assertEqual(len(preceding), 72)
         self.assertEqual(set(preceding.values()), {2})
 
     def test_summary_preserves_pairing_not_difference_of_medians(self):
