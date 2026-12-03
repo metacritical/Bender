@@ -125,8 +125,14 @@ is historical context, not the control arm for this campaign.
     1,768 edges. Prefilled sort took 2.251 ms; the original full wrapper
     took 2.406 ms. The stack sample favors partition dispatch over a
     frame-only experiment. Guarded self-call linkage stays rejected.
-  - [ ] Test a resumable partition fast path against the original sort on
-    both full vectors, keeping collection reads, writes and poll sites exact.
+  - [x] Test [resumable numeric scans](../../bench/micro/aot-parity/array-scan/README.md)
+    on the original sort and a feature-threshold loop. The historical
+    cumulative quicksort row fell 2.309 → 1.775 ms (8/8 vs stock) and
+    the threshold diagnostic fell 34.5 → 18.75 µs (6/6). Both full sort
+    vectors and the VM park/peer gates passed. Writes and recursion
+    remain ordinary operations. The backend is opt-in and image-local.
+  - [ ] Remove the measured hook/packaging overhead and test a transferable
+    read/compare/write region before a production integration decision.
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a

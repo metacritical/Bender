@@ -1,0 +1,8 @@
+# AI-authored example. The sentinel is the first feature above the noise floor.
+(defn first-active [features floor]
+  (var i 0)
+  (while (<= (features i) floor) (++ i))
+  i)
+
+(defn main [&]
+  (print (first-active @[0.0 0.1 0.25 0.75] 0.25)))
