@@ -76,6 +76,27 @@ exact 1,177,795-byte print file unchanged. The disabled arm is also unchanged
 from the pre-change image. This is a three-launch probe, not the five-block
 panel. [Probe receipt](scalar-strip-default.json)
 
+### Native telemetry is off by default
+
+The per-operation work counters are now opt-in: `--aot --native` builds
+without them unless `--native-telemetry` is given. `--pgo` and `--pgo-auto`
+force them on because they collect evidence, and `--work-profile` refuses an
+image built without them. Same runtime, three launches per arm:
+
+| Row | Default (off) | `--native-telemetry` | Ratio |
+|---|---:|---:|---:|
+| Matrix multiply | 124.227 | 172.038 | 0.722 |
+| Print to file | 11.315 | 12.466 | 0.908 |
+| Quicksort | 1.430 | 1.566 | 0.913 |
+| Matrix statistics | 427.621 | 459.908 | 0.930 |
+| Mandelbrot | 0.186 | 0.192 | 0.969 |
+| Fibonacci | 0.533 | 0.542 | 0.983 |
+| Pi sum | 7.892 | 8.013 | 0.985 |
+| Parse | 0.090 | 0.091 | 0.989 |
+| **Total** | **573.29** | **654.82** | **0.876** |
+
+[Probe receipt](native-telemetry-default.json)
+
 ### Java and Fortran follow-up
 
 Java's jblas port could not load its native DGEMM implementation on this
