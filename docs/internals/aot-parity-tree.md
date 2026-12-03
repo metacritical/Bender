@@ -111,12 +111,18 @@ is historical context, not the control arm for this campaign.
     executable cut matrix statistics 57.33 → 43.84 ms (16/16 pairs, ratio
     0.760) and cost nothing on that row (median 1.002); process time fell
     575 → 491 ms (16/16). All eight rows stayed exact.
-  - [ ] Profile Fibonacci and quicksort frame cost for typed locals, smaller
-    frame headers and direct returns. Guarded self-call linkage stays
-    rejected (859 µs vs 485 µs VM). A
-    [design-only review](../../bench/micro/aot-parity/frame-tier-design.md)
-    recommends one falsification day on a real-frame single-executor
-    Fibonacci before any tier work; a shippable tier is weeks.
+  - [x] Falsify the real-frame Fibonacci tier before committing to it.
+    [Candidate A](../../bench/micro/aot-parity/self-call/frame-tier-a.md)
+    took 183.25 µs vs 489.50 µs for the VM (8/8 pairs, ratio 0.374) with
+    real frames and the original polls. The opt-in
+    [integrated arm](../../bench/micro/aot-parity/self-call/frame-integrated.md)
+    then cut the suite row 0.541 → 0.200 ms (18/18 pairs, ratio 0.369) on
+    the same archive; the other seven rows were unchanged and every result
+    stayed exact. It is still 8.3× Julia's 0.0242 ms and is one recognized
+    shape, not a general tier.
+  - [ ] Attribute quicksort partition and recursive-edge cost on the seeded
+    suite input. The 1,768-edge duplicate census is not the timed stream.
+    Guarded self-call linkage stays rejected (859 µs vs 485 µs VM).
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a
