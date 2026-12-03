@@ -256,6 +256,13 @@ are emitted as native kernels; other code remains on the VM. Build options inclu
 These options belong after \fB\-\-aot\fR; they are distinct from the
 interpreter options of the same spelling.
 .PP
+The default \fB\-\-jit=auto\fR permits guarded runtime specialization of
+hot arithmetic leaves on supported arm64 macOS launchers, including in native
+and PGO-built images. It requires no deployed compiler. \fB\-\-no-jit\fR
+omits that backend from the image and denies Bender's executable-memory FFI
+primitives. It does not disable bytecode evaluation, native AOT or offline PGO.
+For the source CLI put \fB\-\-no-jit\fR before the script.
+.PP
 \fB\-\-pgo\fR arguments explicitly collects a profile under a replayable
 workload and parity-checks a native candidate; \fB\-\-pgo-stdin\fR file
 captures its stdin. \fB\-\-no-auto-pgo\fR skips applying a cached profile

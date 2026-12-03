@@ -2022,12 +2022,15 @@ BENDER_CORE_FN(cfun_ffi_jitfn,
               "of `bytes` is architecture specific machine code that will be copied into executable memory.") {
     bender_sandbox_assert(BENDER_SANDBOX_FFI_JIT);
     bender_fixarity(argc, 1);
+#ifndef BENDER_FFI_JIT
+    (void) argv;
+    bender_panic("unsafe/jitfn not available on this platform");
+#else
     BenderByteView bytes = bender_getbytes(argv, 0);
 
     /* Quick hack to align to page boundary, we should query OS. FIXME */
     size_t alloc_size = ((size_t) bytes.len + FFI_PAGE_MASK) & ~FFI_PAGE_MASK;
 
-#ifdef BENDER_FFI_JIT
 #ifdef BENDER_EV
     BenderFFIJittedFn *fn = bender_abstract_threaded(&bender_type_ffijit, sizeof(BenderFFIJittedFn));
 #else
@@ -2069,8 +2072,6 @@ BENDER_CORE_FN(cfun_ffi_jitfn,
     fn->size = alloc_size;
     fn->function_pointer = ptr;
     return bender_wrap_abstract(fn);
-#else
-    bender_panic("unsafe/jitfn not available on this platform");
 #endif
 }
 
@@ -2346,6 +2347,10 @@ BENDER_CORE_FN(cfun_ffi_exec_alloc,
               "mappings live until process exit. Returns a raw pointer.") {
     bender_sandbox_assert(BENDER_SANDBOX_FFI_JIT);
     bender_fixarity(argc, 1);
+#ifndef BENDER_FFI_JIT
+    (void) argv;
+    bender_panic("unsafe/exec-alloc unavailable in a no-JIT runtime");
+#else
     size_t size = bender_getsize(argv, 0);
     size_t alloc_size = (size + FFI_PAGE_MASK) & ~FFI_PAGE_MASK;
     if (alloc_size == 0) alloc_size = FFI_PAGE_MASK + 1;
@@ -2363,6 +2368,7 @@ BENDER_CORE_FN(cfun_ffi_exec_alloc,
     if (ptr == MAP_FAILED) bender_panic("failed to memory map writable memory");
 #endif
     return bender_wrap_pointer(ptr);
+#endif
 }
 
 BENDER_CORE_FN(cfun_ffi_exec_protect,
@@ -2372,6 +2378,10 @@ BENDER_CORE_FN(cfun_ffi_exec_protect,
               "writes are done; writing afterwards faults. Returns nil.") {
     bender_sandbox_assert(BENDER_SANDBOX_FFI_JIT);
     bender_arity(argc, 2, 2);
+#ifndef BENDER_FFI_JIT
+    (void) argv;
+    bender_panic("unsafe/exec-protect unavailable in a no-JIT runtime");
+#else
     void *ptr = bender_getpointer(argv, 0);
     size_t size = bender_getsize(argv, 1);
     size_t alloc_size = (size + FFI_PAGE_MASK) & ~FFI_PAGE_MASK;
@@ -2387,6 +2397,7 @@ BENDER_CORE_FN(cfun_ffi_exec_protect,
         bender_panic("failed to make mapped memory executable");
 #endif
     return bender_wrap_nil();
+#endif
 }
 
 BENDER_CORE_FN(cfun_ffi_pointer_buffer,

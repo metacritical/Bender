@@ -1,5 +1,9 @@
 # Desktop JIT: implementation plan
 
+**Scope update:** this is the plan for the external Clang desktop harness.
+The [automatic image tier](auto-jit.md) is a separate, smaller in-process
+backend with no external compiler or live descriptor publication.
+
 **Implemented checkpoint:** the [opt-in arm64 macOS command](../../tools/desktop-jit/README.md)
 now transitions a real running owner VM from interpreted calls to a freshly
 compiled straight-line arithmetic leaf or bounded scalar reduction. It uses synchronous compilation

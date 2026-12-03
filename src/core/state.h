@@ -138,6 +138,9 @@ struct BenderVM {
      * gated by this flag. Read once on bender_init (and again after a
      * deinit/init cycle), not on every slab allocation or write barrier. */
     int trace_strict;
+    /* Launcher-owned, call-free numeric leaf tier. No executable-memory
+     * backend resides in the VM archive's interpreter object. */
+    int (*auto_jit_entry)(BenderFuncDef *, Bender *);
 
     /* AI-authored Tier-A leaf fallback authority. Current-VM only, rooted once
      * lazily; never copied into worker registry serialization. */

@@ -100,6 +100,7 @@ conf.set('BENDER_EV_NO_KQUEUE', not get_option('kqueue'))
 conf.set('BENDER_NO_INTERPRETER_INTERRUPT', not get_option('interpreter_interrupt'))
 conf.set('BENDER_NO_FFI', not get_option('ffi'))
 conf.set('BENDER_NO_FFI_JIT', not get_option('ffi_jit'))
+conf.set('BENDER_NO_JIT', not get_option('jit'))
 conf.set('BENDER_NO_FILEWATCH', not get_option('filewatch'))
 conf.set('BENDER_NO_CRYPTORAND', not get_option('cryptorand'))
 if get_option('os_name') != ''
@@ -445,7 +446,7 @@ endif
 # Installation
 install_data('lib/bender/thread.ben', install_dir : join_paths(bender_path, 'bender'))
 install_man('bender.1')
-install_headers('src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
+install_headers('src/include/bender-auto-jit.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 # Offline executor emitter and its import/optional scalar-strip dependencies.
 install_data(

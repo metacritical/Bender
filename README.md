@@ -57,9 +57,11 @@ development. It keeps the ergonomics of a dynamic language, but it does not
 stop at interpretation: it infers types, feeds typed code through an AOT
 compiler, and lowers it to native machine code.
 
-Ahead-of-time compilation is a deliberate choice, not a fallback. Most
-mainstream devices — iOS and Nintendo Switch among them — do not permit JIT
-compilation, so Bender treats AOT as the primary path to speed.
+Native AOT takes priority. On arm64 macOS, ordinary scripts and compiled
+images also use [automatic guarded leaf specialization](docs/internals/auto-jit.md)
+for eligible code left to the VM. `bender --aot app.ben --native --no-jit`
+builds an image without the runtime code generator; offline PGO still works.
+The automatic backend is excluded on iOS and Nintendo Switch targets.
 
 On arm64 macOS, `make desktop-jit` also builds a separate experimental
 command. `BENDER_JIT=clang build/bender-jit --threshold 1 --calls 32
@@ -229,7 +231,7 @@ and the [history](docs/internals/cross-language-history.md).
 
 ## Goals (imported from the original Bender attempt, ticked as landed)
 
-- [x] Nimble startup times, no JIT by default (AOT images, fast binaries)
+- [x] Self-contained AOT images, with a hard `--no-jit` build option
 - [~] As fast as or faster than Lua (native AOT beats Lua 5.5 on every ttfx effect; LuaJIT still ahead)
 - [x] Type inference: call-site widening + fixpoint over `{:hint}` contracts (not Hindley-Milner — no unification-based principal types; the PGO loop supplies what widening alone cannot)
 - [x] Immutable data structures (tuple/struct)
@@ -242,8 +244,8 @@ and the [history](docs/internals/cross-language-history.md).
 - [~] Efficient GC (non-moving slab mark-sweep with scoped minors; sweep/drain work continues)
 - [x] Designed with game development in mind (raylib proven end to end)
 - [~] Cross platform (macOS/Linux/Windows build; mobile/consoles later)
-- [~] Optional desktop JIT for closed arithmetic leaves and bounded reductions;
-  general programs still use the interpreter or AOT
+- [~] Automatic JIT for eligible residual arithmetic leaves on arm64 macOS;
+  separate Clang-based desktop experiments also cover bounded reductions
 - [ ] Faster than Chez by a factor of 3 at least (unmeasured)
 - [x] Ease of use over dogma and tradition
 - [~] Profiler and database for type detection (collector + dump shipped; seeded widening next)

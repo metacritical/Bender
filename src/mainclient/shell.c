@@ -23,8 +23,12 @@
 #if !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200112L
 #endif
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE
+#endif
 
 #include <bender.h>
+#include <bender-auto-jit.h>
 #include <errno.h>
 #include <assert.h>
 
@@ -1255,6 +1259,17 @@ int main(int argc, char **argv) {
 
     /* Set up VM */
     bender_init();
+    if (argc > 1 && !strcmp(argv[1], "--no-jit")) {
+        bender_sandbox(BENDER_SANDBOX_FFI_JIT);
+        if (argc > 2 && !strcmp(argv[2], "--aot")) {
+            argv[1] = argv[2]; argv[2] = "--no-jit";
+        } else {
+            memmove(argv + 1, argv + 2, (size_t)(argc - 1) * sizeof(*argv));
+            --argc;
+        }
+    } else {
+        bender_auto_jit_start();
+    }
 
     /* Replace original getline with new line getter */
     BenderTable *replacements = bender_table(0);

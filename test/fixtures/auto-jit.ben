@@ -1,0 +1,10 @@
+# AI-authored residual target: this function does not exist in the AOT image.
+(defn main [&]
+  (def calc (eval-string "(fn [x y] (- (+ (- (+ (- (+ (- (+ (* (+ x y) (- x y) y) x) x) x) x) x) x) x) x))"))
+  (var total 0)
+  (for i 0 4096 (+= total (calc (band i 63) 2)))
+  (assert (= total 10891264))
+  # Outside the speculative range; fallback must compute or throw exactly once.
+  (assert (= (calc 300 1) 89999))
+  (assert (try (do (calc :unexpected 1) false) ([err] (string? err))))
+  (print total))

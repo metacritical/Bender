@@ -204,8 +204,16 @@ extern "C" {
 #endif
 
 /* If FFI is enabled and FFI-JIT is not disabled... */
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if defined(__SWITCH__) || defined(__NX__) || defined(NN_PLATFORM_NX) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+#ifndef BENDER_NO_JIT
+#define BENDER_NO_JIT
+#endif
+#endif
 #ifdef BENDER_FFI
-#ifndef BENDER_NO_FFI_JIT
+#if !defined(BENDER_NO_FFI_JIT) && !defined(BENDER_NO_JIT)
 #define BENDER_FFI_JIT
 #endif
 #endif
