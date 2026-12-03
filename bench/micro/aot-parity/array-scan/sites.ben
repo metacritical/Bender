@@ -1,0 +1,18 @@
+# AI-authored adapter to the ordinary whole-program compiler analysis. Do not
+# evaluate the user's benchmark to discover loops. Names are for reporting only.
+(def args (dyn :args))
+(def env (make-env))
+(put env *args* [(args 1) (args 2)])
+(dofile (args 1) :env env :exit true)
+(def out (file/open (args 3) :w))
+(eachp [id info] (((env 'defs) :ref) 0)
+  (def d (info :d))
+  (def bc (d :bytecode))
+  (def words (d :bytecode-words))
+  (when (and words (= (length words) (length bc)))
+    (def name (string/join (map |(string/format "%02x" $) (string/bytes (string (d :name))))))
+    (file/write out (string "D\t" id "\t" name "\n"))
+    (eachp [pc ins] bc
+      (file/write out (string "I\t" pc "\t" (string/format "%.0f" (words pc)) "\t"
+                              (string/join (map string ins) " ") "\n")))))
+(file/close out)
