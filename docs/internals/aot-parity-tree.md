@@ -139,6 +139,9 @@ is historical context, not the control arm for this campaign.
   - [x] [Packed feature batches](../../bench/micro/aot-parity/feature-batches/README.md):
     computation improved, but packing from records raised peak RSS and
     limited end-to-end gains. Test direct construction next.
+  - [x] [Screen exact RNG scaling, matrix cursor carry, and decimal formatting](../../bench/micro/aot-parity/rng-scale/README.md)
+    across the eight rows. Cursor carry improved matrix statistics in 12/12
+    pairs with identical product credits and full output.
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a

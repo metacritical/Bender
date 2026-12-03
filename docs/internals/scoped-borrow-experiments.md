@@ -51,4 +51,53 @@ explicit cleanup on success, error and cancellation.
    and time per element. In at least 20 interleaved paired runs, require a
    median gain of at least 5% on long scans versus the previous variant
    (paired 95% interval above zero) and no median regression over 2% on
-   short scans or the fallback control. Drop a variant that misses its gate.
+    short scans or the fallback control. Drop a variant that misses its gate.
+
+## Would immutable collections or type hints change this decision?
+
+**Immutability helps with mutation, not lifetime.** Several readers can share
+an immutable vector without invalidating one another by resizing it. A
+persistent update can still share most of the old vector's nodes; neither
+version uniquely owns those nodes. An immutable container can also contain a
+mutable value. Finally, a GC implementation can move even an immutable object.
+Stable contents, a live owner, a stable address, and permission to write are
+four separate facts. In Bender, an ordinary array or buffer does not even
+promise stable contents.
+
+Consider two names for the same array. A `:mut` hint on the first would not
+stop a closure from using the second to grow its backing store. A hint can
+**request** a fast path; it cannot certify uniqueness, disjoint ranges, lane
+confinement, bounds, or the effects of a callee. Dynamic values can continue
+to be ordinary traced, boxed values. There is no need to switch them to
+reference counting. An unproved optimization must fall back with the same
+observable semantics, rather than turn a previously legal alias into an error.
+
+[Clojure transients](https://clojure.org/reference/transients) are an instructive
+API: construction can share structure, callers must use the transient returned
+by an operation, access must be isolated, and using the transient after
+`persistent!` is invalid. This is not a proof that exactly one reference exists
+or that it dies at the end of a `let`. Likewise a Rust move transfers a value;
+moving a handle is not a proof that the allocation it refers to can be freed.
+An atom mediates changes to its reference; it does not confer an exclusive
+borrow of every object reachable through it.
+
+**Where the verifier would sit.** For Bender's register bytecode, try facts
+about existing slots in a native-region plan before adding any serialized
+`Borrow`/`Drop` opcodes. For example, after a checked entry a transient
+compiler fact might read `read(owner=slot A, index in [lo,hi))`. Drop it at
+an unknown call, overwrite of A, incoming edge without that proof, or a park;
+rederive it from the actual frame on resume. A write needs a separate proof
+about conflicting access and all store effects. A local that cannot escape
+and is freshly allocated is a better first write candidate than a mutable
+parameter with unknown aliases.
+
+The [eBPF verifier](https://docs.kernel.org/bpf/verifier.html) is a precedent
+for tracking pointer provenance, ranges and invalidating operations in a
+restricted instruction set. Move's reference safety is backed by its value
+and bytecode rules. Neither implies that arbitrary dynamic calls, untrusted
+native code, or FFI pointers become safe, or that every bounds check or GC
+write barrier disappears. For Bender, also measure verifier time, retained
+metadata and cold startup; there is no universal quadratic verification cost.
+The practical decision remains H1 then H2, on a real kernel, before adding
+ownership syntax, changing persistent collections, or widening the unsafe FFI
+boundary.
