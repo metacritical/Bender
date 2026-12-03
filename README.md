@@ -397,6 +397,8 @@ See the examples directory for all provided example programs.
 
 ## Documentation
 
+* [JIT backends and internals](docs/jit.md): default ARM64, in-memory TinyCC,
+  Clang dylibs, the live executor experiment, and the LLVM ORC research branch.
 * [Pipeline macros in `bender/thread`](docs/bender-thread.md): optional
   nil-aware and conditional pipelines for the interpreter and AOT.
 * Upstream Janet's [introduction](https://janet-lang.org/docs/index.html) and

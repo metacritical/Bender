@@ -1,0 +1,967 @@
+{
+  "authorship": "AI-authored same-host historical/current million-fiber rerun.",
+  "baseline": "433ab24810627fdbc7908a3748a0c059ce069bb9",
+  "revision": "93cf9ba4b7d85c93f352fcf4af5c5e0ad019a8ef",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+  "workload_sha256": "b7cb49ac7460076a2299b12fa3f49776aaf8c2925d847f661d37fd2bb7d23ca8",
+  "arm_sha256": {
+    "archived": "e5e7e037753631222606251d81d22e401af5ab66fde695296657fb7836c05481",
+    "current": "724864199ee52c669b21af89d3e60d5032d847fd98556f7a7d313424bac3d3aa"
+  },
+  "witness_sha256": {
+    "archived": "fb1ea3340aeed5d7262af6e6232df16459ebfc2f79bcfb2435ecbb4f79fb9f46",
+    "current": "f80a1f4d4f87424720b9b4d705d4f5e3926805eb7b7b174e3590fa0e89079a4c"
+  },
+  "before": {
+    "utc": "2026-12-03T11:45:38+00:00",
+    "load": [
+      3.66943359375,
+      4.3564453125,
+      5.4306640625
+    ],
+    "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 31%",
+    "free_percent": 31,
+    "swap": "total = 11264.00M  used = 9610.44M  free = 1653.56M  (encrypted)"
+  },
+  "after": {
+    "utc": "2026-12-03T11:46:27+00:00",
+    "load": [
+      6.12841796875,
+      4.88134765625,
+      5.5595703125
+    ],
+    "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 37%",
+    "free_percent": 37,
+    "swap": "total = 11264.00M  used = 10734.44M  free = 529.56M  (encrypted)"
+  },
+  "comparisons": {
+    "archived": {
+      "spawn_ms": {
+        "off_median": 1263.5,
+        "on_median": 1141.5,
+        "on_wins": 4,
+        "paired_geomean_on_over_off": 0.9461689823841694,
+        "exploratory_95pct_paired_interval": [
+          0.8643846427601,
+          1.0356914028079938
+        ]
+      },
+      "wave_ms": {
+        "off_median": 935.5,
+        "on_median": 1034.5,
+        "on_wins": 2,
+        "paired_geomean_on_over_off": 1.119705136630495,
+        "exploratory_95pct_paired_interval": [
+          0.9360363473068583,
+          1.3394133642394825
+        ]
+      },
+      "total_ms": {
+        "off_median": 2187.0,
+        "on_median": 2208.5,
+        "on_wins": 1,
+        "paired_geomean_on_over_off": 1.0166632525742392,
+        "exploratory_95pct_paired_interval": [
+          0.9851948430523834,
+          1.0491368041802407
+        ]
+      },
+      "wall_s": {
+        "off_median": 2.413139208452776,
+        "on_median": 2.662303375080228,
+        "on_wins": 1,
+        "paired_geomean_on_over_off": 1.0702383799996624,
+        "exploratory_95pct_paired_interval": [
+          0.91222138826259,
+          1.2556274219856227
+        ]
+      },
+      "peak_rss_bytes": {
+        "off_median": 1801175040.0,
+        "on_median": 1792507904.0,
+        "on_wins": 4,
+        "paired_geomean_on_over_off": 0.9876110501591674,
+        "exploratory_95pct_paired_interval": [
+          0.9648365972353274,
+          1.0109230818890627
+        ]
+      }
+    },
+    "jit-off": {
+      "spawn_ms": {
+        "off_median": 1157.0,
+        "on_median": 1141.5,
+        "on_wins": 3,
+        "paired_geomean_on_over_off": 0.9933273941807467,
+        "exploratory_95pct_paired_interval": [
+          0.9540838631931762,
+          1.0341850963997832
+        ]
+      },
+      "wave_ms": {
+        "off_median": 669.0,
+        "on_median": 1034.5,
+        "on_wins": 2,
+        "paired_geomean_on_over_off": 1.4331668740566679,
+        "exploratory_95pct_paired_interval": [
+          0.9945674876742183,
+          2.06518643968197
+        ]
+      },
+      "total_ms": {
+        "off_median": 1826.0,
+        "on_median": 2208.5,
+        "on_wins": 2,
+        "paired_geomean_on_over_off": 1.1516843384218296,
+        "exploratory_95pct_paired_interval": [
+          0.9809012284277177,
+          1.3522022166209038
+        ]
+      },
+      "wall_s": {
+        "off_median": 2.1193542710971087,
+        "on_median": 2.662303375080228,
+        "on_wins": 2,
+        "paired_geomean_on_over_off": 1.1119920713998706,
+        "exploratory_95pct_paired_interval": [
+          0.8584141883172055,
+          1.440477549981091
+        ]
+      },
+      "peak_rss_bytes": {
+        "off_median": 1823367168.0,
+        "on_median": 1792507904.0,
+        "on_wins": 4,
+        "paired_geomean_on_over_off": 1.0049359051880737,
+        "exploratory_95pct_paired_interval": [
+          0.962296129448075,
+          1.0494650686326663
+        ]
+      }
+    }
+  },
+  "n": 1000000,
+  "hardware": "hw.model: Mac14,10\nhw.memsize: 17179869184\nhw.ncpu: 12",
+  "smoke": {
+    "archived": {
+      "n": 100000,
+      "stdout": "fibers=100000 result=100000\n",
+      "phase": {
+        "spawn_ms": 134,
+        "wave_ms": 37,
+        "total_ms": 171
+      },
+      "wall_s": 0.21036233403719962,
+      "user_s": 0.1706,
+      "sys_s": 0.015999,
+      "peak_rss_bytes": 200966144,
+      "counts": null,
+      "env_overrides": {
+        "BENDER_NO_PROFILE": "1",
+        "BENDER_LANES": "0",
+        "BENDER_HASHSEED": "wave-screen-00",
+        "BENDER_ROOT_TURN_REUSE": "0"
+      },
+      "before": {
+        "utc": "2026-12-03T11:45:38+00:00",
+        "load": [
+          3.66943359375,
+          4.3564453125,
+          5.4306640625
+        ],
+        "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 31%",
+        "free_percent": 31,
+        "swap": "total = 11264.00M  used = 9610.44M  free = 1653.56M  (encrypted)"
+      },
+      "stderr": "fibers=100000 result=100000 spawn_ms=134 wave_ms=37 total_ms=171\n"
+    },
+    "auto": {
+      "n": 100000,
+      "stdout": "fibers=100000 result=100000\n",
+      "phase": {
+        "spawn_ms": 174,
+        "wave_ms": 38,
+        "total_ms": 211
+      },
+      "wall_s": 0.9786606249399483,
+      "user_s": 0.206728,
+      "sys_s": 0.025622,
+      "peak_rss_bytes": 201572352,
+      "counts": null,
+      "env_overrides": {
+        "BENDER_NO_PROFILE": "1",
+        "BENDER_LANES": "0",
+        "BENDER_HASHSEED": "wave-screen-00",
+        "BENDER_ROOT_TURN_REUSE": "0"
+      },
+      "before": {
+        "utc": "2026-12-03T11:45:38+00:00",
+        "load": [
+          3.66943359375,
+          4.3564453125,
+          5.4306640625
+        ],
+        "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 31%",
+        "free_percent": 31,
+        "swap": "total = 11264.00M  used = 9610.44M  free = 1653.56M  (encrypted)"
+      },
+      "stderr": "fibers=100000 result=100000 spawn_ms=174 wave_ms=38 total_ms=211\n"
+    },
+    "jit-off": {
+      "n": 100000,
+      "stdout": "fibers=100000 result=100000\n",
+      "phase": {
+        "spawn_ms": 135,
+        "wave_ms": 35,
+        "total_ms": 170
+      },
+      "wall_s": 0.19123258395120502,
+      "user_s": 0.16357,
+      "sys_s": 0.021216,
+      "peak_rss_bytes": 201064448,
+      "counts": null,
+      "env_overrides": {
+        "BENDER_NO_PROFILE": "1",
+        "BENDER_LANES": "0",
+        "BENDER_HASHSEED": "wave-screen-00",
+        "BENDER_ROOT_TURN_REUSE": "0",
+        "BENDER_JIT": "off"
+      },
+      "before": {
+        "utc": "2026-12-03T11:45:39+00:00",
+        "load": [
+          3.69580078125,
+          4.35009765625,
+          5.421875
+        ],
+        "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 32%",
+        "free_percent": 32,
+        "swap": "total = 11264.00M  used = 9610.44M  free = 1653.56M  (encrypted)"
+      },
+      "stderr": "fibers=100000 result=100000 spawn_ms=135 wave_ms=35 total_ms=170\n"
+    }
+  },
+  "blocks": [
+    {
+      "order": [
+        "archived",
+        "auto",
+        "jit-off"
+      ],
+      "rows": {
+        "archived": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1237,
+            "wave_ms": 632,
+            "total_ms": 1869
+          },
+          "wall_s": 2.052463416941464,
+          "user_s": 1.519674,
+          "sys_s": 0.40729699999999996,
+          "peak_rss_bytes": 1836040192,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-00",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:45:39+00:00",
+            "load": [
+              3.69580078125,
+              4.35009765625,
+              5.421875
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 32%",
+            "free_percent": 32,
+            "swap": "total = 11264.00M  used = 9610.44M  free = 1653.56M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1237 wave_ms=632 total_ms=1869\n"
+        },
+        "auto": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1023,
+            "wave_ms": 918,
+            "total_ms": 1941
+          },
+          "wall_s": 2.1400584171060473,
+          "user_s": 1.450064,
+          "sys_s": 0.487096,
+          "peak_rss_bytes": 1789018112,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-00",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:45:41+00:00",
+            "load": [
+              3.69580078125,
+              4.35009765625,
+              5.421875
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 27%",
+            "free_percent": 27,
+            "swap": "total = 11264.00M  used = 10020.69M  free = 1243.31M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1023 wave_ms=918 total_ms=1941\n"
+        },
+        "jit-off": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1013,
+            "wave_ms": 513,
+            "total_ms": 1527
+          },
+          "wall_s": 1.9444150000344962,
+          "user_s": 1.4273,
+          "sys_s": 0.409335,
+          "peak_rss_bytes": 1848279040,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-00",
+            "BENDER_ROOT_TURN_REUSE": "0",
+            "BENDER_JIT": "off"
+          },
+          "before": {
+            "utc": "2026-12-03T11:45:43+00:00",
+            "load": [
+              3.4794921875,
+              4.29443359375,
+              5.3955078125
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 27%",
+            "free_percent": 27,
+            "swap": "total = 11264.00M  used = 10025.75M  free = 1238.25M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1013 wave_ms=513 total_ms=1527\n"
+        }
+      }
+    },
+    {
+      "order": [
+        "auto",
+        "jit-off",
+        "archived"
+      ],
+      "rows": {
+        "auto": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1018,
+            "wave_ms": 1018,
+            "total_ms": 2035
+          },
+          "wall_s": 2.2150426669977605,
+          "user_s": 1.444603,
+          "sys_s": 0.527281,
+          "peak_rss_bytes": 1802452992,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-01",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:45:45+00:00",
+            "load": [
+              3.4794921875,
+              4.29443359375,
+              5.3955078125
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 28%",
+            "free_percent": 28,
+            "swap": "total = 11264.00M  used = 10067.31M  free = 1196.69M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1018 wave_ms=1018 total_ms=2035\n"
+        },
+        "jit-off": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1022,
+            "wave_ms": 515,
+            "total_ms": 1537
+          },
+          "wall_s": 1.8494447921402752,
+          "user_s": 1.45018,
+          "sys_s": 0.32466,
+          "peak_rss_bytes": 1830961152,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-01",
+            "BENDER_ROOT_TURN_REUSE": "0",
+            "BENDER_JIT": "off"
+          },
+          "before": {
+            "utc": "2026-12-03T11:45:48+00:00",
+            "load": [
+              3.4794921875,
+              4.29443359375,
+              5.3955078125
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 30%",
+            "free_percent": 30,
+            "swap": "total = 11264.00M  used = 10059.31M  free = 1204.69M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1022 wave_ms=515 total_ms=1537\n"
+        },
+        "archived": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1097,
+            "wave_ms": 915,
+            "total_ms": 2012
+          },
+          "wall_s": 2.1986510418355465,
+          "user_s": 1.501537,
+          "sys_s": 0.474027,
+          "peak_rss_bytes": 1789919232,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-01",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:45:49+00:00",
+            "load": [
+              3.44091796875,
+              4.2724609375,
+              5.38134765625
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 29%",
+            "free_percent": 29,
+            "swap": "total = 11264.00M  used = 10059.31M  free = 1204.69M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1097 wave_ms=915 total_ms=2012\n"
+        }
+      }
+    },
+    {
+      "order": [
+        "jit-off",
+        "archived",
+        "auto"
+      ],
+      "rows": {
+        "jit-off": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1012,
+            "wave_ms": 446,
+            "total_ms": 1458
+          },
+          "wall_s": 1.785469084046781,
+          "user_s": 1.44274,
+          "sys_s": 0.297118,
+          "peak_rss_bytes": 1867661312,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-02",
+            "BENDER_ROOT_TURN_REUSE": "0",
+            "BENDER_JIT": "off"
+          },
+          "before": {
+            "utc": "2026-12-03T11:45:52+00:00",
+            "load": [
+              3.44091796875,
+              4.2724609375,
+              5.38134765625
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 29%",
+            "free_percent": 29,
+            "swap": "total = 11264.00M  used = 10059.31M  free = 1204.69M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1012 wave_ms=446 total_ms=1458\n"
+        },
+        "archived": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1033,
+            "wave_ms": 808,
+            "total_ms": 1841
+          },
+          "wall_s": 2.035018582828343,
+          "user_s": 1.470511,
+          "sys_s": 0.42133499999999996,
+          "peak_rss_bytes": 1804435456,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-02",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:45:53+00:00",
+            "load": [
+              3.2451171875,
+              4.2177734375,
+              5.35546875
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 29%",
+            "free_percent": 29,
+            "swap": "total = 11264.00M  used = 10059.31M  free = 1204.69M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1033 wave_ms=808 total_ms=1841\n"
+        },
+        "auto": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1019,
+            "wave_ms": 915,
+            "total_ms": 1934
+          },
+          "wall_s": 2.961556958965957,
+          "user_s": 1.511465,
+          "sys_s": 0.9355899999999999,
+          "peak_rss_bytes": 1832009728,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-02",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:45:55+00:00",
+            "load": [
+              3.2451171875,
+              4.2177734375,
+              5.35546875
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 28%",
+            "free_percent": 28,
+            "swap": "total = 11264.00M  used = 10059.31M  free = 1204.69M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1019 wave_ms=915 total_ms=1934\n"
+        }
+      }
+    },
+    {
+      "order": [
+        "jit-off",
+        "auto",
+        "archived"
+      ],
+      "rows": {
+        "jit-off": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1329,
+            "wave_ms": 1185,
+            "total_ms": 2514
+          },
+          "wall_s": 3.400766332866624,
+          "user_s": 1.816783,
+          "sys_s": 1.027338,
+          "peak_rss_bytes": 1662156800,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-03",
+            "BENDER_ROOT_TURN_REUSE": "0",
+            "BENDER_JIT": "off"
+          },
+          "before": {
+            "utc": "2026-12-03T11:45:58+00:00",
+            "load": [
+              4.10595703125,
+              4.3798828125,
+              5.40576171875
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 26%",
+            "free_percent": 26,
+            "swap": "total = 11264.00M  used = 10606.19M  free = 657.81M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1329 wave_ms=1185 total_ms=2514\n"
+        },
+        "auto": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1260,
+            "wave_ms": 1177,
+            "total_ms": 2437
+          },
+          "wall_s": 2.791190167190507,
+          "user_s": 1.7570759999999999,
+          "sys_s": 0.739331,
+          "peak_rss_bytes": 1726545920,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-03",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:46:02+00:00",
+            "load": [
+              4.10595703125,
+              4.3798828125,
+              5.40576171875
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 28%",
+            "free_percent": 28,
+            "swap": "total = 11264.00M  used = 10606.19M  free = 657.81M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1260 wave_ms=1177 total_ms=2437\n"
+        },
+        "archived": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1406,
+            "wave_ms": 956,
+            "total_ms": 2362
+          },
+          "wall_s": 2.776785457972437,
+          "user_s": 1.8386069999999999,
+          "sys_s": 0.655685,
+          "peak_rss_bytes": 1796718592,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-03",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:46:05+00:00",
+            "load": [
+              5.85888671875,
+              4.73876953125,
+              5.5263671875
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 26%",
+            "free_percent": 26,
+            "swap": "total = 11264.00M  used = 10606.19M  free = 657.81M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1406 wave_ms=956 total_ms=2362\n"
+        }
+      }
+    },
+    {
+      "order": [
+        "archived",
+        "jit-off",
+        "auto"
+      ],
+      "rows": {
+        "archived": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1290,
+            "wave_ms": 1084,
+            "total_ms": 2374
+          },
+          "wall_s": 2.6276273750700057,
+          "user_s": 1.784607,
+          "sys_s": 0.599077,
+          "peak_rss_bytes": 1797914624,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-04",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:46:07+00:00",
+            "load": [
+              5.85888671875,
+              4.73876953125,
+              5.5263671875
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 26%",
+            "free_percent": 26,
+            "swap": "total = 11264.00M  used = 10606.19M  free = 657.81M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1290 wave_ms=1084 total_ms=2374\n"
+        },
+        "jit-off": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1387,
+            "wave_ms": 1126,
+            "total_ms": 2513
+          },
+          "wall_s": 2.9322050830814987,
+          "user_s": 1.855191,
+          "sys_s": 0.7759969999999999,
+          "peak_rss_bytes": 1668005888,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-04",
+            "BENDER_ROOT_TURN_REUSE": "0",
+            "BENDER_JIT": "off"
+          },
+          "before": {
+            "utc": "2026-12-03T11:46:10+00:00",
+            "load": [
+              6.1904296875,
+              4.82568359375,
+              5.55224609375
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 25%",
+            "free_percent": 25,
+            "swap": "total = 11264.00M  used = 10636.75M  free = 627.25M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1387 wave_ms=1126 total_ms=2513\n"
+        },
+        "auto": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1322,
+            "wave_ms": 1060,
+            "total_ms": 2382
+          },
+          "wall_s": 2.644511917140335,
+          "user_s": 1.7998129999999999,
+          "sys_s": 0.610028,
+          "peak_rss_bytes": 1794637824,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-04",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:46:13+00:00",
+            "load": [
+              6.1904296875,
+              4.82568359375,
+              5.55224609375
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 25%",
+            "free_percent": 25,
+            "swap": "total = 11264.00M  used = 10766.44M  free = 497.56M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1322 wave_ms=1060 total_ms=2382\n"
+        }
+      }
+    },
+    {
+      "order": [
+        "auto",
+        "archived",
+        "jit-off"
+      ],
+      "rows": {
+        "auto": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1356,
+            "wave_ms": 1051,
+            "total_ms": 2406
+          },
+          "wall_s": 2.680094833020121,
+          "user_s": 1.812764,
+          "sys_s": 0.5928019999999999,
+          "peak_rss_bytes": 1790377984,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-05",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:46:16+00:00",
+            "load": [
+              6.1748046875,
+              4.8447265625,
+              5.5546875
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 27%",
+            "free_percent": 27,
+            "swap": "total = 11264.00M  used = 10766.44M  free = 497.56M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1356 wave_ms=1051 total_ms=2406\n"
+        },
+        "archived": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1314,
+            "wave_ms": 1175,
+            "total_ms": 2489
+          },
+          "wall_s": 2.7581862499937415,
+          "user_s": 1.8397189999999999,
+          "sys_s": 0.607684,
+          "peak_rss_bytes": 1843675136,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-05",
+            "BENDER_ROOT_TURN_REUSE": "0"
+          },
+          "before": {
+            "utc": "2026-12-03T11:46:18+00:00",
+            "load": [
+              6.40087890625,
+              4.91357421875,
+              5.57470703125
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 28%",
+            "free_percent": 28,
+            "swap": "total = 11264.00M  used = 10758.44M  free = 505.56M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1314 wave_ms=1175 total_ms=2489\n"
+        },
+        "jit-off": {
+          "n": 1000000,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "phase": {
+            "spawn_ms": 1292,
+            "wave_ms": 823,
+            "total_ms": 2115
+          },
+          "wall_s": 2.2942935421597213,
+          "user_s": 1.740271,
+          "sys_s": 0.438421,
+          "peak_rss_bytes": 1815773184,
+          "counts": null,
+          "env_overrides": {
+            "BENDER_NO_PROFILE": "1",
+            "BENDER_LANES": "0",
+            "BENDER_HASHSEED": "wave-screen-05",
+            "BENDER_ROOT_TURN_REUSE": "0",
+            "BENDER_JIT": "off"
+          },
+          "before": {
+            "utc": "2026-12-03T11:46:21+00:00",
+            "load": [
+              6.40087890625,
+              4.91357421875,
+              5.57470703125
+            ],
+            "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 29%",
+            "free_percent": 29,
+            "swap": "total = 11264.00M  used = 10750.44M  free = 513.56M  (encrypted)"
+          },
+          "stderr": "fibers=1000000 result=1000000 spawn_ms=1292 wave_ms=823 total_ms=2115\n"
+        }
+      }
+    }
+  ],
+  "witness": {
+    "archived": {
+      "n": 1000000,
+      "stdout": "fibers=1000000 result=1000000\n",
+      "phase": {
+        "spawn_ms": 1053,
+        "wave_ms": 498,
+        "total_ms": 1551
+      },
+      "wall_s": 1.7739948329981416,
+      "user_s": 1.516206,
+      "sys_s": 0.203649,
+      "peak_rss_bytes": 1871790080,
+      "counts": {
+        "root_driver_calls": 1,
+        "specialized_entries": 0,
+        "resumes": 2015077,
+        "event_waits": 1000001,
+        "normal_completions": 1000001,
+        "quantum_requeues": 15075,
+        "uncontested_requeues": 0,
+        "restarts": 0
+      },
+      "env_overrides": {
+        "BENDER_NO_PROFILE": "1",
+        "BENDER_LANES": "0",
+        "BENDER_HASHSEED": "wave-screen-00",
+        "BENDER_ROOT_TURN_REUSE": "0"
+      },
+      "before": {
+        "utc": "2026-12-03T11:46:23+00:00",
+        "load": [
+          6.12841796875,
+          4.88134765625,
+          5.5595703125
+        ],
+        "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 31%",
+        "free_percent": 31,
+        "swap": "total = 11264.00M  used = 10750.44M  free = 513.56M  (encrypted)"
+      },
+      "stderr": "fibers=1000000 result=1000000 spawn_ms=1053 wave_ms=498 total_ms=1551\nwave-count 1 0 2015077 1000001 1000001 15075 0 0\n"
+    },
+    "auto": {
+      "n": 1000000,
+      "stdout": "fibers=1000000 result=1000000\n",
+      "phase": {
+        "spawn_ms": 1084,
+        "wave_ms": 468,
+        "total_ms": 1552
+      },
+      "wall_s": 2.246755125001073,
+      "user_s": 1.497736,
+      "sys_s": 0.238225,
+      "peak_rss_bytes": 1871708160,
+      "counts": {
+        "root_driver_calls": 1,
+        "specialized_entries": 0,
+        "resumes": 2015077,
+        "event_waits": 1000001,
+        "normal_completions": 1000001,
+        "quantum_requeues": 15075,
+        "uncontested_requeues": 0,
+        "restarts": 0
+      },
+      "env_overrides": {
+        "BENDER_NO_PROFILE": "1",
+        "BENDER_LANES": "0",
+        "BENDER_HASHSEED": "wave-screen-00",
+        "BENDER_ROOT_TURN_REUSE": "0",
+        "BENDER_JIT_REPORT": "1"
+      },
+      "before": {
+        "utc": "2026-12-03T11:46:25+00:00",
+        "load": [
+          6.12841796875,
+          4.88134765625,
+          5.5595703125
+        ],
+        "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 34%",
+        "free_percent": 34,
+        "swap": "total = 11264.00M  used = 10750.44M  free = 513.56M  (encrypted)"
+      },
+      "stderr": "fibers=1000000 result=1000000 spawn_ms=1084 wave_ms=468 total_ms=1552\nauto-jit: compiled=0 entries=0 guard-misses=0 denied=0 workers=0 worker-entries=0 backend=arm64 compile-ns=0\nwave-count 1 0 2015077 1000001 1000001 15075 0 0\n"
+    }
+  }
+}

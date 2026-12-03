@@ -1,5 +1,8 @@
 # Automatic specialization in desktop images
 
+For a side-by-side guide, including the two different Clang dylib paths, see
+[Bender’s JIT backends](../jit.md).
+
 **Policy:** AOT first. On supported arm64 macOS builds the launcher enables a
 small JIT for hot arithmetic functions that still run in the VM. No Clang,
 Python, SDK, compiler service, or on-disk native cache is needed on the end
