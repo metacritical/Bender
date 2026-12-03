@@ -50,6 +50,65 @@ python3 -I bench/micro/trampoline-wave-screen/compare.py \
   --archive /path/to/original/.build --out build/trampoline-rerun
 ```
 
+## One command: all modes and reference runtimes
+
+```sh
+make bench-trampoline-wave > wave.json
+```
+
+Requires arm64 macOS, Xcode command-line tools, Python, Git, Go, Erlang, and
+Rust/Cargo. The [runner](modes.py) builds a clean runtime from `HEAD` in a
+new worktree and compiles the **unchanged fiber source** into each image
+before timing it. It builds the pinned static TinyCC by default, or uses
+`WAVE_TINYCC=/absolute/path/libtcc.a`. The Tokio reference uses the checked-in
+Cargo lockfile. Dependency builds may need network access.
+
+**Standard output is one JSON object**; progress and the final table are on
+standard error. The same JSON is saved as `receipt.json` under the run directory
+printed in the `receipt` field. It contains status, artifact hashes, build
+times, every sample, medians, resource readings, and native-work audits. A
+correctness or resource failure stops the run and is included in the receipt.
+For a compact, machine-readable summary, use `jq '.medians' wave.json`.
+`total_ms` is time inside the workload, `wall_s` includes process startup and
+shutdown, and `offline_build_ms` is reported separately from both.
+Use `WAVE_OUT=build/my-wave` for an explicit new directory and
+`WAVE_HOPS=4096 WAVE_BLOCKS=1` for a smoke run. `WAVE_RUNTIME` optionally reuses
+an already built clean executor-enabled checkout rather than making a fresh
+one. The benchmark leaves its worktree and build artifacts for inspection.
+
+The eight Bender arms are source with/without JIT, plain bytecode AOT
+with/without JIT, and native AOT with JIT off, direct ARM64, in-process
+TinyCC, and Clang dylibs. `--no-jit` is the hard-off control; the auto arms
+use no extra flag. Explicit `--jit=arm64` selects the same backend as auto,
+not a ninth arm. Reference arms:
+
+- Go: original unbuffered goroutine chain, `GOMAXPROCS=1`.
+- Erlang: original process/mailbox chain, one normal scheduler.
+- Rust/Tokio: one real task and a capacity-one channel per hop, on a
+  current-thread executor. Initial task polls can fall in the wave phase.
+
+All count the same million increments; spawn and handoff costs do not
+implement identical channel semantics. Read the entire script total first.
+All eleven run serially, with each runner taking every position once in
+the default eleven-block cycle.
+
+For Bender-only timings in a fresh runtime:
+
+```sh
+python3 -I bench/micro/trampoline-wave-screen/modes.py > bender-wave.json
+```
+
+Only the timed launches contribute timings. Separate audit launches report
+actual JIT and AOT activity. A native AOT build that emits no executors or
+records no native entries is not a native execution result. The restricted
+`bender-jit` test launcher cannot run this fiber script, and LLVM ORC is
+outside the main branch. Offline PGO is not selected by this matrix.
+
+The [fresh Bender-only run](fresh-bender-modes.json) completed 64 timed
+million-hop launches at `6e798421f`. The untimed audits found no compiled JIT
+units, no JIT entries, and no AOT native entries. A lower median in one of
+those arms is not evidence of native execution.
+
 ## Results
 
 All 16 timed runs and both untimed witness runs exited cleanly with the

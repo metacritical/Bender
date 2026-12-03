@@ -139,6 +139,70 @@ Bender, running 200,000 RNG draws... boxed.
 *This section and the measurements behind it are AI-authored, run by AI
 agents under the project owner's direction.*
 
+### Eight Julia microbenchmarks
+
+Same-host rerun at Bender `6e798421f` against Julia 1.13.4 on Apple Silicon.
+These are median in-process times in **milliseconds** across five launches
+per configuration. Bender used the unchanged vendored port, without PGO or
+the separate cumulative AOT benchmark transformations.
+
+| Workload | Bender source | Plain AOT | Native AOT | Julia | Native / Julia |
+|:---|---:|---:|---:|---:|---:|
+| Fibonacci | 0.538 | 0.532 | 0.556 | 0.0245 | 22.66× |
+| Parse integers | 0.094 | 0.097 | 0.090 | 0.0428 | 2.10× |
+| Mandelbrot | 0.508 | 0.505 | 0.195 | 0.0405 | 4.82× |
+| Quicksort | 2.068 | 2.036 | 1.576 | 0.2575 | 6.12× |
+| Pi sum | 73.839 | 73.762 | 123.411 | 4.473 | 27.59× |
+| Matrix statistics | 835.091 | 833.470 | 460.120 | 3.189 | 144.29× |
+| Matrix multiply | 90.739 | 90.961 | 173.046 | 40.858 | 4.24× |
+| Print to file | 12.074 | 11.936 | 12.157 | 5.863 | 2.07× |
+
+Julia led all eight rows. Native AOT helped Mandelbrot, quicksort, and
+matrix statistics versus plain AOT, but was slower on pi sum and matrix
+multiply. The native audit confirmed AOT execution and no live JIT entries.
+The host was under memory pressure, and the ports differ in output demand
+and numerical libraries; this is not the full-demand parity gate.
+
+[All language results and method](bench/micro/README.md#latest-eight-workload-results) ·
+[Primary JSON](bench/micro/refresh-6e798421.json) ·
+[Java/EJML and Fortran follow-up JSON](bench/micro/refresh-followup-6e798421.json)
+
+The [separate tuned AOT rerun](bench/micro/README.md#tuned-aot-experiment)
+used the earlier benchmark-specific transformations, with JIT off. It
+brought matrix statistics to 41.953 ms and pi sum to 8.348 ms. Against the
+Julia measurements taken alongside it, tuned Bender's print time was within
+3%, and matrix multiply took 14.134 vs 41.243 ms with different BLAS backends.
+The other six rows still trailed Julia.
+
+### One-million-fiber trampoline wave
+
+One token passed through a serial chain of a million fibers, goroutines,
+processes, or tasks on the same Apple Silicon Mac. All 44 timed launches
+returned exactly one million. Bender was built in a fresh checkout at
+`6e798421f`, and its AOT images were compiled before timing.
+
+| Runtime / mode | Workload median | Process median |
+|:---|---:|---:|
+| Bender source, JIT off | 1.613 s | 1.831 s |
+| Bender source, JIT auto | 1.722 s | 1.988 s |
+| Bender plain AOT, JIT off | 1.932 s | 2.342 s |
+| Bender plain AOT, JIT auto | 1.741 s | 1.966 s |
+| Bender native AOT, JIT off | 1.852 s | 2.066 s |
+| Bender native AOT, ARM64 JIT | 1.793 s | 2.028 s |
+| Bender native AOT, TinyCC JIT | 1.436 s | 1.690 s |
+| Bender native AOT, Clang JIT | 1.752 s | 1.985 s |
+| Go | 2.325 s | 2.382 s |
+| Erlang | 2.937 s | 3.108 s |
+| Rust/Tokio | **0.615 s** | **0.634 s** |
+
+Rust/Tokio led this run. Bender was ahead of the single-scheduler Go and
+Erlang references on this workload, not in general. The references use
+different channel and scheduling semantics. There were four samples per
+mode under memory pressure. The Bender audits found **zero AOT native entries
+and zero JIT entries**, so the TinyCC row is not evidence of a JIT speedup.
+[Method](bench/micro/trampoline-wave-screen/README.md#one-command-all-modes-and-reference-runtimes) ·
+[JSON](bench/micro/trampoline-wave-screen/million-hop-matrix-6e798421.json)
+
 ### ttfx
 
 **ttfx** is a terminal text-effects renderer ported to each language: five
