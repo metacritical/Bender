@@ -105,10 +105,18 @@ is historical context, not the control arm for this campaign.
   - [x] Promote the verified Mandelbrot register-carry shape to an opt-in
     exact suite arm. [The arm](../../bench/micro/aot-parity/mandel-promote.md)
     matched all 546 points and the full witness with the original polls
-    intact; defaults and ordinary `--aot` are unchanged.
+    intact; defaults and ordinary `--aot` are unchanged. In the eight-arm
+    panel the promoted arm cut the Mandelbrot row 0.188 → 0.1095 ms (16/16
+    pairs, median ratio 0.574). The amortized matrix module on that same
+    executable cut matrix statistics 57.33 → 43.84 ms (16/16 pairs, ratio
+    0.760) and cost nothing on that row (median 1.002); process time fell
+    575 → 491 ms (16/16). All eight rows stayed exact.
   - [ ] Profile Fibonacci and quicksort frame cost for typed locals, smaller
     frame headers and direct returns. Guarded self-call linkage stays
-    rejected (859 µs vs 485 µs VM).
+    rejected (859 µs vs 485 µs VM). A
+    [design-only review](../../bench/micro/aot-parity/frame-tier-design.md)
+    recommends one falsification day on a real-frame single-executor
+    Fibonacci before any tier work; a shippable tier is weeks.
   - [ ] All eight must meet or beat Julia in a new comparable eight-workload
     AOT panel, with every independent work and output check passing. Repeat
     close comparisons; a ratio near 1 with unresolved direction is not a
