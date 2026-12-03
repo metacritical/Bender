@@ -12,6 +12,44 @@ bender --aot app.ben --native --jit=auto -o app
 bender --aot app.ben --native --pgo "training-args" --no-jit -o app
 ```
 
+## Choosing a backend at build time
+
+| AOT option | How residual code is compiled | Runtime dependency |
+|---|---|---|
+| `--jit=auto` (default), `--jit=arm64` | Emit AArch64 instruction words directly. Explicit `arm64` requires the supported target. | None |
+| `--jit=tinycc --jit-tcc-lib /absolute/path/libtcc.a` | Emit a small freestanding C unit and compile/relocate it in-process with `libtcc`. | None external; the archive is linked into the app |
+| `--jit=clang` | Emit the same C unit, launch `/usr/bin/clang`, build a temporary dylib, then load it in the app. | Apple Clang and a usable Xcode toolchain |
+| `--no-jit` | No runtime compiler and no Bender executable-memory FFI. | None |
+
+The three selectable backends use the same bounded leaf proof and runtime
+guards. TinyCC and Clang use a small array of doubles across the generated
+code boundary, not VM pointers. These are not general loop compilers. The
+separate `bender-jit` Clang harness still covers a broader numeric subset
+including bounded reductions. None of these selectors rewrites code already
+compiled by AOT. `BENDER_JIT=off` disables the selected tier for an individual
+execution; it does not let an environment variable replace the selected backend.
+
+Build the tested static TinyCC version with:
+
+```sh
+sh tools/build-jit-tinycc.sh build/jit-tinycc
+build/bender --aot app.ben --native --jit=tinycc \
+    --jit-tcc-lib "$PWD/build/jit-tinycc/src/libtcc.a" -o app
+python3 -I test/jit-backends.py --tinycc build/jit-tinycc/src/libtcc.a
+```
+
+Use the pinned Darwin build, not a `libtcc` with a different relocation ABI
+or a configuration that makes generated text writable and executable at the
+same time. The compiler receives only instructions lowered from verified
+bytecode, never arbitrary user-supplied C. Clang launches synchronously on
+the publishing thread, with a deadline and a private scratch directory; it
+does not persist dylibs after loading them. Platform or compiler refusal
+falls back to the VM. ORC is separate research, not a selector on `master`.
+The [backend comparison](../../bench/micro/desktop-jit/backend-screen.md)
+shows why direct ARM64 remains the default.
+
+## Execution contract
+
 `--jit=auto` is the AOT default, also for plain and PGO-optimized images.
 `--no-jit` omits the emitter from the generated C, forbids runtime executable
 memory process-wide before VM initialization, and sets the VM's irreversible
@@ -36,11 +74,12 @@ bound propagated through **every** arithmetic instruction proves no intermediate
 can overflow. A shape that cannot be proved stays in the VM. A four-operation
 experiment lost to its dispatch costs, hence the minimum length.
 
-After 256 qualifying entries of a shape on a runtime thread, the emitter
-writes a bounded AArch64 straight-line block, publishes it read/execute, and
-never makes it writable again. Failure to map or protect memory turns the
-tier off; process policy is not relaxed. At most eight immutable pages live
-until process exit **across all workers combined**. Sampling is thread-local.
+After 256 qualifying entries of a shape on a runtime thread, the selected
+backend compiles a bounded straight-line block. The direct backend writes a
+page of ARM64 instructions, seals it read/execute, and never makes it writable
+again. Failure to compile, map, or protect a block stops new compilations;
+process policy is not relaxed. At most eight code units live until process
+exit **across all workers combined**. Sampling is thread-local.
 A publisher claims one slot, seals the page, and then publishes the immutable
 plan with release/acquire synchronization. Other VMs check their own bytecode,
 frame and live arguments. A caller encountering an unfinished publication

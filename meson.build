@@ -447,7 +447,7 @@ endif
 # Installation
 install_data('lib/bender/thread.ben', install_dir : join_paths(bender_path, 'bender'))
 install_man('bender.1')
-install_headers('src/include/bender-auto-jit.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
+install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 # Offline executor emitter and its import/optional scalar-strip dependencies.
 install_data(

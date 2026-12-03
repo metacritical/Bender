@@ -6700,6 +6700,7 @@
   (var native false)
   (var native-fib-frame false)
   (var jit-policy nil)
+  (var jit-tcc-lib nil)
   (var size-opt false)
   (var release false)
   (var pack-upx false)
@@ -6729,10 +6730,11 @@
       (= a "-E") (do (set run-mode true) (++ i)
                      (while (< i n) (array/push appargs (in aotargs i)) (++ i)))
       (= a "--native") (do (set native true) (++ i))
-      (or (= a "--no-jit") (= a "--jit=auto"))
+      (or (= a "--no-jit") (= a "--jit=auto") (= a "--jit=arm64") (= a "--jit=tinycc") (= a "--jit=clang"))
       (do (when (and jit-policy (not= jit-policy a))
-            (aot-die "conflicting --no-jit and --jit=auto"))
+            (aot-die "conflicting JIT policies"))
           (set jit-policy a) (++ i))
+      (= a "--jit-tcc-lib") (do (set jit-tcc-lib (aot-next aotargs i a)) (+= i 2))
       (= a "--native-fib-frame") (do (set native-fib-frame true) (++ i))
       (= a "-Oz") (do (set size-opt true) (++ i))
       (= a "--release") (do (set release true) (++ i))
@@ -6750,7 +6752,18 @@
       (do (when (not (empty? src)) (aot-die "one input only"))
           (set src a) (++ i))))
   (when (empty? src)
-    (aot-die "usage: bender --aot app.ben [-o app] [-c] [-S] [-E args...] [--native] [-Oz] [--release] [--upx] [--dce] [--externs FILE] [--include FILE] [-x FILE] [--ldflags STR] [--pgo ARGS] [--pgo-stdin FILE] [--pgo-auto] [--no-auto-pgo]"))
+    (aot-die "usage: bender --aot app.ben [-o app] [-c] [-S] [-E args...] [--native] [--jit=auto|arm64|tinycc|clang | --no-jit] [--jit-tcc-lib FILE] [-Oz] [--release] [--upx] [--dce] [--externs FILE] [--include FILE] [-x FILE] [--ldflags STR] [--pgo ARGS] [--pgo-stdin FILE] [--pgo-auto] [--no-auto-pgo]"))
+  (when (and jit-tcc-lib (not= jit-policy "--jit=tinycc"))
+    (aot-die "--jit-tcc-lib requires --jit=tinycc"))
+  (def jit-link
+    (if (and (= jit-policy "--jit=tinycc") (not (or only-c print-c)))
+      (do (def lib (or jit-tcc-lib (os/getenv "BENDER_TINYCC_LIB")))
+          (unless (and lib (string/has-prefix? "/" lib) (= :file (os/stat lib :mode)))
+            (aot-die "--jit=tinycc requires --jit-tcc-lib /absolute/path/libtcc.a"))
+          (unless (string/has-suffix? ".a" lib)
+            (aot-die "--jit-tcc-lib must name a static libtcc archive"))
+          [lib])
+      []))
   # --dce only has an effect on the native path: the dce-reachable gate
   # lives in callgraph.ben, which the plain-image path never invokes.
   # Refuse loudly rather than silently ignoring the flag.
@@ -6888,7 +6901,7 @@
                        "-fno-math-errno" "-fno-trapping-math"
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
-                       cfile (string root "/build/libbender.a")
+                       cfile (string root "/build/libbender.a") ;jit-link
                        ;sizelink "-lm" "-lpthread" "-o" target])
           (size-finish target)
           (when size-opt (os/rename target out))
@@ -7239,7 +7252,7 @@
                        "-w" "-DBENDER_AOT_NATIVE_INIT" ;release-flags
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
-                       cfile native-c ;extrac libbender
+                       cfile native-c ;extrac libbender ;jit-link
                        ;(aot-words ldflags) ;sizelink "-lm" "-lpthread" "-o"])
           (var gate-fallback false)
           (when gate
@@ -7415,7 +7428,8 @@
                                             runs this output key already collected (BENDER_AUTO_PGO=1),
                                             quarantining evidence that fails parity
                                            --no-auto-pgo skips cached evidence during this build
-                                           --jit=auto (default) adds the supported desktop leaf tier;
+                                           --jit=auto (default), --jit=arm64, --jit=clang,
+                                           --jit=tinycc [--jit-tcc-lib /absolute/path/libtcc.a];
                                            --no-jit omits the runtime code generator from this image
                                           --release requires --native and verified cached evidence;
                                             final binary omits automatic profiling and native telemetry
