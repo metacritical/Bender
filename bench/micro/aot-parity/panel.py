@@ -164,8 +164,8 @@ def verify_witness(root, runner, builds, sources, oracle):
 
 def schedule(arms, cycles):
     n = len(arms)
-    if n not in (5, 6):
-        raise ValueError("scored panels must have all five or six arms")
+    if n not in (5, 6, 7):
+        raise ValueError("scored panels must have all five, six, or seven arms")
     # A Williams order gives position balance; for odd n the reversed second
     # cycle balances directional carryover too.
     row = [0] + [(i+1)//2 if i % 2 else n-i//2 for i in range(1, n)]
@@ -242,11 +242,20 @@ def run(args):
     plan_paths = {"fill": args.fill.resolve(), "small": args.small.resolve()}
     if args.normal_prep:
         plan_paths["normal"] = args.normal_prep.resolve()
+    if args.matrix_calls:
+        plan_paths["amortize"] = HERE / "matrix_calls.py"
     plan, skipped = arm_plan(plan_paths, args.smoke)
     small_inputs = ([plan_paths["small"].with_name(f"small.{ext}") for ext in ("ben", "c")]
                     if "typed_only" in plan else [])
     normal_inputs = ([plan_paths["normal"].with_name(name) for name in ("normal-prep.ben", "normal.c")]
                      if "combined_normal" in plan else [])
+    matrix_headers = []
+    if small_inputs:
+        matrix_headers = [small_inputs[1].with_name(name) for name in (
+            "small_diag_probe.h", "small_crossings_probe.h", "small_amortized_kernel.h",
+        ) if small_inputs[1].with_name(name).is_file()]
+    if "combined_amortized" in plan and not any(p.name == "small_amortized_kernel.h" for p in matrix_headers):
+        raise ValueError("--matrix-calls needs small.c with the metered amortized kernel")
     julia_path = shutil.which(args.julia)
     if julia_path is None:
         raise ValueError("Julia executable not found; supply --julia")
@@ -268,7 +277,8 @@ def run(args):
     linker = Path(command("/usr/bin/xcrun", "--find", "ld")).resolve()
     input_hashes = hashes([Path(__file__).resolve(), HERE / "panel_build.py", INDEX_PATCH, WITNESS,
                           SUITE, JULIA_SUITE, ORACLE, cc, julia, build / "bender", build / "bender.h",
-                           build / "libbender.a", linker, *stamps, *headers, *tools, *build_log, *small_inputs, *normal_inputs,
+                            build / "libbender.a", linker, *stamps, *headers, *tools, *build_log,
+                            *small_inputs, *matrix_headers, *normal_inputs,
                           *(p for p in plan_paths.values() if p.is_file())])
     root.mkdir(parents=True, mode=0o700, exist_ok=False)
     runner = Runner(root, runtime, cc, sdk)
@@ -314,6 +324,12 @@ def run(args):
     if normal_inputs:
         obs["normal_module"] = runner.build_module(root, normal_inputs[1], "normal", "BENDER_NORMAL_PREP_MODULE")
         after_inputs.update(obs["normal_module"]["sha256"])
+    if "combined_amortized" in plan:
+        obs["amortized_matrix_module"] = runner.build_module(
+            root, small_inputs[1], "amortized-matrix", "BENDER_AMORTIZED_MATRIX_MODULE",
+            flags=("-DSMALL_MATRIX_AMORTIZE",),
+        )
+        after_inputs.update(obs["amortized_matrix_module"]["sha256"])
     commands = {}
     for arm, src in sources.items():
         print(f"Build {arm}", flush=True)
@@ -369,8 +385,12 @@ if __name__ == "__main__":
     p.add_argument("--smoke", action="store_true", help="skip all scored blocks; allows missing transforms")
     p.add_argument("--direct-print", action="store_true", help="apply direct decimal buffer formatting to all Bender arms")
     p.add_argument("--normal-prep", type=Path, help="add combined arm plus bulk normal fill; supply path to normal.py")
+    p.add_argument("--matrix-calls", action="store_true",
+                   help="add a metered amortized-module arm, requires --normal-prep")
     p.add_argument("--cycles", type=int, default=1, help="one position-balanced block per arm per cycle (default: 1)")
     args = p.parse_args()
     if args.cycles < 1:
         p.error("--cycles must be positive")
+    if args.matrix_calls and not args.normal_prep:
+        p.error("--matrix-calls requires --normal-prep")
     run(args)

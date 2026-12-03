@@ -7,6 +7,7 @@ import unittest
 
 from panel import NAMES, checked_rows, schedule, summarize
 from panel_build import arm_plan, selective_native
+from matrix_calls import transform as matrix_calls_transform
 
 
 class PanelTest(unittest.TestCase):
@@ -44,6 +45,22 @@ class PanelTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "both expected"):
             selective_native(c, "4 unrelated\n", True)
 
+    def test_matrix_calls_adds_only_the_metered_arm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = {name: Path(tmp) / f"{name}.py" for name in ("fill", "small", "amortize")}
+            for path in paths.values():
+                path.touch()
+            with self.assertRaisesRegex(ValueError, "requires the bulk normal control"):
+                arm_plan(paths, smoke=False)
+            paths["normal"] = Path(tmp) / "normal.py"
+            paths["normal"].touch()
+            enabled, skipped = arm_plan(paths, smoke=False)
+            self.assertEqual(enabled["combined_normal"], ("fill", "small", "normal"))
+            self.assertEqual(enabled["combined_amortized"], ("fill", "small", "normal", "amortize"))
+            self.assertFalse(skipped)
+        self.assertEqual(matrix_calls_transform('(os/getenv "BENDER_SMALL_MATRIX_MODULE")'),
+                         '(os/getenv "BENDER_AMORTIZED_MATRIX_MODULE")')
+
     def test_suite_parser_rejects_absent_duplicate_or_nonpositive_rows(self):
         stdout = "".join(f"bender,{name},1.23\n" for name in NAMES)
         self.assertEqual(list(checked_rows("test", stdout, "bender")), list(NAMES))
@@ -75,6 +92,14 @@ class PanelTest(unittest.TestCase):
         preceding = Counter(pair for order in blocks for pair in zip(order, order[1:]))
         self.assertEqual(len(preceding), 30)
         self.assertEqual(set(preceding.values()), {1})
+        arms.insert(-1, "combined_amortized")
+        blocks = list(schedule(arms, 2))
+        for cycle in (blocks[:7], blocks[7:]):
+            for position in zip(*cycle, strict=True):
+                self.assertEqual(Counter(position), Counter(arms))
+        preceding = Counter(pair for order in blocks for pair in zip(order, order[1:]))
+        self.assertEqual(len(preceding), 42)
+        self.assertEqual(set(preceding.values()), {2})
 
     def test_summary_preserves_pairing_not_difference_of_medians(self):
         def samples(ms):
