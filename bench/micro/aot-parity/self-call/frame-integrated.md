@@ -69,14 +69,33 @@ python3 -B bench/micro/aot-parity/panel.py build/fib-smoke \
 python3 -IB bench/micro/aot-parity/self-call/frame-suite-attest.py build/fib-smoke
 ```
 
-**Prepared for the parent; not run:** omit `--smoke`, use a new directory,
-and keep both cycles for nine-arm position and carryover balance:
+The scored nine-arm panel ran on `5629e59fd` with two cycles (18 blocks,
+`build/fib-full-panel-final/results.json`):
 
 ```sh
-python3 -B bench/micro/aot-parity/panel.py build/fib-full-panel \
+python3 -B bench/micro/aot-parity/panel.py build/fib-full-panel-final \
   --runtime "$PWD" --runtime-build-log build/fib-runtime.log --julia julia \
   --direct-print --normal-prep bench/micro/aot-parity/normal.py \
   --matrix-calls --mandel-register --fib-frame --cycles 2
 ```
+
+## Scored panel
+
+| row | control | fib arm | Julia |
+| --- | ---: | ---: | ---: |
+| `recursion_fibonacci` | 0.5355 ms | **0.1940 ms** | 0.0242 ms |
+| process | 482.33 ms | 481.78 ms | 2025.89 ms |
+
+The Fibonacci row won all 18 pairs (median ratio 0.365). The other seven rows
+were unchanged within noise (parse 1.000, Mandelbrot 1.009, quicksort 1.002,
+pi 1.001, matrix statistics 0.999, matrix multiply 0.995, print 1.004), and
+all eight rows, the full print bytes and the Julia preflight matched the live
+VM reference. The arm is still 8.0× Julia's Fibonacci time.
+
+`5629e59fd` moves the v2-activation fallback macro outside the `BENDER_AMALG`
+guard so the module also compiles on the public branch, which predates the v2
+ledger. That is a compile-time relocation: the executor logic and the untimed
+differential numbers are identical, and the panel above was re-run on it. The
+archive hash in the receipt is from this final revision.
 
 See the [path-free verification receipt](frame-integrated.json).

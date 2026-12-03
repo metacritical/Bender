@@ -116,9 +116,9 @@ is historical context, not the control arm for this campaign.
     took 183.25 µs vs 489.50 µs for the VM (8/8 pairs, ratio 0.374) with
     real frames and the original polls. The opt-in
     [integrated arm](../../bench/micro/aot-parity/self-call/frame-integrated.md)
-    then cut the suite row 0.541 → 0.200 ms (18/18 pairs, ratio 0.369) on
+    then cut the suite row 0.536 → 0.194 ms (18/18 pairs, ratio 0.365) on
     the same archive; the other seven rows were unchanged and every result
-    stayed exact. It is still 8.3× Julia's 0.0242 ms and is one recognized
+    stayed exact. It is still 8.0× Julia's 0.0242 ms and is one recognized
     shape, not a general tier.
   - [ ] Attribute quicksort partition and recursive-edge cost on the seeded
     suite input. The 1,768-edge duplicate census is not the timed stream.
