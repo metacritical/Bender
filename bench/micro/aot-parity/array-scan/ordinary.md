@@ -58,3 +58,33 @@ observed writes and 108 post-PUT collection exits. The separate
 [ASan/UBSan audit](ordinary-sanitizers.json) observed entries at all three
 scan heads. For clipping, the only normalized text in the sanitizer comparison
 is the address printed inside the VM's tuple type-error message.
+
+### Cumulative historical suite screen
+
+The [sealed ten-block receipt](ordinary-panel.json) compares the cumulative
+Fibonacci-frame control with the same bytecode image plus array regions,
+using one shared runtime. Values below are median warm kernel times in ms
+(each process reports the minimum of five calls).
+
+| Row | Cumulative stock | + regions | Julia |
+|---|---:|---:|---:|
+| Fibonacci | 0.202 | 0.202 | 0.0242 |
+| Parse integers | 0.103 | 0.103 | 0.0425 |
+| Mandelbrot | 0.1115 | 0.112 | 0.0402 |
+| Quicksort | 2.3255 | 1.5885 | 0.2532 |
+| Pi sum | 8.0775 | 8.104 | 4.2892 |
+| Matrix statistics | 42.227 | 42.031 | 3.2045 |
+| Matrix multiply | 13.698 | 13.5825 | 40.029 |
+| Print to file | 5.9045 | 5.919 | 5.6712 |
+
+Quicksort won 10/10 pairs; the seven other median paired ratios versus stock
+were 0.991–1.005. Whole-process medians were 481.5 vs 474.1 ms. The Bender
+output, print bytes, and DGEMM witnesses passed. This historical harness does
+not certify equal full-output demand across languages. Quicksort still took
+6.3× Julia's time. The comparable eight-row parity gate remains open.
+
+```sh
+python3 -B bench/micro/aot-parity/panel.py build/ordinary-eight --runtime "$PWD" \
+    --julia julia --direct-print --normal-prep bench/micro/aot-parity/normal.py \
+    --matrix-calls --mandel-register --fib-frame --array-regions --cycles 1
+```
