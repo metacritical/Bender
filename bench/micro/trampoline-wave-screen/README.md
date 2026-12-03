@@ -99,7 +99,8 @@ python3 -I bench/micro/trampoline-wave-screen/modes.py > bender-wave.json
 ```
 
 Only the timed launches contribute timings. Separate audit launches report
-actual JIT and AOT activity. A native AOT build that emits no executors or
+actual JIT and AOT activity, using a `--native-telemetry` image for the AOT
+work report. A native AOT build that emits no executors or
 records no native entries is not a native execution result. The restricted
 `bender-jit` test launcher cannot run this fiber script, and LLVM ORC is
 outside the main branch. Offline PGO is not selected by this matrix.

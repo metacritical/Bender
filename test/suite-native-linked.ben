@@ -56,7 +56,7 @@
 (def env (merge @{} (os/environ) {"BENDER_NO_PROFILE" "1"}))
 (def buildlog (string root "/build.log"))
 (assert (= 0 (os/execute ["/bin/sh" "-c"
-                          (string "cd " root " && " (os/cwd) "/build/bender --aot app.ben --native"
+                          (string "cd " root " && " (os/cwd) "/build/bender --aot app.ben --native --native-telemetry"
                                   " --no-auto-pgo -o app > build.log 2>&1")] :e env))
         "linked-kernel build succeeds")
 (def log (slurp buildlog))

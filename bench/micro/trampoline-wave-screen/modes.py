@@ -64,12 +64,15 @@ def compare(out, runtime, tinycc, blocks, n=N, references=False, fresh=None):
         ("native-auto", True, None, "arm64"),
         ("native-tinycc", True, "--jit=tinycc", "tinycc"),
         ("native-clang", True, "--jit=clang", "clang"),
+        ("native-witness", True, "--no-jit", None),
     ]
     for name, native, policy, backend in builds:
         exe = out / name
         cmd = [vm, "--aot", WORKLOAD, "-o", exe, "--no-auto-pgo"]
         if native:
             cmd += ["--native"]
+        if name == "native-witness":
+            cmd += ["--native-telemetry"]
         if policy:
             cmd += [policy]
         if backend == "tinycc":
@@ -93,7 +96,8 @@ def compare(out, runtime, tinycc, blocks, n=N, references=False, fresh=None):
         save()
     assert len({b["native_sha256"] for b in report["builds"].values() if "native_sha256" in b}) == 1
     refs, report["reference_builds"] = INPUTS["build_references"](out, env) if references else ({}, {})
-    names = (*arms, *refs)
+    scored_bender = tuple(a for a in arms if a != "native-witness")
+    names = (*scored_bender, *refs)
 
     def trial(arm, block, hops=n, *, audit=False, extra_args=()):
         if arm in refs:
@@ -138,12 +142,12 @@ def compare(out, runtime, tinycc, blocks, n=N, references=False, fresh=None):
         for arm in order:
             rows[arm] = trial(arm, i)
         save()
-    for arm in arms:
+    for arm in scored_bender:
         report["audits"][arm] = trial(arm, 0, audit=True)
         save()
-    # Separate native-only witness: --work-profile disables live JIT.
+    # Separate image explicitly enables telemetry; don't time it.
     native_profile = out / "native-work.raw"
-    report["native_witness"] = trial("native-off", 0, extra_args=("--work-profile", native_profile))
+    report["native_witness"] = trial("native-witness", 0, extra_args=("--work-profile", native_profile))
     report["native_work"] = json.loads(native_profile.read_text())
     native_profile.unlink()
     for a, b in report["builds"].items():

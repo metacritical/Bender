@@ -160,7 +160,9 @@ python3 -B bench/micro/refresh.py \
 The runner builds plain and native Bender images before timing, with no PGO
 and the default JIT policy. An unscored check compares all eight Bender
 returned values and all 1,177,795 print bytes across source, plain AOT, and
-native AOT. Separate audits record native AOT and live JIT activity. Each
+native AOT. Native work is measured only in a separate `--native-telemetry`
+image with identical emitted C; a separate run of the ordinary native image
+audits live JIT activity. Each
 other port must complete with eight finite, positive timing rows and pass its
 own checks. Incomplete ports never contribute a partial score.
 

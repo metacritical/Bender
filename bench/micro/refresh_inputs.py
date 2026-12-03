@@ -39,13 +39,15 @@ class Inputs:
         return Path(shutil.copytree(self.src / name, self.out / name, ignore=shutil.ignore_patterns(
             ".build", "target", "go.mod", "go.sum", "Cargo.lock")))
 
-    def bender(self, native):
-        name = "bender-native" if native else "bender-aot"
+    def bender(self, native, *, telemetry=False):
+        name = "bender-native-audit" if telemetry else ("bender-native" if native else "bender-aot")
         exe = self.out / name
         vm = self.runtime / "build/bender"
         cmd = [vm, "--aot", self.src / "bender/perf.ben", "--no-auto-pgo", "-o", exe]
         if native:
             cmd += ["--native"]
+        if telemetry:
+            cmd += ["--native-telemetry"]
         self.run(name, cmd, self.runtime, {"BENDER_TOOLS": str(self.runtime / "tools"),
                                           "BENDER_NATIVE_EXECUTORS": "1",
                                           "XDG_CACHE_HOME": str(self.out / "bender-cache")})
