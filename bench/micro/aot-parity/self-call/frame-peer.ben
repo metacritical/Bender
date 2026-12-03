@@ -1,0 +1,9 @@
+# AI-authored peer fixture: the C host queues the actual fib worker first and
+# this observer second, before entering the real event loop.
+(setdyn :frame-tier-fib fib)
+(setdyn :frame-tier-peer
+  (fn [worker]
+    (assert (= :interrupted (fiber/status worker)))
+    (def pc ((get (debug/stack worker) 0) :pc))
+    (assert (or (= pc 5) (= pc 7)))
+    pc))
