@@ -16,6 +16,7 @@ INDEX_PATCH = MICRO / "matrix-index/index.patch"
 WITNESS = MICRO / "matrix-index/dgemm-witness.c"
 ORACLE = MICRO / "aot/results-2026-12-01.json"
 OLD_FILL = {"buffer-rand!", "randmatmul"}
+FIB_PUBLISHED = "native_init: fib-frame descriptor published"
 ARM_TRANSFORMS = {
     "baseline": (),
     "bulk_only": ("fill",),
@@ -63,6 +64,20 @@ def replace_once(text, old, new):
     if text.count(old) != 1:
         raise ValueError(f"expected exactly one occurrence of {old!r}")
     return text.replace(old, new)
+
+
+def without_fib_frame(text):
+    declaration = ("\n/* fib-frame image descriptor */\n"
+                   "extern const BenderNativeCode bender_native_fib_frame_code;\n")
+    begin = "    /* fib-frame image publication begin */\n"
+    end = "    /* fib-frame image publication end */\n"
+    if text.count(begin) != 1 or text.count(end) != 1:
+        raise ValueError("expected one fib-frame publication block")
+    left, section = text.split(begin)
+    publication, right = section.split(end)
+    if publication.count("bender_native_registry_add(&bender_native_fib_frame_code);") != 1:
+        raise ValueError("missing exact fib-frame descriptor publication")
+    return replace_once(left + right, declaration, "")
 
 
 def arm_plan(paths, smoke):
@@ -206,19 +221,33 @@ class Runner:
         self.env[env_key] = str(module)
         return dict(compile_and_link=build, sha256=hashes([module]))
 
-    def build(self, src, arm, *, mandel=None, control=None):
-        staged = src.parent / "suite"
+    def build(self, src, arm, *, mandel=None, control=None, fib_frame=None):
         folder = src.parent if control is None else src.parent.parent / arm
         binary = folder / "suite"
-        if control is None:
+        if control is not None:
+            folder.mkdir()
+        if fib_frame and (control is None or mandel is not True):
+            raise ValueError("fib-frame requires the promoted Mandelbrot control")
+        staged = src.parent / "suite"
+        native_dir = staged.with_name("suite-native")
+        if fib_frame:
+            # Same native emitter option as --aot. Reuse the exact sealed
+            # control image (a new mkimage process can reorder its hash tables).
+            native_dir = folder / "suite-native"
+            emit = self.run(folder / "emit", [
+                self.vm, self.cwd / "tools/callgraph.ben", src, "--emit-native-lib", native_dir,
+                "--native-fib-frame",
+            ])
+            for original in staged.with_name("suite-native").iterdir():
+                if original.name != "native.c" and original.read_bytes() != (native_dir / original.name).read_bytes():
+                    raise ValueError(f"{arm}: native sidecar {original.name} changed")
+        elif control is None:
             emit = self.run(folder / "emit", [
                 self.vm, "--aot", src, "--native", "--no-auto-pgo", "-c", "-o", staged,
             ])
         else:
-            folder.mkdir()
             emit = control["emit"]
         image = staged.with_suffix(".c")
-        native_dir = staged.with_name("suite-native")
         emitted = native_dir / "native.c"
         manifest = native_dir / "native-executors.txt"
         text, names, excluded = selective_native(emitted.read_text(), manifest.read_text(),
@@ -229,8 +258,12 @@ class Runner:
             shape, text = lower(text, promote=mandel)
             receipt["mandel_register"] = dict(shape.metadata(), promoted=mandel)
         if control is not None and (names != control["executor_manifest"]
-                                    or excluded != control["refused_executor_ids"]):
+                                     or excluded != control["refused_executor_ids"]):
             raise ValueError(f"{arm}: refusing to change native admission relative to control")
+        if fib_frame:
+            if without_fib_frame(text) != (folder.parent / fib_frame / "native-selective.c").read_text():
+                raise ValueError(f"{arm}: only fib-frame publication may differ from its control")
+            receipt["fib_frame"] = {"control": fib_frame, "only_publication_differs": True}
         native.write_text(text)
         if "      native_init(env);" not in image.read_text():
             raise ValueError(f"{image}: missing native initializer")

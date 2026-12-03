@@ -27,7 +27,7 @@ import subprocess
 
 import mandel_promote_check
 from panel_build import (
-    HERE, INDEX_PATCH, JULIA_SUITE, ORACLE, SUITE, WITNESS, Runner, arm_plan,
+    FIB_PUBLISHED, HERE, INDEX_PATCH, JULIA_SUITE, ORACLE, SUITE, WITNESS, Runner, arm_plan,
     generate_sources, hashes, replace_once, sha,
 )
 
@@ -70,6 +70,8 @@ def verify_installation(label, stderr, build):
     count = re.findall(r"^native_init: available (\d+) frame executors$", stderr, re.M)
     if count != [str(len(build["executor_manifest"]))]:
         raise ValueError(f"{label}: native registry missing or inconsistent with the manifest")
+    if stderr.splitlines().count(FIB_PUBLISHED) != int("fib_frame" in build):
+        raise ValueError(f"{label}: unexpected fib-frame publication status")
     refused = re.findall(r"^native executor registration refused id=(\d+)$", stderr, re.M)
     expected = build["refused_executor_ids"]
     if set(refused) != set(expected):
@@ -167,8 +169,8 @@ def verify_witness(root, runner, builds, sources, oracle):
 
 def schedule(arms, cycles):
     n = len(arms)
-    if n not in (5, 6, 7, 8):
-        raise ValueError("scored panels must have five through eight arms")
+    if n not in (5, 6, 7, 8, 9):
+        raise ValueError("scored panels must have five through nine arms")
     # A Williams order gives position balance; for odd n the reversed second
     # cycle balances directional carryover too.
     row = [0] + [(i+1)//2 if i % 2 else n-i//2 for i in range(1, n)]
@@ -258,6 +260,8 @@ def run(args):
                        else "combined_normal" if "normal" in plan_paths else "combined")
         if mandel_base not in plan:
             raise ValueError("--mandel-register requires all combined-arm source transforms")
+    if args.fib_frame and mandel_base != "combined_amortized":
+        raise ValueError("--fib-frame requires the amortized combined control and --mandel-register")
     small_inputs = ([plan_paths["small"].with_name(f"small.{ext}") for ext in ("ben", "c")]
                     if "typed_only" in plan else [])
     normal_inputs = ([plan_paths["normal"].with_name(name) for name in ("normal-prep.ben", "normal.c")]
@@ -346,15 +350,20 @@ def run(args):
         after_inputs.update(obs["amortized_matrix_module"]["sha256"])
     commands = {}
     promoted_arm = f"{mandel_base}_mandel" if mandel_base else None
+    fib_arm = f"{promoted_arm}_fib_frame" if args.fib_frame else None
     if promoted_arm:
         sources[promoted_arm] = sources[mandel_base]
         obs["mandel_register"] = dict(control=mandel_base, promoted=promoted_arm,
                                      settings="telemetry off for matched executor only, all Bender arms")
+    if fib_arm:
+        sources[fib_arm] = sources[promoted_arm]
     for arm, src in sources.items():
         print(f"Build {arm}", flush=True)
         binary, receipt = runner.build(
-            src, arm, mandel=(arm == promoted_arm) if mandel_base else None,
-            control=obs["builds"][mandel_base] if arm == promoted_arm else None,
+            src, arm, mandel=(arm in (promoted_arm, fib_arm)) if mandel_base else None,
+            control=obs["builds"][mandel_base] if arm == promoted_arm else
+            obs["builds"][promoted_arm] if arm == fib_arm else None,
+            fib_frame=promoted_arm if arm == fib_arm else None,
         )
         check_inputs(runtime_artifacts)
         obs["builds"][arm] = receipt
@@ -419,10 +428,14 @@ if __name__ == "__main__":
                    help="add a metered amortized-module arm, requires --normal-prep")
     p.add_argument("--mandel-register", action="store_true",
                    help="add the combined arm with the exact-shape AOT Mandelbrot lowering")
+    p.add_argument("--fib-frame", action="store_true",
+                   help="add the exact Fibonacci frame arm on top of --matrix-calls --mandel-register")
     p.add_argument("--cycles", type=int, default=1, help="one position-balanced block per arm per cycle (default: 1)")
     args = p.parse_args()
     if args.cycles < 1:
         p.error("--cycles must be positive")
     if args.matrix_calls and not args.normal_prep:
         p.error("--matrix-calls requires --normal-prep")
+    if args.fib_frame and not (args.matrix_calls and args.mandel_register):
+        p.error("--fib-frame requires --matrix-calls and --mandel-register")
     run(args)

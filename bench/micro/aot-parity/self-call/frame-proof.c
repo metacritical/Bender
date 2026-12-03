@@ -11,7 +11,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef FIB_FRAME_INTEGRATED
+#include "native_fib_frame.h"
+#define fib_frame_code bender_native_fib_frame_code
+#else
 extern const BenderNativeCode fib_frame_code;
+#endif
 FibFrameCounts ff_counts;
 static BenderFunction *fib;
 static BenderFiber *observed;
@@ -224,7 +229,14 @@ static BenderSignal resume(Pair *p, int q, int suspend, int force, int exception
     trace_on = 1;
     for (int i = 0; i < 2; ++i) {
         BenderFiber *f = i ? p->frame : p->vm;
+        /* In the integrated proof the generated image has already attached
+         * the real descriptor; leave it attached in both differential arms. */
+#ifdef FIB_FRAME_INTEGRATED
+        assert(fib->def->native_code == &fib_frame_code);
+        bender_vm.native_possible = i;
+#else
         fib->def->native_code = i ? &fib_frame_code : NULL;
+#endif
         start(f, i, force);
         bender_vm.quantum = q != 0;
         bender_vm.quantum_inherit = q;
@@ -297,9 +309,15 @@ static void vector(const char *path) {
             assert(p.sum.push[0] == 10945 && p.sum.push[1] == 10945);
             assert(p.sum.pop[0] == 10945 && p.sum.pop[1] == 10945);
             assert(p.native.push[0] && p.native.push[1] && p.native.pop[0] && p.native.pop[1]);
-            assert(p.sum.growth && p.native.growth_exits);
+            assert(p.sum.growth == 2 && p.native.growth_exits == 2);
+            assert(p.sum.cap[0] && p.sum.cap[1]);
             printf("{\"test\":\"fib20-trace\",\"frames\":21891,\"result\":6765,"
-                   "\"retries\":[58,51],\"max_park_depth\":18,\"growth\":%u}\n", p.sum.growth);
+                   "\"retries\":[58,51],\"max_park_depth\":18,\"growth\":%u,"
+                   "\"native_entries\":%u,\"native_pushes\":%u,\"native_pops\":%u,\"native_parks\":%u,"
+                   "\"push_pop_caps\":[%u,%u]}\n",
+                   p.sum.growth, p.native.entries, p.native.push[0] + p.native.push[1],
+                   p.native.pop[0] + p.native.pop[1], p.native.park[0] + p.native.park[1],
+                   p.sum.cap[0], p.sum.cap[1]);
         }
         release(&p);
     }
@@ -473,6 +491,7 @@ static void queued_peer(BenderFunction *fn) {
     assert(bender_fiber_status(peer) == BENDER_STATUS_DEAD && bender_fiber_status(worker) == BENDER_STATUS_DEAD);
     assert(same(worker->last_value, bender_wrap_number(6765)));
     assert(stats.park[0] + stats.park[1] == 109 && ff_counts.entries);
+    assert(same(peer->last_value, bender_wrap_number(7)));
     printf("{\"test\":\"queued-peer\",\"peers\":1,\"observed_pc\":%d,\"parks\":109,\"result\":6765,"
            "\"entries\":%u}\n", bender_unwrap_integer(peer->last_value), ff_counts.entries);
     bender_gcunroot(bender_wrap_fiber(peer));

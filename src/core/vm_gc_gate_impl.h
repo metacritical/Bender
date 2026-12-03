@@ -3,6 +3,25 @@
 /* Next instruction variations */
 #define BENDER_FIBER_MINOR_SCALE 256
 #define BENDER_FULL_SCALE 1024
+
+/* Pure predicate for a materialized native gate. Use the very same pressure
+ * and scoped-vs-global thresholds as maybe_collect below. */
+#if defined(BENDER_NATIVE_FIB_FRAME_SUPPORTED)
+__attribute__((always_inline))
+#endif
+static inline int vm_gc_due_at(BenderVM *v, BenderFiber *f) {
+    if (v->next_collection >= v->gc_interval
+            + v->gc_major_live_blocks * BENDER_FULL_SCALE) return 1;
+    if (NULL != f && f->gc_nursery_bytes >= v->gc_minor_threshold) {
+        size_t fth = v->gc_minor_threshold;
+        if (!(f->heap_strict && NULL != f->proc))
+            fth += (size_t) f->gc_minor_blocks * BENDER_FIBER_MINOR_SCALE;
+        if (f->gc_nursery_bytes >= fth) return 1;
+    }
+    return v->gc_young_bytes >= v->gc_minor_threshold
+        + (size_t) v->block_count * BENDER_FIBER_MINOR_SCALE;
+}
+
 #define maybe_collect() do {\
     BenderFiber *mcf_ = bender_vm.fiber; BENDER_PRESSURE_SAFE("vm"); \
     /* Check global major pressure before the scaled nursery branches. */ \

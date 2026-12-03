@@ -41,6 +41,8 @@
 #include <bender-native-cfun.h>
 #ifndef BENDER_AMALG
 #include "native_divide.h"
+#include "native_fib_frame.h"
+#include "vm_poll_impl.h"
 #endif
 /* AI-authored compile-only collector snapshot seam; absent in production. */
 #ifndef BENDER_NATIVE_RETURN_GC_HOOK
@@ -270,8 +272,7 @@ static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *
 
 /* Keep the disabled interpreter path inline and unchanged. Both paths use
  * exactly this expression, including auto_suspend's short circuit. */
-#define vm_poll_condition(COND) ((COND) && (bender_atomic_load_relaxed(&bender_vm.auto_suspend) || \
-            (bender_vm.quantum && --bender_vm.quantum_remaining <= 0)))
+#define vm_poll_condition(COND) vm_poll_at((&bender_vm), (COND))
 BENDER_HOT int bender_native_poll(int condition) {
 #ifdef BENDER_NO_INTERPRETER_INTERRUPT
     (void)condition;
@@ -404,17 +405,8 @@ BENDER_API void bender_native_maybe_collect(void) {
  * (bender_native_alias_after_call), so collections still happen at the
  * same call boundaries. */
 BENDER_API int bender_native_gc_due(void) {
-    BenderFiber *mcf_ = bender_vm.fiber; BENDER_PRESSURE_SAFE("native");
-    if (bender_vm.next_collection >= bender_vm.gc_interval
-            + bender_vm.gc_major_live_blocks * BENDER_FULL_SCALE) return 1;
-    if (NULL != mcf_ && mcf_->gc_nursery_bytes >= bender_vm.gc_minor_threshold) {
-        size_t fth_ = bender_vm.gc_minor_threshold;
-        if (!(mcf_->heap_strict && NULL != mcf_->proc))
-            fth_ += (size_t) mcf_->gc_minor_blocks * BENDER_FIBER_MINOR_SCALE;
-        if (mcf_->gc_nursery_bytes >= fth_) return 1;
-    }
-    return bender_vm.gc_young_bytes >= bender_vm.gc_minor_threshold
-        + (size_t) bender_vm.block_count * BENDER_FIBER_MINOR_SCALE;
+    BenderFiber *f = bender_vm.fiber; BENDER_PRESSURE_SAFE("native");
+    return vm_gc_due_at(&bender_vm, f);
 }
 
 /* The caller has already stored the result in a scanned frame slot. Do the
@@ -554,6 +546,10 @@ int bender_native_captured_call_enter(BenderFiber *fiber, Bender callee, int32_t
  * decrement), so a panic inside a chained callee unwinds through this one C
  * frame as an ordinary two-frame Bender chain. */
 BENDER_HOT static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {
+#ifdef BENDER_NATIVE_FIB_FRAME_SUPPORTED
+    if (d->native_code == &bender_native_fib_frame_code)
+        return bender_native_fib_frame_execute(f, d, pc);
+#endif
     int budget = BENDER_NATIVE_CHAIN_BUDGET;
     BenderNativePrivateContext private_ctx;
     int private_active = bender_native_private_enabled();

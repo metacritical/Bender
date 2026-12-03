@@ -45,23 +45,8 @@ def scratch_runtime(stock):
                    """extern const BenderNativeCode fib_frame_code;
                 if ((n != &fib_code && n != &fib_frame_code) ||
                         i != 0 || d->environments_length != 0) return 0;""")
-    poll = "#define vm_poll_condition(COND) ((COND) && (bender_atomic_load_relaxed(&bender_vm.auto_suspend) || \\\n"
-    poll += "            (bender_vm.quantum && --bender_vm.quantum_remaining <= 0)))"
-    text = replace(text, poll, poll.replace("vm_poll_condition(COND)", "vm_poll_at(V, COND)")
-                   .replace("bender_vm.", "(V)->") +
-                   '\n#define vm_poll_condition(COND) vm_poll_at((&bender_vm), (COND))\n#include "frame-probe.h"')
-    start = text.index("BENDER_API int bender_native_gc_due(void) {")
-    stop = text.index("\n}", start) + 2
-    stock_gc = text[start:stop]
-    shared = stock_gc.replace("BENDER_API int bender_native_gc_due(void)",
-                              "static inline __attribute__((always_inline))\n"
-                              "int fib_frame_gc_due(BenderVM *v, BenderFiber *mcf_)")
-    shared = shared.replace('BenderFiber *mcf_ = bender_vm.fiber; ', "").replace("bender_vm.", "v->")
-    text = replace(text, stock_gc, shared + """
-BENDER_API int bender_native_gc_due(void) {
-    BenderVM *v = &bender_vm;
-    return fib_frame_gc_due(v, v->fiber);
-}""")
+    poll = "#define vm_poll_condition(COND) vm_poll_at((&bender_vm), (COND))"
+    text = replace(text, poll, poll + '\n#include "frame-probe.h"')
     trampoline = ("BENDER_HOT static BenderNativeStep bender_native_trampoline"
                   "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {\n")
     text = replace(text, trampoline, '#include "frame-executor.inc"\n' +
@@ -184,7 +169,7 @@ def verify(out):
     assert "stop reason = breakpoint 1.1" in backtrace and "`once" in backtrace and "fib_frame_host" in backtrace
     assert "stop reason = breakpoint 2.1" in backtrace and "`fib_frame_execute" in backtrace, backtrace
     asm = output("otool", "-tvV", out / "timing")
-    candidate = asm.split("_fib_frame_execute:\n", 1)[1].split(":\n", 1)[0].rsplit("\n", 1)[0]
+    candidate = asm.split("\n_fib_frame_execute:\n", 1)[1].split(":\n", 1)[0].rsplit("\n", 1)[0]
     (out / "candidate-assembly.txt").write_text(candidate + "\n")
     branch_calls = [line.split()[-1] for line in candidate.splitlines() if "\tbl\t" in line]
     assert branch_calls and set(branch_calls) == {"_fib_frame_collect"}, branch_calls

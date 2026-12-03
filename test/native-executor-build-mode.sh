@@ -17,7 +17,8 @@ cp tools/desktop-jit/targets.mk "$root/repo/tools/desktop-jit/"
 for path in src/core/ev.c src/core/ev_turn_body.inc src/core/ev_root_driver.inc src/core/run.c; do
     cp "$path" "$root/repo/$path"
 done
-for path in src/core/vm_tvec.h src/core/tvec_fast.h src/core/tvec_marshal.h src/core/tvec.c src/core/tvec.h src/core/corelib.c src/core/state.c src/core/state.h src/core/vm.c src/core/vm_native_attach.h src/core/vm_ushr.h src/core/native_poll_v2.c src/core/native_poll_v2.h src/boot/boot.ben src/core/native_strict_fp.c src/core/native_strict_fp.h src/core/gc_fast.h src/core/value.c src/core/native_captured_state.c src/core/native_captured_state.h src/core/native_registry.c src/core/native_registry_internal.h src/include/bender.h src/core/array_cells.c src/core/array_cells.h src/core/util.h src/core/array.c src/core/gc_alloc.c src/core/gc_sweep.c; do
+for path in src/core/vm_tvec.h src/core/tvec_fast.h src/core/tvec_marshal.h src/core/tvec.c src/core/tvec.h src/core/corelib.c src/core/state.c src/core/state.h src/core/vm.c src/core/vm_native_attach.h src/core/vm_ushr.h src/core/native_poll_v2.c src/core/native_poll_v2.h src/boot/boot.ben src/core/native_strict_fp.c src/core/native_strict_fp.h src/core/gc_fast.h src/core/value.c src/core/native_captured_state.c src/core/native_captured_state.h src/core/native_registry.c src/core/native_registry_internal.h src/include/bender.h src/core/array_cells.c src/core/array_cells.h src/core/util.h src/core/array.c src/core/gc_alloc.c src/core/gc_sweep.c \
+    src/core/native_fib_frame.c src/core/native_fib_frame.h src/core/vm_gc_gate_impl.h src/core/vm_poll_impl.h; do
     mkdir -p "$root/repo/$(dirname "$path")"
     cp "$path" "$root/repo/$path"
 done

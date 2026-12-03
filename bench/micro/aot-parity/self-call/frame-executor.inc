@@ -146,7 +146,7 @@ call_child:
     f->stacktop = f->stackstart = top + 6 + BENDER_FRAME_SIZE;
     FF_COUNT(push[site]);
     FF_GATE(f, 1, 1, 0);
-    due = fib_frame_gc_due(v, f);
+    due = vm_gc_due_at(v, f);
     if (BENDER_UNLIKELY(due)) {
         FF_COUNT(gc[0]);
         fib_frame_collect();
@@ -176,7 +176,7 @@ return_child:
     s[4 + site] = ret;
     FF_COUNT(pop[site]);
     FF_GATE(f, 2, 1, 0);
-    due = fib_frame_gc_due(v, f);
+    due = vm_gc_due_at(v, f);
     if (BENDER_UNLIKELY(due)) {
         FF_COUNT(gc[1]);
         fib_frame_collect(); /* caller's old call PC is still visible */

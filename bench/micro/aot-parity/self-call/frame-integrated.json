@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "authorship": "AI-authored untimed integration proof under user direction",
+  "baseline_revision": "6ba541be1",
+  "falsifier_revision": "febcd22fb",
+  "host": {
+    "model": "Mac14,10",
+    "platform": "macOS arm64",
+    "compiler": "Apple clang 21.0.0 (clang-2100.4.1.1)",
+    "julia": "1.13.4"
+  },
+  "scored_blocks": 0,
+  "shape": {
+    "words": [302, 33554980, 131614, 3, 16777991, 50398292, 33555207, 50398548, 84148998, 771],
+    "flags": 1625030656,
+    "slots": 6,
+    "arity": 1,
+    "constants": 0,
+    "captures": 0,
+    "entry_pc": 0,
+    "native_transition_limit": 64,
+    "argument_domain": "exact integers +0 through 20, default FPCR"
+  },
+  "same_archive": {
+    "sha256": "e12de485bf0f5a01b9b04de51d934f7242ff7a51b1430e7fc16775abc5b4427d",
+    "vector_host_image_sha256": "0578c7cf8062b8a8794c1c0156232bc467bd38b6192c17c9c4827fb117ea3ae5",
+    "control_descriptor_attached": false,
+    "opt_in_descriptor_attached": true,
+    "same_bytecode_image_between_panel_control_and_fib": true,
+    "panel_native_c_delta_is_only_descriptor_publication": true
+  },
+  "vector": {
+    "inputs": 21,
+    "sha256": "fc775ac5a345e0d90fdcbf5ef18e2791e92fd5458ecf39d1a26046213d9fe5d4",
+    "julia_witness": "calls=21891,result=6765",
+    "fib20_frames": 21891,
+    "fib20_result": 6765,
+    "recursive_pushes_by_pc_5_and_7": [10945, 10945],
+    "call_poll_attempts_by_pc_5_and_7": [11003, 10996],
+    "retries_by_pc_5_and_7": [58, 51],
+    "max_park_depth": 18,
+    "stack_growths": 2
+  },
+  "differential": {
+    "cases": 1265,
+    "arbitrary_vm_pcs": 9,
+    "matched_resumes": 1811,
+    "matched_parks": 1010,
+    "matched_trace_words": 109008706,
+    "forced_call_collections": 1,
+    "forced_return_collections": 1,
+    "registration_refusals": 16,
+    "quantum_2_retry_witness": [90, 88],
+    "asan_ubsan": "same trace counts; ASan emitted its stack-switch __asan_handle_no_return warning"
+  },
+  "queued_peer": {
+    "observed_pc": 7,
+    "parks": 109,
+    "result": 6765
+  },
+  "untimed_audit_fib20": {
+    "entries": 1679,
+    "pushes": 20212,
+    "pops": 18302,
+    "parks": 100,
+    "push_pop_cap_exits": [216, 99],
+    "telemetry_note": "Entries are executor invocations, not frames. Product native_continuations and native_returns omit private Fib transitions."
+  },
+  "emitter": {
+    "renamed_exact_shape_admitted": true,
+    "changed_word_admitted": false,
+    "changed_arity_admitted": false,
+    "varargs_admitted": false,
+    "captured_shape_admitted": false,
+    "portable_switch_runtime_rejected_flagged_image": true
+  },
+  "suite_attestation": {
+    "binary_sha256": {
+      "combined_amortized_mandel": "bbc8336fd85d77b714c9b5b45a96755af48a2a15ad7b375f08e95ab0dc37e219",
+      "combined_amortized_mandel_fib_frame": "4462745e979a4e3b312a6a71f8f0f9a675ac3500600cb840984a354b136f114e"
+    },
+    "literal_suite_caller": "timeit",
+    "literal_callee": "fib",
+    "literal_20_box": "0x4034000000000000",
+    "tail_frame_vm_only": true,
+    "first_accepted_recursive_argument": 19,
+    "control_breakpoint_hits": 0,
+    "production_direct_callees": ["_nff_collect"],
+    "production_indirect_calls": "one TLS lookup",
+    "suite_rows_identical": 8,
+    "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
+    "complete_dgemm_identical_bytes": 24000000,
+    "mandel_differential_and_vectors": true,
+    "julia_preflight": true
+  },
+  "default_off": {
+    "byte_identical_callgraph_golden_cases": 497,
+    "vm_and_plain_aot_fixture_stdout_sha256": "c119a47383eaa7825ae19c7c617dd674d7aaca7bb659c91977c8b507ea23dc18",
+    "desktop_jit_leaf_and_loop_units_sha256": "f151c98073cc044f41eb0680f0de04b0b0721f2d46af1b09b907afcdc13b372c",
+    "existing_arms_emitted_native_sidecars_byte_identical": true,
+    "existing_arms_selected_native_c_sha256": {
+      "baseline": "0d2fb8523b10b98ca8d1405545ca775fada998ce3a6c2b658174d07f88b376fe",
+      "bulk_only": "09f44925c703b70d7df67822f9571e984e9503dac308538b090167c0ca598439",
+      "typed_only": "58cbadaa907b3ba917200743457730ad5818f6c23467487cc566b58c3864beda",
+      "combined": "e36f325221d51cf958fd61550f4792d2f986e5c4712c666ea8df71280c64ddd8",
+      "combined_normal": "474ddeac894125fb19f4129b26cfc5db7a3cedb7112cc08cc64bf3d4011817c5",
+      "combined_amortized": "474ddeac894125fb19f4129b26cfc5db7a3cedb7112cc08cc64bf3d4011817c5",
+      "combined_amortized_mandel": "02f196372c91d5a660cd8860013f7ea20b8b8cde93bc88884469e5b93b8d3d06"
+    }
+  }
+}

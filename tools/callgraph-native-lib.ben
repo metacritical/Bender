@@ -18,6 +18,8 @@
 (import ./loop-executor :as loop-executor)
 (import ./infer)
 
+(def- fib-frame-source-file (dyn :current-file))
+
 (defn emit-native-lib [outdir]
   # Step 12: hybrid-binary flavor. Emits native.c with the kernels PLUS
   # bender-cfunction wrappers (unbox args -> kernel -> rebox result) and a
@@ -26,6 +28,16 @@
   # before running/compiling any bender code — env-resolved call sites
   # (notably eval'd code) then dispatch straight to the natives.
   (os/mkdir outdir)
+  (def fib-frame
+    (if native-fib-frame-emit
+      (let [path (with-dyns [:current-file fib-frame-source-file]
+                   (module/expand-path "native-fib-frame.ben" ":cur:/:all:"))
+            m (require (string path))
+            eligible? ((m 'eligible?) :value)]
+        (unless (some (fn [info] (eligible? (info :d))) defs)
+          (error "--native-fib-frame: no matching verified ten-word definition"))
+        m)
+      nil))
   # candidates + two-round dependency resolution (same discipline as
   # emit-native-all): leaves first, then callers of emitted natives.
   # Skips print as native-skip lines (same contract as emit-native-all)
@@ -399,6 +411,7 @@
   (each l linked
     (buffer/push-string cout (string "    n_link_" (l :id) "_report();\n")))
   (buffer/push-string cout "}\n#endif\n\n")
+  (if fib-frame (buffer/push-string cout ((fib-frame 'declaration) :value)) nil)
   (buffer/push-string cout "void native_init(BenderTable *env) {\n")
   (each k kernels
     (when (k :protected)
@@ -437,6 +450,7 @@
   # attachment can find actual imported/unmarshaled/evaluated functions.
   (each id executors
     (buffer/push-string cout (string "    bender_native_registry_add(&nx_" id "_code);\n")))
+  (if fib-frame (buffer/push-string cout ((fib-frame 'publish) :value)) nil)
   (when (= "1" (os/getenv "BENDER_NATIVE_PRIVATE_CALLS"))
     (buffer/push-string cout "    nx_private_register_all();\n"))
   (eachp [id p] alias-plans
