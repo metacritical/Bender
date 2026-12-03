@@ -1,0 +1,1109 @@
+{
+  "schema": 1,
+  "authorship": "AI-authored matrix-only unscored diagnostic",
+  "base_git": "786569ef443e4755adf7c61cf314dba36c5d49e2",
+  "utc": "2026-12-03T03:52:34.760179+00:00",
+  "machine": "arm64",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "runtime_archive_sha256": "44412aa0632f0b576685f4d7709aa431829990e393ee82913fe4427d3b995195",
+  "bender_sha256": "758c656c88b21804a858f98c0edd1ee6aad5e3f8e61dcc2fc2cbf11b5d728405",
+  "normal_module_sha256": "7c790b3051530f2a0d46bb212d25ec4b040d2d3cf526af99916f4be495eee838",
+  "reference": {
+    "records": 23017,
+    "trace_sha256": "09c3fd1e1a661a420ba439b8a04efe34c281c1f9c877664c04796639e9247a6f",
+    "matrix_statistics": 0.8104067694291972
+  },
+  "fair": {
+    "source_sha256": "d7d339232dfe6700f904cb6fc75ee678150244c139c574b5135943dd0aac5943",
+    "aot_sha256": "8daa3bd7550d12153933393ed033278ea6d20332d7d8bb1d19410c0e7240c9eb",
+    "executor_ids": {
+      "matmul!": 1
+    }
+  },
+  "proof": {
+    "original": {
+      "trace_sha256": "09c3fd1e1a661a420ba439b8a04efe34c281c1f9c877664c04796639e9247a6f",
+      "census": {
+        "calls": 219395,
+        "products": 21000052,
+        "charged": 21000052,
+        "room_checks": 2594836,
+        "denied": 769422,
+        "reservations": 1825414,
+        "max_call": 128,
+        "max_reservation": 20,
+        "instrumented_c_ns": 0,
+        "async_checks": 0,
+        "async_denials": 0,
+        "max_between_interrupt_checks": 20,
+        "transactions": 1933007,
+        "sampled_transactions": 0,
+        "sampled_windows": 0,
+        "sampled_window_ns": 0,
+        "timer_calibration_ns": 0
+      },
+      "peer_witness_resumes": 44,
+      "native_entries": {
+        "randmatstat": 30043,
+        "gram!": 49511,
+        "matmul!": 283605
+      }
+    },
+    "amortized": {
+      "trace_sha256": "09c3fd1e1a661a420ba439b8a04efe34c281c1f9c877664c04796639e9247a6f",
+      "census": {
+        "calls": 112585,
+        "products": 21000052,
+        "charged": 21000052,
+        "room_checks": 112563,
+        "denied": 0,
+        "reservations": 112563,
+        "max_call": 198,
+        "max_reservation": 198,
+        "instrumented_c_ns": 0,
+        "async_checks": 1486308,
+        "async_denials": 0,
+        "max_between_interrupt_checks": 20,
+        "transactions": 112585,
+        "sampled_transactions": 0,
+        "sampled_windows": 0,
+        "sampled_window_ns": 0,
+        "timer_calibration_ns": 0
+      },
+      "peer_witness_resumes": 43,
+      "native_entries": {
+        "randmatstat": 30038,
+        "gram!": 34510,
+        "matmul!": 190689
+      }
+    }
+  },
+  "async_settlement": {
+    "products_before_interrupt": 20,
+    "exact_debit": 20,
+    "products_when_pending_at_entry": 0,
+    "fixture_sha256": "3fa580eab6163e6900357dbff525711b30045557d97777958d6110dc07ccce1c"
+  },
+  "arm_cflags": {
+    "original": "",
+    "amortized": "-DSMALL_MATRIX_AMORTIZE"
+  },
+  "modules": {
+    "original": {
+      "plain": "6dbb56a758432787208be8265ffaae5f4c4b57139c5bf6004590637100a6cb33",
+      "probe": "9dd8a5874710a1b54acea1e38c8f714040aa9e6d02376de7f79311a18509ac19",
+      "clock": "a954efe84f310ae2258c6377a3449fbfdb6b30a82a0759eb7833c3cd202a6ed1"
+    },
+    "amortized": {
+      "plain": "34fe7d238e51728e633963a6ad8104e3960950e5536e5eee1c9f84a2bb5396cc",
+      "probe": "dff2b2e518a2a1f76c15eb337681535d6b30ffd4f5900d5f8c7321a59625c9c5",
+      "clock": "398e5548c9a639066ac27f2edf50d98bf5cfc07aeb3a7612d477b318afef151c"
+    }
+  },
+  "exact_aot": {
+    "source_sha256": "19a9d4923a31d829a6fb3d721dc13d4bb66294c7321f09d1788588712a4e2516",
+    "aot_sha256": "6b8b449ad596c5c7ef8c068f593508d64766a41bb28fbf2d94366b92bfef6799",
+    "executor_ids": {
+      "randmatstat": 12,
+      "gram!": 8,
+      "matmul!": 7
+    }
+  },
+  "timed_image": {
+    "source_sha256": "b75d31e04dedfa0b718d374017e2b6e05b9445903133588b2698e21967df48bd",
+    "aot_sha256": "c868dcf251608e5c5a1666406dc4f2ca6b224b8432c8c106b38a96bd1a023317",
+    "executor_ids": {
+      "randmatstat": 9,
+      "gram!": 5,
+      "matmul!": 4
+    }
+  },
+  "load_start": [
+    4.18359375,
+    3.42578125,
+    2.75927734375
+  ],
+  "paired": {
+    "blocks": [
+      {
+        "order": [
+          "original",
+          "amortized"
+        ],
+        "samples": {
+          "original": {
+            "ms": 56.766999999999996,
+            "tasks": 111363,
+            "polls": 55,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 45.483999999999995,
+            "tasks": 110289,
+            "polls": 45,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "original"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 42.232,
+            "tasks": 110289,
+            "polls": 41,
+            "minors": 0
+          },
+          "original": {
+            "ms": 56.388,
+            "tasks": 111363,
+            "polls": 55,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "original",
+          "amortized"
+        ],
+        "samples": {
+          "original": {
+            "ms": 56.671,
+            "tasks": 111363,
+            "polls": 55,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 42.419,
+            "tasks": 110289,
+            "polls": 42,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "original"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 43.408,
+            "tasks": 110289,
+            "polls": 43,
+            "minors": 0
+          },
+          "original": {
+            "ms": 56.389,
+            "tasks": 111363,
+            "polls": 55,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "original",
+          "amortized"
+        ],
+        "samples": {
+          "original": {
+            "ms": 56.425000000000004,
+            "tasks": 111363,
+            "polls": 54,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 42.919,
+            "tasks": 110289,
+            "polls": 42,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "original"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 42.903999999999996,
+            "tasks": 110289,
+            "polls": 42,
+            "minors": 0
+          },
+          "original": {
+            "ms": 55.079,
+            "tasks": 111363,
+            "polls": 54,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "original",
+          "amortized"
+        ],
+        "samples": {
+          "original": {
+            "ms": 55.553,
+            "tasks": 111363,
+            "polls": 54,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 42.423,
+            "tasks": 110289,
+            "polls": 41,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "original"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 43.446,
+            "tasks": 110289,
+            "polls": 43,
+            "minors": 0
+          },
+          "original": {
+            "ms": 117.905,
+            "tasks": 111363,
+            "polls": 77,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "original",
+          "amortized"
+        ],
+        "samples": {
+          "original": {
+            "ms": 99.69699999999999,
+            "tasks": 111363,
+            "polls": 86,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 48.285000000000004,
+            "tasks": 110289,
+            "polls": 46,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "original"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 47.593,
+            "tasks": 110289,
+            "polls": 46,
+            "minors": 0
+          },
+          "original": {
+            "ms": 60.452,
+            "tasks": 111363,
+            "polls": 59,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "original",
+          "amortized"
+        ],
+        "samples": {
+          "original": {
+            "ms": 58.257999999999996,
+            "tasks": 111363,
+            "polls": 56,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 42.791000000000004,
+            "tasks": 110289,
+            "polls": 42,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "original"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 42.327999999999996,
+            "tasks": 110289,
+            "polls": 41,
+            "minors": 0
+          },
+          "original": {
+            "ms": 58.907000000000004,
+            "tasks": 111363,
+            "polls": 57,
+            "minors": 0
+          }
+        }
+      }
+    ],
+    "median_ms": {
+      "original": 56.718999999999994,
+      "amortized": 42.9115
+    },
+    "median_paired_ratio": 0.7547958465758904,
+    "wins": 12,
+    "median_tasks": {
+      "original": 111363.0,
+      "amortized": 110289.0
+    }
+  },
+  "instrumented_pairs": {
+    "blocks": [
+      {
+        "order": [
+          "original",
+          "amortized"
+        ],
+        "samples": {
+          "original": {
+            "ms": 67.29400000000001,
+            "tasks": 111363,
+            "polls": 65,
+            "minors": 0,
+            "census": {
+              "calls": 219411,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 2596116,
+              "denied": 770373,
+              "reservations": 1825743,
+              "max_call": 128,
+              "max_reservation": 20,
+              "instrumented_c_ns": 30502000,
+              "async_checks": 0,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 1933339,
+              "sampled_transactions": 30208,
+              "sampled_windows": 30208,
+              "sampled_window_ns": 607000,
+              "timer_calibration_ns": 143000
+            },
+            "inclusive_c_ns_per_call": 139.0176426888351,
+            "inclusive_c_ns_per_reservation": 16.706623002251686,
+            "raw_ns_per_reservation_transaction": 20.094014830508474,
+            "calibrated_ns_per_reservation_transaction": 2.637960143008474,
+            "timer_window_floor_ns": 17.4560546875
+          },
+          "amortized": {
+            "ms": 46.157999999999994,
+            "tasks": 110289,
+            "polls": 45,
+            "minors": 0,
+            "census": {
+              "calls": 112609,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 112589,
+              "denied": 0,
+              "reservations": 112589,
+              "max_call": 198,
+              "max_reservation": 198,
+              "instrumented_c_ns": 15818000,
+              "async_checks": 1486459,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 112609,
+              "sampled_transactions": 1759,
+              "sampled_windows": 3517,
+              "sampled_window_ns": 74000,
+              "timer_calibration_ns": 141000
+            },
+            "inclusive_c_ns_per_call": 140.46834622454688,
+            "inclusive_c_ns_per_reservation": 140.49329863485775,
+            "raw_ns_per_reservation_transaction": 42.069357589539514,
+            "calibrated_ns_per_reservation_transaction": 7.655314520857026,
+            "timer_window_floor_ns": 17.2119140625
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "original"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 46.464999999999996,
+            "tasks": 110289,
+            "polls": 45,
+            "minors": 0,
+            "census": {
+              "calls": 112609,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 112589,
+              "denied": 0,
+              "reservations": 112589,
+              "max_call": 198,
+              "max_reservation": 198,
+              "instrumented_c_ns": 15755000,
+              "async_checks": 1486459,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 112609,
+              "sampled_transactions": 1759,
+              "sampled_windows": 3517,
+              "sampled_window_ns": 78000,
+              "timer_calibration_ns": 154000
+            },
+            "inclusive_c_ns_per_call": 139.90888827713593,
+            "inclusive_c_ns_per_reservation": 139.93374130687724,
+            "raw_ns_per_reservation_transaction": 44.34337691870381,
+            "calibrated_ns_per_reservation_transaction": 6.756407893334284,
+            "timer_window_floor_ns": 18.798828125
+          },
+          "original": {
+            "ms": 65.55,
+            "tasks": 111363,
+            "polls": 64,
+            "minors": 0,
+            "census": {
+              "calls": 219411,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 2596116,
+              "denied": 770373,
+              "reservations": 1825743,
+              "max_call": 128,
+              "max_reservation": 20,
+              "instrumented_c_ns": 30123000,
+              "async_checks": 0,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 1933339,
+              "sampled_transactions": 30208,
+              "sampled_windows": 30208,
+              "sampled_window_ns": 559000,
+              "timer_calibration_ns": 152000
+            },
+            "inclusive_c_ns_per_call": 137.2902908240699,
+            "inclusive_c_ns_per_reservation": 16.499036282762688,
+            "raw_ns_per_reservation_transaction": 18.505031779661017,
+            "calibrated_ns_per_reservation_transaction": 0,
+            "timer_window_floor_ns": 18.5546875
+          }
+        }
+      },
+      {
+        "order": [
+          "original",
+          "amortized"
+        ],
+        "samples": {
+          "original": {
+            "ms": 67.119,
+            "tasks": 111363,
+            "polls": 65,
+            "minors": 0,
+            "census": {
+              "calls": 219411,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 2596116,
+              "denied": 770373,
+              "reservations": 1825743,
+              "max_call": 128,
+              "max_reservation": 20,
+              "instrumented_c_ns": 30325000,
+              "async_checks": 0,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 1933339,
+              "sampled_transactions": 30208,
+              "sampled_windows": 30208,
+              "sampled_window_ns": 592000,
+              "timer_calibration_ns": 154000
+            },
+            "inclusive_c_ns_per_call": 138.2109374643933,
+            "inclusive_c_ns_per_reservation": 16.60967617019482,
+            "raw_ns_per_reservation_transaction": 19.597457627118644,
+            "calibrated_ns_per_reservation_transaction": 0.7986295021186436,
+            "timer_window_floor_ns": 18.798828125
+          },
+          "amortized": {
+            "ms": 45.795,
+            "tasks": 110289,
+            "polls": 45,
+            "minors": 0,
+            "census": {
+              "calls": 112609,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 112589,
+              "denied": 0,
+              "reservations": 112589,
+              "max_call": 198,
+              "max_reservation": 198,
+              "instrumented_c_ns": 15478000,
+              "async_checks": 1486459,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 112609,
+              "sampled_transactions": 1759,
+              "sampled_windows": 3517,
+              "sampled_window_ns": 48000,
+              "timer_calibration_ns": 149000
+            },
+            "inclusive_c_ns_per_call": 137.44904936550364,
+            "inclusive_c_ns_per_reservation": 137.47346543623266,
+            "raw_ns_per_reservation_transaction": 27.288231949971575,
+            "calibrated_ns_per_reservation_transaction": 0,
+            "timer_window_floor_ns": 18.1884765625
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "original"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 45.765,
+            "tasks": 110289,
+            "polls": 45,
+            "minors": 0,
+            "census": {
+              "calls": 112609,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 112589,
+              "denied": 0,
+              "reservations": 112589,
+              "max_call": 198,
+              "max_reservation": 198,
+              "instrumented_c_ns": 15478000,
+              "async_checks": 1486459,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 112609,
+              "sampled_transactions": 1759,
+              "sampled_windows": 3517,
+              "sampled_window_ns": 64000,
+              "timer_calibration_ns": 139000
+            },
+            "inclusive_c_ns_per_call": 137.44904936550364,
+            "inclusive_c_ns_per_reservation": 137.47346543623266,
+            "raw_ns_per_reservation_transaction": 36.38430926662877,
+            "calibrated_ns_per_reservation_transaction": 2.4584086528212055,
+            "timer_window_floor_ns": 16.9677734375
+          },
+          "original": {
+            "ms": 67.427,
+            "tasks": 111363,
+            "polls": 66,
+            "minors": 0,
+            "census": {
+              "calls": 219411,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 2596116,
+              "denied": 770373,
+              "reservations": 1825743,
+              "max_call": 128,
+              "max_reservation": 20,
+              "instrumented_c_ns": 30402000,
+              "async_checks": 0,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 1933339,
+              "sampled_transactions": 30208,
+              "sampled_windows": 30208,
+              "sampled_window_ns": 659000,
+              "timer_calibration_ns": 164000
+            },
+            "inclusive_c_ns_per_call": 138.56187702530866,
+            "inclusive_c_ns_per_reservation": 16.65185078075063,
+            "raw_ns_per_reservation_transaction": 21.81541313559322,
+            "calibrated_ns_per_reservation_transaction": 1.7958818855932215,
+            "timer_window_floor_ns": 20.01953125
+          }
+        }
+      },
+      {
+        "order": [
+          "original",
+          "amortized"
+        ],
+        "samples": {
+          "original": {
+            "ms": 65.249,
+            "tasks": 111363,
+            "polls": 64,
+            "minors": 0,
+            "census": {
+              "calls": 219411,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 2596116,
+              "denied": 770373,
+              "reservations": 1825743,
+              "max_call": 128,
+              "max_reservation": 20,
+              "instrumented_c_ns": 29680000,
+              "async_checks": 0,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 1933339,
+              "sampled_transactions": 30208,
+              "sampled_windows": 30208,
+              "sampled_window_ns": 638000,
+              "timer_calibration_ns": 149000
+            },
+            "inclusive_c_ns_per_call": 135.27124893464776,
+            "inclusive_c_ns_per_reservation": 16.256395341513016,
+            "raw_ns_per_reservation_transaction": 21.120233050847457,
+            "calibrated_ns_per_reservation_transaction": 2.9317564883474567,
+            "timer_window_floor_ns": 18.1884765625
+          },
+          "amortized": {
+            "ms": 45.678000000000004,
+            "tasks": 110289,
+            "polls": 45,
+            "minors": 0,
+            "census": {
+              "calls": 112609,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 112589,
+              "denied": 0,
+              "reservations": 112589,
+              "max_call": 198,
+              "max_reservation": 198,
+              "instrumented_c_ns": 15466000,
+              "async_checks": 1486459,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 112609,
+              "sampled_transactions": 1759,
+              "sampled_windows": 3517,
+              "sampled_window_ns": 67000,
+              "timer_calibration_ns": 157000
+            },
+            "inclusive_c_ns_per_call": 137.34248594694918,
+            "inclusive_c_ns_per_reservation": 137.3668830880459,
+            "raw_ns_per_reservation_transaction": 38.08982376350199,
+            "calibrated_ns_per_reservation_transaction": 0,
+            "timer_window_floor_ns": 19.1650390625
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "original"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 48.499,
+            "tasks": 110289,
+            "polls": 47,
+            "minors": 0,
+            "census": {
+              "calls": 112609,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 112589,
+              "denied": 0,
+              "reservations": 112589,
+              "max_call": 198,
+              "max_reservation": 198,
+              "instrumented_c_ns": 16182000,
+              "async_checks": 1486459,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 112609,
+              "sampled_transactions": 1759,
+              "sampled_windows": 3517,
+              "sampled_window_ns": 72000,
+              "timer_calibration_ns": 165000
+            },
+            "inclusive_c_ns_per_call": 143.70076992069906,
+            "inclusive_c_ns_per_reservation": 143.72629652985637,
+            "raw_ns_per_reservation_transaction": 40.93234792495736,
+            "calibrated_ns_per_reservation_transaction": 0.6605953977757224,
+            "timer_window_floor_ns": 20.1416015625
+          },
+          "original": {
+            "ms": 65.021,
+            "tasks": 111363,
+            "polls": 64,
+            "minors": 0,
+            "census": {
+              "calls": 219411,
+              "products": 21000000,
+              "charged": 21000000,
+              "room_checks": 2596116,
+              "denied": 770373,
+              "reservations": 1825743,
+              "max_call": 128,
+              "max_reservation": 20,
+              "instrumented_c_ns": 30015000,
+              "async_checks": 0,
+              "async_denials": 0,
+              "max_between_interrupt_checks": 20,
+              "transactions": 1933339,
+              "sampled_transactions": 30208,
+              "sampled_windows": 30208,
+              "sampled_window_ns": 618000,
+              "timer_calibration_ns": 153000
+            },
+            "inclusive_c_ns_per_call": 136.79806390746134,
+            "inclusive_c_ns_per_reservation": 16.43988228354155,
+            "raw_ns_per_reservation_transaction": 20.458156779661017,
+            "calibrated_ns_per_reservation_transaction": 1.7813989671610173,
+            "timer_window_floor_ns": 18.6767578125
+          }
+        }
+      }
+    ],
+    "median_ms": {
+      "original": 66.33449999999999,
+      "amortized": 45.9765
+    },
+    "median_paired_ratio": 0.6929861203336333,
+    "wins": 6,
+    "median_tasks": {
+      "original": 111363.0,
+      "amortized": 110289.0
+    }
+  },
+  "load_end": [
+    5.77001953125,
+    3.76708984375,
+    2.88330078125
+  ],
+  "workspaces": {
+    "exact_aot": {
+      "source_sha256": "627510ab234563dcf0be463a6ec064137ddfe6808e134a89064547ca929ffa78",
+      "aot_sha256": "41441c310a991a2aabf6480035a0cd7e8ab74fc8307a52c0a5af1120b4d6e290",
+      "executor_ids": {
+        "randmatstat": 12,
+        "gram!": 8,
+        "matmul!": 7
+      }
+    },
+    "proof": {
+      "trace_sha256": "09c3fd1e1a661a420ba439b8a04efe34c281c1f9c877664c04796639e9247a6f",
+      "census": {
+        "calls": 112585,
+        "products": 21000052,
+        "charged": 21000052,
+        "room_checks": 112555,
+        "denied": 0,
+        "reservations": 112555,
+        "max_call": 198,
+        "max_reservation": 198,
+        "instrumented_c_ns": 0,
+        "async_checks": 1486421,
+        "async_denials": 0,
+        "max_between_interrupt_checks": 20,
+        "transactions": 112585,
+        "sampled_transactions": 0,
+        "sampled_windows": 0,
+        "sampled_window_ns": 0,
+        "timer_calibration_ns": 0
+      },
+      "peer_witness_resumes": 43,
+      "native_entries": {
+        "randmatstat": 28059,
+        "gram!": 34452,
+        "matmul!": 190762
+      }
+    },
+    "timed_image": {
+      "source_sha256": "5b2ea2c50ce7a3c835fd1da5dbc3a6efdc01fa9e22770f007bf4c278e786d4e8",
+      "aot_sha256": "8e0b9b73332858ff334cac04da306f623f2da1c28c2d50617a7d9d1e65b861a4",
+      "executor_ids": {
+        "randmatstat": 9,
+        "gram!": 5,
+        "matmul!": 4
+      }
+    },
+    "paired": {
+      "blocks": [
+        {
+          "order": [
+            "amortized",
+            "amortized-plus-workspaces"
+          ],
+          "samples": {
+            "amortized": {
+              "ms": 42.486999999999995,
+              "tasks": 110289,
+              "polls": 42,
+              "minors": 0
+            },
+            "amortized-plus-workspaces": {
+              "ms": 42.660999999999994,
+              "tasks": 110260,
+              "polls": 42,
+              "minors": 0
+            }
+          }
+        },
+        {
+          "order": [
+            "amortized-plus-workspaces",
+            "amortized"
+          ],
+          "samples": {
+            "amortized-plus-workspaces": {
+              "ms": 40.760999999999996,
+              "tasks": 110260,
+              "polls": 40,
+              "minors": 0
+            },
+            "amortized": {
+              "ms": 42.335,
+              "tasks": 110289,
+              "polls": 42,
+              "minors": 0
+            }
+          }
+        },
+        {
+          "order": [
+            "amortized",
+            "amortized-plus-workspaces"
+          ],
+          "samples": {
+            "amortized": {
+              "ms": 42.588,
+              "tasks": 110289,
+              "polls": 41,
+              "minors": 0
+            },
+            "amortized-plus-workspaces": {
+              "ms": 40.559,
+              "tasks": 110260,
+              "polls": 40,
+              "minors": 0
+            }
+          }
+        },
+        {
+          "order": [
+            "amortized-plus-workspaces",
+            "amortized"
+          ],
+          "samples": {
+            "amortized-plus-workspaces": {
+              "ms": 40.86,
+              "tasks": 110260,
+              "polls": 40,
+              "minors": 0
+            },
+            "amortized": {
+              "ms": 43.388000000000005,
+              "tasks": 110289,
+              "polls": 43,
+              "minors": 0
+            }
+          }
+        },
+        {
+          "order": [
+            "amortized",
+            "amortized-plus-workspaces"
+          ],
+          "samples": {
+            "amortized": {
+              "ms": 43.215,
+              "tasks": 110289,
+              "polls": 43,
+              "minors": 0
+            },
+            "amortized-plus-workspaces": {
+              "ms": 40.192,
+              "tasks": 110260,
+              "polls": 40,
+              "minors": 0
+            }
+          }
+        },
+        {
+          "order": [
+            "amortized-plus-workspaces",
+            "amortized"
+          ],
+          "samples": {
+            "amortized-plus-workspaces": {
+              "ms": 40.552,
+              "tasks": 110260,
+              "polls": 40,
+              "minors": 0
+            },
+            "amortized": {
+              "ms": 42.637,
+              "tasks": 110289,
+              "polls": 42,
+              "minors": 0
+            }
+          }
+        },
+        {
+          "order": [
+            "amortized",
+            "amortized-plus-workspaces"
+          ],
+          "samples": {
+            "amortized": {
+              "ms": 43.212,
+              "tasks": 110289,
+              "polls": 43,
+              "minors": 0
+            },
+            "amortized-plus-workspaces": {
+              "ms": 40.666000000000004,
+              "tasks": 110260,
+              "polls": 40,
+              "minors": 0
+            }
+          }
+        },
+        {
+          "order": [
+            "amortized-plus-workspaces",
+            "amortized"
+          ],
+          "samples": {
+            "amortized-plus-workspaces": {
+              "ms": 43.166000000000004,
+              "tasks": 110260,
+              "polls": 43,
+              "minors": 0
+            },
+            "amortized": {
+              "ms": 54.681,
+              "tasks": 110289,
+              "polls": 49,
+              "minors": 0
+            }
+          }
+        },
+        {
+          "order": [
+            "amortized",
+            "amortized-plus-workspaces"
+          ],
+          "samples": {
+            "amortized": {
+              "ms": 45.601,
+              "tasks": 110289,
+              "polls": 44,
+              "minors": 0
+            },
+            "amortized-plus-workspaces": {
+              "ms": 42.375,
+              "tasks": 110260,
+              "polls": 42,
+              "minors": 0
+            }
+          }
+        },
+        {
+          "order": [
+            "amortized-plus-workspaces",
+            "amortized"
+          ],
+          "samples": {
+            "amortized-plus-workspaces": {
+              "ms": 44.775000000000006,
+              "tasks": 110260,
+              "polls": 44,
+              "minors": 0
+            },
+            "amortized": {
+              "ms": 46.987,
+              "tasks": 110289,
+              "polls": 45,
+              "minors": 0
+            }
+          }
+        },
+        {
+          "order": [
+            "amortized",
+            "amortized-plus-workspaces"
+          ],
+          "samples": {
+            "amortized": {
+              "ms": 45.193,
+              "tasks": 110289,
+              "polls": 44,
+              "minors": 0
+            },
+            "amortized-plus-workspaces": {
+              "ms": 41.865,
+              "tasks": 110260,
+              "polls": 41,
+              "minors": 0
+            }
+          }
+        },
+        {
+          "order": [
+            "amortized-plus-workspaces",
+            "amortized"
+          ],
+          "samples": {
+            "amortized-plus-workspaces": {
+              "ms": 40.815,
+              "tasks": 110260,
+              "polls": 40,
+              "minors": 0
+            },
+            "amortized": {
+              "ms": 42.811,
+              "tasks": 110289,
+              "polls": 42,
+              "minors": 0
+            }
+          }
+        }
+      ],
+      "median_ms": {
+        "amortized": 43.2135,
+        "amortized-plus-workspaces": 40.8375
+      },
+      "median_paired_ratio": 0.9464169264195151,
+      "wins": 11,
+      "median_tasks": {
+        "amortized": 110289.0,
+        "amortized-plus-workspaces": 110260.0
+      }
+    }
+  }
+}
