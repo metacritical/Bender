@@ -1,0 +1,300 @@
+{
+  "label": "Sensitivity only, changes accounting, not a candidate, never scored.",
+  "flags": "-DSMALL_MATRIX_AMORTIZE -DSMALL_MATRIX_COARSE_SENSITIVITY",
+  "runtime_archive_sha256": "44412aa0632f0b576685f4d7709aa431829990e393ee82913fe4427d3b995195",
+  "modules": {
+    "plain": "dcb2bb36fb909a6100ddc5636eab4129688ecadfe6602775fd0fa9bcd57f069b",
+    "probe": "62a91b1ba2b8dab538a832058cae90c54cc79ae5a4d52f1755cac5718264a328"
+  },
+  "proof": {
+    "trace_sha256": "09c3fd1e1a661a420ba439b8a04efe34c281c1f9c877664c04796639e9247a6f",
+    "census": {
+      "calls": 22496,
+      "products": 21000052,
+      "charged": 330004,
+      "room_checks": 22346,
+      "denied": 0,
+      "reservations": 22346,
+      "max_call": 1024,
+      "max_reservation": 1024,
+      "instrumented_c_ns": 0,
+      "async_checks": 1491687,
+      "async_denials": 0,
+      "max_between_interrupt_checks": 20,
+      "transactions": 22496,
+      "sampled_transactions": 0,
+      "sampled_windows": 0,
+      "sampled_window_ns": 0,
+      "timer_calibration_ns": 0
+    },
+    "peer_witness_resumes": null,
+    "native_entries": {
+      "randmatstat": 30034,
+      "gram!": 5561,
+      "matmul!": 24838
+    }
+  },
+  "timed_image": {
+    "source_sha256": "b75d31e04dedfa0b718d374017e2b6e05b9445903133588b2698e21967df48bd",
+    "aot_sha256": "c868dcf251608e5c5a1666406dc4f2ca6b224b8432c8c106b38a96bd1a023317",
+    "executor_ids": {
+      "randmatstat": 9,
+      "gram!": 5,
+      "matmul!": 4
+    }
+  },
+  "paired": {
+    "blocks": [
+      {
+        "order": [
+          "amortized",
+          "NEVER-SCORED-coarse-64"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 42.872,
+            "tasks": 110289,
+            "polls": 42,
+            "minors": 0
+          },
+          "NEVER-SCORED-coarse-64": {
+            "ms": 28.274,
+            "tasks": 5514,
+            "polls": 24,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "NEVER-SCORED-coarse-64",
+          "amortized"
+        ],
+        "samples": {
+          "NEVER-SCORED-coarse-64": {
+            "ms": 20.927,
+            "tasks": 5514,
+            "polls": 19,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 45.522,
+            "tasks": 110289,
+            "polls": 44,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "NEVER-SCORED-coarse-64"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 49.37,
+            "tasks": 110289,
+            "polls": 47,
+            "minors": 0
+          },
+          "NEVER-SCORED-coarse-64": {
+            "ms": 20.939,
+            "tasks": 5514,
+            "polls": 19,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "NEVER-SCORED-coarse-64",
+          "amortized"
+        ],
+        "samples": {
+          "NEVER-SCORED-coarse-64": {
+            "ms": 21.353,
+            "tasks": 5514,
+            "polls": 19,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 50.714,
+            "tasks": 110289,
+            "polls": 48,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "NEVER-SCORED-coarse-64"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 46.473,
+            "tasks": 110289,
+            "polls": 45,
+            "minors": 0
+          },
+          "NEVER-SCORED-coarse-64": {
+            "ms": 20.561,
+            "tasks": 5514,
+            "polls": 19,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "NEVER-SCORED-coarse-64",
+          "amortized"
+        ],
+        "samples": {
+          "NEVER-SCORED-coarse-64": {
+            "ms": 28.005,
+            "tasks": 5514,
+            "polls": 22,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 44.997,
+            "tasks": 110289,
+            "polls": 44,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "NEVER-SCORED-coarse-64"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 45.183,
+            "tasks": 110289,
+            "polls": 44,
+            "minors": 0
+          },
+          "NEVER-SCORED-coarse-64": {
+            "ms": 19.742,
+            "tasks": 5514,
+            "polls": 19,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "NEVER-SCORED-coarse-64",
+          "amortized"
+        ],
+        "samples": {
+          "NEVER-SCORED-coarse-64": {
+            "ms": 22.511,
+            "tasks": 5514,
+            "polls": 19,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 44.115,
+            "tasks": 110289,
+            "polls": 43,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "NEVER-SCORED-coarse-64"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 46.205000000000005,
+            "tasks": 110289,
+            "polls": 44,
+            "minors": 0
+          },
+          "NEVER-SCORED-coarse-64": {
+            "ms": 21.437,
+            "tasks": 5514,
+            "polls": 19,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "NEVER-SCORED-coarse-64",
+          "amortized"
+        ],
+        "samples": {
+          "NEVER-SCORED-coarse-64": {
+            "ms": 19.740000000000002,
+            "tasks": 5514,
+            "polls": 19,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 42.684,
+            "tasks": 110289,
+            "polls": 42,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "amortized",
+          "NEVER-SCORED-coarse-64"
+        ],
+        "samples": {
+          "amortized": {
+            "ms": 42.426,
+            "tasks": 110289,
+            "polls": 41,
+            "minors": 0
+          },
+          "NEVER-SCORED-coarse-64": {
+            "ms": 19.616999999999997,
+            "tasks": 5514,
+            "polls": 19,
+            "minors": 0
+          }
+        }
+      },
+      {
+        "order": [
+          "NEVER-SCORED-coarse-64",
+          "amortized"
+        ],
+        "samples": {
+          "NEVER-SCORED-coarse-64": {
+            "ms": 19.593,
+            "tasks": 5514,
+            "polls": 19,
+            "minors": 0
+          },
+          "amortized": {
+            "ms": 43.44,
+            "tasks": 110289,
+            "polls": 43,
+            "minors": 0
+          }
+        }
+      }
+    ],
+    "median_ms": {
+      "amortized": 45.09,
+      "NEVER-SCORED-coarse-64": 20.933
+    },
+    "median_paired_ratio": 0.4610466730926671,
+    "wins": 12,
+    "median_tasks": {
+      "amortized": 110289.0,
+      "NEVER-SCORED-coarse-64": 5514.0
+    }
+  }
+}
