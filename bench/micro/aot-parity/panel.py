@@ -25,6 +25,7 @@ import shutil
 from statistics import median
 import subprocess
 
+import mandel_promote_check
 from panel_build import (
     HERE, INDEX_PATCH, JULIA_SUITE, ORACLE, SUITE, WITNESS, Runner, arm_plan,
     generate_sources, hashes, replace_once, sha,
@@ -134,7 +135,9 @@ def verify_witness(root, runner, builds, sources, oracle):
             cmd = [runner.vm, driver]
             build = {"sha256": hashes([driver])}
         else:
-            binary, build = runner.build_witness_driver(sources[arm], witness_source(sources[arm]))
+            binary, build = runner.build_witness_driver(
+                sources[arm], witness_source(sources[arm]), folder=root / arm / "witness",
+            )
             folder = binary.parent
             cmd = [binary]
         dest = folder / "matrix.bin"
@@ -164,8 +167,8 @@ def verify_witness(root, runner, builds, sources, oracle):
 
 def schedule(arms, cycles):
     n = len(arms)
-    if n not in (5, 6, 7):
-        raise ValueError("scored panels must have all five, six, or seven arms")
+    if n not in (5, 6, 7, 8):
+        raise ValueError("scored panels must have five through eight arms")
     # A Williams order gives position balance; for odd n the reversed second
     # cycle balances directional carryover too.
     row = [0] + [(i+1)//2 if i % 2 else n-i//2 for i in range(1, n)]
@@ -245,6 +248,13 @@ def run(args):
     if args.matrix_calls:
         plan_paths["amortize"] = HERE / "matrix_calls.py"
     plan, skipped = arm_plan(plan_paths, args.smoke)
+    mandel_base = None
+    if args.mandel_register:
+        if platform.machine() != "arm64":
+            raise ValueError("--mandel-register requires Apple Clang on macOS arm64")
+        mandel_base = "combined_normal" if "normal" in plan_paths else "combined"
+        if mandel_base not in plan:
+            raise ValueError("--mandel-register requires all combined-arm source transforms")
     small_inputs = ([plan_paths["small"].with_name(f"small.{ext}") for ext in ("ben", "c")]
                     if "typed_only" in plan else [])
     normal_inputs = ([plan_paths["normal"].with_name(name) for name in ("normal-prep.ben", "normal.c")]
@@ -277,9 +287,10 @@ def run(args):
     linker = Path(command("/usr/bin/xcrun", "--find", "ld")).resolve()
     input_hashes = hashes([Path(__file__).resolve(), HERE / "panel_build.py", INDEX_PATCH, WITNESS,
                           SUITE, JULIA_SUITE, ORACLE, cc, julia, build / "bender", build / "bender.h",
-                            build / "libbender.a", linker, *stamps, *headers, *tools, *build_log,
-                            *small_inputs, *matrix_headers, *normal_inputs,
-                          *(p for p in plan_paths.values() if p.is_file())])
+                           build / "libbender.a", linker, *stamps, *headers, *tools, *build_log,
+                           *small_inputs, *matrix_headers, *normal_inputs,
+                           *(p for p in plan_paths.values() if p.is_file()),
+                           *(mandel_promote_check.INPUTS if mandel_base else ())])
     root.mkdir(parents=True, mode=0o700, exist_ok=False)
     runner = Runner(root, runtime, cc, sdk)
     runtime_state = state(runtime)
@@ -331,9 +342,17 @@ def run(args):
         )
         after_inputs.update(obs["amortized_matrix_module"]["sha256"])
     commands = {}
+    promoted_arm = f"{mandel_base}_mandel" if mandel_base else None
+    if promoted_arm:
+        sources[promoted_arm] = sources[mandel_base]
+        obs["mandel_register"] = dict(control=mandel_base, promoted=promoted_arm,
+                                     settings="telemetry off for matched executor only, all Bender arms")
     for arm, src in sources.items():
         print(f"Build {arm}", flush=True)
-        binary, receipt = runner.build(src, arm)
+        binary, receipt = runner.build(
+            src, arm, mandel=(arm == promoted_arm) if mandel_base else None,
+            control=obs["builds"][mandel_base] if arm == promoted_arm else None,
+        )
         check_inputs(runtime_artifacts)
         obs["builds"][arm] = receipt
         after_inputs.update(receipt["sha256"])
@@ -350,6 +369,14 @@ def run(args):
     julia_check = runner.run(root / "julia-suite-check", commands["julia"])
     checked_rows("julia preflight", julia_check["stdout"], "julia")
     obs["julia_suite_check"] = julia_check
+    if promoted_arm:
+        print("Verify Mandelbrot poll/resume differential, full vectors, and native caller entries", flush=True)
+        proof, artifacts = mandel_promote_check.verify(
+            root, runner, sources[promoted_arm], mandel_base, promoted_arm,
+            obs["builds"][promoted_arm], julia, JULIA_FLAGS, verify_installation,
+        )
+        obs["mandel_register"]["verification"] = proof
+        after_inputs.update(artifacts)
     partial = root / "partial.json"
     save(partial, obs)
     check_inputs(after_inputs)
@@ -387,6 +414,8 @@ if __name__ == "__main__":
     p.add_argument("--normal-prep", type=Path, help="add combined arm plus bulk normal fill; supply path to normal.py")
     p.add_argument("--matrix-calls", action="store_true",
                    help="add a metered amortized-module arm, requires --normal-prep")
+    p.add_argument("--mandel-register", action="store_true",
+                   help="add the combined arm with the exact-shape AOT Mandelbrot lowering")
     p.add_argument("--cycles", type=int, default=1, help="one position-balanced block per arm per cycle (default: 1)")
     args = p.parse_args()
     if args.cycles < 1:

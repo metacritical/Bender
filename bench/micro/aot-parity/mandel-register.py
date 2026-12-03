@@ -6,23 +6,18 @@ import math
 import os
 from pathlib import Path
 import platform
-import re
 import runpy
 import statistics
 import subprocess
 import time
+
+from mandel_lower import ATTESTATION, EXACT_EXECUTOR, FLOAT_HEADER, PRELUDE, WORDS, insert_scalar, match, require
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 VM = ROOT / "build/bender"
 LIB = ROOT / "build/libbender.a"
 SUITE = HERE.parent / "upstream"
-WORDS = (539, 66331, 1067, 1342440740, 1180958, 33687050, 50530058, 117835782,
-         67634722, 132638, 3100, 33687050, 50530058, 117835784, 525830, 133163,
-         34080522, 50792202, 17236742, 393755, 17040389, 4294962716, 1027)
-# From the parent witness's native.c, replacing only nx_2 with nx_shape.
-EXACT_EXECUTOR = "56fa239a0a5c378da81683667241bab517e310c31bab0ba7e1ee63d673a795d2"
-PRELUDE = "0b2b148de63d17ad51d0e5b96b27990ac44211e0e5795d7abf3d80ee0fd8608f"
 SETTINGS = dict(BENDER_NO_PROFILE="1", BENDER_TIMESLICE="1",
                 BENDER_NATIVE_EXECUTORS="1", BENDER_NATIVE_SCALAR_STRIPS="1",
                 BENDER_TOOLS=str(ROOT / "tools"))
@@ -44,39 +39,14 @@ def run(cmd, **settings):
                           timeout=120, text=True, capture_output=True)
 
 
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
-
-
 def rewrite(native):
-    # Match the encoded words uniquely, then check the entire generic executor:
-    # entry switch, labels/ops/operands, macros and the descriptor after it.
-    words = ",".join(map(str, WORDS))
-    hits = re.findall(rf"^static const uint32_t (nx_\d+)_words\[\] = \{{{words}\}};$",
-                      native, re.M)
-    require(len(hits) == 1, f"expected one exact Mandelbrot instruction array, got {hits}")
-    tag, = hits
-    marker = "static int nx_s4_pure_cfun("
-    prelude = native.split(marker, 1)[0]
-    require(sha(prelude) == PRELUDE, "unexpected native C prelude; review boxing/FP lowering")
-    start = native.index(f"static BENDER_THREAD_LOCAL uint64_t {tag}_entries,")
-    stop = native.index(";\n", native.index(f"static const BenderNativeCode {tag}_code = ", start)) + 2
-    generic = native[start:stop]
-    tag_pattern = rf"\b{tag}(?=\b|_)"
-    require(sha(re.sub(tag_pattern, "nx_shape", generic)) == EXACT_EXECUTOR,
-            "exact executor/descriptor shape changed; review before changing the witness")
-    require(native.count(f"bender_native_registry_add(&{tag}_code);") == 1,
-            "witness descriptor not registered exactly once")
-    insertion = "L0:;\n"
-    require(generic.count(insertion) == 1, "ambiguous PC0 entry")
-    body = (HERE / "mandel-register.inc").read_text()
-    candidate = generic.replace(insertion, insertion + body)
-    prefix = "#include <float.h>\n"
-    full = prefix + native[:start] + candidate + native[stop:]
-    extract = (prefix + prelude + re.sub(tag_pattern, "nx_original", generic) +
-               re.sub(tag_pattern, "nx_candidate", candidate))
-    return tag, full, extract
+    shape = match(native)
+    require(shape.executor_sha256 == EXACT_EXECUTOR, "unexpected standalone executor variant")
+    candidate = insert_scalar(shape.executor)
+    full = FLOAT_HEADER + native[:shape.start] + candidate + native[shape.stop:]
+    extract = (FLOAT_HEADER + shape.prelude + shape.rename(shape.executor, "nx_original") +
+               shape.rename(candidate, "nx_candidate"))
+    return shape.tag, full, extract
 
 
 def verify(out):
@@ -151,13 +121,7 @@ def verify(out):
     # One separate witness run proves the image really enters the region on
     # all 546 points; neither measured binary contains this hook.
     attested = out / "attested-native.c"
-    attested.write_text("""#include <stdio.h>
-static unsigned witness_entries;
-#define MANDEL_WITNESS_ENTER() (++witness_entries)
-__attribute__((destructor)) static void report_witness(void) {
-    fprintf(stderr, "mandel-witness-hits=%u\\n", witness_entries);
-}
-""" + candidate_text)
+    attested.write_text(ATTESTATION + candidate_text)
     binaries = dict(original=original, candidate=candidate, attested=attested)
     for arm, native in binaries.items():
         checked(["clang", *FLAGS, *OPT_IN, "-DMANDEL_WITNESS_REQUIRE", "-DBENDER_AOT_NATIVE_INIT",
