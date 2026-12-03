@@ -55,15 +55,17 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def trial(n, mode, block, kind, workload=WORKLOAD, *, binaries=BUILD, extra=None):
-    cmd = [str(binaries / kind), str(workload), str(n)]
+def trial(n, mode, block, kind, workload=WORKLOAD, *, binaries=BUILD, extra=None, command=None,
+          reference=False):
+    cmd = [str(p) for p in command] if command is not None else [str(binaries / kind), str(workload), str(n)]
     proc_witness = workload == PROC_WORKLOAD
-    unit = "procs" if proc_witness else "fibers"
+    unit = "procs" if proc_witness or reference else "fibers"
     controls = {"BENDER_NO_PROFILE": "1", "BENDER_LANES": "0",
                  "BENDER_HASHSEED": f"wave-screen-{block:02d}",
                  "BENDER_ROOT_TURN_REUSE": str(int(mode == "on"))}
     controls.update(extra or {})
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "PI_"))}
+    clear_prefixes = ("BENDER_", "JANET_", "PI_") + (("ERL_",) if reference else ())
+    env = {k: v for k, v in os.environ.items() if not k.startswith(clear_prefixes)}
     env.update(controls)
     before = host()
     if before["free_percent"] < MIN_FREE_PERCENT:
@@ -110,20 +112,28 @@ def trial(n, mode, block, kind, workload=WORKLOAD, *, binaries=BUILD, extra=None
 
     timings = counts = None
     lines = err.splitlines()
-    if lines and (match := PHASE.fullmatch(lines[0])):
+    if command is not None and lines and re.fullmatch(r"native_init: available \d+ frame executors", lines[0]):
+        lines = lines[1:]
+    phase_line = out.strip("\n") if reference else (lines[0] if lines else "")
+    if (match := PHASE.fullmatch(phase_line)):
         units, result, spawn, wave, total = map(int, match.groups()[1:])
         if match[1] == unit and units == result == n:
             timings = {"spawn_ms": spawn, "wave_ms": wave, "total_ms": total}
     if controls.get("BENDER_JIT_REPORT") == "1":
         lines = [line for line in lines if not line.startswith("auto-jit:")]
+    if command is not None and "--work-profile" in cmd:
+        lines = [line for line in lines if not re.fullmatch(
+            r"work-profile: interpreted=\d+ native-ops=\d+ vm-exits=\d+ chained=\d+ \(.*\)",
+            line)]
     if kind == "witness" and len(lines) == 2 and lines[1].startswith("wave-count "):
         values = [int(num) for num in lines[1].split()[1:]]
         if len(values) == len(FIELDS):
             counts = dict(zip(FIELDS, values))
     expected_lines = 1 if kind == "bender" else 2
+    output_ok = not lines and out == phase_line + "\n" if reference else (
+        out == f"{unit}={n} result={n}\n" and len(lines) == expected_lines)
     ok = (proc.returncode == 0 and guard is None and usage.ru_maxrss <= RSS_LIMIT_KIB * 1024
-          and out == f"{unit}={n} result={n}\n" and timings is not None
-          and len(lines) == expected_lines and (kind != "witness" or counts is not None))
+          and output_ok and timings is not None and (kind != "witness" or counts is not None))
     row = {
         "block": block, "kind": kind, "mode": mode, "n": n, "argv": cmd,
         "env_overrides": controls, "before": before, "exit": proc.returncode,

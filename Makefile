@@ -1549,3 +1549,15 @@ test-tvec-format-random: $(BENDER_TARGET)
 	$(RUN) ./build/test-tvec-format-random
 
 include tools/desktop-jit/targets.mk
+
+# The Python driver sends progress/table to stderr and one JSON receipt to stdout.
+WAVE_HOPS ?= 1000000
+WAVE_JOBS ?= 6
+.PHONY: bench-trampoline-wave
+bench-trampoline-wave:
+	@python3 -I bench/micro/trampoline-wave-screen/modes.py --references --table \
+	  --size "$(WAVE_HOPS)" --jobs "$(WAVE_JOBS)" \
+	  $(if $(WAVE_BLOCKS),--blocks "$(WAVE_BLOCKS)") \
+	  $(if $(WAVE_OUT),--out "$(WAVE_OUT)") \
+	  $(if $(WAVE_RUNTIME),--runtime "$(WAVE_RUNTIME)") \
+	  $(if $(WAVE_TINYCC),--tinycc "$(WAVE_TINYCC)")

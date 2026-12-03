@@ -1,0 +1,1013 @@
+{
+  "authorship": "AI-authored unchanged-source execution-mode diagnostic",
+  "revision": "6e798421f63e6024c601fb8e97e786bfb97162ba",
+  "machine": "hw.model: Mac14,10\nhw.ncpu: 12\nhw.memsize: 17179869184\n",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin25.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin\n",
+  "input_sha256": {
+    "workload": "b7cb49ac7460076a2299b12fa3f49776aaf8c2925d847f661d37fd2bb7d23ca8",
+    "compiler": "1f1eb2d2e1b86ffb0a341eac27919b5212070555bb433912872b90e521cdff46",
+    "runtime_archive": "096adadcbff041b62ec3dc7fdd06ffb5195fe49dadad246431957bc006ba99fb",
+    "tinycc_archive": "eb1eb6cb0f4da2e89e05286f9b3e738c96665f2433d5313b819beaa49c79401b"
+  },
+  "before": {
+    "utc": "2026-12-03T11:58:42+00:00",
+    "load": [
+      3.2578125,
+      3.83544921875,
+      4.54833984375
+    ],
+    "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 36%",
+    "free_percent": 36,
+    "swap": "total = 11264.00M  used = 9826.19M  free = 1437.81M  (encrypted)"
+  },
+  "after": {
+    "memory_pressure": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 40%",
+    "swap": "total = 11264.00M  used = 10298.94M  free = 965.06M  (encrypted)"
+  },
+  "medians": {
+    "source-off": {
+      "spawn_ms": 1105.0,
+      "wave_ms": 868.0,
+      "total_ms": 1933.0,
+      "wall_s": 2.120952666620724,
+      "peak_rss_bytes": 1822539776.0
+    },
+    "source-auto": {
+      "spawn_ms": 1101.0,
+      "wave_ms": 837.5,
+      "total_ms": 1963.5,
+      "wall_s": 2.156491291942075,
+      "peak_rss_bytes": 1799159808.0
+    },
+    "native-clang": {
+      "spawn_ms": 1100.0,
+      "wave_ms": 1008.5,
+      "total_ms": 2054.0,
+      "wall_s": 2.3980626460397616,
+      "peak_rss_bytes": 1796120576.0
+    },
+    "plain-off": {
+      "spawn_ms": 1014.0,
+      "wave_ms": 859.5,
+      "total_ms": 1891.5,
+      "wall_s": 2.116910083917901,
+      "peak_rss_bytes": 1803214848.0
+    },
+    "native-tinycc": {
+      "spawn_ms": 1008.5,
+      "wave_ms": 499.5,
+      "total_ms": 1526.0,
+      "wall_s": 1.744763937080279,
+      "peak_rss_bytes": 1843421184.0
+    },
+    "plain-auto": {
+      "spawn_ms": 1023.0,
+      "wave_ms": 845.5,
+      "total_ms": 1857.0,
+      "wall_s": 2.161690250504762,
+      "peak_rss_bytes": 1823760384.0
+    },
+    "native-auto": {
+      "spawn_ms": 1077.5,
+      "wave_ms": 862.0,
+      "total_ms": 2006.5,
+      "wall_s": 2.2544346664799377,
+      "peak_rss_bytes": 1812594688.0
+    },
+    "native-off": {
+      "spawn_ms": 1071.5,
+      "wave_ms": 830.0,
+      "total_ms": 1905.5,
+      "wall_s": 2.1511820204323158,
+      "peak_rss_bytes": 1802403840.0
+    }
+  },
+  "native_work": {
+    "schema": 1,
+    "deterministic": {
+      "interpreted_dispatches": 26015125,
+      "interpreted_calls": 1,
+      "chained_calls": 0,
+      "native_ops": 0,
+      "native_entries": 0,
+      "vm_exits": 0,
+      "native_boundary_exits": 0,
+      "continuation_refusals": 0
+    },
+    "advisory_gc": {
+      "allocations": 6007836,
+      "requested_bytes": 846605166,
+      "barrier_calls": 2013560,
+      "major_cycles": 4,
+      "minor_cycles": 0,
+      "fiber_minor_cycles": 7,
+      "process_minor_cycles": 0
+    },
+    "top_native_ops": [],
+    "top_vm_exits": []
+  },
+  "builds": {
+    "plain-off": {
+      "offline_build_ms": 206.02308306843042,
+      "binary_sha256": "d820f0543c051990f85a81826d827d852494a9da047ad3626e9d68a33d01d528"
+    },
+    "plain-auto": {
+      "offline_build_ms": 128.8435000460595,
+      "binary_sha256": "b8420c0ff6693edc43770fe91bc49c45322bde9aa685d875188f701479390699"
+    },
+    "native-off": {
+      "offline_build_ms": 176.37262516655028,
+      "binary_sha256": "e1e95268f08c751b71a4327af43cea25e7a316ce3a00a099e646727998c1fa9d",
+      "native_sha256": "2259f3453b77d826df1982e79107c5e7eac602c38768a597cf2c8585d678d5ce",
+      "native-names.txt": [],
+      "native-executors.txt": [],
+      "native-array-scans.jdn": []
+    },
+    "native-auto": {
+      "offline_build_ms": 195.6423749215901,
+      "binary_sha256": "64d52ceb37a674c08c6acbec5a5b275d2591445ba8eb9acf225b91723d8ca2a7",
+      "native_sha256": "2259f3453b77d826df1982e79107c5e7eac602c38768a597cf2c8585d678d5ce",
+      "native-names.txt": [],
+      "native-executors.txt": [],
+      "native-array-scans.jdn": []
+    },
+    "native-tinycc": {
+      "offline_build_ms": 209.65129183605313,
+      "binary_sha256": "3fad9463bcfcbb1d9501e8dc793a30fbb4d873afb32d2183b738d6c9e34cdba4",
+      "native_sha256": "2259f3453b77d826df1982e79107c5e7eac602c38768a597cf2c8585d678d5ce",
+      "native-names.txt": [],
+      "native-executors.txt": [],
+      "native-array-scans.jdn": []
+    },
+    "native-clang": {
+      "offline_build_ms": 227.24716691300273,
+      "binary_sha256": "ecf53f088c06ac5521f661c1e74802132d2fdf67dc175fcd0d0ec9069eed2752",
+      "native_sha256": "2259f3453b77d826df1982e79107c5e7eac602c38768a597cf2c8585d678d5ce",
+      "native-names.txt": [],
+      "native-executors.txt": [],
+      "native-array-scans.jdn": []
+    }
+  },
+  "jit_activity": {
+    "source-off": {
+      "units": 0,
+      "entries": 0,
+      "backend": null
+    },
+    "source-auto": {
+      "units": 0,
+      "entries": 0,
+      "backend": "arm64"
+    },
+    "plain-off": {
+      "units": 0,
+      "entries": 0,
+      "backend": null
+    },
+    "plain-auto": {
+      "units": 0,
+      "entries": 0,
+      "backend": "arm64"
+    },
+    "native-off": {
+      "units": 0,
+      "entries": 0,
+      "backend": null
+    },
+    "native-auto": {
+      "units": 0,
+      "entries": 0,
+      "backend": "arm64"
+    },
+    "native-tinycc": {
+      "units": 0,
+      "entries": 0,
+      "backend": "tinycc"
+    },
+    "native-clang": {
+      "units": 0,
+      "entries": 0,
+      "backend": "clang"
+    }
+  },
+  "blocks": [
+    {
+      "order": [
+        "source-off",
+        "source-auto",
+        "native-clang",
+        "plain-off",
+        "native-tinycc",
+        "plain-auto",
+        "native-auto",
+        "native-off"
+      ],
+      "rows": {
+        "source-off": {
+          "phase": {
+            "spawn_ms": 1135,
+            "wave_ms": 688,
+            "total_ms": 1822
+          },
+          "wall_s": 1.99152020807378,
+          "peak_rss_bytes": 1840611328,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-auto": {
+          "phase": {
+            "spawn_ms": 1073,
+            "wave_ms": 794,
+            "total_ms": 1868
+          },
+          "wall_s": 2.041933208005503,
+          "peak_rss_bytes": 1803796480,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-clang": {
+          "phase": {
+            "spawn_ms": 1117,
+            "wave_ms": 820,
+            "total_ms": 1936
+          },
+          "wall_s": 2.2400259589776397,
+          "peak_rss_bytes": 1781710848,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-off": {
+          "phase": {
+            "spawn_ms": 998,
+            "wave_ms": 923,
+            "total_ms": 1921
+          },
+          "wall_s": 2.33808062504977,
+          "peak_rss_bytes": 1652080640,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-tinycc": {
+          "phase": {
+            "spawn_ms": 994,
+            "wave_ms": 923,
+            "total_ms": 1917
+          },
+          "wall_s": 2.1631635001394898,
+          "peak_rss_bytes": 1787920384,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-auto": {
+          "phase": {
+            "spawn_ms": 980,
+            "wave_ms": 669,
+            "total_ms": 1649
+          },
+          "wall_s": 1.8711655410006642,
+          "peak_rss_bytes": 1805287424,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-auto": {
+          "phase": {
+            "spawn_ms": 983,
+            "wave_ms": 860,
+            "total_ms": 1843
+          },
+          "wall_s": 2.0719508749898523,
+          "peak_rss_bytes": 1838383104,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-off": {
+          "phase": {
+            "spawn_ms": 1042,
+            "wave_ms": 916,
+            "total_ms": 1958
+          },
+          "wall_s": 2.1884345409926027,
+          "peak_rss_bytes": 1796866048,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        }
+      }
+    },
+    {
+      "order": [
+        "source-auto",
+        "plain-off",
+        "source-off",
+        "plain-auto",
+        "native-clang",
+        "native-off",
+        "native-tinycc",
+        "native-auto"
+      ],
+      "rows": {
+        "source-auto": {
+          "phase": {
+            "spawn_ms": 1089,
+            "wave_ms": 964,
+            "total_ms": 2053
+          },
+          "wall_s": 2.6266836668364704,
+          "peak_rss_bytes": 1795211264,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-off": {
+          "phase": {
+            "spawn_ms": 1012,
+            "wave_ms": 879,
+            "total_ms": 1891
+          },
+          "wall_s": 2.108313958859071,
+          "peak_rss_bytes": 1804599296,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-off": {
+          "phase": {
+            "spawn_ms": 1011,
+            "wave_ms": 1013,
+            "total_ms": 2024
+          },
+          "wall_s": 2.202623583143577,
+          "peak_rss_bytes": 1837989888,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-auto": {
+          "phase": {
+            "spawn_ms": 1010,
+            "wave_ms": 841,
+            "total_ms": 1852
+          },
+          "wall_s": 2.072628708090633,
+          "peak_rss_bytes": 1796079616,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-clang": {
+          "phase": {
+            "spawn_ms": 1005,
+            "wave_ms": 1018,
+            "total_ms": 2023
+          },
+          "wall_s": 2.3877012501470745,
+          "peak_rss_bytes": 1788051456,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-off": {
+          "phase": {
+            "spawn_ms": 1039,
+            "wave_ms": 814,
+            "total_ms": 1853
+          },
+          "wall_s": 2.113929499872029,
+          "peak_rss_bytes": 1799618560,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-tinycc": {
+          "phase": {
+            "spawn_ms": 978,
+            "wave_ms": 489,
+            "total_ms": 1467
+          },
+          "wall_s": 1.7053956249728799,
+          "peak_rss_bytes": 1829126144,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-auto": {
+          "phase": {
+            "spawn_ms": 992,
+            "wave_ms": 538,
+            "total_ms": 1529
+          },
+          "wall_s": 1.8043672922067344,
+          "peak_rss_bytes": 1812578304,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        }
+      }
+    },
+    {
+      "order": [
+        "plain-off",
+        "plain-auto",
+        "source-auto",
+        "native-off",
+        "source-off",
+        "native-auto",
+        "native-clang",
+        "native-tinycc"
+      ],
+      "rows": {
+        "plain-off": {
+          "phase": {
+            "spawn_ms": 1052,
+            "wave_ms": 840,
+            "total_ms": 1892
+          },
+          "wall_s": 2.1255062089767307,
+          "peak_rss_bytes": 1801830400,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-auto": {
+          "phase": {
+            "spawn_ms": 980,
+            "wave_ms": 528,
+            "total_ms": 1508
+          },
+          "wall_s": 2.939453624887392,
+          "peak_rss_bytes": 1853734912,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-auto": {
+          "phase": {
+            "spawn_ms": 1252,
+            "wave_ms": 1003,
+            "total_ms": 2255
+          },
+          "wall_s": 2.4904798751231283,
+          "peak_rss_bytes": 1796407296,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-off": {
+          "phase": {
+            "spawn_ms": 1267,
+            "wave_ms": 1099,
+            "total_ms": 2366
+          },
+          "wall_s": 2.727337707998231,
+          "peak_rss_bytes": 1789411328,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-off": {
+          "phase": {
+            "spawn_ms": 1284,
+            "wave_ms": 1046,
+            "total_ms": 2330
+          },
+          "wall_s": 2.5805243749637157,
+          "peak_rss_bytes": 1806991360,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-auto": {
+          "phase": {
+            "spawn_ms": 1265,
+            "wave_ms": 1100,
+            "total_ms": 2365
+          },
+          "wall_s": 2.847415667027235,
+          "peak_rss_bytes": 1739898880,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-clang": {
+          "phase": {
+            "spawn_ms": 1267,
+            "wave_ms": 1015,
+            "total_ms": 2282
+          },
+          "wall_s": 2.597079125000164,
+          "peak_rss_bytes": 1794719744,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-tinycc": {
+          "phase": {
+            "spawn_ms": 1331,
+            "wave_ms": 1233,
+            "total_ms": 2565
+          },
+          "wall_s": 3.3003687080927193,
+          "peak_rss_bytes": 1638531072,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        }
+      }
+    },
+    {
+      "order": [
+        "plain-auto",
+        "native-off",
+        "plain-off",
+        "native-auto",
+        "source-auto",
+        "native-tinycc",
+        "source-off",
+        "native-clang"
+      ],
+      "rows": {
+        "plain-auto": {
+          "phase": {
+            "spawn_ms": 1277,
+            "wave_ms": 1089,
+            "total_ms": 2366
+          },
+          "wall_s": 2.8497938751243055,
+          "peak_rss_bytes": 1645199360,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-off": {
+          "phase": {
+            "spawn_ms": 1017,
+            "wave_ms": 655,
+            "total_ms": 1672
+          },
+          "wall_s": 1.9029891670215875,
+          "peak_rss_bytes": 1840939008,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-off": {
+          "phase": {
+            "spawn_ms": 983,
+            "wave_ms": 440,
+            "total_ms": 1423
+          },
+          "wall_s": 1.6360172918066382,
+          "peak_rss_bytes": 1871200256,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-auto": {
+          "phase": {
+            "spawn_ms": 1009,
+            "wave_ms": 460,
+            "total_ms": 1469
+          },
+          "wall_s": 1.678362709004432,
+          "peak_rss_bytes": 1872871424,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-auto": {
+          "phase": {
+            "spawn_ms": 1096,
+            "wave_ms": 646,
+            "total_ms": 1741
+          },
+          "wall_s": 1.9223157500382513,
+          "peak_rss_bytes": 1840349184,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-tinycc": {
+          "phase": {
+            "spawn_ms": 1005,
+            "wave_ms": 464,
+            "total_ms": 1469
+          },
+          "wall_s": 1.684461290948093,
+          "peak_rss_bytes": 1875984384,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-off": {
+          "phase": {
+            "spawn_ms": 1372,
+            "wave_ms": 969,
+            "total_ms": 2341
+          },
+          "wall_s": 2.615798457991332,
+          "peak_rss_bytes": 1803223040,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-clang": {
+          "phase": {
+            "spawn_ms": 1328,
+            "wave_ms": 1027,
+            "total_ms": 2355
+          },
+          "wall_s": 2.6683715828694403,
+          "peak_rss_bytes": 1797521408,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        }
+      }
+    },
+    {
+      "order": [
+        "native-off",
+        "native-auto",
+        "plain-auto",
+        "native-tinycc",
+        "plain-off",
+        "native-clang",
+        "source-auto",
+        "source-off"
+      ],
+      "rows": {
+        "native-off": {
+          "phase": {
+            "spawn_ms": 1245,
+            "wave_ms": 1173,
+            "total_ms": 2418
+          },
+          "wall_s": 3.5791887079831213,
+          "peak_rss_bytes": 1763917824,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-auto": {
+          "phase": {
+            "spawn_ms": 1210,
+            "wave_ms": 842,
+            "total_ms": 2052
+          },
+          "wall_s": 2.3014692079741508,
+          "peak_rss_bytes": 1814265856,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-auto": {
+          "phase": {
+            "spawn_ms": 1034,
+            "wave_ms": 465,
+            "total_ms": 1498
+          },
+          "wall_s": 1.706979500129819,
+          "peak_rss_bytes": 1873346560,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-tinycc": {
+          "phase": {
+            "spawn_ms": 1053,
+            "wave_ms": 482,
+            "total_ms": 1535
+          },
+          "wall_s": 1.7666192911565304,
+          "peak_rss_bytes": 1848967168,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-off": {
+          "phase": {
+            "spawn_ms": 1016,
+            "wave_ms": 616,
+            "total_ms": 1632
+          },
+          "wall_s": 1.8498675001319498,
+          "peak_rss_bytes": 1853784064,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-clang": {
+          "phase": {
+            "spawn_ms": 1197,
+            "wave_ms": 1128,
+            "total_ms": 2325
+          },
+          "wall_s": 2.8851190828718245,
+          "peak_rss_bytes": 1777729536,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-auto": {
+          "phase": {
+            "spawn_ms": 1308,
+            "wave_ms": 1385,
+            "total_ms": 2693
+          },
+          "wall_s": 3.431404000148177,
+          "peak_rss_bytes": 1668497408,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-off": {
+          "phase": {
+            "spawn_ms": 1284,
+            "wave_ms": 1164,
+            "total_ms": 2448
+          },
+          "wall_s": 2.7086294579785317,
+          "peak_rss_bytes": 1795407872,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        }
+      }
+    },
+    {
+      "order": [
+        "native-auto",
+        "native-tinycc",
+        "native-off",
+        "native-clang",
+        "plain-auto",
+        "source-off",
+        "plain-off",
+        "source-auto"
+      ],
+      "rows": {
+        "native-auto": {
+          "phase": {
+            "spawn_ms": 1261,
+            "wave_ms": 1124,
+            "total_ms": 2385
+          },
+          "wall_s": 2.7166049589868635,
+          "peak_rss_bytes": 1747582976,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-tinycc": {
+          "phase": {
+            "spawn_ms": 1007,
+            "wave_ms": 510,
+            "total_ms": 1517
+          },
+          "wall_s": 1.7229085830040276,
+          "peak_rss_bytes": 1871364096,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-off": {
+          "phase": {
+            "spawn_ms": 1101,
+            "wave_ms": 546,
+            "total_ms": 1647
+          },
+          "wall_s": 1.956028416985646,
+          "peak_rss_bytes": 1853325312,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-clang": {
+          "phase": {
+            "spawn_ms": 986,
+            "wave_ms": 461,
+            "total_ms": 1447
+          },
+          "wall_s": 1.6706790830940008,
+          "peak_rss_bytes": 1871478784,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-auto": {
+          "phase": {
+            "spawn_ms": 1042,
+            "wave_ms": 864,
+            "total_ms": 1906
+          },
+          "wall_s": 2.2194990417920053,
+          "peak_rss_bytes": 1842118656,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-off": {
+          "phase": {
+            "spawn_ms": 1065,
+            "wave_ms": 610,
+            "total_ms": 1675
+          },
+          "wall_s": 1.8498950421344489,
+          "peak_rss_bytes": 1840709632,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-off": {
+          "phase": {
+            "spawn_ms": 984,
+            "wave_ms": 456,
+            "total_ms": 1440
+          },
+          "wall_s": 1.6373971248976886,
+          "peak_rss_bytes": 1871085568,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-auto": {
+          "phase": {
+            "spawn_ms": 1147,
+            "wave_ms": 826,
+            "total_ms": 1973
+          },
+          "wall_s": 2.1714419168420136,
+          "peak_rss_bytes": 1798766592,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        }
+      }
+    },
+    {
+      "order": [
+        "native-tinycc",
+        "native-clang",
+        "native-auto",
+        "source-off",
+        "native-off",
+        "source-auto",
+        "plain-auto",
+        "plain-off"
+      ],
+      "rows": {
+        "native-tinycc": {
+          "phase": {
+            "spawn_ms": 1052,
+            "wave_ms": 875,
+            "total_ms": 1927
+          },
+          "wall_s": 2.258542458061129,
+          "peak_rss_bytes": 1837875200,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-clang": {
+          "phase": {
+            "spawn_ms": 1083,
+            "wave_ms": 1002,
+            "total_ms": 2085
+          },
+          "wall_s": 2.4084240419324487,
+          "peak_rss_bytes": 1815183360,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-auto": {
+          "phase": {
+            "spawn_ms": 1096,
+            "wave_ms": 864,
+            "total_ms": 1961
+          },
+          "wall_s": 2.2074001249857247,
+          "peak_rss_bytes": 1812611072,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-off": {
+          "phase": {
+            "spawn_ms": 1041,
+            "wave_ms": 539,
+            "total_ms": 1580
+          },
+          "wall_s": 1.8268296672031283,
+          "peak_rss_bytes": 1852686336,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-off": {
+          "phase": {
+            "spawn_ms": 999,
+            "wave_ms": 453,
+            "total_ms": 1452
+          },
+          "wall_s": 1.7194733330979943,
+          "peak_rss_bytes": 1865236480,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-auto": {
+          "phase": {
+            "spawn_ms": 1068,
+            "wave_ms": 722,
+            "total_ms": 1790
+          },
+          "wall_s": 1.987740458920598,
+          "peak_rss_bytes": 1799553024,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-auto": {
+          "phase": {
+            "spawn_ms": 1088,
+            "wave_ms": 875,
+            "total_ms": 1964
+          },
+          "wall_s": 2.213318208931014,
+          "peak_rss_bytes": 1805402112,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-off": {
+          "phase": {
+            "spawn_ms": 1161,
+            "wave_ms": 905,
+            "total_ms": 2066
+          },
+          "wall_s": 2.3093147499021143,
+          "peak_rss_bytes": 1799766016,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        }
+      }
+    },
+    {
+      "order": [
+        "native-clang",
+        "source-off",
+        "native-tinycc",
+        "source-auto",
+        "native-auto",
+        "plain-off",
+        "native-off",
+        "plain-auto"
+      ],
+      "rows": {
+        "native-clang": {
+          "phase": {
+            "spawn_ms": 1020,
+            "wave_ms": 470,
+            "total_ms": 1490
+          },
+          "wall_s": 1.707700541941449,
+          "peak_rss_bytes": 1871544320,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-off": {
+          "phase": {
+            "spawn_ms": 1075,
+            "wave_ms": 767,
+            "total_ms": 1842
+          },
+          "wall_s": 2.039281750097871,
+          "peak_rss_bytes": 1807089664,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-tinycc": {
+          "phase": {
+            "spawn_ms": 1010,
+            "wave_ms": 476,
+            "total_ms": 1486
+          },
+          "wall_s": 1.7119611671660095,
+          "peak_rss_bytes": 1871314944,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "source-auto": {
+          "phase": {
+            "spawn_ms": 1106,
+            "wave_ms": 849,
+            "total_ms": 1954
+          },
+          "wall_s": 2.141540667042136,
+          "peak_rss_bytes": 1800585216,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-auto": {
+          "phase": {
+            "spawn_ms": 1059,
+            "wave_ms": 1163,
+            "total_ms": 2221
+          },
+          "wall_s": 2.6730480829719454,
+          "peak_rss_bytes": 1683505152,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-off": {
+          "phase": {
+            "spawn_ms": 1041,
+            "wave_ms": 1088,
+            "total_ms": 2129
+          },
+          "wall_s": 2.630341500043869,
+          "peak_rss_bytes": 1722695680,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "native-off": {
+          "phase": {
+            "spawn_ms": 1124,
+            "wave_ms": 846,
+            "total_ms": 1970
+          },
+          "wall_s": 2.2320332499220967,
+          "peak_rss_bytes": 1805189120,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        },
+        "plain-auto": {
+          "phase": {
+            "spawn_ms": 1012,
+            "wave_ms": 850,
+            "total_ms": 1862
+          },
+          "wall_s": 2.11006229207851,
+          "peak_rss_bytes": 1844035584,
+          "stdout": "fibers=1000000 result=1000000\n",
+          "ok": true
+        }
+      }
+    }
+  ],
+  "minimum_free_percent": 25,
+  "n": 1000000
+}
