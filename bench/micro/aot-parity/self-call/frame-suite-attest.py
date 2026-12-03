@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+from statistics import median
 import subprocess
 import sys
 
@@ -86,11 +87,42 @@ def attest(directory):
     )
 
 
+def verify_recorded(smoke, scored):
+    """Check the two recorded runs against their own archived artifacts."""
+    summary = json.loads((HERE / "frame-integrated.json").read_text())
+    lldb = json.loads((smoke / "fib-attestation.json").read_text())
+    for folder, section, filename in ((smoke, "suite_attestation", "smoke.json"),
+                                      (scored, "scored_panel", "results.json")):
+        panel = json.loads((folder / filename).read_text())
+        record = summary[section]
+        archive, = (v for k, v in panel["input_sha256"].items() if Path(k).name == "libbender.a")
+        assert archive == record["archive_sha256"]
+        for arm in (CONTROL, ACTIVE):
+            binary = folder / arm / "suite"
+            digest, = (v for k, v in panel["builds"][arm]["sha256"].items()
+                       if Path(k).parts[-2:] == (arm, "suite"))
+            assert sha(binary) == digest == record["binary_sha256"][arm]
+        if section == "suite_attestation":
+            assert not panel["blocks"] and not lldb["scored_blocks"]
+            assert archive == lldb["archive_sha256"] and record["binary_sha256"] == lldb["binary_sha256"]
+        else:
+            assert len(panel["blocks"]) == record["blocks"]
+            for row, ratio in record["other_rows_median_paired_ratio_3dp"].items():
+                pairs = panel["summary"][row]["paired"][f"{ACTIVE}/{CONTROL}"]
+                assert round(median(p["ratio"] for p in pairs), 3) == ratio
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("smoke_directory", type=Path)
+    p.add_argument("--verify-scored", type=Path, metavar="ARCHIVED_SCORED_DIR",
+                   help="verify recorded smoke and scored artifact identities, without rerunning LLDB")
     args = p.parse_args()
     directory = args.smoke_directory.resolve()
+    if args.verify_scored:
+        verify_recorded(directory, args.verify_scored.resolve())
+        print("Verified recorded smoke and scored artifact identities.")
+        sys.exit(0)
     result = attest(directory)
     write_json(directory / "fib-attestation.json", result)
     print(json.dumps(result, indent=2))
