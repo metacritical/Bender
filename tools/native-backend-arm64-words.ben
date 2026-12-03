@@ -76,6 +76,7 @@
     :fadd (+ 0x1e602800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
     :fsub (+ 0x1e603800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
     :fmul (+ 0x1e600800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
+    :fdiv (+ 0x1e601800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
     :fcmp (+ 0x1e602000 (* 65536 (reg b)) (* 32 (reg a)))
     :cset (+ 0x1a9f07e0 (* 4096 (bxor 1 (get conditions b))) (reg a))
     (error :arm64-unsupported-encoding)))

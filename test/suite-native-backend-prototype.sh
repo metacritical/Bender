@@ -41,11 +41,22 @@ build_case() {
   "$root/$name" test/fixtures/native-scalar-loop.ben "$artifacts/mandel.ben" > "$root/$name.log" 2>&1
   cat "$root/$name.log"
   otool -tvV "$root/$name" > "$root/$name-linked-disassembly.txt"
+  case $name in
+    default|sanitized|clobber)
+      "$clang" -O1 -g -ffp-contract=off -DBENDER_NATIVE_EXECUTORS "$@" \
+        -Isrc/include -Isrc/conf -Isrc/core -Itest "-DNATIVE_BACKEND_GLUE=\"$root/pisum-glue.c\"" \
+        test/native-backend-pisum.c "$root/runtime-$name.o" $poll_object \
+        -lm -lpthread -ldl -o "$root/pisum-$name" > "$root/pisum-$name-build.log" 2>&1
+      "$root/pisum-$name" "$root/pisum.ben" > "$root/pisum-$name.log" 2>&1
+      cat "$root/pisum-$name.log"
+      ;;
+  esac
 }
 printf 'extern int nb_clobber_poll(int);\n' > "$root/poll-declaration.h"
 "$clang" -g -c test/native-backend-abi.S -o "$root/abi.o"
 poll_object=
 artifacts=$root
+"$bender" test/native-backend-pisum-emit.ben "$root" > "$root/pisum-emission.log" 2>&1
 "$bender" test/native-backend-prototype-emit.ben "$artifacts" 1 raw mandel > "$artifacts/emission.log" 2>&1
 compile_regions
 build_case default -DBENDER_QUANTUM_BUDGET=2

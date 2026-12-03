@@ -61,7 +61,7 @@ shasum -a 256 test/native-backend-measure.c test/native-backend-measure-build.sh
   test/native-backend-prototype-emit.ben test/native-backend-state.h test/native-backend-map.h \
   test/fixtures/native-scalar-loop.ben tools/native-backend-common.ben \
   tools/native-backend-c.ben tools/native-backend-llvm.ben tools/native-backend-arm64.ben tools/native-backend-arm64-words.ben \
-  tools/native-backend-arm64-carry.ben \
+  tools/native-backend-arm64-carry.ben tools/native-backend-strip-contract.ben \
   "$root/native-backend-measure" "$root"/region-*.c "$root"/region-*.ll "$root"/region-*.S \
   "$root"/region-*-metadata.jdn > "$root/sha256.txt"
 printf 'BUILD ONLY complete; executable: %s/native-backend-measure\n' "$root"

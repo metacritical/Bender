@@ -4,6 +4,7 @@
 (import ./bytecode-types :as types)
 (import ./native-backend-arm64-words :as words)
 (import ./native-backend-arm64-carry :as carry)
+(import ./native-backend-strip-contract :as strip-contract)
 
 (defn- label [name pc suffix] (string "Lnb_" name "_p" pc "_" suffix))
 (defn- return-label [name] (string "Lnb_" name "_return"))
@@ -111,19 +112,20 @@
 
 (defn- emit-numeric [out name row dest homes]
   (def uses (row :uses))
-  (def symbol (common/op-symbol row))
+  (def division (= :division (row :kind)))
+  (def symbol (if division "/" (common/op-symbol row)))
   # Both source payloads are read before ANY aliased destination is committed.
   (def lhs (numeric-source out homes (uses 0) "d0"))
-  (def rhs (if (common/immediate? row)
+  (def rhs (if (or (common/immediate? row) (= 'divim (row :op)))
              (do
                (emit-integer out "w9" ((row :args) 2))
                (out :scvtf "d1" "w9")
                "d1")
              (numeric-source out homes (uses 1) "d1")))
-  (if (= (row :kind) :arith)
+  (if (or division (= (row :kind) :arith))
     (do
       # Distinct binary64 operations only: no fused multiply-add/contraction.
-      (def instruction (case symbol "+" :fadd "-" :fsub "*" :fmul
+      (def instruction (case symbol "+" :fadd "-" :fsub "*" :fmul "/" :fdiv
                              (error :unsupported-backend-arithmetic)))
       (out instruction "d0" lhs rhs)
       (emit-finite-check out name (row :pc))
@@ -145,7 +147,7 @@
   (def dest ((row :defs) 0))
   (var t :number)
   (cond
-    (or (= kind :arith) (= kind :compare))
+     (or (= kind :arith) (= kind :compare) (= kind :division))
      (set t (emit-numeric out name row dest homes))
     (or (= kind :move) (= kind :move-far))
     (do
@@ -176,8 +178,7 @@
   (emit-increment out :retired pc instrumented)
   (emit-edge out c name (+ pc 1)))
 
-(defn- lower [d p function-name instrumented raw register-carry]
-  (def c (common/checked d p))
+(defn- lower [d c function-name instrumented raw register-carry]
   (def observe (if (nil? instrumented) true instrumented))
   (types/require! (boolean? observe) :backend-instrumented)
   (def allocation (if register-carry (carry/plan c) {:homes {} :lanes [] :frame 32}))
@@ -251,7 +252,7 @@
   (def b @"")
   (buffer/push-string b "// AI-authored generated offline ARM64 backend; original bytecode PCs.\n"
                        ".text\n.p2align 2\n.globl _" function-name "\n_" function-name ":\n")
-  (each row (lower d p function-name instrumented false false)
+  (each row (lower d (common/checked d p) function-name instrumented false false)
     (buffer/push-string b (render row) "\n"))
   (string b))
 
@@ -259,4 +260,9 @@
 # The trusted caller supplies the ordinary nonallocating runtime poll. No
 # process address is encoded, and words carry no GC/descriptor references.
 (defn emit-words [d p &opt instrumented register-carry]
-  (words/encode (lower d p "raw" instrumented true register-carry)))
+  (words/encode (lower d (common/checked d p) "raw" instrumented true register-carry)))
+
+# The production scalar-strip proof admits a bounded innermost region even
+# when the containing function has opaque constants and cold effects.
+(defn emit-strip-words [d header &opt instrumented register-carry]
+  (words/encode (lower d (strip-contract/checked d header) "raw_strip" instrumented true register-carry)))

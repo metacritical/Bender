@@ -87,8 +87,9 @@ canary, the poll that clobbers caller-saved registers, and a case with more
 verified numeric slots than register homes. There are 3,127 cases per
 configuration. On the canonical Mandelbrot grid the instrumented
 no-interrupt run retired 269,628 operations across 546 entries
-(493.824 ops/entry), identical to the C and VM reference. This is a
-whole-loop **harness** entry count, not a shipping VM dispatch measurement.
+(493.824 ops/entry), matching the C retirement oracle; the final bits
+also match the interpreter. This is a whole-loop **harness** entry count,
+not a shipping VM dispatch measurement.
 
 | Fixture | C median (ms) | Carry median (ms) | Paired carry/C | Carry wins |
 |:---|---:|---:|---:|---:|
@@ -101,7 +102,23 @@ Run the same script with `--candidate carry` for this comparison. The
 [separate timing receipt](native-backend-arm64-carry.json) covers C vs.
 carry; it is not a contemporaneous carry-vs-memory-baseline comparison.
 The results do not justify replacing C as the default. Canonical `pisum`
-still needs the inner-region contract: its function has an outer loop,
-an opaque array constant used outside the inner loop, and numeric division
-inside it. The production C scalar-strip planner already handles that
-distinction; this offline backend's current verifier does not.
+has a different contract, tested separately below.
+
+## Canonical `pisum` inner loop
+
+The AI-authored adapter takes the production scalar-strip planner's bounded
+inner-loop proof and cross-checks its operands against the original-word
+backend decoder. The enclosing loop and the array constant are outside
+the selected range. Only the inner loop executes from raw ARM64 words;
+the interpreter still performs all 500 updates to the original output
+array and its final read. Division uses a single binary64 `fdiv`, with
+the same nonfinite side-exit rule as the other arithmetic operations.
+
+The source-level harness compares each entry's full frame, retirement
+counts, and resume PC with the production C strip. Both raw variants
+retire 40,001,000 operations across 500 completed entries (80,002
+ops/entry) and match the unmodified interpreter result bits
+`3ffa513d881ef17a`. It also compares short poll budgets and resumes the
+interpreter from the original unretired latch after a collection. These
+are correctness and demand checks, not `pisum` timing results or
+production JIT entry counts.
