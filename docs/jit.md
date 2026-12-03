@@ -1,0 +1,108 @@
+# Bender’s JIT backends
+
+This AI-authored guide describes what runs today, what is experimental, and
+where to find the implementation. **On supported arm64 macOS builds, no flag
+is needed to get the automatic JIT.** Native AOT takes priority. Runtime
+compilation is for eligible hot code that still runs in the VM, including code
+created by `eval` after an AOT image starts.
+
+| Path | How to choose it | What it generates |
+|---|---|---|
+| Direct ARM64 | Ordinary `bender`, or `--aot` with no JIT flag. Explicit: `--jit=arm64`. | AArch64 instruction words in executable memory |
+| TinyCC in memory | `--aot … --jit=tinycc --jit-tcc-lib /absolute/path/libtcc.a` | A small C function → linked `libtcc` → in-memory native code |
+| Clang dylib in an AOT image | `--aot … --jit=clang` | The same small C function → Apple Clang → temporary dylib |
+| Live executor via Clang dylib | `make desktop-jit`; then `BENDER_JIT=clang build/bender-jit …` | A live Bender function → shared native-executor C emitter → Apple Clang → dylib |
+| LLVM ORC | [Separate research branch](https://github.com/metacritical/Bender/tree/research/llvm-orc-jit), `--jit=orc` on that branch only | LLVM IR → ORC LLJIT → in-memory native code |
+
+## Automatic tier: one proof, three backends
+
+After a Bender function call or tail call sets up its real frame and passes the
+normal GC and AOT checks, the VM can consider a fixed-arity arithmetic function
+with at most eight slots and 8–32 adds, subtracts, or multiplies followed by a
+return. The tier counts 256 qualifying calls to the same shape on a thread.
+It checks the actual bytecode and proves that every input slot is initialized
+and every intermediate is finite under the operand guards. At entry it checks
+the live inputs and floating-point mode. A failed guard leaves the frame
+untouched, so the original bytecode runs. A successful leaf writes back its
+results and the VM executes the original `RETURN`.
+
+- **Direct ARM64** encodes the instruction words itself. It does not invoke an
+  assembler, use LLVM, or start a compiler process. The VM frame supplies the
+  live slots; the generated code loads and stores them at verified offsets.
+  Bender writes a private page, seals it read/execute, and synchronizes the
+  instruction cache. See the [encoder](../src/include/bender-auto-jit.h) and
+  [executable-memory policy](../src/core/execmem.c).
+- **TinyCC** emits freestanding C from that same proof. The generated function
+  receives an array of doubles, not a VM, heap, or function pointer. The
+  statically linked `libtcc` compiles and relocates the function in process.
+  It does not need a compiler, SDK, or dylib at deployment. Use the
+  [pinned Darwin build recipe](../tools/build-jit-tinycc.sh), not an arbitrary
+  archive with different relocation or executable-memory behavior.
+- **Clang in an AOT image** emits the same freestanding C but runs
+  `/usr/bin/clang` with a deadline in a private scratch directory. It loads
+  the temporary dylib into the running process, looks up the numeric entry
+  point, and removes the temporary files. The handle stays live with the
+  published plan. This does **not** relink or modify the app on disk, and it
+  has no cross-run artifact cache. See the [two C backends](../src/include/bender-jit-c-leaf.h).
+
+These backends share at most eight published code units per process. Workers
+can share immutable code, not VM frames. A foreign definition must pass the
+same bytecode and input guards. This tier does not compile loops, replace an
+installed AOT executor, or switch an already running invocation to native
+code. [Full execution contract](internals/auto-jit.md) ·
+[Matched timings](../bench/micro/desktop-jit/backend-screen.md)
+
+## The live-bytecode → C → dylib experiment
+
+This is a **separate launcher**, not what ordinary `--jit=clang` selects:
+
+```sh
+make desktop-jit
+BENDER_JIT=clang build/bender-jit --threshold 1 --calls 32 \
+    examples/desktop-jit/reciprocal-squares.ben 1 10001 0
+```
+
+1. The owner VM compiles a restricted Bender function and completes the
+   warm-up calls in the interpreter.
+2. Between calls, it disassembles that **same live function**. The
+   [executor adapter](../tools/jit-executor-unit.ben) checks the decoded
+   operations against the original words, then uses the shared AOT executor
+   emitter to generate C for the real VM frame layout. The generated executor
+   keeps original bytecode PCs, scheduler polls, and interpreter exits.
+3. The owner sends only the generated C to the compiler controller. Apple
+   Clang builds a Mach-O dylib; `dlopen` maps it into the same process.
+4. The [owner host](../tools/desktop-jit/host.c) checks the exported descriptor's
+   layout, live bytecode, permitted entry PCs, and AOT precedence before
+   installing it. The next call can enter through ordinary VM dispatch.
+   The harness compares native results bit-for-bit with its interpreted
+   reference. A compiler or admission refusal keeps interpreting; a crash
+   or mismatch is not hidden by replay.
+
+Unlike the AOT image leaf compiler, this harness can handle some bounded
+numeric reductions. It has an optional private `--cache-dir` that can skip
+the compiler on later launches; the new VM still emits and checks the live
+unit before use. It is not a general-purpose application launcher or a
+sandbox for arbitrary dylibs. [Supported forms, cache, and replay tests](../tools/desktop-jit/README.md)
+
+## Profiling, portability, and the unsafe FFI
+
+- **PGO and live sampling are separate.** Offline PGO guides native AOT.
+  A PGO-built image can still use the JIT on remaining VM code, but the JIT
+  uses its own live observations rather than consuming the saved PGO
+  profile. Observations select candidates; live guards establish whether the
+  current arguments are valid. Full profiling suspends the automatic leaf
+  path in that VM.
+- **The automatic tier currently supports arm64 macOS**, not every ARM
+  device or desktop OS. iOS and Switch target builds omit it and disable
+  Bender's executable-memory FFI. On supported desktop targets, `--no-jit`
+  omits the backend from the image and disables those primitives process-wide.
+  Ordinary bytecode `eval`, AOT and offline PGO still work. `BENDER_JIT=off`
+  is a softer run-time control: it does not revoke FFI permissions.
+- **Executable-memory FFI isn't a compiler.** `unsafe/jitfn` takes machine-code
+  bytes the caller already produced. `unsafe/exec-alloc` and
+  `unsafe/exec-protect` provide lower-level mapping operations. They do not
+  translate Bender bytecode or install guarded VM executors.
+- **LLVM ORC is independent of TinyCC.** On the research branch Bender builds
+  and verifies the IR directly and calls LLVM's in-process materializer.
+  It uses the matching shared LLVM library at runtime; the branch does not
+  add that dependency to `master`.

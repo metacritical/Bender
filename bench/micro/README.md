@@ -12,6 +12,7 @@ keeps the original-word and control-flow proofs without porting typed-vector
 residency, nursery GC, or native-v2 changes.
 
 - [Desktop JIT command and limits](../../tools/desktop-jit/README.md)
+- [One-million-fiber trampoline wave and same-host JIT-era rerun](trampoline-wave-screen/README.md)
 - [Focused emitted-C and replay checks](desktop-jit/README.md)
 - [Eight-workload untimed parity check](jit-offline/README.md)
 - [AOT](aot/README.md), [VM PGO](vm-pgo/README.md), and

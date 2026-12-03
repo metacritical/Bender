@@ -55,13 +55,14 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def trial(n, mode, block, kind, workload=WORKLOAD):
-    cmd = [str(BUILD / kind), str(workload), str(n)]
+def trial(n, mode, block, kind, workload=WORKLOAD, *, binaries=BUILD, extra=None):
+    cmd = [str(binaries / kind), str(workload), str(n)]
     proc_witness = workload == PROC_WORKLOAD
     unit = "procs" if proc_witness else "fibers"
     controls = {"BENDER_NO_PROFILE": "1", "BENDER_LANES": "0",
-                "BENDER_HASHSEED": f"wave-screen-{block:02d}",
-                "BENDER_ROOT_TURN_REUSE": str(int(mode == "on"))}
+                 "BENDER_HASHSEED": f"wave-screen-{block:02d}",
+                 "BENDER_ROOT_TURN_REUSE": str(int(mode == "on"))}
+    controls.update(extra or {})
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "PI_"))}
     env.update(controls)
     before = host()
@@ -69,7 +70,7 @@ def trial(n, mode, block, kind, workload=WORKLOAD):
         return {"block": block, "kind": kind, "mode": mode, "n": n, "ok": False,
                 "before": before, "guard": f"pre-launch free < {MIN_FREE_PERCENT}%"}
 
-    with tempfile.TemporaryFile(dir=BUILD) as stdout, tempfile.TemporaryFile(dir=BUILD) as stderr:
+    with tempfile.TemporaryFile(dir=binaries) as stdout, tempfile.TemporaryFile(dir=binaries) as stderr:
         started = time.perf_counter()
         proc = subprocess.Popen(cmd, cwd=REPO, env=env, stdout=stdout, stderr=stderr,
                                 start_new_session=True)
@@ -113,6 +114,8 @@ def trial(n, mode, block, kind, workload=WORKLOAD):
         units, result, spawn, wave, total = map(int, match.groups()[1:])
         if match[1] == unit and units == result == n:
             timings = {"spawn_ms": spawn, "wave_ms": wave, "total_ms": total}
+    if controls.get("BENDER_JIT_REPORT") == "1":
+        lines = [line for line in lines if not line.startswith("auto-jit:")]
     if kind == "witness" and len(lines) == 2 and lines[1].startswith("wave-count "):
         values = [int(num) for num in lines[1].split()[1:]]
         if len(values) == len(FIELDS):

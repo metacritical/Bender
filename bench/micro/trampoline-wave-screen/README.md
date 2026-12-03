@@ -8,6 +8,48 @@ it to the next channel. The script asserts the exact output
 `fibers=1000000 result=1000000`. This is a serial dependency chain, not a
 parallelism test, a `proc/spawn` mailbox wave or a tight loop in one fiber.
 
+## Same-host rerun after automatic JIT integration
+
+At public runtime `93cf9ba4b`, the AI-authored rerun compared the current CLI
+with the exact archived `433ab2481` CLI binary on the same Mac and toolchain.
+All arms used the unmodified source, lanes off, profiling off and the
+ordinary root driver. The two current arms ran the **same binary**, once
+with JIT auto and once with `BENDER_JIT=off`. Every launch matched the full
+one-million-hop result. Medians from six position-balanced blocks:
+
+| Metric | Archived | Current, JIT auto | Current, JIT off |
+|---|---:|---:|---:|
+| Spawn | 1,264 ms | 1,142 ms | 1,157 ms |
+| Wave | 936 ms | 1,035 ms | 669 ms |
+| Script total | 2,187 ms | 2,209 ms | 1,826 ms |
+| Whole process | 2.413 s | 2.662 s | 2.119 s |
+| Peak RSS | 1.68 GiB | 1.67 GiB | 1.70 GiB |
+
+**No demonstrated end-to-end improvement.** The paired script-total ratio
+for current auto vs archived was **1.017** (exploratory 95% interval
+**0.985–1.049**); current auto was faster in one of six pairs. The noisier
+auto/off comparison also did not resolve direction at that level. Host
+swap usage rose from 9,610 to 10,734 MiB during this run and free memory
+reached the 25% admission threshold. The archived runtime has other source
+differences, so this comparison does not isolate specific changes either.
+
+An untimed witness recorded **zero JIT compilations and zero native JIT
+entries**. It matched the archived witness exactly: 2,015,077 scheduler
+resumes, 1,000,001 event waits, 1,000,001 completions, 15,075 quantum
+requeues, and zero frame restarts. No native arithmetic leaf can take
+credit for this result. This source-CLI rerun is a standalone diagnostic,
+not the candidate-runtime wave gated on the eight-workload Julia parity
+campaign.
+
+[Raw rerun receipt](rerun-93cf9ba4.json). To compare another clean runtime
+against the two original archived executables (not a rebuild):
+
+```sh
+make build/bender_boot
+python3 -I bench/micro/trampoline-wave-screen/compare.py \
+  --archive /path/to/original/.build --out build/trampoline-rerun
+```
+
 ## Results
 
 All 16 timed runs and both untimed witness runs exited cleanly with the

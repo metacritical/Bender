@@ -1,5 +1,9 @@
 # Opt-in desktop JIT (arm64 macOS)
 
+This launcher emits C for a live VM executor. It is separate from the
+bounded leaf `--jit=clang` option in ordinary AOT images. See the
+[JIT backend guide](../../docs/jit.md) for the differences.
+
 AI-authored first live tier for Bender. From the repository root:
 
 ```sh
@@ -170,8 +174,9 @@ result. `number_bits` preserves the exact numeric value including signed zero.
 - `build/bender-jit` is an experimental launcher **with** the trusted
   `build/desktop-jit/` sidecar. Keep these together. Building copies the
   corresponding emitter and default runtime headers. The runtime in the host
-  is its own executor-enabled amalgamation; the ordinary build has no compiler
-  hooks. The platform, config, strict FP and single runtime instance are checked.
+  is its own executor-enabled amalgamation; ordinary images do not use this
+  launcher's compiler pipe or loader. The platform, config, strict FP and
+  single runtime instance are checked.
 - The one owner VM compiles a validated expression to bytecode. After the
   configured number of actual calls it roots the same target, runs the shared
   AOT emitter against its disassembly and sends immutable C over a private
