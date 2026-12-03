@@ -28,7 +28,8 @@ builds reject any native C change beyond descriptor publication.
   mutations. A queued peer saw PC 7; the worker finished through 109 parks.
   The audit also passed with ASan/UBSan; ASan emitted its existing
   stack-switch `__asan_handle_no_return` warning.
-- LLDB checked the **unchanged suite binary**: `timeit`'s Fibonacci thunk
+- LLDB checked the **unmodified smoke binaries** in `build/fib-production-smoke`
+  (`bbc8336f` control, `4462745e` opt-in): `timeit`'s Fibonacci thunk
   passed literal 20 as `0x4034000000000000`. That tail frame stayed in the VM;
   the first ordinary recursive child entered the guarded native body with
   19. The matched control completed with zero hits at the same breakpoint.
@@ -50,8 +51,8 @@ legacy `native_continuations`/`native_returns` fields: those do not count its
 private transitions. The separate audited build records entries and actual
 pushes, pops and parks. Unsupported configurations do not admit the tier.
 The portable-switch runtime rejected the flagged image. The split module
-was compile-checked; Meson was wired but was not available to run. No speed
-or cross-platform claim is made.
+was compile-checked; Meson was wired but was not available to run. The speed
+measurement below applies to the tested macOS arm64 Make build.
 
 ## Reproduce or score
 
@@ -86,16 +87,25 @@ python3 -B bench/micro/aot-parity/panel.py build/fib-full-panel-final \
 | `recursion_fibonacci` | 0.5355 ms | **0.1940 ms** | 0.0242 ms |
 | process | 482.33 ms | 481.78 ms | 2025.89 ms |
 
-The Fibonacci row won all 18 pairs (median ratio 0.365). The other seven rows
-were unchanged within noise (parse 1.000, Mandelbrot 1.009, quicksort 1.002,
+The scored binaries (`4f4357de` control, `54157163` opt-in) were timed without
+LLDB. The receipt records their hashes under `scored_panel`, separate from the
+smoke run under `suite_attestation`. The Fibonacci row won all 18 pairs
+(median ratio 0.365). The other seven median paired ratios were near 1
+(parse 1.000, Mandelbrot 1.009, quicksort 1.002,
 pi 1.001, matrix statistics 0.999, matrix multiply 0.995, print 1.004), and
-all eight rows, the full print bytes and the Julia preflight matched the live
-VM reference. The arm is still 8.0× Julia's Fibonacci time.
+all eight Bender checks and the full print bytes matched the live VM. The
+separate Julia preflight passed. The arm is still 8.0× Julia's Fibonacci time.
 
 `5629e59fd` moves the v2-activation fallback macro outside the `BENDER_AMALG`
-guard so the module also compiles on the public branch, which predates the v2
-ledger. That is a compile-time relocation: the executor logic and the untimed
-differential numbers are identical, and the panel above was re-run on it. The
-archive hash in the receipt is from this final revision.
+guard so the module also compiles on the public branch, which has earlier
+v2 activation code but lacks the frame-attachment counters. The final local
+archive passed the untimed differential with the same counts and was used
+for the scored rerun. The public cherry-pick was build-checked separately.
 
-See the [path-free verification receipt](frame-integrated.json).
+To check the [path-free receipt](frame-integrated.json) against the retained
+original runs (a rebuild may produce different binaries):
+
+```sh
+python3 -IB bench/micro/aot-parity/self-call/frame-suite-attest.py \
+  build/fib-production-smoke --verify-scored build/fib-full-panel-final
+```

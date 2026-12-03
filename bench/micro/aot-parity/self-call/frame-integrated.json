@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "authorship": "AI-authored untimed integration proof under user direction",
+  "schema": 2,
+  "authorship": "AI-authored integration proof and scored panel under user direction",
   "baseline_revision": "6ba541be1",
   "falsifier_revision": "febcd22fb",
   "host": {
@@ -101,9 +101,11 @@
     "portable_switch_runtime_rejected_flagged_image": true
   },
   "suite_attestation": {
+    "receipt": "build/fib-production-smoke/fib-attestation.json",
+    "archive_sha256": "e12de485bf0f5a01b9b04de51d934f7242ff7a51b1430e7fc16775abc5b4427d",
     "binary_sha256": {
-      "combined_amortized_mandel": "4f4357de7ea5fc06fd41e07b01b4403e29a1bcd2657fdd429df95946da54a627",
-      "combined_amortized_mandel_fib_frame": "54157163f80b4110e56f8bbd40dc7529d0220c2063d631c3f87ebbf56c6b0dac"
+      "combined_amortized_mandel": "bbc8336fd85d77b714c9b5b45a96755af48a2a15ad7b375f08e95ab0dc37e219",
+      "combined_amortized_mandel_fib_frame": "4462745e979a4e3b312a6a71f8f0f9a675ac3500600cb840984a354b136f114e"
     },
     "literal_suite_caller": "timeit",
     "literal_callee": "fib",
@@ -141,6 +143,11 @@
   "scored_panel": {
     "arm": "combined_amortized_mandel_fib_frame",
     "control": "combined_amortized_mandel",
+    "archive_sha256": "99e9d5d5d7cb6b7de3c2a7cefb2ec8fa37427a18a7dcae2fa68349f10503989f",
+    "binary_sha256": {
+      "combined_amortized_mandel": "4f4357de7ea5fc06fd41e07b01b4403e29a1bcd2657fdd429df95946da54a627",
+      "combined_amortized_mandel_fib_frame": "54157163f80b4110e56f8bbd40dc7529d0220c2063d631c3f87ebbf56c6b0dac"
+    },
     "cycles": 2,
     "blocks": 18,
     "fibonacci_ms": {
@@ -153,7 +160,15 @@
       "wins": 18,
       "median_ratio": 0.365
     },
-    "other_rows_unchanged": true,
+    "other_rows_median_paired_ratio_3dp": {
+      "parse_integers": 1.000,
+      "userfunc_mandelbrot": 1.009,
+      "recursion_quicksort": 1.002,
+      "iteration_pi_sum": 1.001,
+      "matrix_statistics": 0.999,
+      "matrix_multiply": 0.995,
+      "print_to_file": 1.004
+    },
     "suite_rows_identical": 8,
     "print_sha256": "4d7473befa4e99ff5943720b5d265f0c7572c26840dbda1a0c683d768408a808",
     "process_ms": {
