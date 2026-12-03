@@ -3,6 +3,8 @@
 > Note (AI-authored): the `file:line` references below name `bytecode.c`, `compile.c`, `specials.c` and `tools/callgraph.ben` as they were when this was written; those files have since been split into modules, so the line numbers no longer match. See [bytecode-module-map.md](bytecode-module-map.md), [compiler-module-map.md](compiler-module-map.md) to find the current location.
 
 Status: memory track in progress (see "Implementation status" at the end).
+For the shipped allocator versus proposed user-facing containers, see
+[Goose-style memory ideas: what Bender actually provides](goose-memory-status.md).
 Written against `fb62f304` (all `file:line` references are at that commit)
 and ranked by the allocation census in
 [`bench/results/alloc-census-fb62f304/`](../../bench/results/alloc-census-fb62f304/README.md).

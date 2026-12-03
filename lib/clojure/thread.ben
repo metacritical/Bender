@@ -1,0 +1,40 @@
+# AI-authored Clojure-style threading forms. All threading happens at macro
+# expansion time; runtime code only binds values and branches.
+(defn- thread-some [thread x forms]
+  (var result x)
+  (each form forms
+    (def v (gensym))
+    (set result ~(do (def ,v ,result)
+                     (if (,nil? ,v) nil ,(thread v form)))))
+  result)
+
+(defmacro some->
+  "Thread first, skipping later steps only when the current value is nil. False is a value."
+  [x & forms]
+  (thread-some -> x forms))
+
+(defmacro some->>
+  "Thread last, skipping later steps only when the current value is nil."
+  [x & forms]
+  (thread-some ->> x forms))
+
+(defn- thread-cond [thread x clauses]
+  (unless (even? (length clauses)) (error "conditional threading expects test/form pairs"))
+  (var result x)
+  (for i 0 (div (length clauses) 2)
+    (def v (gensym))
+    (def test (clauses (* 2 i)))
+    (def form (clauses (+ 1 (* 2 i))))
+    (set result ~(do (def ,v ,result)
+                     (if ,test ,(thread v form) ,v))))
+  result)
+
+(defmacro cond->
+  "Thread first through each form whose preceding test is truthy, in order."
+  [x & clauses]
+  (thread-cond -> x clauses))
+
+(defmacro cond->>
+  "Thread last through each form whose preceding test is truthy, in order."
+  [x & clauses]
+  (thread-cond ->> x clauses))

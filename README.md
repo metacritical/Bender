@@ -395,6 +395,8 @@ See the examples directory for all provided example programs.
 
 ## Documentation
 
+* [Clojure-style threading in Bender](docs/clojure-thread.md): optional
+  nil-aware and conditional pipelines for the interpreter and AOT.
 * Upstream Janet's [introduction](https://janet-lang.org/docs/index.html) and
   [core API](https://janet-lang.org/api/index.html) are useful starting points;
   Bender differs where its implementation and APIs have evolved.
