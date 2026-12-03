@@ -228,6 +228,7 @@ core_src = [
   'src/core/native_captured_state.c',
   'src/core/native_fib_frame.c',
   'src/core/native_array_scan.c',
+  'src/core/execmem.c',
   'src/core/native_registry.c',
   'src/core/native_registry_v2.c',
   'src/core/native_activation_v2.c',

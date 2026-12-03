@@ -1258,6 +1258,7 @@ int main(int argc, char **argv) {
 #endif
 
     /* Set up VM */
+    if (argc > 1 && !strcmp(argv[1], "--no-jit")) bender_execmem_forbid();
     bender_init();
     if (argc > 1 && !strcmp(argv[1], "--no-jit")) {
         bender_sandbox(BENDER_SANDBOX_FFI_JIT);

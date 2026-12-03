@@ -7716,6 +7716,7 @@
      "src/core/native_divide.h"
      "src/core/native_fib_frame.h"
      "src/core/native_array_scan.h"
+     "src/core/execmem.h"
      "src/core/emit.h"
      "src/core/symcache.h"
      # AI-authored (bytecode increment 2): superinstruction support.
@@ -7758,6 +7759,7 @@
      "src/core/native_captured_state.c"
      "src/core/native_fib_frame.c"
      "src/core/native_array_scan.c"
+     "src/core/execmem.c"
      "src/core/native_registry.c"
      "src/core/native_registry_v2.c"
      "src/core/native_return.c"

@@ -56,6 +56,25 @@ def main(out):
     exe = out / "denied"
     call([VM, "--aot", fixture, "--no-jit", "-o", exe])
     assert call([exe], BENDER_JIT="clang").stdout == "7\n"
+    workers = ROOT / "test/fixtures/auto-jit-workers.ben"
+    for policy in ("--jit=auto", "--no-jit"):
+        exe = out / ("workers-" + policy[2:])
+        call([VM, "--aot", workers, "--native", "--no-auto-pgo", policy, "-o", exe])
+        for route in ("threads", "event", "pool", "lanes"):
+            no_jit = policy == "--no-jit"
+            p = call([exe], BENDER_LANES="0", AUTO_JIT_TEST_ROUTE=route,
+                     **({"AUTO_JIT_TEST_DENY": "1"} if no_jit else {}))
+            assert p.stdout == route + "\n", p
+            if no_jit:
+                assert "auto-jit:" not in p.stderr
+            else:
+                m = re.search(r"compiled=(\d+) entries=(\d+) guard-misses=(\d+) denied=0 workers=(\d+) worker-entries=(\d+)", p.stderr)
+                assert m, p.stderr
+                plans, entries, misses, threads, worker_entries = map(int, m.groups())
+                assert plans == 1 and entries == worker_entries and misses and threads and worker_entries, p.stderr
+                if route == "threads":
+                    assert threads == 4, p.stderr
+                print(f"{route}: {threads} worker(s), {worker_entries} native entries")
     print("source, AOT, native AOT, replayed PGO, and hard-off images passed")
 
 

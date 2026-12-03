@@ -1,11 +1,12 @@
 /* AI-authored launcher-private tier. Only launchers that request auto JIT
- * include the backend. The shared VM has no machine-code writer or mapper. */
+ * include the backend. RW→RX sealing is shared with the FFI in the runtime. */
 #ifndef BENDER_AUTO_JIT_H
 #define BENDER_AUTO_JIT_H
 #include <bender.h>
+BENDER_API void bender_execmem_forbid(void);
 #if defined(__APPLE__) && defined(__aarch64__) && defined(__clang__) && \
     !defined(__arm64e__) && !defined(__SWITCH__) && !defined(__NX__) && \
-    !defined(BENDER_NO_JIT) && !defined(BENDER_NO_FFI_JIT) && !defined(BENDER_BOOTSTRAP) && defined(BENDER_NANBOX_64)
+    defined(BENDER_FFI_JIT) && !defined(BENDER_BOOTSTRAP) && defined(BENDER_NANBOX_64)
 #include <TargetConditionals.h>
 #if TARGET_OS_OSX && !TARGET_OS_IPHONE && !TARGET_OS_MACCATALYST
 #define BENDER_AUTO_JIT_MAC 1
@@ -24,6 +25,7 @@
  * for this synchronous invocation; no descriptor or pointer is published. */
 BENDER_API void bender_auto_jit_bind(BenderBuildConfig, size_t, size_t,
                                      int (*entry)(BenderFuncDef *, Bender *));
+BENDER_API int bender_execmem_seal(void *, size_t);
 
 enum { AJ_SITES = 8, AJ_OPS = 32, AJ_MIN_OPS = 8, AJ_HOT = 256 };
 typedef void (*AJLeaf)(Bender *);
@@ -33,10 +35,19 @@ typedef struct {
     AJLeaf run;
 } AJPlan;
 static AJPlan aj_plans[AJ_SITES];
+/* A publisher claims an empty slot, fills immutable words/code, then
+ * release-publishes it. Contenders never wait or access a partial plan.
+ * Cold counters are thread-local and hold no pointers into a VM. */
+enum { AJ_EMPTY, AJ_BUILDING, AJ_READY, AJ_REFUSED };
+static unsigned aj_phase[AJ_SITES];
+static __thread AJPlan aj_warm[AJ_SITES];
+static __thread int aj_counted_worker;
 static pthread_t aj_owner;
 static int aj_reporting, aj_blocked;
-static unsigned aj_published;
-static uint64_t aj_entries, aj_misses;
+static unsigned aj_published, aj_workers;
+static uint64_t aj_entries, aj_misses, aj_worker_entries;
+#define AJ_COUNT(x) (void)__atomic_fetch_add(&(x), 1, __ATOMIC_RELAXED)
+#define AJ_READ(x) __atomic_load_n(&(x), __ATOMIC_RELAXED)
 
 /* Validate dataflow from numeric parameters. ARM D0..D7 are caller-saved;
  * X0 points to the current frame. Only fixed-offset in-frame loads/stores,
@@ -90,8 +101,7 @@ static AJLeaf aj_seal(const uint32_t *code, size_t bytes) {
     void *p = mmap(NULL, (size_t)page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (p == MAP_FAILED) return NULL;
     memcpy(p, code, bytes);
-    __builtin___clear_cache((char *)p, (char *)p + bytes);
-    if (mprotect(p, (size_t)page, PROT_READ | PROT_EXEC)) {
+    if (!bender_execmem_seal(p, (size_t)page)) {
         munmap(p, (size_t)page);
         return NULL;
     }
@@ -105,12 +115,14 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
         d->environments_length || d->defs_length || d->constants_length || d->named_args_count ||
         (d->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_NEEDSENV |
                      BENDER_FUNCDEF_FLAG_NAMEDARGS | BENDER_FUNCDEF_FLAG_STRUCTARG))) return 0;
-    if (!pthread_equal(aj_owner, pthread_self()) || aj_blocked) return 0;
     const uint32_t *w = d->bytecode;
     unsigned n = (unsigned)d->bytecode_length - 1, arity = (unsigned)d->arity;
     if ((w[n] & 255u) != JOP_RETURN) return 0;
     uint32_t hash = w[0] * UINT32_C(2654435761) + w[n-1] * UINT32_C(2246822519) + n;
-    AJPlan *p = aj_plans + (hash >> 29);
+    unsigned id = hash >> 29;
+    unsigned phase = __atomic_load_n(&aj_phase[id], __ATOMIC_ACQUIRE);
+    if (phase != AJ_READY && (phase != AJ_EMPTY || AJ_READ(aj_blocked))) return 0;
+    AJPlan *p = phase == AJ_READY ? aj_plans + id : aj_warm + id;
     uint32_t code[8 + AJ_OPS + 8 + 1];
     size_t size = (n + 1) * sizeof(*w);
     if (p->len != n || p->arity != arity || p->slots != (unsigned)d->slotcount ||
@@ -124,7 +136,7 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
     /* The plan's finite-intermediate proof assumes |input| <= 256. */
     for (unsigned bits = p->inputs, s = 0; bits; bits >>= 1, ++s) {
         if ((bits & 1u) && (slots[s].u64 & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x4070000000000000)) {
-            if (aj_reporting) ++aj_misses;
+            if (aj_reporting) AJ_COUNT(aj_misses);
             return 0;
         }
     }
@@ -133,23 +145,37 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
     if (fpcr) return 0;
     if (!p->run) {
         if (++p->calls < AJ_HOT) return 0;
-        unsigned inputs;
+        unsigned empty = AJ_EMPTY, inputs;
+        if (!__atomic_compare_exchange_n(&aj_phase[id], &empty, AJ_BUILDING, 0,
+                                         __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
         int count = aj_translate(w, n, arity, p->slots, &inputs, code);
-        if (!count || !(p->run = aj_seal(code, (size_t)count * sizeof(*code)))) {
-            aj_blocked = 1; /* platform denial: interpret, no retries */
+        AJLeaf codeptr = count ? aj_seal(code, (size_t)count * sizeof(*code)) : NULL;
+        if (!codeptr) {
+            __atomic_store_n(&aj_blocked, 1, __ATOMIC_RELAXED);
+            __atomic_store_n(&aj_phase[id], AJ_REFUSED, __ATOMIC_RELEASE);
             return 0;
         }
-        ++aj_published;
+        aj_plans[id] = *p;
+        p = aj_plans + id;
+        p->run = codeptr;
+        AJ_COUNT(aj_published);
+        __atomic_store_n(&aj_phase[id], AJ_READY, __ATOMIC_RELEASE);
     }
     p->run(slots);
-    if (aj_reporting) ++aj_entries;
+    if (aj_reporting) {
+        AJ_COUNT(aj_entries);
+        if (!pthread_equal(aj_owner, pthread_self())) {
+            AJ_COUNT(aj_worker_entries);
+            if (!aj_counted_worker) { aj_counted_worker = 1; AJ_COUNT(aj_workers); }
+        }
+    }
     return (int)n; /* materialized frame; the original VM RETURN still runs */
 }
 
 static void aj_report(void) {
-    if (!pthread_equal(aj_owner, pthread_self())) return;
-    fprintf(stderr, "auto-jit: compiled=%u entries=%llu guard-misses=%llu denied=%d\n",
-            aj_published, (unsigned long long)aj_entries, (unsigned long long)aj_misses, aj_blocked);
+    fprintf(stderr, "auto-jit: compiled=%u entries=%llu guard-misses=%llu denied=%d workers=%u worker-entries=%llu\n",
+            AJ_READ(aj_published), (unsigned long long)AJ_READ(aj_entries), (unsigned long long)AJ_READ(aj_misses),
+            AJ_READ(aj_blocked), AJ_READ(aj_workers), (unsigned long long)AJ_READ(aj_worker_entries));
 }
 
 static void bender_auto_jit_start(void) {

@@ -1,0 +1,37 @@
+# AI-authored worker-only workload. A fresh process runs each path, so an
+# entry in a different worker test (or main) cannot pass its coverage gate.
+(defn exercise [deny]
+  (if deny
+    (each op [(fn [] (unsafe/jitfn nil)) (fn [] (unsafe/exec-alloc 1))
+              (fn [] (unsafe/exec-protect nil 1))]
+      (assert (try (do (op) false)
+                   ([e] (= e "operation forbidden by sandbox")))))
+    # Exercise both FFI allocation routes; never invoke their contents.
+    (do (assert (= :unsafe/jitfn (type (unsafe/jitfn "test"))))
+        (assert (nil? (unsafe/exec-protect (unsafe/exec-alloc 1) 1)))))
+  (def f (fn [x y] (- (+ (- (+ (- (+ (- (+ (* (+ x y) (- x y) y) x) x) x) x) x) x) x) x)))
+  (var result 0)
+  (for i 0 4096 (+= result (f (band i 63) 2)))
+  (assert (= 89999 (f 300 1))) # refusal must leave each worker frame intact
+  result)
+
+(defn main [&]
+  (def route (os/getenv "AUTO_JIT_TEST_ROUTE"))
+  (def deny (os/getenv "AUTO_JIT_TEST_DENY"))
+  (case route
+    "threads" (let [ts (seq [i :range [0 4]] (thread/new exercise deny))]
+                (each t ts (assert (= 10891264 (thread/join t)))))
+    "pool" (let [p (pool/spawn 2)]
+             (assert (= 10891264 (pool/call p exercise [deny])))
+             (assert (= 10891264 (pool/call p exercise [deny])))
+             (pool/stop p))
+    "event" (let [ch (ev/thread-chan 1)]
+              (ev/thread (fn [c] (ev/give c (exercise deny))) ch)
+              (assert (= 10891264 (ev/take ch))))
+    "lanes" (do (proc/lanes-start 2)
+                (each result (proc/map (fn [d] [(proc/self-lane) (exercise d)])
+                                       [deny deny deny deny] {:workers 2 :chunk 1})
+                  (assert (and (pos? (result 0)) (= 10891264 (result 1)))))
+                (proc/lanes-stop))
+    (error "unknown route"))
+  (print route))

@@ -25,6 +25,7 @@
 #include <bender.h>
 #include "util.h"
 #include "gc.h"
+#include "execmem.h"
 #endif
 
 #ifdef BENDER_FFI
@@ -259,7 +260,7 @@ static int bender_ffijit_gc(void *p, size_t s) {
     if (fn->function_pointer == NULL) return 0;
 #ifdef BENDER_FFI_JIT
 #ifdef BENDER_WINDOWS
-    VirtualFree(fn->function_pointer, fn->size, MEM_RELEASE);
+    VirtualFree(fn->function_pointer, 0, MEM_RELEASE);
 #else
     munmap(fn->function_pointer, fn->size);
 #endif
@@ -2016,11 +2017,18 @@ static Bender bender_ffi_aapcs64(BenderFFISignature *signature, void *function_p
  * region but it isn't really worth it. */
 #define FFI_PAGE_MASK 0xFFF
 
+static void ffi_require_execmem(void) {
+    bender_sandbox_assert(BENDER_SANDBOX_FFI_JIT);
+#ifdef BENDER_FFI_JIT
+    if (!bender_execmem_permitted()) bender_panic("runtime code generation disabled by image");
+#endif
+}
+
 BENDER_CORE_FN(cfun_ffi_jitfn,
               "(unsafe/jitfn bytes)",
               "Create an abstract type that can be used as the pointer argument to `ffi/call`. The content "
               "of `bytes` is architecture specific machine code that will be copied into executable memory.") {
-    bender_sandbox_assert(BENDER_SANDBOX_FFI_JIT);
+    ffi_require_execmem();
     bender_fixarity(argc, 1);
 #ifndef BENDER_FFI_JIT
     (void) argv;
@@ -2059,16 +2067,14 @@ BENDER_CORE_FN(cfun_ffi_jitfn,
     }
 #endif
     memcpy(ptr, bytes.bytes, bytes.len);
+    if (!bender_execmem_seal(ptr, alloc_size)) {
 #ifdef BENDER_WINDOWS
-    DWORD old = 0;
-    if (!VirtualProtect(ptr, alloc_size, PAGE_EXECUTE_READ, &old)) {
-        bender_panic("failed to make mapped memory executable");
-    }
+        VirtualFree(ptr, 0, MEM_RELEASE);
 #else
-    if (mprotect(ptr, alloc_size, PROT_READ | PROT_EXEC) == -1) {
+        munmap(ptr, alloc_size);
+#endif
         bender_panic("failed to make mapped memory executable");
     }
-#endif
     fn->size = alloc_size;
     fn->function_pointer = ptr;
     return bender_wrap_abstract(fn);
@@ -2345,7 +2351,7 @@ BENDER_CORE_FN(cfun_ffi_exec_alloc,
               "executable with `unsafe/exec-protect` and call it through "
               "`ffi/call` or `unsafe/pointer-cfunction`. There is no free: "
               "mappings live until process exit. Returns a raw pointer.") {
-    bender_sandbox_assert(BENDER_SANDBOX_FFI_JIT);
+    ffi_require_execmem();
     bender_fixarity(argc, 1);
 #ifndef BENDER_FFI_JIT
     (void) argv;
@@ -2376,7 +2382,7 @@ BENDER_CORE_FN(cfun_ffi_exec_protect,
               "Flip a `unsafe/exec-alloc` mapping (rounded up to whole pages "
               "like the allocator) to read/execute. Call only after all "
               "writes are done; writing afterwards faults. Returns nil.") {
-    bender_sandbox_assert(BENDER_SANDBOX_FFI_JIT);
+    ffi_require_execmem();
     bender_arity(argc, 2, 2);
 #ifndef BENDER_FFI_JIT
     (void) argv;
@@ -2386,16 +2392,8 @@ BENDER_CORE_FN(cfun_ffi_exec_protect,
     size_t size = bender_getsize(argv, 1);
     size_t alloc_size = (size + FFI_PAGE_MASK) & ~FFI_PAGE_MASK;
     if (alloc_size == 0) alloc_size = FFI_PAGE_MASK + 1;
-#ifdef BENDER_WINDOWS
-    {
-        DWORD old = 0;
-        if (!VirtualProtect(ptr, alloc_size, PAGE_EXECUTE_READ, &old))
-            bender_panic("failed to make mapped memory executable");
-    }
-#else
-    if (mprotect(ptr, alloc_size, PROT_READ | PROT_EXEC) == -1)
+    if (!bender_execmem_seal(ptr, alloc_size))
         bender_panic("failed to make mapped memory executable");
-#endif
     return bender_wrap_nil();
 #endif
 }

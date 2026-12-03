@@ -77,15 +77,6 @@ BenderVM *bender_local_vm(void) {
     return &bender_vm;
 }
 
-/* The signed/linked launcher supplies the callback, never a guest value. */
-BENDER_API void bender_auto_jit_bind(BenderBuildConfig c, size_t def_size, size_t pc_offset,
-                                     int (*entry)(BenderFuncDef *, Bender *)) {
-    if (c.major == BENDER_VERSION_MAJOR && c.minor == BENDER_VERSION_MINOR &&
-        c.patch == BENDER_VERSION_PATCH && c.bits == BENDER_CURRENT_CONFIG_BITS &&
-        def_size == sizeof(BenderFuncDef) && pc_offset == offsetof(BenderFuncDef, bytecode))
-        bender_vm.auto_jit_entry = entry;
-}
-
 BenderVM *bender_vm_alloc(void) {
     BenderVM *mem = bender_malloc(sizeof(BenderVM));
     if (NULL == mem) {

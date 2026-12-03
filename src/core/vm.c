@@ -35,6 +35,7 @@
 #include "native_return.h"
 #include "native_registry_internal.h"
 #include "vm_native_attach.h"
+#include "execmem.h"
 #include "vm_ushr.h"
 #include <bender-native-private.h>
 #endif
@@ -4070,7 +4071,7 @@ Bender bender_mcall(const char *name, int32_t argc, Bender *argv) {
 
 /* Setup VM */
 int bender_init(void) {
-    bender_vm.auto_jit_entry = NULL;
+    bender_execmem_init_vm();
     bender_native_activation_v2_init();
     bender_poll_v2_generation_clear();
     BENDER_CALLPROF_INIT(); bender_vm.native_leaf_originals = NULL;
