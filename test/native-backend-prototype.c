@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <fenv.h>
 #include <float.h>
+#include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,12 +18,15 @@
 enum { NB_CASES = sizeof generic / sizeof generic[0] };
 static BenderFunction *targets[NB_CASES];
 static const char *names[]={"branch-weighted","branch-extra","branch-copy","branch-root"};
-static const int counters[]={3,3,5,4,3,3,3,3,3};
+static const int counters[]={3,3,5,4,3,3,3,3,3,4,3};
 static const int accumulators[]={2,4,4,5,2,2,2,2,2};
 static uint64_t coverage[NB_CASES][64], cases;
 static int status_seen[3];
 static Bender heap_root;
 static int last_remaining, autosuspend_case, frame_only_case;
+#ifdef NB_MANDEL
+static uint64_t last_retired;
+#endif
 #ifdef NB_ABI_TEST
 extern int nb_abi_canary(BenderNativeBackendRegion,BenderNativeBackendState *,int (*)(int));
 #endif
@@ -37,7 +41,7 @@ extern int nb_clobber_poll(int);
 #else
 #define NB_RAW_POLL bender_native_poll
 #endif
-enum { NB_BACKENDS = 4, NB_RAW_INDEX = 3 };
+enum { NB_RAW_INDEX = 3, NB_BACKENDS = NB_RAW_INDEX + NB_RAW_VARIANTS };
 #else
 enum { NB_BACKENDS = 3 };
 #endif
@@ -121,10 +125,11 @@ static void raw_call(int k,int m,BenderNativeBackendState *state,int budget) {
     box.state=*state; poll_budget(budget);
 #ifdef NB_ABI_TEST
 #ifdef NB_RAW
-    if(m==NB_RAW_INDEX) {
+    if(m>=NB_RAW_INDEX) {
+        NBRawRegion raw=nb_raw_functions[m-NB_RAW_INDEX][k];
         BenderNativeBackendRegion entry;
-        _Static_assert(sizeof entry == sizeof nb_raw_functions[k], "canary pointer layout");
-        memcpy(&entry,nb_raw_functions+k,sizeof entry);
+        _Static_assert(sizeof entry == sizeof raw, "canary pointer layout");
+        memcpy(&entry,&raw,sizeof entry);
         assert(nb_abi_canary(entry,&box.state,NB_RAW_POLL));
     }
     else
@@ -170,6 +175,9 @@ static Bender run_case(int k,const Bender *s,int budget) {
         coverage[k][pc]+=obs.retired[pc];
     }
     assert(obs.ticks<10000 && obs.edges<100 && retired<=obs.ticks);
+#ifdef NB_MANDEL
+    last_retired=retired;
+#endif
     if(obs.status==BENDER_NATIVE_BACKEND_INTERRUPT) {
         assert(obs.resume==(uint32_t)latches[k]);
         if(BACKEND_OBSERVE) assert(retired+1==obs.ticks && obs.edges>0);
@@ -286,6 +294,8 @@ static void check_mandel(BenderTable *env,const char *path) {
     assert(!d->native_code && bender_native_matches(d,generic[k]));
     assert(d->arity==2 && d->slotcount<=16);
     double sum=0;
+    uint64_t retired=0;
+    unsigned entries=0;
     for(int i=-10;i<=10;i++) for(int j=-20;j<=5;j++) {
         Bender args[]={bender_wrap_number(j/10.0),bender_wrap_number(i/10.0)};
         BenderFiber *f=bender_fiber(targets[k],64,2,args); assert(f);
@@ -302,12 +312,19 @@ static void check_mandel(BenderTable *env,const char *path) {
         for(int budget=0;budget<=2;budget++) {
             Bender answer=run_case(k,s,budget);
             assert(bender_checktype(answer,BENDER_NUMBER));
-            if(!budget) sum+=bender_unwrap_number(answer);
+            if(!budget) {
+                sum+=bender_unwrap_number(answer);
+                retired+=last_retired;
+                entries++;
+            }
         }
         release(f);
     }
-    assert(sum==14791);
-    printf("canonical Mandelbrot: 546 points x 3 budgets, exact sum=14791\n");
+    assert(entries==546 && sum==14791);
+    printf("canonical Mandelbrot: %u points x 3 budgets, exact sum=14791\n",entries);
+    if(BACKEND_OBSERVE)
+        printf("canonical Mandelbrot completed entries=%u retired=%" PRIu64 " ops/entry=%.3f\n",
+               entries,retired,(double)retired/entries);
 }
 #endif
 int main(int argc,char **argv) {
@@ -325,7 +342,8 @@ int main(int argc,char **argv) {
     assert(bender_dostring(env,source,"native-backend-source.ben",NULL)==BENDER_SIGNAL_OK);
     heap_root=bender_wrap_table(bender_table(1)); bender_gcroot(heap_root);
     bender_table_put(bender_unwrap_table(heap_root),bender_ckeywordv("alive"),bender_wrap_integer(73));
-    for(int k=0;k<9;k++) {
+    for(int k=0;k<NB_CASES;k++) {
+        if(k==9) continue; /* Canonical source uses its own real preheaders. */
         if(k<4) targets[k]=lookup(env,names[k]);
         else {
             const BenderNativeCode *c=generic[k]; BenderFuncDef *d=bender_funcdef_alloc();
@@ -374,7 +392,7 @@ int main(int argc,char **argv) {
     assert(status_seen[2]);
 #endif
     assert(bender_unwrap_integer(bender_table_get(bender_unwrap_table(heap_root),bender_ckeywordv("alive")))==73);
-    for(int k=4;k<9;k++) bender_gcunroot(bender_wrap_function(targets[k]));
+    for(int k=4;k<NB_CASES;k++) if(k!=9) bender_gcunroot(bender_wrap_function(targets[k]));
     bender_gcunroot(heap_root); bender_gcunroot(bender_wrap_table(env));
     free(source); bender_deinit();
 #ifdef NB_RAW

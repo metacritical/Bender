@@ -11,16 +11,20 @@
 
 extern int bender_execmem_seal(void *, size_t);
 typedef void (*NBRawRegion)(BenderNativeBackendState *, int (*)(int));
-static NBRawRegion nb_raw_functions[sizeof raw_regions / sizeof raw_regions[0]];
+enum {
+    NB_RAW_VARIANTS = sizeof raw_regions / sizeof raw_regions[0],
+    NB_RAW_REGIONS = sizeof raw_regions[0] / sizeof raw_regions[0][0]
+};
+static NBRawRegion nb_raw_functions[NB_RAW_VARIANTS][NB_RAW_REGIONS];
 static void *nb_mapping;
 static size_t nb_mapping_size;
 
 static void nb_map_regions(void) {
     size_t total = 0;
-    _Static_assert(sizeof(void *) == sizeof nb_raw_functions[0], "raw code pointer size");
-    for (size_t k = 0; k < sizeof nb_raw_functions / sizeof nb_raw_functions[0]; k++) {
-        assert(raw_regions[k].size > 0 && raw_regions[k].size <= 4096 * sizeof(uint32_t));
-        total += raw_regions[k].size;
+    _Static_assert(sizeof(void *) == sizeof(NBRawRegion), "raw code pointer size");
+    for (size_t v = 0; v < NB_RAW_VARIANTS; v++) for (size_t k = 0; k < NB_RAW_REGIONS; k++) {
+        assert(raw_regions[v][k].size > 0 && raw_regions[v][k].size <= 4096 * sizeof(uint32_t));
+        total += raw_regions[v][k].size;
     }
     long page = sysconf(_SC_PAGESIZE);
     assert(page > 0);
@@ -28,11 +32,11 @@ static void nb_map_regions(void) {
     nb_mapping = mmap(NULL, nb_mapping_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     assert(nb_mapping != MAP_FAILED);
     size_t offset = 0;
-    for (size_t k = 0; k < sizeof nb_raw_functions / sizeof nb_raw_functions[0]; k++) {
+    for (size_t v = 0; v < NB_RAW_VARIANTS; v++) for (size_t k = 0; k < NB_RAW_REGIONS; k++) {
         void *entry = (char *)nb_mapping + offset;
-        memcpy(entry, raw_regions[k].words, raw_regions[k].size);
-        memcpy(nb_raw_functions + k, &entry, sizeof entry);
-        offset += raw_regions[k].size;
+        memcpy(entry, raw_regions[v][k].words, raw_regions[v][k].size);
+        memcpy(&nb_raw_functions[v][k], &entry, sizeof entry);
+        offset += raw_regions[v][k].size;
     }
     assert(bender_execmem_seal(nb_mapping, nb_mapping_size));
 }

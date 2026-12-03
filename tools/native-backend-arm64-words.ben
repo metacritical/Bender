@@ -3,7 +3,8 @@
 # lowering are accepted. Branch labels are scoped to one code object.
 
 (def- regs {"x0" 0 "x1" 1 "w0" 0 "w9" 9 "x9" 9 "x10" 10
-            "x19" 19 "x20" 20 "x29" 29 "x30" 30 "sp" 31 "d0" 0 "d1" 1})
+            "x19" 19 "x20" 20 "x29" 29 "x30" 30 "sp" 31 "d0" 0 "d1" 1
+            "d8" 8 "d9" 9 "d10" 10 "d11" 11 "d12" 12 "d13" 13 "d14" 14 "d15" 15})
 (def- conditions {"lo" 3 "mi" 4 "ls" 9 "ge" 10 "gt" 12})
 
 (defn- reg [name]
@@ -52,8 +53,8 @@
 (defn- encode-op [row labels pc]
   (def [op a b c] row)
   (case op
-    :enter 0xa9be7bfd # stp x29, x30, [sp, #-32]!
-    :leave 0xa8c27bfd # ldp x29, x30, [sp], #32
+    :enter (+ 0xa9807bfd (* 32768 (signed (- (div a 8)) 7)))
+    :leave (+ 0xa8c07bfd (* 32768 (signed (div a 8) 7)))
     :ret 0xd65f03c0
     :mov (+ (if (= b "sp") 0x91000000 0xaa0003e0)
             (if (= b "sp") (* 32 (reg b)) (* 65536 (reg b))) (reg a))
@@ -68,6 +69,7 @@
     :cbnz (+ 0x35000000 (* 32 (branch-offset labels pc b 19)) (reg a))
     :blr (+ 0xd63f0000 (* 32 (reg a)))
     :fmov-x (+ 0x9e660000 (* 32 (reg b)) (reg a))
+    :fmov (+ 0x1e604000 (* 32 (reg b)) (reg a))
     :clear-sign (+ 0x9240f800 (* 32 (reg b)) (reg a)) # and Xd, Xn, #0x7fffffffffffffff
     :cmp (+ 0xeb00001f (* 65536 (reg b)) (* 32 (reg a)))
     :scvtf (+ 0x1e620000 (* 32 (reg b)) (reg a))

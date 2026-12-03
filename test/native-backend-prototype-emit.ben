@@ -40,7 +40,14 @@
   (eval-string original env)
   (array/push names "mandel")
   (array/push defs (disasm ((get env 'mandel) :value)))
-  (spit (string root "/mandel.ben") original))
+  (spit (string root "/mandel.ben") original)
+  # More exit-live numeric slots than ABI-preserved FP lanes; values spilled
+  # to state must be as exact as carried ones, including on overflow/interrupt.
+  (array/push names "unit-pressure")
+  (array/push defs (disasm (asm {:arity 2 :slotcount 16
+    :bytecode '[(lt 15 3 0) (jmpno 15 12) (add 2 2 1) (add 4 4 1)
+      (add 5 5 1) (add 6 6 1) (add 7 7 1) (add 8 8 1) (add 9 9 1) (add 10 10 1)
+      (add 11 11 1) (addim 3 3 1) (jmp -12) (ret 2)]}))))
 (def glue @"")
 (defn out [& xs] (each x xs (buffer/push-string glue (string x))) (buffer/push-string glue "\n"))
 (defn rejects? [f]
@@ -85,11 +92,12 @@
   (each emit [c/emit llvm/emit arm/emit]
     (assert (rejects? (fn [] (emit d {:ok true :contract forged} "forged" observe)))))
   (when raw
-    (assert (rejects? (fn [] (arm/emit-words d {:ok true :contract forged} observe))))
-    (def encoded (arm/emit-words d p observe))
-    (out "static const uint32_t arm_words_" k "[] = {")
-    (each word encoded (out (string/format "0x%08x," word)))
-    (out "};"))
+    (for v 0 2
+      (assert (rejects? (fn [] (arm/emit-words d {:ok true :contract forged} observe (= v 1)))))
+      (def encoded (arm/emit-words d p observe (= v 1)))
+      (out "static const uint32_t arm_words_" v "_" k "[] = {")
+      (each word encoded (out (string/format "0x%08x," word)))
+      (out "};")))
   (spit (string root "/region-" k ".c") (c/emit d p (string "backend_c_" k) observe))
   (spit (string root "/region-" k ".ll") (llvm/emit d p (string "backend_llvm_" k) observe))
   (spit (string root "/region-" k ".S") (arm/emit d p (string "backend_arm_" k) observe))
@@ -125,11 +133,15 @@
   (assert (rejects? (fn [] (emit selected selected-plan "selected_constant" observe)))))
 (when raw
   (assert (rejects? (fn [] (arm/emit-words selected selected-plan observe))))
-  (out "static const struct { const uint32_t *words; size_t size; } raw_regions[] = {")
-  (for k 0 (length defs) (out "{arm_words_" k ", sizeof arm_words_" k "},"))
+  (out "static const struct { const uint32_t *words; size_t size; } raw_regions[]["
+       (length defs) "] = {")
+  (for v 0 2
+    (out "{")
+    (for k 0 (length defs) (out "{arm_words_" v "_" k ", sizeof arm_words_" v "_" k "},"))
+    (out "},"))
   (out "};"))
-(out "static const int heads[]={2,3,3,3,0,0,0,0,0" (if mandel ",3" "") "};")
-(out "static const int latches[]={12,15,14,12,9,13,4,4,4" (if mandel ",21" "") "};")
+(out "static const int heads[]={2,3,3,3,0,0,0,0,0" (if mandel ",3,0" "") "};")
+(out "static const int latches[]={12,15,14,12,9,13,4,4,4" (if mandel ",21,12" "") "};")
 (out "static const BenderNativeCode *generic[]={")
 (for k 0 (length defs) (out "&nx_" (+ 600 k) "_code,")) (out "};")
 (out "static void (*const references[])(Bender *,BenderNativeBackendState *)={")

@@ -1,0 +1,35 @@
+# AI-authored whole-region allocation of verified numeric payloads. A home
+# never changes owners: even a dead SSA value may be frame-live at a VM exit.
+# All eight 64-bit lanes survive the nonallocating AArch64 ABI poll.
+
+(def- pool ["d8" "d9" "d10" "d11" "d12" "d13" "d14" "d15"])
+
+(defn plan [c]
+  (def reads+writes @{})
+  (def writes @{})
+  (defn count-ref [slot]
+    (put reads+writes slot (+ 1 (get reads+writes slot 0))))
+  (for pc (c :header) (+ (c :latch) 1)
+    (def row ((c :pcs) pc))
+    (def before (row :before))
+    (when (and (not= before :unreachable) (not= :return (row :kind)))
+      (each s (row :uses)
+        (when (= :number (before s)) (count-ref s)))
+      (each s (row :defs)
+        (when (= :number ((row :after) s))
+          (count-ref s)
+          (put writes s true)))))
+  (def ranked
+    (sort (keys reads+writes)
+      (fn [a b]
+        (def ca (reads+writes a))
+        (def cb (reads+writes b))
+        (if (= ca cb) (< a b) (> ca cb)))))
+  (def homes @{})
+  (def lanes @[])
+  (for i 0 (min (length ranked) (length pool))
+    (def s (ranked i))
+    (def r (pool i))
+    (put homes s r)
+    (array/push lanes [s r (+ 32 (* i 8)) (get writes s)]))
+  {:homes homes :lanes lanes :frame (+ 32 (* 16 (div (+ (length lanes) 1) 2)))})

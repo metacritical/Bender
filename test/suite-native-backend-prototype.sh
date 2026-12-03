@@ -15,7 +15,7 @@ case $(uname -s):$(uname -m) in
 esac
 compile_regions() {
   k=0
-  while [ "$k" -lt 10 ]; do
+  while [ "$k" -lt 11 ]; do
     "$clang" -O1 -g -ffp-contract=off -Itest -include "$root/poll-declaration.h" -c "$artifacts/region-$k.c" -o "$artifacts/c-$k.o" > "$artifacts/c-$k-build.log" 2>&1
     "$clang" -O1 -g -ffp-contract=off -c "$artifacts/region-$k.ll" -o "$artifacts/llvm-$k.o" > "$artifacts/llvm-$k-build.log" 2>&1
     "$clang" -g -c "$artifacts/region-$k.S" -o "$artifacts/arm-$k.o" > "$artifacts/arm-$k-build.log" 2>&1
@@ -69,7 +69,7 @@ mkdir "$artifacts"
 cp "$root/glue.c" "$artifacts/glue.c"
 cp "$root/mandel.ben" "$artifacts/mandel.ben"
 k=0
-while [ "$k" -lt 10 ]; do
+while [ "$k" -lt 11 ]; do
   for extension in c ll S; do
     sed 's/bender_native_poll/nb_clobber_poll/g' "$root/region-$k.$extension" > "$artifacts/region-$k.$extension"
   done

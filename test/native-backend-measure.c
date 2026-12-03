@@ -35,12 +35,12 @@
 static const char *case_names[]={"branch-weighted","branch-extra","branch-copy","branch-root"};
 static const char *backend_names[]={"c","llvm","arm",
 #ifdef NB_RAW
-    "raw"
+    "raw","carry"
 #endif
 };
 static void call_region(int k,int backend,BenderNativeBackendState *s) {
 #ifdef NB_RAW
-    if(backend==3) { nb_raw_functions[k](s,bender_native_poll); return; }
+    if(backend>=3) { nb_raw_functions[backend-3][k](s,bender_native_poll); return; }
 #endif
     regions[k][backend](s);
 }
@@ -116,7 +116,7 @@ int main(int argc,char **argv) {
     uint64_t fpcr=fp_environment(); char *source=read_source(argv[6]);
     bender_init(); bender_vm.quantum=0; bender_vm.quantum_remaining=0; bender_vm.quantum_inherit=0;
 #ifdef NB_RAW
-    if(backend==3) nb_map_regions();
+    if(backend>=3) nb_map_regions();
 #endif
     BenderTable *env=bender_core_env(NULL); bender_gcroot(bender_wrap_table(env));
     /* The original fixture's banner remains in raw stdout before JSON. */
@@ -174,7 +174,7 @@ int main(int argc,char **argv) {
         checksum=UINT64_C(14695981039346656037);
         uint64_t start=monotonic_ns();
         for(long r=0;r<reps;r++) {
-            memcpy(work,seed,sizeof seed); /* 64 boxed slots, identical for all three. */
+            memcpy(work,seed,sizeof seed); /* 64 boxed slots, identical for every arm. */
             if(!prepare(k,work,&state)) abort(); /* Includes the complete state zero. */
             call_region(k,backend,&state); /* One call for the entire region. */
             flush(k,work,&state); /* Every actually dirty selected slot, actual tag. */
@@ -201,7 +201,7 @@ int main(int argc,char **argv) {
     release(capture); bender_gcunroot(root); bender_gcunroot(bender_wrap_table(env));
     free(source); bender_deinit();
 #ifdef NB_RAW
-    if(backend==3) nb_unmap_regions();
+    if(backend>=3) nb_unmap_regions();
 #endif
     return 0;
 }

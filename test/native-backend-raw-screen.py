@@ -15,14 +15,14 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def screen(executable, output):
+def screen(executable, output, candidate):
     source = Path(__file__).resolve().parent / "fixtures/native-scalar-loop.ben"
     n, repetitions = 4096, 2048
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
     env.update(BENDER_NO_PROFILE="1", BENDER_LANES="0")
     report = {
         "authorship": "AI-authored scalar-region backend screen",
-        "status": "running", "n": n, "repetitions": repetitions,
+        "status": "running", "n": n, "repetitions": repetitions, "candidate": candidate,
         "input_sha256": {"driver": sha(executable), "fixture": sha(source)},
         "before": os.getloadavg(), "cases": {},
     }
@@ -43,10 +43,10 @@ def screen(executable, output):
     def contract(row):
         return {k: v for k, v in row.items() if k not in ("backend", "elapsed_ns")}
 
-    arms = ("c", "raw")
+    arms = ("c", candidate)
     for case in ("branch-weighted", "branch-extra", "branch-copy", "branch-root"):
         oracle = contract(run(case, "c"))
-        assert contract(run(case, "raw")) == oracle
+        assert contract(run(case, candidate)) == oracle
         trials = []
         data = report["cases"][case] = {"oracle": oracle, "trials": trials}
         for i in range(8):
@@ -56,12 +56,12 @@ def screen(executable, output):
             trials.append({"order": order, "elapsed_ns": {a: r["elapsed_ns"] for a, r in rows.items()}})
             save()
         values = {a: [t["elapsed_ns"][a] for t in trials] for a in arms}
-        ratios = [raw / c for c, raw in zip(values["c"], values["raw"])]
+        ratios = [raw / c for c, raw in zip(values["c"], values[candidate])]
         assert all(math.isfinite(x) and x > 0 for x in ratios)
         data["median_ms"] = {a: median(v) / 1_000_000 for a, v in values.items()}
-        data["paired_raw_over_c"] = geometric_mean(ratios)
-        data["raw_wins"] = sum(x < 1 for x in ratios)
-        print(case, data["median_ms"], f"raw/C={data['paired_raw_over_c']:.3f}", flush=True)
+        data["paired_candidate_over_c"] = geometric_mean(ratios)
+        data["candidate_wins"] = sum(x < 1 for x in ratios)
+        print(case, data["median_ms"], f"{candidate}/C={data['paired_candidate_over_c']:.3f}", flush=True)
     report.update(status="complete", after=os.getloadavg())
     save()
 
@@ -70,7 +70,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("driver", type=Path)
     p.add_argument("receipt", type=Path)
+    p.add_argument("--candidate", choices=("raw", "carry"), default="raw")
     args = p.parse_args()
     with args.receipt.open("x"):
         pass
-    screen(args.driver.resolve(strict=True), args.receipt)
+    screen(args.driver.resolve(strict=True), args.receipt, args.candidate)

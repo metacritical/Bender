@@ -57,9 +57,9 @@ the eight-workload parity score.
 The ratio is the geometric mean of per-pair elapsed ratios, not the ratio of
 the rounded medians. The branch-root samples do not establish a winner.
 Raw words won the copy fixture, but did not show a consistent advantage.
-The next comparison needs register carry and liveness across verified exits
-before extending the supported operations. The [timing receipt](native-backend-raw-arm64.json)
-records every launch in this screen.
+The [timing receipt](native-backend-raw-arm64.json) records every launch in
+this screen. The register-carry follow-up below retains this memory baseline
+as a separate control.
 
 ```sh
 scratch=$(mktemp -d "$PWD/build/raw-region.XXXXXX")
@@ -69,3 +69,39 @@ BENDER_AOT_TEST_ROOT="$scratch" XDG_CACHE_HOME="$scratch/cache" \
 python3 -B test/native-backend-raw-screen.py /path/to/native-backend-measure \
   build/raw-region-timing.json
 ```
+
+## Register-carry follow-up
+
+The AI-authored `carry` variant assigns up to eight numeric payloads to
+`d8`–`d15`, ranked by the verifier-confirmed reads and writes in the region.
+They survive the poll by the normal ABI. Each assigned register owns its
+slot for the entire region; additional slots use the original memory path.
+This is not a split-interval linear-scan allocator: a value dead to the loop
+may still be live in the VM frame at an exact side exit. The separate
+tag and dirty lanes remain current and all exits share the payload writeback.
+Nonfinite results bail out before replacing any register home, including
+when the destination aliases an operand.
+
+Both raw variants ran in the same differential suite, including the ABI
+canary, the poll that clobbers caller-saved registers, and a case with more
+verified numeric slots than register homes. There are 3,127 cases per
+configuration. On the canonical Mandelbrot grid the instrumented
+no-interrupt run retired 269,628 operations across 546 entries
+(493.824 ops/entry), identical to the C and VM reference. This is a
+whole-loop **harness** entry count, not a shipping VM dispatch measurement.
+
+| Fixture | C median (ms) | Carry median (ms) | Paired carry/C | Carry wins |
+|:---|---:|---:|---:|---:|
+| branch-weighted | 31.530 | 32.381 | 1.028 | 0/8 |
+| branch-extra | 34.240 | 35.016 | 1.024 | 0/8 |
+| branch-copy | 48.542 | 37.480 | 0.770 | 8/8 |
+| branch-root | 30.006 | 30.038 | 1.001 | 5/8 |
+
+Run the same script with `--candidate carry` for this comparison. The
+[separate timing receipt](native-backend-arm64-carry.json) covers C vs.
+carry; it is not a contemporaneous carry-vs-memory-baseline comparison.
+The results do not justify replacing C as the default. Canonical `pisum`
+still needs the inner-region contract: its function has an outer loop,
+an opaque array constant used outside the inner loop, and numeric division
+inside it. The production C scalar-strip planner already handles that
+distinction; this offline backend's current verifier does not.
