@@ -6,8 +6,10 @@
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"
+#include "gc.h"
 #include "native_array_scan.h"
 #include "native_fib_frame.h"
+#include "gc_fast.h"
 #endif
 
 #if defined(BENDER_NATIVE_FIB_FRAME_SUPPORTED) && !defined(BENDER_TTFX_SITE_PROFILE)
@@ -88,7 +90,10 @@ int bender_native_array_scan_store(BenderFiber *f, uint32_t *pc, Bender ds, Bend
     if (i < 0 || i >= a->count) return 0;
     bender_fiber_frame(f)->pc = pc;
     f->flags |= BENDER_FIBER_RESUME_NO_USEVAL;
-    bender_put(ds,key,val);
+    /* The live array and index guards already exclude growth and dispatch.
+     * Use the same barrier policy as an ordinary in-range array overwrite. */
+    a->data[i] = val;
+    bender_gc_barrier_value(a, val);
     f->flags &= ~BENDER_FIBER_RESUME_NO_USEVAL;
     if (!bender_native_gc_due()) return 1;
     bender_native_alias_after_call();

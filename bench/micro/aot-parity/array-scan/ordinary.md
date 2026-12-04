@@ -133,6 +133,30 @@ python3 -IB bench/micro/aot-parity/array-scan/integrated.py \
 The development switch is `BENDER_NATIVE_ARRAY_SCAN_C_BATCH=1` at AOT
 emission. It applies to eligible scan shapes, not to a benchmark name.
 
+### Known in-range overwrite
+
+The array store fast path already proved the receiver is an array, the key
+is an exact integer, and the index is in range, then called the general
+`bender_put` only to re-dispatch through those same tests. It now performs
+the array overwrite branch directly: the same data store, the same
+`bender_gc_barrier_value`, the same PC and no-useval protocol, and the same
+post-store collection check. Growth, other receivers, and invalid keys still
+refuse before mutation and leave the original `JOP_PUT` to the VM.
+
+The AI-authored [archive-only receipt](known-overwrite-timing.json) links the
+same emitted C twice: the baseline `88063d28a` archive and the candidate
+archive. Sixteen interleaved blocks per case:
+
+| Case | Baseline median | Direct median | Paired candidate/baseline | Candidate wins |
+|---|---:|---:|---:|---:|
+| 40,000-element clip | 284.75 µs | 272.50 µs | 0.954 | 16/16 |
+| Complete 5,000-element QSort | 1.495 ms | 1.445 ms | 0.964 | 13/16 |
+
+Both lanes produced identical output vectors, and the dedicated differential
+still matched the VM trace with 628 committed writes and 108 post-PUT
+collection exits. The same proof passed under ASan and UBSan. This is a
+general redundant-dispatch removal, so it becomes the default C store path.
+
 ### Reproduce
 
 ```sh

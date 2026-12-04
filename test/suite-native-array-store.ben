@@ -1,0 +1,67 @@
+# Native in-range array overwrite: the executor store must match the VM's
+# generic PUT for value, barrier, error and post-store collection behavior.
+# The app forces frequent GC checks so the post-PUT path is actually taken.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+(def root (scratch-dir (string (or (os/getenv "BENDER_AOT_TEST_ROOT")
+                                   (os/getenv "XDG_CACHE_HOME")
+                                   (string (os/cwd) "/build"))
+                               "/bender-native-array-store-suite-" (os/getpid))))
+(def source (string root "/app.ben"))
+(def binary (string root "/app"))
+(spit source `
+(defn cap-values [samples upper n]
+  (var i 0)
+  (while (< i n)
+    (when (> (samples i) upper) (put samples i upper))
+    (++ i))
+  samples)
+(defn scan-prefix [features threshold]
+  (var i 0)
+  (while (< (features i) threshold) (++ i))
+  i)
+(gcsetinterval 1)
+(def data @[3 -4 9 0.5])
+(cap-values data 1 4)
+(assert (= [1 -4 1 0.5] [(data 0) (data 1) (data 2) (data 3)]) "clipped in place")
+(assert (= 2 (scan-prefix @[-3 -1 0 2] 0)) "read scan stops at threshold")
+(def big (array/new-filled 4096 -0.5))
+(put big 4095 2.0)
+(assert (= 4095 (scan-prefix big 0.0)) "long scan stops at sentinel")
+# Non-numeric elements keep the generic comparison error, never a native write.
+(def bad @[:k])
+(def bad-out (try (cap-values bad 1 1) ([e] (string e))))
+(print "bad " (string (bad 0)) " " (if (string? bad-out) "raised" "returned"))
+(def neg @[0])
+(cap-values neg 1 1)
+(assert (= 0 (neg 0)) "no write when comparison is false")
+# Growth stays with the VM: an out-of-range PUT must extend and nil-fill.
+(def grow @[])
+(put grow 2 7)
+(assert (= [nil nil 7] [(grow 0) (grow 1) (grow 2)]) "growth uses generic PUT")
+(print "array-store " (length big) " " (get data 0) " " (get grow 2))
+`)
+(def env (merge @{} (os/environ)
+                {"BENDER_NO_PROFILE" "1"
+                 "BENDER_NATIVE_EXECUTORS" "1"
+                 "BENDER_NATIVE_ARRAY_REGIONS" "1"
+                 "XDG_CACHE_HOME" (or (os/getenv "XDG_CACHE_HOME") root)}))
+(assert (= 0 (os/execute ["./build/bender" "--aot" source "--native"
+                          "--no-auto-pgo" "-o" binary] :e env))
+        "native build succeeds")
+(def ccode (slurp (string binary "-native/native.c")))
+(assert (string/find "bender_native_array_scan_store(" ccode)
+        "generated image uses the guarded executor store")
+(assert (string/find "NX_BOUNDARY(" ccode) "generic PUT fallback is present")
+(defn capture [argv]
+  (def p (os/spawn argv :ep (merge @{} env {:out :pipe})))
+  (def out (string (:read (p :out) :all)))
+  (def status (os/proc-wait p))
+  (:close (p :out))
+  [status out])
+(def [status image] (capture [binary]))
+(assert (= 0 status) "native image exits zero")
+(def [_ vm] (capture ["./build/bender" source]))
+(assert (= "bad 1 returned\narray-store 4096 1 7\n" image) (string "native output: " image))
+(assert (= vm image) "native and VM outputs agree")
+(end-suite)
