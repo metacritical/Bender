@@ -458,6 +458,7 @@ install_data(
   'tools/native-array-regions.ben',
   'tools/native-array-scan-types.ben',
   'tools/native-array-clip.ben',
+  'tools/native-array-affine.ben',
   'tools/bytecode-compat.ben',
   'tools/loop-executor.ben',
   'tools/loop-executor-plan.ben',

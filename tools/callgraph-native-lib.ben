@@ -511,7 +511,10 @@
       (def m (array-region-module "native-array-regions.ben"))
       (def scans (((m 'transform) :value) (string cout) defs outdir))
       (def clip (array-region-module "native-array-clip.ben"))
-      (spit (string outdir "/native.c") (((clip 'transform) :value) scans defs outdir)))
+      (def clipped (((clip 'transform) :value) scans defs outdir))
+      (def affine (array-affine-module))
+      (spit (string outdir "/native.c")
+            (if affine (((affine 'transform) :value) clipped defs) clipped)))
     (do
        (try (os/rm (string outdir "/native-array-scans.jdn")) ([_] nil))
        # Avoid a macro-generated binding here: this module loads before

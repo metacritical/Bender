@@ -73,6 +73,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/native-array-regions.ben \
 	tools/native-array-scan-types.ben \
 	tools/native-array-clip.ben \
+	tools/native-array-affine.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
 BENDER_INSTALLED_TOOLS=tools/callgraph.ben tools/mkimage.ben tools/infer.ben \

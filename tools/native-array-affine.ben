@@ -1,0 +1,157 @@
+# AI-authored, opt-in bounded array update using the original bytecode PCs.
+(import ./native-tvec-decode :as dec)
+
+(def- ops '[lt jmpno mul add call1 mul add call1 mul add put addim jmp])
+
+(defn- annotate [d h]
+  (def rows (map |(dec/decode d $) (range h (+ h (length ops)))))
+  (def args (map |($ :args) rows))
+  (def [test j n] (args 0))
+  (def [x i] (args 2))
+  (def [cx] (args 3))
+  (def [_ c] (args 4))
+  (def [y k] (args 5))
+  (def [by] (args 6))
+  (def [_ b] (args 7))
+  (def [_ factor] (args 8))
+
+  # Each list entry is the operand constraint for one original PC. Reuses
+  # of x, y and by are intentional; distinctness applies to the underlying
+  # frame slots, so no write can accidentally clobber a live input.
+  (def expected [[test j n] [test 12]
+                 [x i n] [cx x j] [x c cx]
+                 [y k n] [by y j] [y b by]
+                 [by factor y] [y x by] [c cx y]
+                 [j j 1] [-12]])
+  (def slots [test j n x i cx c y k by b factor])
+  (dec/check (= (length slots) (length (distinct slots))) :affine-slot-alias)
+  (dec/check (deep= (tuple ;args) expected) :affine-operands)
+  (dec/check (deep= (tuple ;(map |($ :op) rows)) ops) :affine-ops)
+  {:header h :exit (+ h 13)
+   :binding {:flags (d :flags) :slotcount (d :slotcount) :words (map |($ :word) rows)}
+   :slots {:test test :j j :n n :x x :i i :cx cx :c c :y y :k k :by by :b b :factor factor}
+   :entry {:array-slots [c b] :nonnegative-i32-slots [j n i k] :finite-slot factor
+           :max-n 46340 :extent :square}
+   :polls [(+ h 4) (+ h 7) (+ h 12)]
+   :store (+ h 10)})
+
+(defn plans [d]
+  (def bc (or (d :bytecode) []))
+  (def words (d :bytecode-words))
+  (def found @[])
+  (when (if (indexed? words) (= (length bc) (length words)) false)
+    (for h 0 (- (length bc) (length ops))
+      (when (= 'lt ((bc h) 0))
+        (when (deep= ops (tuple ;(map first (tuple/slice bc h (+ h (length ops))))))
+          (def f (fiber/new (fn [] (annotate d h)) :ie))
+          (def p (resume f))
+          (when (= :dead (fiber/status f)) (array/push found p))))))
+  found)
+
+(def- gate (string "#if defined(__APPLE__) && defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64)"
+                    " && !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)"
+                    " && !(defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE)\n"))
+(def- declarations
+  (string gate "#ifndef NX_AFFINE_DECLARED\n#define NX_AFFINE_DECLARED\n"
+    "#include <bender-native-poll.h>\n"
+    "extern int bender_native_array_scan_view(BenderFiber *, BenderNativePollView *);\n"
+    "extern int bender_native_array_scan_store(BenderFiber *, uint32_t *, Bender, Bender, Bender);\n"
+    "static inline int nx_affine_finite(Bender x) { return ((x.u64 >> 52) & 2047u) != 2047u; }\n"
+    "static inline int nx_affine_nonnegative_int(Bender x, int32_t limit, int32_t *value) {\n"
+    "    /* Exclude negative zero: the original affine multiply can preserve its sign. */\n"
+    "    if ((x.u64 >> 63) || !nx_affine_finite(x) || x.number > limit || x.number != (int32_t)x.number) return 0;\n"
+    "    *value = (int32_t)x.number;\n"
+    "    return 1;\n"
+    "}\n#endif\n#endif\n"))
+
+(defn- strip [p]
+  (def h (p :header))
+  (def [read-c read-b latch] (p :polls))
+  (def store (p :store))
+  (defn s [role] (string "s[" ((p :slots) role) "]"))
+  (defn test-int [role limit]
+    (string "nx_affine_nonnegative_int(" (s role) ", " limit ", &a_" (string role) ")"))
+  (defn poll [pc]
+    (string "        NX_TICK(); if (bender_native_poll_visible(&a_view, 1)) NX_EXIT(" pc ", BENDER_NATIVE_INTERRUPT);\n"))
+  (string gate
+    "/* AI-authored bounded affine array update. */\n"
+    "{\n"
+    "  BenderNativePollView a_view = {0};\n"
+    "  int32_t a_n, a_i, a_k, a_j;\n"
+    "  if (bender_checktype(" (s :c) ", BENDER_ARRAY) && bender_checktype(" (s :b) ", BENDER_ARRAY) &&\n"
+    "      " (test-int :n ((p :entry) :max-n)) " && a_n > 0 &&\n"
+    "      " (test-int :i "a_n - 1") " && " (test-int :k "a_n - 1") " &&\n"
+    "      " (test-int :j "a_n - 1") " && nx_affine_finite(" (s :factor) ") &&\n"
+    "      f->stacktop < f->capacity && bender_native_array_scan_view(f, &a_view)) {\n"
+    "    BenderArray *a_c = bender_unwrap_array(" (s :c) "), *a_b = bender_unwrap_array(" (s :b) ");\n"
+    "    if (a_c->count >= a_n * a_n && a_b->count >= a_n * a_n) {\n"
+    "      const int32_t a_crow = a_i * a_n, a_brow = a_k * a_n;\n"
+    "      const Bender a_true = bender_wrap_true();\n"
+    "      const double a_factor = " (s :factor) ".number;\n"
+    "      for (; a_j < a_n; ++a_j) {\n"
+    "        NX_TICK(); " (s :test) " = a_true;\n"
+    "        NX_TICK(); /* taken fallthrough */\n"
+    "        NX_TICK(); " (s :x) " = (Bender){.number = a_crow};\n"
+    "        const int32_t a_cix = a_crow + a_j;\n"
+    "        NX_TICK(); " (s :cx) " = (Bender){.number = a_cix};\n"
+    (poll read-c)
+    "        const Bender a_left = a_c->data[a_cix];\n"
+    "        " (s :x) " = a_left;\n"
+    "        NX_TICK(); " (s :y) " = (Bender){.number = a_brow};\n"
+    "        const int32_t a_bix = a_brow + a_j;\n"
+    "        NX_TICK(); " (s :by) " = (Bender){.number = a_bix};\n"
+    (poll read-b)
+    "        const Bender a_right = a_b->data[a_bix];\n"
+    "        " (s :y) " = a_right;\n"
+    "        if (!nx_affine_finite(a_right)) NX_BOUNDARY(" (+ h 8) ");\n"
+    "        const Bender a_product = {.number = a_factor * a_right.number};\n"
+    "        NX_TICK(); " (s :by) " = a_product;\n"
+    "        if (!nx_affine_finite(a_left) || !nx_affine_finite(a_product)) NX_BOUNDARY(" (+ h 9) ");\n"
+    "        const Bender a_sum = {.number = a_left.number + a_product.number};\n"
+    "        NX_TICK(); " (s :y) " = a_sum;\n"
+    "        if (!nx_affine_finite(a_sum)) NX_BOUNDARY(" store ");\n"
+    "        NX_TICK();\n"
+    "#if BENDER_NATIVE_TELEMETRY\n"
+    "        if (bender_native_gc_due()) NX_FLUSH();\n"
+    "#endif\n"
+    "        int a_stored = bender_native_array_scan_store(f, d->bytecode + " store ", " (s :c) ", " (s :cx) ", a_sum);\n"
+    "        if (!a_stored) NX_BOUNDARY(" store ");\n"
+    "        if (a_stored == 2) NX_BOUNDARY(" (+ store 1) ");\n"
+    "        NX_TICK(); " (s :j) " = (Bender){.number = a_j + 1};\n"
+    "        NX_EDGE();\n"
+    (poll latch)
+    "      }\n"
+    "      NX_TICK(); " (s :test) " = bender_wrap_false();\n"
+    "      NX_TICK(); goto L" (p :exit) ";\n"
+    "    }\n"
+    "  }\n"
+    "}\n#endif\n"))
+
+(defn- insert-before [text at new]
+  (string (string/slice text 0 at) new (string/slice text at)))
+
+(defn- apply-site [body p]
+  (def h-label (string "\nL" (p :header) ":;\n"))
+  (def put-label (string "\nL" (p :store) ":;\n"))
+  # Do not combine with another lowering that has taken over either label.
+  (def head (string/find (string h-label "NX_TICK();\nNX_NUM(") body))
+  (def store (string/find (string put-label "NX_TICK();\n{ Bender nxds_ = ") body))
+  (if (and head store)
+    (insert-before (insert-before body (+ store (length put-label))
+      (string gate "NX_BOUNDARY(" (p :store) "); /* VM owns unspecialized PUT */\n#endif\n"))
+      (+ head (length h-label)) (strip p))
+    body))
+
+(defn transform [text defs]
+  (var result text)
+  (for id 0 (length defs)
+    (def tag (string "nx_" id))
+    (def start (string/find (string "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {") result))
+    (def end (if start (string/find (string "static const BenderNativeCode " tag "_code = {") result start) nil))
+    (when end
+      (def original (string/slice result start end))
+      (var body original)
+      (each p (plans ((defs id) :d)) (set body (apply-site body p)))
+      (unless (= original body)
+        (set result (string (string/slice result 0 start) declarations body (string/slice result end))))))
+  result)

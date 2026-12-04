@@ -48,6 +48,9 @@
 (defn array-region-module [file]
   (def path (with-dyns [:current-file s1a-self-file] (module/expand-path file ":cur:/:all:")))
   (require (string path)))
+(defn array-affine-module []
+  (if (= "1" (os/getenv "BENDER_NATIVE_ARRAY_AFFINE"))
+    (array-region-module "native-array-affine.ben") nil))
 (var- s1a-env nil)
 (defn- s1a-module []
   (if s1a-env s1a-env
@@ -104,6 +107,7 @@
   (def regions (if (array-regions-enabled?) (array-region-module "native-array-regions.ben") nil))
   (def clip (if regions (if (not= "0" (os/getenv "BENDER_NATIVE_ARRAY_CLIP"))
                           (array-region-module "native-array-clip.ben") nil) nil))
+  (def affine (if regions (array-affine-module) nil))
   (def full-tier (= "1" (os/getenv "BENDER_NATIVE_EXECUTORS")))
   (def private-env (private-module))
   (def captured-env (captured-module))
@@ -148,8 +152,10 @@
       (def private-eligible (if private-plan (private-plan :ok) false))
       (def captured-eligible (if captured-env (((captured-env 'pattern?) :value) d) false))
       (def part (if regions (((regions 'partition?) :value) d) nil))
+      (def affine-eligible (if full-tier false
+                             (if affine (not (empty? (((affine 'plans) :value) d))) false)))
       (def picked (if full-tier true (if part true (if (empty? (((regions 'heads) :value) d))
-                     (if clip (((clip 'candidate?) :value) d) false) true))))
+                     (if affine-eligible true (if clip (((clip 'candidate?) :value) d) false)) true))))
       (def loop-eligible (if part true (if picked (loop-executor/eligible? d) false)))
       (def leaf-eligible (and (not loop-eligible)
                               (not (get ffi-alias-names (d :name)))
