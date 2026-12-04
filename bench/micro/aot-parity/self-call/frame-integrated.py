@@ -29,6 +29,9 @@ def instrument(text):
 #define NFF_POLL(f, pc) FF_POLL(f, pc, 1)
 #define NFF_GATE(f, kind, phase) FF_GATE(f, kind, 1, phase)
 #define NFF_CAP(capped, f, pc, kind) FF_CAP(capped, f, pc, kind)
+#ifndef FIB_FRAME_EXIT_SLOTS_ONLY
+#define NFF_AUDIT_MATERIALIZE 1
+#endif
 """)
     anchor = "#define vm_maybe_auto_suspend(COND) do { \\\n"
     text = replace_once(text, anchor, anchor + "    FF_POLL(fiber, (COND) ? pc : NULL, 0); \\\n")
@@ -110,6 +113,11 @@ def verify(out, julia, sanitize):
     if sanitize:
         # Existing Bender VM intentionally uses wrapping signed arithmetic.
         modes["sanitize"] = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fwrapv"]
+    # Production lazy-fill path: no hook-time materialization. Hook traces
+    # omit the lazily filled result slots; every exit compares full frames.
+    modes["exits"] = ["-DFIB_FRAME_EXIT_SLOTS_ONLY"]
+    if sanitize:
+        modes["exits-sanitize"] = [*modes["sanitize"], "-DFIB_FRAME_EXIT_SLOTS_ONLY"]
     proofs = {}
     for mode, extra in modes.items():
         obj, lib, proof = out / f"{mode}.o", out / f"{mode}.a", out / mode

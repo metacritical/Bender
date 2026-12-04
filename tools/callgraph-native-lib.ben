@@ -16,6 +16,7 @@
 (import ./callgraph-executors :prefix "")
 (import ./callgraph-linkage :prefix "")
 (import ./loop-executor :as loop-executor)
+(def- native-lib-source-file (dyn :current-file))
 (import ./infer)
 
 (def- fib-frame-source-file (dyn :current-file))
@@ -312,6 +313,16 @@
         (print "native-dispatch " id " " nm " slot " slot " "
                (string/join (map string (disp :types)) " ")))))
   (each [id nm r] lib-skips (print "native-skip " id " " nm " " r))
+  # AI-authored: generated recursive executors, analysis only for now
+  # (docs/internals/native-recursive-executor-design.md). Loaded and printed
+  # only on explicit opt-in, so default emission is byte-identical.
+  (when (= "1" (os/getenv "BENDER_NATIVE_RECURSIVE_REPORT"))
+    (def path (with-dyns [:current-file native-lib-source-file]
+                (module/expand-path "native-recursive.ben" ":cur:/:all:")))
+    (def verdict-line (get-in (require (string path)) ['verdict-line :value]))
+    (each id (range (length defs))
+      (def info (get defs id))
+      (print (verdict-line id (string (or ((info :d) :name) "?")) (info :d)))))
   # FFI alias tier census: extracted declarations and fail-closed refusals
   # (the extraction runs in every mode; these lines only print when a native
   # lib is being emitted, same contract as native-skip).

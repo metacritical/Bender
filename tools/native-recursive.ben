@@ -1,0 +1,152 @@
+# tools/native-recursive.ben -- AI-authored eligibility analysis for generated
+# recursive executors (docs/internals/native-recursive-executor-design.md, §2).
+# Analysis only: no C is emitted here. Given a disassembled definition it
+# returns [:ok plan] or [:skip reason].
+#
+# The analysis is one forward pass in PC order. v1 admits only forward jumps,
+# so every predecessor of a PC is visited before it. Each reachable PC gets an
+# abstract state: a kind per slot plus the count of pushed, not yet called
+# arguments.
+#   :unset   never written on any path (nil in a fresh VM frame)
+#   :num     a number      :bool  true or false      :self  this closure
+#   :mixed   paths disagree (written on some, or different kinds)
+# A materializer must reproduce every slot at every stop, so a self-call site
+# with a :mixed slot is refused in v1, as is anything this table does not list.
+
+(def- arith-ops {'add true 'sub true 'mul true})
+(def- arith-imm-ops {'addim true 'subim true 'mulim true})
+(def- cmp-ops {'lt true 'gt true 'lte true 'gte true 'eq true 'neq true})
+(def- cmp-imm-ops {'ltim true 'gtim true 'lteim true 'gteim true 'eqim true 'neqim true})
+(def- max-slots 16)
+
+(defn- join-kind [a b] (if (= a b) a :mixed))
+
+(defn- join-state [x y]
+  (if (not= (x :pending) (y :pending))
+    nil
+    {:pending (x :pending) :pushed (x :pushed) :push-pc (x :push-pc)
+     :slots (map join-kind (x :slots) (y :slots))}))
+
+(defn- with-slot [st i kind]
+  (def slots (array/slice (st :slots)))
+  (put slots i kind)
+  (merge st {:slots slots}))
+
+(defn analyze
+  "Classify one disassembled definition (a `disasm` table). Returns
+  [:ok plan] or [:skip reason]. The plan lists each self-call site with its PC,
+  destination slot, argument slots and the slot kinds at that PC; the
+  materializer generator uses those kinds."
+  [d]
+  (def code (or (d :bytecode) @[]))
+  (def n (length code))
+  (def arity (d :arity))
+  (def nslots (d :slotcount))
+  (def consts (or (d :constants) @[]))
+  (prompt :skip
+    (defn skip [why] (return :skip [:skip why]))
+    (when (or (d :vararg) (d :structarg)) (skip "vararg or struct arguments"))
+    (unless (and (= arity (d :min-arity)) (= arity (d :max-arity)))
+      (skip "optional arguments"))
+    (unless (empty? (or (d :environments) @[])) (skip "captured environment"))
+    (unless (empty? (or (d :defs) @[])) (skip "creates closures"))
+    (when (> nslots max-slots) (skip (string "more than " max-slots " slots")))
+    (when (zero? n) (skip "empty body"))
+    (def in (array/new-filled n nil))
+    (put in 0 {:pending 0 :pushed @[] :push-pc false
+               :slots (seq [i :range [0 nslots]] (if (< i arity) :num :unset))})
+    (def sites @[])
+    (def returns @[])
+    (defn flow [pc st]
+      (when (or (< pc 0) (>= pc n)) (skip (string "jump out of range at " pc)))
+      (def old (in pc))
+      (if (nil? old)
+        (put in pc st)
+        (let [j (join-state old st)]
+          (unless j (skip (string "pending arguments disagree at pc " pc)))
+          (put in pc j))))
+    (defn need [st pc & slots]
+      (each s slots
+        (def k (get (st :slots) s))
+        (unless (= k :num)
+          (skip (string "slot " s " is " (or k :out-of-range) " at pc " pc ", not a number")))))
+    (for pc 0 n
+      (def st (in pc))
+      (when st
+        (def ins (code pc))
+        (def op (ins 0))
+        (def a (get ins 1))
+        (when (or (= op 'tcall) (= op 'tcall1))
+          (skip (string "tail self-call at pc " pc " (v1)")))
+        (when (and (> (st :pending) 0)
+                   (not (get {'push true 'push2 true 'push3 true 'call true} op)))
+          (skip (string "op " op " between argument pushes and the call at pc " pc)))
+        (cond
+          (= op 'lds) (flow (+ pc 1) (with-slot st a :self))
+          (= op 'ldi) (flow (+ pc 1) (with-slot st a :num))
+          (or (= op 'ldt) (= op 'ldf)) (flow (+ pc 1) (with-slot st a :bool))
+          (= op 'ldc)
+          (do (def k (get consts (ins 2)))
+              (unless (number? k)
+                (skip (if (or (function? k) (cfunction? k))
+                        (string "calls another function (constant " k ") at pc " pc)
+                        (string "non-numeric constant at pc " pc))))
+              (flow (+ pc 1) (with-slot st a :num)))
+          (= op 'movn) (flow (+ pc 1) (with-slot st a (get (st :slots) (ins 2))))
+          (= op 'movf) (flow (+ pc 1) (with-slot st (ins 2) (get (st :slots) a)))
+          (arith-ops op) (do (need st pc (ins 2) (ins 3)) (flow (+ pc 1) (with-slot st a :num)))
+          (arith-imm-ops op) (do (need st pc (ins 2)) (flow (+ pc 1) (with-slot st a :num)))
+          (cmp-ops op) (do (need st pc (ins 2) (ins 3)) (flow (+ pc 1) (with-slot st a :bool)))
+          (cmp-imm-ops op) (do (need st pc (ins 2)) (flow (+ pc 1) (with-slot st a :bool)))
+          (= op 'jmp)
+          (do (unless (> a 0) (skip (string "backward jump at pc " pc)))
+              (flow (+ pc a) st))
+          (or (= op 'jmpif) (= op 'jmpno))
+          (do (unless (= :bool (get (st :slots) a))
+                (skip (string "branch on non-boolean slot " a " at pc " pc)))
+              (unless (> (ins 2) 0) (skip (string "backward jump at pc " pc)))
+              (flow (+ pc 1) st)
+              (flow (+ pc (ins 2)) st))
+          (get {'push true 'push2 true 'push3 true} op)
+          (do (def args (slice ins 1))
+              (apply need st pc args)
+              (flow (+ pc 1) (merge st {:pending (+ (st :pending) (length args))
+                                        :push-pc (or (st :push-pc) pc)
+                                        :pushed (array/concat (array/slice (st :pushed)) args)})))
+          (or (= op 'call) (= op 'call1))
+          (do (def callee (if (= op 'call1) (ins 2) (ins 2)))
+              (def args (if (= op 'call1) [(ins 3)] (st :pushed)))
+              (unless (= :self (get (st :slots) callee))
+                (skip (string "call at pc " pc " is not a self-call")))
+              (when (and (= op 'call1) (> (st :pending) 0))
+                (skip (string "call1 with pushed arguments at pc " pc)))
+              (unless (= (length args) arity)
+                (skip (string "self-call with " (length args) " arguments at pc " pc)))
+              (when (= op 'call1) (need st pc (ins 3)))
+              (each [i k] (pairs (st :slots))
+                (when (= k :mixed)
+                  (skip (string "slot " i " not definitely assigned at self-call pc " pc))))
+              (array/push sites {:pc pc :op op :dest a :callee callee :args (tuple ;args)
+                                 # A capacity exit resumes at the first push. (false, not nil, marks "no
+                                 # pushes pending": a nil struct value would vanish in merge.)
+                                 :push-start (or (st :push-pc) pc)
+                                 :slots (tuple ;(st :slots))})
+              (flow (+ pc 1) (merge (with-slot st a :num) {:pending 0 :pushed @[] :push-pc false})))
+          (= op 'ret)
+          (do (unless (= :num (get (st :slots) a))
+                (skip (string "returns slot " a " which is " (get (st :slots) a) " at pc " pc)))
+              (array/push returns pc))
+          (= op 'retn) (skip (string "returns nil at pc " pc))
+          (skip (string "op " op " at pc " pc)))))
+    (when (empty? sites) (skip "no self-call"))
+    (when (empty? returns) (skip "no return"))
+    [:ok {:arity arity :slots nslots :sites sites :returns returns}]))
+
+(defn verdict-line
+  "One diagnostic line for a definition, as the AOT driver prints it."
+  [id name d]
+  (def [tag x] (analyze d))
+  (if (= tag :ok)
+    (string "recursive-ok " id " " name " sites "
+            (string/join (map |(string ($ :pc)) (x :sites)) ","))
+    (string "recursive-skip " id " " name " " x)))
