@@ -2,7 +2,8 @@
 # AI-authored golden-output gate for tools/callgraph.ben and the modules it
 # loads. It runs the working-tree tools and the tools of a baseline git
 # revision with the SAME build/bender over the same inputs, in the same
-# modes, and requires every emitted byte to match: stdout, stderr, the exit
+# modes and from the same tool and output paths, and requires every emitted
+# byte to match: stdout, stderr, the exit
 # status, and every file written under the output directory (native.c,
 # native-names.txt, native-executors.txt, native-continuations.txt,
 # native-linked.jdn, native-protected.jdn, dce-excluded.txt, ...).
@@ -29,10 +30,9 @@ if test -z "${CALLGRAPH_GOLDEN_KEEP:-}"; then
 else
     echo "callgraph-golden: scratch kept at $root"
 fi
-mkdir "$root/base" "$root/out-base" "$root/out-head" "$root/profiles"
+mkdir "$root/base" "$root/head" "$root/out-base" "$root/out-head" "$root/profiles"
 git -C "$repo" archive "$base" tools | tar -x -C "$root/base"
-basetools="$root/base/tools"
-headtools="$repo/tools"
+cp -R "$repo/tools" "$root/head/tools"
 # Callgraph reads these; nothing inherited from the caller may differ
 # between the two sides or leak into a run.
 unset BENDER_NATIVE_EXECUTORS BENDER_EXECUTOR_EDGE_MIN_CALLS \
@@ -72,12 +72,15 @@ normalize() {
 }
 
 # run SIDE CASE ENV... -- ARGS...: one callgraph invocation. The output
-# directory path is identical for both sides (it is printed), so each run
-# writes to $root/run and is then renamed. The output directory exists
-# beforehand, as `bender --aot` creates it before running callgraph.
+# Both tool snapshots take turns at the same path. A symlink is insufficient
+# because file resolution can expose its destination while compiling. Restore
+# the staged snapshot after each process, including a nonzero exit. Output
+# goes to the same directory path (also observable) before being archived.
 run_side() {
     side=$1; case=$2; shift 2
-    if test "$side" = base; then tools=$basetools; else tools=$headtools; fi
+    snapshot="$root/$side/tools"
+    tools="$root/tools"
+    mv "$snapshot" "$tools"
     mkdir "$root/run" "$root/run/gen"
     envs=""
     while test "$1" != "--"; do envs="$envs $1"; shift; done
@@ -93,6 +96,7 @@ run_side() {
         > "$root/run/stdout" 2> "$root/run/stderr")
     echo $? > "$root/run/exit"
     set -e
+    mv "$tools" "$snapshot"
     normalize "$root/run/stdout"
     normalize "$root/run/stderr"
     mv "$root/run" "$root/out-$side/$case"
