@@ -1,0 +1,217 @@
+# tools/native-format-fusion.ben -- AI-authored, opt-in fusion of the
+# original bytecode shape for
+#
+#   (buffer/push-string buf (string/format fmt & args))
+#
+# Recognition is by instruction words, constant identities and control-flow
+# shape only: no function name, benchmark name, profile or source hint. The
+# generated C still rechecks the live callees, operands and VM state at the
+# original CALL PC through bender_native_format_push.
+#
+# Loaded only when BENDER_NATIVE_FORMAT_FUSION=1, so the default emission and
+# the analysed program's gensym numbering are byte-for-byte unchanged.
+
+(defn- ins-at [d k]
+  (if (and (>= k 0) (< k (length (d :bytecode))))
+    (get (d :bytecode) k) nil))
+
+(defn- jump-target [ins k]
+  (def op (get ins 0))
+  (cond
+    (= op 'jmp) (+ k (get ins 1))
+    (get '{jmpif true jmpno true jmpni true jmpnn true} op) (+ k (get ins 2))
+    nil))
+
+(defn- no-jump-into [d lo hi]
+  # A branch must never enter the middle of the fused sequence: the fused
+  # path resumes at the first PC after the second CALL.
+  (var k 0)
+  (var ok true)
+  (while (< k (length (d :bytecode)))
+    (def t (jump-target (get (d :bytecode) k) k))
+    (if (and t (>= t lo) (<= t hi)) (set ok false))
+    (++ k))
+  ok)
+
+(defn- mentions-slot? [ins slot]
+  (var found false)
+  (each x (tuple/slice ins 1)
+    (if (= x slot) (set found true)))
+  found)
+
+(defn- count-slot [ins slot]
+  (var n 0)
+  (each x (tuple/slice ins 1)
+    (if (= x slot) (++ n)))
+  n)
+
+# Ops whose first operand is a destination slot. movf writes its second
+# operand instead. Any other op is "unknown" and refuses a site that names
+# the result slot, so an unrecognised opcode can never mask a stale read.
+(def- write-first-ops
+  '{ldc true ldi true ldn true ldt true ldf true movn true
+    call true call1 true calli true callk true
+    len true ldu true in true inim true get true geti true next true
+    add true addim true sub true subim true mul true mulim true
+    div true divim true mod true rem true
+    lt true lte true gt true gte true eq true neq true cmp true
+    bnot true band true bor true bxor true
+    sru true sruim true brshift true blshift true})
+
+(defn- written-slot [ins]
+  (def op (get ins 0))
+  (if (= op 'movf) (get ins 2)
+    (if (get write-first-ops op) (get ins 1) nil)))
+
+(defn- reads-slot? [ins slot]
+  # Operand positions that are constants, immediates, offsets or env indices
+  # are not slot reads. Everything unrecognised is treated conservatively as
+  # a possible read, which can only refuse an otherwise valid site.
+  (def op (get ins 0))
+  (def a (get ins 1))
+  (def c (get ins 2))
+  (def z (get ins 3))
+  (cond
+    (get '{ldc true ldi true ldn true ldt true ldf true ldu true mkscr true} op) false
+    (= op 'jmp) false
+    (get '{jmpif true jmpno true jmpni true jmpnn true} op) (= a slot)
+    (get '{push true push2 true push3 true pushi true} op) (mentions-slot? ins slot)
+    (or (= op 'ret) (= op 'retn) (= op 'noop)) (= a slot)
+    (= op 'movf) (= a slot)
+    (= op 'movn) (= c slot)
+    (= op 'call) (= c slot)
+    (= op 'call1) (or (= c slot) (= z slot))
+    (or (= op 'calli) (= op 'callk)) (= c slot)
+    (get '{addim true subim true mulim true divim true sruim true} op)
+      (or (= a slot) (= c slot))
+    (mentions-slot? ins slot)))
+
+(defn- slot-dead-after [d lo slot]
+  # The interpreter leaves the formatted string in this slot; the fused
+  # path does not allocate it. Walk forward until a pure write kills the
+  # stale value. Any read of the slot before that write refuses the site,
+  # so the VM keeps the exact original behavior.
+  (def code (d :bytecode))
+  (var k lo)
+  (var ok true)
+  (var killed false)
+  (while (and ok (not killed) (< k (length code)))
+    (def ins (get code k))
+    (def w (written-slot ins))
+    (if (and w (= w slot))
+      (if (= 1 (count-slot ins slot))
+        (set killed true)
+        (set ok false))
+      (if (reads-slot? ins slot) (set ok false)))
+    (++ k))
+  ok)
+
+(defn- loop-reentry-safe? [d k slot]
+  # The fused path resumes at k+4. If a later back-edge lands after the
+  # instruction that loads the format string into the result slot, the
+  # loop body could read the slot before reloading it. Require that k-3 is
+  # a pure write to that slot and that no back-edge from k+4 onward lands
+  # after it. Straight-line definitions have no back-edges and pass.
+  (def code (d :bytecode))
+  (def load (ins-at d (- k 3)))
+  (if (or (nil? load) (not= (written-slot load) slot)
+          (not= 1 (count-slot load slot))) false
+    (do
+      (var p (+ k 4))
+      (var ok true)
+      (while (< p (length code))
+        (def t (jump-target (get code p) p))
+        (if (and t (< t p) (> t (- k 3))) (set ok false))
+        (++ p))
+      ok)))
+
+(defn fusion-site [d k]
+  (def code (d :bytecode))
+  (def consts (d :constants))
+  (def ins (ins-at d k))
+  (if (or (nil? ins) (not= 'call (get ins 0))) nil
+    (do
+      (def r (get ins 1))
+      (def c (get ins 2))
+      (def prev (ins-at d (- k 1)))
+      (def p1 (ins-at d (+ k 1)))
+      (def p2 (ins-at d (+ k 2)))
+      (def p3 (ins-at d (+ k 3)))
+      (if (and prev p1 p2 p3
+               (= 'ldc (get prev 0))
+               (= c (get prev 1))
+               (= string/format (get consts (get prev 2)))
+               (= 'push2 (get p1 0))
+               (= r (get p1 2))
+               (= 'ldc (get p2 0))
+               (= buffer/push-string (get consts (get p2 2)))
+               (= 'call (get p3 0))
+               (= (get p2 1) (get p3 2))
+               (not= r (get p3 1))
+               (< (+ k 4) (length code))
+               (no-jump-into d (+ k 1) (+ k 3))
+               (slot-dead-after d (+ k 4) r)
+               (loop-reentry-safe? d k r))
+        {:k k :b (get p1 1) :c2 (get p2 1) :q2 (get p2 2)
+         :w (get p3 1) :callee c}
+        nil))))
+
+(defn sites [d]
+  (def out @[])
+  (var k 0)
+  (while (< k (length (d :bytecode)))
+    (def s (fusion-site d k))
+    (if s (array/push out s))
+    (++ k))
+  out)
+
+(defn has-site? [d]
+  (> (length (sites d)) 0))
+
+(defn candidate? [d]
+  # Admission only. A definition whose original words contain a proven site
+  # is eligible for a loop executor; the emitter still refuses every site
+  # whose live state or callee identity does not match.
+  (has-site? d))
+
+(defn- emit [out d k ins site]
+  (def b (string (site :b)))
+  (def w (string (site :w)))
+  (def c2 (string (site :c2)))
+  (def q2 (string (site :q2)))
+  (def callee (string (site :callee)))
+  (def next (string (+ k 4)))
+  (out "#if !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_COMMIT_PROBE)")
+  # Four original instructions are retired by the two fused effects.
+  (out "{ NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK();")
+  (out "  Bender nxcallee_ = s[" callee "];")
+  (out "  int32_t nxargc_ = f->stacktop - f->stackstart;")
+  (out "  extern int bender_native_format_push(BenderFiber *, Bender, Bender,")
+  (out "             int32_t, const Bender *, Bender, Bender *);")
+  (out "  Bender nxvalue_;")
+  # Keep panic locations at the first unexecuted original instruction.
+  (out "  bender_native_set_pc(f, d->bytecode + " (string k) ");")
+  (out "  int nxhit_ = bender_native_format_push(f, nxcallee_, d->constants[" q2 "], nxargc_, f->data + f->stackstart, s[" b "], &nxvalue_);")
+  (out "  if (nxhit_ < 0) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+  (out "  if (!nxhit_) { NX_BOUNDARY(" (string k) "); }")
+  # Materialize exactly what push2 / ldc / call would have left behind, in
+  # their original order: the ldc write precedes the second call's result.
+  (out "  s[" c2 "] = d->constants[" q2 "];")
+  (out "  s[" w "] = nxvalue_;")
+  (out "  f->stacktop = f->stackstart;")
+  (out "  *pc = d->bytecode + " next ";")
+  (out "  bender_native_set_pc(f, d->bytecode + " next ");")
+  (out "  goto L" next "; }")
+  (out "#endif"))
+
+(defn emit-site [out d k ins]
+  (def s (fusion-site d k))
+  (if s (emit out d k ins s)))
+
+(defn combined [fill-hook]
+  # Installed into the existing :native-linked-fill-site dyn so that no new
+  # form is added to loop-executor.ben (its gensym numbering is golden-gated).
+  # At each original PC the fill hook runs first, then this module's hook.
+  (if fill-hook
+    (fn [out d k ins] (fill-hook out d k ins) (emit-site out d k ins))
+    emit-site))

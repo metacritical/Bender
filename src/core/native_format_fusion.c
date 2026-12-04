@@ -1,0 +1,122 @@
+/* AI-authored fusion of the original bytecode shape
+ *
+ *   (call R string/format)
+ *   (push2 B R)
+ *   (ldc C buffer/push-string)
+ *   (call W C)
+ *
+ * emitted by tools/native-format-fusion.ben. It recognizes no function name,
+ * benchmark or profile: the emitter proves the shape from the original words
+ * and this helper rechecks the live callees, operands and VM state at the
+ * original CALL PC. The formatted bytes come from the very same
+ * bender_buffer_format used by string/format, so result bits, format errors
+ * and FP behavior are the interpreter's, not a second formatter.
+ *
+ * Bytes are formatted into the destination's *spare* capacity through a
+ * non-reallocating view. The destination count is committed only after the
+ * formatter returned, so a panic mid-format leaves every observable byte and
+ * the count exactly as the two-call VM path would (the partially written
+ * spare bytes are beyond count). A conservative output bound makes growth
+ * impossible; anything outside that bound declines to the VM. */
+#ifndef BENDER_AMALG
+#include "features.h"
+#include <bender.h>
+#include "state.h"
+#include "fiber.h"
+#include "gc.h"
+#include "util.h"
+#include "native_fib_frame.h"
+#include "native_format_fusion.h"
+#endif
+#include <string.h>
+
+#if defined(BENDER_NATIVE_FIB_FRAME_SUPPORTED) && !defined(BENDER_TTFX_SITE_PROFILE)
+
+/* Addresses of the actual core functions. An ldc constant or a matching
+ * instruction word alone is not proof of callee identity. */
+extern Bender cfun_string_format(int32_t, Bender *);
+extern Bender cfun_buffer_chars(int32_t, Bender *);
+
+/* Accept only bare conversions, which cannot call a user tostring /
+ * pretty / JDN callback, yield the fiber, or produce an unbounded item.
+ * Returns the number of argument-consuming conversions, or -1 to decline.
+ * Every accepted conversion writes at most MAX_ITEM (256) bytes. */
+static int32_t native_bare_format(const uint8_t *s, int32_t len) {
+    int32_t i = 0, nspec = 0;
+    while (i < len) {
+        if (s[i] != '%') { ++i; continue; }
+        if (++i >= len) return -1;
+        if (s[i] == '%') { ++i; continue; }
+        switch (s[i]) {
+            case 'd': case 'i': case 'u': case 'x': case 'X': case 'o': case 'c':
+            case 'a': case 'A': case 'e': case 'E': case 'f': case 'F':
+            case 'g': case 'G':
+                ++nspec; ++i;
+                break;
+            default:
+                return -1;
+        }
+    }
+    return nspec;
+}
+
+static int native_format_ready(BenderFiber *fiber, int32_t argc) {
+    int64_t top = (int64_t)fiber->stackstart + argc;
+    /* Both original CALLs poll and run the VM's collection check; both
+     * argument pushes check collection. Require exactly the same unobserved
+     * state before doing any of their work. */
+    return bender_vm.fiber == fiber &&
+           !bender_vm.profile_table && !bender_vm.sandbox_flags &&
+           !bender_native_force_deopt && !fiber->stack_overflowed &&
+           !(fiber->flags & BENDER_FIBER_BREAKPOINT) &&
+           !(bender_fiber_frame(fiber)->func->gc.flags & BENDER_FUNCFLAG_TRACE) &&
+           top <= fiber->maxstack && top + BENDER_FRAME_SIZE <= fiber->capacity &&
+           !bender_native_gc_due();
+}
+
+#endif
+
+int bender_native_format_push(BenderFiber *fiber, Bender format_callee,
+                              Bender push_callee, int32_t argc,
+                              const Bender *argv, Bender dest, Bender *out) {
+#if defined(BENDER_NATIVE_FIB_FRAME_SUPPORTED) && !defined(BENDER_TTFX_SITE_PROFILE)
+    if (argc < 1) return 0;
+    if (!bender_checktype(format_callee, BENDER_CFUNCTION) ||
+            bender_unwrap_cfunction(format_callee) != cfun_string_format) return 0;
+    if (!bender_checktype(push_callee, BENDER_CFUNCTION) ||
+            bender_unwrap_cfunction(push_callee) != cfun_buffer_chars) return 0;
+    if (!bender_checktype(dest, BENDER_BUFFER)) return 0;
+    BenderBuffer *buffer = bender_unwrap_buffer(dest);
+    if ((buffer->gc.flags & BENDER_BUFFER_FLAG_NO_REALLOC) ||
+            buffer->count < 0 || buffer->count > buffer->capacity) return 0;
+    const uint8_t *fmt = NULL;
+    int32_t fmtlen = 0;
+    if (!bender_bytes_view(argv[0], &fmt, &fmtlen) || !fmt || fmtlen < 0) return 0;
+    int32_t nspec = native_bare_format(fmt, fmtlen);
+    if (nspec < 0) return 0;
+    int64_t spare = (int64_t)buffer->capacity - buffer->count;
+    /* Each bare conversion writes at most MAX_ITEM bytes; literals are
+     * copied verbatim. Refuse growth so the VM keeps reallocation, GC
+     * pressure and the buffer size-limit error exactly. */
+    if ((int64_t)fmtlen + 256LL * nspec > spare) return 0;
+    if (!native_format_ready(fiber, argc)) return 0;
+    /* The two original CALL polls are charged together. If they would
+     * park, the VM re-executes the unmodified first CALL PC. */
+    if (!bender_native_poll_room(2)) return -1;
+
+    BenderBuffer view;
+    memset(&view, 0, sizeof(view));
+    view.data = buffer->data + buffer->count;
+    view.capacity = (int32_t)spare;
+    view.gc.flags = BENDER_MEM_DISABLED | BENDER_BUFFER_FLAG_NO_REALLOC;
+    bender_buffer_format(&view, (const char *)fmt, 0, argc, (Bender *)argv);
+    bender_native_poll_consume(2);
+    buffer->count += view.count;
+    *out = dest;
+    return 1;
+#else
+    (void)fiber; (void)format_callee; (void)push_callee; (void)argc;
+    (void)argv; (void)dest; (void)out;
+    return 0;
+#endif
+}

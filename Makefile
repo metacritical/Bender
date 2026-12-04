@@ -246,6 +246,7 @@ BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h
 					src/core/vm_poll_impl.h src/core/native_fib_frame.h \
 					src/core/native_array_scan.h \
 					src/core/native_fill_primitive.h \
+					src/core/native_format_fusion.h \
 					src/core/execmem.h \
 					src/core/vm_superops.h \
 					src/core/vm_native_attach.h \
@@ -317,6 +318,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_fib_frame.c \
 				   src/core/native_array_scan.c \
 				   src/core/native_fill_primitive.c \
+				   src/core/native_format_fusion.c \
 				   src/core/execmem.c \
 				   src/core/native_registry.c \
                    src/core/native_registry_v2.c \
