@@ -22,8 +22,15 @@ static int native_fill_call_ready(BenderFiber *fiber, int32_t argc) {
      * grow the stack, alter pressure, or overflow, the VM performs the call.
      * Check the VM's collection gate before the poll. Neither successful
      * primitive allocates or changes pressure between here and CALL's gate. */
+    /* AI-authored: a hard no-JIT image sets BENDER_SANDBOX_FFI_JIT at
+     * startup, which forbids *generating* machine code. Neither primitive
+     * generates code, calls FFI, or touches the file system or network, so
+     * that bit alone must not refuse them; otherwise every --no-jit image
+     * (and every no-JIT control measurement) ran with these paths dead.
+     * Any other sandbox restriction still sends the call to the VM. */
     return bender_vm.fiber == fiber && !bender_vm.profile_table &&
-           !bender_vm.sandbox_flags && !bender_native_force_deopt &&
+           !(bender_vm.sandbox_flags & ~(uint32_t)BENDER_SANDBOX_FFI_JIT) &&
+           !bender_native_force_deopt &&
            !fiber->stack_overflowed && !(fiber->flags & BENDER_FIBER_BREAKPOINT) &&
            !(bender_fiber_frame(fiber)->func->gc.flags & BENDER_FUNCFLAG_TRACE) &&
            top <= fiber->maxstack && top + BENDER_FRAME_SIZE <= fiber->capacity &&
