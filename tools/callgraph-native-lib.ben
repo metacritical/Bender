@@ -513,8 +513,11 @@
       (def clip (array-region-module "native-array-clip.ben"))
       (spit (string outdir "/native.c") (((clip 'transform) :value) scans defs outdir)))
     (do
-       (each file ["native-array-scans.jdn" "native-array-scan-types.jdn"]
-         (try (os/rm (string outdir "/" file)) ([_] nil)))
+       (try (os/rm (string outdir "/native-array-scans.jdn")) ([_] nil))
+       # Avoid a macro-generated binding here: this module loads before
+       # analyzed source and generated symbol names are observable.
+       (if (os/stat (string outdir "/native-array-scan-types.jdn"))
+         (os/rm (string outdir "/native-array-scan-types.jdn")) nil)
       (spit (string outdir "/native.c") cout)))
   (def nl @"")
   (each k kernels
