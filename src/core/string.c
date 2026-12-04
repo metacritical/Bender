@@ -581,6 +581,25 @@ BENDER_CORE_FN(cfun_string_format,
               "* `q`, `Q` - pretty format on one line, truncating if needed\n"
               "* `n`, `N` - pretty format on one line without truncation") {
     bender_arity(argc, 1, -1);
+    /* AI-authored: a whole format of exactly "%x" or "%X" with a value
+     * present writes its digits straight into the one result string. Same
+     * argument getter, same errors, same bytes and hash; no scratch buffer,
+     * temporary copy or format scan. Every other spelling (flags, width,
+     * precision, escapes, several conversions, embedded NUL, a missing
+     * value) and the scratch kill switch take the original path below. */
+    if (bender_vm.scratch_buffers && argc >= 2 && bender_checktype(argv[0], BENDER_STRING)) {
+        const uint8_t *fmt = bender_unwrap_string(argv[0]);
+        if (bender_string_length(fmt) == 2 && fmt[0] == '%' && (fmt[1] == 'x' || fmt[1] == 'X')) {
+            uint64_t magnitude = bender_getuinteger64(argv, 1);
+            const char *digits = fmt[1] == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
+            int32_t n = 1;
+            for (uint64_t m = magnitude >> 4; m; m >>= 4) n++;
+            uint8_t *out = bender_string_begin(n);
+            uint64_t m = magnitude;
+            for (int32_t i = n; i-- > 0; m >>= 4) out[i] = (uint8_t) digits[m & 15];
+            return bender_wrap_string(bender_string_end(out));
+        }
+    }
     BenderStringScratch scratch;
     BenderBuffer *buffer = bender_string_scratch(&scratch, 0, 1);
     const char *strfrmt = (const char *) bender_getstring(argv, 0);
