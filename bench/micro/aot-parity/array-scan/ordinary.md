@@ -51,9 +51,9 @@ If it cannot reserve room, it leaves the current PC and slots for the VM.
 The leaf borrows the data only for the call, makes no calls or stores, and
 returns a count, not a pointer or object. The wrapper publishes the exact
 index, element, condition and resume PC before consuming the actual debits.
-Tests compare 7,236 bounded state/credit cases and the full output vectors of
+Tests compare 8,442 bounded state/credit cases and the full output vectors of
 unchanged `qsort!` at six lengths. The breakpoint-based harness is not a new
-production dispatch path or a timing comparison.
+production dispatch path.
 
 An archive guard checks the live stack, observers and FP mode before acquiring
 poll state. A strip keeps the array read and the backedge polls at their
@@ -62,6 +62,45 @@ out-of-range operands resume at the first operation still owed. Numeric
 in-range PUTs use the ordinary write barrier and collection check; after a
 collection, the VM resumes at the successor. No array storage pointer is
 retained across a park or collection.
+
+The intended hybrid boundary is one call per admitted batch: C owns the
+guards, credits, and state publication; the body is either C or a verified
+per-architecture leaf. If a whole batch is not safe, C or the VM handles the
+remaining bytecode. In a JIT the leaf can be emitted directly as machine
+words. In an AOT image the same body could be assembled at build time.
+There is no call across the boundary per array element.
+
+### Matched offline leaf comparison
+
+The AI-authored timing harness changes only the call-free leaf. C and both
+ARM64 variants use the same checked extent, credit reservation and writeback.
+Full QSort runs the original function on 5,000 deterministic mixed-sign
+numbers, including duplicates and negative zero; every output cell is
+checked against the VM after every timed sort. The isolated scan follows
+the original ascending QSort read path for 5,000 elements and checks its
+exact state and 9,999 poll debits. Both exclude process startup, code mapping
+and warm-up. Full-sort time includes the identical breakpoint handoff in
+each arm; it is not production AOT timing.
+
+| Case | Matched C median | Raw ARM64 median | Compact ARM64 median | Compact/C paired | Compact wins |
+|---|---:|---:|---:|---:|---:|
+| Full QSort | 3.454 ms | 3.444 ms | 3.448 ms | 0.978 | 11/18 |
+| Isolated scan | 2.545 µs | 3.699 µs | 2.541 µs | 1.018 | 11/18 |
+
+The compact form adopts the conditional comparison seen in Clang's output
+and uses a fixed base with a signed index. It skips the floating comparison
+on nonfinite boxes and never loads beyond the proved extent. The compact
+medians are nearly identical to C, and the paired ratios favor different
+arms on the two inputs. This is not a consistent replacement for C. No
+default dispatch changes. The [timing receipt](raw-words-matched.json)
+preserves every trial and verifies the complete output contract.
+
+```sh
+make NATIVE_EXECUTORS=1 test-native-array-scan-words
+# Pass the artifact directory printed by the target.
+python3 -B test/native-array-scan-words-screen.py /path/to/artifacts \
+  build/scan-words-timing.json --compact
+```
 
 ### Reproduce
 

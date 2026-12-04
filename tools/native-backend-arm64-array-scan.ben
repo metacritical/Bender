@@ -7,7 +7,33 @@
 (import ./native-tvec-decode :as dec)
 (import ./native-backend-arm64-words :as words)
 
-(defn emit [d claimed]
+(defn- compact-code [direction ascending]
+  # Every NaN box or nonfinite value has all exponent bits set. FCCMP
+  # suppresses the FP comparison for those values and sets Z instead. Z
+  # makes the following stop branch true for either strict comparison.
+  # Keep the guarded base fixed. x2 is a signed, element-scaled offset;
+  # only offsets strictly inside the proved extent reach a load.
+  (def forward (= 1 direction))
+  (tuple
+    [:movz "w2" 0]
+    [:cbz "w1" "done"]
+    ;(if forward [] [[:negw "w1" "w1"]])
+    [:movz "x10" 0x7ff0 3]
+    [:label "loop"]
+    [:ldr-index-x "x9" "x0" "x2"]
+    [:bic "x11" "x10" "x9"]
+    [:fmov-d "d1" "x9"]
+    [:cmpi "x11" 0]
+    [:fccmp "d0" "d1" 4 "ne"]
+    [:b-cond (if ascending "le" "ge") "done"]
+    [(if forward :addi :subi) "x2" "x2" 1]
+    [:cmpw "w2" "w1"]
+    [:b-cond "ne" "loop"]
+    [:label "done"]
+    [(if forward :mov-w :negw) "w0" "w2"]
+    [:ret]))
+
+(defn emit [d claimed &opt compact]
   (def scan (types/verify d claimed))
   (dec/check scan :unverified-scan)
   (def h (scan :header))
@@ -35,4 +61,4 @@
              [:label "done"]
              [:mov-w "w0" "w2"]
              [:ret]])
-  {:words (words/encode code) :step direction})
+  {:words (words/encode (if compact (compact-code direction (= stop "ge")) code)) :step direction})
