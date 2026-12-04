@@ -189,7 +189,7 @@ def main():
     link = shlex.split(options.ldflags) + shlex.split(options.libs)
     # Same public configured header and internal headers for ALL runtime/fixture
     # translation units. Mode flags follow caller flags, and are checked below.
-    include = ['-I' + str(ROOT / 'build'), '-I' + str(ROOT / 'src/core')]
+    include = ['-I' + str(ROOT / 'build'), '-I' + str(ROOT / 'src/core'), '-I' + str(ROOT / 'src/include')]
     run(out, 'configured-source', shlex.split(options.make) + [
         'build/c/bender.c', 'build/bender.h', 'CC=' + options.cc, 'HOSTCC=' + options.cc,
         'CFLAGS=' + options.cflags, 'LDFLAGS=' + options.ldflags,
