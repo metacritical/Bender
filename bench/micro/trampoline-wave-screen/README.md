@@ -110,6 +110,50 @@ million-hop launches at `6e798421f`. The untimed audits found no compiled JIT
 units, no JIT entries, and no AOT native entries. A lower median in one of
 those arms is not evidence of native execution.
 
+## Where ARM64 code can run inside a fiber
+
+The automatic JIT runs at ordinary Bender function calls and tail calls.
+Starting or resuming a fiber enters the VM through a different path. The
+unchanged wave's callback captures two channels, waits for a value, increments
+it once and sends it onward. That callback is outside the JIT's bounded
+arithmetic subset. The scheduler and channel operations already run in the
+compiled C runtime.
+
+The AI-authored [`jit-fibers.py`](jit-fibers.py) audit uses the same closed
+function in two positions. Running it directly as the root of 4,096 fibers
+compiled nothing. Calling it from inside those fibers compiled one ARM64
+code unit after warm-up, then entered that unit 3,841 times. Each invocation
+used the current fiber's frame. Scheduler switches did not compile a new copy,
+and the JIT's `worker-entries` counter counts OS threads, not VM-local fibers.
+
+The audit also compares the unchanged million-hop wave against a separate
+positive control that inserts a 24-operation arithmetic call per hop. The
+control keeps the one-token dependency, the channel topology and the final
+value. Its extra arithmetic is deliberate; it measures a JIT-eligible payload,
+not a faster implementation of the original increment.
+
+On the [million-fiber run](fiber-jit-million.json), all 24 timed launches and
+five audit launches returned exactly `1000000`. The unchanged wave recorded
+zero JIT units and zero JIT entries; its native-AOT witness also recorded
+zero native entries. The arithmetic control compiled one ARM64 unit and
+entered it **999,745** times with zero guard misses. Its one compilation and
+executable-memory seal took 9.46 µs in the separate audit.
+
+| Workload | JIT off, script total | Auto, script total | Paired auto/off (95% exploratory interval) | Auto wins |
+|---|---:|---:|---:|---:|
+| Unchanged increment wave | 2.084 s | 2.105 s | 1.049 (0.855–1.287) | 3/6 |
+| Wave with arithmetic payload | 2.219 s | 2.169 s | 0.887 (0.774–1.016) | 5/6 |
+
+The control demonstrates native execution inside fibers. It had lower
+in-script totals in five pairs, but the interval includes no change. The
+recorded host swap rose from about 12.5 to 13.2 GiB. Neither comparison
+establishes a full-wave speedup. The receipt separates fiber spawn, token
+handoff and whole-process wall times.
+
+```sh
+python3 -IB bench/micro/trampoline-wave-screen/jit-fibers.py build/fiber-jit
+```
+
 ## Results
 
 All 16 timed runs and both untimed witness runs exited cleanly with the
