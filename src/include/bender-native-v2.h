@@ -61,6 +61,8 @@ BENDER_API uint32_t bender_native_v2_registration_abi(void);
 BENDER_API uint32_t bender_native_register_v2(BenderFunction *, const BenderNativeCodeV2 *, uint64_t *);
 BENDER_API uint32_t bender_native_registry_add_v2(const BenderNativeCodeV2 *, uint64_t *);
 BENDER_API uint32_t bender_native_private_register_v2(const BenderNativePrivateSpecV2 *, uint64_t *);
+/* The registration ABI is unavailable on 32-bit targets. */
+#if defined(BENDER_64) || defined(BENDER_NATIVE_EXECUTORS)
 #if defined(__cplusplus)
 #define BNV2_ASSERT(c) static_assert(c, #c)
 #define BNV2_ALIGN(t) alignof(t)
@@ -124,6 +126,7 @@ BNV2_OFF(BenderNativeCodeV2, poll_sites_length, 100);
 #undef BNV2_OFF
 #undef BNV2_ASSERT
 #undef BNV2_ALIGN
+#endif
 #ifdef __cplusplus
 }
 #endif

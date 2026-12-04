@@ -34,7 +34,6 @@
 #include <bender.h>
 #include "state.h"
 #include <unistd.h>
-#include <execinfo.h>
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"

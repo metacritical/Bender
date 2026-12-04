@@ -33,7 +33,6 @@
 #include "state.h"
 #include "native_registry_v2.h"
 #include <unistd.h>
-#include <execinfo.h>
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"

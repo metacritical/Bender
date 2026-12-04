@@ -466,14 +466,14 @@ static void fiber_ctx_prime_unpoison(void *base, size_t size) {
 #define FIBER_CTX_PRIME_UNPOISON(base, size) ((void) 0)
 #endif
 
+/* P3.6 lazy mapping: re-prime helper, declared early for reset. */
+static void bender_fiber_reprime(BenderFiber *fiber);
 #if defined(__x86_64__) || defined(__aarch64__)
 #if defined(__APPLE__)
   #define BENDER_CTX_SYM "_bender_fiber_ctx_swap"
 #else
   #define BENDER_CTX_SYM "bender_fiber_ctx_swap"
 #endif
-/* P3.6 lazy mapping: re-prime helper, declared early for reset. */
-static void bender_fiber_reprime(BenderFiber *fiber);
 #if defined(__x86_64__)
 __asm__(
   ".text\n"

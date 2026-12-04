@@ -42,6 +42,9 @@
 
 #ifdef BENDER_WINDOWS
 #include <windows.h>
+#if defined(__MINGW32__) && !defined(PSAPI_VERSION)
+#define PSAPI_VERSION 1
+#endif
 #include <psapi.h>
 #else
 #include <sys/mman.h>
@@ -633,7 +636,11 @@ size_t bender_arena_os_resident(void) {
     return 0;
 #elif defined(BENDER_WINDOWS)
     PROCESS_MEMORY_COUNTERS pmc;
+#ifdef __MINGW32__
+    if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc)))
+#else
     if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc)))
+#endif
         return (size_t) pmc.WorkingSetSize;
     return 0;
 #elif defined(__linux__)

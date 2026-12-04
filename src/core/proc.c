@@ -12,8 +12,8 @@
  * no registry yet. */
 
 #ifndef BENDER_AMALG
-#include "callprof.h"
 #include "features.h"
+#include "callprof.h"
 #include <stdio.h>
 #include <bender.h>
 #include "util.h"
