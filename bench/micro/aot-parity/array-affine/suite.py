@@ -43,18 +43,30 @@ def run(out, blocks, experiment="array-affine"):
     julia_source = PERF.parents[1] / "julia/perf.jl"
     commands = {"julia": [*JULIA, julia_source]}
     fill = experiment == "fill-primitives"
-    switch = "BENDER_NATIVE_FILL_PRIMITIVES" if fill else "BENDER_NATIVE_ARRAY_AFFINE"
+    fusion = experiment == "format-fusion"
+    if fusion:
+        switch = "BENDER_NATIVE_FORMAT_FUSION"
+    else:
+        switch = "BENDER_NATIVE_FILL_PRIMITIVES" if fill else "BENDER_NATIVE_ARRAY_AFFINE"
     audits = {}
     for tier in ("ordinary", "full"):
         for enabled in ("off", "on"):
             name = f"{tier}-{enabled}"
             app = out / name
-            settings = {switch: "0"} if enabled == "off" else {}
+            if enabled == "off":
+                settings = {switch: "0"}
+            elif fusion:
+                settings = {switch: "1"}
+            else:
+                settings = {}
             if tier == "full":
                 settings["BENDER_NATIVE_EXECUTORS"] = "1"
             build = [vm, "--aot", PERF, "--native", "--no-auto-pgo"]
             built = checked([*build, "-o", app], name + "-build", **settings)
             native = out / f"{name}-native/native.c"
+            if fusion:
+                text = native.read_text()
+                assert ("int nxhit_ = bender_native_format_push(" in text) == (enabled == "on")
             if fill:
                 for helper in ("bender_native_f64_append", "bender_native_rng_draw"):
                     assert (f"int nxhit_ = {helper}(" in native.read_text()) == (enabled == "on")
@@ -64,7 +76,7 @@ def run(out, blocks, experiment="array-affine"):
                 work = out / f"{name}-work.json"
                 checked([audit, "--work-profile", work], name + "-work")
                 audits[name] = json.loads(work.read_text())
-            else:
+            if not (fill or fusion):
                 assert native.read_text().count(MARKER) == (enabled == "on")
             offline[name] = built["wall_ms"]
             commands[name] = [app]
@@ -112,7 +124,7 @@ def run(out, blocks, experiment="array-affine"):
                             "matrix_statistics": "Bender uses ordered scalar loops; Julia uses BLAS and returns two statistics"},
               "offline_build_ms": offline, "medians_ms": medians, "blocks": rows, "jit_audit": jit,
                "bender_checks": oracle, "print_sha256": sha(out / "vm.print")}
-    if fill:
+    if fill or fusion:
         result.update(experiment=experiment, native_work=audits,
                       binaries_sha256={name: sha(cmd[0]) for name, cmd in commands.items() if name != "julia"})
     (out / "receipt.json").write_text(json.dumps(result, indent=2) + "\n")
@@ -123,7 +135,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("out", type=Path)
     p.add_argument("--blocks", type=int, default=5)
-    p.add_argument("--experiment", choices=("array-affine", "fill-primitives"), default="array-affine")
+    p.add_argument("--experiment", choices=("array-affine", "fill-primitives", "format-fusion"),
+                   default="array-affine")
     args = p.parse_args()
     if args.blocks < 1:
         p.error("at least one block is required")
