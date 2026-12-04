@@ -1,0 +1,31 @@
+{
+  "authorship": "AI-authored cumulative ablation of unchanged randmatstat",
+  "perf_sha256": "000c61e0c4535d7551d6e9637c83edfd1243a2e7e78c337f35bcb705886c5aca",
+  "machine": "arm64",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "flags": {
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_JIT": "off"
+  },
+  "ns_per_iteration": 421780.0,
+  "whole_randmatstat_1000_ns": 437361210.0,
+  "arms_ns": {
+    "whole": 437361210.0,
+    "iteration": 421780.0,
+    "fills_pq": 16230.0,
+    "gram": 52380.0,
+    "matmul_trace": 356610.0,
+    "fill_only": 12950.0,
+    "pq_only": 15410.0,
+    "gram20": 41240.0,
+    "gram10": 16290.0,
+    "t4_20": 314200.0,
+    "t4_10": 42260.0
+  },
+  "check": 0.40762176842552034,
+  "share": {
+    "fills_pq": 0.03847977618663758,
+    "gram": 0.1241879652899616,
+    "matmul_trace": 0.8454881691877282
+  }
+}
