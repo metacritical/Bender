@@ -58,6 +58,9 @@ class RunnerContract(unittest.TestCase):
             source = root / 'build/c/bender.c'
             source.write_text('/* Amalgamated */\n#line 0 "src/core/vm.c"\n'
                               + core.read_text() + 'static const unsigned char bender_core_image_bytes[] = {};\n')
+            boot = root / 'src/boot/boot.ben'
+            boot.parent.mkdir(parents=True)
+            boot.write_text('(each header ["sample.h"] nil)')
             with mock.patch.object(runner, 'ROOT', root), mock.patch.object(
                     runner, 'source_sections', return_value=['src/core/vm.c']):
                 runner.verify_source(source, config)

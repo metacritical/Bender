@@ -71,13 +71,21 @@ def verify_source(source, config):
         raise ValueError('full configured amalgamation required, not BENDER_NO_AMALG')
     # Same source-correspondence contract as callback-refresh-build-check.py,
     # extended to every core/header section emitted by boot.ben.
+    # The producer expands selected core fragments before emitting sections.
+    boot = (ROOT / 'src/boot/boot.ben').read_text()
+    inline_files = re.search(r'\(each header \[([^\]]+)\]', boot).group(1)
     for name in source_sections():
         marker = '#line 0 "' + name + '"\n'
-        expected = (ROOT / name).read_text().replace('\r', '').strip()
+        expected = (ROOT / name).read_text().replace('#include "ev_root_driver.inc"', '')
+        for header in re.findall(r'"([^"]+)"', inline_files):
+            directive = '#include "' + header + '"'
+            if directive in expected:
+                expected = expected.replace(directive, (ROOT / 'src/core' / header).read_text())
+        expected = expected.replace('\r', '').strip()
         if text.count(marker) != 1:
             raise ValueError('missing or duplicate amalgamation section: ' + name)
         segment = re.split(r'\n/\* src/core/|\n#include "bender.h"|'
-                           r'\n/\* Windows work around|\nstatic const unsigned char bender_core_image_bytes',
+                           r'\n#if defined\(BENDER_EV\) && defined\(BENDER_ROOT_TURN_REUSE\)\n\n/\* src/core/ev_root_driver|\n/\* Windows work around|\nstatic const unsigned char bender_core_image_bytes',
                            text.split(marker, 1)[1], maxsplit=1)[0].strip()
         if segment != expected:
             raise ValueError('stale or mismatched amalgamation section: ' + name)
