@@ -71,13 +71,16 @@ elements are being freed by the child's owned sweep. Do NOT patch the
 channel pack/unpack path: it is not implicated.
 
 ## Related, separate issue
-`suite-proc` test 14 fails 98/99. Tasklet and proc pids share the
+Historically, `suite-proc` test 14 failed. Tasklet and proc pids share the
 `[:pid node serial chan]` shape but use independent serial counters, while
 `tasklet/resolve` looks up `*tasks*` by serial alone, so a tasklet serial
 can collide with a live proc serial and misroute mail. A strict identity
 check (`(= (e :mbx) (t 3))`) fixes routing but HANGS suite-tasklet, because
 a marshalled tasklet pid legitimately carries a COPY of the channel. A
-correct fix needs a distinct namespace discriminator in the pid shape.
+fix now keeps the tuple shape and uses negative serials for tasklets, leaving
+the nonnegative serials to mailbox and proc PIDs. This preserves resolution of
+copied tasklet PIDs. `test/suite-tasklet.ben` covers both the foreign-mailbox
+case and calls through PIDs returned by a supervisor.
 
 ---
 
