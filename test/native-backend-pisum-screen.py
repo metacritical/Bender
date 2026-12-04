@@ -13,13 +13,13 @@ import subprocess
 from time import monotonic_ns
 
 
-def screen(root, output):
+def screen(root, output, batched):
     driver = root / "native-backend-pisum"
     source = root / "pisum.ben"
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
     env.update(BENDER_NO_PROFILE="1", BENDER_LANES="0")
     compiler = (root / "compiler.txt").read_text().splitlines()[0]
-    arms = ("c", "raw", "carry")
+    arms = ("c", "carry", "batched") if batched else ("c", "raw", "carry")
     orders = list(permutations(arms)) * 2
     random.Random(20261204).shuffle(orders)
     trials = []
@@ -83,5 +83,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("build_directory", type=Path)
     p.add_argument("receipt", type=Path)
+    p.add_argument("--batched", action="store_true", help="measure C, register carry and the batched leaf")
     a = p.parse_args()
-    screen(a.build_directory.resolve(strict=True), a.receipt)
+    screen(a.build_directory.resolve(strict=True), a.receipt, a.batched)

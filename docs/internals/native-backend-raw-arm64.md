@@ -147,3 +147,39 @@ After the measurement build above, pass its artifact **directory** to:
 python3 -B test/native-backend-pisum-screen.py /path/to/artifacts \
   build/raw-pisum-timing.json
 ```
+
+### Batched raw body
+
+The AI-authored batched prototype replaces only the iteration body under
+the existing C strip wrapper. The wrapper still validates the entry
+values, reserves and consumes poll credits, publishes boxed slots, and
+reports the original PC. The ARM64 leaf gets raw scalar payloads and a
+positive trip count of at most 128. It has no callbacks, frame pointer,
+managed pointers, or allocation. This lets it use caller-saved registers
+and omit finite-result checks only where the existing range proof already
+permits that omission in C.
+
+The differential includes zero, one, 127, 128, and 129 trips; it also
+forces interrupts on both sides of the 128-trip reservation boundary.
+It checks refusal without a write for invalid entry guards, including
+nonintegral indices, `-0.0`, NaN and out-of-range values. The original
+`pisum` run still performs every output store and retires 80,002
+bytecode operations per completed entry.
+
+The matched batched screen used the same 12-block protocol, with batched
+ARM64 replacing the memory-backed raw arm. All 36 launches agreed on the
+result and demand:
+
+| Inner loop | Median ms/call | Paired elapsed/C | Wins vs C |
+|:---|---:|---:|---:|
+| Production C strip | 4.423 | 1.000 | — |
+| Raw ARM64 with register carry | 20.857 | 4.687 | 0/12 |
+| Batched ARM64 body | 4.694 | 1.055 | 0/12 |
+
+The [batched receipt](native-backend-pisum-batched-timing.json) is
+reproducible with `--batched`. A follow-up that hoisted loop-invariant
+constants did not materially improve the batched median and also won
+none of its 12 pairs against C; that extra lowering is not retained.
+C remains the default. The results isolate an important difference
+between region execution strategies, but do not justify new production
+dispatch or establish Julia parity.

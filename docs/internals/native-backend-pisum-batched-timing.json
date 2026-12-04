@@ -1,0 +1,340 @@
+{
+  "authorship": "AI-authored canonical pisum screen",
+  "status": "complete",
+  "roi": "warm complete source function, region dispatch via matched breakpoint harness",
+  "machine": "Apple M2 Pro",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "flags": "-O3 -g -ffp-contract=off -fno-fast-math -fno-lto -mcpu=apple-m1 -target arm64-apple-macosx26.0.0 -DBENDER_NATIVE_EXECUTORS -DBENDER_NATIVE_TELEMETRY=0",
+  "sha256": {
+    "native-backend-pisum": "74c3f0309a7ba1ff0e59d00cb5afc076815c83ec62763a709c2e51a834eb159b",
+    "pisum.ben": "4c3703f579016ade635268bbdf1e1f8c2bb1c0a1c775a36d5cd829094e180588",
+    "pisum-glue.c": "b96a6acb7400064d364061e929e10b1858f805ea20c161f0a0722c8b196ccfaa"
+  },
+  "before": [
+    5.771484375,
+    4.1220703125,
+    3.36669921875
+  ],
+  "trials": [
+    {
+      "order": [
+        "carry",
+        "c",
+        "batched"
+      ],
+      "arms": {
+        "carry": {
+          "elapsed_ns": 62977000,
+          "map_ns": 19000,
+          "process_ns": 768174042
+        },
+        "c": {
+          "elapsed_ns": 13743000,
+          "map_ns": 0,
+          "process_ns": 94539917
+        },
+        "batched": {
+          "elapsed_ns": 13886000,
+          "map_ns": 10000,
+          "process_ns": 94645417
+        }
+      }
+    },
+    {
+      "order": [
+        "batched",
+        "c",
+        "carry"
+      ],
+      "arms": {
+        "batched": {
+          "elapsed_ns": 14271000,
+          "map_ns": 16000,
+          "process_ns": 167538000
+        },
+        "c": {
+          "elapsed_ns": 13957000,
+          "map_ns": 0,
+          "process_ns": 94793000
+        },
+        "carry": {
+          "elapsed_ns": 61518000,
+          "map_ns": 17000,
+          "process_ns": 158214625
+        }
+      }
+    },
+    {
+      "order": [
+        "carry",
+        "batched",
+        "c"
+      ],
+      "arms": {
+        "carry": {
+          "elapsed_ns": 61975000,
+          "map_ns": 16000,
+          "process_ns": 163937958
+        },
+        "batched": {
+          "elapsed_ns": 14130000,
+          "map_ns": 16000,
+          "process_ns": 92715000
+        },
+        "c": {
+          "elapsed_ns": 13239000,
+          "map_ns": 0,
+          "process_ns": 91657917
+        }
+      }
+    },
+    {
+      "order": [
+        "carry",
+        "c",
+        "batched"
+      ],
+      "arms": {
+        "carry": {
+          "elapsed_ns": 62159000,
+          "map_ns": 13000,
+          "process_ns": 155603042
+        },
+        "c": {
+          "elapsed_ns": 13323000,
+          "map_ns": 0,
+          "process_ns": 91791250
+        },
+        "batched": {
+          "elapsed_ns": 13865000,
+          "map_ns": 15000,
+          "process_ns": 91515833
+        }
+      }
+    },
+    {
+      "order": [
+        "carry",
+        "batched",
+        "c"
+      ],
+      "arms": {
+        "carry": {
+          "elapsed_ns": 62216000,
+          "map_ns": 10000,
+          "process_ns": 157162875
+        },
+        "batched": {
+          "elapsed_ns": 14259000,
+          "map_ns": 12000,
+          "process_ns": 96558750
+        },
+        "c": {
+          "elapsed_ns": 13073000,
+          "map_ns": 0,
+          "process_ns": 92418250
+        }
+      }
+    },
+    {
+      "order": [
+        "c",
+        "carry",
+        "batched"
+      ],
+      "arms": {
+        "c": {
+          "elapsed_ns": 13315000,
+          "map_ns": 0,
+          "process_ns": 92345458
+        },
+        "carry": {
+          "elapsed_ns": 62727000,
+          "map_ns": 12000,
+          "process_ns": 156196292
+        },
+        "batched": {
+          "elapsed_ns": 14073000,
+          "map_ns": 11000,
+          "process_ns": 91926750
+        }
+      }
+    },
+    {
+      "order": [
+        "batched",
+        "c",
+        "carry"
+      ],
+      "arms": {
+        "batched": {
+          "elapsed_ns": 14487000,
+          "map_ns": 17000,
+          "process_ns": 94159541
+        },
+        "c": {
+          "elapsed_ns": 13172000,
+          "map_ns": 0,
+          "process_ns": 92639334
+        },
+        "carry": {
+          "elapsed_ns": 63068000,
+          "map_ns": 11000,
+          "process_ns": 159270083
+        }
+      }
+    },
+    {
+      "order": [
+        "c",
+        "batched",
+        "carry"
+      ],
+      "arms": {
+        "c": {
+          "elapsed_ns": 13289000,
+          "map_ns": 0,
+          "process_ns": 94257542
+        },
+        "batched": {
+          "elapsed_ns": 14083000,
+          "map_ns": 10000,
+          "process_ns": 93590583
+        },
+        "carry": {
+          "elapsed_ns": 62463000,
+          "map_ns": 17000,
+          "process_ns": 157747292
+        }
+      }
+    },
+    {
+      "order": [
+        "batched",
+        "carry",
+        "c"
+      ],
+      "arms": {
+        "batched": {
+          "elapsed_ns": 14091000,
+          "map_ns": 12000,
+          "process_ns": 92521584
+        },
+        "carry": {
+          "elapsed_ns": 61847000,
+          "map_ns": 17000,
+          "process_ns": 157791792
+        },
+        "c": {
+          "elapsed_ns": 13437000,
+          "map_ns": 0,
+          "process_ns": 92555625
+        }
+      }
+    },
+    {
+      "order": [
+        "c",
+        "carry",
+        "batched"
+      ],
+      "arms": {
+        "c": {
+          "elapsed_ns": 13158000,
+          "map_ns": 0,
+          "process_ns": 92291041
+        },
+        "carry": {
+          "elapsed_ns": 63455000,
+          "map_ns": 11000,
+          "process_ns": 158574500
+        },
+        "batched": {
+          "elapsed_ns": 14079000,
+          "map_ns": 17000,
+          "process_ns": 93315875
+        }
+      }
+    },
+    {
+      "order": [
+        "c",
+        "batched",
+        "carry"
+      ],
+      "arms": {
+        "c": {
+          "elapsed_ns": 13048000,
+          "map_ns": 0,
+          "process_ns": 90620125
+        },
+        "batched": {
+          "elapsed_ns": 13755000,
+          "map_ns": 10000,
+          "process_ns": 91387125
+        },
+        "carry": {
+          "elapsed_ns": 62676000,
+          "map_ns": 12000,
+          "process_ns": 156552875
+        }
+      }
+    },
+    {
+      "order": [
+        "batched",
+        "carry",
+        "c"
+      ],
+      "arms": {
+        "batched": {
+          "elapsed_ns": 13805000,
+          "map_ns": 13000,
+          "process_ns": 91488167
+        },
+        "carry": {
+          "elapsed_ns": 62772000,
+          "map_ns": 14000,
+          "process_ns": 158316167
+        },
+        "c": {
+          "elapsed_ns": 13250000,
+          "map_ns": 0,
+          "process_ns": 93277958
+        }
+      }
+    }
+  ],
+  "oracle": {
+    "warmup_calls": 1,
+    "timed_calls": 3,
+    "entries_per_call": 500,
+    "array_stores_per_call": 500,
+    "result_bits": "3ffa513d881ef17a"
+  },
+  "summary": {
+    "c": {
+      "median_ms_per_call": 4.423166666666667,
+      "paired_over_c": 1.0,
+      "wins_vs_c": 0,
+      "map_median_us": 0.0
+    },
+    "carry": {
+      "median_ms_per_call": 20.8565,
+      "paired_over_c": 4.687145875515673,
+      "wins_vs_c": 0,
+      "map_median_us": 13.5
+    },
+    "batched": {
+      "median_ms_per_call": 4.693666666666667,
+      "paired_over_c": 1.0549556264084474,
+      "wins_vs_c": 0,
+      "map_median_us": 12.5
+    }
+  },
+  "after": [
+    6.43017578125,
+    4.28564453125,
+    3.4287109375
+  ]
+}

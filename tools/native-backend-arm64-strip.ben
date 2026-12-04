@@ -1,0 +1,86 @@
+# AI-authored leaf kernel for the separately checked production strip proof.
+# ABI: void body(uint64_t payload[64] in x0, int32_t positive_count in w1).
+# The C owner reserves poll credits and owns every VM-side effect. The leaf
+# never receives a descriptor, boxed frame, heap pointer or poll pointer.
+(import ./native-backend-strip-contract :as contract)
+(import ./native-scalar-strip :as strip)
+(import ./native-backend-arm64-words :as words)
+(import ./bytecode-types :as types)
+
+(def- gprs ["x2" "x3" "x4" "x5" "x6" "x7" "x8"])
+(def- fprs ["d2" "d3" "d4" "d5" "d6" "d7" "d16" "d17" "d18" "d19" "d20" "d21" "d22" "d23"])
+(def- fp-ops {'add :fadd 'addd :fadd 'addim :fadd
+              'mul :fmul 'muld :fmul 'mulim :fmul
+              'div :fdiv 'divd :fdiv 'divim :fdiv})
+(def- int-ops {'add :add 'addd :add 'addim :add 'mul :mul 'muld :mul 'mulim :mul})
+
+(defn- home! [homes slot]
+  (def r (get homes slot))
+  (types/require! r :strip-home)
+  r)
+
+(defn- imm! [out reg value]
+  (types/require! (and (<= 0 value 65535) (= value (math/trunc value))) :strip-immediate)
+  (out :movz reg value)
+  reg)
+
+(defn- operand [out homes ints slot want-int fp-scratch]
+  (def reg (home! homes slot))
+  (if want-int
+    (do (types/require! (ints slot) :strip-mixed-integer) reg)
+    (if (ints slot) (do (out :scvtf-x fp-scratch reg) fp-scratch) reg)))
+
+(defn- emit-op [out homes ints row]
+  (def [s] (row :defs))
+  (def dst (home! homes s))
+  (def kind (row :kind))
+  (def op (row :op))
+  (def want-int (ints s))
+  (case kind
+    :number (if want-int
+              (imm! out dst ((row :args) 1))
+              (do (imm! out "x9" ((row :args) 1)) (out :scvtf-x dst "x9")))
+    (if (or (= :move kind) (= :move-far kind))
+      (do
+        (def src (operand out homes ints ((row :uses) 0) want-int "d0"))
+        (when (not= src dst) (out (if want-int :mov :fmov) dst src)))
+      (do
+        (def ins (get (if want-int int-ops fp-ops) op))
+        (types/require! ins :strip-arithmetic)
+        (def uses (row :uses))
+        (def lhs (operand out homes ints (uses 0) want-int "d0"))
+        (def rhs (if (= 2 (length uses))
+                   (operand out homes ints (uses 1) want-int "d1")
+                   (do
+                     (imm! out "x9" ((row :args) 2))
+                     (if want-int "x9" (do (out :scvtf-x "d1" "x9") "d1")))))
+        (out ins dst lhs rhs)))))
+
+(defn emit [d header]
+  (def c (contract/checked d header))
+  (def p (get (strip/plan d true) header))
+  (def ints ((p :proof) :integers))
+  (def inputs (map first (c :guards)))
+  (def outputs (sort (filter |(= :number ((p :types) $)) (array ;(c :modified)))))
+  (def homes @{})
+  (var i 0) (var j 0)
+  (each s (sort (keys (p :types)))
+    (when (= :number ((p :types) s))
+      (if (ints s)
+        (do (types/require! (< i (length gprs)) :strip-gpr-pressure)
+            (put homes s (gprs i)) (++ i))
+        (do (types/require! (< j (length fprs)) :strip-fpr-pressure)
+            (put homes s (fprs j)) (++ j)))))
+  (def code @[])
+  (defn out [& xs] (array/push code xs))
+  (out :cbz "w1" "return")
+  (each s inputs (out :ldr (home! homes s) ["x0" (* s 8)]))
+  (out :label "loop")
+  (for pc (+ header 2) (c :latch)
+    (emit-op out homes ints ((c :pcs) pc)))
+  (out :subiw "w1" "w1" 1)
+  (out :cbnz "w1" "loop")
+  (each s outputs (out :str (home! homes s) ["x0" (* s 8)]))
+  (out :label "return")
+  (out :ret)
+  {:words (words/encode code) :inputs inputs :outputs outputs :integers ints})

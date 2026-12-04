@@ -2,9 +2,12 @@
 # Not a general assembler: only the structured operations used by the
 # lowering are accepted. Branch labels are scoped to one code object.
 
-(def- regs {"x0" 0 "x1" 1 "w0" 0 "w9" 9 "x9" 9 "x10" 10
-            "x19" 19 "x20" 20 "x29" 29 "x30" 30 "sp" 31 "d0" 0 "d1" 1
-            "d8" 8 "d9" 9 "d10" 10 "d11" 11 "d12" 12 "d13" 13 "d14" 14 "d15" 15})
+(def- regs {"x0" 0 "x1" 1 "x2" 2 "x3" 3 "x4" 4 "x5" 5 "x6" 6 "x7" 7 "x8" 8
+            "w0" 0 "w1" 1 "w9" 9 "x9" 9 "x10" 10
+            "x19" 19 "x20" 20 "x29" 29 "x30" 30 "sp" 31
+            "d0" 0 "d1" 1 "d2" 2 "d3" 3 "d4" 4 "d5" 5 "d6" 6 "d7" 7
+            "d8" 8 "d9" 9 "d10" 10 "d11" 11 "d12" 12 "d13" 13 "d14" 14 "d15" 15
+            "d16" 16 "d17" 17 "d18" 18 "d19" 19 "d20" 20 "d21" 21 "d22" 22 "d23" 23})
 (def- conditions {"lo" 3 "mi" 4 "ls" 9 "ge" 10 "gt" 12})
 
 (defn- reg [name]
@@ -63,6 +66,9 @@
     :ldr (memory-word op a b)
     :str (memory-word op a b)
     :addi (+ 0x91000000 (* 1024 (unsigned c 12)) (* 32 (reg b)) (reg a))
+    :subiw (+ 0x51000000 (* 1024 (unsigned c 12)) (* 32 (reg b)) (reg a))
+    :add (+ 0x8b000000 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
+    :mul (+ 0x9b007c00 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
     :b (+ 0x14000000 (branch-offset labels pc a 26))
     :b-cond (+ 0x54000000 (* 32 (branch-offset labels pc b 19)) (get conditions a))
     :cbz (+ 0x34000000 (* 32 (branch-offset labels pc b 19)) (reg a))
@@ -73,6 +79,7 @@
     :clear-sign (+ 0x9240f800 (* 32 (reg b)) (reg a)) # and Xd, Xn, #0x7fffffffffffffff
     :cmp (+ 0xeb00001f (* 65536 (reg b)) (* 32 (reg a)))
     :scvtf (+ 0x1e620000 (* 32 (reg b)) (reg a))
+    :scvtf-x (+ 0x9e620000 (* 32 (reg b)) (reg a))
     :fadd (+ 0x1e602800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
     :fsub (+ 0x1e603800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))
     :fmul (+ 0x1e600800 (* 65536 (reg c)) (* 32 (reg b)) (reg a))

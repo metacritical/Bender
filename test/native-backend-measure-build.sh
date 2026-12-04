@@ -67,6 +67,7 @@ shasum -a 256 test/native-backend-measure.c test/native-backend-measure-build.sh
   test/fixtures/native-scalar-loop.ben tools/native-backend-common.ben \
   tools/native-backend-c.ben tools/native-backend-llvm.ben tools/native-backend-arm64.ben tools/native-backend-arm64-words.ben \
   tools/native-backend-arm64-carry.ben tools/native-backend-strip-contract.ben \
+  tools/native-backend-arm64-strip.ben \
   tools/native-scalar-strip.ben test/native-backend-pisum-emit.ben test/native-backend-pisum.c \
   "$root/native-backend-pisum" "$root/pisum-glue.c" "$root/pisum.ben" \
   "$root/native-backend-measure" "$root"/region-*.c "$root"/region-*.ll "$root"/region-*.S \
@@ -74,4 +75,4 @@ shasum -a 256 test/native-backend-measure.c test/native-backend-measure-build.sh
 printf 'BUILD ONLY complete; executable: %s/native-backend-measure\n' "$root"
 printf 'CLI: CASE BACKEND N SCALE REPS SOURCE; parent owns all frozen-protocol trials.\n'
 printf 'Canonical pisum executable: %s/native-backend-pisum\n' "$root"
-printf 'Pisum CLI: SOURCE {c|raw|carry}\n'
+printf 'Pisum CLI: SOURCE {c|raw|carry|batched}\n'

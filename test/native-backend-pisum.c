@@ -16,8 +16,18 @@
 #ifdef NDEBUG
 #error exact-state probe requires assertions
 #endif
+static void (*pi_batch)(uint64_t *,int32_t);
 #include NATIVE_BACKEND_GLUE
 #include "native-backend-map.h"
+enum { PI_BATCH=2 };
+static const char *regions[]={"raw","carry","batched"};
+_Static_assert(sizeof regions/sizeof regions[0]==NB_RAW_VARIANTS, "region names");
+
+static void map_regions(void) {
+    nb_map_regions();
+    _Static_assert(sizeof pi_batch==sizeof nb_raw_functions[PI_BATCH][0], "code pointer size");
+    memcpy(&pi_batch,&nb_raw_functions[PI_BATCH][0],sizeof pi_batch);
+}
 
 #ifdef NB_CLOBBER_POLL
 extern int nb_clobber_poll(int);
@@ -50,15 +60,19 @@ static void cmp_slots(const Bender *a,const Bender *b) {
 }
 
 static uint64_t compare_region(Bender *s,BenderFuncDef *d,int variant,int budget) {
-    BenderNativeBackendState raw,obs={0};
+    BenderNativeBackendState raw={0},obs={0};
     Bender expected[PI_SLOTS];
     memcpy(expected,s,sizeof expected);
-    assert(prepare(s,&raw));
     set_budget(budget);
     c_strip(expected,d,&obs);
     int remaining=bender_vm.quantum_remaining;
     set_budget(budget);
-    nb_raw_functions[variant][0](&raw,PI_RAW_POLL);
+    if(variant==PI_BATCH) raw_strip(s,d,&raw);
+    else {
+        assert(prepare(s,&raw));
+        nb_raw_functions[variant][0](&raw,PI_RAW_POLL);
+        flush(s,&raw);
+    }
     assert(bender_vm.quantum_remaining==remaining);
     set_budget(0);
     assert(raw.resume==obs.resume && raw.status==obs.status);
@@ -70,7 +84,6 @@ static uint64_t compare_region(Bender *s,BenderFuncDef *d,int variant,int budget
     }
     assert(raw.ticks==obs.ticks && raw.edges==obs.edges);
     assert(!memcmp(raw.retired,obs.retired,sizeof obs.retired));
-    flush(s,&raw);
     cmp_slots(s,expected);
     uint64_t retired=0;
     for(int pc=0;pc<64;pc++) retired+=raw.retired[pc];
@@ -95,7 +108,7 @@ static BenderSignal next_header(BenderFiber *f,BenderFuncDef *d,Bender *out) {
 }
 
 #if PI_OBSERVE
-static void refuse(const Bender *s) {
+static void refuse(const Bender *s,BenderFuncDef *d) {
     Bender bad[PI_SLOTS],before[PI_SLOTS];
     BenderNativeBackendState state,sentinel;
     Bender bad_values[]={bender_wrap_nil(),bender_wrap_number(NAN),bender_wrap_number(-0.0),
@@ -108,6 +121,10 @@ static void refuse(const Bender *s) {
         memcpy(&state,&sentinel,sizeof state);
         assert(!prepare(bad,&state));
         assert(!memcmp(before,bad,sizeof bad) && !memcmp(&state,&sentinel,sizeof state));
+        BenderNativeBackendState obs={0};
+        raw_strip(bad,d,&obs);
+        assert(obs.resume==PI_HEADER && obs.status==BENDER_NATIVE_BACKEND_NONFINITE);
+        assert(!obs.ticks && !obs.edges && !memcmp(before,bad,sizeof bad));
     }
 }
 
@@ -118,7 +135,7 @@ static void resume_interrupt(BenderFunction *fn,BenderArray *output,uint64_t exp
     assert(next_header(f,d,&answer)==BENDER_SIGNAL_DEBUG);
     BenderStackFrame *frame=bender_fiber_frame(f);
     assert(frame->pc==d->bytecode+PI_HEADER);
-    refuse(f->data+f->frame);
+    refuse(f->data+f->frame,d);
     compare_region(f->data+f->frame,d,variant,1);
     frame->pc=d->bytecode+PI_LATCH;
     bender_collect();
@@ -140,10 +157,19 @@ static void whole_function(BenderFunction *fn,BenderArray *output,uint64_t expec
         assert(frame->pc==d->bytecode+PI_HEADER && frame->func==fn);
         Bender *s=f->data+f->frame;
         if(!entries) {
-            for(int budget=1;budget<=2;budget++) {
+            const int budgets[]={1,2,127,128,129};
+            for(size_t i=0;i<sizeof budgets/sizeof *budgets;i++) {
                 Bender probe[PI_SLOTS];
                 memcpy(probe,s,sizeof probe);
-                compare_region(probe,d,variant,budget);
+                compare_region(probe,d,variant,budgets[i]);
+            }
+            const unsigned sizes[]={0,1,127,128,129};
+            for(size_t i=0;i<sizeof sizes/sizeof *sizes;i++) {
+                Bender probe[PI_SLOTS];
+                memcpy(probe,s,sizeof probe);
+                probe[PI_BOUND]=bender_wrap_number(bender_unwrap_number(s[PI_COUNTER])+sizes[i]);
+                uint64_t ops=compare_region(probe,d,variant,0);
+                assert(ops==(uint64_t)sizes[i]*(PI_LATCH-PI_HEADER+1)+2);
             }
         } else assert(bits(output->data[0])==expect);
         retired+=compare_region(s,d,variant,0);
@@ -154,7 +180,7 @@ static void whole_function(BenderFunction *fn,BenderArray *output,uint64_t expec
     assert(bits(answer)==expect && bits(output->data[0])==expect);
     bender_gcunroot(bender_wrap_fiber(f));
     printf("canonical pisum %s: bits=%016" PRIx64 " entries=%u retired=%" PRIu64 " ops/entry=%.3f\n",
-           variant?"carry":"raw",expect,entries,retired,(double)retired/entries);
+           regions[variant],expect,entries,retired,(double)retired/entries);
 }
 #else
 static uint64_t now_ns(void) {
@@ -182,6 +208,7 @@ static void measure_call(BenderFunction *fn,BenderArray *output,uint64_t expect,
         Bender *s=f->data+f->frame;
         BenderNativeBackendState st;
         if(variant<0) c_strip(s,d,&st); /* Production strip owns its own boundary. */
+        else if(variant==PI_BATCH) raw_strip(s,d,&st);
         else {
             assert(prepare(s,&st));
             nb_raw_functions[variant][0](&st,PI_RAW_POLL);
@@ -197,13 +224,14 @@ static void measure_call(BenderFunction *fn,BenderArray *output,uint64_t expect,
 }
 
 static void measure(BenderFunction *fn,BenderArray *output,uint64_t expect,const char *arm) {
-    int variant=!strcmp(arm,"c")?-1:!strcmp(arm,"raw")?0:!strcmp(arm,"carry")?1:-2;
+    int variant=!strcmp(arm,"c")?-1:-2;
+    for(int i=0;i<NB_RAW_VARIANTS;i++) if(!strcmp(arm,regions[i])) variant=i;
     assert(variant>=-1);
     uint64_t map_ns=0;
     if(variant>=0) {
         uint64_t start=now_ns();
-        nb_map_regions();
-        map_ns=now_ns()-start; /* Both raw variants map together; not an emission time. */
+        map_regions();
+        map_ns=now_ns()-start; /* All raw variants map together; not an emission time. */
     }
     measure_call(fn,output,expect,variant);
     enum { CALLS=3 };
@@ -252,7 +280,7 @@ int main(int argc,char **argv) {
     assert(bits(output->data[0])==expected);
     bender_gcunroot(bender_wrap_fiber(oracle));
 #if PI_OBSERVE
-    nb_map_regions();
+    map_regions();
     for(int variant=0;variant<NB_RAW_VARIANTS;variant++) {
         whole_function(fn,output,expected,variant);
         resume_interrupt(fn,output,expected,variant);
