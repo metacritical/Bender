@@ -545,6 +545,28 @@ BENDER_CORE_FN(cfun_string_join,
     return bender_wrap_string(bender_string_end(buf));
 }
 
+/* AI-authored narrow bare-hex helper kept out of the generic format
+ * function so unrelated conversions retain their preceding code shape. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static Bender cfun_string_format_bare_hex(const Bender *argv, int *matched) {
+    *matched = 0;
+    if (!bender_vm.scratch_buffers || !bender_checktype(argv[0], BENDER_STRING)) return bender_wrap_nil();
+    const uint8_t *fmt = bender_unwrap_string(argv[0]);
+    if (bender_string_length(fmt) != 2 || fmt[0] != '%' || (fmt[1] != 'x' && fmt[1] != 'X'))
+        return bender_wrap_nil();
+    *matched = 1;
+    uint64_t magnitude = bender_getuinteger64(argv, 1);
+    const char *digits = fmt[1] == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
+    int32_t n = 1;
+    for (uint64_t m = magnitude >> 4; m; m >>= 4) n++;
+    uint8_t *out = bender_string_begin(n);
+    uint64_t m = magnitude;
+    for (int32_t i = n; i-- > 0; m >>= 4) out[i] = (uint8_t)digits[m & 15];
+    return bender_wrap_string(bender_string_end(out));
+}
+
 BENDER_CORE_FN(cfun_string_format,
               "(string/format fmt & args)",
               "Similar to C's `snprintf()`, but specialized for working with "
@@ -587,18 +609,10 @@ BENDER_CORE_FN(cfun_string_format,
      * temporary copy or format scan. Every other spelling (flags, width,
      * precision, escapes, several conversions, embedded NUL, a missing
      * value) and the scratch kill switch take the original path below. */
-    if (bender_vm.scratch_buffers && argc >= 2 && bender_checktype(argv[0], BENDER_STRING)) {
-        const uint8_t *fmt = bender_unwrap_string(argv[0]);
-        if (bender_string_length(fmt) == 2 && fmt[0] == '%' && (fmt[1] == 'x' || fmt[1] == 'X')) {
-            uint64_t magnitude = bender_getuinteger64(argv, 1);
-            const char *digits = fmt[1] == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
-            int32_t n = 1;
-            for (uint64_t m = magnitude >> 4; m; m >>= 4) n++;
-            uint8_t *out = bender_string_begin(n);
-            uint64_t m = magnitude;
-            for (int32_t i = n; i-- > 0; m >>= 4) out[i] = (uint8_t) digits[m & 15];
-            return bender_wrap_string(bender_string_end(out));
-        }
+    if (argc == 2) {
+        int matched;
+        Bender fast = cfun_string_format_bare_hex(argv, &matched);
+        if (matched) return fast;
     }
     BenderStringScratch scratch;
     BenderBuffer *buffer = bender_string_scratch(&scratch, 0, 1);
