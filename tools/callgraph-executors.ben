@@ -49,8 +49,8 @@
   (def path (with-dyns [:current-file s1a-self-file] (module/expand-path file ":cur:/:all:")))
   (require (string path)))
 (defn array-affine-module []
-  (if (= "1" (os/getenv "BENDER_NATIVE_ARRAY_AFFINE"))
-    (array-region-module "native-array-affine.ben") nil))
+  (if (= "0" (os/getenv "BENDER_NATIVE_ARRAY_AFFINE")) nil
+    (array-region-module "native-array-affine.ben")))
 (var- s1a-env nil)
 (defn- s1a-module []
   (if s1a-env s1a-env

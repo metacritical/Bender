@@ -1,13 +1,16 @@
 # Bounded affine array updates in native AOT
 
-This AI-authored experiment specializes the inner loop of the unchanged
-vendored `matmul!` on arm64 macOS. Enable it at AOT emission with
-`BENDER_NATIVE_ARRAY_AFFINE=1`. The matcher uses the original opcode words,
-slot relationships and branch targets. It does not use the function name,
-profile types or benchmark sizes.
+This AI-authored C strip specializes the inner loop of the unchanged vendored
+`matmul!` on arm64 macOS. It is enabled by default in native AOT; set
+`BENDER_NATIVE_ARRAY_AFFINE=0` at emission to use the previous executor
+selection and code. The matcher uses original opcode words, slot
+relationships and branch targets, independent of function names, profiles
+and benchmark sizes.
 
-The C strip proves both array extents and exact integer row/column bounds once
-at the loop header. It reads elements in bytecode order, performs a separate
+The strip proves both array extents and exact integer row/column bounds once
+at the loop header. The integer guard inspects the bits directly so even a
+refused input leaves the floating-point status intact. The strip reads
+elements in bytecode order, performs a separate
 binary64 multiply and add, and commits each store through the existing
 in-range overwrite, barrier and collection helper. The destination and
 source may alias: there is no cached element, deferred write, or assumption
@@ -22,10 +25,10 @@ array storage on the next strip entry.
 
 ## Results
 
-Eight interleaved pairs on arm64 macOS, with native telemetry off and no live
-JIT. The full-tier comparison links the same bytecode image and executor
-descriptors on both sides. In ordinary AOT, the experiment also admits
-`matmul!` to the executor tier.
+The initial opt-in comparison used eight interleaved pairs on arm64 macOS,
+with native telemetry off and no live JIT. The full-tier comparison links
+the same bytecode image and executor descriptors on both sides. In ordinary
+AOT, enabling the strip also admits `matmul!` to the executor tier.
 
 | AOT configuration | Workload | Off | On | Paired on/off | Wins |
 |---|---|---:|---:|---:|---:|
@@ -38,6 +41,22 @@ The [timing receipt](timing.json) keeps every sample and the separate process
 clock. The differential matched 706 cases and 10,268 paused snapshots,
 including all three poll PCs and 166 collections following a native store.
 ASan and UBSan produced the same trace.
+
+After the floating-point guard fix, the [five-block default-on suite screen](suite-timing.json)
+confirmed the gain in the complete unchanged program:
+
+| AOT configuration | Matrix statistics off | Default on | Paired on/off | Wins |
+|---|---:|---:|---:|---:|
+| Ordinary | 914.0 ms | 389.3 ms | 0.423 | 5/5 |
+| Full executor tier | 426.3 ms | 324.4 ms | 0.752 | 5/5 |
+
+All eight Bender results and the complete print file matched the VM. The
+separate audits found zero runtime JIT compilations and entries. The same-host
+Julia ports were faster on all eight rows; the geometric mean for Bender's
+full executor arm was 5.99× Julia's time. Matrix statistics and DGEMM use
+the contracts described below. Ordinary, installed AOT and profiled suites
+passed with the strip enabled, and the 492-case emitted-code golden check
+was byte-identical in both default and array-read-off modes.
 
 ## Reproduce
 
@@ -56,3 +75,15 @@ nondefault FP mode, collection pressure, and a backing-array change after a
 park. The steady-state application bodies are linked without proof hooks.
 The timing runner alternates focused A/B pairs, records process time separately,
 and checks the unchanged `randmatstat(1000)` result against the VM.
+
+The full-suite transfer screen uses the unchanged vendored Bender and Julia
+ports. The small CBLAS adapter forwards Bender's call to the same single-threaded
+ILP64 OpenBLAS library Julia uses. Both DGEMM calls write a full matrix; their
+RNGs and returned values differ. In matrix statistics Julia uses BLAS and
+returns two statistics, while the Bender port uses ordered scalar loops and
+returns one. The panel reports these port timings with those differences.
+
+```sh
+python3 -IB bench/micro/aot-parity/array-affine/suite.py build/affine-suite
+python3 -IB bench/micro/ratios.py build/affine-suite/receipt.json --arm full-on
+```

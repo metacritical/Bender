@@ -1,11 +1,10 @@
-"""AI-authored cumulative ablation of unchanged randmatstat(t=1000).
+"""AI-authored phase screen for unchanged randmatstat(t=1000).
 
 Splits the vendored definitions at the BLAS section, appends a driver that
 times one iteration body and sub-bodies in the same function shape, and
-checks that the parts reconcile with the whole. No source function is
-rewritten: the driver calls the vendored fill/gram/matmul/trace code and,
-for the ablation arms, skips a step rather than substituting a different
-implementation.
+checks that the parts reconcile with the whole. It calls the vendored
+fill/gram/matmul/trace code unchanged, enabling one phase at a time in the
+isolated arms.
 """
 import argparse
 import hashlib
@@ -80,7 +79,7 @@ DRIVER = r'''
 '''
 
 
-def run(out: Path):
+def run(out: Path, affine: bool):
     out.mkdir(parents=True, exist_ok=False)
     src = PERF.read_text()
     cut = src.index("# --------------------------------------------------- matrix multiply BLAS --")
@@ -88,6 +87,7 @@ def run(out: Path):
     source.write_text(src[:cut] + DRIVER)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "SCAN_", "CLIP_"))}
     env.update(BENDER_NO_PROFILE="1", BENDER_NATIVE_EXECUTORS="1", BENDER_JIT="off",
+               BENDER_NATIVE_ARRAY_AFFINE="1" if affine else "0",
                BENDER_SCHED_RUNNEXT="0", BENDER_TIMESLICE="1", LC_ALL="C", TZ="UTC")
     binary = out / "probe"
     subprocess.run([ROOT / "build/bender", "--aot", source, "--native", "--no-auto-pgo",
@@ -103,10 +103,10 @@ def run(out: Path):
     assert abs(total - iter_ns) / iter_ns < 0.20, (total, iter_ns)
     assert abs(by["whole"] / 1000 - iter_ns) / iter_ns < 0.25, (by["whole"], iter_ns)
     receipt = {
-        "authorship": "AI-authored cumulative ablation of unchanged randmatstat",
+        "authorship": "AI-authored phase screen for unchanged randmatstat",
         "perf_sha256": hashlib.sha256(PERF.read_bytes()).hexdigest(),
         "machine": platform.machine(), "platform": platform.platform(),
-        "flags": {"BENDER_NATIVE_EXECUTORS": "1", "BENDER_JIT": "off"},
+        "flags": {k: env[k] for k in ("BENDER_NATIVE_EXECUTORS", "BENDER_JIT", "BENDER_NATIVE_ARRAY_AFFINE")},
         "ns_per_iteration": iter_ns,
         "whole_randmatstat_1000_ns": by["whole"],
         "arms_ns": by, "check": check,
@@ -118,7 +118,9 @@ def run(out: Path):
 
 if __name__ == "__main__":
     if platform.system() != "Darwin" or platform.machine() != "arm64":
-        sys.exit("randmatstat-ablution requires arm64 macOS")
+        sys.exit("randmatstat ablation requires arm64 macOS")
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("output", type=Path)
-    run(p.parse_args().output.resolve())
+    p.add_argument("--affine", action="store_true", help="measure with the affine array strip enabled")
+    args = p.parse_args()
+    run(args.output.resolve(), args.affine)

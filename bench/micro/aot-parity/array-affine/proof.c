@@ -20,6 +20,21 @@ static const char *const mode_names[] = {
 static unsigned entries, writes, collections, parks[3];
 static BenderArray *arrays[3];
 
+extern int affine_check_guard(Bender, int32_t, int32_t *);
+
+static void float_guard_proof(void) {
+    const double rejected[] = {-0.0, 0.5, 3.5, -1.0, 46341.0, INFINITY, NAN};
+    uint64_t before, after;
+    __asm__ volatile("mrs %0, fpsr\nmsr fpsr, xzr" : "=r"(before) :: "memory");
+    int32_t value;
+    for (unsigned i = 0; i < sizeof(rejected) / sizeof(*rejected); ++i)
+        assert(!affine_check_guard((Bender){.number = rejected[i]}, 46340, &value));
+    assert(affine_check_guard((Bender){.number = 0.0}, 46340, &value) && value == 0);
+    assert(affine_check_guard((Bender){.number = 46340.0}, 46340, &value) && value == 46340);
+    __asm__ volatile("mrs %0, fpsr\nmsr fpsr, %1" : "=&r"(after) : "r"(before) : "memory");
+    assert(after == 0);
+}
+
 void affine_observe(int event) {
     if (event == 0) ++entries;
     else if (event == 1) ++writes;
@@ -144,6 +159,7 @@ static void one_case(BenderFunction *fn, int n, int q, int mode) {
 }
 
 int affine_proof(BenderTable *env) {
+    float_guard_proof();
     int audit = getenv("AFFINE_AUDIT") != NULL;
     Bender v = bender_table_get(env, bender_ckeywordv("affine-matmul"));
     assert(bender_checktype(v, BENDER_FUNCTION));

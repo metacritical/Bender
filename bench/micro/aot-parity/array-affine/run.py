@@ -121,7 +121,7 @@ def run(out, blocks, sanitize):
         return binary
 
     on = emit("on", BENDER_NATIVE_ARRAY_AFFINE="1", BENDER_NATIVE_EXECUTORS="1")
-    off = emit("off", BENDER_NATIVE_EXECUTORS="1")
+    off = emit("off", BENDER_NATIVE_ARRAY_AFFINE="0", BENDER_NATIVE_EXECUTORS="1")
     native_text = on.read_text()
     assert native_text.count(MARKER) == 1 and MARKER not in off.read_text()
     image = out / "on.c"
@@ -134,9 +134,11 @@ def run(out, blocks, sanitize):
 """ + anchor))
     oracle = out / "oracle-native.c"
     anchor = "static Bender cfun_executor_register("
+    guard_proof = ("\nint affine_check_guard(Bender x, int32_t n, int32_t *value) {\n"
+                   "    return nx_affine_nonnegative_int(x, n, value);\n}\n")
     oracle.write_text(replace_once(native_text, anchor,
                       "#define bender_native_registry_add(x) ((void)0)\n"
-                      "#define bender_native_register(f,x) 0\n" + anchor))
+                      "#define bender_native_register(f,x) 0\n" + anchor) + guard_proof)
     audit = out / "audit-native.c"
     observed = replace_once(native_text, "const int32_t a_crow", "affine_observe(0); const int32_t a_crow")
     observed = replace_once(observed, "if (a_stored == 2) NX_BOUNDARY(",
@@ -149,7 +151,7 @@ def run(out, blocks, sanitize):
     for event, pc in enumerate(poll_sites, 3):
         match = f"if (bender_native_poll_visible(&a_view, 1)) NX_EXIT({pc}, BENDER_NATIVE_INTERRUPT);"
         observed = replace_once(observed, match, match.replace(" NX_EXIT", f" {{ affine_observe({event}); NX_EXIT") + " }")
-    audit.write_text("extern void affine_observe(int);\n" + observed)
+    audit.write_text("extern void affine_observe(int);\n" + observed + guard_proof)
     flags.append(f"-DAFFINE_PROOF_READ={poll_sites[0]}")
     traces = {}
     for name, code, settings in (("vm", oracle, {}), ("audit", audit, {"AFFINE_AUDIT": "1"})):
@@ -169,7 +171,8 @@ def run(out, blocks, sanitize):
     ordinary = {}
     for arm in ("off", "on"):
         name = f"ordinary-{arm}"
-        code = emit(name, BENDER_NATIVE_ARRAY_AFFINE="1" if arm == "on" else "0")
+        settings = {} if arm == "on" else {"BENDER_NATIVE_ARRAY_AFFINE": "0"}
+        code = emit(name, **settings)
         assert code.read_text().count(MARKER) == (arm == "on")
         ordinary[arm] = link(f"app-{arm}", out / f"{name}.c", code)
     expected = cmd([vm, source], "source-check")

@@ -1,11 +1,11 @@
 # randmatstat cumulative ablation
 
-AI-authored, same-host attribution of the unchanged vendored `randmatstat`
-before any new lowering. The driver keeps the original fill, `gram!`,
-`matmul!` and `trace4` definitions and times one iteration body in the same
-function shape as the benchmark, then omits one step at a time. It does not
-substitute a rewritten implementation, so the shares describe the real code
-path.
+AI-authored, same-host estimate of where the vendored `randmatstat` spends
+time. The driver keeps the original fill, `gram!`, `matmul!` and `trace4`
+definitions, then times a full representative iteration and each phase in
+isolation. The shares are estimates from those separate clocks. The
+[paired A/B](../array-affine/README.md#results) measures the effect of the
+compiler change on the unchanged whole benchmark.
 
 | Step | Share of one iteration | ns |
 |---|---:|---:|
@@ -19,13 +19,19 @@ Two independent checks agree: the parts sum to the measured iteration within
 against 422 µs measured directly. The earlier ad-hoc probe did not
 reconcile and is superseded by this receipt.
 
-The conclusion is that an affine-indexed matmul inner loop is the only
-worthwhile next target. The fills and `gram!` together are under a fifth of
-the iteration.
+The result made the affine-indexed multiply loop the first target: the fills
+and `gram!` together account for under a fifth of the modeled iteration.
 
 ```sh
 python3 -IB bench/micro/aot-parity/randmatstat-ablation/run.py build/rmstat-ablation
+python3 -IB bench/micro/aot-parity/randmatstat-ablation/run.py build/rmstat-affine --affine
 ```
 
-The [receipt](receipt.json) records the vendored-source hash, machine,
-settings, every arm, and the reconciliation checks.
+The first command disables the affine strip to reproduce the original control.
+The second runs the same measurements with the strip enabled.
+
+The rerun moved the isolated `matmul!`/`trace4` phase from 375.86 to 260.11 µs
+and the unchanged 1,000-iteration call from 440.76 to 334.96 ms.
+The [original receipt](receipt.json) and the rerun receipts
+([off](affine-off.json), [on](affine-on.json)) record source hashes,
+machine settings and every phase.

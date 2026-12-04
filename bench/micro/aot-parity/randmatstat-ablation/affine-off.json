@@ -1,0 +1,32 @@
+{
+  "authorship": "AI-authored phase screen for unchanged randmatstat",
+  "perf_sha256": "000c61e0c4535d7551d6e9637c83edfd1243a2e7e78c337f35bcb705886c5aca",
+  "machine": "arm64",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "flags": {
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_JIT": "off",
+    "BENDER_NATIVE_ARRAY_AFFINE": "0"
+  },
+  "ns_per_iteration": 447780.0,
+  "whole_randmatstat_1000_ns": 440764160.0,
+  "arms_ns": {
+    "whole": 440764160.0,
+    "iteration": 447780.0,
+    "fills_pq": 16340.0,
+    "gram": 52810.0,
+    "matmul_trace": 375860.0,
+    "fill_only": 13080.0,
+    "pq_only": 15650.0,
+    "gram20": 47490.0,
+    "gram10": 17070.0,
+    "t4_20": 322910.0,
+    "t4_10": 44170.0
+  },
+  "check": 0.40762176842552034,
+  "share": {
+    "fills_pq": 0.036491134039037025,
+    "gram": 0.11793737996337487,
+    "matmul_trace": 0.8393854124793425
+  }
+}

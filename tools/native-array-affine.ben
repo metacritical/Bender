@@ -1,4 +1,4 @@
-# AI-authored, opt-in bounded array update using the original bytecode PCs.
+# AI-authored bounded array update using the original bytecode PCs.
 (import ./native-tvec-decode :as dec)
 
 (def- ops '[lt jmpno mul add call1 mul add call1 mul add put addim jmp])
@@ -58,10 +58,16 @@
     "extern int bender_native_array_scan_store(BenderFiber *, uint32_t *, Bender, Bender, Bender);\n"
     "static inline int nx_affine_finite(Bender x) { return ((x.u64 >> 52) & 2047u) != 2047u; }\n"
     "static inline int nx_affine_nonnegative_int(Bender x, int32_t limit, int32_t *value) {\n"
-    "    /* Exclude negative zero: the original affine multiply can preserve its sign. */\n"
-    "    if ((x.u64 >> 63) || !nx_affine_finite(x) || x.number > limit || x.number != (int32_t)x.number) return 0;\n"
-    "    *value = (int32_t)x.number;\n"
-    "    return 1;\n"
+    "    /* Prove the exact integer from its bits. Converting a fractional input\n"
+    "     * would set FPSR before a refused entry. Reject negative zero as well. */\n"
+    "    if (x.u64 == 0) { *value = 0; return 1; }\n"
+    "    uint64_t exponent = (x.u64 >> 52) - 1023u;\n"
+    "    if (exponent > 15) return 0; /* Reject all but positive 16-bit magnitudes. */\n"
+    "    unsigned shift = 52u - (unsigned)exponent;\n"
+    "    if (x.u64 & ((UINT64_C(1) << shift) - 1)) return 0;\n"
+    "    const uint64_t hidden_bit = UINT64_C(1) << 52;\n"
+    "    *value = (int32_t)(((x.u64 & (hidden_bit - 1)) | hidden_bit) >> shift);\n"
+    "    return *value <= limit;\n"
     "}\n#endif\n#endif\n"))
 
 (defn- strip [p]
