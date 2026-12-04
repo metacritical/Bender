@@ -3,7 +3,7 @@ set -e
 
 sudo apt-get update
 sudo apt-get install -y ca-certificates libssl-dev\
-    qemu-utils qemu-user-static\
+    qemu-utils qemu-user-binfmt\
     texinfo groff\
     cmake ninja-build bison zip\
     pkg-config build-essential autoconf re2c
