@@ -102,6 +102,37 @@ python3 -B test/native-array-scan-words-screen.py /path/to/artifacts \
   build/scan-words-timing.json --compact
 ```
 
+### C credit-window experiment
+
+This AI-authored opt-in keeps C on both sides of the batch boundary. After
+eight successful steps, it can reserve up to 64 more in-range iterations
+instead of reading and updating the quantum counter at each poll.
+It still samples the asynchronous interrupt flag at both original poll PCs.
+It pays only the original successful debits, and falls back to the per-step
+loop when there is not enough credit. No indexed store is changed.
+
+On the ordinary AOT binaries, the [12-block comparison](c-credit-window-timing.json)
+gave these results:
+
+| Case | Default C median | C window median | Median paired window/default | Window wins |
+|---|---:|---:|---:|---:|
+| Full QSort | 1.458 ms | 1.492 ms | 1.031 | 2/12 |
+| Long threshold scan | 26.0 µs | 16.75 µs | 0.623 | 12/12 |
+
+All 144 differential cases and 1,857 park snapshots matched the VM,
+including 64 observed window entries in the separate proof image. The
+same differential also passed under ASan and UBSan.
+The optimization pays for long scans but is not the fastest full sort,
+so this does **not** change the default. To reproduce the experiment:
+
+```sh
+python3 -IB bench/micro/aot-parity/array-scan/integrated.py \
+  build/credit-window --runtime "$PWD" --credit-window
+```
+
+The development switch is `BENDER_NATIVE_ARRAY_SCAN_C_BATCH=1` at AOT
+emission. It applies to eligible scan shapes, not to a benchmark name.
+
 ### Reproduce
 
 ```sh

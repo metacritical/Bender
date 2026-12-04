@@ -26,7 +26,7 @@ def startup(out, env):
     return samples
 
 
-def run(runtime, out):
+def run(runtime, out, credit_window=False):
     out.mkdir(parents=True, exist_ok=False)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "SCAN_"))}
     env.update(SETTINGS, BENDER_TOOLS=str(runtime / "tools"), BENDER_SCHED_RUNNEXT="0")
@@ -47,13 +47,18 @@ def run(runtime, out):
     costs, native, manifests = {}, {}, {}
     for a in ("off", "on"):
         _, costs[a] = cmd([vm, "--aot", src, "--native", "--no-auto-pgo", "-o", out/a],
-                          "build-"+a, BENDER_NATIVE_ARRAY_REGIONS=str(int(a=="on")))
+                          "build-"+a, BENDER_NATIVE_ARRAY_REGIONS=str(int(credit_window or a=="on")),
+                          BENDER_NATIVE_ARRAY_SCAN_C_BATCH=str(int(credit_window and a=="on")))
         folder = out / (a+"-native")
         native[a] = folder/"native.c"
         manifests[a] = (folder/"native-executors.txt").read_text()
     plan = (out / "on-native/native-array-scans.jdn").read_text()
     assert '"qsort!" :partition @[12 17]' in plan and '"feature-prefix" :executor @[1]' in plan
-    assert " qsort!\n" not in manifests["off"] and " qsort!\n" in manifests["on"]
+    assert (" qsort!\n" in manifests["off"]) == credit_window and " qsort!\n" in manifests["on"]
+    if credit_window:
+        assert manifests["off"] == manifests["on"]
+        marker = "for(int32_t j=0;j<cap;++j)"
+        assert marker not in native["off"].read_text() and marker in native["on"].read_text()
     # The timing executables above are exactly what the ordinary CLI linked.
     # For the differential use the same sealed control image for each host.
     anchor = "      if (chunks_ok) {\n          /* mkimage appends"
@@ -71,11 +76,16 @@ def run(runtime, out):
     traces = {}
     for a,c in (("vm",oracle),*native.items()):
         exe=out/("proof-"+a)
-        cmd(["cc",*LINK_FLAGS,"-std=c99","-Ibuild","-Isrc/include","-iquote","src/core","-Isrc/conf",
+        proof_flags = ("-DBENDER_NATIVE_TELEMETRY=0", "-DBENDER_ARRAY_SCAN_WINDOW_PROBE") if credit_window else ()
+        cmd(["cc",*LINK_FLAGS,*proof_flags,"-std=c99","-Ibuild","-Isrc/include","-iquote","src/core","-Isrc/conf",
              "-DBENDER_NATIVE_EXECUTORS",host,c,HERE/"proof.c",HERE/"registry-proof.c",archive,
              "-lm","-lpthread","-o",exe],"link-"+a)
-        traces[a],_=cmd([exe], "trace-"+a, **({"SCAN_VM_ORACLE":"1"} if a=="vm" else
-                                                 {"SCAN_VERIFY_REGISTRY":"1"} if a=="on" else {}))
+        proof_env = {"SCAN_VM_ORACLE": "1"} if a == "vm" else {"SCAN_VERIFY_REGISTRY": "1"} if a == "on" else {}
+        if credit_window:
+            proof_env["SCAN_CREDIT_PROOF"] = "1"
+            if a == "on":
+                proof_env["SCAN_EXPECT_WINDOW"] = "1"
+        traces[a],_=cmd([exe], "trace-"+a, **proof_env)
     assert traces["vm"]==traces["off"]==traces["on"], "original-PC/frame/array differential failed"
     golden=json.loads((HERE.parent/"vector-check.json").read_text())["sha256"]
     for a in native:
@@ -103,11 +113,17 @@ def run(runtime, out):
                         "paired_ratio":median(ratios),"wins":sum(r<1 for r in ratios)}
     assert sealed == sha(archive)
     receipt={"authorship":"AI-authored matched ordinary AOT test and diagnostic", "archive_sha256":sealed,
+             "comparison":"per-step C vs C credit window" if credit_window else "array regions off vs on",
              "binary_sha256":{a:sha(out/a) for a in native}, "build_ms":costs, "plan":plan,
              "vm_trace_sha256":hashlib.sha256(traces["vm"]).hexdigest(),
              "cases":traces["vm"].count(b"case "), "peer":traces["vm"].splitlines()[-1].decode(),
              "parks":sum(l.startswith(b"signal ") and b" frame " in l for l in traces["vm"].splitlines()),
              "blocks":blocks, "summary":summary, "startup_load_exit_ms":startup(out, env)}
+    if credit_window:
+        entries, = [line for line in (out/"trace-on.log").read_text().splitlines()
+                    if line.startswith("scan credit windows: ")]
+        receipt["window_entries"] = int(entries.removeprefix("scan credit windows: "))
+        assert receipt["window_entries"] > 0
     (out/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
     print(json.dumps(summary,indent=2))
 
@@ -116,5 +132,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("out",type=Path)
     p.add_argument("--runtime",type=Path,default=HERE.parents[3])
+    p.add_argument("--credit-window",action="store_true",
+                   help="compare existing C scans with the experimental C credit window")
     a=p.parse_args()
-    run(a.runtime.resolve(),a.out.resolve())
+    run(a.runtime.resolve(),a.out.resolve(),a.credit_window)

@@ -62,6 +62,38 @@
 
 (defn- slot [i] (string "s[" i "]"))
 (def- c-local-types {:guarded-array "BenderArray *" :i64 "int64_t" :f64 "double"})
+
+# AI-authored experiment: reserve quantum room, not interrupt observation.
+# The asynchronous flag is still read at both original PCs. Under this
+# reservation there is no possible quantum expiry in the window; pay for
+# only the poll attempts that succeeded, before leaving the region.
+(defn- emit-credit-window [k up rel e i t publish]
+  (defn consume [n]
+    (string "bender_native_poll_consume_visible(&av," n "); "))
+  (defn interrupt-check [pc paid]
+    (string "__asm__ __volatile__(\"\" ::: \"memory\");\n"
+      "int pending=__atomic_load_n(av.auto_suspend,__ATOMIC_RELAXED);\n"
+      "__asm__ __volatile__(\"\" ::: \"memory\");\n"
+      "if(pending) { " publish (consume paid) "NX_EXIT(" pc ",BENDER_NATIVE_INTERRUPT); }\n"))
+  (string
+    "#if !BENDER_NATIVE_TELEMETRY && !defined(BENDER_USE_STDATOMIC)\n"
+    "if(__builtin_expect(ix" (if up ">=" "<=") "batch_after,0)) { int64_t span=" (if up "ar->count-ix" "ix+1") ";\n"
+    "int32_t cap=(int32_t)(span<64?span:64);\n"
+    "if(cap>=8 && bender_native_poll_room_visible(&av,2*cap)) {\n"
+    "#ifdef BENDER_ARRAY_SCAN_WINDOW_PROBE\n"
+    "extern void scan_window_probe(void); scan_window_probe();\n#endif\n"
+    "for(int32_t j=0;j<cap;++j) {\n"
+    "{ " (interrupt-check k "2*j") "}\n"
+    "if(!moved) ((BenderStackFrame *)(s-BENDER_FRAME_SIZE))->pc=d->bytecode+" k ";\n"
+    "Bender x=ar->data[ix];\n"
+    "if(((x.u64>>52)&2047u)==2047u) { " publish e "=x; "
+    (consume "2*j+1") "NX_BOUNDARY(" (+ k 1) "); }\n"
+    "if(!(bender_unwrap_number(x)" rel " limit)) { if(moved) " i "=bender_wrap_number((double)ix); "
+    e "=x; " t "=bender_wrap_false(); " (consume "2*j+1") "goto L" (+ k 5) "; }\n"
+    "last=x; moved=1; ix" (if up "++" "--") ";\n"
+    "{ " (interrupt-check (+ k 4) "2*j+1") "}\n"
+    "}\n" (consume "2*cap") "continue;\n} }\n#endif\n"))
+
 (defn- scan-body [bc scan]
   (def k (scan :header))
   (def compare (bc (+ k 1)))
@@ -85,6 +117,8 @@
   (def t (slot (bindings :condition)))
   (def pivot (slot limit))
   (def rel (get '{lt "<" lte "<=" gt ">" gte ">="} (compare 0)))
+  (def up (= 'addim (step 0)))
+  (def credit-window (= "1" (os/getenv "BENDER_NATIVE_ARRAY_SCAN_C_BATCH")))
   # A continuing iteration has a numeric read and a true condition. No
   # allocation or callback occurs until an exit. Keep just the last read and
   # raw index in locals, restoring exact slots on every observable edge.
@@ -98,9 +132,14 @@
     "((" pivot ".u64>>52)&2047u)!=2047u && ((" i ".u64>>52)&2047u)!=2047u && "
     "bender_checkint(" i ") && bender_checktype(" pivot ",BENDER_NUMBER)) {\n"
     (c-local-types (locals receiver)) "ar=bender_unwrap_array(" a "); "
-    (c-local-types (locals index)) " ix=bender_unwrap_integer(" i "); "
-    (c-local-types (locals limit)) " limit=bender_unwrap_number(" pivot "); int moved=0; Bender last=bender_wrap_nil();\n"
-    "for (;;) {\n if(ix<0 || ix>=ar->count) { " publish "NX_BOUNDARY(" k "); }\n"
+     (c-local-types (locals index)) " ix=bender_unwrap_integer(" i "); "
+     (c-local-types (locals limit)) " limit=bender_unwrap_number(" pivot "); int moved=0; Bender last=bender_wrap_nil();\n"
+     (if credit-window
+       # Short scans normally stop before the candidate pays to reserve room.
+       (string "#if !BENDER_NATIVE_TELEMETRY && !defined(BENDER_USE_STDATOMIC)\n"
+         "int64_t batch_after=ix" (if up "+8" "-8") ";\n#endif\n") "")
+     "for (;;) {\n if(ix<0 || ix>=ar->count) { " publish "NX_BOUNDARY(" k "); }\n"
+     (if credit-window (emit-credit-window k up rel e i t publish) "")
     "if(bender_native_poll_visible(&av,1)) { " publish "NX_EXIT(" k ",BENDER_NATIVE_INTERRUPT); }\n"
     "if(!moved) ((BenderStackFrame *)(s-BENDER_FRAME_SIZE))->pc=d->bytecode+" k ";\n"
     "Bender x=ar->data[ix]; NX_TICK();\n"
@@ -108,7 +147,7 @@
     e "=x; NX_BOUNDARY(" (+ k 1) "); }\n"
     "int c=bender_unwrap_number(x)" rel "limit; NX_TICK(); NX_TICK();\n"
     "if(!c) { if(moved) " i "=bender_wrap_number((double)ix); " e "=x; " t "=bender_wrap_false(); goto L" (+ k 5) "; }\n"
-    "last=x; moved=1; ix" (if (= 'addim (step 0)) "++" "--") "; NX_TICK(); NX_EDGE();\n"
+     "last=x; moved=1; ix" (if up "++" "--") "; NX_TICK(); NX_EDGE();\n"
     "if(bender_native_poll_visible(&av,1)) { " publish "NX_EXIT(" (+ k 4) ",BENDER_NATIVE_INTERRUPT); }\n"
     "NX_TICK();\n} } }\n#endif\n"))
 
