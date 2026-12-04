@@ -120,5 +120,30 @@ retire 40,001,000 operations across 500 completed entries (80,002
 ops/entry) and match the unmodified interpreter result bits
 `3ffa513d881ef17a`. It also compares short poll budgets and resumes the
 interpreter from the original unretired latch after a collection. These
-are correctness and demand checks, not `pisum` timing results or
-production JIT entry counts.
+are correctness and demand checks, not production JIT entry counts.
+
+The matched full-demand timing screen keeps the outer interpreter and its
+500 verified array stores in the timed region for all three arms. It
+excludes process startup, word generation, the W→X mapping and the warm-up
+call. All 36 launches agreed on the result bits and output demand.
+
+| Inner loop | Median ms/call | Paired elapsed/C | Wins vs C |
+|:---|---:|---:|---:|
+| Production C strip through the same harness | 4.386 | 1.000 | — |
+| Raw ARM64 | 21.849 | 4.887 | 0/12 |
+| Raw ARM64 with register carry | 20.330 | 4.478 | 0/12 |
+
+This measures a real difference between the tested contracts: C reserves
+poll credits for an entire strip, uses the bounded-range proof for integer
+temporaries, and avoids per-operation finite checks. The two raw variants
+poll each backedge and retain those checks. It is not an estimate of
+assembler overhead or a comparison against Julia. The
+[receipt](native-backend-pisum-timing.json) records process wall and W→X
+mapping separately, with hashes of the measured executable and source.
+
+After the measurement build above, pass its artifact **directory** to:
+
+```sh
+python3 -B test/native-backend-pisum-screen.py /path/to/artifacts \
+  build/raw-pisum-timing.json
+```

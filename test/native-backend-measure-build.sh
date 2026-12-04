@@ -19,6 +19,7 @@ printf '%s\n' '-O3 -g -ffp-contract=off -fno-fast-math -fno-lto -mcpu=apple-m1 -
 "$clang" --version > "$root/compiler.txt"
 uname -a > "$root/platform.txt"
 "$bender" test/native-backend-prototype-emit.ben "$root" 0 raw > "$root/emission.log" 2>&1
+"$bender" test/native-backend-pisum-emit.ben "$root" 0 > "$root/pisum-emission.log" 2>&1
 # Driver-only provenance: -### records effective CPU/features without compiling
 # or executing an additional object. Same fixed target/CPU applies to all inputs.
 for extension in c ll S; do
@@ -55,6 +56,10 @@ done
   test/native-backend-measure.c "$root/runtime.o" \
   "$root"/c-*.o "$root"/llvm-*.o "$root"/arm-*.o \
   -lm -lpthread -ldl -o "$root/native-backend-measure" > "$root/driver-build.log" 2>&1
+"$clang" -O3 -g -ffp-contract=off -fno-fast-math -fno-lto -mcpu=apple-m1 -target arm64-apple-macosx26.0.0 \
+  -DBENDER_NATIVE_EXECUTORS -DBENDER_NATIVE_TELEMETRY=0 -Isrc/include -Isrc/conf -Isrc/core -Itest \
+  "-DNATIVE_BACKEND_GLUE=\"$root/pisum-glue.c\"" test/native-backend-pisum.c "$root/runtime.o" \
+  -lm -lpthread -ldl -o "$root/native-backend-pisum" > "$root/pisum-build.log" 2>&1
 nm "$root/native-backend-measure" > "$root/linked-symbols.txt"
 otool -tvV "$root/native-backend-measure" > "$root/linked-disassembly.txt"
 shasum -a 256 test/native-backend-measure.c test/native-backend-measure-build.sh \
@@ -62,7 +67,11 @@ shasum -a 256 test/native-backend-measure.c test/native-backend-measure-build.sh
   test/fixtures/native-scalar-loop.ben tools/native-backend-common.ben \
   tools/native-backend-c.ben tools/native-backend-llvm.ben tools/native-backend-arm64.ben tools/native-backend-arm64-words.ben \
   tools/native-backend-arm64-carry.ben tools/native-backend-strip-contract.ben \
+  tools/native-scalar-strip.ben test/native-backend-pisum-emit.ben test/native-backend-pisum.c \
+  "$root/native-backend-pisum" "$root/pisum-glue.c" "$root/pisum.ben" \
   "$root/native-backend-measure" "$root"/region-*.c "$root"/region-*.ll "$root"/region-*.S \
   "$root"/region-*-metadata.jdn > "$root/sha256.txt"
 printf 'BUILD ONLY complete; executable: %s/native-backend-measure\n' "$root"
 printf 'CLI: CASE BACKEND N SCALE REPS SOURCE; parent owns all frozen-protocol trials.\n'
+printf 'Canonical pisum executable: %s/native-backend-pisum\n' "$root"
+printf 'Pisum CLI: SOURCE {c|raw|carry}\n'
