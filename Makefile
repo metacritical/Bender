@@ -1132,6 +1132,13 @@ test-native-backend-prototype: $(NATIVE_TEST_RUNTIME)
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 sh test/suite-native-backend-prototype.sh
 
+# AI-authored read-only ARM64 array-scan prototype; not a shipping backend.
+.PHONY: test-native-array-scan-words
+test-native-array-scan-words: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_EXECUTORS)' && test -z '$(RUN)' || { echo 'test-native-array-scan-words requires local NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
+	 CC='$(HOSTCC)' sh test/suite-native-array-scan-words.sh
+
 # AI-authored native-vs-VM differential fixtures for executor fast paths
 # (identity-hashed table keys, puti). Needs the same explicit opt-in:
 #   make NATIVE_EXECUTORS=1 test-native-diff

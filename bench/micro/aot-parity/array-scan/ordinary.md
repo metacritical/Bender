@@ -43,6 +43,18 @@ and boxed until the finite-number guard at the comparison PC. The bounds
 check and both original poll sites are explicit in the metadata. The
 manifest itself is not a runtime input or a substitute for live guards.
 
+The separate AI-authored ARM64 read-only prototype (`make NATIVE_EXECUTORS=1
+test-native-array-scan-words`) verifies those same annotations before emitting
+code. Its C wrapper checks one live affine range and reserves room for both
+original poll debits per continuing iteration, in batches of at most 64.
+If it cannot reserve room, it leaves the current PC and slots for the VM.
+The leaf borrows the data only for the call, makes no calls or stores, and
+returns a count, not a pointer or object. The wrapper publishes the exact
+index, element, condition and resume PC before consuming the actual debits.
+Tests compare 7,236 bounded state/credit cases and the full output vectors of
+unchanged `qsort!` at six lengths. The breakpoint-based harness is not a new
+production dispatch path or a timing comparison.
+
 An archive guard checks the live stack, observers and FP mode before acquiring
 poll state. A strip keeps the array read and the backedge polls at their
 original debits; on interrupt it publishes the exact slots and PC. Mixed or
