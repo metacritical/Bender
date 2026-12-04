@@ -15,7 +15,7 @@ from refresh import CONTROLS, JULIA, NAMES, capture, read_rows
 from refresh_inputs import sha
 
 
-def run(out, blocks):
+def run(out, blocks, experiment="array-affine"):
     out.mkdir(parents=True, exist_ok=False)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JULIA_"))}
     env.update(CONTROLS, BENDER_TOOLS=str(ROOT / "tools"), XDG_CACHE_HOME=str(out / "cache"))
@@ -42,17 +42,30 @@ def run(out, blocks):
     vm = ROOT / "build/bender"
     julia_source = PERF.parents[1] / "julia/perf.jl"
     commands = {"julia": [*JULIA, julia_source]}
+    fill = experiment == "fill-primitives"
+    switch = "BENDER_NATIVE_FILL_PRIMITIVES" if fill else "BENDER_NATIVE_ARRAY_AFFINE"
+    audits = {}
     for tier in ("ordinary", "full"):
         for enabled in ("off", "on"):
             name = f"{tier}-{enabled}"
             app = out / name
-            settings = {} if enabled == "on" else {"BENDER_NATIVE_ARRAY_AFFINE": "0"}
+            settings = {switch: "0"} if enabled == "off" else {}
             if tier == "full":
                 settings["BENDER_NATIVE_EXECUTORS"] = "1"
-            built = checked([vm, "--aot", PERF, "--native", "--no-auto-pgo", "-o", app],
-                            name + "-build", **settings)
+            build = [vm, "--aot", PERF, "--native", "--no-auto-pgo"]
+            built = checked([*build, "-o", app], name + "-build", **settings)
             native = out / f"{name}-native/native.c"
-            assert native.read_text().count(MARKER) == (enabled == "on")
+            if fill:
+                for helper in ("bender_native_f64_append", "bender_native_rng_draw"):
+                    assert (f"int nxhit_ = {helper}(" in native.read_text()) == (enabled == "on")
+                audit = out / f"{name}-audit"
+                checked([*build, "--native-telemetry", "-o", audit], name + "-audit-build", **settings)
+                assert sha(native) == sha(out / f"{audit.name}-native/native.c")
+                work = out / f"{name}-work.json"
+                checked([audit, "--work-profile", work], name + "-work")
+                audits[name] = json.loads(work.read_text())
+            else:
+                assert native.read_text().count(MARKER) == (enabled == "on")
             offline[name] = built["wall_ms"]
             commands[name] = [app]
 
@@ -98,7 +111,10 @@ def run(out, blocks):
               "contracts": {"matrix_multiply": "same OpenBLAS library, distinct RNG and return values",
                             "matrix_statistics": "Bender uses ordered scalar loops; Julia uses BLAS and returns two statistics"},
               "offline_build_ms": offline, "medians_ms": medians, "blocks": rows, "jit_audit": jit,
-              "bender_checks": oracle, "print_sha256": sha(out / "vm.print")}
+               "bender_checks": oracle, "print_sha256": sha(out / "vm.print")}
+    if fill:
+        result.update(experiment=experiment, native_work=audits,
+                      binaries_sha256={name: sha(cmd[0]) for name, cmd in commands.items() if name != "julia"})
     (out / "receipt.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(medians, indent=2))
 
@@ -107,7 +123,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("out", type=Path)
     p.add_argument("--blocks", type=int, default=5)
+    p.add_argument("--experiment", choices=("array-affine", "fill-primitives"), default="array-affine")
     args = p.parse_args()
     if args.blocks < 1:
         p.error("at least one block is required")
-    run(args.out.resolve(), args.blocks)
+    run(args.out.resolve(), args.blocks, args.experiment)
