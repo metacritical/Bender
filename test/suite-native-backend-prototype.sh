@@ -57,7 +57,7 @@ printf 'extern int nb_clobber_poll(int);\n' > "$root/poll-declaration.h"
 poll_object=
 artifacts=$root
 "$bender" test/native-backend-pisum-emit.ben "$root" > "$root/pisum-emission.log" 2>&1
-"$bender" test/native-backend-prototype-emit.ben "$artifacts" 1 raw mandel > "$artifacts/emission.log" 2>&1
+"$bender" test/native-backend-prototype-emit.ben "$artifacts" 1 raw mandel deferred > "$artifacts/emission.log" 2>&1
 compile_regions
 build_case default -DBENDER_QUANTUM_BUDGET=2
 build_case portable -DBENDER_QUANTUM_BUDGET=2 -DBENDER_NO_COMPUTED_GOTOS
@@ -69,7 +69,7 @@ build_case sanitized -DBENDER_QUANTUM_BUDGET=2 -fsanitize=address,undefined -fno
 # Explicit false is a generation option for all backends, not a C macro.
 artifacts=$root/uninstrumented-regions
 mkdir "$artifacts"
-"$bender" test/native-backend-prototype-emit.ben "$artifacts" 0 raw mandel > "$artifacts/emission.log" 2>&1
+"$bender" test/native-backend-prototype-emit.ben "$artifacts" 0 raw mandel deferred > "$artifacts/emission.log" 2>&1
 compile_regions
 build_case uninstrumented -DBENDER_QUANTUM_BUDGET=2
 # Private copies redirect only generated region polls; the actual runtime and

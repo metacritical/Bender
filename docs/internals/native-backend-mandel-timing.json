@@ -1,0 +1,340 @@
+{
+  "authorship": "AI-authored canonical Mandelbrot screen",
+  "status": "complete",
+  "roi": "warm complete source function, region dispatch via matched breakpoint harness",
+  "machine": "Apple M2 Pro",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "flags": "-O3 -g -ffp-contract=off -fno-fast-math -fno-lto -mcpu=apple-m1 -target arm64-apple-macosx26.0.0 -DBENDER_NATIVE_EXECUTORS -DBENDER_NATIVE_TELEMETRY=0",
+  "sha256": {
+    "native-backend-measure": "cc4e58562a866cef48477d84bae54c455b376a06f4111ac3d4b4691579327bb6",
+    "mandel.ben": "35d19b13c38ef08058aa7596fafeb773c230e0eb3f8ba3e1bb8582a413dfa9eb",
+    "glue.c": "e4c1089ec5ae8fc9a18e7fac567cbd38b82f76a2b681ae9ade37dcf34954ec34"
+  },
+  "before": [
+    4.61572265625,
+    4.40234375,
+    4.33740234375
+  ],
+  "trials": [
+    {
+      "order": [
+        "raw",
+        "c",
+        "carry"
+      ],
+      "arms": {
+        "raw": {
+          "elapsed_ns": 20132000,
+          "map_ns": 24000,
+          "process_ns": 681836250
+        },
+        "c": {
+          "elapsed_ns": 6251000,
+          "map_ns": 0,
+          "process_ns": 16710416
+        },
+        "carry": {
+          "elapsed_ns": 6211000,
+          "map_ns": 9000,
+          "process_ns": 15977791
+        }
+      }
+    },
+    {
+      "order": [
+        "carry",
+        "c",
+        "raw"
+      ],
+      "arms": {
+        "carry": {
+          "elapsed_ns": 6917000,
+          "map_ns": 7000,
+          "process_ns": 16580334
+        },
+        "c": {
+          "elapsed_ns": 6131000,
+          "map_ns": 0,
+          "process_ns": 18206541
+        },
+        "raw": {
+          "elapsed_ns": 9439000,
+          "map_ns": 9000,
+          "process_ns": 19571958
+        }
+      }
+    },
+    {
+      "order": [
+        "raw",
+        "carry",
+        "c"
+      ],
+      "arms": {
+        "raw": {
+          "elapsed_ns": 9149000,
+          "map_ns": 11000,
+          "process_ns": 18188625
+        },
+        "carry": {
+          "elapsed_ns": 6132000,
+          "map_ns": 8000,
+          "process_ns": 18430500
+        },
+        "c": {
+          "elapsed_ns": 6090000,
+          "map_ns": 0,
+          "process_ns": 15117875
+        }
+      }
+    },
+    {
+      "order": [
+        "raw",
+        "c",
+        "carry"
+      ],
+      "arms": {
+        "raw": {
+          "elapsed_ns": 9721000,
+          "map_ns": 11000,
+          "process_ns": 21674208
+        },
+        "c": {
+          "elapsed_ns": 5962000,
+          "map_ns": 0,
+          "process_ns": 18185291
+        },
+        "carry": {
+          "elapsed_ns": 6204000,
+          "map_ns": 7000,
+          "process_ns": 16964291
+        }
+      }
+    },
+    {
+      "order": [
+        "raw",
+        "carry",
+        "c"
+      ],
+      "arms": {
+        "raw": {
+          "elapsed_ns": 9260000,
+          "map_ns": 10000,
+          "process_ns": 18535041
+        },
+        "carry": {
+          "elapsed_ns": 8508000,
+          "map_ns": 11000,
+          "process_ns": 19170208
+        },
+        "c": {
+          "elapsed_ns": 6015000,
+          "map_ns": 0,
+          "process_ns": 15235750
+        }
+      }
+    },
+    {
+      "order": [
+        "c",
+        "raw",
+        "carry"
+      ],
+      "arms": {
+        "c": {
+          "elapsed_ns": 6282000,
+          "map_ns": 0,
+          "process_ns": 13058125
+        },
+        "raw": {
+          "elapsed_ns": 9084000,
+          "map_ns": 9000,
+          "process_ns": 15993792
+        },
+        "carry": {
+          "elapsed_ns": 5888000,
+          "map_ns": 7000,
+          "process_ns": 12446500
+        }
+      }
+    },
+    {
+      "order": [
+        "carry",
+        "c",
+        "raw"
+      ],
+      "arms": {
+        "carry": {
+          "elapsed_ns": 6223000,
+          "map_ns": 6000,
+          "process_ns": 12700834
+        },
+        "c": {
+          "elapsed_ns": 6747000,
+          "map_ns": 0,
+          "process_ns": 13648209
+        },
+        "raw": {
+          "elapsed_ns": 9351000,
+          "map_ns": 7000,
+          "process_ns": 16556167
+        }
+      }
+    },
+    {
+      "order": [
+        "c",
+        "carry",
+        "raw"
+      ],
+      "arms": {
+        "c": {
+          "elapsed_ns": 5854000,
+          "map_ns": 0,
+          "process_ns": 12715084
+        },
+        "carry": {
+          "elapsed_ns": 6115000,
+          "map_ns": 6000,
+          "process_ns": 13211500
+        },
+        "raw": {
+          "elapsed_ns": 9237000,
+          "map_ns": 11000,
+          "process_ns": 18489041
+        }
+      }
+    },
+    {
+      "order": [
+        "carry",
+        "raw",
+        "c"
+      ],
+      "arms": {
+        "carry": {
+          "elapsed_ns": 6205000,
+          "map_ns": 7000,
+          "process_ns": 12867750
+        },
+        "raw": {
+          "elapsed_ns": 9287000,
+          "map_ns": 8000,
+          "process_ns": 16063583
+        },
+        "c": {
+          "elapsed_ns": 6104000,
+          "map_ns": 0,
+          "process_ns": 12702584
+        }
+      }
+    },
+    {
+      "order": [
+        "c",
+        "raw",
+        "carry"
+      ],
+      "arms": {
+        "c": {
+          "elapsed_ns": 6195000,
+          "map_ns": 0,
+          "process_ns": 15319333
+        },
+        "raw": {
+          "elapsed_ns": 9118000,
+          "map_ns": 11000,
+          "process_ns": 16122375
+        },
+        "carry": {
+          "elapsed_ns": 6153000,
+          "map_ns": 8000,
+          "process_ns": 13255208
+        }
+      }
+    },
+    {
+      "order": [
+        "c",
+        "carry",
+        "raw"
+      ],
+      "arms": {
+        "c": {
+          "elapsed_ns": 7739000,
+          "map_ns": 0,
+          "process_ns": 14753292
+        },
+        "carry": {
+          "elapsed_ns": 6467000,
+          "map_ns": 9000,
+          "process_ns": 13538834
+        },
+        "raw": {
+          "elapsed_ns": 9557000,
+          "map_ns": 8000,
+          "process_ns": 16346833
+        }
+      }
+    },
+    {
+      "order": [
+        "carry",
+        "raw",
+        "c"
+      ],
+      "arms": {
+        "carry": {
+          "elapsed_ns": 6346000,
+          "map_ns": 14000,
+          "process_ns": 13122166
+        },
+        "raw": {
+          "elapsed_ns": 9391000,
+          "map_ns": 7000,
+          "process_ns": 16139750
+        },
+        "c": {
+          "elapsed_ns": 6183000,
+          "map_ns": 0,
+          "process_ns": 12553833
+        }
+      }
+    }
+  ],
+  "oracle": {
+    "warmup_calls": 1,
+    "timed_calls": 32,
+    "entries_per_call": 546,
+    "grid_points_per_call": 546,
+    "result_bits": "40cce38000000000"
+  },
+  "summary": {
+    "c": {
+      "median_ms_per_call": 0.19240625,
+      "paired_over_c": 1.0,
+      "wins_vs_c": 0,
+      "map_median_us": 0.0
+    },
+    "raw": {
+      "median_ms_per_call": 0.29121875,
+      "paired_over_c": 1.5833903881701792,
+      "wins_vs_c": 0,
+      "map_median_us": 9.5
+    },
+    "carry": {
+      "median_ms_per_call": 0.194,
+      "paired_over_c": 1.0220468041219692,
+      "wins_vs_c": 5,
+      "map_median_us": 7.5
+    }
+  },
+  "after": [
+    4.61572265625,
+    4.40234375,
+    4.33740234375
+  ]
+}

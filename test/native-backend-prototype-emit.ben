@@ -12,6 +12,7 @@
 (def observe (not= "0" (get args 2 "1")))
 (def raw (= "raw" (get args 3)))
 (def mandel (= "mandel" (get args 4)))
+(def variants (if (= "deferred" (get args 5)) 3 2))
 (def names @["branch-weighted" "branch-extra" "branch-copy" "branch-root"])
 (def defs (map disasm [source/branch-weighted source/branch-extra source/branch-copy source/branch-root]))
 # Supplemental assembled units are never counted as source activation evidence.
@@ -30,12 +31,12 @@
     :bytecode [['lt 4 3 0] ['jmpno 4 4] [op 2 2 1]
       ['addim 3 3 1] ['jmp -4] ['ret 2]]}))))
 (when mandel
-  # Load the exact canonical definition, not a reduced or rewritten kernel.
+  # Preserve the original calls, outer grid and full output demand as well.
   (def forms (parse-all (slurp "bench/micro/upstream/bender/perf.ben")))
   (def matches (filter (fn [form] (and (tuple? form) (= 'defn (get form 0))
-                                      (= 'mandel (get form 1)))) forms))
-  (assert (= 1 (length matches)))
-  (def original (string/format "%j\n" (first matches)))
+                                      (or (= 'mandel (get form 1)) (= 'mandelperf (get form 1))))) forms))
+  (assert (= 2 (length matches)))
+  (def original (string/join (map |(string/format "%j\n" $) matches) ""))
   (def env (make-env))
   (eval-string original env)
   (array/push names "mandel")
@@ -92,9 +93,9 @@
   (each emit [c/emit llvm/emit arm/emit]
     (assert (rejects? (fn [] (emit d {:ok true :contract forged} "forged" observe)))))
   (when raw
-    (for v 0 2
-      (assert (rejects? (fn [] (arm/emit-words d {:ok true :contract forged} observe (= v 1)))))
-      (def encoded (arm/emit-words d p observe (= v 1)))
+    (for v 0 variants
+      (assert (rejects? (fn [] (arm/emit-words d {:ok true :contract forged} observe (> v 0) (= v 2)))))
+      (def encoded (arm/emit-words d p observe (> v 0) (= v 2)))
       (out "static const uint32_t arm_words_" v "_" k "[] = {")
       (each word encoded (out (string/format "0x%08x," word)))
       (out "};")))
@@ -135,13 +136,14 @@
   (assert (rejects? (fn [] (arm/emit-words selected selected-plan observe))))
   (out "static const struct { const uint32_t *words; size_t size; } raw_regions[]["
        (length defs) "] = {")
-  (for v 0 2
+  (for v 0 variants
     (out "{")
     (for k 0 (length defs) (out "{arm_words_" v "_" k ", sizeof arm_words_" v "_" k "},"))
     (out "},"))
   (out "};"))
 (out "static const int heads[]={2,3,3,3,0,0,0,0,0" (if mandel ",3,0" "") "};")
 (out "static const int latches[]={12,15,14,12,9,13,4,4,4" (if mandel ",21,12" "") "};")
+(when mandel (out "enum { MANDEL_CASE=9 };"))
 (out "static const BenderNativeCode *generic[]={")
 (for k 0 (length defs) (out "&nx_" (+ 600 k) "_code,")) (out "};")
 (out "static void (*const references[])(Bender *,BenderNativeBackendState *)={")

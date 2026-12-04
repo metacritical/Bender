@@ -4,7 +4,7 @@
 
 (def- regs {"x0" 0 "x1" 1 "x2" 2 "x3" 3 "x4" 4 "x5" 5 "x6" 6 "x7" 7 "x8" 8
             "w0" 0 "w1" 1 "w9" 9 "x9" 9 "x10" 10
-            "x19" 19 "x20" 20 "x29" 29 "x30" 30 "sp" 31
+            "x19" 19 "x20" 20 "x21" 21 "x29" 29 "x30" 30 "sp" 31
             "d0" 0 "d1" 1 "d2" 2 "d3" 3 "d4" 4 "d5" 5 "d6" 6 "d7" 7
             "d8" 8 "d9" 9 "d10" 10 "d11" 11 "d12" 12 "d13" 13 "d14" 14 "d15" 15
             "d16" 16 "d17" 17 "d18" 18 "d19" 19 "d20" 20 "d21" 21 "d22" 22 "d23" 23})
@@ -73,6 +73,10 @@
     :b-cond (+ 0x54000000 (* 32 (branch-offset labels pc b 19)) (get conditions a))
     :cbz (+ 0x34000000 (* 32 (branch-offset labels pc b 19)) (reg a))
     :cbnz (+ 0x35000000 (* 32 (branch-offset labels pc b 19)) (reg a))
+    :tbz (+ 0x36000000 (* 0x80000000 (div (unsigned b 6) 32))
+            (* 0x80000 (mod b 32)) (* 32 (branch-offset labels pc c 14)) (reg a))
+    # ORR Xd, Xd, #(1 << bit): a single one in a rotated 64-bit element.
+    :set-bit (+ 0xb2400000 (* 65536 (mod (- (unsigned b 6)) 64)) (* 32 (reg a)) (reg a))
     :blr (+ 0xd63f0000 (* 32 (reg a)))
     :fmov-x (+ 0x9e660000 (* 32 (reg b)) (reg a))
     :fmov (+ 0x1e604000 (* 32 (reg b)) (reg a))

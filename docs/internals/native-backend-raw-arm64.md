@@ -183,3 +183,47 @@ none of its 12 pairs against C; that extra lowering is not retained.
 C remains the default. The results isolate an important difference
 between region execution strategies, but do not justify new production
 dispatch or establish Julia parity.
+
+## Canonical Mandelbrot timing
+
+The AI-authored timing harness runs the unchanged `mandelperf` and `mandel`
+definitions. Only the inner region is swapped: the same breakpoint seam
+hands its actual frame to each backend. The original interpreter still
+generates the 546 points, executes each preheader and return, and performs
+the final sum. Each full call must enter the region 546 times and return
+the interpreter's exact bits for 14,791. The C control is the offline
+verified C emitter sharing the same boundary, not a measurement of the
+shipping AOT image or of Julia.
+
+```sh
+python3 -B test/native-backend-pisum-screen.py /path/to/artifacts \
+  build/raw-mandel-timing.json --mandel
+```
+
+| Inner loop | Median ms/grid | Paired elapsed/C | Wins vs C |
+|:---|---:|---:|---:|
+| Verified C | 0.1924 | 1.000 | — |
+| Raw ARM64 | 0.2912 | 1.583 | 0/12 |
+| Raw ARM64 with register carry | 0.1940 | 1.022 | 5/12 |
+
+The [baseline timing receipt](native-backend-mandel-timing.json) separates
+warm execution, executable-memory mapping, and process wall time.
+
+The AI-authored deferred-tag variant reuses the successful-write tag
+verifier. When every successful write to a slot has the same verified type,
+the region sets one sticky dirty bit instead of storing the tag and dirty
+flag on every write. It materializes them on every exit, including poll
+interrupts; failed operations leave the bit unchanged. Mixed-type slots
+retain the existing immediate tag and dirty writes.
+
+| Inner loop, separate follow-up | Median ms/grid | Paired elapsed/C | Wins vs C |
+|:---|---:|---:|---:|
+| Verified C | 0.1937 | 1.000 | — |
+| Register carry | 0.1947 | 1.090 | 3/12 |
+| Register carry and deferred tags | 0.1785 | 0.925 | 11/12 |
+
+The [follow-up receipt](native-backend-mandel-deferred-timing.json) uses
+`--mandel --deferred` with the same timing harness. The full exact-state
+matrix includes the new variant. This is evidence for deferring proven
+writes; it does not change the production default or establish a
+general ARM64 advantage.

@@ -5,6 +5,7 @@
 (import ./native-backend-arm64-words :as words)
 (import ./native-backend-arm64-carry :as carry)
 (import ./native-backend-strip-contract :as strip-contract)
+(import ./bytecode-write-tags :as write-tags)
 
 (defn- label [name pc suffix] (string "Lnb_" name "_p" pc "_" suffix))
 (defn- return-label [name] (string "Lnb_" name "_return"))
@@ -141,7 +142,7 @@
       (out :str "w9" (memory :b dest 4))
       :bool)))
 
-(defn- emit-value [out c name row facts instrumented homes]
+(defn- emit-value [out c name row facts instrumented homes deferred]
   (def pc (row :pc))
   (def kind (row :kind))
   (def dest ((row :defs) 0))
@@ -173,18 +174,24 @@
       (out :str "w9" (memory :b dest 4)))
     (= kind :nil) (set t :nil)
     (error :unsupported-backend-value))
-  (emit-written out dest t)
+  (if-let [tag (get deferred dest)]
+    (do
+      (types/require! (= t tag) :arm64-deferred-write-tag)
+      (out :set-bit "x21" dest))
+    (emit-written out dest t))
   (emit-increment out :ticks 0 instrumented)
   (emit-increment out :retired pc instrumented)
   (emit-edge out c name (+ pc 1)))
 
-(defn- lower [d c function-name instrumented raw register-carry]
+(defn- lower [d c function-name instrumented raw register-carry deferred]
   (def observe (if (nil? instrumented) true instrumented))
   (types/require! (boolean? observe) :backend-instrumented)
   (def allocation (if register-carry (carry/plan c) {:homes {} :lanes [] :frame 32}))
   (def homes (allocation :homes))
   (def lanes (allocation :lanes))
-  (def frame (allocation :frame))
+  (def mask? (not (empty? deferred)))
+  (def mask-offset (allocation :frame))
+  (def frame (+ mask-offset (if mask? 16 0)))
   (def code @[])
   (defn out [& xs] (array/push code xs))
   (out :enter frame)
@@ -194,6 +201,9 @@
   (when raw
     (out :str "x20" ["sp" 24])
     (out :mov "x20" "x1"))
+  (when mask?
+    (out :str "x21" ["sp" mask-offset])
+    (out :movz "x21" 0))
   (each [s r offset] lanes
     (out :str r ["sp" offset])
     # Every payload byte is initialized, even for initially inactive lanes.
@@ -211,14 +221,22 @@
         :return (emit-return out function-name pc common/status-exit)
         :jump (emit-jump out c function-name row facts observe raw)
         :branch (emit-jump out c function-name row facts observe raw)
-        (emit-value out c function-name row facts observe homes)))
+        (emit-value out c function-name row facts observe homes deferred)))
     (++ pc))
   (out :label (return-label function-name))
   (each [s r offset written] lanes
-    # State's separate tag/dirty lanes stay current. Only an active dirty
-    # payload is boxed by the trusted boundary, including on a side exit.
+    # Only an active dirty payload is boxed by the trusted boundary.
     (when written (out :str r (memory :n s 8)))
     (out :ldr r ["sp" offset]))
+  (when mask?
+    # Only the last successful tag matters; a skipped or failing instruction
+    # must never mark a slot. No in-region operation reads tag/dirty lanes.
+    (each s (sort (keys deferred))
+      (def untouched (label function-name s "untouched"))
+      (out :tbz "x21" s untouched)
+      (emit-written out s (deferred s))
+      (out :label untouched))
+    (out :ldr "x21" ["sp" mask-offset]))
   (when raw (out :ldr "x20" ["sp" 24]))
   (out :ldr "x19" ["sp" 16])
   (out :leave frame)
@@ -252,17 +270,26 @@
   (def b @"")
   (buffer/push-string b "// AI-authored generated offline ARM64 backend; original bytecode PCs.\n"
                        ".text\n.p2align 2\n.globl _" function-name "\n_" function-name ":\n")
-  (each row (lower d (common/checked d p) function-name instrumented false false)
+  (each row (lower d (common/checked d p) function-name instrumented false false {})
     (buffer/push-string b (render row) "\n"))
   (string b))
 
 # Private experimental ABI: void region(State *x0, int (*poll)(int) in x1).
 # The trusted caller supplies the ordinary nonallocating runtime poll. No
 # process address is encoded, and words carry no GC/descriptor references.
-(defn emit-words [d p &opt instrumented register-carry]
-  (words/encode (lower d (common/checked d p) "raw" instrumented true register-carry)))
+(defn emit-words [d p &opt instrumented register-carry defer-tags]
+  (def c (common/checked d p))
+  (def deferred @{})
+  (when defer-tags
+    (def proposal (write-tags/analyze d c))
+    (types/require! (proposal :ok) (proposal :reason))
+    (def checked (write-tags/verify d c (proposal :contract)))
+    (types/require! (checked :ok) (checked :reason))
+    (each [slot tag] ((checked :contract) :write-tags)
+      (put deferred slot tag)))
+  (words/encode (lower d c "raw" instrumented true register-carry deferred)))
 
 # The production scalar-strip proof admits a bounded innermost region even
 # when the containing function has opaque constants and cold effects.
 (defn emit-strip-words [d header &opt instrumented register-carry]
-  (words/encode (lower d (strip-contract/checked d header) "raw_strip" instrumented true register-carry)))
+  (words/encode (lower d (strip-contract/checked d header) "raw_strip" instrumented true register-carry {})))
