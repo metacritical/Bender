@@ -456,6 +456,7 @@ install_data(
   'tools/callgraph-state.ben',
   'tools/native-fib-frame.ben',
   'tools/native-array-regions.ben',
+  'tools/native-array-scan-types.ben',
   'tools/native-array-clip.ben',
   'tools/bytecode-compat.ben',
   'tools/loop-executor.ben',

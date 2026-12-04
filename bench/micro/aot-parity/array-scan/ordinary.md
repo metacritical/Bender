@@ -33,6 +33,16 @@ and the archive verifier rejects branches back to it. The normal structural
 match and bytecode verifier still apply. Other eligible executors can use a
 strip directly. `native-array-scans.jdn` records the function and selected PCs.
 
+`native-array-scan-types.jdn` also records the generator's type facts for
+those same PCs, bound to the original words and operand slots. There is no
+replacement instruction stream. Per-region facts include the live receiver,
+finite pivot and exact-integer index guards; C takes its native-local types
+from these facts. `:before` and `:after` describe the guarded execution
+path. Unlisted slots are unknown. A loaded array element stays dynamic
+and boxed until the finite-number guard at the comparison PC. The bounds
+check and both original poll sites are explicit in the metadata. The
+manifest itself is not a runtime input or a substitute for live guards.
+
 An archive guard checks the live stack, observers and FP mode before acquiring
 poll state. A strip keeps the array read and the backedge polls at their
 original debits; on interrupt it publishes the exact slots and PC. Mixed or

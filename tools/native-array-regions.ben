@@ -1,5 +1,15 @@
 # AI-authored offline instruction selection. The reusable static runtime
 # decodes the same five operations independently; no generated runtime.c.
+(def- self-file (dyn :current-file))
+(var- types-env nil)
+(defn- scan-types []
+  (unless types-env
+    # Keep unrelated callgraph runs independent of loading the scan verifier.
+    (def slash (last (string/find-all "/" self-file)))
+    (def dir (if slash (string/slice self-file 0 (+ slash 1)) "./"))
+    (set types-env (dofile (string dir "native-array-scan-types.ben"))))
+  ((types-env 'scan) :value))
+
 (defn- scan? [bc k]
   (def [read cmp branch step back] (tuple/slice bc k (+ k 5)))
   (def [_ value arr idx] read)
@@ -11,10 +21,14 @@
        (= back '(jmp -4))
        (= 5 (length (distinct [arr idx pivot value test])))))
 
-(defn heads [d]
+(defn typed-scans [d]
   (def bc (or (d :bytecode) []))
   (if (and (d :bytecode-words) (>= (length bc) 6))
-    (seq [k :range [0 (- (length bc) 5)] :when (scan? bc k)] k) []))
+    (seq [k :range [0 (- (length bc) 5)] :when (scan? bc k)
+          :let [scan ((scan-types) d k)] :when scan] scan) []))
+
+(defn heads [d]
+  (map |($ :header) (typed-scans d)))
 
 # For a previously VM-only function, admit only this small vocabulary.
 # Self-load, plain calls and pushes are VM boundaries. Only guarded numeric
@@ -47,12 +61,30 @@
 (defn- mask-word [s] (if (= s "(|0ULL)") "0ULL" s))
 
 (defn- slot [i] (string "s[" i "]"))
-(defn- scan-body [bc k]
-  (def [rd cmp _ step] (tuple/slice bc k (+ k 4)))
-  (def [e a i] (map slot (tuple/slice rd 1)))
-  (def t (slot (cmp 1)))
-  (def pivot (slot (cmp 3)))
-  (def rel (get '{lt "<" lte "<=" gt ">" gte ">="} (cmp 0)))
+(def- c-local-types {:guarded-array "BenderArray *" :i64 "int64_t" :f64 "double"})
+(defn- scan-body [bc scan]
+  (def k (scan :header))
+  (def compare (bc (+ k 1)))
+  (def step (bc (+ k 3)))
+  (def bindings (scan :slots))
+  (def locals (scan :locals))
+  (def guards ((scan :entry) :guards))
+  (def elem-guard ((((scan :pcs) (+ k 1)) :guard) :type))
+  (def receiver (bindings :receiver))
+  (def index (bindings :index))
+  (def limit (bindings :pivot))
+  (assert (= :array ((guards receiver) :type)))
+  (assert (= :i32 ((guards index) :integer)))
+  (assert (and (= :number ((guards limit) :type)) ((guards limit) :finite)))
+  (assert (and (= :number (elem-guard :type)) (elem-guard :finite)))
+  (assert (= :boxed (locals (bindings :element))))
+  (assert (= :bool (locals (bindings :condition))))
+  (def e (slot (bindings :element)))
+  (def a (slot receiver))
+  (def i (slot index))
+  (def t (slot (bindings :condition)))
+  (def pivot (slot limit))
+  (def rel (get '{lt "<" lte "<=" gt ">" gte ">="} (compare 0)))
   # A continuing iteration has a numeric read and a true condition. No
   # allocation or callback occurs until an exit. Keep just the last read and
   # raw index in locals, restoring exact slots on every observable edge.
@@ -65,8 +97,9 @@
     "if (bender_native_array_scan_view(f,&av) && bender_checktype(" a ",BENDER_ARRAY) && "
     "((" pivot ".u64>>52)&2047u)!=2047u && ((" i ".u64>>52)&2047u)!=2047u && "
     "bender_checkint(" i ") && bender_checktype(" pivot ",BENDER_NUMBER)) {\n"
-    "BenderArray *ar=bender_unwrap_array(" a "); int64_t ix=bender_unwrap_integer(" i ");"
-    " double limit=bender_unwrap_number(" pivot "); int moved=0; Bender last=bender_wrap_nil();\n"
+    (c-local-types (locals receiver)) "ar=bender_unwrap_array(" a "); "
+    (c-local-types (locals index)) " ix=bender_unwrap_integer(" i "); "
+    (c-local-types (locals limit)) " limit=bender_unwrap_number(" pivot "); int moved=0; Bender last=bender_wrap_nil();\n"
     "for (;;) {\n if(ix<0 || ix>=ar->count) { " publish "NX_BOUNDARY(" k "); }\n"
     "if(bender_native_poll_visible(&av,1)) { " publish "NX_EXIT(" k ",BENDER_NATIVE_INTERRUPT); }\n"
     "if(!moved) ((BenderStackFrame *)(s-BENDER_FRAME_SIZE))->pc=d->bytecode+" k ";\n"
@@ -79,7 +112,7 @@
     "if(bender_native_poll_visible(&av,1)) { " publish "NX_EXIT(" (+ k 4) ",BENDER_NATIVE_INTERRUPT); }\n"
     "NX_TICK();\n} } }\n#endif\n"))
 
-(defn- add-sites [text id pcs d part]
+(defn- add-sites [text id scans d part]
   (def start (string "static BenderNativeStep nx_" id "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"))
   (def pos (string/find start text))
   (when (nil? pos) (break nil))
@@ -98,10 +131,11 @@
                     (string/join (map slot (tuple/slice ins 1)) ",") ");\n"
                     "if(!wr) NX_BOUNDARY(" k "); NX_TICK(); if(wr==2) NX_BOUNDARY(" (+ k 1) "); goto L" (+ k 1) "; }\n#endif\n")
             (string head "NX_BOUNDARY(" k "); /* VM-owned edge */\n")) body)))))
-  (each k pcs
+  (each scan scans
+    (def k (scan :header))
     (def head (string "\nL" k ":;\n"))
     (unless (= 1 (length (string/find-all head body))) (error "missing array scan head"))
-    (set body (string/replace head (string head (scan-body (d :bytecode) k)) body)))
+    (set body (string/replace head (string head (scan-body (d :bytecode) scan)) body)))
   (var prefix (string/slice text 0 pos))
   (when part
     (def hdr (string "static const uint64_t nx_" id "_mask[] = {"))
@@ -120,17 +154,23 @@
 (defn transform [text defs outdir]
   (var c text)
   (def report @[])
+  (def typed @[])
   (eachp [id info] defs
     (def d (info :d))
     (do
-      (def pcs (heads d))
-      (unless (empty? pcs)
+      (def scans (typed-scans d))
+      (unless (empty? scans)
         (def part (partition? d))
-        (def patched (add-sites c id pcs d part))
+        (def patched (add-sites c id scans d part))
         (when patched
           (set c patched)
-          (array/push report [id (d :name) (if part :partition :executor) pcs])))))
+          (array/push report [id (d :name) (if part :partition :executor) (map |($ :header) scans)])
+          (array/push typed {:id id :name (d :name) :regions scans})))))
   (if (empty? report)
     (try (os/rm (string outdir "/native-array-scans.jdn")) ([_] nil))
     (spit (string outdir "/native-array-scans.jdn") (string/format "%j\n" report)))
+  (if (empty? typed)
+    (try (os/rm (string outdir "/native-array-scan-types.jdn")) ([_] nil))
+    (spit (string outdir "/native-array-scan-types.jdn")
+          (string/format "%j\n" {:version 1 :definitions typed})))
   c)

@@ -71,6 +71,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-executors.ben \
 	tools/native-fib-frame.ben \
 	tools/native-array-regions.ben \
+	tools/native-array-scan-types.ben \
 	tools/native-array-clip.ben \
 	tools/callgraph-linkage.ben \
 	tools/callgraph-native-lib.ben
