@@ -29,6 +29,7 @@
 #include "state.h"
 #include "fiber.h"
 #include "proc.h"
+#include "quantum_refill.h"
 #if defined(BENDER_EV) && defined(BENDER_ROOT_TURN_REUSE)
 #include "layout.h"
 #endif
@@ -2788,8 +2789,39 @@ static uint32_t bender_sched_fairtick(void) {
     return (uint32_t) v;
 }
 
-BenderFiber *bender_loop1(void) {
+/* AI-authored: `owned` is 1 only for turns driven by bender_loop (and the
+ * root turn driver), whose callers run nothing between turns; only those may
+ * arm the uncontested quantum refill (quantum_refill.c). A bare bender_loop1
+ * from an embedder keeps today's park/resume at every quantum. */
+static BenderFiber *bender_loop1_turn(int owned) {
 #include "ev_turn_body.inc"
+}
+
+BenderFiber *bender_loop1(void) {
+    return bender_loop1_turn(0);
+}
+
+/* AI-authored hook for the uncontested quantum refill (quantum_refill.c):
+ * the part of "re-queue F, pop F" that touches this file's scheduler
+ * statics. Requires an empty run-next slot (the pop takes the not-run-next
+ * branch) and a fairness tick that will not poll; on success applies the
+ * tick advance and the run-next streak reset exactly as the turn's pop of F
+ * would, and returns 1. Returns 0 having changed nothing otherwise. */
+int bender_ev_qrefill_sched_step(void) {
+    if (NULL != bender_runnext_fiber) return 0;
+    uint32_t fair_period = bender_sched_fairtick();
+    if (0 != fair_period) {
+        if (bender_sched_tick + 1 >= fair_period) {
+            /* The turn would reset the tick and read the clock; a due
+             * fairness poll is observable, so take the slow path for it. */
+            if (bender_probe_now_ns() - bender_sched_last_poll_ns >= BENDER_SCHED_FAIR_NS) return 0;
+            bender_sched_tick = 0;
+        } else {
+            bender_sched_tick++;
+        }
+    }
+    if (bender_runnext_streak < bender_runnext_cap()) bender_runnext_streak = 0;
+    return 1;
 }
 
 /* Expire due deadlines and sample ready I/O once, with a zero deadline so the
@@ -2823,7 +2855,7 @@ void bender_loop1_interrupt(BenderVM *vm) {
 
 void bender_loop(void) {
     while (!bender_loop_done()) {
-        BenderFiber *interrupted_fiber = bender_loop1();
+        BenderFiber *interrupted_fiber = bender_loop1_turn(1);
         if (NULL != interrupted_fiber) {
             bender_schedule(interrupted_fiber, bender_wrap_nil());
         }

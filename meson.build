@@ -274,7 +274,8 @@ core_src = [
   'src/core/superops.c',
   'src/core/callprof_ident.c',
   'src/core/native_inline.c',
-  'src/core/native_spec.c'
+  'src/core/native_spec.c',
+  'src/core/quantum_refill.c'
 ]
 
 boot_src = [

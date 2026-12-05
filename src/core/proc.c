@@ -2194,8 +2194,9 @@ static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
     BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
         : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
-    BenderKV *kv = bender_struct_begin(47);
+    BenderKV *kv = bender_struct_begin(48);
     bender_struct_put(kv, bender_ckeywordv("gc-roots"), bender_wrap_number(pr->gc_roots));
+    bender_struct_put(kv, bender_ckeywordv("quantum-refills"), bender_wrap_number(pr->quantum_refills));
     bender_struct_put(kv, bender_ckeywordv("handoff-capped"), bender_wrap_number(pr->handoff_capped));
     bender_struct_put(kv, bender_ckeywordv("handoffs"), bender_wrap_number(pr->handoffs));
     bender_struct_put(kv, bender_ckeywordv("handoff-demotes"), bender_wrap_number(pr->handoff_demotes));
@@ -5026,6 +5027,12 @@ void bender_proc_inbox_detach_all(void) {
 
 /* Pre-sleep test for bender_loop1: does any attached inbox have a wakeup
  * that may have been consumed without a drain? One atomic load per slot. */
+/* AI-authored hook for the uncontested quantum refill (quantum_refill.c):
+ * with any inbox attached, every turn drains (and may collect). */
+int bender_proc_inbox_attached(void) {
+    return 0 != bender_inbox_nslots;
+}
+
 int bender_proc_inbox_pending(void) {
     for (int i = 0; i < bender_inbox_nslots; i++)
         if (bender_channel_drain_pending(bender_inbox_slots[i].ctl)) return 1;
