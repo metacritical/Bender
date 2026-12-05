@@ -163,6 +163,13 @@
     (++ i))
   [t i])
 
+# Review regression (b1f3e9179): an array read as the loop header's first op.
+# A failed check, or the quantum's final poll on that read, must fall through
+# to the boxed op, not re-enter the strip forever.
+(defn hdr-call [a] (var i 0) (while (< (a i) 100) (++ i)) i)
+(defn hdr-in [a] (var i 0) (while (< (in a i) 100) (++ i)) i)
+(defn hdr-scan [a n] (var i 0) (var s 0) (while (< (a i) n) (++ i) (+= s 2)) [i s])
+
 (defn specials []
   (def nan (/ 0 0))
   (def inf (/ 1 0))
@@ -238,6 +245,8 @@
       (line :cond-set x n (cond-set x n) (cond-flag x n))))
   (line :last-pos (outcome last-pos @[1 -2 3 -4] 4) (outcome last-pos @[-1 -2] 2)
         (outcome last-pos @[1 2 "x" 4] 4) (outcome last-pos @[-1 nil] 2))
+  (line :hdr (outcome hdr-call @[1 2 3]) (outcome hdr-in @[1 2 3])
+        (outcome hdr-call @[1 2 300]) (outcome hdr-in @[1 "x" 3]))
   # Quantum parks inside array strips: two ev tasks, timeslice on. The
   # run-length log depends on every poll (back edges and call1 reads).
   (ev/timeslice true)
@@ -257,6 +266,9 @@
       (fill (array/slice big 0 200) (+ 100 j) 0.5)
       (def c (array/slice big 0 (+ 200 (* j 20))))
       (+= acc (c (partition! c 0 (- (length c) 1)))))
+    (def zeros (array/new-filled 20001 0))
+    (put zeros 20000 5)
+    (for j 0 5 (+= acc ((hdr-scan zeros 1) 0)))
     (ev/give done [:a acc])))
   (ev/go (fn []
     (for i 0 20000 (note :b))

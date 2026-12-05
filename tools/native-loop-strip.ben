@@ -325,7 +325,11 @@
   (out "switch (nxls_r_) {")
   (out "case -1: break;")
   (out "case -2: NX_EXIT(" (string (p :L)) ",BENDER_NATIVE_INTERRUPT);")
-  (each k (sort (keys (p :resume))) (out "case " (string k) ": goto L" (string k) ";"))
+  # Resuming at the header itself must fall through into its boxed code: a
+  # goto to L<H> would re-enter this strip, which exits before the same op
+  # again (a non-terminating loop; review of b1f3e9179).
+  (each k (sort (keys (p :resume)))
+    (out "case " (string k) ": " (if (= k (p :H)) "break;" (string "goto L" k ";"))))
   (out "default: __builtin_trap();")
   (out "} }")
   (out "#endif"))

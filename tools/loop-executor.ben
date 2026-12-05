@@ -527,8 +527,11 @@ static inline int nx_checkint(Bender x) {
         (out "{ Bender nxds_ = s[" (string c) "];")
         (unless (= op 'inim)
           (out "if (!bender_checktype(s[" (string z) "], BENDER_NUMBER)) { NX_BOUNDARY(" (string k) "); }"))
-        (out "double nxk_ = " keyexpr "; int32_t nxi_ = (int32_t) nxk_;")
-        (out "if (nxk_ != (double) nxi_ || nxi_ < 0) { NX_BOUNDARY(" (string k) "); }")
+        # Range first: converting an out-of-range or NaN double to int32 is UB.
+        (out "double nxk_ = " keyexpr ";")
+        (out "if (!(nxk_ >= 0.0 && nxk_ <= 2147483647.0)) { NX_BOUNDARY(" (string k) "); }")
+        (out "int32_t nxi_ = (int32_t) nxk_;")
+        (out "if (nxk_ != (double) nxi_) { NX_BOUNDARY(" (string k) "); }")
         (out "if (bender_checktype(nxds_, BENDER_ARRAY)) {")
         (out "  BenderArray *nxa_ = bender_unwrap_array(nxds_);")
         (out "  if (nxi_ >= nxa_->count) { NX_BOUNDARY(" (string k) "); }")
