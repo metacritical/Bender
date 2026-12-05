@@ -7751,6 +7751,8 @@
      "src/core/superops.h"
      "src/core/vm_gc_gate_impl.h"
      "src/core/vm_poll_impl.h"
+     # AI-authored: uncontested quantum refill interface.
+     "src/core/quantum_refill.h"
      "src/core/vm_superops.h"
      "src/core/tvec.h"
      "src/core/vm_tvec.h"
@@ -7890,7 +7892,9 @@
      "src/core/native_inline.c"
      # AI-authored (S4) whole-function specialization support; last too.
       "src/core/native_spec.c"
-      "src/core/buffer_bulk.c"])
+      "src/core/buffer_bulk.c"
+      # AI-authored: uncontested quantum refill (appended: layout-neutral).
+      "src/core/quantum_refill.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))

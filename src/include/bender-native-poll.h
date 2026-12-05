@@ -19,6 +19,28 @@ typedef struct {
 BENDER_API int bender_native_poll_view(uint32_t version, uint32_t size,
                                       BenderNativePollView *out);
 
+/* AI-authored: uncontested quantum refill request (version 1). Call only at
+ * a quantum-expiry point where the executor would otherwise return
+ * BENDER_NATIVE_INTERRUPT, with the frame committed exactly as for that
+ * return (frame pc = the unexecuted instruction whose poll tripped). Returns
+ * 0 ("suspend as before": return BENDER_NATIVE_INTERRUPT) or the new
+ * remaining budget (BENDER_QUANTUM_BUDGET) after the runtime has applied, in
+ * place, the bookkeeping of the park / scheduler turn / resume that the
+ * interrupt would have caused. On success the executor must continue as the
+ * VM's resume re-entry would: re-execute that instruction from its start,
+ * including its poll (debit one from the returned budget). The runtime does
+ * not re-validate the executor's definition here, as a real resume would;
+ * an executor that cannot prove its verdict still holds should return
+ * BENDER_NATIVE_INTERRUPT instead -- the VM's own exit path then refills and
+ * re-enters through normal validation. Unsupported versions return 0.
+ * BENDER_QUANTUM_REFILL=0 makes every call return 0. Before calling, the
+ * executor must have written its exhausted count to the view's `remaining`
+ * (<= 0); the call returns 0 otherwise. After a non-zero return the executor
+ * must NOT also return BENDER_NATIVE_INTERRUPT for that expiry: the round trip
+ * has already been accounted, and a second exit would count it twice. */
+#define BENDER_NATIVE_QUANTUM_REFILL_VERSION 1u
+BENDER_API int32_t bender_native_quantum_refill(uint32_t version);
+
 #if (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER) && !defined(BENDER_PLAN9) && !defined(BENDER_USE_STDATOMIC)
 #define BENDER_INLINE_POLL_VIEW
 #endif
