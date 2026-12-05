@@ -1,0 +1,25 @@
+# AI-authored: the native FFI alias wrapper's decoded-struct cache (hits on
+# the same tuple, misses that unroot and re-root, collections in between)
+# must give exactly the interpreter's (boxed FFI) results. The cache entries
+# are tagged with the owning VM (bender_vm_identity).
+#
+# Not covered: calling the alias from an ev/thread VM. Marshalling any
+# closure that reaches an installed FFI alias fails in native images ("funcdef
+# has invalid bytecode: 13": the install leaves symbol-map death_pc past the
+# shortened bytecode), before and after the cache change.
+(import ./native-ffi-cache :as N)
+
+(defn work [tag seed]
+  (def qa [seed 2 3 4])
+  (def qb [5 seed 7 8])
+  (var acc 0)
+  (for i 0 20000
+    # The same tuple on consecutive calls (cache hits), then a switch.
+    (+= acc (N/quad-dot (if (< (% i 64) 48) qa qb) i))
+    # A fresh tuple every few calls: misses that unroot and re-root.
+    (when (= 0 (% i 97)) (+= acc (N/quad-dot [i 0 0 seed] 0)))
+    (when (= 0 (% i 1000)) (gccollect)))
+  (string tag " " acc))
+
+(print (work "main" 10))
+(print (work "again" 11))

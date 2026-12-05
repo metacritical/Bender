@@ -4106,6 +4106,7 @@ int bender_init(void) {
     bender_native_activation_v2_init();
     bender_poll_v2_generation_clear();
     BENDER_CALLPROF_INIT(); bender_vm.native_leaf_originals = NULL;
+    bender_vm_identity_issue();
     BENDER_SITE_INIT();
 
     {

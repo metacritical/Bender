@@ -145,6 +145,10 @@ struct BenderVM {
     /* AI-authored Tier-A leaf fallback authority. Current-VM only, rooted once
      * lazily; never copied into worker registry serialization. */
     BenderTable *native_leaf_originals;
+    /* AI-authored process-unique identity of this VM lifetime (never 0;
+     * bender_vm_identity). Lets thread-local caches in generated native
+     * code tell this VM from an earlier VM that ran on the same thread. */
+    uint64_t identity;
     /* Native executor stage 2 counters (per VM/thread). Lazy structural
      * attachment to actual runtime functions and VM-boundary exits. */
     uint64_t native_attach_attempts;
@@ -558,6 +562,9 @@ void bender_ev_fork_register(BenderStream *stream, int level);
 void bender_ev_init(void);
 void bender_ev_deinit(void);
 #endif
+
+/* Assign this VM its lifetime identity (bender_init; state.c). */
+void bender_vm_identity_issue(void);
 
 /* AI-authored C1a: independent shadow charges; compile-off is zero cost. */
 #if BENDER_GC_PRESSURE_ORACLE

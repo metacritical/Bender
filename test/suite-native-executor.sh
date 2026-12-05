@@ -98,6 +98,21 @@ grep -q '^nan-alias 192 ' "$root/nan-native.out"
 grep -q 'ffi aliases installable' "$root/nan-native.err"
 cmp "$root/nan-vm.out" "$root/nan-native.out"
 echo "native FFI alias NaN canonicalization parity passed"
+# AI-authored: the FFI alias decoded-struct cache (32-byte struct argument)
+# is tagged with the owning VM (bender_vm_identity) and must keep the
+# interpreter's results across hits, misses and collections.
+${CC:-cc} -O2 -fPIC "$ops_link" test/fixtures/native-ffi-cache-lib.c \
+    -o "$root/native-ffi-cache.$ops_ext"
+export BENDER_NATIVE_FFI_CACHE_LIB="$root/native-ffi-cache.$ops_ext"
+BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot \
+    test/fixtures/native-ffi-cache-main.ben --native --no-auto-pgo \
+    -o "$root/ffi-cache-native" > "$root/ffi-cache-native-build.log" 2>&1
+grep -q 'ffi_alias_cache_vm_0_0 == bender_vm_identity()' "$root/ffi-cache-native-native/native.c"
+./build/bender test/fixtures/native-ffi-cache-main.ben > "$root/ffi-cache-vm.out"
+"$root/ffi-cache-native" > "$root/ffi-cache-native.out" 2> "$root/ffi-cache-native.err"
+grep -q 'ffi aliases installable' "$root/ffi-cache-native.err"
+cmp "$root/ffi-cache-vm.out" "$root/ffi-cache-native.out"
+echo "native FFI alias struct cache parity passed"
 # AI-authored: ffi/defstruct :kernel getters lowered into tier-A kernels
 # load foreign :double/:float bits from native memory. The load applies the
 # same NaN rule (arithmetic would otherwise propagate a tag-nibble payload

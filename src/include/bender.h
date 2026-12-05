@@ -2655,6 +2655,11 @@ BENDER_API Bender bender_call(BenderFunction *fun, int32_t argc, const Bender *a
  * or authority tables are refused before allocation/root/store. */
 BENDER_API Bender bender_native_leaf_original(BenderCFunction key);
 BENDER_API int bender_native_leaf_install(BenderCFunction key, Bender original);
+/* Process-unique, nonzero identity of the current VM lifetime (assigned by
+ * bender_init). A thread-local cache of heap pointers in native code tags its
+ * entries with it, so a later VM on the same thread never reads, roots or
+ * unroots an object of a VM that ran there before. */
+BENDER_API uint64_t bender_vm_identity(void);
 /* Record one completed protected native call against its saved original when
  * profiling is active. May allocate/panic like ordinary VM profiling. No VM
  * instruction/edge/timing attribution; never call for boxed fallback. */

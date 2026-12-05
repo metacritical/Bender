@@ -264,15 +264,20 @@
     # Large struct arguments (fonts, cameras, ...) are usually the same
     # immutable Bender tuple on every call. Decoding all fields each time is
     # a measurable share of a draw-heavy frame, so cache the decoded bytes
-    # by tuple identity. The cache is thread-local (one Bender VM per
-    # thread) and roots the key tuple, which makes pointer identity safe
-    # against GC reuse. Small structs (colors, vectors) change every call
-    # and would only thrash, hence the size floor.
+    # by tuple identity. The cache is thread-local (one running Bender VM
+    # per thread) and roots the key tuple in that VM, which makes pointer
+    # identity safe against GC reuse. Entries are tagged with the owning
+    # VM's lifetime identity (bender_vm_identity), so a later VM on the same
+    # thread never reads, roots or unroots an earlier VM's tuple. Small
+    # structs (colors, vectors) change every call and would only thrash,
+    # hence the size floor.
     (eachp [i d] args
       (when (and (= (d :kind) :struct) (>= (d :size) 32))
         (buffer/push-string cout (string "static BENDER_THREAD_LOCAL int ffi_alias_cache_v_"
                                          id "_" i ";\n"))
         (buffer/push-string cout (string "static BENDER_THREAD_LOCAL BenderTuple *ffi_alias_cache_k_"
+                                         id "_" i ";\n"))
+        (buffer/push-string cout (string "static BENDER_THREAD_LOCAL uint64_t ffi_alias_cache_vm_"
                                          id "_" i ";\n"))
         (buffer/push-string cout (string "static BENDER_THREAD_LOCAL "
                                          (get names (d :key)) " ffi_alias_cache_d_"
@@ -292,18 +297,22 @@
               (def v (string "ffi_alias_cache_v_" id "_" i))
               (def k (string "ffi_alias_cache_k_" id "_" i))
               (def c (string "ffi_alias_cache_d_" id "_" i))
+              (def vm (string "ffi_alias_cache_vm_" id "_" i))
               (buffer/push-string cout
                 (string
                   "    if (bender_checktype(argv[" i "], BENDER_TUPLE) && " v
+                  " && " vm " == bender_vm_identity()"
                   " && bender_unwrap_tuple(argv[" i "]) == " k ") {\n"
                   "        a" i " = " c ";\n"
                   "    } else {\n"
                   "        " tn "_write(&a" i ", argv[" i "]);\n"
                   "        if (bender_checktype(argv[" i "], BENDER_TUPLE)) {\n"
-                  "            if (" v ") bender_gcunroot(bender_wrap_tuple(" k "));\n"
+                  "            uint64_t self_vm = bender_vm_identity();\n"
+                  "            if (" v " && " vm " == self_vm) bender_gcunroot(bender_wrap_tuple(" k "));\n"
                   "            " k " = bender_unwrap_tuple(argv[" i "]);\n"
                   "            " c " = a" i ";\n"
                   "            " v " = 1;\n"
+                  "            " vm " = self_vm;\n"
                   "            bender_gcroot(argv[" i "]);\n"
                   "        }\n"
                   "    }\n")))
@@ -342,11 +351,6 @@
   (eachp [id p] plans
     (def a (p :a))
     (buffer/push-string cout (string "    case " id ": {\n"))
-    # A fresh VM may reuse this thread; drop any decode cache left by a
-    # previous VM before deciding whether the install is already done.
-    (eachp [i d] (a :params)
-      (when (and (= (d :kind) :struct) (>= (d :size) 32))
-        (buffer/push-string cout (string "        ffi_alias_cache_v_" id "_" i " = 0;\n"))))
     (buffer/push-string cout (string
       "        if (ffi_alias_installed_" id ") break;\n"
       "        if ((f->def->arity != " (a :argcount) ") ||\n"

@@ -18,7 +18,10 @@
 # truncated non-integral arguments; a kernel's boxed fallback was one
 # process-wide table owned by the main VM, so an ev/thread VM calling such a
 # kernel with 1.5, -0.0, 3e9 or NaN panicked (the fallback is now the
-# wrapper's VM-owned original, copied along when the wrapper is marshalled).
+# wrapper's VM-owned original, copied along when the wrapper is marshalled);
+# an isolated proc on a worker lane receiving a kernel panicked the same way
+# (a bare kernel crossed thread channels without its fallback, and a copy
+# decoded inside the strict proc was refused by the VM-wide table).
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
@@ -43,11 +46,11 @@
   (file/close ferr)
   [code (string (slurp out)) (string (slurp err))])
 
-(defn build [arm native?]
+(defn build [arm native? &opt src]
   (def base (string root "/" arm))
   (def env (if native? (merge run-env {"BENDER_NATIVE_EXECUTORS" "1"}) run-env))
   (def [code log err]
-    (sh-run ["./build/bender" "--aot" fixture ;(if native? ["--native"] [])
+    (sh-run ["./build/bender" "--aot" (or src fixture) ;(if native? ["--native"] [])
              "--no-auto-pgo" "--no-jit" "-c" "-o" base] env (string arm "-aot")))
   (assert (= 0 code) (string arm ": AOT C emission succeeds\n" log err))
   (def [ccode _ cerr]
@@ -94,5 +97,20 @@
 (def [cn on en] (sh-run [(nat :bin)] run-env "native-run"))
 (assert (= 0 cn) (string "native image runs\n" en))
 (assert (= ovm on) (string "native image and interpreter print identical bits" (first-diff ovm on)))
+
+# Kernels first reaching a worker lane inside an isolated proc (bare over a
+# thread channel, and in a tuple): the lane VM must install its own boxed
+# fallback although the isolated proc decodes them (test/fixtures/
+# signed-zero-iso.ben). Both regressions printed iso-error.
+(def iso-fixture "test/fixtures/signed-zero-iso.ben")
+(def [civ oiv eiv] (sh-run ["./build/bender" iso-fixture] run-env "iso-vm-run"))
+(assert (= 0 civ) (string "interpreter runs the isolated-lane fixture\n" eiv))
+(assert (has-line oiv "iso 8000000000000000 bff0000000000000") "interpreter reference for -0.0")
+(def iso-nat (build "iso-native" true iso-fixture))
+(def [cin oin ein] (sh-run [(iso-nat :bin)] run-env "iso-native-run"))
+(assert (= 0 cin) (string "isolated-lane native image runs\n" ein))
+(assert (has-line oin "iso-worker-lane true") (string "isolated proc ran on a worker lane\n" oin))
+(assert (= oiv oin) (string "isolated-lane native image and interpreter print identical bits"
+                           (first-diff oiv oin)))
 
 (end-suite)

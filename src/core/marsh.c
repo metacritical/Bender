@@ -94,8 +94,9 @@ enum {
     /* An old reader rejects this tag instead of silently losing arguments. */
     LB_FIBER_PENDING = 235,
     /* LB_UNSAFE_CFUNCTION followed by the sending VM's boxed original for
-     * that native wrapper (bender_native_leaf_original); the receiving VM
-     * installs its own copy. Unsafe (same-process) marshalling only. */
+     * that native wrapper (bender_native_leaf_original) as a length-prefixed,
+     * self-contained image; the receiving VM installs its own copy
+     * (marsh_native_original.c). Unsafe (same-process) marshalling only. */
     LB_UNSAFE_CFUNCTION_ORIGINAL = 236,
 } LeadBytes;
 
@@ -579,6 +580,12 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
         }
         if (st->rreg) {
             check = bender_table_get(st->rreg, x);
+            /* The registry is value-keyed too: a sign-different hit
+             * ([-0.0 1] against a registered [0 1]) is not a reference. */
+            if (bender_checktype(check, BENDER_SYMBOL) &&
+                    (type == BENDER_NUMBER || type == BENDER_TUPLE || type == BENDER_STRUCT) &&
+                    !bender_signed_table_hit_same(st->rreg, x))
+                check = bender_wrap_nil();
             if (bender_checktype(check, BENDER_SYMBOL)) {
                 MARK_SEEN_KEY(seen_key);
                 const uint8_t *regname = bender_unwrap_symbol(check);
@@ -757,7 +764,8 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
             int with_original = bender_checktype(original, BENDER_FUNCTION);
             pushbyte(st, with_original ? LB_UNSAFE_CFUNCTION_ORIGINAL : LB_UNSAFE_CFUNCTION);
             pushbytes(st, (uint8_t *) &cfn, sizeof(BenderCFunction));
-            if (with_original) marshal_one(st, original, flags + 1);
+            /* Self-contained image (marsh_native_original.c). */
+            if (with_original) bender_marshal_native_original(st->buf, original, flags);
             return;
         }
         case BENDER_POINTER: {
@@ -1908,13 +1916,10 @@ static const uint8_t *unmarshal_one(
             data += sizeof(BenderCFunction);
             Bender cfv = bender_wrap_cfunction(u.ptr);
             bender_v_push(st->lookup, cfv);
-            if (with_original) {
-                Bender original;
-                data = unmarshal_one(st, data, &original, flags + 1);
-                /* Keeps an already installed original; a refusal (strict or
-                 * isolated heap) only leaves the wrapper without fallback. */
-                (void) bender_native_leaf_install(u.ptr, original);
-            }
+            /* Builds and installs the VM-owned copy as a host birth, also
+             * inside a strict proc (marsh_native_original.c). */
+            if (with_original)
+                data = bender_unmarshal_native_original(u.ptr, data, st->end, flags);
             *out = cfv;
             return data;
         }

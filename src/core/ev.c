@@ -1183,7 +1183,7 @@ static inline int bender_chan_needs_pack(BenderChannel *chan) {
 static int bender_chan_pack(BenderChannel *chan, Bender *x) {
     if (!bender_chan_needs_pack(chan)) return 0;
     switch (bender_type(*x)) {
-        default: {
+        default: pack: {
             BenderBuffer *buf = bender_malloc(sizeof(BenderBuffer));
             if (NULL == buf) {
                 BENDER_OUT_OF_MEMORY;
@@ -1203,7 +1203,14 @@ static int bender_chan_pack(BenderChannel *chan, Bender *x) {
         case BENDER_NUMBER:
         case BENDER_POINTER:
         case BENDER_BOOLEAN:
+            return 0;
         case BENDER_CFUNCTION:
+            /* A native kernel wrapper is an immediate, but its boxed
+             * fallback is owned by this VM: marshal it so the receiving VM
+             * installs its own copy (marsh_native_original.c). */
+            if (bender_checktype(bender_native_leaf_original(
+                                     bender_unwrap_cfunction(*x)), BENDER_FUNCTION))
+                goto pack;
             return 0;
     }
 }

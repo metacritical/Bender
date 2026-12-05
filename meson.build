@@ -267,6 +267,7 @@ core_src = [
   'src/core/util.c',
   'src/core/value.c',
   'src/core/signed_zero.c',
+  'src/core/marsh_native_original.c',
   'src/core/vector.c',
   'src/core/vm.c',
   'src/core/vm_site_profile.c',
