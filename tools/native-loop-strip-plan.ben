@@ -76,7 +76,48 @@
 (defn- finite-constant? [x]
   (if (number? x) (if (= x x) (< (math/abs x) math/inf) false) false))
 
-(defn- run-pass [d rows h l guards header-in fresh]
+# AI-authored: slot liveness over the whole definition (live-in per pc), for
+# joins of a slot whose types differ on the incoming paths. When the slot is
+# dead at the join (every path redefines it before any read, inside or after
+# the region) its state becomes :dead: it is never read in that state, and
+# exits do not publish it (the VM never reads the frame slot before writing
+# it, so its stale value is unobservable). A live conflicting join is still
+# refused (:type-join).
+(defn- live-in [rows]
+  # Written without gensym-producing macros (loaded for every strip).
+  (def n (length rows))
+  (def live @[])
+  (var i 0)
+  (while (< i n) (array/push live @{}) (++ i))
+  (var changed true)
+  (while changed
+    (set changed false)
+    (var pc (- n 1))
+    (while (>= pc 0)
+      (def row (rows pc))
+      (def lv (live pc))
+      (def before (length lv))
+      (def succ (row :successors))
+      (var si 0)
+      (while (< si (length succ))
+        (def sc (succ si))
+        (if (< sc n)
+          (do
+            (def ks (keys (live sc)))
+            (var ki 0)
+            (while (< ki (length ks))
+              (def x (ks ki))
+              (if (lv x) nil (if (cfg/contains? (row :defs) x) nil (put lv x true)))
+              (++ ki))))
+        (++ si))
+      (def us (row :uses))
+      (var ui 0)
+      (while (< ui (length us)) (put lv (us ui) true) (++ ui))
+      (if (= before (length lv)) nil (set changed true))
+      (-- pc)))
+  live)
+
+(defn- run-pass [d rows h l guards header-in fresh live]
   (def incoming @{h (table/clone header-in)})
   (def optypes @{})
   (def before @{})
@@ -99,17 +140,19 @@
   (defn norm [slot t]
     (def g (guarded slot))
     (if g (if (nil? t) g (if (= (base-of t) g) g t)) t))
-  (defn join [old new]
+  (defn join [target old new]
     (def out @{})
     (each slot (distinct (array/concat (keys old) (keys new)))
       (def a (norm slot (old slot)))
       (def b (norm slot (new slot)))
       (cond
         (= a b) (put out slot a)
+        (if (= a :dead) true (= b :dead)) (put out slot :dead)
         (nil? a) (put out slot (lazy b))
         (nil? b) (put out slot (lazy a))
         (= (base a) (base b)) (put out slot (lazy a))
-        (error :type-join)))
+        ((live target) slot) (error :type-join)
+        (put out slot :dead)))
     out)
   (var pc h)
   (while (<= pc l)
@@ -157,7 +200,7 @@
       (cond
         (= pc l) (if (= target h) nil (array/push exits [pc target st]))
         (<= h target l)
-        (put incoming target (if (incoming target) (join (incoming target) st) (table/clone st)))
+        (put incoming target (if (incoming target) (join target (incoming target) st) (table/clone st)))
         (array/push exits [pc target st])))
     (++ pc))
   {:optypes optypes :before before :after after :exits exits :latch (after l)})
@@ -208,14 +251,15 @@
 
 (defn- solve [d rows h l]
   (def guards (receivers rows h l))
+  (def live (live-in rows))
   (var result nil)
   (var rounds 0)
   (while (nil? result)
     (++ rounds)
     (check (<= rounds 80) :guard-nonconvergence)
     (def fresh @{})
-    (def a (run-pass d rows h l guards (table/clone guards) fresh))
-    (def b (if (empty? fresh) (run-pass d rows h l guards (a :latch) fresh) nil))
+    (def a (run-pass d rows h l guards (table/clone guards) fresh live))
+    (def b (if (empty? fresh) (run-pass d rows h l guards (a :latch) fresh live) nil))
     (if (empty? fresh)
       (do
         (check (deep= (a :latch) (b :latch)) :loop-state-unstable)

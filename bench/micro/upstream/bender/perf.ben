@@ -7,10 +7,14 @@
 #
 # The in-process timing loop mirrors the upstream `@timeit` macro: one warm-up
 # pass is discarded, then NITER timed passes are run and the minimum kept.
-# `matrix_multiply` uses CBLAS (Accelerate on Darwin, OpenBLAS elsewhere) so it
-# is compared against the BLAS-based ports rather than against a naive loop.
-# `matrix_statistics` uses explicit loops, the same algorithm the JavaScript
-# port uses; Julia and Python delegate that benchmark to BLAS.
+# `matrix_statistics` and `matrix_multiply` mirror julia/perf.jl with Bender's
+# built-in linalg library (Bender code precompiled into libbender; no FFI, no
+# BLAS). linalg's evaluation order is its own documented contract (C[i,j] is
+# the naive fold over k; sums have a fixed order), so these check values are
+# linalg's, regenerated from the interpreter running the same code.
+# `matrix_statistics_loops` keeps the earlier explicit-loop port (the
+# algorithm of the JavaScript port) as an extra Bender-only row that tracks
+# the compiler on scalar loops; it is printed after the eight upstream rows.
 
 (def NITER 5)
 (defn clock [] (os/clock :monotonic))
@@ -26,7 +30,9 @@
     (gccollect))
   (printf "bender,%s,%.6f" name (* 1000.0 best))
   (when (os/getenv "BENDER_MICRO_CHECK_FILE")
-    (printf "check,%s,%.17g" name check))
+    (if (indexed? check)
+      (printf "check,%s,%s" name (string/join (map |(string/format "%.17g" $) check) ";"))
+      (printf "check,%s,%.17g" name check)))
   (flush))
 
 # ------------------------------------------------------------- fibonacci ---
@@ -167,7 +173,7 @@
     (+= s (* d d)))
   (math/sqrt (/ s (- (length x) 1))))
 
-(defn randmatstat [t]
+(defn randmatstat-loops [t]
   (def rng (math/rng 1776))
   (def st (randn-state))
   (def v (array/new-filled t 0.0))
@@ -194,31 +200,33 @@
     (put w it (trace4 (gram! (array/new-filled 100 0.0) Q 10 10) 10)))
   (/ (sample-std v) (mean v)))
 
-# --------------------------------------------------- matrix multiply BLAS --
-(def blas-lib (or (os/getenv "BENDER_BLAS_LIB")
-                  "/System/Library/Frameworks/Accelerate.framework/Accelerate"))
-# Resolve once when the program starts. ffi/defbind expects its context
-# during macro expansion; an offline image cannot serialize that live symbol.
-(def blas (ffi/native blas-lib))
-(def dgemm-ptr (assert (ffi/lookup blas "cblas_dgemm") "missing cblas_dgemm"))
-(def dgemm-sig (ffi/signature :default :void
-  :int :int :int :int :int :int :double :ptr :int :ptr :int :double :ptr :int))
-(defn cblas_dgemm [order transa transb m n k alpha a lda b ldb beta c ldc]
-  (ffi/call dgemm-ptr dgemm-sig order transa transb m n k alpha a lda b ldb beta c ldc))
+# ------------------------------------------- matrix statistics (linalg) ---
+# julia/perf.jl randmatstat: four 5x5 randn matrices per iteration,
+# P = [a b c d], Q = [a b; c d], v[i] = tr((P'P)^4), w[i] = tr((Q'Q)^4),
+# returning (std(v)/mean(v), std(w)/mean(w)). The loop body is one lazy
+# linalg graph run t times by linalg/map-eval (iteration i draws and computes
+# exactly what the i-th pass of an eager loop would).
+(defn randmatstat [t]
+  (def n 5)
+  (def [v w]
+    (linalg/map-eval
+      (fn []
+        (def a (linalg/randn n n))
+        (def b (linalg/randn n n))
+        (def c (linalg/randn n n))
+        (def d (linalg/randn n n))
+        (def P (linalg/hcat a b c d))
+        (def Q (linalg/vcat (linalg/hcat a b) (linalg/hcat c d)))
+        [(linalg/trace (linalg/pow (linalg/matmul (linalg/transpose P) P) 4))
+         (linalg/trace (linalg/pow (linalg/matmul (linalg/transpose Q) Q) 4))])
+      t))
+  [(/ (linalg/std v) (linalg/mean v)) (/ (linalg/std w) (linalg/mean w))])
 
-(defn buffer-rand! [buf n rng]
-  (for _ 0 n (buffer/push-float64 buf :native (math/rng-uniform rng)))
-  buf)
-
+# ------------------------------------------------- matrix multiply (linalg) --
+# julia/perf.jl: rand(1000,1000) * rand(1000,1000); the check is C[1,1].
 (defn randmatmul [n]
-  (def rng (math/rng 1776))
-  (def count (* n n))
-  (def a (buffer-rand! (buffer/new (* count 8)) count rng))
-  (def b (buffer-rand! (buffer/new (* count 8)) count rng))
-  (def c (buffer/new (* count 8)))
-  (for _ 0 count (buffer/push-float64 c :native 0.0))
-  (cblas_dgemm 102 111 111 n n n 1.0 a n b n 0.0 c n)
-  (ffi/read :double c 0))
+  (def c (linalg/matmul (linalg/rand n n) (linalg/rand n n)))
+  (linalg/at c 0 0))
 
 # ---------------------------------------------------------------- print ---
 (def print-path (os/getenv "BENDER_MICRO_CHECK_FILE" "/dev/null"))
@@ -243,7 +251,8 @@
   (timeit "iteration_pi_sum" pisum)
   (timeit "matrix_statistics" (fn [] (randmatstat 1000)))
   (timeit "matrix_multiply" (fn [] (randmatmul 1000)))
-  (timeit "print_to_file" (fn [] (printfd 100000))))
+  (timeit "print_to_file" (fn [] (printfd 100000)))
+  (timeit "matrix_statistics_loops" (fn [] (randmatstat-loops 1000))))
 
 (main)
 (os/exit 0)

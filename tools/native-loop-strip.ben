@@ -74,7 +74,8 @@
   (each slot (p :written)
     (def t0 (st slot))
     (def t (if (lsp/base-of t0) (lsp/base-of t0) t0))
-    (if t (array/push lines (string (if (lsp/base-of t0) (string "if (nxls_w" slot "_) ") "")
+    # :dead (tools/native-loop-strip-plan.ben): never read again, not published.
+    (if (if t (not= t :dead) false) (array/push lines (string (if (lsp/base-of t0) (string "if (nxls_w" slot "_) ") "")
                                     "s[" slot "] = "
                                     (if (= t :num) "bender_wrap_number(" "bender_wrap_boolean(")
                                     (local slot t) ");"))))

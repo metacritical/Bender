@@ -1,0 +1,245 @@
+# AI-authored: the linalg tensor core (docs/internals/linalg-design.md).
+#
+# A tensor is a table {:linalg/tensor true :dtype :f64|:f32 :data tvec
+# :shape (tuple) :strides (tuple, in elements) :offset n :device kw}.
+# Views (transpose, slices, reshape of contiguous data, broadcasting) share
+# :data. Matrices are the 2-D case. A lazy graph node (graph.ben) carries
+# :linalg/node instead of :data and is evaluated by linalg/eval.
+
+(var- la-attached false)
+(def- la-counters @{:crossings 0 :evals 0 :map-evals 0})
+# Late-bound entries of later modules (graph.ben, linalg.ben): no forward
+# references at compile time.
+(def- la-late @{})
+
+(defn- la-attach []
+  # Bind this VM's linalg kernels to the native code precompiled into
+  # libbender (no-op without the native executor tier). Once per VM.
+  (set la-attached true)
+  (linalg/native-attach (la-late :roots)))
+
+(defn- la-cross []
+  # One entry into the library (the debug crossing counter, linalg/stats).
+  (put la-counters :crossings (+ 1 (la-counters :crossings))))
+
+(defn- la-dtype-ok [dt]
+  (if (or (= dt :f64) (= dt :f32)) dt (errorf "linalg: unsupported dtype %v (expected :f64 or :f32)" dt)))
+
+(defn- la-alloc [dtype n]
+  (if (= dtype :f32) (float-array n) (double-array n)))
+
+(defn- la-numel-of [shape]
+  (var n 1)
+  (each d shape (set n (* n d)))
+  n)
+
+(defn- la-row-major [shape]
+  (def nd (length shape))
+  (def st (array/new-filled nd 1))
+  (var s 1)
+  (var i (- nd 1))
+  (while (>= i 0)
+    (put st i s)
+    (set s (* s (shape i)))
+    (-- i))
+  (tuple ;st))
+
+(defn- la-make [dtype data shape strides offset device]
+  (unless la-attached (la-attach))
+  @{:linalg/tensor true :dtype dtype :data data :shape shape :strides strides
+    :offset offset :device device})
+
+(defn- la-new [dtype shape device]
+  (la-make dtype (la-alloc dtype (la-numel-of shape)) shape (la-row-major shape) 0 device))
+
+(defn linalg/tensor?
+  "True when x is a linalg tensor (concrete or lazy)."
+  [x]
+  (and (table? x) (or (get x :linalg/tensor) (get x :linalg/node)) true))
+
+(defn- la-check-dim [d]
+  (unless (and (number? d) (= d (math/floor d)) (>= d 0))
+    (errorf "linalg: bad dimension %v" d))
+  d)
+
+(defn- la-parse-args [args]
+  # Leading dimensions (numbers, or one tuple/array), then keyword options.
+  (var i 0)
+  (def dims @[])
+  (if (and (> (length args) 0) (indexed? (args 0)))
+    (do (each d (args 0) (array/push dims (la-check-dim d))) (set i 1))
+    (while (and (< i (length args)) (number? (args i)))
+      (array/push dims (la-check-dim (args i)))
+      (++ i)))
+  (def opts @{})
+  (while (< i (length args))
+    (unless (and (keyword? (args i)) (< (+ i 1) (length args)))
+      (errorf "linalg: expected dimensions then :key value options, got %v" args))
+    (put opts (args i) (args (+ i 1)))
+    (+= i 2))
+  [(tuple ;dims) opts])
+
+(defn- la-opt-dtype [opts] (la-dtype-ok (or (opts :dtype) :f64)))
+(defn- la-opt-device [opts] (linalg/resolve-device (or (opts :device) :auto)))
+
+(defn linalg/zeros
+  ``(linalg/zeros dims... &keys :dtype :device) - a zero tensor. Dimensions
+  are integers or one tuple; :dtype is :f64 (default) or :f32; :device is
+  :auto (default) or a device name (linalg/devices).``
+  [& args]
+  (la-cross)
+  (def [shape opts] (la-parse-args args))
+  (la-new (la-opt-dtype opts) shape (la-opt-device opts)))
+
+(defn linalg/fill
+  "(linalg/fill value dims... &keys :dtype :device) - a tensor filled with value."
+  [value & args]
+  (la-cross)
+  (def [shape opts] (la-parse-args args))
+  (def dt (la-opt-dtype opts))
+  (def n (la-numel-of shape))
+  (la-make dt (if (= dt :f32) (float-array n value) (double-array n value))
+           shape (la-row-major shape) 0 (la-opt-device opts)))
+
+(defn linalg/ones
+  "(linalg/ones dims... &keys :dtype :device) - a tensor of ones."
+  [& args]
+  (linalg/fill 1.0 ;args))
+
+(defn linalg/eye
+  "(linalg/eye n &keys :dtype :device) - the n x n identity matrix."
+  [n & args]
+  (def t (linalg/zeros n n ;args))
+  (def d (t :data))
+  (for i 0 n (put d (* i (+ n 1)) 1.0))
+  t)
+
+(defn linalg/rand
+  ``(linalg/rand dims... &keys :rng :dtype :device) - uniform (0,1) numbers
+  from a linalg stream (default linalg/default-rng), row-major order.``
+  [& args]
+  (def [shape opts] (la-parse-args args))
+  (if (dyn :linalg/lazy) (break ((la-late :rng-node) :rand shape opts)))
+  (la-cross)
+  (def t (la-new (la-opt-dtype opts) shape (la-opt-device opts)))
+  (rng-fill-uniform! (or (opts :rng) (linalg/default-rng)) (t :data) 0 (la-numel-of shape) 1.0 0.0)
+  t)
+
+(defn linalg/randn
+  ``(linalg/randn dims... &keys :rng :dtype :device) - standard normal numbers
+  (ziggurat over the stream's uniforms), row-major order.``
+  [& args]
+  (def [shape opts] (la-parse-args args))
+  (if (dyn :linalg/lazy) (break ((la-late :rng-node) :randn shape opts)))
+  (la-cross)
+  (def t (la-new (la-opt-dtype opts) shape (la-opt-device opts)))
+  (def n (la-numel-of shape))
+  (if (= :f64 (t :dtype))
+    (rng-fill-normal! (or (opts :rng) (linalg/default-rng)) (t :data) 0 n 1.0 0.0)
+    (do
+      (def tmp (double-array n))
+      (rng-fill-normal! (or (opts :rng) (linalg/default-rng)) tmp 0 n 1.0 0.0)
+      (put t :data (tvec/convert tmp :f32))))
+  t)
+
+(defn- la-flatten-into [x acc shape depth]
+  (if (indexed? x)
+    (do
+      (if (= depth (length shape))
+        (array/push shape (length x))
+        (unless (= (shape depth) (length x)) (error "linalg/tensor: ragged nested input")))
+      (each y x (la-flatten-into y acc shape (+ depth 1))))
+    (do
+      (unless (number? x) (errorf "linalg/tensor: expected numbers, got %v" x))
+      (unless (= depth (length shape)) (error "linalg/tensor: ragged nested input"))
+      (array/push acc x))))
+
+(defn linalg/tensor
+  ``(linalg/tensor nested &keys :dtype :device) - a tensor from nested
+  arrays/tuples of numbers (the nesting gives the shape), or from a tvec
+  (1-D, copied).``
+  [x & args]
+  (la-cross)
+  (def [_ opts] (la-parse-args args))
+  (def dt (la-opt-dtype opts))
+  (if (= :core/tvec (type x))
+    (let [n (length x) d (la-alloc dt n)]
+      (for i 0 n (put d i (get x i)))
+      (la-make dt d [n] [1] 0 (la-opt-device opts)))
+    (let [acc @[] shape @[]]
+      (la-flatten-into x acc shape 0)
+      (def d (if (= dt :f32) (float-array acc) (double-array acc)))
+      (la-make dt d (tuple ;shape) (la-row-major shape) 0 (la-opt-device opts)))))
+
+(defn linalg/from-array
+  ``(linalg/from-array flat dims... &keys :dtype :device) - a tensor from a
+  flat row-major array, tuple or tvec of numbers.``
+  [flat & args]
+  (la-cross)
+  (def [shape opts] (la-parse-args args))
+  (def n (la-numel-of shape))
+  (unless (= n (length flat)) (errorf "linalg/from-array: %d values for shape %v" (length flat) shape))
+  (def dt (la-opt-dtype opts))
+  (def d (la-alloc dt n))
+  (for i 0 n (put d i (get flat i)))
+  (la-make dt d shape (la-row-major shape) 0 (la-opt-device opts)))
+
+(defn linalg/shape "The shape tuple of a tensor." [t] (t :shape))
+(defn linalg/ndim "The number of dimensions of a tensor." [t] (length (t :shape)))
+(defn linalg/numel "The number of elements of a tensor." [t] (la-numel-of (t :shape)))
+(defn linalg/dtype "The element type of a tensor (:f64 or :f32)." [t] (t :dtype))
+(defn linalg/device "The device a tensor lives on." [t] (t :device))
+
+(defn- la-contig? [t]
+  (and (t :data) (deep= (t :strides) (la-row-major (t :shape)))))
+
+(defn- la-flat-index [t idx]
+  (def shape (t :shape))
+  (def st (t :strides))
+  (unless (= (length idx) (length shape))
+    (errorf "linalg: %d indices for a %d-d tensor" (length idx) (length shape)))
+  (var o (t :offset))
+  (for k 0 (length idx)
+    (def i (idx k))
+    (unless (and (number? i) (= i (math/floor i)) (>= i 0) (< i (shape k)))
+      (errorf "linalg: index %v out of range for dimension %d of size %d" i k (shape k)))
+    (+= o (* i (st k))))
+  o)
+
+(defn linalg/at
+  "(linalg/at t i j ...) - one element of a concrete tensor."
+  [t & idx]
+  (def c ((la-late :eval) t))
+  (get (c :data) (la-flat-index c idx)))
+
+(defn linalg/set-at!
+  "(linalg/set-at! t value i j ...) - store one element; returns t."
+  [t value & idx]
+  (put (t :data) (la-flat-index t idx) value)
+  t)
+
+# Block sizes: KC (multiple of 4) keeps a k-panel of B in L2, NC keeps the
+# rows of B touched by one pass in L1. From linalg/cpu-info, once per VM.
+(var- la-blocks nil)
+(defn- la-block-sizes []
+  (when (nil? la-blocks)
+    (def ci (linalg/cpu-info))
+    (def l1 (max 32768 (or (ci :l1d) 65536)))
+    (def l2 (max 262144 (or (ci :l2) 4194304)))
+    # 4 rows of B and 4 rows of C per pass in half of L1.
+    (def nc (max 64 (* 16 (math/floor (/ (/ l1 2) (* 8 8 16))))))
+    # A k-panel of B (KC x NC doubles) in a quarter of L2.
+    (def kc (max 64 (* 4 (math/floor (/ (/ l2 4) (* 8 nc 4))))))
+    (set la-blocks {:kc kc :nc nc :cores (max 1 (or (ci :perf-cores) 1))}))
+  la-blocks)
+
+(defn- la-threads [req work rows]
+  # Automatic: one thread below ~3e7 flops (thread start-up and
+  # synchronization would dominate), else the performance cores, at most
+  # one per 16 rows. :threads n caps it. The result never changes with it.
+  (def cores ((la-block-sizes) :cores))
+  (cond
+    req (max 1 (min req cores (math/ceil (/ rows 4))))
+    (< work 3e7) 1
+    (max 1 (min cores (math/floor (/ rows 16))))))
+

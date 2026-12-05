@@ -380,6 +380,7 @@ void bender_lib_array(BenderTable *env);
 void bender_lib_tuple(BenderTable *env);
 void bender_lib_buffer(BenderTable *env);
 void bender_lib_tvec(BenderTable *env);
+void bender_lib_linalg(BenderTable *env);
 void bender_lib_table(BenderTable *env);
 void bender_lib_struct(BenderTable *env);
 void bender_lib_fiber(BenderTable *env);

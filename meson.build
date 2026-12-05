@@ -136,6 +136,7 @@ core_headers = [
   'src/core/tvec_inline.h',
   'src/core/tvec_store.h',
   'src/core/tvec_native.h',
+  'src/core/linalg_rt.h',
   'src/core/vm_tvec.h',
   'src/core/tvec_lib.h',
   'src/core/tvec_marshal.h',
@@ -283,7 +284,10 @@ core_src = [
   'src/core/native_inline.c',
   'src/core/native_spec.c',
   'src/core/quantum_refill.c',
-  'src/core/quantum_auto.c'
+  'src/core/quantum_auto.c',
+  'src/core/linalg_rt.c',
+  'src/core/linalg_pool.c',
+  'src/core/linalg_native_gen.c'
 ]
 
 boot_src = [

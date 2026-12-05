@@ -22,8 +22,9 @@
 #  - no array written by the kernel overlaps another receiver's accessed
 #    range (byte ranges, so views and the same tvec passed twice are caught);
 #    otherwise the per-iteration strip runs the loop in order (scalar
-#    fallback). A receiver read and written in the body must use one index
-#    expression, so each iteration touches only its own elements;
+#    fallback). Distinct index expressions on a written receiver must have
+#    pairwise disjoint ranges [base, base+m) (else the scalar fallback), so
+#    each iteration touches only its own elements;
 #  - the m latch crossings fit in the strip's current chunk (m <= cap - done),
 #    so polls stay exact; when the m-th crossing is the chunk's last one the
 #    strip continues at its chunk end exactly as after the scalar latch (the
@@ -55,12 +56,16 @@
   out)
 
 (defn- index-expr [idx written op args]
-  # Affine iv expressions: [invariant-slot-or-nil offset].
+  # Affine iv expressions: [invariant-slot-or-nil offset]; [:k v] is the
+  # integer constant v loaded by ldi in the body (a key offset too wide for
+  # an addim immediate), never a key by itself.
   (def a (idx (args 1)))
   (cond
     (= op 'add)
     (do (def b (idx (args 2)))
       (cond
+        (and a (not= :k (a 0)) b (= :k (b 0))) [(a 0) (+ (a 1) (b 1))]
+        (and b (not= :k (b 0)) a (= :k (a 0))) [(b 0) (+ (b 1) (a 1))]
         (and a (nil? (a 0)) (not (written (args 2)))) [(args 2) (a 1)]
         (and b (nil? (b 0)) (not (written (args 1)))) [(args 1) (b 1)]
         nil))
@@ -105,7 +110,7 @@
     (var expr nil)
     (cond
       (or (lsp/binary-ops op) (lsp/immediate-ops op)) (set expr (index-expr idx written op args))
-      (= op 'ldi) nil
+      (= op 'ldi) (if (and (int? (args 1)) (<= (math/abs (args 1)) 1073741824)) (set expr [:k (args 1)]))
       (= op 'ldc) (put consts (args 1) true)
       (= op 'movn)
       (do (unless (= :num ((((p :a) :optypes) pc) 0)) (error :move-type))
@@ -113,25 +118,35 @@
       (or (= op 'get) (= op 'in))
       (do (unless (typed? p (args 1)) (error :receiver))
         (def e (idx (args 2)))
-        (unless e (error :key))
+        (unless (and e (not= :k (e 0))) (error :key))
         (put access pc [(args 1) e :read]))
       (= op 'put)
       (do (unless (typed? p (args 0)) (error :receiver))
         (def e (idx (args 1)))
-        (unless e (error :key))
+        (unless (and e (not= :k (e 0))) (error :key))
         (put access pc [(args 0) e :write]))
       (error (keyword "op-" op)))
     (if dst (put idx dst expr)))
   (if (empty? access) (error :no-access))
   (def wexpr @{})
   (eachp [_ [rc e mode]] access (if (= mode :write) (put wexpr rc e)))
-  (eachp [_ [rc e _]] access
-    (if (wexpr rc) (unless (deep= (wexpr rc) e) (error :write-dependence))))
   (def exprs (sort (distinct (map (fn [[rc e _]] [rc ;e]) (values access)))))
+  # A written receiver accessed through several index expressions (rows of
+  # one matrix): the kernel runs only when the expressions' element ranges
+  # [base, base+m) are pairwise disjoint (checked at run time, :disjoint),
+  # so every element is touched through one expression only and every
+  # dependence stays inside one iteration, in program order.
+  (def disjoint @[])
+  (each rc (sort (keys wexpr))
+    (def es (filter |(= (first $) rc) exprs))
+    (for i 0 (length es)
+      (for j (+ i 1) (length es)
+        (array/push disjoint [(index-of (es i) exprs) (index-of (es j) exprs)]))))
   {:iv iv :t t :bound (if (= hop 'lt) bnd nil) :imm (if (= hop 'ltim) bnd nil)
    :body body :access access :exprs exprs
    :recvs (sort (distinct (map first (values access))))
    :written-recvs (sort (keys wexpr))
+   :disjoint disjoint
    :locals (sort (keys locals))
    :defined (sort (filter |(written $) (keys locals)))
    :consts (sort (keys consts))
@@ -247,6 +262,8 @@
         (out "        " b " = (int64_t)nxlv_x_ + nxlv_j0_ + (" (string c) "); else nxlv_ok_ = 0; }"))
       (out "    " b " = nxlv_j0_ + (" (string c) ");"))
     (out "    if (nxlv_ok_ && !(" b " >= 0 && " b " + nxlv_m_ <= nxls_n" rc "_)) nxlv_ok_ = 0;"))
+  (each [i j] (k :disjoint)
+    (out "    if (nxlv_ok_ && nxlv_b" i "_ < nxlv_b" j "_ + nxlv_m_ && nxlv_b" j "_ < nxlv_b" i "_ + nxlv_m_) nxlv_ok_ = 0;"))
   # Aliasing: a written receiver's range must not overlap any other
   # receiver's accessed range (compared as byte addresses).
   (each w (k :written-recvs)

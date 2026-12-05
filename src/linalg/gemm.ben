@@ -1,0 +1,296 @@
+# AI-authored: GEMM and friends, written in Bender (docs/internals/linalg-design.md).
+#
+# Contract: C[i,j] is the left fold over k = 0, 1, ... of acc + A[i,k]*B[k,j]
+# starting from +0.0 - exactly what a naive Bender triple loop computes - for
+# f64 and f32 alike, on every blocking and thread count. Speed comes from
+# the loop structure, not from reordering: register blocks of 4 rows of C
+# times 4 values of k (the 16 A values live in locals), an innermost loop
+# over j that the AOT compiler vectorizes (each lane is a different C[i,j],
+# so lanes never reorder a sum), cache blocking of k (KC) and j (NC) chosen
+# from the cache sizes detected at startup (linalg/cpu-info). Operands are
+# packed (copied row-major) only when they are strided views. f32 stores
+# after every k, as the VM rounds each f32 store.
+
+# 4 rows of C x 4 k per pass. Row r of C starts at c_r (+ j); the A value
+# (r, k) is a[a_r + k*sa]; B row k starts at bo + k*ldb (+ j). k1-k0 % 4 = 0.
+(defn- la-k44 {:hint {:params [:f64-array :long :long :long :long :f64-array :long :long :long :long :long :f64-array :long :long :long :long :long :long]}}
+  [c c0 c1 c2 c3 a a0 a1 a2 a3 sa b bo ldb k0 k1 j0 j1]
+  (var k k0)
+  (while (< k k1)
+    (def q0 (* k sa)) (def q1 (+ q0 sa)) (def q2 (+ q1 sa)) (def q3 (+ q2 sa))
+    (def x00 (get a (+ a0 q0))) (def x01 (get a (+ a0 q1))) (def x02 (get a (+ a0 q2))) (def x03 (get a (+ a0 q3)))
+    (def x10 (get a (+ a1 q0))) (def x11 (get a (+ a1 q1))) (def x12 (get a (+ a1 q2))) (def x13 (get a (+ a1 q3)))
+    (def x20 (get a (+ a2 q0))) (def x21 (get a (+ a2 q1))) (def x22 (get a (+ a2 q2))) (def x23 (get a (+ a2 q3)))
+    (def x30 (get a (+ a3 q0))) (def x31 (get a (+ a3 q1))) (def x32 (get a (+ a3 q2))) (def x33 (get a (+ a3 q3)))
+    (def b0 (+ bo (* k ldb))) (def b1 (+ b0 ldb)) (def b2 (+ b1 ldb)) (def b3 (+ b2 ldb))
+    (for j j0 j1
+      (put c (+ c0 j) (+ (+ (+ (+ (get c (+ c0 j)) (* x00 (get b (+ b0 j)))) (* x01 (get b (+ b1 j)))) (* x02 (get b (+ b2 j)))) (* x03 (get b (+ b3 j)))))
+      (put c (+ c1 j) (+ (+ (+ (+ (get c (+ c1 j)) (* x10 (get b (+ b0 j)))) (* x11 (get b (+ b1 j)))) (* x12 (get b (+ b2 j)))) (* x13 (get b (+ b3 j)))))
+      (put c (+ c2 j) (+ (+ (+ (+ (get c (+ c2 j)) (* x20 (get b (+ b0 j)))) (* x21 (get b (+ b1 j)))) (* x22 (get b (+ b2 j)))) (* x23 (get b (+ b3 j)))))
+      (put c (+ c3 j) (+ (+ (+ (+ (get c (+ c3 j)) (* x30 (get b (+ b0 j)))) (* x31 (get b (+ b1 j)))) (* x32 (get b (+ b2 j)))) (* x33 (get b (+ b3 j))))))
+    (+= k 4))
+  c)
+
+# 1 row of C x 4 k per pass.
+(defn- la-k14 {:hint {:params [:f64-array :long :f64-array :long :long :f64-array :long :long :long :long :long :long]}}
+  [c c0 a a0 sa b bo ldb k0 k1 j0 j1]
+  (var k k0)
+  (while (< k k1)
+    (def q0 (* k sa))
+    (def x0 (get a (+ a0 q0))) (def x1 (get a (+ a0 q0 sa))) (def x2 (get a (+ a0 q0 sa sa))) (def x3 (get a (+ a0 q0 sa sa sa)))
+    (def b0 (+ bo (* k ldb))) (def b1 (+ b0 ldb)) (def b2 (+ b1 ldb)) (def b3 (+ b2 ldb))
+    (for j j0 j1
+      (put c (+ c0 j) (+ (+ (+ (+ (get c (+ c0 j)) (* x0 (get b (+ b0 j)))) (* x1 (get b (+ b1 j)))) (* x2 (get b (+ b2 j)))) (* x3 (get b (+ b3 j))))))
+    (+= k 4))
+  c)
+
+# 1 row of C x 1 k per pass (any k count).
+(defn- la-k11 {:hint {:params [:f64-array :long :f64-array :long :long :f64-array :long :long :long :long :long :long]}}
+  [c c0 a a0 sa b bo ldb k0 k1 j0 j1]
+  (for k k0 k1
+    (def x (get a (+ a0 (* k sa))))
+    (def b0 (+ bo (* k ldb)))
+    (for j j0 j1 (put c (+ c0 j) (+ (get c (+ c0 j)) (* x (get b (+ b0 j)))))))
+  c)
+
+# f32: 4 rows of C x 1 k per pass, stored after every k.
+(defn- la-k41s {:hint {:params [:f32-array :long :long :long :long :f32-array :long :long :long :long :long :f32-array :long :long :long :long :long :long]}}
+  [c c0 c1 c2 c3 a a0 a1 a2 a3 sa b bo ldb k0 k1 j0 j1]
+  (for k k0 k1
+    (def q (* k sa))
+    (def x0 (get a (+ a0 q))) (def x1 (get a (+ a1 q))) (def x2 (get a (+ a2 q))) (def x3 (get a (+ a3 q)))
+    (def b0 (+ bo (* k ldb)))
+    (for j j0 j1
+      (def y (get b (+ b0 j)))
+      (put c (+ c0 j) (+ (get c (+ c0 j)) (* x0 y)))
+      (put c (+ c1 j) (+ (get c (+ c1 j)) (* x1 y)))
+      (put c (+ c2 j) (+ (get c (+ c2 j)) (* x2 y)))
+      (put c (+ c3 j) (+ (get c (+ c3 j)) (* x3 y)))))
+  c)
+(defn- la-k11s {:hint {:params [:f32-array :long :f32-array :long :long :f32-array :long :long :long :long :long :long]}}
+  [c c0 a a0 sa b bo ldb k0 k1 j0 j1]
+  (for k k0 k1
+    (def x (get a (+ a0 (* k sa))))
+    (def b0 (+ bo (* k ldb)))
+    (for j j0 j1 (put c (+ c0 j) (+ (get c (+ c0 j)) (* x (get b (+ b0 j)))))))
+  c)
+
+(defn- la-gemm-block64 [c co ldc a ao sa lda b bo ldb m i0 i1 k0 k1 j0 j1 sym]
+  # C rows [i0, i1) += A[i, k0..k1) * B[k0..k1, j0..j1). With sym, only
+  # columns j >= the block's first row are computed (upper triangle).
+  (def k4 (+ k0 (* 4 (math/floor (/ (- k1 k0) 4)))))
+  (var i i0)
+  (while (< i i1)
+    (def jj (if sym (max j0 i) j0))
+    (if (< jj j1)
+      (if (<= (+ i 4) i1)
+        (do
+          (def c0 (+ co (* i ldc))) (def a0 (+ ao (* i lda)))
+          (if (< k0 k4)
+            (la-k44 c c0 (+ c0 ldc) (+ c0 ldc ldc) (+ c0 ldc ldc ldc)
+                    a a0 (+ a0 lda) (+ a0 lda lda) (+ a0 lda lda lda) sa
+                    b bo ldb k0 k4 jj j1))
+          (if (< k4 k1)
+            (for r 0 4
+              (la-k11 c (+ c0 (* r ldc)) a (+ a0 (* r lda)) sa b bo ldb k4 k1 jj j1))))
+        (do
+          (def c0 (+ co (* i ldc))) (def a0 (+ ao (* i lda)))
+          (for r 0 (- i1 i)
+            (if (< k0 k4) (la-k14 c (+ c0 (* r ldc)) a (+ a0 (* r lda)) sa b bo ldb k0 k4 jj j1))
+            (if (< k4 k1) (la-k11 c (+ c0 (* r ldc)) a (+ a0 (* r lda)) sa b bo ldb k4 k1 jj j1))))))
+    (+= i 4))
+  c)
+
+(defn- la-gemm-block32 [c co ldc a ao sa lda b bo ldb m i0 i1 k0 k1 j0 j1 sym]
+  (var i i0)
+  (while (< i i1)
+    (def jj (if sym (max j0 i) j0))
+    (if (< jj j1)
+      (if (<= (+ i 4) i1)
+        (do
+          (def c0 (+ co (* i ldc))) (def a0 (+ ao (* i lda)))
+          (la-k41s c c0 (+ c0 ldc) (+ c0 ldc ldc) (+ c0 ldc ldc ldc)
+                   a a0 (+ a0 lda) (+ a0 lda lda) (+ a0 lda lda lda) sa
+                   b bo ldb k0 k1 jj j1))
+        (for r 0 (- i1 i)
+          (la-k11s c (+ co (* (+ i r) ldc)) a (+ ao (* (+ i r) lda)) sa b bo ldb k0 k1 jj j1))))
+    (+= i 4))
+  c)
+
+(defn- la-mirror! [c co ldc n]
+  # Copy the upper triangle onto the lower one (C[j,i] = C[i,j], j > i).
+  (for i 1 n
+    (for j 0 i (put c (+ co (* i ldc) j) (get c (+ co (* j ldc) i)))))
+  c)
+
+(defn- la-gemm-rows [f64 c a ao sa lda b bo ldb m n p sym i0 i1]
+  # Rows [i0, i1) of c (fresh, zeroed, m x n row-major) += A * B. A element
+  # (i,k) = a[ao + i*lda + k*sa], B element (k,j) = b[bo + k*ldb + j]. sym:
+  # the product is symmetric with identical products in C[i,j] and C[j,i]
+  # (gram, square of a symmetric matrix): only the upper triangle is
+  # computed (la-mirror! completes it). Row ranges are disjoint per task, so
+  # the result does not depend on how rows are split among threads.
+  (def bs (la-block-sizes))
+  (def kc (bs :kc)) (def nc (bs :nc))
+  (var j0 0)
+  (while (< j0 n)
+    (def j1 (min n (+ j0 nc)))
+    (def r1 (if (= sym 1) (min i1 j1) i1))
+    (when (< i0 r1)
+      (var k0 0)
+      (while (< k0 p)
+        (def k1 (min p (+ k0 kc)))
+        (if (= f64 1)
+          (la-gemm-block64 c 0 n a ao sa lda b bo ldb m i0 r1 k0 k1 j0 j1 (= sym 1))
+          (la-gemm-block32 c 0 n a ao sa lda b bo ldb m i0 r1 k0 k1 j0 j1 (= sym 1)))
+        (set k0 k1)))
+    (set j0 j1))
+  c)
+
+(defn linalg/gemm-task
+  "Internal: one worker task of a threaded matmul (rows [i0, i1) of C)."
+  [f64 c a ao sa lda b bo ldb m n p sym i0 i1]
+  (unless la-attached (la-attach))
+  (la-gemm-rows f64 c a ao sa lda b bo ldb m n p sym i0 i1)
+  nil)
+
+(defn- la-gemm-raw [dt c a ao sa lda b bo ldb m n p sym threads]
+  (def f64 (if (= dt :f64) 1 0))
+  (def t (la-threads threads (* 2 m n p) m))
+  # The upper-triangle-plus-mirror path wins single-threaded only: equal row
+  # chunks over a triangle balance badly and the mirror is serial, so a
+  # threaded symmetric product just computes the full (bit-identical) result.
+  (def sym (and sym (= t 1)))
+  (def sy (if sym 1 0))
+  (if (= t 1)
+    (la-gemm-rows f64 c a ao sa lda b bo ldb m n p sy 0 m)
+    (do
+      # About four row chunks (multiples of 4 rows) per thread; workers take
+      # them in order as they free up.
+      (def chunk (* 4 (math/ceil (/ m (* 16 t)))))
+      (def tasks @[])
+      (var i 0)
+      (while (< i m)
+        (array/push tasks [f64 c a ao sa lda b bo ldb m n p sy i (min m (+ i chunk))])
+        (+= i chunk))
+      (unless (linalg/parallel 'linalg/gemm-task tasks t)
+        (each tk tasks (la-gemm-rows ;tk)))))
+  (if sym (la-mirror! c 0 n n))
+  c)
+
+(defn- la-sym-row64 {:hint {:params [:f64-array :long :long :long :long :long] :returns :long}}
+  [d ra sa rb sb m]
+  # How many of the pairs d[ra + j*sa], d[rb + j*sb] (j < m) are not equal
+  # (a NaN is unequal). Written with <= and >= (the loop strip has no eq).
+  (var bad 0)
+  (for j 0 m
+    (set bad (+ bad (let [x (get d (+ ra (* j sa))) y (get d (+ rb (* j sb)))]
+                      (if (<= x y) (if (>= x y) 0 1) 1)))))
+  bad)
+
+(defn- la-sym-values? [t]
+  # t is square and t[i,j] = t[j,i] for every pair. :symmetric is only a
+  # hint: a tensor's storage stays writable (linalg/set-at!, views sharing
+  # :data, tvec puts), so a stale hint must never pick the mirrored triangle.
+  # `=` suffices: products that differ only in the sign of a zero give the
+  # same fold from +0.0; a NaN pair fails (the full product is computed).
+  (def s (t :shape))
+  (unless (and (= 2 (length s)) (= (s 0) (s 1))) (break false))
+  (def n (s 0)) (def d (t :data)) (def o (t :offset))
+  (def s0 ((t :strides) 0)) (def s1 ((t :strides) 1))
+  (def f64 (= :f64 (tvec/kind d)))
+  (var ok true)
+  (var i 1)
+  # Row i left of the diagonal, (i,j) at o + i*s0 + j*s1, against column i
+  # above it, (j,i) at o + i*s1 + j*s0.
+  (while (and ok (< i n))
+    (def ra (+ o (* i s0))) (def rb (+ o (* i s1)))
+    (if f64
+      (if (> (la-sym-row64 d ra s1 rb s0 i) 0) (set ok false))
+      (for j 0 i
+        (unless (= (get d (+ ra (* j s1))) (get d (+ rb (* j s0)))) (set ok false))))
+    (++ i))
+  ok)
+
+(defn- la-matmul [a b &opt threads trusted]
+  # trusted: a's :symmetric hint was set by linalg itself on a value no
+  # caller could have written since (la-pow's own products).
+  (def sa (a :shape)) (def sb (b :shape))
+  (unless (and (= 2 (length sa)) (= 2 (length sb)) (= (sa 1) (sb 0)))
+    (errorf "linalg/matmul: shapes %v and %v do not multiply" sa sb))
+  (def m (sa 0)) (def p (sa 1)) (def n (sb 1))
+  (def dt (la-promote [a b]))
+  # Gram fusion: (transpose X) * X on the same storage -> no transposed copy.
+  (def gram (and (= (a :data) (b :data)) (= (a :offset) (b :offset))
+                 (= ((a :strides) 0) ((b :strides) 1)) (= ((a :strides) 1) ((b :strides) 0))))
+  (def sq (and (a :symmetric) (= a b) (or trusted (la-sym-values? a))))
+  (def out (la-new dt [m n] (a :device)))
+  (if (= m 0) (break out))
+  (if (= n 0) (break out))
+  (def bb (if (and (= dt (b :dtype)) (= 1 ((b :strides) 1))) b (linalg/astype b dt)))
+  (def aa (if (= dt (a :dtype)) a (linalg/astype a dt)))
+  (def a-ok (or (= 1 ((aa :strides) 1)) (= 1 ((aa :strides) 0))))
+  (def aa (if a-ok aa (linalg/contiguous aa)))
+  # A element (i,k) at off + i*s0 + k*s1: either unit k-stride (row-major)
+  # or unit i-stride (a transposed view: the gram case).
+  (la-gemm-raw dt (out :data) (aa :data) (aa :offset) ((aa :strides) 1) ((aa :strides) 0)
+               (bb :data) (bb :offset) ((bb :strides) 0) m n p
+               (and (or gram sq) (= m n) (= dt (a :dtype)) (= dt (b :dtype))) threads)
+  (if (or gram sq) (put out :symmetric true))
+  out)
+
+(defn- la-opts [args]
+  (def o @{})
+  (var i 0)
+  (while (< i (length args)) (put o (args i) (args (+ i 1))) (+= i 2))
+  (when-let [fp (o :fp)]
+    (unless (= fp :exact) (errorf "linalg: :fp %v is not available (only :exact)" fp)))
+  (when-let [t (o :threads)]
+    (unless (and (number? t) (= t (math/floor t)) (>= t 1))
+      (errorf "linalg: :threads expects a positive integer, got %v" t)))
+  o)
+
+(defn linalg/matmul
+  ``(linalg/matmul a b &keys :threads :fp) - the matrix product. Exact
+  contract: every C[i,j] is the naive left fold over k from +0.0, so the
+  result is bit-identical to a Bender triple loop, on any blocking and
+  thread count. :threads n caps the CPU threads (default automatic); :fp is
+  :exact (the only mode in this build).``
+  [a b & opts]
+  (if (la-any-node a b) (break ((la-late :node) :matmul [a b] (la-opts opts))))
+  (la-cross)
+  (def o (la-opts opts))
+  (la-matmul ((la-late :eval) a) ((la-late :eval) b) (o :threads)))
+
+(defn linalg/gram
+  "AᵀA without forming the transpose (symmetric; same contract as matmul)."
+  [a]
+  (if (la-any-node a) (break ((la-late :node) :gram [a] nil)))
+  (la-cross)
+  (la-matmul (linalg/transpose a) a))
+
+(defn- la-pow [a p]
+  (def s (a :shape))
+  (unless (and (= 2 (length s)) (= (s 0) (s 1))) (error "linalg/pow: expected a square matrix"))
+  (unless (and (= p (math/floor p)) (>= p 0)) (error "linalg/pow: expected a non-negative integer power"))
+  (if (= p 0) (break (linalg/eye (s 0) :dtype (a :dtype))))
+  # Binary powering, right to left: squares of the base, products into the
+  # result in increasing bit order (a fixed sequence for each p).
+  (var result nil)
+  # The caller's :symmetric hint is checked once here; every later operand
+  # is a product made below (hint set by la-matmul itself), so trusted.
+  (var base (linalg/contiguous a))
+  (if (a :symmetric) (set base (merge base {:symmetric (la-sym-values? base)})))
+  (var q p)
+  (while (> q 0)
+    (if (= 1 (% q 2)) (set result (if result (la-matmul result base nil true) base)))
+    (set q (math/floor (/ q 2)))
+    (if (> q 0) (set base (la-matmul base base nil true))))
+  result)
+
+(defn linalg/pow
+  "Matrix power A^p for a non-negative integer p, by repeated squaring."
+  [a p]
+  (if (la-any-node a) (break ((la-late :node) :pow [a] {:p p})))
+  (la-cross)
+  (la-pow ((la-late :eval) a) p))

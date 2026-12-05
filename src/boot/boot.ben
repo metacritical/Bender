@@ -7654,6 +7654,27 @@
 
 ###
 ###
+### linalg (AI-authored): the tensor/linear-algebra library is Bender code
+### (src/linalg/*.ben), compiled into the core image here. Its kernels are
+### also compiled AOT into libbender (src/core/linalg_native_gen.c, made by
+### `make linalg-native`) and attached on first use (linalg/native-attach).
+###
+###
+
+(def- linalg-sources
+  ["device" "rng" "tensor" "shape" "elementwise" "gemm" "graph" "batch" "linalg"])
+(each name linalg-sources
+  (def path (string "src/linalg/" name ".ben"))
+  (def p (parser/new))
+  (parser/consume p (slurp path))
+  (parser/eof p)
+  (while (parser/has-more p)
+    (def thunk (compile (parser/produce p) (curenv) path))
+    (if (function? thunk) (thunk)
+      (errorf "linalg boot: %s: %v" path (get thunk :error)))))
+
+###
+###
 ### Bootstrap
 ###
 ###
@@ -7710,6 +7731,7 @@
 
   (def local-headers
     ["src/include/bender-native-v2.h"
+     "src/core/linalg_rt.h"
      "src/include/bender-native-private.h"
      "src/core/gc_nursery_pages.h" "src/core/gc_nursery_ticket.h"
      "src/core/gc_nursery.h"
@@ -7907,7 +7929,10 @@
       # AI-authored: uncontested quantum refill (appended: layout-neutral).
       "src/core/quantum_refill.c"
       # AI-authored: automatic (contention-armed) quantum (appended).
-      "src/core/quantum_auto.c"])
+      "src/core/quantum_auto.c"
+      # AI-authored: linalg's C bridge (appended: layout-neutral).
+      "src/core/linalg_rt.c"
+      "src/core/linalg_pool.c"])
 
   # Print bender.c to stdout
   (def image-only (has-value? boot/args "image-only"))
@@ -7951,7 +7976,10 @@
   (unless image-only
     (print "#if defined(BENDER_EV) && defined(BENDER_ROOT_TURN_REUSE)")
     (do-one-file "src/core/ev_root_driver.inc")
-    (print "#endif"))
+    (print "#endif")
+    # AI-authored: linalg's precompiled executors (generated), last of all:
+    # their macro definitions must not reach core code.
+    (do-one-file "src/core/linalg_native_gen.c"))
 
   # Create C source file that contains the boot image in a uint8_t buffer. This
   # can be compiled and linked statically into the main bender library and client
