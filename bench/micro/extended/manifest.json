@@ -26,7 +26,7 @@
  },
  "setup": [
   "test -d {haxelib}/hashlink || (mkdir -p {haxelib} && HAXELIB_PATH={haxelib} haxelib install hashlink)",
-  "test -x {hl} || (git clone --depth 1 -b 1.16 https://github.com/HaxeFoundation/hashlink {out_root}/hashlink-src && make -C {out_root}/hashlink-src hl)"
+  "test -x {hl} || (git clone https://github.com/HaxeFoundation/hashlink {out_root}/hashlink-src && git -C {out_root}/hashlink-src checkout 2c65b3183e0acb1532f59d7b2d93052397dad857 && make -C {out_root}/hashlink-src hl)"
  ],
  "run_policy": {
   "spin_ms": 400,
@@ -3323,7 +3323,7 @@
    "lang": "haxe_hlc",
    "id": "coro-prime-sieve/haxe_hlc",
    "status": "ai-authored",
-   "src_dir": "coro-prime-sieve/haxe_hlc",
+   "src_dir": "coro-prime-sieve/haxe",
    "files": [
     "sieve.hx"
    ],
@@ -3350,7 +3350,7 @@
    "lang": "haxe_hl",
    "id": "coro-prime-sieve/haxe_hl",
    "status": "ai-authored",
-   "src_dir": "coro-prime-sieve/haxe_hl",
+   "src_dir": "coro-prime-sieve/haxe",
    "files": [
     "sieve.hx"
    ],
