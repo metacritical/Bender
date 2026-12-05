@@ -56,7 +56,10 @@ def hosted(image):
 """ + anchor)
 
 
-def verify(out, julia, sanitize):
+def verify(out, julia, sanitize, generated=False):
+    """generated: the vector arm uses the AOT-generated recursive executor
+    (BENDER_NATIVE_RECURSIVE=1) instead of the pinned --native-fib-frame
+    descriptor; only the production exits modes apply (no audit hooks)."""
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     build = ROOT / "build"
     target = build / "bender"
@@ -64,8 +67,9 @@ def verify(out, julia, sanitize):
     archive_sha = sha(archive)
     immutable_env = {**env(), **SETTINGS, "BENDER_TOOLS": str(ROOT / "tools")}
 
-    def run(log, cmd, *, expected=0):
-        p = subprocess.run(cmd, cwd=ROOT, env=immutable_env, text=True, capture_output=True, timeout=240)
+    def run(log, cmd, *, expected=0, extra_env=None):
+        p = subprocess.run(cmd, cwd=ROOT, env={**immutable_env, **(extra_env or {})}, text=True,
+                           capture_output=True, timeout=240)
         (out / (log + ".stdout")).write_text(p.stdout)
         (out / (log + ".stderr")).write_text(p.stderr)
         if p.returncode != expected:
@@ -78,14 +82,20 @@ def verify(out, julia, sanitize):
     flags = [*cc, "-std=c99", "-O2", "-g", "-fPIC", "-fvisibility=hidden",
              "-fno-fast-math", "-ffp-contract=off", "-DBENDER_NATIVE_EXECUTORS",
              "-DBENDER_AOT_NATIVE_INIT", "-Ibuild", "-Isrc/include", "-iquote", "src/core",
-             "-Isrc/conf", "-I", HERE]
+             "-Isrc/conf", "-I", HERE] + (["-DFIB_GEN_DESC"] if generated else [])
+    gen_env = {"BENDER_NATIVE_RECURSIVE": "1"} if generated else {}
+    opt_in = [] if generated else ["--native-fib-frame"]
     libs = ["-lm", "-ldl", "-lpthread"]
     host = HERE / "frame-integrated-host.c"
     entries = {}
-    for arm, extra in (("control", []), ("vector", ["--native-fib-frame"])):
+    for arm, extra in (("control", []), ("vector", opt_in)):
         name = "image"
         stage = out / name
-        run(f"{arm}-emit", [target, "--aot", source, "--native", "--no-auto-pgo", *extra, "-c", "-o", stage])
+        emitted = run(f"{arm}-emit", [target, "--aot", source, "--native", "--no-auto-pgo", *extra, "-c", "-o", stage],
+                      extra_env=gen_env if arm == "vector" else None)
+        if generated:
+            assert any(l.startswith("recursive-native ") and l.endswith(" fib")
+                       for l in emitted.stdout.splitlines()) == (arm == "vector"), emitted.stdout
         image = out / f"{arm}-image.c"
         image.write_bytes(stage.with_suffix(".c").read_bytes())
         driver = out / f"{arm}-hosted.c"
@@ -97,8 +107,8 @@ def verify(out, julia, sanitize):
         binary = out / arm
         run(f"{arm}-build", [*flags, driver, native, host, archive, *libs, "-o", binary])
         result = run(f"{arm}-run", [binary, arm, out / f"{arm}.bin"])
-        assert json.loads(result.stdout) == {"descriptor_attached": bool(extra)}
-        assert ("native_init: fib-frame descriptor published" in result.stderr) == bool(extra)
+        assert json.loads(result.stdout) == {"descriptor_attached": arm == "vector"}
+        assert ("native_init: fib-frame descriptor published" in result.stderr) == (bool(extra) and not generated)
         entries[arm] = (image, driver, native, binary)
     assert entries["control"][1].read_bytes() == entries["vector"][1].read_bytes()
     control, active = (out / f"{arm}.bin" for arm in entries)
@@ -109,7 +119,7 @@ def verify(out, julia, sanitize):
     driver, native = entries["vector"][1:3]
     audit_c = out / "trace-runtime.c"
     audit_c.write_text(instrument((build / "c/bender.c").read_text()))
-    modes = {"audit": []}
+    modes = {} if generated else {"audit": []}
     if sanitize:
         # Existing Bender VM intentionally uses wrapping signed arithmetic.
         modes["sanitize"] = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fwrapv"]
@@ -118,13 +128,17 @@ def verify(out, julia, sanitize):
     modes["exits"] = ["-DFIB_FRAME_EXIT_SLOTS_ONLY"]
     if sanitize:
         modes["exits-sanitize"] = [*modes["sanitize"], "-DFIB_FRAME_EXIT_SLOTS_ONLY"]
+    if generated:
+        modes = {m: f for m, f in modes.items() if m.startswith("exits")}
+    proof_native = out / "proof-native.c"
+    proof_native.write_text(("#define NRG_PROOF_COUNTS 1\n" if generated else "") + native.read_text())
     proofs = {}
     for mode, extra in modes.items():
         obj, lib, proof = out / f"{mode}.o", out / f"{mode}.a", out / mode
         audit_flags = ["-DFIB_FRAME_AUDIT", "-DFIB_FRAME_INTEGRATED", "-DBENDER_NATIVE_TELEMETRY=0"]
         run(f"{mode}-runtime", [*flags, *extra, *audit_flags, "-c", audit_c, "-o", obj])
         run(f"{mode}-archive", [*ar, "rcs", lib, obj])
-        run(f"{mode}-build", [*flags, *extra, *audit_flags, driver, native, host,
+        run(f"{mode}-build", [*flags, *extra, *audit_flags, driver, proof_native, host,
                              HERE / "frame-proof.c", HERE / "fib-executor.c", lib, *libs, "-o", proof])
         proof_vector = out / f"{mode}-vector.bin"
         result = run(f"{mode}-run", [proof, "proof", proof_vector])
@@ -152,15 +166,23 @@ def verify(out, julia, sanitize):
         "captured": ("(defn wrapper [cap]\n" +
                      seed.replace("(< n 2)", "(< n cap)") + "\n  fib)\n", False),
     }
+    if generated:  # the generator is shape-general: a changed literal stays eligible
+        cases["other_word"] = (cases["other_word"][0], True)
     for label, (body, admitted) in cases.items():
         src = out / f"{label}.ben"
         src.write_text(body + "\n")
+        if generated:
+            result = run(label, [target, "--aot", src, "--native", "--no-auto-pgo", "-c", "-o",
+                                 out / f"try-{label}"], extra_env=gen_env)
+            assert any(l.startswith("recursive-native ") for l in result.stdout.splitlines()) == admitted, label
+            continue
         result = run(label, [target, "--aot", src, "--native", "--no-auto-pgo", "--native-fib-frame",
                              "-c", "-o", out / f"try-{label}"], expected=0 if admitted else 1)
         if not admitted:
             assert "no matching verified ten-word definition" in result.stderr
     assert sha(archive) == archive_sha
     return dict(authorship="AI-authored untimed integrated frame proof under user direction",
+                executor="generated" if generated else "pinned",
                 vector_inputs=21, vector_sha256=digest, julia_witness=witness_out.stdout.strip(),
                 differential=proofs, emitter_cases={k: v[1] for k, v in cases.items()},
                 same_archive=dict(sha256=archive_sha, control_descriptor_attached=False,
@@ -174,7 +196,9 @@ if __name__ == "__main__":
     p.add_argument("out", type=Path)
     p.add_argument("--julia", default="julia")
     p.add_argument("--sanitize", action="store_true")
+    p.add_argument("--generated", action="store_true",
+                   help="prove the AOT-generated recursive executor instead of the pinned descriptor")
     args = p.parse_args()
-    result = verify(args.out.resolve(), args.julia, args.sanitize)
+    result = verify(args.out.resolve(), args.julia, args.sanitize, args.generated)
     write_json(args.out / "verify.json", result)
     print(json.dumps(result, indent=2))

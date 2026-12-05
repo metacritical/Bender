@@ -70,6 +70,8 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/callgraph-ffi-alias.ben \
 	tools/callgraph-executors.ben \
 	tools/native-fib-frame.ben \
+	tools/native-recursive.ben \
+	tools/native-recursive-emit.ben \
 	tools/native-array-regions.ben \
 	tools/native-array-scan-types.ben \
 	tools/native-array-clip.ben \
@@ -218,7 +220,7 @@ endif
 ######################
 
 BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-c-leaf.h
-BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
+BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/features.h \
@@ -317,6 +319,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_captured_state.c \
 				   src/core/native_fib_frame.c \
 				   src/core/native_fib_rec.c \
+				   src/core/native_rec_admit.c \
 				   src/core/native_array_scan.c \
 				   src/core/native_fill_primitive.c \
 				   src/core/native_format_fusion.c \
@@ -1264,7 +1267,7 @@ build/bender-%.tar.gz: $(BENDER_TARGET) \
 	strip $(STRIPFLAGS) 'build/$(BENDER_DIST_DIR)/bin/bender'
 	mkdir -p build/$(BENDER_DIST_DIR)/include
 	cp $(BENDER_JIT_HEADERS) build/$(BENDER_DIST_DIR)/include/
-	cp build/bender.h src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h build/$(BENDER_DIST_DIR)/include/
+	cp build/bender.h src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h build/$(BENDER_DIST_DIR)/include/
 	mkdir -p build/$(BENDER_DIST_DIR)/lib/
 	cp $(BENDER_STATIC_LIBRARY) build/$(BENDER_DIST_DIR)/lib/
 	cp $(BENDER_LIBRARY) build/$(BENDER_DIST_DIR)/lib/ || true
@@ -1314,7 +1317,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	mkdir -p '$(DESTDIR)$(INCLUDEDIR)/bender'
 	cp -r build/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender'
 	cp $(BENDER_JIT_HEADERS) '$(DESTDIR)$(INCLUDEDIR)/bender/'
-	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
+	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(INCLUDEDIR)/bender/'
 	ln -sf ./bender/bender.h '$(DESTDIR)$(INCLUDEDIR)/bender.h'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender'
@@ -1337,7 +1340,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) build/bende
 	mkdir -p '$(DESTDIR)$(LIBDIR)/bender/build'
 	cp build/bender.h '$(DESTDIR)$(LIBDIR)/bender/build/bender.h'
 	cp $(BENDER_JIT_HEADERS) '$(DESTDIR)$(LIBDIR)/bender/build/'
-	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(LIBDIR)/bender/build/'
+	cp src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h '$(DESTDIR)$(LIBDIR)/bender/build/'
 	cp $(BENDER_STATIC_LIBRARY) '$(DESTDIR)$(LIBDIR)/bender/build/libbender.a'
 	mkdir -p '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)'
 	cp build/bender.pc '$(DESTDIR)$(BENDER_PKG_CONFIG_PATH)/bender.pc'

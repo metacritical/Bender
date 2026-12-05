@@ -11,7 +11,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef FIB_FRAME_INTEGRATED
+#if defined(FIB_GEN_DESC)
+/* A generated executor's descriptor is static in the image's native.c: the
+ * proof takes whatever the image attached to fib's definition. */
+static const BenderNativeCode *fib_gen_code;
+#define fib_frame_code (*fib_gen_code)
+#elif defined(FIB_FRAME_INTEGRATED)
 #include "native_fib_frame.h"
 #define fib_frame_code bender_native_fib_frame_code
 #else
@@ -26,6 +31,19 @@ extern const BenderNativeCode fib_frame_code;
 #define FIB_REC_EXITS 1
 #endif
 FibFrameCounts ff_counts;
+#ifdef FIB_GEN_DESC
+/* NRG_PROOF_COUNTS hook of <bender-native-rec.h>, fed into the same counts. */
+#include <bender-native-rec.h>
+void nrg_proof_count(int event, int site) {
+    switch (event) {
+    case NRG_EV_ENTRY: ++ff_counts.entries; break;
+    case NRG_EV_PUSH: ++ff_counts.push[site]; break;
+    case NRG_EV_POP: ++ff_counts.pop[site]; break;
+    case NRG_EV_PARK: ++ff_counts.park[site]; break;
+    case NRG_EV_GROWTH: ++ff_counts.growth_exits; break;
+    }
+}
+#endif
 static BenderFunction *fib;
 static BenderFiber *observed;
 static int replay, trace_on, force_gate, forced, gc_pending;
@@ -385,7 +403,14 @@ static void matrix(void) {
                 /* Stop invalid divergent recursions with a real VM limit. */
                 if (i > 20) p.vm->maxstack = p.frame->maxstack = 54;
                 resume(&p, budgets[b], 0, 0, b % 2 ? FE_DIVBYZERO : 0);
+#ifdef FIB_GEN_DESC
+                /* The generated executor admits any number (B admits only
+                 * naturals); it must still refuse other rounding modes and
+                 * non-number arguments. Every case compares whole fibers. */
+                if (m || !bender_checktype(args[i], BENDER_NUMBER)) assert(p.native.entries == 0);
+#else
                 if (m || (i > 20 && i != 25)) assert(p.native.entries == 0);
+#endif
                 release(&p);
                 ++differential_cases;
             }
@@ -597,6 +622,10 @@ static void queued_peer(BenderFunction *fn) {
 
 void fib_frame_proof(BenderFunction *fn, BenderFunction *peer, const char *path) {
     fib = fn;
+#ifdef FIB_GEN_DESC
+    fib_gen_code = fn->def->native_code;
+    assert(fib_gen_code);
+#endif
     vector(path);
     matrix();
     edges();

@@ -15,8 +15,10 @@
 
 (def- arith-ops {'add true 'sub true 'mul true})
 (def- arith-imm-ops {'addim true 'subim true 'mulim true})
-(def- cmp-ops {'lt true 'gt true 'lte true 'gte true 'eq true 'neq true})
-(def- cmp-imm-ops {'ltim true 'gtim true 'lteim true 'gteim true 'eqim true 'neqim true})
+# Register eq/neq go through generic bender_equals in the VM; v1 leaves them
+# to the VM. The compiler emits no lteim/gteim (it uses ldi + lte/gte).
+(def- cmp-ops {'lt true 'gt true 'lte true 'gte true})
+(def- cmp-imm-ops {'ltim true 'gtim true 'eqim true 'neqim true})
 (def- max-slots 16)
 
 (defn- join-kind [a b] (if (= a b) a :mixed))
@@ -46,6 +48,7 @@
   (prompt :skip
     (defn skip [why] (return :skip [:skip why]))
     (when (or (d :vararg) (d :structarg)) (skip "vararg or struct arguments"))
+    (when (zero? arity) (skip "no parameters"))
     (unless (and (= arity (d :min-arity)) (= arity (d :max-arity)))
       (skip "optional arguments"))
     (unless (empty? (or (d :environments) @[])) (skip "captured environment"))
@@ -82,7 +85,8 @@
                    (not (get {'push true 'push2 true 'push3 true 'call true} op)))
           (skip (string "op " op " between argument pushes and the call at pc " pc)))
         (cond
-          (= op 'lds) (flow (+ pc 1) (with-slot st a :self))
+          (= op 'lds) (if (zero? pc) (flow (+ pc 1) (with-slot st a :self))
+                        (skip (string "lds at pc " pc "; the registry admits it only at pc 0")))
           (= op 'ldi) (flow (+ pc 1) (with-slot st a :num))
           (or (= op 'ldt) (= op 'ldf)) (flow (+ pc 1) (with-slot st a :bool))
           (= op 'ldc)
@@ -91,9 +95,16 @@
                 (skip (if (or (function? k) (cfunction? k))
                         (string "calls another function (constant " k ") at pc " pc)
                         (string "non-numeric constant at pc " pc))))
+              (unless (and (= k k) (< (math/abs k) math/inf))
+                (skip (string "non-finite constant at pc " pc)))
               (flow (+ pc 1) (with-slot st a :num)))
-          (= op 'movn) (flow (+ pc 1) (with-slot st a (get (st :slots) (ins 2))))
-          (= op 'movf) (flow (+ pc 1) (with-slot st (ins 2) (get (st :slots) a)))
+          (or (= op 'movn) (= op 'movf))
+          (let [[dst src] (if (= op 'movn) [a (ins 2)] [(ins 2) a])
+                k (get (st :slots) src)]
+            # Only definite kinds are copied (a root copy must be exact).
+            (unless (get {:num true :bool true :self true} k)
+              (skip (string "move of a " (or k :out-of-range) " slot at pc " pc)))
+            (flow (+ pc 1) (with-slot st dst k)))
           (arith-ops op) (do (need st pc (ins 2) (ins 3)) (flow (+ pc 1) (with-slot st a :num)))
           (arith-imm-ops op) (do (need st pc (ins 2)) (flow (+ pc 1) (with-slot st a :num)))
           (cmp-ops op) (do (need st pc (ins 2) (ins 3)) (flow (+ pc 1) (with-slot st a :bool)))
@@ -140,7 +151,8 @@
           (skip (string "op " op " at pc " pc)))))
     (when (empty? sites) (skip "no self-call"))
     (when (empty? returns) (skip "no return"))
-    [:ok {:arity arity :slots nslots :sites sites :returns returns}]))
+    [:ok {:arity arity :slots nslots :sites sites :returns returns
+          :states (tuple ;(map |(if $ (tuple ;($ :slots)) nil) in))}]))
 
 (defn verdict-line
   "One diagnostic line for a definition, as the AOT driver prints it."

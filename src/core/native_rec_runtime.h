@@ -25,6 +25,10 @@
 
 enum { NFR_FRESH, NFR_AT_CALL, NFR_AFTER_RET };
 
+/* Registry side of the generated recursive-executor contract
+ * (native_rec_admit.c): 1 if `n` was published with a verified v1 shape. */
+int bender_native_rec_vm_self(const BenderNativeCode *n);
+
 typedef struct {
     BenderVM *v;
     BenderFiber *f;
@@ -52,7 +56,7 @@ typedef struct { double r; NfrCount q; } NfrRet;
 /* Out of line and FP-strict: with no quantum the count is +inf, and a
  * conversion speculated above the test would raise FE_INVALID. */
 __attribute__((noinline, cold))
-static void nfr_sync_q(NfrCtx *c, NfrCount q) {
+static inline void nfr_sync_q(NfrCtx *c, NfrCount q) {
 #pragma clang fp exceptions(strict)
     if (c->quantum) c->v->quantum_remaining = (int32_t)q;
 }
@@ -72,7 +76,7 @@ NFR_INLINE static inline void nfr_top_s(NfrCtx *c, int k, int32_t stride) {
  * fiber's own mapping, the red zone and hard guard below the usable start
  * refuse. On a stack the fiber does not map (the thread's own stack) the
  * depth cap alone bounds use. */
-static inline int nfr_stack_ok(BenderFiber *f) { /* entry-only; compiler may outline */
+static inline int nfr_stack_ok_need(BenderFiber *f, size_t need) { /* entry-only */
     char *base = f->shared_stack ? (char *)bender_vm.shared_stack_base : (char *)f->native_stack_base;
     char *lo = f->shared_stack ? (char *)bender_vm.shared_stack : (char *)f->native_stack;
     char *hi = f->shared_stack
@@ -80,8 +84,12 @@ static inline int nfr_stack_ok(BenderFiber *f) { /* entry-only; compiler may out
         : (char *)f->native_stack_base + f->native_stack_size;
     char *sp = (char *)__builtin_frame_address(0);
     if (!base || !lo || sp < base || sp >= hi) return 1; /* not this fiber's mapping */
-    return sp >= lo && (size_t)(sp - lo) >= NFR_STACK_NEED;
+    return sp >= lo && (size_t)(sp - lo) >= need;
 }
+static inline int nfr_stack_ok(BenderFiber *f) { return nfr_stack_ok_need(f, NFR_STACK_NEED); }
+/* Generated executors: up to 16 slots and any optimisation level (measured
+ * -O0: ~151 KB for 256 levels of a 16-slot, arity-4 body). */
+#define NRG_STACK_NEED (256 * 1024)
 
 /* Levels k >= 0 with top0 + stride*k + need <= room, clamped to the cap. */
 NFR_INLINE static inline int nfr_count_s(int64_t room, int64_t need, int32_t stride) {

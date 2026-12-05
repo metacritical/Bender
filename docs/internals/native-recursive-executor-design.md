@@ -53,7 +53,7 @@ scope.
 For each eligible definition `f`, emit one C translation unit section:
 
 - **`f_level(ctx, k, args..., q)`** returns `{double r; double q}` (Candidate B's ABI: result and
-  quantum count in FP registers; NaN result = stopped). The body is tier-a's per-op lowering with
+  quantum count in FP registers; a NaN count = stopped, so any double, NaN included, is a valid result). The body is tier-a's per-op lowering with
   slots as C locals, but every value is the VM's binary64 value: no int64 lowering, since
   materialized slots must be VM-exact. At each self-call site `j`, emit B's `NFR_CALL` sequence:
   1. depth compare against limits precomputed at entry (refusal, then growth);
@@ -175,3 +175,40 @@ Out of scope here:
 - self tail calls;
 - loops inside recursive functions;
 - per-call cost reduction beyond B (fewer checks per call, self-inlining).
+
+## 8. Status (2026-12-05, AI-authored, uncommitted)
+
+Implemented: `tools/native-recursive-emit.ben` (generator), `src/include/bender-native-rec.h`
+(public helpers), `src/core/native_rec_admit.c` (entry admission plus the registry contract),
+wiring in `tools/callgraph-native-lib.ben` behind `BENDER_NATIVE_RECURSIVE=1`.
+
+- **Registry contract.** The registry admitted `LOAD_SELF` only for the array-scan contract, so the
+  first generated descriptor never attached. Images now publish generated descriptors with
+  `bender_native_rec_registry_add`; the runtime records them only after re-verifying the words
+  itself (`nra_shape_ok`: v1 opcode list, forward jumps, `LOAD_SELF` only at PC 0, entry mask PC 0
+  only, number constants for `ldc`, no capture mask, no shift contract) before `LOAD_SELF` passes.
+- **Code quality against B.** Three generator issues found in the assembly and fixed: stop-path
+  value arrays pulled a stack-protector check into every call; `(double)k` immediates were not
+  folded under `exceptions(strict)` (`scvtf` per use); stop paths kept the argument and the quantum
+  count live across calls (two extra callee-saved FP registers). Stops now pass scalars, sync the
+  count inside the cold writer, pass no count on mode 0, and read stable parameters back from the
+  child's written frame. The recursive level is now instruction-for-instruction B's. Remaining gap:
+  `fib(20)` 58 µs against B's 55 (paired 1.05–1.06, ten blocks), about two instructions per logical
+  call, attributed to the ~240 chain restarts per `fib(20)` (root reload, adoption kind checks,
+  eager root stores).
+- **Proof.** `frame-integrated.py --generated --sanitize` runs the integrated differential against
+  the generated descriptor in exits and exits-sanitize modes: 1,268 cases, 1,829 resumes and 1,025
+  parks compared as whole fibers each; `fib(20)` 113 entries, 21,778 pushes, 109 parks (58/51);
+  16 registration refusals; queued peer. Proof counters come from `NRG_COUNT` (compiled out unless
+  `NRG_PROOF_COUNTS`). The generated executor admits any number, so only rounding-mode and
+  non-number refusals are asserted there.
+- **Independent review (strong tier).** Two bugs, both reproduced and fixed: the maxstack refusal
+  used one slot instead of the argument count (wrong for arity > 1), and arity 0 produced C that did
+  not compile (now refused). Hardening applied: generated executors require 256 KiB of native
+  headroom (`-O0` needs about 151 KB for 256 levels of a 16-slot body); moves of indefinite slots
+  and non-finite pool constants are refused or made opaque; skipped definitions print their reason.
+  Not changed: no headroom check on a thread stack the fiber does not map (inherited from B); the
+  recorded-descriptor array is written without a lock (safe while `native_init` runs once, before
+  threads); continuation statistics are not counted by native chains.
+- **Measurement note.** An AOT image's first run collects auto-PGO data and every native tier is
+  refused while `profile_table` is set. Differentials and timings must set `BENDER_NO_PROFILE=1`.

@@ -228,6 +228,7 @@ core_src = [
   'src/core/native_captured_state.c',
   'src/core/native_fib_frame.c',
   'src/core/native_fib_rec.c',
+  'src/core/native_rec_admit.c',
   'src/core/native_array_scan.c',
   'src/core/native_fill_primitive.c',
   'src/core/native_format_fusion.c',
@@ -450,7 +451,7 @@ endif
 # Installation
 install_data('lib/bender/thread.ben', install_dir : join_paths(bender_path, 'bender'))
 install_man('bender.1')
-install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
+install_headers('src/include/bender-auto-jit.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-rec.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 # Offline executor emitter and its import/optional scalar-strip dependencies.
 install_data(
@@ -458,6 +459,8 @@ install_data(
   'tools/callgraph-ctypes.ben',
   'tools/callgraph-state.ben',
   'tools/native-fib-frame.ben',
+  'tools/native-recursive.ben',
+  'tools/native-recursive-emit.ben',
   'tools/native-array-regions.ben',
   'tools/native-array-scan-types.ben',
   'tools/native-array-clip.ben',
