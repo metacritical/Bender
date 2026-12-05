@@ -2797,6 +2797,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "lru",
+   "lang": "java",
+   "id": "lru/java",
+   "status": "ai-authored",
+   "src_dir": "lru/java",
+   "files": [
+    "lru.java"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/j && cp {srcs} {out}/j/app.java && {java_home}/bin/javac -d {out}/j {out}/j/app.java"
+   ],
+   "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
+   "srcs": "{src}/lru.java",
+   "single_thread": true
+  },
+  {
    "benchmark": "coro-prime-sieve",
    "lang": "rust",
    "id": "coro-prime-sieve/rust",
@@ -3392,6 +3418,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "json-serde",
+   "lang": "java",
+   "id": "json-serde/java",
+   "status": "ai-authored",
+   "src_dir": "json-serde/java",
+   "files": [
+    "json_serde.java"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [
+    "mkdir -p {out}/j && cp {srcs} {out}/j/app.java && {java_home}/bin/javac -d {out}/j {out}/j/app.java"
+   ],
+   "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
+   "srcs": "{src}/json_serde.java",
+   "single_thread": true
+  },
+  {
    "benchmark": "sha256",
    "lang": "c",
    "id": "sha256/c",
@@ -3703,6 +3755,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "sha256",
+   "lang": "java",
+   "id": "sha256/java",
+   "status": "ai-authored",
+   "src_dir": "sha256/java",
+   "files": [
+    "sha256.java"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [
+    "mkdir -p {out}/j && cp {srcs} {out}/j/app.java && {java_home}/bin/javac -d {out}/j {out}/j/app.java"
+   ],
+   "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
+   "srcs": "{src}/sha256.java",
+   "single_thread": true
+  },
+  {
    "benchmark": "opensimplex",
    "lang": "c",
    "id": "opensimplex/c",
@@ -4011,6 +4089,32 @@
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/opensimplex.zig",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "java",
+   "id": "opensimplex/java",
+   "status": "ai-authored",
+   "src_dir": "opensimplex/java",
+   "files": [
+    "opensimplex.java"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/j && cp {srcs} {out}/j/app.java && {java_home}/bin/javac -d {out}/j {out}/j/app.java"
+   ],
+   "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
+   "srcs": "{src}/opensimplex.java",
    "single_thread": true
   }
  ],
