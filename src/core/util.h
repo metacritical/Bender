@@ -83,6 +83,19 @@ static inline int64_t bender_shr64(int64_t x, int64_t n) {
     if (x < 0 && k) r |= (uint64_t)((uintmax_t)UINT64_MAX << (64u - k));
     return bender_shift_signed64(r);
 }
+
+/* True only for IEEE negative zero. -0.0 compares equal to 0 and passes
+ * every integer-range test, so encoders that shorten integral doubles to
+ * integers (LOAD_INTEGER, marshal's int form) must check this first or the
+ * sign is lost. */
+static inline int bender_is_negzero(double x) {
+    return x == 0.0 && signbit(x);
+}
+/* Does x, or any element/key/value of a tuple or struct nested in x,
+ * hold -0.0? bender_equals and value-keyed tables treat -0.0 as 0, so
+ * constant-pool sharing and marshal reference sharing must not merge such
+ * values with merely equal ones. Deep nesting conservatively reports 1. */
+int bender_has_negzero(Bender x);
 /* Java's >>> on long: a logical right shift of the int64 bit pattern, so a
  * negative x gives a nonnegative result for any masked count 1..63. */
 static inline int64_t bender_lshr64(int64_t x, int64_t n) {

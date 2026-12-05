@@ -71,7 +71,7 @@ static int32_t superop_const_index(BenderCompiler *c, Bender k, int *add) {
     BenderScope *scope = superop_function_scope(c);
     int32_t len = bender_v_count(scope->consts);
     for (int32_t i = 0; i < len; i++) {
-        if (bender_equals(k, scope->consts[i])) {
+        if (benderc_const_same(k, scope->consts[i])) {
             *add = 0;
             return i;
         }
@@ -96,7 +96,8 @@ int benderc_superop_plan(BenderCompiler *c, BenderSlot *slots, BenderSuperopPlan
             case BENDER_NUMBER: {
                 /* The same test benderc_loadconst uses to pick ldi. */
                 double dval = bender_unwrap_number(k);
-                if (dval >= INT16_MIN && dval <= INT16_MAX && dval == (int32_t) dval) {
+                if (dval >= INT16_MIN && dval <= INT16_MAX && dval == (int32_t) dval &&
+                        !bender_is_negzero(dval)) {
                     int32_t i = (int32_t) dval;
                     if (i < 0 || i > 0xFF) return 0;
                     plan->op = JOP_CALL_I;

@@ -58,8 +58,18 @@
     " if (!bender_native_leaf_install(" cn "_install,argv[0])) bender_panic(\"native pure leaf install refused\");\n"
     " return bender_wrap_cfunction(" cn "_wrapper);\n}\n"))
 
-(defn wrapper-for [nm pt rt telemetry-id]
+(defn wrapper-for [nm pt rt telemetry-id &opt fallback]
+  # fallback: the definition is unhinted, so its int-family params are
+  # inferred from the static call sites only. Dynamic callers (a function
+  # value passed to map/apply) can pass anything, so a guard failure
+  # calls the boxed original (kept as <name>%boxed and registered in
+  # n_disp_boxed, as for dispatch wrappers) instead of panicking. Hinted
+  # int params are the user's contract: a violation panics.
   (def cn (emit-c-name nm))
+  (def fail-action
+    (if fallback
+      (string "goto " cn "_boxed_fallback;")
+      nil))
   (def tid (string/format "%08X" telemetry-id))
   (def type-guards
     (string/join
@@ -84,8 +94,16 @@
           (= t :cfunction) "BENDER_CFUNCTION"
           (= t :abstract) "BENDER_ABSTRACT"
           nil))
-        (when expected
-          (string "    if (bender_type(argv[" i "]) != " expected ") { " cn "_TELEMETRY_TYPE_GUARD(); bender_panicf(\"native " cn " argument " i " has wrong Bender type\"); }\n")))
+        (def int-check (when (get int-hints t) (boundary-int-check t i fallback)))
+        (string
+          (if expected
+            (string "    if (bender_type(argv[" i "]) != " expected ") { " cn "_TELEMETRY_TYPE_GUARD(); "
+                    (or fail-action (string "bender_panicf(\"native " cn " argument " i " has wrong Bender type\");")) " }\n")
+            "")
+          (if int-check
+            (string "    if (!" int-check ") { " cn "_TELEMETRY_TYPE_GUARD(); "
+                    (or fail-action (string "bender_panicf(\"native " cn " argument " i " is outside its integer hint\");")) " }\n")
+            "")))
       ""))
   # boundary casts: every int width unboxes/wraps as integer (C
   # implicit conversion narrows/widens to the kernel's exact width),
@@ -93,7 +111,9 @@
   (def ps (string/join (seq [i :range [0 (length pt)]]
                      (def t (pt i))
                      (cond (get int-hints t)
-                           (string "bender_unwrap_integer(argv[" i "])")
+                           (if (= t :u64)
+                             (string "bender_unwrap_integer(argv[" i "])")
+                             (boundary-unwrap-int t i))
                            (= t :array)
                            (string "(BenderArray *)bender_unwrap_array(argv[" i "])")
                            (= t :tuple)
@@ -149,8 +169,19 @@
                 (= rt :abstract) "bender_wrap_abstract"
                 (= rt :pointer) "bender_wrap_pointer"
                 (and (get int-hints rt) (not= int-policy :promote))
-                "bender_wrap_integer"
+                (boundary-wrap-int rt)
                 "bender_wrap_number"))
+  (def fallback-tail
+    (if fallback
+      (string cn "_boxed_fallback: {\n"
+              "    Bender fb = (NULL != n_disp_boxed)\n"
+              "        ? bender_table_get(n_disp_boxed, bender_ckeywordv(\"" nm "\"))\n"
+              "        : bender_wrap_nil();\n"
+              "    if (!bender_checktype(fb, BENDER_FUNCTION))\n"
+              "        bender_panicf(\"native " cn ": argument outside the inferred integer domain and no boxed fallback registered\");\n"
+              "    return bender_call(bender_unwrap_function(fb), argc, argv);\n"
+              "    }\n")
+      ""))
   (string "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif\n"
           "#if BENDER_NATIVE_TELEMETRY\n"
           "static BENDER_THREAD_LOCAL unsigned long long " cn "_telemetry_calls;\n"
@@ -165,13 +196,16 @@
           "#else\n#define " cn "_TELEMETRY_HIT() ((void)0)\n#define " cn "_TELEMETRY_ARITY_GUARD() ((void)0)\n#define " cn "_TELEMETRY_TYPE_GUARD() ((void)0)\n"
           "#define " cn "_telemetry_report() ((void)0)\n#endif\n"
           "static Bender " cn "_wrapper(int32_t argc, Bender *argv) {\n"
-          "    if (argc != " (length pt) ") { " cn "_TELEMETRY_ARITY_GUARD(); bender_panicf(\"native " cn
-          " called with %d arguments, expected " (length pt) "\", argc); }\n"
+          "    if (argc != " (length pt) ") { " cn "_TELEMETRY_ARITY_GUARD(); "
+          (or fail-action (string "bender_panicf(\"native " cn
+                                  " called with %d arguments, expected " (length pt) "\", argc);")) " }\n"
           type-guards
           "    " cn "_TELEMETRY_HIT();\n"
           (if (nil? rv)
-            (string "    " cn "(" ps ");\n    return bender_wrap_nil();\n}\n")
+            (string "    " cn "(" ps ");\n    return bender_wrap_nil();\n")
             (if (= rv :identity)
-              (string "    return " cn "(" ps ");\n}\n")
-              (string "    return " rv "(" cn "(" ps "));\n}\n")))
+              (string "    return " cn "(" ps ");\n")
+              (string "    return " rv "(" cn "(" ps "));\n")))
+          fallback-tail
+          "}\n"
           "#undef " cn "_TELEMETRY_HIT\n#undef " cn "_TELEMETRY_ARITY_GUARD\n#undef " cn "_TELEMETRY_TYPE_GUARD\n"))

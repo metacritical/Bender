@@ -135,6 +135,28 @@
   @{'div true 'divim true})
 (def arith-im-ops
   @{'addim true 'subim true 'mulim true})
+# AI-authored: result type of an arith / arith-immediate op. Boxed
+# arithmetic is IEEE double arithmetic, and a product whose factors have
+# opposite signs is -0.0 when it is zero ((* -1 0), (* 0 -5), (- x) at
+# x = 0, which compiles to mulim x -1). An int64 kernel can only produce
+# +0 there, so an int-family product is lowered as :long ONLY when the
+# zero sign is provably + : `mulim` by a positive immediate (k * x is 0
+# only for x = +0, and :long values are never -0.0 -- see
+# const-num-type). Every other int x int product types :double and is
+# computed in double (exact for |v| <= 2^53, the documented int-width
+# caveat). add/sub are already sign-exact on integers: x - x and x + -x
+# are +0 in IEEE round-to-nearest, and no :long operand is -0.0.
+# rem/mod/divf int paths are gated on (guarded) nonneg operands, where
+# fmod/floor results are +0 as well. u64 is its own (abstract) domain.
+# hinted: the definition has an explicit int param hint -- the user's
+# contract that its values are integers -- so int products stay :long
+# there (an integer has no signed zero; see docs/internals/aot-notes.md).
+(defn arith-result-type [op ins t2 t3 &opt hinted]
+  (def j (if (get arith-im-ops op) (arith-join t2 :long) (arith-join t2 t3)))
+  (if (and (= j :long) (not hinted)
+           (or (= op 'mul) (and (= op 'mulim) (<= (ins 3) 0))))
+    :double
+    j))
 # Bitwise ops: int32-domain (boxed errors outside int32, wraps inside).
 # Join rule is int-family-only -- a :double/:number operand refuses
 # (unknown), since C would silently truncate where Bender errors.
@@ -266,7 +288,13 @@
     :unknown
     (do (def c (consts cidx))
       (if (= :number (type c))
-        (if (= c (math/trunc c)) :long :double)
+        # :long only for values an int64 kernel holds exactly: finite,
+        # within +-2^53, and not -0.0 (integer zero has no sign; inf
+        # and huge literals would wrap). Everything else stays :double.
+        (if (and (= c (math/trunc c))
+                 (<= (math/abs c) 9007199254740992)
+                 (not (and (= c 0) (< (/ 1 c) 0))))
+          :long :double)
         # `(type true)` is :boolean, but the lattice (and the emitter's
         # ABI / declaration tables) spell the leaf :bool -- the same
         # leaf 'ldt/'ldf and every comparison write. Normalize here so a
@@ -303,6 +331,7 @@
   (def nnp @{})
   (def pprov @{})
   (def pfixed @{})
+  (def pint-hinted @{}) # ids with an explicit int param hint (arith-result-type)
   (def rfixed @{})
   # Phase 5 outputs (see the block comment at shape-dst-ops):
   #   tshapes id -> {slot -> shape {:fields :order :base}}
@@ -328,7 +357,8 @@
         (when (< i arity)
           (put parr i (if (abi-hint-type? p) p :unknown)))
         (++ i))
-      (put pfixed id true))
+      (put pfixed id true)
+      (when (some int-family? hp) (put pint-hinted id true)))
     (put pts id parr)
     # PGO seeding: unhinted params take unanimous observations as a
     # starting point (never pfixed -- later conflicts widen soundly).
@@ -420,6 +450,22 @@
     (array/push rts (if (abi-hint-type? hr) hr :unknown))
     (when (abi-hint-type? hr) (put rfixed id true)))
   (def box @{:changed true})
+  # AI-authored: call-site binding with sticky numeric conflicts. narrow
+  # refines a :number toward a concrete width, which is right for a PGO
+  # seed (no call-site evidence yet) but unsound once call sites
+  # disagree: with (f 1.5) (f 0) (f 3) the param went :double, :number,
+  # then :long, and an int64 kernel truncated 1.5. A (tid, slot) that
+  # has seen two different concrete numeric types, or a :number argument
+  # (an array element, a mixed join), stays :number for good.
+  (def pconflict @{})
+  (defn bind-arg [tid i cur a]
+    (def key (string tid ":" i))
+    (when (or (= a :number)
+              (and (get numeric-types cur) (get numeric-types a)
+                   (not= cur :number) (not= cur a)))
+      (put pconflict key true))
+    (def nn (narrow cur a))
+    (if (and (get pconflict key) (get numeric-types nn)) :number nn))
   (defn scan-def [id]
     # single forward pass; returns ret candidate; applies param binds
     (def info (get defs id))
@@ -601,12 +647,12 @@
         (= op 'movn) (put st (ins 1) (get st (ins 2) :unknown))
         (= op 'movf) (put st (ins 2) (get st (ins 1) :unknown))
         (get arith-im-ops op)
-        (put st (ins 1) (arith-join (get st (ins 2) :unknown) :long))
+        (put st (ins 1) (arith-result-type op ins (get st (ins 2) :unknown) :long (get pint-hinted id)))
         (get div-ops op)
         (put st (ins 1) :double)
         (get arith-ops op)
         (put st (ins 1)
-             (arith-join (get st (ins 2) :unknown) (get st (ins 3) :unknown)))
+             (arith-result-type op ins (get st (ins 2) :unknown) (get st (ins 3) :unknown) (get pint-hinted id)))
         (get bit-im-ops op)
         (put st (ins 1) (bit-join-im (get st (ins 2) :unknown) op))
         (get bit-ops op)
@@ -691,7 +737,7 @@
               (each a pending
                 (when (< i (length callee-pts))
                   (unless cf
-                    (def nn (narrow (callee-pts i) a))
+                    (def nn (bind-arg tid i (callee-pts i) a))
                     (when (not= nn (callee-pts i))
                       (put callee-pts i nn)
                       (put box :changed true)))
@@ -732,7 +778,7 @@
               (each a pending
                 (when (< i (length callee-pts))
                   (unless cf
-                    (def nn (narrow (callee-pts i) a))
+                    (def nn (bind-arg tid i (callee-pts i) a))
                     (when (not= nn (callee-pts i))
                       (put callee-pts i nn)
                       (put box :changed true)))

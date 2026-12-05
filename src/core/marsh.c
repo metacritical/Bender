@@ -476,6 +476,10 @@ void bender_marshal_bender(BenderMarshalContext *ctx, Bender x) {
         bender_table_put_raw(&st->seen, x, bender_wrap_integer(st->nextid++)); \
     } } while (0)
 #endif
+#define MARK_SEEN_KEY(k) \
+    do { if (st->maybe_cycles) { \
+        bender_table_put_raw(&st->seen, (k), bender_wrap_integer(st->nextid++)); \
+    } } while (0)
 
 void bender_marshal_abstract(BenderMarshalContext *ctx, void *abstract) {
     MarshalState *st = (MarshalState *)(ctx->m_state);
@@ -534,7 +538,7 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
             return;
         case BENDER_NUMBER: {
             double xval = bender_unwrap_number(x);
-            if (bender_checkintrange(xval)) {
+            if (bender_checkintrange(xval) && !bender_is_negzero(xval)) {
                 pushint(st, (int32_t) xval);
                 return;
             }
@@ -542,11 +546,18 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
         }
     }
 
+    /* Reference sharing is keyed by value (bender_equals), which treats
+     * -0.0 as 0: [0 -0.0] would come back as an earlier [-0.0 0]. A tuple
+     * or struct holding -0.0 is keyed by its identity instead. */
+    Bender seen_key = x;
+    if ((type == BENDER_TUPLE || type == BENDER_STRUCT) && bender_has_negzero(x))
+        seen_key = bender_wrap_pointer((void *) bender_unwrap_pointer(x));
+
     /* Check reference and registry value */
     {
         Bender check;
         if (st->maybe_cycles) {
-            check = bender_table_get(&st->seen, x);
+            check = bender_table_get(&st->seen, seen_key);
             if (bender_checkint(check)) {
                 pushbyte(st, LB_REFERENCE);
                 pushint(st, bender_unwrap_integer(check));
@@ -656,7 +667,7 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
             for (i = 0; i < count; i++)
                 marshal_one(st, tup[i], flags + 1);
             /* Mark as seen AFTER marshaling */
-            MARK_SEEN();
+            MARK_SEEN_KEY(seen_key);
             return;
         }
         case BENDER_TABLE: {
@@ -698,7 +709,7 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
                 marshal_one(st, struct_[i].value, flags + 1);
             }
             /* Mark as seen AFTER marshaling */
-            MARK_SEEN();
+            MARK_SEEN_KEY(seen_key);
             return;
         }
         case BENDER_ABSTRACT: {

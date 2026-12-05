@@ -258,3 +258,15 @@
   (if (get emit-c-reserved folded) (string "k_" folded) folded))
 (defn emit-c-num [v] (string/format "%.17g" v))
 (defn emit-slot [a arity] (if (< a arity) (string "p" a) (string "s" a)))
+
+# AI-authored: "(double)" when an int x int `mul`/`mulim` must run in
+# double because its result may be -0.0 (infer/arith-result-type), else
+# "". Without the cast C would multiply in int64 and convert +0.
+(defn mul-double-cast [op ins st &opt hinted]
+  (if (or (= op 'mul) (= op 'mulim))
+    (do (def t2 (get st (ins 2) :unknown))
+      (def t3 (if (= op 'mulim) :long (get st (ins 3) :unknown)))
+      (if (and (infer/int-family? t2) (infer/int-family? t3)
+               (= :double (infer/arith-result-type op ins t2 t3 hinted)))
+        "(double)" ""))
+    ""))

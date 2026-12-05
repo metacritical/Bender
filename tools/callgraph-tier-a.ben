@@ -183,11 +183,11 @@
       (unless (get (get tshapes id) (ins 1))
         (wput (ins 2) (get wtypes (ins 1) :unknown)))
       (get infer/arith-im-ops wop)
-      (wput (ins 1) (infer/arith-join (get wtypes (ins 2) :unknown) :long))
+      (wput (ins 1) (infer/arith-result-type wop ins (get wtypes (ins 2) :unknown) :long (hinted-def? id)))
       (get infer/arith-ops wop)
       (wput (ins 1)
-           (infer/arith-join (get wtypes (ins 2) :unknown)
-                             (get wtypes (ins 3) :unknown)))
+           (infer/arith-result-type wop ins (get wtypes (ins 2) :unknown)
+                             (get wtypes (ins 3) :unknown) (hinted-def? id)))
       (get infer/bit-im-ops wop)
       (wput (ins 1) (infer/bit-join-im (get wtypes (ins 2) :unknown) wop))
       (get infer/bit-ops wop)
@@ -464,6 +464,10 @@
           # the int-family proof would fail on its own output. Gate on
           # what the instruction actually READS -- same pattern as
           # sh-now/ta-now above, recorded for the emission arm below.
+          # Int x int products that infer types :double (signed-zero
+          # rule, infer/arith-result-type) must multiply in double;
+          # snapshot before the state update overwrites dest == src.
+          (def mul-cast-now (mul-double-cast op ins st (hinted-def? id)))
           (def get-now
             (when (or (= op 'get) (= op 'in))
               @[(get st (ins 2) :unknown) (get st (ins 3) :unknown)]))
@@ -481,13 +485,13 @@
             (= op 'movn) (put st (ins 1) (get st (ins 2) :unknown))
             (= op 'movf) (put st (ins 2) (get st (ins 1) :unknown))
             (get infer/arith-im-ops op)
-            (put st (ins 1) (infer/arith-join (get st (ins 2) :unknown) :long))
+            (put st (ins 1) (infer/arith-result-type op ins (get st (ins 2) :unknown) :long (hinted-def? id)))
             (get infer/div-ops op)
             (put st (ins 1) :double)
             (get infer/arith-ops op)
             (put st (ins 1)
-                 (infer/arith-join (get st (ins 2) :unknown)
-                                   (get st (ins 3) :unknown)))
+                 (infer/arith-result-type op ins (get st (ins 2) :unknown)
+                                   (get st (ins 3) :unknown) (hinted-def? id)))
             (get infer/bit-im-ops op)
             (put st (ins 1) (infer/bit-join-im (get st (ins 2) :unknown) op))
             (get infer/bit-ops op)
@@ -1032,13 +1036,13 @@
             (do (set pending @[])
               (array/push lines
                           (string "    s" (ins 1) " = "
-                                  (emit-slot (ins 2) arity) " " (emit-arith-c op) " "
+                                  (or mul-cast-now "") (emit-slot (ins 2) arity) " " (emit-arith-c op) " "
                                   (emit-slot (ins 3) arity) ";")))
             (get emit-arith-im-c op)
             (do (set pending @[])
               (array/push lines
                           (string "    s" (ins 1) " = "
-                                  (emit-slot (ins 2) arity) " " (emit-arith-im-c op) " "
+                                  (or mul-cast-now "") (emit-slot (ins 2) arity) " " (emit-arith-im-c op) " "
                                   (ins 3) ";")))
             # Stream F: u64-domain bitwise (int/u64 abstract semantics:
             # band/bor/bxor both-u64; shifts mask count & 63; negative

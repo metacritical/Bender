@@ -213,6 +213,9 @@ static VN vn_const_prop(VNContext *ctx, uint32_t opcode, int32_t Bv, int32_t Cv)
         case JOP_MULTIPLY:
         case JOP_MULTIPLY_IMMEDIATE:
             result = (int64_t)(b * c);
+            /* IEEE: a zero product with a negative factor is -0.0, which
+             * no integer constant can represent. */
+            if (result == 0 && (b < 0 || c < 0)) return zero;
             break;
         case JOP_DIVIDE_FLOOR:
             if (c <= 0 || b <= 0) return zero;
@@ -221,6 +224,8 @@ static VN vn_const_prop(VNContext *ctx, uint32_t opcode, int32_t Bv, int32_t Cv)
         case JOP_REMAINDER:
             if (c <= 0) return zero;
             result = (int64_t)(b % c);
+            /* fmod keeps the dividend sign: fmod(-4, 2) is -0.0. */
+            if (result == 0 && b < 0) return zero;
             break;
         case JOP_EQUALS:
         case JOP_EQUALS_IMMEDIATE:

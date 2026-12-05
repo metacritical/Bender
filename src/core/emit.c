@@ -49,6 +49,20 @@ void benderc_emit(BenderCompiler *c, uint32_t instr) {
     bender_v_push(c->mapbuffer, c->current_mapping);
 }
 
+/* Constant-pool identity. bender_equals treats -0.0 and 0 as equal, so
+ * reusing an equal entry would silently flip the sign of a zero (also
+ * inside tuple and struct literals); only share such entries when they are
+ * the same value bit for bit. */
+int benderc_const_same(Bender x, Bender y) {
+    if (!bender_equals(x, y)) return 0;
+    if (bender_checktype(x, BENDER_NUMBER))
+        return !bender_is_negzero(bender_unwrap_number(x)) ==
+               !bender_is_negzero(bender_unwrap_number(y));
+    if (!bender_checktypes(x, BENDER_TFLAG_TUPLE | BENDER_TFLAG_STRUCT)) return 1;
+    if (bender_bitwise_same(x, y)) return 1;
+    return !bender_has_negzero(x) && !bender_has_negzero(y);
+}
+
 /* Add a constant to the current scope. Return the index of the constant. */
 static int32_t benderc_const(BenderCompiler *c, Bender x) {
     BenderScope *scope = c->scope;
@@ -62,7 +76,7 @@ static int32_t benderc_const(BenderCompiler *c, Bender x) {
     /* Check if already added */
     len = bender_v_count(scope->consts);
     for (i = 0; i < len; i++) {
-        if (bender_equals(x, scope->consts[i]))
+        if (benderc_const_same(x, scope->consts[i]))
             return i;
     }
     /* Ensure not too many constants. */
@@ -94,7 +108,7 @@ static void benderc_loadconst(BenderCompiler *c, Bender k, int32_t reg) {
             if (!(dval >= INT16_MIN && dval <= INT16_MAX))
                 goto do_constant;
             int32_t i = (int32_t) dval;
-            if (dval != i)
+            if (dval != i || bender_is_negzero(dval))
                 goto do_constant;
             uint32_t iu = (uint32_t)i;
             benderc_emit(c,

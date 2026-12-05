@@ -82,7 +82,10 @@
   (string "isfinite(bender_unwrap_number(argv[" i "])) && "
           "trunc(bender_unwrap_number(argv[" i "])) == bender_unwrap_number(argv[" i "]) && "
           "bender_unwrap_number(argv[" i "]) >= " lower " && "
-          "bender_unwrap_number(argv[" i "]) <= " bound))
+          "bender_unwrap_number(argv[" i "]) <= " bound " && "
+          # -0.0 passes every range test; an integer kernel has no
+          # signed zero, so only the boxed fallback reproduces it.
+          "!(bender_unwrap_number(argv[" i "]) == 0 && signbit(bender_unwrap_number(argv[" i "])))"))
 
 (defn- dispatch-arg-guard [t i]
   (def tag (cond (get infer/numeric-types t) "BENDER_NUMBER"

@@ -210,6 +210,7 @@
     (def entry (pure-leaf-certificate id (get pts id) (rts id)))
     (when entry (put protected id entry)))
   (def kernels @[])
+  (def fallback-names @[])
   (def lib-skip-reason @{})
   (var round 0)
   (var changed true)
@@ -229,11 +230,17 @@
             (def nm (string (d :name)))
             (put completed id true)
             (unless entry (put emitted-names id nm))
+            # Unhinted int-family params are inferred from static call
+            # sites only; their wrapper falls back to the boxed body.
+            (def fallback (and (nil? entry) (nil? (get (hint-of id) :params))
+                               (some |(and (get int-hints $) (not= $ :u64)) (get pts id))))
+            (when fallback (array/push fallback-names nm))
             (array/push kernels {:name nm :code (if entry (string "static " (res :code)) (res :code))
                                  :externs (res :externs) :protected entry
                                  :id id :pt (get pts id) :rt (rts id)
+                                 :fallback (truthy? fallback)
                                  :wrapper (if entry (pure-leaf-wrapper entry)
-                                            (wrapper-for nm (get pts id) (rts id) id))})
+                                            (wrapper-for nm (get pts id) (rts id) id (truthy? fallback)))})
             (set changed true))
           (put lib-skip-reason id reason)))))
   (each id (filter (fn [k] (number? k)) (sort (keys cand)))
@@ -248,7 +255,7 @@
   # dispatcher itself replaces the function's wrapper under its plain
   # name. All-or-nothing per function: one failed branch => the whole
   # function stays boxed.
-  (def disp-names @[])
+  (def disp-names (array/slice fallback-names))
   (each id (sort (keys joint-cand))
     (def info (get defs id))
     (def d (info :d))
@@ -382,7 +389,7 @@
   # image prelude registers it here right after the defn runs, before
   # any call site can reach the dispatcher. GC-rooted once, on first
   # registration.
-  (when (not (empty? (filter |(get $0 :dispatch) kernels)))
+  (when (not (empty? (filter |(or (get $0 :dispatch) (get $0 :fallback)) kernels)))
     (buffer/push-string cout
       "static BenderTable *n_disp_boxed = NULL;\n"
       "static Bender cfun_disp_set_boxed(int32_t argc, Bender *argv) {\n"
@@ -478,7 +485,7 @@
     (unless (k :protected)
       (buffer/push-string cout
         (string "    { \"" (k :name) "\", " (emit-c-name (k :name)) "_wrapper, NULL },\n"))))
-  (when (not (empty? (filter |(get $0 :dispatch) kernels)))
+  (when (not (empty? (filter |(or (get $0 :dispatch) (get $0 :fallback)) kernels)))
     (buffer/push-string cout "    { \"dispatch-set-boxed\", cfun_disp_set_boxed, NULL },\n"))
   (when (not (empty? alias-plans))
     (buffer/push-string cout "    { \"ffi-alias-install\", cfun_ffi_alias_install, NULL },\n"))

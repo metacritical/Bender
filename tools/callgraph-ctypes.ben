@@ -200,3 +200,46 @@
   (def info (get defs id))
   (when (nil? info) (break nil))
   (info :hint))
+
+# AI-authored: boxed -> native boundary for int-family kernel params and
+# returns. A boxed number is a double; the kernel computes on an exact
+# integer only when the argument IS one in the param's domain. Before,
+# wrappers checked only BENDER_NUMBER and unboxed through
+# bender_unwrap_integer (an int32 cast), so an inferred :long param
+# truncated 1.5 to 1, wrapped 3e9 and dropped the sign of -0.0.
+#   boundary-int-check: C condition that admits exactly the values the
+#     width holds (:long: integral, |v| <= 2^53, the exact-double range;
+#     narrower widths: their own range). With no-negzero (inferred,
+#     unhinted params) -0.0 is refused too: integer kernels have no
+#     signed zero, so only the boxed body reproduces it. nil for :u64
+#     (its own abstract-boxed domain, unchanged).
+#   boundary-unwrap-int: unbox expression (int64 for :long and :u32, so
+#     values past int32 survive).
+#   boundary-wrap-int: rebox function for an int-family return; :long
+#     and :u32 rebox through double, never the int32 wrap_integer.
+(defn boundary-int-check [t i no-negzero]
+  (def v (string "bender_unwrap_number(argv[" i "])"))
+  (def [lo hi] (case t
+                 :long ["-9007199254740992.0" "9007199254740992.0"]
+                 :i32 ["-2147483648.0" "2147483647.0"]
+                 :i16 ["-32768.0" "32767.0"] :i8 ["-128.0" "127.0"]
+                 :u32 ["0.0" "4294967295.0"] :u16 ["0.0" "65535.0"]
+                 :u8 ["0.0" "255.0"]
+                 [nil nil]))
+  (when lo
+    (string "(" v " >= " lo " && " v " <= " hi " && trunc(" v ") == " v
+            (if no-negzero (string " && !(" v " == 0 && signbit(" v "))") "")
+            ")")))
+(defn boundary-unwrap-int [t i]
+  (if (or (= t :long) (= t :u32))
+    (string "(int64_t)bender_unwrap_number(argv[" i "])")
+    (string "bender_unwrap_integer(argv[" i "])")))
+(defn boundary-wrap-int [rt]
+  (if (or (= rt :long) (= rt :u32)) "bender_wrap_number" "bender_wrap_integer"))
+# AI-authored: does the definition carry an explicit int param hint (the
+# contract that lets int products stay int64, infer/arith-result-type)?
+# Mirrors infer's pint-hinted (int-family: :long and every width).
+(defn hinted-def? [id]
+  (truthy? (some |(= :long (get {:long :long :i32 :long :i16 :long :i8 :long
+                                 :u64 :long :u32 :long :u16 :long :u8 :long} $))
+                 (or (get (hint-of id) :params) []))))

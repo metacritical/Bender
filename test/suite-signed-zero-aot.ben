@@ -1,0 +1,95 @@
+# AI-authored differential suite: IEEE-exact constants and arithmetic in AOT
+# images.
+#
+# The workload test/fixtures/signed-zero.ben prints doubles as raw IEEE bits:
+# -0.0, NaN, +-inf and subnormal constants in tuples, arrays, structs, tables,
+# top-level defs and constant pools, compile-time folds, and arithmetic
+# kernels ((* -1 x), (- x), (* x 0), rem/mod/div, loops, recursion) called
+# from static integer call sites and dynamically with every edge value.
+# Three runs must print byte-identical output: the interpreter (reference),
+# a plain AOT image (bytecode only: marshalling and constant emission) and a
+# native AOT image (Tier-A kernels, executors, recursive natives).
+#
+# Regressions covered: images stored -0.0 in constants as +0.0 (marshal's
+# integer shortcut and value-keyed reference sharing); the compiler folded
+# -0.0 to an integer immediate (ldi, calli, mulim/addim immediates,
+# constant-pool sharing, LVN integer folding of (* -1 0)); native kernels
+# lowered (* -1 x) to int64 (+0 instead of -0) and an inferred :long param
+# truncated non-integral arguments.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def root (scratch-dir (string (or (os/getenv "BENDER_AOT_TEST_ROOT")
+                                   (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
+                               "/bender-signed-zero-" (os/getpid))))
+(def fixture "test/fixtures/signed-zero.ben")
+(def cc (os/getenv "CC" "cc"))
+(def run-env (merge @{} (os/environ)
+                    {"BENDER_NO_PROFILE" "1"
+                     "XDG_CACHE_HOME" (or (os/getenv "XDG_CACHE_HOME") root)}))
+
+(defn sh-run
+  "Run argv with env, stdout/stderr to files; return [code stdout stderr]."
+  [argv env tag]
+  (def out (string root "/" tag ".out"))
+  (def err (string root "/" tag ".err"))
+  (def fout (file/open out :w))
+  (def ferr (file/open err :w))
+  (def code (os/execute argv :ep (merge env {:out fout :err ferr})))
+  (file/close fout)
+  (file/close ferr)
+  [code (string (slurp out)) (string (slurp err))])
+
+(defn build [arm native?]
+  (def base (string root "/" arm))
+  (def env (if native? (merge run-env {"BENDER_NATIVE_EXECUTORS" "1"}) run-env))
+  (def [code log err]
+    (sh-run ["./build/bender" "--aot" fixture ;(if native? ["--native"] [])
+             "--no-auto-pgo" "--no-jit" "-c" "-o" base] env (string arm "-aot")))
+  (assert (= 0 code) (string arm ": AOT C emission succeeds\n" log err))
+  (def [ccode _ cerr]
+    (sh-run [cc "-std=c99" "-O2" "-fno-fast-math" "-ffp-contract=off"
+             ;(if native? ["-DBENDER_NATIVE_EXECUTORS" "-DBENDER_AOT_NATIVE_INIT"] [])
+             "-Ibuild" "-Isrc/include" "-iquote" "src/core" "-Isrc/conf"
+             (string base ".c") ;(if native? [(string base "-native/native.c")] [])
+             "build/libbender.a" "-lm" "-ldl" "-lpthread" "-o" (string base "-bin")]
+            run-env (string arm "-cc")))
+  (assert (= 0 ccode) (string arm ": image compiles\n" cerr))
+  {:log log :bin (string base "-bin")
+   :c (if native? (string (slurp (string base "-native/native.c"))) "")})
+
+(defn first-diff [a b]
+  (def la (string/split "\n" a))
+  (def lb (string/split "\n" b))
+  (def i (find |(not= (get la $) (get lb $)) (range (max (length la) (length lb)))))
+  (if i (string "\n  line " (+ i 1) "\n  a: " (get la i) "\n  b: " (get lb i)) ""))
+
+(def [cvm ovm evm] (sh-run ["./build/bender" fixture] run-env "vm-run"))
+(assert (= 0 cvm) (string "interpreter runs\n" evm))
+(assert (> (length ovm) 10000) "workload printed its results")
+
+# The reference itself: the compiler must keep -0.0 and IEEE products.
+(defn has-line [out l] (truthy? (string/find (string "\n" l "\n") (string "\n" out))))
+(each l ["lit 8000000000000000" "top 8000000000000000" "in 8000000000000000"
+         "fold-neg 8000000000000000" "fold-mul 8000000000000000"
+         "fold-mul2 8000000000000000" "fold-rem 8000000000000000"
+         "neg0 8000000000000000" "neg2-0 8000000000000000"
+         "closure 8000000000000000" "struct-a 8000000000000000"]
+  (assert (has-line ovm l) (string "interpreter prints " l)))
+
+(def plain (build "plain" false))
+(def [cp op ep] (sh-run [(plain :bin)] run-env "plain-run"))
+(assert (= 0 cp) (string "plain image runs\n" ep))
+(assert (= ovm op) (string "plain image and interpreter print identical bits" (first-diff ovm op)))
+
+(def nat (build "native" true))
+(assert (string/find "native-lib " (nat :log)) "native library emitted")
+(each k ["neg(" "mul0(" "prod(" "sq("]
+  (assert (string/find k (nat :c)) (string "native kernel emitted: " k)))
+(assert (string/find "_boxed_fallback" (nat :c))
+        "inferred integer params fall back to the boxed body")
+(def [cn on en] (sh-run [(nat :bin)] run-env "native-run"))
+(assert (= 0 cn) (string "native image runs\n" en))
+(assert (= ovm on) (string "native image and interpreter print identical bits" (first-diff ovm on)))
+
+(end-suite)

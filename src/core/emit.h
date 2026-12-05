@@ -29,6 +29,8 @@
 
 void benderc_emit(BenderCompiler *c, uint32_t instr);
 
+/* Constant-pool identity: bender_equals, but -0.0 never shares a slot with 0. */
+int benderc_const_same(Bender x, Bender y);
 int32_t benderc_allocfar(BenderCompiler *c);
 int32_t benderc_allocnear(BenderCompiler *c, BendercRegisterTemp);
 
