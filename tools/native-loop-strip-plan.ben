@@ -5,10 +5,20 @@
 # (or boolean) the VM would have computed, so the strip only has to prove
 # operand types, never ranges.
 #
-# Slot states inside the region: :num, :bool, or absent ("orig": not yet
-# written by the strip, the frame slot still holds its entry value). A use of
-# an orig slot, or a join of orig with a written type, becomes an entry guard
-# (the entry value must already have that type, so orig and the type agree).
+# Slot states inside the region: :num, :bool, absent ("orig": not yet
+# written by the strip, the frame slot still holds its entry value), or the
+# lazy joins :jnum / :jbool ("orig, or written with that type"). A use of an
+# orig or lazy slot becomes an entry guard (the entry value must already have
+# that type, so orig and the type agree). A join of orig with a written type
+# is NOT a guard by itself (review finding 2: such guards refused the strip on
+# every boxed back edge when the stale entry value was never read); the slot
+# becomes lazy, and the emitter publishes it only if a run-time flag says the
+# strip wrote it.
+# Array receivers (AI-authored extension): the container slot of call1 / in /
+# inim / get / geti (:seq, array or tuple) and of put / puti (:arr, array
+# only) must not be written in the region; it is an entry guard. Element reads
+# produce :num (the emitter guards the element type at each access), writes
+# need a :num key and value.
 # Two passes describe the two run-time cases at every point: pass A is the
 # first iteration (header state = guards only), pass B every later iteration
 # (header state = latch state). The latch state must be the same after both.
@@ -21,6 +31,16 @@
 # (false on NaN), without the signaling compare strict mode would select.
 (def compare-ops {'lt "isless" 'gt "isgreater" 'lte "islessequal" 'gte "isgreaterequal"})
 (def compare-imm-ops {'ltim "isless" 'gtim "isgreater" 'eqim "==" 'neqim "!="})
+# Array element reads: op -> key operand (:slot = (args 2) is a slot, :imm =
+# (args 2) is an unsigned immediate). call1 also performs JOP_CALL's poll.
+(def read-ops {'call1 :slot 'in :slot 'get :slot 'inim :imm 'geti :imm})
+(def write-ops {'put :slot 'puti :imm})
+# Emit-time switch: BENDER_NATIVE_LOOP_STRIP_ARRAYS=0 refuses array ops again.
+(def arrays-on (not= "0" (os/getenv "BENDER_NATIVE_LOOP_STRIP_ARRAYS")))
+(def- lazy-of {:num :jnum :bool :jbool})
+(def base-of {:jnum :num :jbool :bool})
+(defn- base [t] (if (base-of t) (base-of t) t))
+(defn- lazy [t] (if (lazy-of t) (lazy-of t) t))
 (def- max-pcs 256)
 (def- max-slots 64)
 
@@ -59,24 +79,37 @@
 (defn- run-pass [d rows h l guards header-in fresh]
   (def incoming @{h (table/clone header-in)})
   (def optypes @{})
+  (def before @{})
   (def after @{})
   (def exits @[])
+  (defn guarded [slot] (if (guards slot) (guards slot) (fresh slot)))
   (defn guard [slot type]
-    (def old (if (guards slot) (guards slot) (fresh slot)))
+    (def old (guarded slot))
     (if old (check (= old type) :guard-conflict) (put fresh slot type)))
   (defn need [st slot type]
     (def cur (st slot))
-    (if cur (check (= cur type) :operand-type)
-      (do (guard slot type) (put st slot type))))
+    (cond
+      (nil? cur) (do (guard slot type) (put st slot type))
+      (base-of cur)
+      (do (check (= (base-of cur) type) :operand-type)
+          (guard slot type) (put st slot type))
+      (check (= cur type) :operand-type)))
+  # A guarded slot's entry value has the guard's type, so orig and lazy
+  # states of that slot are the guarded type itself.
+  (defn norm [slot t]
+    (def g (guarded slot))
+    (if g (if (nil? t) g (if (= (base-of t) g) g t)) t))
   (defn join [old new]
     (def out @{})
     (each slot (distinct (array/concat (keys old) (keys new)))
-      (def a (old slot))
-      (def b (new slot))
+      (def a (norm slot (old slot)))
+      (def b (norm slot (new slot)))
       (cond
         (= a b) (put out slot a)
-        (if a b false) (error :type-join)
-        (do (guard slot (if a a b)) (put out slot (if a a b)))))
+        (nil? a) (put out slot (lazy b))
+        (nil? b) (put out slot (lazy a))
+        (= (base a) (base b)) (put out slot (lazy a))
+        (error :type-join)))
     out)
   (var pc h)
   (while (<= pc l)
@@ -85,6 +118,7 @@
     (def args (row :args))
     (def state (incoming pc))
     (check state :unreachable-region-pc)
+    (put before pc state)
     (def st (table/clone state))
     (var result nil)
     (cond
@@ -101,8 +135,18 @@
       (if (= op 'ldt) true (= op 'ldf)) (set result :bool)
       (if (= op 'movn) true (= op 'movf))
       (do (def u ((row :uses) 0))
-          (if (st u) nil (need st u :num))
+          (def cur (st u))
+          (cond
+            (nil? cur) (need st u :num)
+            (base-of cur) (need st u (base-of cur))
+            (check (if (= cur :num) true (= cur :bool)) :op-move-receiver))
           (set result (st u)))
+      (if arrays-on (read-ops op) false)
+      (do (if (= :slot (read-ops op)) (need st (args 2) :num))
+          (set result :num))
+      (if arrays-on (write-ops op) false)
+      (do (need st (args 1) :num)
+          (if (= :slot (write-ops op)) (need st (args 2) :num)))
       (if (= op 'jmpif) true (= op 'jmpno)) (need st (args 0) :bool)
       (= op 'jmp) nil
       (error (keyword "op-" op)))
@@ -116,10 +160,27 @@
         (put incoming target (if (incoming target) (join (incoming target) st) (table/clone st)))
         (array/push exits [pc target st])))
     (++ pc))
-  {:optypes optypes :after after :exits exits :latch (after l)})
+  {:optypes optypes :before before :after after :exits exits :latch (after l)})
+
+(defn- receivers [rows h l]
+  # Container slots of the region's array ops (:arr wins over :seq).
+  (def out @{})
+  (var pc h)
+  (while (<= pc l)
+    (def row (rows pc))
+    (def op (row :op))
+    (if (if arrays-on (read-ops op) false)
+      (if (out ((row :args) 1)) nil (put out ((row :args) 1) :seq)))
+    (if (if arrays-on (write-ops op) false) (put out ((row :args) 0) :arr))
+    (++ pc))
+  (set pc h)
+  (while (<= pc l)
+    (each s ((rows pc) :defs) (check (nil? (out s)) :receiver-written))
+    (++ pc))
+  out)
 
 (defn- solve [d rows h l]
-  (def guards @{})
+  (def guards (receivers rows h l))
   (var result nil)
   (var rounds 0)
   (while (nil? result)
@@ -150,18 +211,32 @@
     (++ pc))
   (def slots (distinct (array/concat (array ;written) (keys (solved :guards)))))
   (check (<= (length slots) max-slots) :resident-budget)
-  # Every local type a slot ever takes, so the emitter can declare it.
+  # Every local type a slot ever takes, so the emitter can declare it, and
+  # the lazy slots, which need a written-flag.
   (def kinds @{})
+  (def lazies @{})
+  (defn note [s t]
+    (if (base-of t) (put lazies s true))
+    (def b (base t))
+    (if (if (= b :num) true (= b :bool)) (put kinds (string b s) [s b])))
   (each pass [(solved :a) (solved :b)]
-    (each [_ st] (pairs (pass :after))
-      (each [s t] (pairs st) (put kinds (string t s) [s t]))))
-  (each [s t] (pairs (solved :guards)) (put kinds (string t s) [s t]))
+    (each [_ st] (pairs (pass :after)) (each [s t] (pairs st) (note s t)))
+    (each [_ st] (pairs (pass :before)) (each [s t] (pairs st) (note s t)))
+    (each e (pass :exits) (each [s t] (pairs (e 2)) (note s t))))
+  (each [s t] (pairs (solved :guards)) (note s t))
+  (def recv @{})
+  (each [s t] (pairs (solved :guards)) (if (if (= t :arr) true (= t :seq)) (put recv s t)))
+  (var calls false)
+  (set pc h)
+  (while (<= pc l) (if (= 'call1 ((rows pc) :op)) (set calls true)) (++ pc))
   @{:H h :L l :rows rows :guards (solved :guards) :a (solved :a) :b (solved :b)
    :written (sort written) :constants (sort constants)
    :locals (sort-by (fn [x] (string (x 1) "/" (x 0))) (values kinds))
+   :lazy lazies :receivers recv :calls calls
    :name (d :name)})
 
-(def- admitted-ops '[ldi ldc ldt ldf movn movf jmp jmpif jmpno])
+(def- admitted-ops (if arrays-on '[ldi ldc ldt ldf movn movf jmp jmpif jmpno call1 in get inim geti put puti]
+                     '[ldi ldc ldt ldf movn movf jmp jmpif jmpno]))
 (defn- unsupported-ops [rows h l]
   # Diagnostics only: every op in [h, l] outside the admitted set.
   (def found @[])
@@ -178,10 +253,20 @@
   (if (= "1" (os/getenv "BENDER_NATIVE_LOOP_STRIP_LOG"))
     (eprint "loop-strip " (or (d :name) "<anonymous>") " " h ".." l " " verdict)))
 
+# The executor's op screen (base-eligible?) also rejects ops it leaves to the
+# VM that never occur inside a strip region. Only the self-load `lds` of a
+# recursive function (qsort!: an executor emitted by the array-region tier)
+# is waived here: it is not a strip op, so a region containing it is refused
+# as before, and every other function-level condition still applies.
+(defn- without-self-load [d]
+  (merge d {:bytecode (map (fn [ins] (if (= 'lds (ins 0)) '(noop) ins)) (d :bytecode))}))
+
 (defn plan
   "Map header PC -> plan for loops the general strip admits. Headers in
-  `skip` (the bounded-sum strip's plans) are left to that strip."
-  [d eligible skip]
+  `skip` (the bounded-sum strip's plans) are left to that strip.
+  `eligible-fn` is the executor's base-eligible? predicate."
+  [d eligible-fn skip]
+  (def eligible (if (eligible-fn d) true (eligible-fn (without-self-load d))))
   (def plans @{})
   (def checked (planner/analyze d eligible))
   (if (checked :ok)

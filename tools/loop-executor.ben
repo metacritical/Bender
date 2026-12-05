@@ -304,7 +304,7 @@ static inline int nx_checkint(Bender x) {
   (def loop-strip-module
     (if strip-module (if (= "0" (os/getenv "BENDER_NATIVE_LOOP_STRIP")) nil
                        (loop-strip-load)) nil))
-  (def loop-strips (if loop-strip-module (((loop-strip-module 'plan) :value) d (base-eligible? d) strips) @{}))
+  (def loop-strips (if loop-strip-module (((loop-strip-module 'plan) :value) d base-eligible? strips) @{}))
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
   (def s3-used (if has-eq true (not (empty? field-pcs))))

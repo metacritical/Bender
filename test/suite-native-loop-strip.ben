@@ -9,6 +9,12 @@
 # with the strip, an AOT image emitted with BENDER_NATIVE_LOOP_STRIP=0, and
 # the interpreter. Where the strip compiles (clang, arm64), a test-only probe
 # also proves the strip actually ran, exited, refused and was interrupted.
+#
+# The second workload, test/fixtures/native-loop-strip-array.ben, covers the
+# AI-authored array extension (call1 / in / get reads, put writes, swaps,
+# aliasing, growth, bad keys, non-number elements, non-array callees,
+# tuples, quantum parks with call1 polls) and lazy join slots (review
+# finding 2: no entry refusal for a stale, never-read slot).
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
@@ -16,6 +22,7 @@
                                    (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
                                "/bender-native-loop-strip-" (os/getpid))))
 (def fixture "test/fixtures/native-loop-strip.ben")
+(def array-fixture "test/fixtures/native-loop-strip-array.ben")
 (def cc (os/getenv "CC" "cc"))
 (def run-env (merge @{} (os/environ)
                     {"BENDER_NO_PROFILE" "1" "BENDER_SCHED_FAIRTICK" "0"
@@ -33,12 +40,13 @@
   (file/close ferr)
   [code (string (slurp out)) (string (slurp err))])
 
-(defn build [arm switch]
+(defn build [arm switch &opt fx]
+  (default fx fixture)
   (def base (string root "/" arm))
   (def env (merge run-env {"BENDER_NATIVE_EXECUTORS" "1"
                            "BENDER_NATIVE_LOOP_STRIP" switch
                            "BENDER_NATIVE_LOOP_STRIP_LOG" "1"}))
-  (def [code _ log] (sh-run ["./build/bender" "--aot" fixture "--native" "--no-auto-pgo"
+  (def [code _ log] (sh-run ["./build/bender" "--aot" fx "--native" "--no-auto-pgo"
                              "--no-jit" "-c" "-o" base] env (string arm "-aot")))
   (assert (= 0 code) (string arm ": AOT C emission succeeds\n" log))
   (def [ccode _ cerr]
@@ -50,7 +58,8 @@
              "-lm" "-ldl" "-lpthread" "-o" (string base "-bin")]
             run-env (string arm "-cc")))
   (assert (= 0 ccode) (string arm ": image compiles\n" cerr))
-  {:log log :c (string (slurp (string base "-native/native.c"))) :bin (string base "-bin")})
+  {:log log :c (string (slurp (string base "-native/native.c"))) :bin (string base "-bin")
+   :executors (string (slurp (string base "-native/native-executors.txt")))})
 
 (def on (build "on" "1"))
 (def off (build "off" "0"))
@@ -98,6 +107,46 @@
   (assert (> (totals :refused) 0) "wrong-typed entry slots fell back to the boxed code")
   (assert (> (totals :interrupts) 0) "quantum expiry inside a strip interrupted at the latch"))
 (assert (not (string/find "loop-strip-probe" eoff)) "no probe without the strip")
+
+# --- array reads/writes and lazy slots ------------------------------------
+(def aon (build "array-on" "1" array-fixture))
+(def aoff (build "array-off" "0" array-fixture))
+(each name ["asum" "astep" "mixed-reads" "get-past" "fill" "wstep" "shift-add"
+            "partition!" "dot" "matmul!" "cond-set" "cond-flag" "last-pos"]
+  (assert (peg/find ~(* "loop-strip " ,name " " :d+ ".." :d+ " admitted") (aon :log))
+          (string "planner admits the array loop in " name)))
+# Both Hoare scans of a recursive (self-loading) function reach the planner.
+(assert (= 2 (length (peg/find-all ~(* "loop-strip hoare! " :d+ ".." :d+ " admitted") (aon :log))))
+        "self-loading function's inner loops are admitted")
+(assert (empty? (string/find-all marker (aoff :c))) "no array strip when disabled")
+(def [acon aoon aeon] (sh-run [(aon :bin)] run-env "array-on-run"))
+(def [acoff aooff aeoff] (sh-run [(aoff :bin)] run-env "array-off-run"))
+(def [acvm aovm aevm] (sh-run ["./build/bender" array-fixture] run-env "array-vm-run"))
+(assert (= 0 acon) (string "array strip image runs\n" aeon))
+(assert (= 0 acoff) (string "array no-strip image runs\n" aeoff))
+(assert (= 0 acvm) (string "array interpreter runs\n" aevm))
+(assert (> (length aoon) 20000) "array workload printed its results")
+(assert (= aoon aooff) (string "array: strip and no-strip print identical bits" (first-diff aoon aooff)))
+(assert (= aoon aovm) (string "array: strip and interpreter print identical bits" (first-diff aoon aovm)))
+(def aprobes (filter |(string/has-prefix? "loop-strip-probe " $) (string/split "\n" aeon)))
+(defn probe-of [name]
+  # The executor id of a definition (native-executors.txt: "<id> <name>"),
+  # then its strip's probe line.
+  (def row (find |(= $ (string (first (string/split " " $)) " " name))
+                 (string/split "\n" (aon :executors))))
+  (def id (if row (first (string/split " " row)) nil))
+  (if id (find |(string/has-prefix? (string "loop-strip-probe nxls_nx_" id "_") $) aprobes) nil))
+(when (and (= :macos (os/which)) (= :aarch64 (os/arch)) executors-live)
+  (assert (>= (length aprobes) 14) (string "array strips report probes " (length aprobes))))
+(unless (empty? aprobes)
+  (def asum-probe (probe-of "asum"))
+  (assert asum-probe "asum strip reports a probe")
+  (assert (not (peg/find " interrupts=0" asum-probe)) "quantum expiry interrupted a call1 strip")
+  # Review finding 2: the stale nil `t` is never read, so it is no guard.
+  (each name ["cond-set" "cond-flag"]
+    (def p (probe-of name))
+    (assert p (string name " strip reports a probe"))
+    (assert (peg/find " refused=0 " p) (string name ": lazy slot causes no refusal: " p))))
 
 (os/execute ["/bin/rm" "-rf" root] :p)
 (end-suite)

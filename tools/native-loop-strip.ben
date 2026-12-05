@@ -27,7 +27,17 @@
 #    target (forward exit) or of the exiting jump itself (backward exit, so
 #    the boxed jump performs its poll). -1 = not entered (boxed header),
 #    -2 = the quantum's last latch poll tripped (interrupt at the latch).
+#  - Array ops (AI-authored extension, tools/native-loop-strip-array.ben):
+#    a failed guard jumps to a cold "exit before" block that publishes the
+#    state before that PC and resumes the boxed op there. A call1 also
+#    charges JOP_CALL's poll; strips with such body polls charge every poll
+#    against the chunk's reservation, a body poll beyond it exits before its
+#    op (the boxed op polls for real), and a latch crossing beyond it is
+#    polled for real with the frame published.
+#  - Lazy slots (joins of orig and written, review finding 2) carry a C flag
+#    set at every definition; an exit publishes them only if it is set.
 (import ./native-loop-strip-plan :as lsp)
+(import ./native-loop-strip-array :as lsa)
 
 (defn plan [d eligible skip] (lsp/plan d eligible skip))
 
@@ -40,8 +50,10 @@
 (defn- publish-lines [p st]
   (def lines @[])
   (each slot (p :written)
-    (def t (st slot))
-    (if t (array/push lines (string "s[" slot "] = "
+    (def t0 (st slot))
+    (def t (if (lsp/base-of t0) (lsp/base-of t0) t0))
+    (if t (array/push lines (string (if (lsp/base-of t0) (string "if (nxls_w" slot "_) ") "")
+                                    "s[" slot "] = "
                                     (if (= t :num) "bender_wrap_number(" "bender_wrap_boolean(")
                                     (local slot t) ");"))))
   lines)
@@ -79,6 +91,17 @@
   (publish out p sa sb)
   (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_);")
   (out "NXLS_RETURN(" (string resume) ");"))
+
+# Cold exit before the op at pc (array guard failure or a body poll beyond
+# the reservation): the state before pc, the polls charged so far, the boxed
+# label of pc itself. Emitted after the loop body.
+(defn- xb-label [p pc] (string "nxls_xb_" (p :H) "_" pc "_"))
+(defn- emit-exit-before [out p pc]
+  (put (p :resume) pc true)
+  (out (xb-label p pc) ":;")
+  (publish out p (((p :a) :before) pc) (((p :b) :before) pc))
+  (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_);")
+  (out "NXLS_RETURN(" (string pc) ");"))
 
 (defn- jump? [row]
   (def op (row :op))
@@ -134,10 +157,15 @@
     (= op 'ldc) (out (local dst :num) " = nxls_k" (string (args 1)) "_;")
     (= op 'ldt) (out (local dst :bool) " = 1;")
     (= op 'ldf) (out (local dst :bool) " = 0;")
+    (lsp/read-ops op)
+    (do (array/push (p :cold) pc) (lsa/emit-read out p pc row local (xb-label p pc)))
+    (lsp/write-ops op)
+    (do (array/push (p :cold) pc) (lsa/emit-write out p pc row local (xb-label p pc)))
     (do
       # movn/movf: the planner proved one source type in both passes.
       (def t ((((p :a) :optypes) pc) 0))
       (out (local dst t) " = " (local (uses 0) t) ";")))
+  (if (if dst ((p :lazy) dst) false) (out "nxls_w" (string dst) "_ = 1;"))
   (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
 
 (def- guard-condition
@@ -152,10 +180,13 @@
   (def guards (p :guards))
   (each slot (sort (keys guards))
     (def id (string slot))
-    (if (= (guards slot) :num)
-      (out "if (!bender_checktype(s[" id "], BENDER_NUMBER)) NXLS_RETURN(-1);")
+    (case (guards slot)
+      :num (out "if (!bender_checktype(s[" id "], BENDER_NUMBER)) NXLS_RETURN(-1);")
       # Only the canonical boolean words, so a republished slot is unchanged.
-      (out "if (s[" id "].u64 != bender_wrap_true().u64 && s[" id "].u64 != bender_wrap_false().u64) NXLS_RETURN(-1);")))
+      :bool (out "if (s[" id "].u64 != bender_wrap_true().u64 && s[" id "].u64 != bender_wrap_false().u64) NXLS_RETURN(-1);")
+      nil))
+  (lsa/entry out p)
+  (each slot (sort (keys (p :lazy))) (out "int nxls_w" (string slot) "_ = 0;"))
   (each k (p :constants)
     (out "if (!bender_checktype(d->constants[" (string k) "], BENDER_NUMBER)) NXLS_RETURN(-1);"))
   (each [slot t] (p :locals)
@@ -185,6 +216,7 @@
   (out "#define NXLS_TICK() ((void)0)\n#define NXLS_EDGE() ((void)0)\n#define NXLS_RETURN(R) do { NXLS_PROBE(R); return (R); } while (0)")
   (out "(void)nxls_counts_;")
   (out "#endif")
+  (if (empty? (p :receivers)) nil (lsa/macros out))
   (out "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS")
   (out "#define NXLS_RETIRE(K) do { if (" tag "_retired[K] == UINT64_MAX) " tag "_retired_overflow[K] = 1; else " tag "_retired[K]++; } while (0)")
   (out "#else\n#define NXLS_RETIRE(K) ((void)0)\n#endif"))
@@ -196,6 +228,7 @@
   (def top (string "nxls_top_" h "_"))
   (def iter (string "nxls_iter_" h "_"))
   (put p :resume @{})
+  (put p :cold @[])
   # Forward targets inside the region need C labels.
   (def targets @{})
   (var pc h)
@@ -208,7 +241,8 @@
   (out "/* General unboxed loop strip at an original bytecode loop header (pcs "
        (string h) ".." (string l) "). */")
   (out "static __attribute__((noinline)) int32_t " (fname p tag)
-       "(Bender *s, BenderFuncDef *d, uint64_t *nxls_counts_) {")
+       "(Bender *s, BenderFuncDef *d, uint64_t *nxls_counts_"
+       (if (p :calls) ", BenderFiber *f" "") ") {")
   (out "#pragma STDC FP_CONTRACT OFF")
   (out "#pragma clang fp exceptions(strict)")
   (emit-macros out p tag)
@@ -244,14 +278,25 @@
   # reserved; the cap-th with nxls_last_ set is the quantum's final poll,
   # performed for real with the frame published (the boxed jmp's poll).
   (out "NXLS_EDGE(); NXLS_TICK(); nxls_it_ = 1;")
-  (out "if (++nxls_done_ < nxls_cap_) { NXLS_RETIRE(" (string l) "); goto " iter "; }")
   (def latch ((p :a) :latch))
-  (publish out p latch latch)
-  (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_ - nxls_last_);")
-  (out "if (nxls_last_ && bender_native_poll_visible(&nxls_view_, 1)) NXLS_RETURN(-2);")
+  (if (p :calls)
+    (do
+      # Body polls share the chunk: nxls_done_ counts every reserved poll
+      # charged so far; past the reservation the crossing polls for real.
+      (out "if (nxls_done_ < nxls_cap_ - nxls_last_) { nxls_done_++; NXLS_RETIRE(" (string l) "); goto " iter "; }")
+      (publish out p latch latch)
+      (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_);")
+      (out "if (bender_native_poll_visible(&nxls_view_, 1)) NXLS_RETURN(-2);"))
+    (do
+      (out "if (++nxls_done_ < nxls_cap_) { NXLS_RETIRE(" (string l) "); goto " iter "; }")
+      (publish out p latch latch)
+      (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_ - nxls_last_);")
+      (out "if (nxls_last_ && bender_native_poll_visible(&nxls_view_, 1)) NXLS_RETURN(-2);")))
   (out "NXLS_RETIRE(" (string l) ");")
   (out "goto " top ";")
+  (each k (p :cold) (emit-exit-before out p k))
   (out "#undef NXLS_TICK\n#undef NXLS_EDGE\n#undef NXLS_RETURN\n#undef NXLS_RETIRE\n#undef NXLS_PROBE")
+  (if (empty? (p :receivers)) nil (out "#undef NXLS_ARRAY_PUT"))
   (out "}"))
 
 (defn emit-functions
@@ -275,7 +320,7 @@
   [out p tag]
   (out guard-condition)
   (out "{ uint64_t nxls_c_[2] = {0, 0};")
-  (out "int32_t nxls_r_ = " (fname p tag) "(s, d, nxls_c_);")
+  (out "int32_t nxls_r_ = " (fname p tag) "(s, d, nxls_c_" (if (p :calls) ", f" "") ");")
   (out "#if BENDER_NATIVE_TELEMETRY\nnxl_ops_ += nxls_c_[0]; nxl_edges_ += nxls_c_[1];\n#else\n(void)nxls_c_;\n#endif")
   (out "switch (nxls_r_) {")
   (out "case -1: break;")
