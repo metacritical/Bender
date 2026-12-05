@@ -99,7 +99,7 @@ these are calibration numbers, not benchmark results.)  Exceptions to the 0.2-2 
 generator chains that cost ~10 ms even at 1500 primes, while the coroutine-based ports (Julia Tasks+Channels 33 s, Java virtual threads, Rust
 async-std, Python async generators) take seconds; 1500 is the largest size that keeps Julia near 30 s (Julia scales roughly quadratically: 15 s at 1000, 57 s at 2000; Python
 is limited by its recursion limit 5000 and Lua by its C-stack limit, handled by the flat Lua driver).  **sha256** - the pure-Python SHA-256 takes 91 s at 400 rounds
-(the only run over the 60 s guideline; C is 0.20 s, so raising the size further was not an option).  Everything else is under ~41 s in the slowest language measured.
+(the only run over the 60 s guideline; C is 0.20 s, so raising the size further was not an option).  Everything else is under ~41 s in the slowest language measured; the one other long run is bender-aot-native sha256 (52 s, signed-int32 word emulation), still under the cap. A one-block check of c, rust, zig, go, swift, sbcl, java, javascript and bender-aot-native at the final sizes produced no invalid samples.
 
 Comparison kinds: `exact` byte-equal; `numeric` token-wise float compare with absolute tolerance (FMA/contraction differences:
 nbody/spectral print 9 decimals, opensimplex sums ~1e4 over 8M terms); `exact-or-md5-lines` json-serde (reference programs print
