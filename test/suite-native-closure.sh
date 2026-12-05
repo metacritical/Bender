@@ -8,7 +8,7 @@ export BENDER_NO_PROFILE=1
 echo "native closure evidence: $root"
 ./build/bender test/fixtures/native-closure.ben > "$root/boxed.out" 2> "$root/boxed.err"
 BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot test/fixtures/native-closure.ben \
-    --native --no-auto-pgo -o "$root/image" > "$root/build.log" 2>&1
+    --native --native-telemetry --no-auto-pgo -o "$root/image" > "$root/build.log" 2>&1
 manifest="$root/image-native/native-executors.txt"
 reader_id=$(awk '$2 == "closure-reader" { print $1 }' "$manifest")
 live_id=$(awk '$2 == "closure-live" { print $1 }' "$manifest")

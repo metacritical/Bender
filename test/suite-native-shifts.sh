@@ -12,7 +12,7 @@ set -eu
 root=$(mktemp -d "$BENDER_AOT_TEST_ROOT/native-shifts-XXXXXXXX")
 export BENDER_NO_PROFILE=1
 fixture=test/fixtures/native-shift-boundary.ben
-BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot "$fixture" --native --no-auto-pgo -o "$root/image" > "$root/build.log" 2>&1
+BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot "$fixture" --native --native-telemetry --no-auto-pgo -o "$root/image" > "$root/build.log" 2>&1
 generated="$root/image-native"
 names="left right unsigned"
 for n in m128 m33 m1 0 1 31 32 33 63 64 127; do names="$names sl-$n sr-$n sru-$n"; done

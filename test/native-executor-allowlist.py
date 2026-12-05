@@ -12,7 +12,10 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-EMITTER = ROOT / "tools/loop-executor.ben"
+# The opcode policy (allowed-op?, base-eligible?) lives in the admission
+# module; the emitter driver imports it (checked in emitter_opcodes).
+EMITTER = ROOT / "tools/loop-executor-plan.ben"
+DRIVER = ROOT / "tools/loop-executor.ben"
 VERIFIER = ROOT / "src/core/native_registry.c"
 ASSEMBLER = ROOT / "src/core/asm.c"
 COMPAT = ROOT / "tools/bytecode-compat.ben"
@@ -26,8 +29,15 @@ def one(pattern, text, source):
     return matches[0]
 
 
-def emitter_opcodes(source):
-    policy = one(r"\(defn- allowed-op\? \[op\]\s*(.*?)\s*\(defn- base-eligible\?", source, EMITTER)
+def emitter_opcodes(source, driver=None):
+    # The driver must take its admission policy from EMITTER, not define
+    # its own; otherwise this check would read a policy nobody uses.
+    driver = DRIVER.read_text() if driver is None else driver
+    driver_code = re.sub(r"#[^\n]*", "", driver)
+    if (len(re.findall(r"\(import \./loop-executor-plan :prefix \"\" :export true\)", driver_code)) != 1 or
+            re.search(r"\(defn-?\s+(?:allowed-op\?|base-eligible\?)[\s\[]", driver_code)):
+        raise ValueError(f"{DRIVER}: must import allowed-op?/base-eligible? from {EMITTER.name} only")
+    policy = one(r"\(defn- allowed-op\? \[op\]\s*(.*?)\s*\(defn-? base-eligible\?", source, EMITTER)
     normalization = "(def op (bc-compat/canonical-op op))"
     if policy.count(normalization) != 1:
         raise ValueError(f"{EMITTER}: expected local canonical-op normalization")
@@ -82,12 +92,26 @@ def verifier_opcodes(source, assembler, contract=False):
                   r"\s*last\s*=\s*NULL\s*;\s*break\s*;")
     if (opcodes.count("JOP_SET_UPVALUE") != 1 or
             not re.search(store_case, uncommented) or
-            not re.search(r"\A\s*(?:case\s+JOP_[A-Z0-9_]+\s*:\s*)+break\s*;\s*case\s+JOP_SET_UPVALUE\s*:", uncommented) or
+            not re.search(r"(?:\bcase\s+JOP_[A-Z0-9_]+\s*:\s*)+break\s*;\s*case\s+JOP_SET_UPVALUE\s*:", uncommented) or
             re.search(r"case\s+JOP_[A-Z0-9_]+\s*:\s*case\s+JOP_SET_UPVALUE\s*:", uncommented)):
         raise ValueError(f"{VERIFIER}: exact captured-state-only SET_UPVALUE guard required")
     if by_opcode["JOP_SET_UPVALUE"] != "setu":
         raise ValueError(f"{ASSEMBLER}: SET_UPVALUE must map to setu")
-    captured_only = {"setu"}
+    # LOAD_SELF is likewise not a loop-descriptor opcode: only a VM-self
+    # descriptor (array scan or recursive frame) may load its own closure,
+    # as the first word of a closure-free definition. Same fail-closed rules.
+    self_case = (r"case\s+JOP_LOAD_SELF\s*:\s*if\s*\(i\s*!=\s*0\s*\|\|\s*d->environments_length\s*\|\|\s*"
+                 r"!\(bender_native_array_scan_vm_self\(n\)\s*\|\|\s*bender_native_rec_vm_self\(n\)\)\)"
+                 r"\s*return\s+0\s*;\s*break\s*;")
+    if (opcodes.count("JOP_LOAD_SELF") != 1 or
+            not re.search(self_case, uncommented) or
+            not re.search(r"(?:\A|(?:\bcase\s+JOP_[A-Z0-9_]+\s*:\s*)+break\s*;)\s*case\s+JOP_LOAD_SELF\s*:",
+                          uncommented) or
+            re.search(r"case\s+JOP_[A-Z0-9_]+\s*:\s*case\s+JOP_LOAD_SELF\s*:", uncommented)):
+        raise ValueError(f"{VERIFIER}: exact VM-self-only LOAD_SELF guard required")
+    if by_opcode["JOP_LOAD_SELF"] != "lds":
+        raise ValueError(f"{ASSEMBLER}: LOAD_SELF must map to lds")
+    captured_only = {"setu", "lds"}
     guarded = set()
     for labels in re.findall(r"((?:case JOP_[A-Z0-9_]+:\s*)+)(?:(?!break;).)*?if \(!n->shift_boundary_contract\) return 0;\s*break;", cases, re.DOTALL):
         guarded.update(by_opcode[op] for op in re.findall(r"case (JOP_[A-Z0-9_]+):", labels))

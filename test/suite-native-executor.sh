@@ -41,7 +41,10 @@ if grep -q 'return BENDER_NATIVE_FRAME' "$root/generated/native.c"; then
     echo "profile-free build emitted a continuation step" >&2; exit 1
 fi
 test ! -s "$root/generated/native-continuations.txt"
-BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot test/fixtures/native-executor.ben --native --no-auto-pgo -o "$root/image" > "$root/image-build.log" 2>&1
+# Native telemetry is opt-in for --aot images (boot.ben): every image whose
+# checks read executor-stats, NATIVE_OPS_STATS, kernel call counts or
+# --work-profile counters is built with --native-telemetry.
+BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot test/fixtures/native-executor.ben --native --native-telemetry --no-auto-pgo -o "$root/image" > "$root/image-build.log" 2>&1
 "$root/image" > "$root/image.log" 2>&1
 grep 'image-executor' "$root/image.log"
 # Stage 2's guarded geti/next/string equality, scratch tuple and FFI alias
@@ -60,7 +63,7 @@ export BENDER_NATIVE_OPS_LIB="$root/native-ops.$ops_ext"
 ./build/bender --aot test/fixtures/native-executor-ops-main.ben --native \
     --no-auto-pgo -o "$root/ops-boxed" > "$root/ops-boxed-build.log" 2>&1
 BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot \
-    test/fixtures/native-executor-ops-main.ben --native --no-auto-pgo \
+    test/fixtures/native-executor-ops-main.ben --native --native-telemetry --no-auto-pgo \
     -o "$root/ops-native" > "$root/ops-native-build.log" 2>&1
 grep 'indexed-loop' "$root/ops-native-native/native-executors.txt"
 grep 'scratch-loop' "$root/ops-native-native/native-executors.txt"
@@ -118,7 +121,7 @@ echo "native FFI alias struct cache parity passed"
 # same NaN rule (arithmetic would otherwise propagate a tag-nibble payload
 # into the boxed result), so the native image, where k-add-d and k-mul-f
 # run as C kernels, prints exactly the interpreter's bits for every class.
-./build/bender --aot test/fixtures/native-nan-struct.ben --native \
+./build/bender --aot test/fixtures/native-nan-struct.ben --native --native-telemetry \
     --no-auto-pgo -o "$root/nan-struct" > "$root/nan-struct-build.log" 2>&1
 grep -qx 'k-add-d' "$root/nan-struct-native/native-names.txt"
 grep -qx 'k-mul-f' "$root/nan-struct-native/native-names.txt"
@@ -177,7 +180,7 @@ echo "native continuation chain and counter identity passed"
 # so they must stay native; when the executor demanded room for a push it
 # never makes, every read exited to the VM (99,504 exits for 5,040 calls
 # at size 7), and nothing ever grew the stack.
-BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot bench/benchmarksgame/fannkuch.ben --native \
+BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot bench/benchmarksgame/fannkuch.ben --native --native-telemetry \
     --no-auto-pgo -o "$root/fannkuch" > "$root/fannkuch-build.log" 2>&1
 "$root/fannkuch" --work-profile - 7 > "$root/fannkuch.out" 2> "$root/fannkuch.prof"
 grep -q 'Pfannkuchen(7) = 16' "$root/fannkuch.out"
