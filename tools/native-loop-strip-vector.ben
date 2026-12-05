@@ -32,8 +32,12 @@
 # (BenderTVec.foreign_nan, src/core/tvec_foreign.h), so the VM's load
 # canonicalization is the identity and loads are plain. It is compiled
 # without strict FP exceptions (unobservable to Bender programs) so clang can
-# vectorize it. A loop-carried value (a sum) stays an in-order scalar
-# recurrence: clang will not reassociate it, so such kernels stay scalar.
+# vectorize it; its constant operands (immediates, ldi, ldc) therefore pass
+# an empty asm barrier once per call, so clang cannot fold x*1, x/1, x-0 to x
+# or x*-1, x/-1 to -x (which would keep a signalling NaN or flip a NaN's sign
+# where the VM's dynamic operand does not). A loop-carried value (a sum)
+# stays an in-order scalar recurrence: clang will not reassociate it, so such
+# kernels stay scalar.
 
 (import ./native-loop-strip-plan :as lsp)
 (import ./native-loop-strip-typed :as lst)
@@ -168,7 +172,15 @@
   (out "#pragma STDC FP_CONTRACT OFF")
   (out "  (void)kc;")
   (eachp [i s] (k :locals) (out "  double " (v s) " = loc[" i "];"))
-  (eachp [i c] (k :consts) (out "  const double k" c " = kc[" i "];"))
+  # Constants are opaque to the optimizer: without strict FP exceptions clang
+  # folds x*1, x/1, x-0 to x (keeping signalling NaNs the VM quiets) and
+  # x*-1, x/-1 to -x (flipping the sign of a NaN the VM propagates).
+  (eachp [i c] (k :consts) (out "  double k" c " = kc[" i "]; __asm__(\"\" : \"+m\"(k" c "));"))
+  (each pc (k :body)
+    (def r (rows pc))
+    (def op (r :op))
+    (if (or (lsp/immediate-ops op) (= op 'ldi))
+      (out "  double ki" pc " = " (string ((r :args) (if (= op 'ldi) 1 2))) ".0; __asm__(\"\" : \"+m\"(ki" pc "));")))
   (out "  for (int64_t t = 0; t < m; t++) {")
   (out "    " (v (k :iv)) " = (double)(j0 + t);")
   (each pc (k :body)
@@ -182,8 +194,8 @@
       (lsp/binary-ops op)
       (out "    " (v dst) " = " (v (args 1)) " " (lsp/binary-ops op) " " (v (args 2)) ";")
       (lsp/immediate-ops op)
-      (out "    " (v dst) " = " (v (args 1)) " " (lsp/immediate-ops op) " " (string (args 2)) ".0;")
-      (= op 'ldi) (out "    " (v dst) " = " (string (args 1)) ".0;")
+      (out "    " (v dst) " = " (v (args 1)) " " (lsp/immediate-ops op) " ki" pc ";")
+      (= op 'ldi) (out "    " (v dst) " = ki" pc ";")
       (= op 'ldc) (out "    " (v dst) " = k" (string (args 1)) ";")
       (= op 'movn) (out "    " (v dst) " = " (v (args 1)) ";")
       (= op 'put) (out "    " (lst/store-stmt (recv (args 0)) (ptr (args 0)) ix (v (args 2))))

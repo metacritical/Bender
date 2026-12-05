@@ -75,7 +75,17 @@ It is compiled with `#pragma STDC FP_CONTRACT OFF` (and images are built with
 reassociation. Unlike the per-iteration strip it is not under
 `#pragma clang fp exceptions(strict)`, which blocks vectorization; FP
 exception flags are not observable to Bender programs and FPCR is checked to
-be the default at strip entry (so subnormals are not flushed). A loop-carried
+be the default at strip entry (so subnormals are not flushed). Outside strict
+mode clang may fold operations with constant operands in ways that change
+NaN bits: `x*1`, `x/1`, `x-0` become `x` (a signalling NaN stays
+signalling; the VM quiets it) and `x*-1`, `x/-1` become `-x` (a NaN's sign
+flips; the VM's dynamic operand propagates the NaN unchanged). Every kernel
+constant (immediates, `ldi`, `ldc`) therefore passes an empty
+`__asm__("" : "+m"(k))` barrier once per call, outside the loop (AI-authored
+review fix; `test/suite-native-typed-arrays.ben` covers it against the
+interpreter). The boxed frame executor still folds such constants (a known
+baseline issue, see `tools/native-divide.ben`), so the suite compares those
+lines with the interpreter only. A loop-carried
 value such as a dot-product sum is an in-order scalar recurrence; clang does
 not vectorize it without reassociation, so reductions stay exact and scalar
 (their element products may still vectorize). An opt-in reassociating FP

@@ -93,6 +93,19 @@
   (while (< i n) (put a i (* 2 (get b i))) (++ i))
   [a i])
 
+# Constant operands the optimizer must not fold: x*-1 and x/-1 keep a NaN's
+# sign in the VM (the hardware propagates the operand), -x would flip it;
+# x*1, x/1 and x-0 quiet a signalling NaN, folding to x would keep it.
+(defn negscale {:hint {:params [:f64-array :f64-array :long]}} [a b n]
+  (for i 0 n (put a i (* (get b i) -1)))
+  a)
+(defn idops {:hint {:params [:f64-array :f64-array :f64-array :long]}} [a c b n]
+  (for i 0 n (put a i (- (* (get b i) 1) 0)) (put c i (/ (get b i) 1)))
+  a)
+(defn neg32 {:hint {:params [:f32-array :f32-array :long]}} [a b n]
+  (for i 0 n (put a i (/ (get b i) -1)))
+  a)
+
 (defn specials []
   (def nan (/ 0 0))
   (def inf (/ 1 0))
@@ -210,6 +223,20 @@
     (for i 0 50000 (note :b))
     (ev/give done [:b 50000])))
   (def finished @[(ev/take done) (ev/take done)])
-  (line :quantum finished (length log) log))
+  (line :quantum finished (length log) log)
+  # NaN signs and signalling NaNs through constant operands (kernels run:
+  # 0x7FF0000000000001 is a signalling NaN but not a foreign one). Only the
+  # interpreter is the oracle below the marker: the boxed frame executor
+  # still folds constant operands (x*-1 -> -x; see tools/native-divide.ben),
+  # a known baseline issue outside the strips.
+  (print "-- interpreter oracle only --")
+  (def sraw @"")
+  (for k 0 24 (push32 sraw (if (even? k) 1 0x3FF00000)) (push32 sraw (if (even? k) 0x7FF00000 (- 0x3FF00000 k))))
+  (def snan (tvec/from-buffer :f64 sraw))
+  (def cnan (filled 24 |(if (= 0 (% $ 3)) (sp 1) (- $ 11))))
+  (line :negscale (negscale (double-array 24) cnan 24) (negscale (double-array 24) snan 24))
+  (def ic (double-array 24))
+  (line :idops (idops (double-array 24) ic snan 24) ic)
+  (line :neg32 (neg32 (float-array 24) (float-array cnan) 24)))
 
 (run)
