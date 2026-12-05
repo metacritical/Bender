@@ -1,0 +1,1 @@
+AI-authored (agent-generated) C implementation for this suite (workload of the PLB coro-prime-sieve programs, MIT; no third-party source included; see header comment).

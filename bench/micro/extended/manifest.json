@@ -3056,6 +3056,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "coro-prime-sieve",
+   "lang": "c",
+   "id": "coro-prime-sieve/c",
+   "status": "ai-authored",
+   "src_dir": "coro-prime-sieve/c",
+   "files": [
+    "sieve.c"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "cc -std=gnu11 -O3 -fno-fast-math -ffp-contract=off -o {bin} {srcs} -lm"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/sieve.c",
+   "single_thread": true
+  },
+  {
    "benchmark": "json-serde",
    "lang": "rust",
    "id": "json-serde/rust",
@@ -3240,6 +3266,32 @@
    "note": "AOT native image; Bender build dir = {bender} (single variable, switch to the newest master build)",
    "single_thread": true,
    "check_override": "md5-lines"
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "c",
+   "id": "json-serde/c",
+   "status": "ai-authored",
+   "src_dir": "json-serde/c",
+   "files": [
+    "json_serde.c"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [
+    "cc -std=gnu11 -O3 -fno-fast-math -ffp-contract=off -o {bin} {srcs} -lm"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/json_serde.c",
+   "single_thread": true
   },
   {
    "benchmark": "sha256",
