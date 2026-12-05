@@ -1,0 +1,1 @@
+AI-authored (agent-generated) julia implementation for this suite (workload of the PLB json-serde programs, MIT; own parser/serializer, no third-party source included; see header comment).

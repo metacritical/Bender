@@ -3294,6 +3294,104 @@
    "single_thread": true
   },
   {
+   "benchmark": "json-serde",
+   "lang": "lua",
+   "id": "json-serde/lua",
+   "status": "ai-authored",
+   "src_dir": "json-serde/lua",
+   "files": [
+    "json_serde.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [],
+   "run": "lua {srcs} {args}",
+   "srcs": "{src}/json_serde.lua",
+   "single_thread": true
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "luajit",
+   "id": "json-serde/luajit",
+   "status": "ai-authored",
+   "src_dir": "json-serde/luajit",
+   "files": [
+    "json_serde.lua"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [],
+   "run": "luajit {srcs} {args}",
+   "srcs": "{src}/json_serde.lua",
+   "single_thread": true
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "julia",
+   "id": "json-serde/julia",
+   "status": "ai-authored",
+   "src_dir": "json-serde/julia",
+   "files": [
+    "json_serde.jl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [],
+   "run": "julia -O3 --check-bounds=no --startup-file=no -q -t 1 {srcs} {args}",
+   "srcs": "{src}/json_serde.jl",
+   "single_thread": true
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "zig",
+   "id": "json-serde/zig",
+   "status": "ai-authored",
+   "src_dir": "json-serde/zig",
+   "files": [
+    "json_serde.zig"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [
+    "zig build-exe {srcs} -O ReleaseFast -lc -femit-bin={bin}"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/json_serde.zig",
+   "single_thread": true
+  },
+  {
    "benchmark": "sha256",
    "lang": "c",
    "id": "sha256/c",
