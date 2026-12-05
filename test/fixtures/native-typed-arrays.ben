@@ -224,6 +224,24 @@
     (ev/give done [:b 50000])))
   (def finished @[(ev/take done) (ev/take done)])
   (line :quantum finished (length log) log)
+  # Armed but uncontested (AI-authored, automatic quantum): a fiber parked on
+  # a pipe read keeps the quantum armed while a single task runs the
+  # kernels, so their expiries are refilled in place inside the strips. A
+  # truly sole task would run dormant and never expire.
+  (def [pr pw] (os/pipe))
+  (def rd (ev/chan 2))
+  (ev/go (fn [] (ev/give rd (ev/read pr 2))))
+  (ev/go (fn []
+    (var acc 0)
+    (for j 0 6
+      (def out (double-array 30011))
+      (axpy out big big2 (+ 1.5 j) 30011)
+      (+= acc (dot big2 out 30011)))
+    (ev/write pw "ok")
+    (ev/give rd acc)))
+  (line :io-armed (ev/take rd) (ev/take rd))
+  (:close pr)
+  (:close pw)
   # NaN signs and signalling NaNs through constant operands (kernels run:
   # 0x7FF0000000000001 is a signalling NaN but not a foreign one). Only the
   # interpreter is the oracle below the marker: the boxed frame executor

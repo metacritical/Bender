@@ -45,6 +45,7 @@
 #include "native_fib_frame.h"
 #include "vm_poll_impl.h"
 #include "quantum_refill.h"
+#include "quantum_auto.h"
 #endif
 /* AI-authored compile-only collector snapshot seam; absent in production. */
 #ifndef BENDER_NATIVE_RETURN_GC_HOOK
@@ -3875,9 +3876,14 @@ static BenderSignal bender_continue_no_check(BenderFiber *fiber, Bender in, Bend
         outer_left = bender_vm.quantum_remaining;
         charge = outer_left > 0;
     }
+    /* AI-authored automatic quantum: a child that armed a dormant quantum
+     * (contention arose while it ran) keeps the fresh slice it was granted;
+     * restoring the outer, dormant-sized budget would drop the arming. */
+    int dormant_at_entry = bender_vm.quantum_dormant != 0;
     bender_resume_depth++;
     BenderSignal sig = bender_continue_no_check_inner(fiber, in, out);
     bender_resume_depth--;
+    if (charge && dormant_at_entry && !bender_vm.quantum_dormant) charge = 0;
     if (charge) {
         int32_t used = BENDER_QUANTUM_BUDGET - bender_vm.quantum_remaining;
         if (used < 0) used = 0;
@@ -3894,11 +3900,13 @@ BENDER_HOT static BenderSignal bender_continue_no_check_inner(BenderFiber *fiber
      * quantum): anyone may enable quanta mid-run, and a stale zero
      * budget would suspend at the next poll with zero progress. One
      * predictable store per resume. */
-    bender_vm.quantum_remaining = BENDER_QUANTUM_BUDGET;
+    /* AI-authored automatic quantum: a dormant VM (no contention, decided
+     * by the owned turn) grants the dormant budget, so no expiry happens. */
+    bender_vm.quantum_remaining = bender_quantum_fresh_budget();
     /* P2 runnext: a direct handoff shares its sender's time slice (Go's
      * inheritTime), set by bender_loop1 for exactly this resume. */
     if (bender_vm.quantum_inherit > 0) {
-        bender_vm.quantum_remaining = bender_vm.quantum_inherit;
+        if (!bender_vm.quantum_dormant) bender_vm.quantum_remaining = bender_vm.quantum_inherit;
         bender_vm.quantum_inherit = 0;
     }
 
@@ -4282,6 +4290,11 @@ int bender_init(void) {
      * scheduling per process, ev/timeslice toggles per VM. */
     bender_vm.quantum = 0;
     bender_vm.quantum_remaining = 0;
+    /* AI-authored automatic quantum: armed until an owned turn proves the
+     * VM uncontested (quantum_auto.c). */
+    bender_vm.quantum_dormant = 0;
+    bender_vm.quantum_posts = 0;
+    bender_vm.quantum_io = 0;
     bender_quantum_charge_init();
     {
         const char *tsenv = getenv("BENDER_TIMESLICE");

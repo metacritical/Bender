@@ -316,6 +316,12 @@ transparently). `BENDER_TIMESLICE=0` starts a process fully
 cooperative. External C quiesce still unwinds (checked first).
 ~1% overhead measured.
 
+The quantum is automatic (AI-authored, see `quantum-automatic.md`): while
+the running task is the only runnable work and no timer, I/O listener,
+inbox item or cross-thread message is pending, it is dormant and costs
+nothing; the moment contention appears it arms with a fresh 200-poll slice.
+No setting is needed for compute-bound code to run at full speed.
+
 Use `false` when: hand-rolled schedulers need run-to-completion
 atomicity, or benchmarking wants dispatch without quanta. Do NOT use
 to kill tasks (use interrupt+cancel), or expecting hard real-time

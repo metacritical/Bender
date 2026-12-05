@@ -30,6 +30,7 @@
 #include "fiber.h"
 #include "proc.h"
 #include "quantum_refill.h"
+#include "quantum_auto.h"
 #if defined(BENDER_EV) && defined(BENDER_ROOT_TURN_REUSE)
 #include "layout.h"
 #endif
@@ -315,6 +316,7 @@ typedef struct {
     BenderThreadedCallback cb;
     BenderThreadedSubroutine subr;
     BenderHandle write_pipe;
+    BenderVM *vm; /* AI-authored: owner, for the automatic quantum's post count */
 } BenderEVThreadInit;
 
 /* Structure used to initialize threads that run timeouts */
@@ -446,6 +448,7 @@ static void pop_timeout(size_t index) {
 
 /* Add a timeout to the timeout min heap */
 static void add_timeout(BenderTimeout to) {
+    bender_quantum_auto_note(); /* AI-authored: a pending timer arms the quantum */
     size_t oldcount = bender_vm.tq_count;
     size_t newcount = oldcount + 1;
     if (newcount > bender_vm.tq_capacity) {
@@ -485,6 +488,7 @@ void bender_async_end(BenderFiber *fiber) {
         fiber->ev_callback(fiber, BENDER_ASYNC_EVENT_DEINIT);
         bender_gcunroot(bender_wrap_abstract(fiber->ev_stream));
         fiber->ev_callback = NULL;
+        bender_quantum_auto_io(-1);
         if (!(fiber->flags & BENDER_FIBER_EV_FLAG_IN_FLIGHT)) {
             if (fiber->ev_state) {
                 bender_free(fiber->ev_state);
@@ -514,6 +518,7 @@ void bender_async_start_fiber(BenderFiber *fiber, BenderStream *stream, BenderAs
     fiber->ev_callback = callback;
     fiber->ev_stream = stream;
     bender_ev_inc_refcount();
+    bender_quantum_auto_io(1); /* AI-authored: an I/O listener arms the quantum */
     bender_gcroot(bender_wrap_abstract(stream));
     fiber->ev_state = state;
     callback(fiber, BENDER_ASYNC_EVENT_INIT);
@@ -764,6 +769,7 @@ static void bender_schedule_general(BenderFiber *fiber, Bender value, BenderSign
     }
     BenderTask t = { fiber, value, sig, ++fiber->sched_id };
     bender_lane_probe_self()->wakes += 1;
+    bender_quantum_auto_note(); /* AI-authored: runnable work arms the quantum */
     if (sig == BENDER_SIGNAL_ERROR) fiber->gc.flags |= BENDER_FIBER_EV_GCFLAG_CANCELED;
     if (soon) {
         bender_assert(!bender_q_push_head(&bender_vm.spawn, &t, sizeof(t)), "schedule queue overflow");
@@ -2868,6 +2874,7 @@ void bender_loop(void) {
             bender_schedule(interrupted_fiber, bender_wrap_nil());
         }
     }
+    bender_quantum_auto_loop_exit();
 }
 
 /*
@@ -2919,6 +2926,7 @@ recur:
             response.cb(response.msg);
         }
         bender_ev_dec_refcount();
+        bender_quantum_auto_post_done();
         goto recur;
     }
 }
@@ -3075,6 +3083,7 @@ static void bender_evq_drain(void) {
             ev.cb(ev.msg);
         }
         bender_ev_dec_refcount();
+        bender_quantum_auto_post_done();
     }
 }
 
@@ -3135,6 +3144,7 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp to) {
                 response->cb(response->msg);
             }
             bender_ev_dec_refcount();
+            bender_quantum_auto_post_done();
             bender_free(response);
         } else {
             /* Normal event */
@@ -3878,6 +3888,8 @@ void bender_p2_wake_counters_reset(void) {
 void bender_ev_post_event(BenderVM *vm, BenderCallback cb, BenderEVGenericMessage msg) {
     vm = vm ? vm : &bender_vm;
     bender_atomic_inc(&vm->listener_count);
+    /* AI-authored: lock-free, signal-safe; arms a dormant quantum. */
+    bender_quantum_auto_post(vm);
     /* Relaxed add: no allocation, no lock, safe in a signal handler. */
     __atomic_add_fetch(&bender_p2_pipe_writes[bender_p2_slot_of_any(vm)], 1, __ATOMIC_RELAXED);
 #ifdef BENDER_WINDOWS
@@ -3987,6 +3999,7 @@ void bender_ev_post_internal(BenderVM *vm, BenderCallback cb, BenderEVGenericMes
     n->ev.cb = cb;
     int slot = bender_p2_slot_of(vm);
     bender_atomic_inc(&vm->listener_count);
+    bender_quantum_auto_post(vm); /* AI-authored: arms a dormant quantum */
     __atomic_add_fetch(&bender_p2_event_posts[slot], 1, __ATOMIC_RELAXED);
     bender_evq_push_node(q, n);
     if (vm != &bender_vm && __atomic_load_n(&q->sleeping, __ATOMIC_SEQ_CST) &&
@@ -4011,6 +4024,7 @@ static DWORD WINAPI bender_thread_body(LPVOID ptr) {
     /* Reuse memory from thread init for returning data */
     init->msg = subr(msg);
     init->cb = cb;
+    bender_quantum_auto_post(init->vm);
     bender_assert(PostQueuedCompletionStatus(iocp,
                                             sizeof(BenderSelfPipeEvent),
                                             0,
@@ -4025,11 +4039,13 @@ static void *bender_thread_body(void *ptr) {
     BenderThreadedSubroutine subr = init->subr;
     BenderThreadedCallback cb = init->cb;
     int fd = init->write_pipe;
+    BenderVM *owner = init->vm;
     bender_free(init);
     BenderSelfPipeEvent response;
     memset(&response, 0, sizeof(response));
     response.msg = subr(msg);
     response.cb = cb;
+    bender_quantum_auto_post(owner);
     /* handle a bit of back pressure before giving up. */
     int tries = 4;
     while (tries > 0) {
@@ -4053,6 +4069,7 @@ void bender_ev_threaded_call(BenderThreadedSubroutine fp, BenderEVGenericMessage
     init->msg = arguments;
     init->subr = fp;
     init->cb = cb; BENDER_CALLPROF_NOTE(CALLPROF_THREADED_CALL);
+    init->vm = &bender_vm;
 
 #ifdef BENDER_WINDOWS
     init->write_pipe = bender_vm.iocp;

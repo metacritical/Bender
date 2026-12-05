@@ -21,7 +21,7 @@
     /* Run scheduled fibers unless interrupts need to be handled. */
     while (bender_vm.spawn.head != bender_vm.spawn.tail) {
         /* Don't run until all interrupts have been marked as handled by calling bender_interpreter_interrupt_handled */
-        if (bender_atomic_load_relaxed(&bender_vm.auto_suspend)) break;
+        if (bender_vm_quiesce_pending()) break;
         uint32_t fair_period = bender_sched_fairtick();
         if (0 != fair_period && ++bender_sched_tick >= fair_period) {
             bender_sched_tick = 0;
@@ -56,6 +56,9 @@
         if (task.expected_sched_id != task.fiber->sched_id) continue;
         Bender res;
         bender_lane_probe_self()->tasks_run += 1;
+        /* AI-authored automatic quantum: dormant (no expiry at all) while
+         * this owned turn finds nothing else pending, armed otherwise. */
+        bender_quantum_auto_turn(owned);
         /* M4b-2 quantum driver: budget is granted per resume inside
          * bender_continue_no_check (covers loop-scheduled and direct
          * runs alike), so every run below starts full. Off = existing
@@ -64,6 +67,8 @@
             /* P2 runnext: share the previous task's slice (>= 1 poll, so an
              * exhausted slice yields at the receiver's first poll). */
             int32_t left = bender_vm.quantum_remaining;
+            /* A dormant sender's left-over is not a slice: cap at one. */
+            if (left > BENDER_QUANTUM_BUDGET) left = BENDER_QUANTUM_BUDGET;
             bender_vm.quantum_inherit = left > 0 ? left : 1;
             bender_lane_probe_self()->handoff_inherits += 1;
         }
@@ -79,7 +84,7 @@
          * re-queued fiber would resume onto freed data (the density
          * UAF: status USER9, data poisoned, walked by later marks). */
         int quantum_yield = (sig == BENDER_SIGNAL_INTERRUPT) &&
-            bender_vm.quantum && !bender_atomic_load_relaxed(&bender_vm.auto_suspend);
+            bender_vm.quantum && !bender_vm_quiesce_pending();
         if (!bender_fiber_can_resume(task.fiber) && !quantum_yield) {
             bender_table_remove(&bender_vm.active_tasks, bender_wrap_fiber(task.fiber));
             /* P3.5c: a completed proc retires its mailbox (go quiet so
@@ -146,7 +151,7 @@
             bender_ev_inc_refcount();
         }
         if (sig == BENDER_SIGNAL_INTERRUPT && bender_vm.quantum &&
-                !bender_atomic_load_relaxed(&bender_vm.auto_suspend)) {
+                !bender_vm_quiesce_pending()) {
             /* Budget exhausted (not external quiesce — that leaves
              * auto_suspend set): re-queue at the back with the original
              * wake value/signal (transparent deferral — takes/sleeps
@@ -215,10 +220,18 @@
          * Expired timers above were already serviced without blocking,
          * and the loop re-enters spawn immediately. Quantum off, or
          * external quiesce active: identical to before. */
-        if ((bender_vm.tq_count || bender_atomic_load(&bender_vm.listener_count)) &&
-                !(bender_vm.quantum &&
-                  !bender_atomic_load_relaxed(&bender_vm.auto_suspend) &&
-                  bender_vm.spawn.head != bender_vm.spawn.tail)) {
+        int quanta_skip = bender_vm.quantum && !bender_vm_quiesce_pending() &&
+                          bender_vm.spawn.head != bender_vm.spawn.tail;
+        if (quanta_skip && bender_quantum_auto_sample_posts()) {
+            /* AI-authored automatic quantum: the yielding task is the only
+             * runnable one and an event was posted to this VM (cross-thread
+             * delivery, signal, inbox wakeup). Sample it now with a zero
+             * deadline, as the fairness tick would, so a delivery that armed
+             * a dormant hog is served within one budget. */
+            bender_loop1_poll_now();
+            bender_proc_inbox_drain();
+        } else if ((bender_vm.tq_count || bender_atomic_load(&bender_vm.listener_count)) &&
+                !quanta_skip) {
             /* While a driven root fiber exists, poll with a bounded deadline
              * instead of blocking indefinitely: the root may complete while
              * we sleep, and its death must be observable so implicitly

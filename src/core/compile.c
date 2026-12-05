@@ -271,7 +271,7 @@ static int lookup_missing(
     do {
         status = bender_continue(fiberp, bender_wrap_nil(), &tempOut);
     } while (status == BENDER_SIGNAL_INTERRUPT && bender_vm.quantum &&
-            !bender_atomic_load_relaxed(&bender_vm.auto_suspend));
+            !bender_vm_quiesce_pending());
     bender_gcunlock(lock);
     if (status != BENDER_SIGNAL_OK) {
         benderc_error(c, bender_formatc("(lookup) %V", tempOut));

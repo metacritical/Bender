@@ -148,7 +148,10 @@ header. The retire census build keeps the exit. Evidence: lane counters
 counters (native entries, ops) and all outputs, including contested
 run-length logs at every quantum phase 0..300, are identical between the
 strip image, the strip-disabled image and (outputs) the interpreter, with the
-refill on and with `BENDER_QUANTUM_REFILL=0`.
+refill on and with `BENDER_QUANTUM_REFILL=0` (internal test hook). Since the
+automatic quantum (`quantum-automatic.md`) a sole task never expires; the
+fixture's `:io-armed` section (a pending pipe read beside one compute task)
+is what exercises the in-place refill now.
 
 ## Vectorization evidence
 

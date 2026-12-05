@@ -248,7 +248,7 @@ BENDER_LOCAL_HEADERS=src/core/tvec.h src/core/tvec_foreign.h src/core/tvec_fast.
 					src/core/symcache.h \
 					src/core/superops.h \
 					src/core/vm_gc_gate_impl.h \
-					src/core/vm_poll_impl.h src/core/quantum_refill.h src/core/native_fib_frame.h src/core/native_rec_runtime.h \
+					src/core/vm_poll_impl.h src/core/quantum_refill.h src/core/quantum_auto.h src/core/native_fib_frame.h src/core/native_rec_runtime.h \
 					src/core/native_array_scan.h \
 					src/core/native_fill_primitive.h \
 					src/core/native_format_fusion.h \
@@ -375,7 +375,8 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/superops.c \
 				   src/core/native_inline.c \
 				   src/core/native_spec.c \
-				   src/core/quantum_refill.c
+				   src/core/quantum_refill.c \
+				   src/core/quantum_auto.c
 
 BENDER_BOOT_SOURCES=src/boot/array_test.c \
 				   src/boot/boot.c \

@@ -131,7 +131,9 @@
   (assert (not (peg/find " interrupts=0" strip-axpy)) (string "quantum expiry interrupted axpy: " strip-axpy))
   (assert (not (peg/find " refused=0 " strip-axpy)) (string "wrong-typed arguments fell back: " strip-axpy))
   # Uncontested expiries continue in place: fewer strip interrupt exits than
-  # with every expiry parked.
+  # with every expiry parked. Since the automatic quantum a sole task never
+  # expires at all; the fixture's :io-armed section (a pending pipe read
+  # keeps the quantum armed beside one compute task) is what refills here.
   (defn interrupts [e]
     (def l (find |(string/has-prefix? (string "loop-strip-probe nxls_nx_" (id-of "axpy") "_") $) (string/split "\n" e)))
     (first (peg/match ~(* (thru "interrupts=") (number :d+)) l)))

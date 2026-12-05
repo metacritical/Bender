@@ -299,7 +299,7 @@ BENDERC_PRIVATE int macroexpand1(
     do {
         status = bender_continue(fiberp, bender_wrap_nil(), &tempOut);
     } while (status == BENDER_SIGNAL_INTERRUPT && bender_vm.quantum &&
-            !bender_atomic_load_relaxed(&bender_vm.auto_suspend));
+            !bender_vm_quiesce_pending());
     bender_gcunroot(bender_wrap_fiber(fiberp));
     bender_table_put(c->env, mf_kw, bender_wrap_nil());
     bender_table_put(c->env, ml_kw, bender_wrap_nil());

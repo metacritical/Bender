@@ -1,0 +1,84 @@
+# suite-quantum-auto.ben -- AI-authored behaviour suite for the automatic,
+# contention-armed quantum (src/core/quantum_auto.c,
+# docs/internals/quantum-automatic.md).
+#
+# test/fixtures/quantum-auto.ben covers a sole compute task (dormant: the
+# lane counter :quantum-expiries must not move), a hog beside an ev/go peer
+# (armed, interleaved), a timer, a channel pair, cross-thread deliveries
+# (ev/thread + thread channel, a proc lane message), ev/cancel and
+# ev/interrupt of a dormant hog, arming from inside a coroutine, and dormancy
+# returning once contention ends. It runs three ways: the interpreter, the
+# interpreter with the uncontested refill disabled (internal test hook), and
+# an AOT --native image (loop strips, typed-array kernels, the recursive
+# executor). All three must print identical lines, and every `fact` must be
+# true.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def root (scratch-dir (string (or (os/getenv "BENDER_AOT_TEST_ROOT")
+                                   (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
+                               "/bender-quantum-auto-" (os/getpid))))
+(def fixture "test/fixtures/quantum-auto.ben")
+(def cc (os/getenv "CC" "cc"))
+(def run-env (merge @{} (os/environ)
+                    {"BENDER_NO_PROFILE" "1"
+                     "XDG_CACHE_HOME" (or (os/getenv "XDG_CACHE_HOME") root)}))
+
+(defn sh-run
+  "Run argv with env, stdout/stderr to files; return [code stdout stderr]."
+  [argv env tag]
+  (def out (string root "/" tag ".out"))
+  (def err (string root "/" tag ".err"))
+  (def fout (file/open out :w))
+  (def ferr (file/open err :w))
+  (def code (os/execute ["perl" "-e" "alarm 300; exec @ARGV" ;argv] :ep (merge env {:out fout :err ferr})))
+  (file/close fout)
+  (file/close ferr)
+  [code (string (slurp out)) (string (slurp err))])
+
+(defn first-diff [a b]
+  (def la (string/split "\n" a))
+  (def lb (string/split "\n" b))
+  (def i (find |(not= (get la $) (get lb $)) (range (max (length la) (length lb)))))
+  (if i (string "\n  line " (+ i 1) "\n  a: " (string/slice (get la i "") 0 (min 300 (length (get la i ""))))
+                "\n  b: " (string/slice (get lb i "") 0 (min 300 (length (get lb i ""))))) ""))
+
+(defn check-facts [what out]
+  (def facts (filter |(string/has-prefix? "fact " $) (string/split "\n" out)))
+  (assert (= (length facts) 13) (string what ": facts printed (" (length facts) ")"))
+  (each f facts
+    (assert (string/has-suffix? " true" f) (string what ": " f))))
+
+# Interpreter, and the interpreter without the uncontested refill.
+(def [cvm ovm evm] (sh-run ["./build/bender" fixture] run-env "vm"))
+(assert (= 0 cvm) (string "interpreter runs\n" evm))
+(check-facts "interpreter" ovm)
+(def [cnr onr enr] (sh-run ["./build/bender" fixture] (merge run-env {"BENDER_QUANTUM_REFILL" "0"}) "vm-norefill"))
+(assert (= 0 cnr) (string "interpreter (refill off) runs\n" enr))
+(check-facts "interpreter, refill off" onr)
+(assert (= ovm onr) (string "refill on/off print identical lines" (first-diff ovm onr)))
+
+# AOT --native image.
+(def base (string root "/image"))
+(def aot-env (merge run-env {"BENDER_NATIVE_EXECUTORS" "1"}))
+(def [ca aout alog] (sh-run ["./build/bender" "--aot" fixture "--native" "--no-auto-pgo"
+                          "--no-jit" "-c" "-o" base] aot-env "aot"))
+(assert (= 0 ca) (string "AOT C emission succeeds\n" alog))
+(def [ccode _ cerr]
+  (sh-run [cc "-std=c99" "-O2" "-fno-fast-math" "-ffp-contract=off"
+           "-DBENDER_NATIVE_EXECUTORS" "-DBENDER_AOT_NATIVE_INIT"
+           "-Ibuild" "-Isrc/include" "-iquote" "src/core" "-Isrc/conf"
+           (string base ".c") (string base "-native/native.c") "build/libbender.a"
+           "-lm" "-ldl" "-lpthread" "-o" (string base "-bin")]
+          run-env "cc"))
+(assert (= 0 ccode) (string "native image compiles\n" cerr))
+(def executors (string (slurp (string base "-native/native-executors.txt"))))
+(assert (string/find " dot" executors) "the dot kernel has a native executor")
+(assert (string/find "recursive-native " aout) "fib has a recursive native executor")
+(def [cn on en] (sh-run [(string base "-bin")] run-env "native"))
+(assert (= 0 cn) (string "native image runs\n" en))
+(check-facts "native image" on)
+(assert (= ovm on) (string "native image and interpreter print identical lines" (first-diff ovm on)))
+
+(os/execute ["/bin/rm" "-rf" root] :p)
+(end-suite)

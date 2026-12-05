@@ -2194,9 +2194,13 @@ static Bender bender_lane_probe_value(int32_t lane) {
     const BenderLaneProbe *pr = &bender_lane_probes[lane];
     BenderChannel *inbox = (0 == lane) ? bender_lane0_ctl
         : ((NULL != bender_lane_ctls && lane <= bender_lane_count) ? bender_lane_ctls[lane - 1] : NULL);
-    BenderKV *kv = bender_struct_begin(48);
+    BenderKV *kv = bender_struct_begin(51);
     bender_struct_put(kv, bender_ckeywordv("gc-roots"), bender_wrap_number(pr->gc_roots));
     bender_struct_put(kv, bender_ckeywordv("quantum-refills"), bender_wrap_number(pr->quantum_refills));
+    /* AI-authored automatic quantum counters (quantum_auto.c). */
+    bender_struct_put(kv, bender_ckeywordv("quantum-dormant"), bender_wrap_number(pr->quantum_dormant));
+    bender_struct_put(kv, bender_ckeywordv("quantum-arms"), bender_wrap_number(pr->quantum_arms));
+    bender_struct_put(kv, bender_ckeywordv("quantum-expiries"), bender_wrap_number(pr->quantum_expiries));
     bender_struct_put(kv, bender_ckeywordv("handoff-capped"), bender_wrap_number(pr->handoff_capped));
     bender_struct_put(kv, bender_ckeywordv("handoffs"), bender_wrap_number(pr->handoffs));
     bender_struct_put(kv, bender_ckeywordv("handoff-demotes"), bender_wrap_number(pr->handoff_demotes));

@@ -33,7 +33,12 @@ BENDER_API int bender_native_poll_view(uint32_t version, uint32_t size,
  * an executor that cannot prove its verdict still holds should return
  * BENDER_NATIVE_INTERRUPT instead -- the VM's own exit path then refills and
  * re-enters through normal validation. Unsupported versions return 0.
- * BENDER_QUANTUM_REFILL=0 makes every call return 0. Before calling, the
+ * An internal test hook (BENDER_QUANTUM_REFILL=0) makes every expiry call
+ * return 0. AI-authored automatic quantum: a poll that tripped only on an
+ * arm request (contention arose while the VM was dormant) also lands here;
+ * the request is consumed and the call returns the armed remaining budget
+ * (any count), so the executor continues exactly as after a refill. Before
+ * calling at an expiry, the
  * executor must have written its exhausted count to the view's `remaining`
  * (<= 0); the call returns 0 otherwise. After a non-zero return the executor
  * must NOT also return BENDER_NATIVE_INTERRUPT for that expiry: the round trip

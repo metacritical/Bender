@@ -225,7 +225,7 @@ Record each decision in the table below, filling in the Purpose, Class and Decis
 | `BENDER_PROFILE_STOP_SUSPENDED` | C runtime | | | |
 | `BENDER_PROFILE_WEAK_FUNC` | C runtime | | | |
 | `BENDER_QUANTUM_CHARGE_NESTED` | C runtime | | | |
-| `BENDER_QUANTUM_REFILL` | C runtime | | | |
+| `BENDER_QUANTUM_REFILL` | C runtime | A/B switch for the uncontested refill | Internal | Done (AI-authored, `quantum-automatic.md`): sole tasks now run dormant; kept only as an undocumented test hook for the refill differential suites. |
 | `BENDER_ROOT_TURN_REUSE` | C runtime | | | |
 | `BENDER_SCHED_FAIRTICK` | C runtime | | | |
 | `BENDER_SCHED_RUNNEXT` | C runtime | | | |
@@ -237,7 +237,7 @@ Record each decision in the table below, filling in the Purpose, Class and Decis
 | `BENDER_SPAWN_BATCH` | C runtime | | | |
 | `BENDER_STOP_TRACE` | C runtime | | | |
 | `BENDER_TEARDOWN_TRACE` | C runtime | | | |
-| `BENDER_TIMESLICE` | C runtime | | | |
+| `BENDER_TIMESLICE` | C runtime | Turn quanta off | User (compat) | Kept as an override only; quanta are now dormant automatically while a VM is uncontested (`quantum-automatic.md`). |
 | `BENDER_TINYCC_LIB` | tools | | | |
 | `BENDER_TOOLS` | tools | | | |
 | `BENDER_TRACE_STRICT` | C runtime | | | |

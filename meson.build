@@ -282,7 +282,8 @@ core_src = [
   'src/core/callprof_ident.c',
   'src/core/native_inline.c',
   'src/core/native_spec.c',
-  'src/core/quantum_refill.c'
+  'src/core/quantum_refill.c',
+  'src/core/quantum_auto.c'
 ]
 
 boot_src = [

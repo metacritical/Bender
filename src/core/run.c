@@ -72,7 +72,7 @@ int bender_dobytes(BenderTable *env, const uint8_t *bytes, int32_t len, const ch
                 do {
                     status = bender_continue(fiber, bender_wrap_nil(), &ret);
                 } while (status == BENDER_SIGNAL_INTERRUPT && bender_vm.quantum &&
-                        !bender_atomic_load_relaxed(&bender_vm.auto_suspend));
+                        !bender_vm_quiesce_pending());
                 if (status != BENDER_SIGNAL_OK && status != BENDER_SIGNAL_EVENT) {
                     bender_stacktrace_ext(fiber, ret, "");
                     errflags |= BENDER_DO_ERROR_RUNTIME;

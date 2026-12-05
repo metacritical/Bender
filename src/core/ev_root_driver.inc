@@ -34,6 +34,7 @@ BENDER_HOT BENDER_ROOT_NOINLINE void bender_root_turn_driver(void) {
         BenderFiber *interrupted = bender_run_root_turns(8);
         if (interrupted) bender_schedule(interrupted, bender_wrap_nil());
     }
+    bender_quantum_auto_loop_exit();
 }
 
 #undef BENDER_ROOT_NOINLINE

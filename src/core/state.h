@@ -120,6 +120,13 @@ struct BenderVM {
     /* If this flag is true, suspend on function calls and backwards jumps.
      * When this occurs, this flag will be reset to 0. */
     volatile BenderAtomicInt auto_suspend;
+    /* AI-authored: auto_suspend also carries BENDER_AUTO_SUSPEND_ARM (one
+     * high bit, see below): "contention arose, arm the dormant quantum at
+     * the next poll". Every poll already reads auto_suspend, so the bit is
+     * seen promptly by interpreted and native code; the trip handler
+     * (quantum_auto.c) consumes it and continues without suspending. Code
+     * that asks "is an external quiesce pending?" must use
+     * bender_vm_quiesce_pending(), which masks the bit. */
 
     /* M4b-2 quantum driver: nonzero enables preemptive round-robin.
      * Each scheduled task run gets QUANTUM_BUDGET back-edge/call polls;
@@ -133,6 +140,18 @@ struct BenderVM {
     /* P2 runnext (ev.c): a direct-handoff task inherits this budget at its
      * next resume instead of a fresh BENDER_QUANTUM_BUDGET (0 = none). */
     int32_t quantum_inherit;
+    /* AI-authored automatic quantum (quantum_auto.c,
+     * docs/internals/quantum-automatic.md). quantum_dormant: nonzero while
+     * the owned event-loop turn proved this VM uncontested; resumes then
+     * grant BENDER_QUANTUM_DORMANT_BUDGET instead of BENDER_QUANTUM_BUDGET,
+     * so no expiry happens. Written by this VM only, read by posting threads
+     * (and signal handlers) to decide whether to set
+     * BENDER_AUTO_SUSPEND_ARM. quantum_posts: cross-thread / self-pipe
+     * events posted to this VM and not yet handled. quantum_io: active
+     * async I/O listeners (this thread only). */
+    volatile BenderAtomicInt quantum_dormant;
+    volatile BenderAtomicInt quantum_posts;
+    int32_t quantum_io;
 
     /* Diagnostic logging only. The strict heap barrier itself is never
      * gated by this flag. Read once on bender_init (and again after a
@@ -542,6 +561,13 @@ void bender_profile_note_stdout(const void *bytes, size_t len);
 #ifndef BENDER_QUANTUM_BUDGET
 #define BENDER_QUANTUM_BUDGET 200
 #endif
+
+/* AI-authored automatic quantum (quantum_auto.c): the arm request bit in
+ * auto_suspend (above any realistic interrupt count) and the masked
+ * external-quiesce test. */
+#define BENDER_AUTO_SUSPEND_ARM ((BenderAtomicInt) 0x40000000)
+#define bender_vm_quiesce_pending() \
+    (0 != (bender_atomic_load_relaxed(&bender_vm.auto_suspend) & ~BENDER_AUTO_SUSPEND_ARM))
 
 /* Process-exit teardown (gc.c): every finalizer, no GC memory freed. */
 void bender_clear_memory_for_exit(void);

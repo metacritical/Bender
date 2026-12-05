@@ -236,6 +236,10 @@ typedef struct BenderLaneProbe {
     /* AI-authored: quantum expiries applied in place by the uncontested
      * refill (quantum_refill.c) instead of a park/re-queue/resume. */
     double quantum_refills;
+    /* AI-authored automatic quantum (quantum_auto.c): task resumes that
+     * started dormant, dormant -> armed transitions, and quantum budget
+     * expiries that reached the expiry path (refilled or parked). */
+    double quantum_dormant, quantum_arms, quantum_expiries;
 } BenderLaneProbe;
 extern BenderLaneProbe bender_lane_probes[BENDER_LANE_PROBE_SLOTS];
 /* Last bender_collect_fiber_minor outcome on this thread: 0 = global

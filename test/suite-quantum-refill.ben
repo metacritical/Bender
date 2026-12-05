@@ -11,6 +11,11 @@
 # handoffs), lane probe counters, and a timer that must fire under a hog.
 # Every printed line must be identical across the two arms except the
 # refill counter, which must be positive with refill on and zero with it off.
+# Since the automatic quantum (quantum_auto.c, docs/internals/
+# quantum-automatic.md) a truly sole task runs DORMANT and never expires, so
+# section A no longer refills; section K keeps the quantum armed with a
+# pending I/O listener while one task computes, which is where the refill
+# still applies. (AI-authored update.)
 # A second pair of runs disables the time-gated fairness tick so the poll
 # counters are deterministic and can be compared too.
 (import ./helper :prefix "" :exit true)
@@ -25,7 +30,7 @@
 (defn trace [& xs] (array/push out (string/join (map (fn [x] (string/format "%q" x)) xs) " ")))
 (defn work [n] (var s 0) (for i 0 n (+= s (% (* i 7) 13))) s)
 
-# A. Sole compute task (main fiber blocked in ev/take): refill applies.
+# A. Sole compute task (main fiber blocked in ev/take): dormant quantum.
 (def ch (ev/chan 10))
 (ev/go (fn [] (ev/give ch (work 400000))))
 (trace :sole (ev/take ch))
@@ -117,6 +122,18 @@
 (repeat 3 (array/push pres (ev/take pdone)))
 (trace :procs pres)
 
+# K. One compute task while another fiber waits on a pipe read: the pending
+# I/O listener keeps the quantum armed and the task is the only runnable one,
+# so its expiries are refilled in place.
+(def [kr kw] (os/pipe))
+(def kdone (ev/chan 10))
+(ev/go (fn [] (ev/give kdone [:read (ev/read kr 5)])))
+(ev/go (fn [] (def r (work 400000)) (ev/write kw "hello") (ev/give kdone [:work r])))
+(def kres @[])
+(repeat 2 (array/push kres (ev/take kdone)))
+(:close kr) (:close kw)
+(trace :io-armed kres)
+
 (def st (get-in (proc/lanes-stats) [:lanes 0]))
 # The fairness tick is gated on wall-clock time and steers run-next capping,
 # so these counters are deterministic only with it off (QR_TIMEFREE runs).
@@ -177,7 +194,7 @@
     (assert (string/find ":counters @[" b1) (string lbl ": lane probe counters were compared"))
     (assert (string/find ":polls @[" b1) (string lbl ": poll counters were compared")))
   (assert (string/find ":timer @[:hog :timer] true" b1) (string lbl ": the timer fired while the hog ran"))
-  (assert (and r1 (> r1 1000)) (string lbl ": the refill fired for sole tasks (" r1 ")"))
+  (assert (and r1 (> r1 1000)) (string lbl ": the refill fired for the I/O-armed sole task (" r1 ")"))
   (assert (= 0 r0) (string lbl ": BENDER_QUANTUM_REFILL=0 never refills (" r0 ")")))
 
 (os/execute ["/bin/rm" "-rf" tmp-dir] :p)

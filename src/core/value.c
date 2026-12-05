@@ -212,7 +212,7 @@ BENDER_HOT Bender bender_next_impl(Bender ds, Bender key, int is_interpreter) {
             do {
                 sig = bender_continue(child, bender_wrap_nil(), &retreg);
             } while (sig == BENDER_SIGNAL_INTERRUPT && bender_vm.quantum &&
-                    !bender_atomic_load_relaxed(&bender_vm.auto_suspend));
+                    !bender_vm_quiesce_pending());
             if (sig != BENDER_SIGNAL_OK && !(child->flags & (1 << sig))) {
                 if (is_interpreter) {
                     bender_signalv(sig, retreg);

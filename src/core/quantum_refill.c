@@ -14,7 +14,8 @@
  * instruction and its poll are re-executed exactly as after a real resume.
  *
  * Predicate (every condition is required; any failure = today's path):
- *  P1  refill enabled (BENDER_QUANTUM_REFILL unset or not "0", read once).
+ *  P1  refill enabled (BENDER_QUANTUM_REFILL unset or not "0", read once;
+ *      an internal test hook, not a user switch).
  *  P2  fiber == bender_qrefill_armed == bender_vm.fiber: the running fiber is
  *      the task the current turn of an owned loop (bender_loop / root driver,
  *      never a bare bender_loop1 or a direct bender_continue from C) resumed
@@ -55,6 +56,7 @@
 #include "state.h"
 #include "fiber.h"
 #include "quantum_refill.h"
+#include "quantum_auto.h"
 #endif
 #include <bender-native-poll.h>
 #include <stdlib.h>
@@ -83,8 +85,24 @@ static int qrefill_check_apply(BenderFiber *fiber);
  * its job: disarm here too, not only after the resume returns, so a host panic
  * between arming and the turn's own clear cannot leave a stale arming behind
  * (review hardening 2). */
+static int qrefill_vm(BenderFiber *fiber, int native_request);
+
 int bender_quantum_refill_vm(BenderFiber *fiber) {
+    return qrefill_vm(fiber, 0);
+}
+
+/* native_request: called from bender_native_quantum_refill, whose declined
+ * expiry comes back through run_vm's exit and is counted there; count only a
+ * granted one here, so every expiry is counted once. */
+static int qrefill_vm(BenderFiber *fiber, int native_request) {
+    /* AI-authored automatic quantum: an arm request (contention arose while
+     * this VM was dormant) trips the poll without an expiry; it is consumed
+     * here and execution continues in place, armed. */
+    if (bender_quantum_auto_trip() &&
+            (!bender_vm.quantum || bender_vm.quantum_remaining > 0)) return 1;
+    int expiry = bender_vm.quantum && !bender_vm_quiesce_pending();
     int ok = qrefill_check_apply(fiber);
+    if (expiry && (ok || !native_request)) bender_lane_probe_self()->quantum_expiries += 1;
     if (!ok && NULL != fiber && fiber == bender_qrefill_armed) bender_qrefill_armed = NULL;
     return ok;
 }
@@ -94,9 +112,12 @@ static int qrefill_check_apply(BenderFiber *fiber) {
     if (NULL == fiber || fiber != bender_qrefill_armed || fiber != bender_vm.fiber) return 0;
     if (!bender_qrefill_on()) return 0;                                   /* P1 */
     if (!bender_vm.quantum) return 0;                                     /* P3 */
-    if (bender_atomic_load_relaxed(&bender_vm.auto_suspend)) return 0;
+    if (bender_atomic_load_relaxed(&bender_vm.auto_suspend)) return 0;   /* incl. arm bit */
     if (bender_vm.spawn.head != bender_vm.spawn.tail) return 0;          /* P4 */
     if (0 != bender_vm.tq_count) return 0;
+    /* A pending post must reach the turn, which samples it at this quantum
+     * yield (quantum_auto.c bender_quantum_auto_sample_posts). */
+    if (0 != bender_atomic_load_relaxed(&bender_vm.quantum_posts)) return 0;
     if (bender_vm.stackn != 1 || bender_vm.gc_suspend != 0 ||
             bender_vm.coerce_error != 0) return 0;                        /* P5 */
     if (bender_vm.base_stackn >= BENDER_RECURSION_GUARD) return 0;       /* P6 */
@@ -131,7 +152,7 @@ static int qrefill_check_apply(BenderFiber *fiber) {
     fiber->in_value = bender_wrap_nil();
     fiber->last_value = bender_wrap_nil();
     bender_vm.quantum_inherit = 0;
-    bender_vm.quantum_remaining = BENDER_QUANTUM_BUDGET;
+    bender_vm.quantum_remaining = bender_quantum_fresh_budget();
 #ifdef BENDER_NATIVE_EXECUTORS
     /* run_vm entry: invalidate cached native verdicts, as every resume does. */
     bender_vm.native_epoch++;
@@ -145,10 +166,16 @@ static int qrefill_check_apply(BenderFiber *fiber) {
 int32_t bender_native_quantum_refill(uint32_t version) {
     if (BENDER_NATIVE_QUANTUM_REFILL_VERSION != version) return 0;
 #if defined(BENDER_EV) && !defined(BENDER_NO_INTERPRETER_INTERRUPT)
+    /* AI-authored automatic quantum: the poll tripped on an arm request
+     * alone; continue in place with the (now armed) remaining budget. */
+    if (bender_quantum_auto_trip()) {
+        if (!bender_vm.quantum) return (int32_t) BENDER_QUANTUM_BUDGET;
+        if (bender_vm.quantum_remaining > 0) return bender_vm.quantum_remaining;
+    }
     /* Only at an actual expiry (review hardening 1): the executor has synced
      * its count to the poll view's `remaining`, which is then <= 0. */
     if (bender_vm.quantum_remaining > 0) return 0;
-    return bender_quantum_refill_vm(bender_vm.fiber) ? (int32_t) BENDER_QUANTUM_BUDGET : 0;
+    return qrefill_vm(bender_vm.fiber, 1) ? bender_vm.quantum_remaining : 0;
 #else
     return 0;
 #endif

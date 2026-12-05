@@ -6,8 +6,16 @@ the exactness requirements).* Code: `src/core/quantum_refill.c`,
 label `vm_quantum_exit`), `src/core/ev.c` (`bender_loop1_turn`,
 `bender_ev_qrefill_sched_step`), `src/core/ev_turn_body.inc` (arming),
 `src/core/proc.c` (`bender_proc_inbox_attached`, `:quantum-refills`). Test:
-`test/suite-quantum-refill.ben`. Switch: `BENDER_QUANTUM_REFILL=0` restores the
-previous behaviour exactly.
+`test/suite-quantum-refill.ben`. `BENDER_QUANTUM_REFILL=0` restores the
+previous behaviour exactly; it is an internal, undocumented test hook for the
+differential suites, not a user switch.
+
+**Since the automatic quantum** (`quantum-automatic.md`, AI-authored): a
+truly sole task runs dormant and never expires, so this refill now applies
+only to a task that is armed but alone in the run queue, e.g. beside a
+pending I/O listener. It also declines while a posted event is pending
+(`quantum_posts`), so the turn can sample it at the yield, and an arm request
+(`BENDER_AUTO_SUSPEND_ARM`) is consumed before the predicate runs.
 
 ## Problem
 
@@ -47,7 +55,7 @@ is unchanged.
 
 | # | Condition | Why |
 |---|-----------|-----|
-| P1 | `BENDER_QUANTUM_REFILL` is not `0` | A/B switch. |
+| P1 | `BENDER_QUANTUM_REFILL` is not `0` | Internal A/B test hook. |
 | P2 | `fiber == bender_qrefill_armed == bender_vm.fiber` | The running fiber is the task that the current owned turn resumed at top level. An alive fiber cannot be resumed again, so this also pins resume depth 1: `bender_continue_no_check`'s nested-resume charge never applies, and child fibers (coroutines, `try`, top-level forms run by `run-context`) take the slow path. |
 | P3 | `bender_vm.quantum` and `!auto_suspend` | The turn classifies the INTERRUPT as a quantum yield (`quantum_yield`, re-queue) only under exactly these conditions; an external quiesce must break out of the spawn loop. |
 | P4a | spawn queue empty | Re-queue + pop returns F itself; nothing else runs; the root-exit lane stop (needs an empty queue) cannot fire; the poll section never calls the poller (queue non-empty under quanta), so listeners are irrelevant. |
