@@ -1,0 +1,1 @@
+AI-authored (agent-generated) Common Lisp (SBCL) translation/implementation for this suite (workload of the PLB opensimplex benchmark, MIT; no third-party source included; see header comment).

@@ -1,0 +1,60 @@
+;;; AI-authored (agent-generated) Common Lisp (SBCL) translation of the merkletrees benchmark (workload of PLB's
+;;; bench/algorithm/merkletrees; see merkletrees/c/merkletrees.c): nodes with optional hash/value, hash computed
+;;; after creation, check validates.  Nodes are garbage-collected structs.   Usage: app N
+(declaim (optimize (speed 3) (safety 0) (space 0) (debug 0)))
+
+(defstruct (node (:constructor make-node ()))
+  (has-hash nil) (has-value nil)
+  (hash 0 :type fixnum) (value 0 :type fixnum)
+  (left nil) (right nil))
+
+(defun new-tree (depth)
+  (declare (type fixnum depth))
+  (let ((n (make-node)))
+    (if (> depth 0)
+        (setf (node-left n) (new-tree (1- depth))
+              (node-right n) (new-tree (1- depth)))
+        (setf (node-has-value n) t (node-value n) 1))
+    n))
+
+(defun get-hash (n)
+  (if (node-has-hash n) (node-hash n) -1))
+
+(defun cal-hash (n)
+  (unless (node-has-hash n)
+    (cond ((node-has-value n)
+           (setf (node-hash n) (node-value n) (node-has-hash n) t))
+          ((and (node-left n) (node-right n))
+           (cal-hash (node-left n))
+           (cal-hash (node-right n))
+           (setf (node-hash n) (+ (the fixnum (get-hash (node-left n))) (the fixnum (get-hash (node-right n))))
+                 (node-has-hash n) t)))))
+
+(defun check (n)
+  (cond ((not (node-has-hash n)) nil)
+        ((node-has-value n) t)
+        ((and (node-left n) (node-right n)) (and (check (node-left n)) (check (node-right n))))
+        (t nil)))
+
+(defun bool (x) (if x "true" "false"))
+
+(defun main ()
+  (let* ((args (rest sb-ext:*posix-argv*))
+         (n (if args (parse-integer (car (last args))) 10))
+         (min-depth 4)
+         (max-depth (max (+ min-depth 2) n)))
+    (declare (type fixnum n min-depth max-depth))
+    (let* ((depth (1+ max-depth)) (tr (new-tree depth)))
+      (cal-hash tr)
+      (format t "stretch tree of depth ~d~c root hash: ~d check: ~a~%" depth #\Tab (get-hash tr) (bool (check tr))))
+    (let ((long-lived (new-tree max-depth)))
+      (loop for d of-type fixnum from min-depth to max-depth by 2
+            do (let ((iterations (ash 1 (+ (- max-depth d) min-depth))) (sum 0))
+                 (declare (type fixnum iterations sum))
+                 (dotimes (i iterations)
+                   (let ((tr (new-tree d)))
+                     (cal-hash tr)
+                     (incf sum (the fixnum (get-hash tr)))))
+                 (format t "~d~c trees of depth ~d~c root hash sum: ~d~%" iterations #\Tab d #\Tab sum)))
+      (cal-hash long-lived)
+      (format t "long lived tree of depth ~d~c root hash: ~d check: ~a~%" max-depth #\Tab (get-hash long-lived) (bool (check long-lived))))))

@@ -958,6 +958,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "merkletrees",
+   "lang": "sbcl",
+   "id": "merkletrees/sbcl",
+   "status": "ai-authored",
+   "src_dir": "merkletrees/sbcl",
+   "files": [
+    "merkletrees.cl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "sbcl --noinform --disable-debugger --non-interactive --eval \"(declaim (optimize (speed 3) (safety 0) (debug 0)))\" --load {srcs} --eval \"(sb-ext:save-lisp-and-die \\\"{bin}\\\" :executable t :toplevel (function main) :purify t)\""
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/merkletrees.cl",
+   "single_thread": true
+  },
+  {
    "benchmark": "nbody",
    "lang": "c",
    "id": "nbody/c",
@@ -2927,6 +2953,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "lru",
+   "lang": "sbcl",
+   "id": "lru/sbcl",
+   "status": "ai-authored",
+   "src_dir": "lru/sbcl",
+   "files": [
+    "lru.cl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "sbcl --noinform --disable-debugger --non-interactive --eval \"(declaim (optimize (speed 3) (safety 0) (debug 0)))\" --load {srcs} --eval \"(sb-ext:save-lisp-and-die \\\"{bin}\\\" :executable t :toplevel (function main) :purify t)\""
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/lru.cl",
+   "single_thread": true
+  },
+  {
    "benchmark": "coro-prime-sieve",
    "lang": "rust",
    "id": "coro-prime-sieve/rust",
@@ -3235,6 +3287,32 @@
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/sieve.swift",
+   "single_thread": true
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "sbcl",
+   "id": "coro-prime-sieve/sbcl",
+   "status": "ai-authored",
+   "src_dir": "coro-prime-sieve/sbcl",
+   "files": [
+    "sieve.cl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "sbcl --noinform --disable-debugger --non-interactive --eval \"(declaim (optimize (speed 3) (safety 0) (debug 0)))\" --load {srcs} --eval \"(sb-ext:save-lisp-and-die \\\"{bin}\\\" :executable t :toplevel (function main) :purify t)\""
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/sieve.cl",
    "single_thread": true
   },
   {
@@ -3597,6 +3675,32 @@
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/json_serde.swift",
+   "single_thread": true
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "sbcl",
+   "id": "json-serde/sbcl",
+   "status": "ai-authored",
+   "src_dir": "json-serde/sbcl",
+   "files": [
+    "json_serde.cl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [
+    "sbcl --noinform --disable-debugger --non-interactive --eval \"(declaim (optimize (speed 3) (safety 0) (debug 0)))\" --load {srcs} --eval \"(sb-ext:save-lisp-and-die \\\"{bin}\\\" :executable t :toplevel (function main) :purify t)\""
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/json_serde.cl",
    "single_thread": true
   },
   {
@@ -3963,6 +4067,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "sha256",
+   "lang": "sbcl",
+   "id": "sha256/sbcl",
+   "status": "ai-authored",
+   "src_dir": "sha256/sbcl",
+   "files": [
+    "sha256.cl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [
+    "sbcl --noinform --disable-debugger --non-interactive --eval \"(declaim (optimize (speed 3) (safety 0) (debug 0)))\" --load {srcs} --eval \"(sb-ext:save-lisp-and-die \\\"{bin}\\\" :executable t :toplevel (function main) :purify t)\""
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/sha256.cl",
+   "single_thread": true
+  },
+  {
    "benchmark": "opensimplex",
    "lang": "c",
    "id": "opensimplex/c",
@@ -4323,6 +4453,32 @@
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/opensimplex.swift",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "sbcl",
+   "id": "opensimplex/sbcl",
+   "status": "ai-authored",
+   "src_dir": "opensimplex/sbcl",
+   "files": [
+    "opensimplex.cl"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "sbcl --noinform --disable-debugger --non-interactive --eval \"(declaim (optimize (speed 3) (safety 0) (debug 0)))\" --load {srcs} --eval \"(sb-ext:save-lisp-and-die \\\"{bin}\\\" :executable t :toplevel (function main) :purify t)\""
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/opensimplex.cl",
    "single_thread": true
   }
  ],

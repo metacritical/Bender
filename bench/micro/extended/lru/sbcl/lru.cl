@@ -1,0 +1,63 @@
+;;; AI-authored (agent-generated) Common Lisp (SBCL) translation of the LRU benchmark (workload of PLB's
+;;; bench/algorithm/lru; see lru/c/lru.c).  Idiomatic SBCL: an EQL hash table maps key -> entry struct, entries
+;;; form an intrusive doubly linked list in recency order.   Usage: app SIZE N   (prints hits, misses)
+(declaim (optimize (speed 3) (safety 0) (space 0) (debug 0)))
+
+(defstruct (entry (:constructor make-entry (key value)))
+  (key 0 :type fixnum) (value 0 :type fixnum) (prev nil) (next nil))
+
+(defstruct (lru (:constructor %make-lru (size table)))
+  (size 0 :type fixnum) table (head nil) (tail nil) (len 0 :type fixnum))
+
+(declaim (inline lcg))
+(defun lcg (s)
+  (declare (type (unsigned-byte 31) s))
+  (logand (+ (* 1103515245 s) 12345) #x7fffffff))
+
+(defun unlink-entry (l e)
+  (declare (type lru l) (type entry e))
+  (if (entry-prev e) (setf (entry-next (entry-prev e)) (entry-next e)) (setf (lru-head l) (entry-next e)))
+  (if (entry-next e) (setf (entry-prev (entry-next e)) (entry-prev e)) (setf (lru-tail l) (entry-prev e))))
+
+(defun push-back (l e)
+  (declare (type lru l) (type entry e))
+  (setf (entry-prev e) (lru-tail l) (entry-next e) nil)
+  (if (lru-tail l) (setf (entry-next (lru-tail l)) e) (setf (lru-head l) e))
+  (setf (lru-tail l) e))
+
+(defun touch (l e)
+  (unless (eq (lru-tail l) e) (unlink-entry l e) (push-back l e)))
+
+(defun lru-get (l key)
+  (let ((e (gethash key (lru-table l))))
+    (when e (touch l e) t)))
+
+(defun lru-put (l key value)
+  (declare (type fixnum key value))
+  (let ((e (gethash key (lru-table l))))
+    (cond (e (setf (entry-value e) value) (touch l e))
+          (t (when (= (lru-len l) (lru-size l))
+               (let ((old (lru-head l)))
+                 (unlink-entry l old)
+                 (remhash (entry-key old) (lru-table l))
+                 (decf (lru-len l))))
+             (let ((n (make-entry key value)))
+               (setf (gethash key (lru-table l)) n)
+               (push-back l n)
+               (incf (lru-len l)))))))
+
+(defun main ()
+  (let* ((args (rest sb-ext:*posix-argv*))
+         (size (if args (parse-integer (first args)) 100))
+         (n (if (cdr args) (parse-integer (second args)) 1000))
+         (md (* size 10))
+         (s0 0) (s1 1) (hit 0) (missed 0)
+         (l (%make-lru size (make-hash-table :test 'eql :size (* 2 size)))))
+    (declare (type fixnum size n md hit missed) (type (unsigned-byte 31) s0 s1))
+    (dotimes (i n)
+      (setf s0 (lcg s0))
+      (let ((n0 (mod s0 md)))
+        (lru-put l n0 n0))
+      (setf s1 (lcg s1))
+      (if (lru-get l (mod s1 md)) (incf hit) (incf missed)))
+    (format t "~d~%~d~%" hit missed)))
