@@ -317,7 +317,7 @@ static inline int nx_checkint(Bender x) {
   (if tuple-dot? (out "#if !defined(BENDER_NATIVE_TUPLE_DOT) || BENDER_NATIVE_TUPLE_DOT\n#include <float.h>\n#include <math.h>\n#endif"))
   (when scalar-region (out "#include <float.h>\n#include <math.h>"))
   (if (if (empty? strips) (not (empty? loop-strips)) true) (out "#include <float.h>\n#include <math.h>\n#include <bender-native-poll.h>"))
-  (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#pragma STDC FP_CONTRACT OFF")
+  (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#if defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__\n#error Native executors require NaN/inf semantics (no -ffinite-math-only)\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")

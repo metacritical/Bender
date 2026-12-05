@@ -234,6 +234,8 @@
     (++ pc))
   # A conditional latch leaves the loop on its fallthrough without a poll.
   (def lrow (rows l))
+  # A forward jump from the body may target the latch itself (review finding 1).
+  (if (targets l) (out (pc-label p l) ":;"))
   (if (= 'jmp (lrow :op)) nil
     (do (out "if (" (if (= 'jmpno (lrow :op)) "" "!") (local ((lrow :args) 0) :bool) ") {")
         (emit-exit out p l (+ l 1))
