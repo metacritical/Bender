@@ -22,6 +22,9 @@ SRC = HERE / "upstream"
 NAMES = ("recursion_fibonacci", "parse_integers", "userfunc_mandelbrot",
          "recursion_quicksort", "iteration_pi_sum", "matrix_statistics",
          "matrix_multiply", "print_to_file")
+# Bender-only rows printed after the upstream eight (AI-authored): kept for
+# tracking, never compared with other languages.
+EXTRA_NAMES = ("matrix_statistics_loops",)
 JULIA = ("julia", "--startup-file=no", "--history-file=no", "--threads=1,0",
          "--gcthreads=1,0", "--math-mode=ieee")
 CONTROLS = dict.fromkeys(("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
@@ -51,6 +54,8 @@ def read_rows(stdout, tag):
             continue
         _, name, value = line.split(",")
         value = float(value)
+        if name in EXTRA_NAMES:
+            continue
         if name not in NAMES or name in result or not math.isfinite(value) or value <= 0:
             raise ValueError(f"invalid {tag} row: {line}")
         result[name] = value
@@ -161,7 +166,7 @@ def refresh(args):
             row["ms"] = read_rows(row["stdout"], tag)
             if bender:
                 checks = dict(line.split(",")[1:] for line in row["stdout"].splitlines()
-                              if line.startswith("check,"))
+                              if line.startswith("check,") and line.split(",")[1] not in EXTRA_NAMES)
                 assert set(checks) == set(NAMES) and check.read_bytes() == expected
                 if oracle is None:
                     assert checks["recursion_fibonacci"] == "6765" and checks["userfunc_mandelbrot"] == "14791"
