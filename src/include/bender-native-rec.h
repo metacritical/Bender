@@ -68,7 +68,10 @@ __attribute__((noinline, cold)) static inline void nrg_sync_q(NrgCtx *c, NrgCoun
 }
 
 /* JOP_CALL's poll, with the count in a register: the same short-circuit as
- * vm_poll_at (an interrupt does not decrement). */
+ * vm_poll_at (an interrupt does not decrement). At an expiry the chain stops;
+ * the VM's own exit path then applies the uncontested refill when it can
+ * (measured: calling bender_native_quantum_refill here instead gains nothing
+ * on fib and costs ~17 us per fib(20) with the refill switched off). */
 NRG_INLINE int nrg_poll(const NrgCtx *c, NrgCount *q) {
     return __atomic_load_n(c->view.auto_suspend, __ATOMIC_RELAXED) || (*q -= 1.0) <= 0.0;
 }

@@ -334,13 +334,14 @@
   (buffer/push-string cout (native-lib-preamble loop-executor/nanbox-inline-prelude))
   (set native-inline-kernels kernels)
   (def executors (emit-executors cout outdir))
-  # AI-authored: generated native-recursion executors, opt-in with
-  # BENDER_NATIVE_RECURSIVE=1 (docs/internals/native-recursive-executor-design.md).
-  # Off: nothing is loaded or emitted. The pinned --native-fib-frame descriptor
+  # AI-authored: generated native-recursion executors, on by default for
+  # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is
+  # loaded or emitted; docs/internals/native-recursive-executor-design.md).
+  # The pinned --native-fib-frame descriptor
   # takes precedence; a definition that already has an executor is left to it,
   # and structurally identical definitions share one descriptor.
   (def recursive-emits @[])
-  (if (= "1" (os/getenv "BENDER_NATIVE_RECURSIVE"))
+  (if (not= "0" (os/getenv "BENDER_NATIVE_RECURSIVE"))
     (if fib-frame
       (print "recursive-off --native-fib-frame selected")
       (let [load (fn [nm] (require (string (with-dyns [:current-file native-lib-source-file]
@@ -362,7 +363,10 @@
                   (put seen key id)
                   (array/push recursive-emits (emit id d plan))
                   (print "recursive-native " id " " (or (d :name) "?")))))
-            (print "recursive-skip " id " " (or (d :name) "?") " " plan))))))
+            # Skip reasons only on explicit request: by default they would add
+            # a line per definition to every native build's output.
+            (if (= "1" (os/getenv "BENDER_NATIVE_RECURSIVE"))
+              (print "recursive-skip " id " " (or (d :name) "?") " " plan)))))))
   (buffer/push-string cout "/* int32-domain bitwise helpers: boxed Bender errors outside int32\n * (integral doubles accepted); results wrap int32; shift counts mask\n * to 5 bits. Callers range/integrality-check operands (fail loud). */\nstatic int32_t k_band32(int32_t a, int32_t b) { return a & b; }\nstatic int32_t k_bor32(int32_t a, int32_t b) { return a | b; }\nstatic int32_t k_bxor32(int32_t a, int32_t b) { return a ^ b; }\nstatic int32_t k_sl32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a << ((uint32_t)b & 31u)); }\nstatic int32_t k_sr32(int32_t a, int32_t b) { uint32_t n = (uint32_t)b & 31u; int32_t r = (int32_t)((uint32_t)a >> n); if ((a < 0) && (n != 0)) { r |= (int32_t)(~0u << (32u - n)); } return r; }\nstatic int32_t k_sru32(int32_t a, int32_t b) { return (int32_t)((uint32_t)a >> ((uint32_t)b & 31u)); }\n\n")
   # Phase 2/3: one static slot per distinct string/keyword/symbol
   # literal referenced by any kernel in this build, declared here and
