@@ -1,0 +1,421 @@
+# AI-authored linalg suite (docs/internals/linalg-design.md): differential
+# tests against naive Bender references run by the VM (bit-exact where the
+# contract promises it), shapes 0..300 including primes, views, transposes,
+# broadcasting, NaN/inf/-0.0, f32 and f64, graphs and map-eval, the RNG, and
+# interpreter vs AOT native image output.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn bits [x]
+  (def b @"")
+  (buffer/push-float64 b :le x)
+  (string b))
+(defn same? [x y] (= (bits x) (bits y)))
+(defn all-same? [xs ys]
+  (and (= (length xs) (length ys))
+       (do (var ok true) (for i 0 (length xs) (unless (same? (xs i) (ys i)) (set ok false) (break))) ok)))
+
+# ---------------------------------------------------- naive references ---
+(defn ref-matmul [a m p b n f32]
+  # a: flat m x p, b: flat p x n (arrays of numbers); C = fold over k from
+  # +0.0, rounding every partial sum to f32 when f32 (the VM's f32 store).
+  (def c (array/new-filled (* m n) 0.0))
+  (def r32 (float-array 1))
+  (for i 0 m
+    (for j 0 n
+      (var s 0.0)
+      (for k 0 p
+        (set s (+ s (* (a (+ (* i p) k)) (b (+ (* k n) j)))))
+        (when f32 (put r32 0 s) (set s (get r32 0))))
+      (put c (+ (* i n) j) s)))
+  c)
+
+(defn ref-sum [xs]
+  # The documented order: sequential below 4096 elements, else blocks of
+  # 65536 (256 lanes + pairwise lane tree each) added left to right.
+  (def n (length xs))
+  (if (< n 4096)
+    (do (var s -0.0) (each x xs (set s (+ s x))) s)
+    (do
+      (var total -0.0)
+      (var b0 0)
+      (while (< b0 n)
+        (def b1 (min n (+ b0 65536)))
+        (def acc (array/new-filled 256 -0.0))
+        (for i b0 b1 (def l (% (- i b0) 256)) (put acc l (+ (acc l) (xs i))))
+        (var h 128)
+        (while (>= h 1) (for l 0 h (put acc l (+ (acc l) (acc (+ l h))))) (set h (/ h 2)))
+        (set total (+ total (acc 0)))
+        (set b0 b1))
+      total)))
+
+(def rg (linalg/rng 2024))
+(defn rnd [m n] (linalg/randn m n :rng rg))
+
+# ------------------------------------------------------------- GEMM ---
+(each [m p n] [[0 0 0] [0 3 2] [3 0 2] [2 3 0] [1 1 1] [1 7 1] [2 2 2] [3 3 3] [4 4 4]
+               [5 5 5] [7 3 5] [8 8 8] [9 13 7] [13 17 19] [17 4 23] [31 29 37]
+               [64 64 64] [97 31 101] [128 5 128] [3 300 2] [300 4 7] [7 2 300]]
+  (def a (rnd m p))
+  (def b (rnd p n))
+  (def c (linalg/matmul a b))
+  (def ref (ref-matmul (linalg/to-array a) m p (linalg/to-array b) n false))
+  (assert (deep= [m n] (linalg/shape c)) (string "matmul shape " m "x" p "x" n))
+  (assert (all-same? (linalg/to-array c) ref) (string "matmul f64 exact " m "x" p "x" n))
+  (def a32 (linalg/astype a :f32))
+  (def b32 (linalg/astype b :f32))
+  (def c32 (linalg/matmul a32 b32))
+  (assert (= :f32 (linalg/dtype c32)) "f32 result dtype")
+  (assert (all-same? (linalg/to-array c32)
+                     (ref-matmul (linalg/to-array a32) m p (linalg/to-array b32) n true))
+          (string "matmul f32 exact " m "x" p "x" n)))
+
+# one large square case, primes, transposed and strided views
+(let [a (rnd 257 97) b (rnd 97 263)]
+  (assert (all-same? (linalg/to-array (linalg/matmul a b))
+                     (ref-matmul (linalg/to-array a) 257 97 (linalg/to-array b) 263 false))
+          "matmul 257x97x263 exact"))
+(let [a (rnd 37 41)
+      at (linalg/transpose a)
+      flat (linalg/to-array a)
+      atflat (linalg/to-array at)]
+  (assert (all-same? (linalg/to-array (linalg/gram a)) (ref-matmul atflat 41 37 flat 41 false)) "gram exact")
+  (assert (all-same? (linalg/to-array (linalg/matmul at a)) (ref-matmul atflat 41 37 flat 41 false)) "transpose*self = gram exact")
+  (assert (all-same? (linalg/to-array (linalg/matmul a at)) (ref-matmul flat 37 41 atflat 37 false)) "self*transpose exact")
+  (def sl (linalg/slice a [1 30 3] [2 40 2]))
+  (def slf (linalg/to-array sl))
+  (def b (rnd 19 6))
+  (assert (all-same? (linalg/to-array (linalg/matmul sl b)) (ref-matmul slf 10 19 (linalg/to-array b) 6 false)) "strided view exact"))
+
+# power, symmetric squares, trace
+(let [s (rnd 11 11) sf (linalg/to-array s)]
+  (def s2 (ref-matmul sf 11 11 sf 11 false))
+  (def s4 (ref-matmul s2 11 11 s2 11 false))
+  (def s5 (ref-matmul sf 11 11 s4 11 false))
+  (assert (all-same? (linalg/to-array (linalg/pow s 4)) s4) "pow 4 = (s^2)^2 exact")
+  (assert (all-same? (linalg/to-array (linalg/pow s 5)) s5) "pow 5 exact (binary powering order)")
+  (assert (deep= (linalg/to-array (linalg/pow s 0)) (linalg/to-array (linalg/eye 11))) "pow 0 = I")
+  (def g (linalg/gram s))
+  (def gf (linalg/to-array g))
+  (def g2 (ref-matmul gf 11 11 gf 11 false))
+  (def g4 (ref-matmul g2 11 11 g2 11 false))
+  (assert (all-same? (linalg/to-array (linalg/pow g 4)) g4) "pow of gram (mirrored squares) exact")
+  (var tr -0.0)
+  (for i 0 11 (set tr (+ tr (g4 (* i 12)))))
+  (assert (same? (linalg/trace (linalg/pow g 4)) tr) "trace exact"))
+
+# A :symmetric result whose storage was written since (set-at!, a view)
+# is no longer symmetric: products must not mirror a stale triangle.
+(let [s (rnd 9 9)]
+  (def g (linalg/gram s))
+  (linalg/set-at! g 100 0 1)
+  (linalg/set-at! (linalg/slice g 2) -7 5)
+  (def gf (linalg/to-array g))
+  (def g2 (ref-matmul gf 9 9 gf 9 false))
+  (def g4 (ref-matmul g2 9 9 g2 9 false))
+  (assert (all-same? (linalg/to-array (linalg/matmul g g)) g2) "square of a written gram exact")
+  (assert (all-same? (linalg/to-array (linalg/pow g 4)) g4) "pow of a written gram exact")
+  # trace(X * g) with X lazy: the fused trace reads g by rows only when g
+  # really is symmetric.
+  (def x (linalg/rand 9 9 :rng (linalg/rng 77)))
+  (def want (linalg/trace (linalg/matmul x g)))
+  (def got (linalg/eval (linalg/graph (fn [] (linalg/trace (linalg/matmul (linalg/rand 9 9 :rng (linalg/rng 77)) g))))))
+  (assert (same? got want) "fused trace with a written gram exact"))
+
+# A forked child (os/posix-fork) has no pool workers: threaded ops still
+# finish there, with the same bits.
+(when (and (not= :windows (os/which)) (os/getenv "BENDER_LINALG_FORK_TEST" "1"))
+  (def a (rnd 256 256))
+  (def want (linalg/to-array (linalg/matmul a a :threads 4)))
+  (flush) (eflush)
+  (def p (os/posix-fork))
+  (if (nil? p)
+    (os/exit (if (all-same? want (linalg/to-array (linalg/matmul a a :threads 4))) 0 3) true)
+    (do
+      (def code (try (ev/with-deadline 60 (os/proc-wait p))
+                  ([e] (protect (os/proc-kill p true)) :timeout)))
+      (assert (= 0 code) (string "threaded matmul after os/posix-fork: " code)))))
+
+# threads: any thread count gives the same bits
+(let [a (rnd 300 300) b (rnd 300 300)
+      one (linalg/to-array (linalg/matmul a b :threads 1))]
+  (assert (all-same? one (ref-matmul (linalg/to-array a) 300 300 (linalg/to-array b) 300 false)) "matmul 300 exact")
+  (for t 2 9
+    (assert (all-same? one (linalg/to-array (linalg/matmul a b :threads t))) (string "matmul :threads " t " identical")))
+  (assert (all-same? one (linalg/to-array (linalg/matmul a b))) "matmul automatic threads identical")
+  (def g1 (linalg/to-array (linalg/gram a)))
+  (each t [2 3 8]
+    (assert (all-same? g1 (linalg/to-array (linalg/matmul (linalg/transpose a) a :threads t))) (string "gram :threads " t)))
+  (def a32 (linalg/astype a :f32))
+  (def c32 (linalg/to-array (linalg/matmul a32 a32 :threads 1)))
+  (assert (all-same? c32 (linalg/to-array (linalg/matmul a32 a32 :threads 5))) "f32 matmul threads identical"))
+(let [x (linalg/randn 1500000 :rng rg) y (linalg/randn 1500000 :rng rg)
+      xf (linalg/to-array x) yf (linalg/to-array y)
+      z (linalg/to-array (linalg/add x y))]
+  (def ok @[true])
+  (for i 0 (length z) (unless (same? (z i) (+ (xf i) (yf i))) (put ok 0 false)))
+  (assert (ok 0) "large (threaded) add exact"))
+
+# NaN, inf, -0.0 propagate as in the VM
+(let [sp [0.0 -0.0 math/inf (- math/inf) math/nan 1 -2 3 -0.0]
+      t (linalg/from-array sp 3 3)]
+  (assert (all-same? (linalg/to-array (linalg/matmul t t)) (ref-matmul sp 3 3 sp 3 false)) "specials matmul")
+  (assert (same? -0.0 (linalg/sum (linalg/from-array [-0.0 -0.0] 2))) "sum of -0.0 is -0.0")
+  (assert (same? 0.0 (linalg/at (linalg/matmul (linalg/from-array [-0.0] 1 1) (linalg/from-array [1] 1 1)) 0 0))
+          "matmul fold starts from +0.0"))
+
+# ------------------------------------------------------- element-wise ---
+(let [x (rnd 3 4) y (linalg/randn 2 3 1 :rng rg)
+      z (linalg/add x y)]
+  (assert (deep= [2 3 4] (linalg/shape z)) "broadcast shape")
+  (def xf (linalg/to-array x)) (def yf (linalg/to-array y))
+  (def ok @[true])
+  (for a 0 2 (for i 0 3 (for j 0 4
+    (unless (same? (linalg/at z a i j) (+ (xf (+ (* i 4) j)) (yf (+ (* a 3) i)))) (put ok 0 false)))))
+  (assert (ok 0) "broadcast add exact")
+  (assert (all-same? (linalg/to-array (linalg/mul x 3)) (map |(* $ 3) xf)) "tensor * scalar")
+  (assert (all-same? (linalg/to-array (linalg/sub 1 x)) (map |(- 1 $) xf)) "scalar - tensor")
+  (assert (all-same? (linalg/to-array (linalg/div x x)) (map |(/ $ $) xf)) "tensor / tensor")
+  (def xt (linalg/transpose x))
+  (assert (all-same? (linalg/to-array (linalg/add xt xt)) (map |(+ $ $) (linalg/to-array xt))) "strided add"))
+
+# ---------------------------------------------------------- reductions ---
+(each n [0 1 2 255 256 257 4095 4096 4097 10007 65536 65537 200003 2500000]
+  (def x (linalg/randn n :rng rg))
+  (def xf (linalg/to-array x))
+  (assert (same? (linalg/sum x) (ref-sum xf)) (string "sum order n=" n))
+  (when (> n 1)
+    (def mu (/ (ref-sum xf) n))
+    (assert (same? (linalg/mean x) mu) (string "mean n=" n))
+    (assert (same? (linalg/std x) (math/sqrt (/ (ref-sum (map |(let [d (- $ mu)] (* d d)) xf)) (- n 1))))
+            (string "std n=" n))))
+(let [x (linalg/from-array [1 2 3 4] 4)]
+  (assert (= 2.5 (linalg/mean x)) "mean")
+  (assert (< (math/abs (- (linalg/std x) 1.2909944487358056)) 1e-15) "sample std"))
+
+# ---------------------------------------------------------------- shape ---
+(let [x (linalg/from-array (range 24) 2 3 4)]
+  (assert (deep= @[@[@[0 1 2 3] @[4 5 6 7] @[8 9 10 11]] @[@[12 13 14 15] @[16 17 18 19] @[20 21 22 23]]]
+                 (linalg/to-nested x)) "to-nested")
+  (assert (deep= [4 3 2] (linalg/shape (linalg/transpose x))) "N-d transpose")
+  (assert (= 13 (linalg/at (linalg/transpose x) 1 0 1)) "transpose view index")
+  (assert (deep= @[5 9] (linalg/to-array (linalg/slice x 0 [1 3] 1))) "slice select + range")
+  (assert (deep= [6 4] (linalg/shape (linalg/reshape x 6 -1))) "reshape -1")
+  (assert (deep= @[0 12 4 16 8 20] (linalg/to-array (linalg/reshape (linalg/transpose (linalg/slice x nil nil 0)) 6))) "reshape of a view copies")
+  (def a (linalg/from-array [1 2 3 4] 2 2))
+  (assert (deep= @[@[1 2 1 2] @[3 4 3 4]] (linalg/to-nested (linalg/hcat a a))) "hcat")
+  (assert (deep= @[@[1 2] @[3 4] @[1 3] @[2 4]] (linalg/to-nested (linalg/vcat a (linalg/t a)))) "vcat of a view"))
+
+# ------------------------------------------------------------------ RNG ---
+(defn mrg-ref [s]
+  # Classic scalar MRG32k3a (L'Ecuyer), state s = [s10 s11 s12 s20 s21 s22].
+  (def p1 (% (- (* 1403580 (s 1)) (* 810728 (s 0))) 4294967087))
+  (def p1 (if (< p1 0) (+ p1 4294967087) p1))
+  (def p2 (% (- (* 527612 (s 5)) (* 1370589 (s 3))) 4294944443))
+  (def p2 (if (< p2 0) (+ p2 4294944443) p2))
+  (array/remove s 0) (array/insert s 2 p1) (array/remove s 3) (array/push s p2)
+  (* (if (<= p1 p2) (+ (- p1 p2) 4294967087) (- p1 p2)) 2.328306549295727688e-10))
+(let [r (linalg/rng 5)
+      st (tvec/to-array (r :state))
+      lane0 @[(st 0) (st 256) (st 512) (st 768) (st 1024) (st 1280)]
+      lane3 @[(st 3) (st 259) (st 515) (st 771) (st 1027) (st 1283)]
+      u (linalg/to-array (linalg/rand 1024 :rng r))]
+  (assert (and (all |(and (> $ 0) (< $ 1)) u)) "uniforms in (0,1)")
+  (def ok @[true])
+  (for t 0 4
+    (unless (same? (u (* 256 t)) (mrg-ref lane0)) (put ok 0 false))
+    (unless (same? (u (+ 3 (* 256 t))) (mrg-ref lane3)) (put ok 0 false)))
+  (assert (ok 0) "each lane is the classic MRG32k3a sequence")
+  # many steps of every lane (exact reductions at the modulus boundaries)
+  (def lanes (seq [l :range [0 256]]
+    (def s2 (tvec/to-array (r :state)))
+    @[(s2 l) (s2 (+ 256 l)) (s2 (+ 512 l)) (s2 (+ 768 l)) (s2 (+ 1024 l)) (s2 (+ 1280 l))]))
+  (def u2 (linalg/to-array (linalg/rand 400000 :rng r)))
+  (var bad 0)
+  (for i 0 400000 (unless (same? (u2 i) (mrg-ref (lanes (% i 256)))) (++ bad)))
+  (assert (= 0 bad) "400000 lane outputs match the scalar MRG32k3a"))
+(let [a (linalg/rng 77) b (linalg/rng 77)]
+  (def whole (linalg/to-array (linalg/randn 5000 :rng a)))
+  (def parts (array/concat (linalg/to-array (linalg/randn 1 :rng b)) (linalg/to-array (linalg/randn 2999 :rng b))
+                           (linalg/to-array (linalg/randn 2000 :rng b))))
+  (assert (all-same? whole parts) "normals independent of how draws are split")
+  (def u1 (linalg/to-array (linalg/rand 3000 :rng a)))
+  (def u2 (array/concat (linalg/to-array (linalg/rand 7 :rng b)) (linalg/to-array (linalg/rand 2993 :rng b))))
+  (assert (all-same? u1 u2) "uniforms independent of how draws are split"))
+(let [x (linalg/randn 200000 :rng (linalg/rng 3))]
+  (assert (< (math/abs (linalg/mean x)) 0.01) "normal mean ~ 0")
+  (assert (< (math/abs (- (linalg/std x) 1)) 0.01) "normal std ~ 1"))
+
+# ---------------------------------------------------------- graphs ---
+(defn mkgraph [seed]
+  (def r (linalg/rng seed))
+  (linalg/graph (fn []
+    (def a (linalg/randn 5 5 :rng r)) (def b (linalg/randn 5 5 :rng r))
+    (def c (linalg/randn 5 5 :rng r)) (def d (linalg/randn 5 5 :rng r))
+    (def P (linalg/hcat a b c d))
+    (def Q (linalg/vcat (linalg/hcat a b) (linalg/hcat c d)))
+    [(linalg/trace (linalg/pow (linalg/matmul (linalg/transpose P) P) 4))
+     (linalg/trace (linalg/pow (linalg/matmul (linalg/transpose Q) Q) 4))
+     (linalg/sum (linalg/sub (linalg/mul a b) c))])))
+(let [g1 (mkgraph 11) g2 (mkgraph 11) r3 (linalg/rng 11)]
+  (linalg/stats-reset!)
+  (def [v w z] (linalg/map-eval g1 50))
+  (assert (= 1 ((linalg/stats) :crossings)) "map-eval is one crossing")
+  (def ev (seq [_ :range [0 50]] (linalg/eval g2)))
+  (assert (all-same? (linalg/to-array v) (map |($ 0) ev)) "map-eval = repeated eval (v)")
+  (assert (all-same? (linalg/to-array w) (map |($ 1) ev)) "map-eval = repeated eval (w)")
+  (assert (all-same? (linalg/to-array z) (map |($ 2) ev)) "map-eval = repeated eval (z)")
+  # eager code drawing the same stream gives the same numbers
+  (def eager (seq [_ :range [0 3]]
+    (def a (linalg/randn 5 5 :rng r3)) (def b (linalg/randn 5 5 :rng r3))
+    (def c (linalg/randn 5 5 :rng r3)) (def d (linalg/randn 5 5 :rng r3))
+    (def P (linalg/hcat a b c d))
+    (linalg/trace (linalg/pow (linalg/matmul (linalg/transpose P) P) 4))))
+  (assert (all-same? eager (slice (linalg/to-array v) 0 3)) "eager = graph"))
+(let [g (linalg/graph (fn [] (linalg/matmul (linalg/rand 3 4) (linalg/rand 4 2))))]
+  (def m (linalg/map-eval g 5))
+  (assert (deep= [5 3 2] (linalg/shape m)) "map-eval stacks tensor outputs"))
+
+# ------------------------------------------- :fp :fma (AI-authored) ---
+(defn ref-matmul-fma [a m p b n]
+  # C[i,j] = the fold over k of (math/fma A[i,k] B[k,j] acc) from +0.0.
+  (def c (array/new-filled (* m n) 0.0))
+  (for i 0 m
+    (for j 0 n
+      (var s 0.0)
+      (for k 0 p (set s (math/fma (a (+ (* i p) k)) (b (+ (* k n) j)) s)))
+      (put c (+ (* i n) j) s)))
+  c)
+(defn ref-dot-fma [xs ys]
+  # The sum order with each product fused into the accumulation.
+  (def n (length xs))
+  (if (< n 4096)
+    (do (var s -0.0) (for i 0 n (set s (math/fma (xs i) (ys i) s))) s)
+    (do
+      (var total -0.0)
+      (var b0 0)
+      (while (< b0 n)
+        (def b1 (min n (+ b0 65536)))
+        (def acc (array/new-filled 256 -0.0))
+        (for i b0 b1 (def l (% (- i b0) 256)) (put acc l (math/fma (xs i) (ys i) (acc l))))
+        (var h 128)
+        (while (>= h 1) (for l 0 h (put acc l (+ (acc l) (acc (+ l h))))) (set h (/ h 2)))
+        (set total (+ total (acc 0)))
+        (set b0 b1))
+      total)))
+(each [m p n] [[1 1 1] [1 7 1] [3 3 3] [4 4 4] [5 5 5] [7 3 5] [9 13 7] [17 4 23]
+               [31 29 37] [64 64 64] [97 31 101] [3 300 2] [300 4 7]]
+  (def a (rnd m p))
+  (def b (rnd p n))
+  (def want (ref-matmul-fma (linalg/to-array a) m p (linalg/to-array b) n))
+  (def one (linalg/to-array (linalg/matmul a b :fp :fma :threads 1)))
+  (assert (all-same? want one) (string "matmul :fp :fma = naive fma loop " m "x" p "x" n))
+  (each t [2 3 8]
+    (assert (all-same? one (linalg/to-array (linalg/matmul a b :fp :fma :threads t)))
+            (string "matmul :fp :fma :threads " t " identical " m "x" p "x" n)))
+  (def at (linalg/to-array (linalg/transpose a)))
+  (assert (all-same? (ref-matmul-fma at p m (linalg/to-array a) p) (linalg/to-array (linalg/gram a :fp :fma)))
+          (string "gram :fp :fma = naive fma loop " m "x" p)))
+(let [a (rnd 40 40) b (rnd 40 40)]
+  (def e (linalg/to-array (linalg/matmul a b)))
+  (def f (linalg/to-array (linalg/matmul a b :fp :fma)))
+  (assert (not (all-same? e f)) ":fp :fma differs from :exact (fused rounding)")
+  (def a32 (linalg/astype a :f32))
+  (assert (all-same? (linalg/to-array (linalg/matmul a32 a32)) (linalg/to-array (linalg/matmul a32 a32 :fp :fma)))
+          "f32 :fp :fma equals :exact (products exact in f64)"))
+(let [s (rnd 9 9) g (linalg/gram (rnd 9 9))]
+  (def sa (linalg/to-array s))
+  (def s2 (ref-matmul-fma sa 9 9 sa 9))
+  (def s4 (ref-matmul-fma s2 9 9 s2 9))
+  (def s5 (ref-matmul-fma sa 9 9 s4 9))
+  (assert (all-same? s5 (linalg/to-array (linalg/pow s 5 :fp :fma))) "pow :fp :fma = binary powering of fma products")
+  (def ga (linalg/to-array g))
+  (def g2 (ref-matmul-fma ga 9 9 ga 9))
+  (var tr -0.0)
+  (def g4 (ref-matmul-fma g2 9 9 g2 9))
+  (for i 0 9 (set tr (+ tr (g4 (+ (* i 9) i)))))
+  (assert (same? tr (linalg/eval (linalg/graph (fn [] (linalg/trace (linalg/pow g 4 :fp :fma))))))
+          "fused trace(pow) :fp :fma = trace of the fma products"))
+(each n [0 1 7 4095 4096 70000]
+  (def x (linalg/randn n :rng rg)) (def y (linalg/randn n :rng rg))
+  (assert (same? (ref-dot-fma (linalg/to-array x) (linalg/to-array y)) (linalg/dot x y :fp :fma))
+          (string "dot :fp :fma = reference " n)))
+(assert-error "bad :fp" (linalg/matmul (rnd 2 2) (rnd 2 2) :fp :fast))
+# map-eval: :fp :fma and thread counts
+(let [g1 (mkgraph 21) g2 (mkgraph 21)]
+  (def [v w] (linalg/map-eval g1 40 :fp :fma))
+  (def ev (seq [_ :range [0 40]] (linalg/eval g2 :fp :fma)))
+  (assert (all-same? (linalg/to-array v) (map |($ 0) ev)) "map-eval :fp :fma = repeated eval :fp :fma (v)")
+  (assert (all-same? (linalg/to-array w) (map |($ 1) ev)) "map-eval :fp :fma = repeated eval :fp :fma (w)"))
+(each fp [:exact :fma]
+  (def one (linalg/map-eval (mkgraph 31) 1000 :fp fp :threads 1))
+  (each t [2 3 4 8]
+    (def r (linalg/map-eval (mkgraph 31) 1000 :fp fp :threads t))
+    (for k 0 3
+      (assert (all-same? (linalg/to-array (one k)) (linalg/to-array (r k)))
+              (string "map-eval " fp " :threads " t " identical (output " k ")"))))
+  (def auto (linalg/map-eval (mkgraph 31) 1000 :fp fp))
+  (assert (all-same? (linalg/to-array (one 0)) (linalg/to-array (auto 0))) (string "map-eval " fp " automatic threads identical")))
+# Graph shapes the batched compiler handles: views, sym squares, mirrors.
+(let [mk (fn [seed] (def r (linalg/rng seed))
+           (linalg/graph (fn []
+             (def a (linalg/randn 4 6 :rng r))
+             (def g (linalg/gram a))
+             [(linalg/pow g 3) (linalg/transpose (linalg/matmul g g)) (linalg/matmul (linalg/transpose a) (linalg/transpose (linalg/transpose a)))
+              (linalg/add g 1) (linalg/dot g g) (linalg/trace (linalg/matmul (linalg/transpose a) a :fp :fma)) (linalg/pow g 0)])))]
+  (def outs (linalg/map-eval (mk 3) 20))
+  (def gg (mk 3))
+  (def ev (seq [_ :range [0 20]] (linalg/eval gg)))
+  (eachp [k o] outs
+    (def flat (linalg/to-array o))
+    (def want (mapcat |(let [x ($ k)] (if (number? x) [x] (linalg/to-array x))) ev))
+    (assert (all-same? flat want) (string "map-eval batched output " k " = evals"))))
+# AI-authored review regression: a product reading the transpose of a
+# mirror-free symmetric register (gram, symmetric square) must read the
+# stored upper triangle, not the unwritten lower one.
+(let [mk (fn [seed] (def r (linalg/rng seed))
+           (linalg/graph (fn []
+             (def a (linalg/randn 4 6 :rng r))
+             (def b (linalg/randn 6 3 :rng r))
+             (def g (linalg/gram a))
+             (def s (linalg/pow g 2))
+             [(linalg/matmul (linalg/transpose g) b)
+              (linalg/matmul (linalg/transpose b) (linalg/transpose g))
+              (linalg/trace (linalg/matmul (linalg/transpose g) g))
+              (linalg/matmul (linalg/transpose s) (linalg/transpose g) :fp :fma)
+              (linalg/gram (linalg/transpose s))])))]
+  (def outs (linalg/map-eval (mk 5) 9))
+  (def gg (mk 5))
+  (def ev (seq [_ :range [0 9]] (linalg/eval gg)))
+  (eachp [k o] outs
+    (def flat (linalg/to-array o))
+    (def want (mapcat |(let [x ($ k)] (if (number? x) [x] (linalg/to-array x))) ev))
+    (assert (all-same? flat want) (string "map-eval transposed symmetric operand " k " = evals"))))
+
+# --------------------------------------------- interpreter vs AOT image ---
+(def interp (do
+  (def p (os/spawn [(dyn :executable) "test/fixtures/linalg-diff.ben"] :p {:out :pipe}))
+  (def o (:read (p :out) :all))
+  (os/proc-wait p)
+  o))
+(assert (> (length interp) 10000) "fixture runs in the interpreter")
+(when (os/getenv "BENDER_LINALG_AOT_TEST" "1")
+  (def root (scratch-dir (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/linalg-aot-" (os/getpid))))
+  (each native [false true]
+    (def output (string root (if native "/native" "/plain")))
+    (def args @[(dyn :executable) "--aot" "test/fixtures/linalg-diff.ben" "-o" output])
+    (when native (array/push args "--native"))
+    (assert (= 0 (os/execute args :ep {"BENDER_NO_PROFILE" "1" "BENDER_TOOLS" (string (os/cwd) "/tools")})) "linalg image builds")
+    (def p (os/spawn [output] :ep {:out :pipe "BENDER_NO_PROFILE" "1"}))
+    (def o (:read (p :out) :all))
+    (os/proc-wait p)
+    (assert (= (string interp) (string o)) (string "AOT image output identical (" (if native "native" "plain") ")"))))
+
+# linalg/parallel runs only the linalg task entry points on worker threads.
+(each [entry args] [['os/exit [[3]]] ['linalg/nope-task [[1]]] ['print [["x"]]]]
+  (def r (protect (linalg/parallel entry args 1)))
+  (assert (not (r 0)) (string "linalg/parallel rejects " entry))
+  (assert (string/find "not a linalg task entry point" (string (r 1)))
+          (string "linalg/parallel error for " entry)))
+
+(end-suite)

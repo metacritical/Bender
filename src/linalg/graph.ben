@@ -1,0 +1,189 @@
+# AI-authored: lazy expression graphs, eval and map-eval.
+#
+# Inside (linalg/graph f), constructors (rand, randn) return nodes and every
+# op whose input is a node returns a node: {:linalg/node true :op :args
+# :attrs :shape :dtype :id}. Nodes are plain data (op + inputs + attributes),
+# the shape reverse-mode autodiff needs (a vjp per op can be added without a
+# redesign). Evaluation is one call per graph:
+#  - linalg/eval evaluates once; RNG nodes draw in creation order.
+#  - linalg/map-eval runs a graph n times inside one call. When every node
+#    has a batched kernel it evaluates all n iterations at once with the
+#    iteration index innermost (each lane is one iteration), otherwise it
+#    loops over eval. Either way iteration b draws the same numbers and
+#    computes every value with the same operations in the same order as the
+#    b-th of n consecutive evals: results are bit-identical.
+# Rewrites (both modes, all exact): (transpose X) * X -> gram X; square of a
+# symmetric matrix computes one triangle; trace(X * Y) never forms X * Y.
+# Floating-point mode: a product node's own :fp attribute (matmul, gram,
+# pow, dot), else the :fp given to eval / map-eval, else :exact.
+
+(var- la-node-id 0)
+
+(defn- la-shape-of [x] (if (number? x) [] (x :shape)))
+(defn- la-dtype-of [x] (if (number? x) :f64 (x :dtype)))
+
+(defn- la-node-shape [op args attrs]
+  (case op
+    :transpose (let [s (la-shape-of (args 0)) p (or (attrs :perm) (reverse (range (length s))))]
+                 (tuple ;(map |(s $) p)))
+    :cat (let [axis (attrs :axis) s (array ;(la-shape-of (args 0)))]
+           (put s axis (sum (map |((la-shape-of $) axis) args)))
+           (tuple ;s))
+    :matmul (let [a (la-shape-of (args 0)) b (la-shape-of (args 1))]
+              (unless (= (a 1) (b 0)) (errorf "linalg/matmul: shapes %v and %v do not multiply" a b))
+              [(a 0) (b 1)])
+    :gram (let [a (la-shape-of (args 0))] [(a 1) (a 1)])
+    :pow (la-shape-of (args 0))
+    (cond
+      (get {:add 1 :sub 1 :mul 1 :div 1} op) (la-bshape (la-shape-of (args 0)) (la-shape-of (args 1)))
+      (get {:trace 1 :sum 1 :mean 1 :std 1 :dot 1} op) []
+      (errorf "linalg: no graph rule for %v" op))))
+
+(defn- la-node [op args attrs]
+  (++ la-node-id)
+  @{:linalg/node true :op op :args (tuple ;args) :attrs (or attrs {})
+    :shape (la-node-shape op args (or attrs {}))
+    :dtype (if (some |(= :f64 (la-dtype-of $)) args) :f64 :f32)
+    :id la-node-id})
+
+(defn- la-rng-node [kind shape opts]
+  (++ la-node-id)
+  @{:linalg/node true :op kind :args [] :attrs opts :shape shape
+    :dtype (la-opt-dtype opts) :id la-node-id
+    :rng (or (opts :rng) (linalg/default-rng))})
+
+(defn linalg/graph
+  ``(linalg/graph f) - call f with lazy linalg ops and return the graph of
+  its result (a node, or a tuple/array of nodes and numbers). Evaluate it
+  with linalg/eval or linalg/map-eval.``
+  [f]
+  (def out (with-dyns [:linalg/lazy true] (f)))
+  @{:linalg/graph true :outputs (if (and (indexed? out) (not (table? out))) (tuple ;out) [out])
+    :tuple (and (indexed? out) (not (table? out)))})
+
+(defn- la-walk [x seen order]
+  # Post-order over nodes (inputs first).
+  (when (and (table? x) (x :linalg/node) (not (seen x)))
+    (put seen x true)
+    (each a (x :args) (la-walk a seen order))
+    (array/push order x))
+  order)
+
+(defn- la-walk-all [outs]
+  (def seen @{}) (def order @[])
+  (each o outs (la-walk o seen order))
+  order)
+
+(defn- la-rng-nodes [outs]
+  (def order (la-walk-all outs))
+  (sort (filter |(or (= :rand ($ :op)) (= :randn ($ :op))) order) |(< ($0 :id) ($1 :id))))
+
+(defn- la-pow2? [p]
+  (var q p)
+  (while (and (> q 1) (= 0 (% q 2))) (set q (/ q 2)))
+  (= q 1))
+
+(defn- la-rewrite-trace [n]
+  # trace(X * Y) -> [X Y] (never forms the product). trace(pow(X, p)) with
+  # p a power of two >= 2 -> [H H], H = pow(X, p/2): binary powering then
+  # squares only, so pow(X, p) = H * H exactly.
+  (def x ((n :args) 0))
+  (cond
+    (not (and (table? x) (x :linalg/node))) nil
+    (= :matmul (x :op)) [:mm ((x :args) 0) ((x :args) 1) ((x :attrs) :fp)]
+    (and (= :pow (x :op)) (>= ((x :attrs) :p) 2) (la-pow2? ((x :attrs) :p)))
+    [:pow ((x :args) 0) (/ ((x :attrs) :p) 2) ((x :attrs) :fp)]
+    nil))
+
+(defn- la-dotk64 {:hint {:params [:f64-array :long :f64-array :long :long :long] :returns :double}}
+  [x xo y yo ys n]
+  (var s 0.0)
+  (for k 0 n (set s (+ s (* (get x (+ xo k)) (get y (+ yo (* k ys)))))))
+  s)
+(defn- la-dotk64f {:hint {:params [:f64-array :long :f64-array :long :long :long] :returns :double}}
+  [x xo y yo ys n]
+  (var s 0.0)
+  (for k 0 n (set s (math/fma (get x (+ xo k)) (get y (+ yo (* k ys))) s)))
+  s)
+
+(defn- la-trace-mm [x y &opt fp]
+  # trace(x * y) = sum_i (x*y)[i,i]; each (x*y)[i,i] is the matmul fold
+  # over k from +0.0, the sum over i runs left to right from -0.0.
+  (def x (linalg/contiguous x)) (def y (linalg/contiguous y))
+  (def m ((x :shape) 0)) (def p ((x :shape) 1))
+  (unless (and (= p ((y :shape) 0)) (= m ((y :shape) 1))) (error "linalg/trace: product is not square"))
+  (if (or (not= :f64 (x :dtype)) (not= :f64 (y :dtype))) (break (la-trace (la-matmul x y nil nil fp))))
+  (def fm (= fp :fma))
+  # A symmetric y is read along rows (the hint is verified: gemm.ben).
+  (def ysym (and (y :symmetric) (la-sym-values? y)))
+  (def ys (if ysym 1 m))
+  (var s -0.0)
+  (for i 0 m
+    (def xo (+ (x :offset) (* i p)))
+    (def yo (+ (y :offset) (if ysym (* i m) i)))
+    (set s (+ s (if fm (la-dotk64f (x :data) xo (y :data) yo ys p)
+                  (la-dotk64 (x :data) xo (y :data) yo ys p)))))
+  s)
+
+# ------------------------------------------------------------ single eval
+(defn- la-ev [x vals]
+  # Value of x: memoized, on demand (a fused trace never forms its product).
+  (cond
+    (not (and (table? x) (x :linalg/node))) x
+    (vals x) (vals x)
+    (let [n x
+          at (n :attrs)
+          fpd (vals :linalg/fp)
+          fp (or (at :fp) fpd)
+          tp (if (= :trace (n :op)) (la-rewrite-trace n) nil)
+          v (cond
+              (and tp (= :mm (tp 0))) (la-trace-mm (la-ev (tp 1) vals) (la-ev (tp 2) vals) (or (tp 3) fpd))
+              tp (let [f (or (tp 3) fpd) h (la-pow (la-ev (tp 1) vals) (tp 2) f)] (la-trace-mm h h f))
+              (let [a (map |(la-ev $ vals) (n :args))]
+                (case (n :op)
+                  :rand (let [t (la-new (n :dtype) (n :shape) :cpu)]
+                          (rng-fill-uniform! (n :rng) (t :data) 0 (la-numel-of (n :shape)) 1.0 0.0) t)
+                  :randn (let [t (la-new :f64 (n :shape) :cpu)]
+                           (rng-fill-normal! (n :rng) (t :data) 0 (la-numel-of (n :shape)) 1.0 0.0)
+                           (if (= :f32 (n :dtype)) (linalg/astype t :f32) t))
+                  :transpose (linalg/transpose (a 0) (at :perm))
+                  :cat (la-cat (at :axis) a)
+                  :matmul (la-matmul (a 0) (a 1) (at :threads) nil fp)
+                  :gram (la-matmul (linalg/transpose (a 0)) (a 0) nil nil fp)
+                  :pow (la-pow (a 0) (at :p) fp)
+                  :add (la-ew 0 (a 0) (a 1))
+                  :sub (la-ew 1 (a 0) (a 1))
+                  :mul (la-ew 2 (a 0) (a 1))
+                  :div (la-ew 3 (a 0) (a 1))
+                  :trace (la-trace (a 0))
+                  :sum (la-sum (a 0))
+                  :mean (la-mean (a 0))
+                  :std (la-std (a 0))
+                  :dot (la-dot (a 0) (a 1) fp)
+                  (errorf "linalg/eval: unknown op %v" (n :op)))))]
+      (put vals n v)
+      v)))
+
+(defn- la-eval-outs [outs &opt fp]
+  (def vals @{})
+  (if fp (put vals :linalg/fp fp))
+  # RNG nodes first, in creation order (the draw order of the contract).
+  (each r (la-rng-nodes outs) (la-ev r vals))
+  (map |(la-ev $ vals) outs))
+
+(defn linalg/eval
+  ``(linalg/eval x &keys :fp) - evaluate a lazy node, a graph (linalg/graph)
+  or pass a concrete tensor through. One call evaluates the whole graph.
+  :fp (:exact by default, or :fma) applies to its products (matmul, gram,
+  pow, dot, fused traces) that do not carry their own :fp.``
+  [x & opts]
+  (def fp ((la-opts opts) :fp))
+  (cond
+    (and (table? x) (x :linalg/graph))
+    (do (la-cross) (put la-counters :evals (+ 1 (la-counters :evals)))
+      (def r (la-eval-outs (x :outputs) fp))
+      (if (x :tuple) (tuple ;r) (r 0)))
+    (and (table? x) (x :linalg/node))
+    (do (la-cross) (put la-counters :evals (+ 1 (la-counters :evals)))
+      ((la-eval-outs [x] fp) 0))
+    x))

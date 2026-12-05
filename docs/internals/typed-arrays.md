@@ -153,6 +153,22 @@ automatic quantum (`quantum-automatic.md`) a sole task never expires; the
 fixture's `:io-armed` section (a pending pipe read beside one compute task)
 is what exercises the in-place refill now.
 
+## `math/fma` sites (AI-authored, Phase 2b)
+
+A call of the core `math/fma` inside a strip region (`push3 x y z; ldc t K;
+call d t`, entered only at the `push3`, `t` the destination or dead after
+the call) is one fused op of the general strip and of vectorizable kernels:
+`d = fma(x, y, z)` in C, i.e. the cfunction's own correctly rounded
+operation, lowered by clang to `fmadd`/`fmla` on arm64. JOP_CALL's checks
+(native-stack flag, no pending argument, three pushes within `maxstack`) and
+its one quantum poll are performed at the `push3` against the chunk
+reservation; a failure exits before the `push3` so the boxed code makes the
+call itself. The strip checks at entry that the live constant is still the
+core `math/fma`. A kernel charges `1 + sites` polls per iteration in bulk.
+As the S4b direct calls, the strip skips JOP_CALL's GC check after the call
+(nothing in a strip allocates; only collection timing can differ). Tests:
+`test/suite-native-fma.ben`.
+
 ## Vectorization evidence
 
 Apple clang, arm64, `-O2 -fno-fast-math -ffp-contract=off`; main loops of

@@ -319,6 +319,25 @@ BENDER_DEFINE_MATH2OP(hypot, hypot, "(math/hypot a b)", "Returns c from the equa
 BENDER_DEFINE_MATH2OP(nextafter, nextafter,  "(math/next x y)", "Returns the next representable floating point value after x in the direction of y.")
 #endif
 
+/* AI-authored: the IEEE fused multiply-add, correctly rounded (C99 fma: one
+ * rounding of x*y + z). The native lowering (tools/native-loop-strip*.ben)
+ * emits the same C fma(), which compilers lower to one fused instruction
+ * (fmadd/fmla on arm64, vfmadd with FMA3), so compiled code is bit-identical
+ * to this function. */
+BENDER_CORE_FN(bender_fma, "(math/fma x y z)",
+              "Returns x*y + z rounded once (IEEE fused multiply-add).") {
+    bender_fixarity(argc, 3);
+    double x = bender_getnumber(argv, 0);
+    double y = bender_getnumber(argv, 1);
+    double z = bender_getnumber(argv, 2);
+    return bender_wrap_number(fma(x, y, z));
+}
+
+/* AI-authored: whether f is math/fma (loop strips lower its calls to C fma). */
+BENDER_API int bender_native_is_fma_cfun(BenderCFunction f) {
+    return f == bender_fma;
+}
+
 /* AI-authored (S1-a). Identify the numeric math cfunctions an executor's
  * inline callee body may call directly, instead of through JOP_CALL: returns
  * the exact argument count they take (every argument a number), or 0. With
@@ -331,6 +350,7 @@ BENDER_API int bender_native_pure_math_cfun(BenderCFunction f) {
             f == bender_exp || f == bender_log || f == bender_fabs ||
             f == bender_trunc || f == bender_round) return 1;
     if (f == bender_pow || f == bender_atan2 || f == bender_hypot) return 2;
+    if (f == bender_fma) return 3;
     return 0;
 }
 
@@ -438,6 +458,7 @@ void bender_lib_math(BenderTable *env) {
         BENDER_CORE_REG("math/rng-int", cfun_rng_int),
         BENDER_CORE_REG("math/rng-buffer", cfun_rng_buffer),
         BENDER_CORE_REG("math/hypot", bender_hypot),
+        BENDER_CORE_REG("math/fma", bender_fma),
         BENDER_CORE_REG("math/exp2", bender_exp2),
         BENDER_CORE_REG("math/log1p", bender_log1p),
         BENDER_CORE_REG("math/trunc", bender_trunc),

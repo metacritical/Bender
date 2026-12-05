@@ -1,0 +1,112 @@
+# AI-authored differential suite for math/fma in the AOT loop strips: the
+# fused call site of the general strip (tools/native-loop-strip-plan.ben
+# fma-site, tools/native-loop-strip.ben) and its vectorizable kernels
+# (tools/native-loop-strip-vector.ben), which emit C fma (fmla/fmadd on
+# arm64). The workload test/fixtures/native-fma.ben runs fused loops over
+# f64/f32 typed arrays and boxed arrays with NaN, inf, -0.0, subnormal and
+# overflowing values, aliasing and overlapping rows, wrong-typed arguments,
+# early exits and quantum parks inside kernels. Three runs must print
+# byte-identical output: an AOT image with the strips, one emitted with
+# BENDER_NATIVE_LOOP_STRIP=0 and the interpreter. Where the strips compile
+# (clang, arm64) probes prove that the kernels ran and the assembly holds
+# fused vector instructions.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def root (scratch-dir (string (or (os/getenv "BENDER_AOT_TEST_ROOT")
+                                   (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
+                               "/bender-native-fma-" (os/getpid))))
+(def fixture "test/fixtures/native-fma.ben")
+(def cc (os/getenv "CC" "cc"))
+(def run-env (merge @{} (os/environ)
+                    {"BENDER_NO_PROFILE" "1" "BENDER_SCHED_FAIRTICK" "0"
+                     "XDG_CACHE_HOME" (or (os/getenv "XDG_CACHE_HOME") root)}))
+
+(defn sh-run [argv env tag]
+  (def out (string root "/" tag ".out"))
+  (def err (string root "/" tag ".err"))
+  (def fout (file/open out :w))
+  (def ferr (file/open err :w))
+  (def code (os/execute argv :ep (merge env {:out fout :err ferr})))
+  (file/close fout)
+  (file/close ferr)
+  [code (string (slurp out)) (string (slurp err))])
+
+(def cflags ["-std=c99" "-O2" "-fno-fast-math" "-ffp-contract=off"
+             "-DBENDER_NATIVE_EXECUTORS" "-DBENDER_AOT_NATIVE_INIT"
+             "-Ibuild" "-Isrc/include" "-iquote" "src/core" "-Isrc/conf"])
+
+(defn build [arm switch]
+  (def base (string root "/" arm))
+  (def env (merge run-env {"BENDER_NATIVE_EXECUTORS" "1"
+                           "BENDER_NATIVE_LOOP_STRIP" switch
+                           "BENDER_NATIVE_LOOP_STRIP_LOG" "1"}))
+  (def [code _ log] (sh-run ["./build/bender" "--aot" fixture "--native" "--no-auto-pgo"
+                             "--no-jit" "-c" "-o" base] env (string arm "-aot")))
+  (assert (= 0 code) (string arm ": AOT C emission succeeds\n" log))
+  (def [ccode _ cerr]
+    (sh-run [cc ;cflags "-DBENDER_NATIVE_LOOP_STRIP_PROBE"
+             (string base ".c") (string base "-native/native.c") "build/libbender.a"
+             "-lm" "-ldl" "-lpthread" "-o" (string base "-bin")]
+            run-env (string arm "-cc")))
+  (assert (= 0 ccode) (string arm ": image compiles\n" cerr))
+  {:log log :base base :c (string (slurp (string base "-native/native.c"))) :bin (string base "-bin")
+   :executors (string (slurp (string base "-native/native-executors.txt")))})
+
+(def on (build "on" "1"))
+(def off (build "off" "0"))
+
+(def vector-names ["axpyf" "rows2" "dotf" "fma32" "temp-live"])
+(each name vector-names
+  (assert (peg/find ~(* "loop-vector " ,name " " :d+ ".." :d+ " admitted") (on :log))
+          (string "kernel admitted for " name)))
+(each name ["horner" "boxed-fma" "early"]
+  (assert (peg/find ~(* "loop-strip " ,name " " :d+ ".." :d+ " admitted") (on :log))
+          (string "strip admitted for " name)))
+(assert (string/find "bender_native_is_fma_cfun" (on :c)) "fma sites guard the live constant")
+(assert (empty? (string/find-all "nxls_fm_" (off :c))) "BENDER_NATIVE_LOOP_STRIP=0 emits no fma strip")
+
+(def [con oon eon] (sh-run [(on :bin)] run-env "on-run"))
+(def [coff ooff eoff] (sh-run [(off :bin)] run-env "off-run"))
+(def [cvm ovm evm] (sh-run ["./build/bender" fixture] run-env "vm-run"))
+(assert (= 0 con) (string "strip image runs\n" eon))
+(assert (= 0 coff) (string "no-strip image runs\n" eoff))
+(assert (= 0 cvm) (string "interpreter runs\n" evm))
+(assert (> (length oon) 100000) "workload printed its results")
+
+(defn first-diff [a b]
+  (def la (string/split "\n" a))
+  (def lb (string/split "\n" b))
+  (def i (find |(not= (get la $) (get lb $)) (range (max (length la) (length lb)))))
+  (if i (string "\n  line " (+ i 1) "\n  a: " (string/slice (get la i "") 0 (min 300 (length (get la i ""))))
+                "\n  b: " (string/slice (get lb i "") 0 (min 300 (length (get lb i ""))))) ""))
+(assert (= oon ooff) (string "strip and no-strip images print identical bits" (first-diff oon ooff)))
+(assert (= oon ovm) (string "strip image and interpreter print identical bits" (first-diff oon ovm)))
+(defn lane-stats [e] (peg/match ~(* (thru "lane-stats ") (<- (to "\n"))) e))
+(assert (deep= (lane-stats eon) (lane-stats eoff)) (string "lane counters: " (lane-stats eon) " vs " (lane-stats eoff)))
+
+# Probes and assembly (only where the strips compile: clang on arm64).
+(def executors-live (peg/find ~(* "available " (range "19") :d* " frame executors") eon))
+(defn id-of [name]
+  (def row (find |(= $ (string (first (string/split " " $)) " " name))
+                 (string/split "\n" (on :executors))))
+  (if row (first (string/split " " row)) nil))
+(when (and (= :macos (os/which)) (= :aarch64 (os/arch)) executors-live)
+  (each name vector-names
+    (def id (id-of name))
+    (def l (find |(string/has-prefix? (string "loop-vector-probe nxlv_nx_" id "_") $) (string/split "\n" eon)))
+    (def p (if l (peg/match ~(* (thru "calls=") (number :d+) (thru "iterations=") (number :d+)) l) nil))
+    (assert p (string name ": kernel probe reported"))
+    (assert (> (p 0) 0) (string name ": kernel ran " (p 0))))
+  (def strip-axpyf (find |(string/has-prefix? (string "loop-strip-probe nxls_nx_" (id-of "axpyf") "_") $)
+                         (string/split "\n" eon)))
+  (assert (not (peg/find " interrupts=0" strip-axpyf)) (string "quantum expiry interrupted axpyf: " strip-axpyf))
+  (def asm-path (string (on :base) ".s"))
+  (def [scode _ serr] (sh-run [cc ;cflags "-S" "-o" asm-path (string (on :base) "-native/native.c")] run-env "asm"))
+  (assert (= 0 scode) (string "assembly emitted\n" serr))
+  (def text (string (slurp asm-path)))
+  (assert (string/find "fmla" text) "vector kernels use fused multiply-add (fmla)")
+  (assert (peg/find ~(* "fmadd" :s) text) "scalar paths use fmadd"))
+
+(os/execute ["/bin/rm" "-rf" root] :p)
+(end-suite)

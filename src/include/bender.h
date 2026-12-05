@@ -1436,6 +1436,8 @@ BENDER_API void bender_native_poll_consume(int32_t n);
 /* Pure cfunctions an inline body may call directly (see math.c/corelib.c). */
 BENDER_API int bender_native_pure_math_cfun(BenderCFunction f);
 BENDER_API int bender_native_is_indexed_cfun(BenderCFunction f);
+/* AI-authored: math/fma (loop strips lower its calls to C fma; math.c). */
+BENDER_API int bender_native_is_fma_cfun(BenderCFunction f);
 /* Validate/normalize a closure environment before native read-only access. */
 BENDER_API int bender_env_valid(BenderFuncEnv *env);
 BENDER_API BenderCFunction bender_native_alias_cfun(Bender callee, int32_t argc);

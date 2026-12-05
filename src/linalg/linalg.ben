@@ -1,0 +1,27 @@
+# AI-authored: linalg wiring, loaded last (after device, rng, tensor, shape,
+# elementwise, gemm, graph, batch, bprog). See docs/internals/linalg-design.md.
+
+(put la-late :eval linalg/eval)
+(put la-late :node la-node)
+(put la-late :rng-node la-rng-node)
+
+(defn linalg/stats
+  ``Debug counters of this VM: :crossings counts entries into the library
+  (each eager op, eval or map-eval call is one), :evals and :map-evals the
+  graph evaluations.``
+  []
+  (table/clone la-counters))
+
+(defn linalg/stats-reset!
+  "Reset the linalg/stats counters to zero."
+  []
+  (eachk k la-counters (put la-counters k 0))
+  (table/clone la-counters))
+
+# Every function of the library, for linalg/native-attach.
+(put la-late :roots
+     (tuple ;(seq [[k v] :pairs (curenv)
+                  :when (and (symbol? k) (dictionary? v) (function? (v :value))
+                             (or (string/has-prefix? "linalg" k) (string/has-prefix? "la-" k)
+                                 (string/has-prefix? "rng-" k) (string/has-prefix? "zig-" k)))]
+               (v :value))))

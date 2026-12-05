@@ -1,0 +1,187 @@
+# AI-authored: linalg views, copies and shape operations.
+
+(defn- la-copy-strided64! {:hint {:params [:f64-array :long :f64-array :long :long :long]}}
+  [dst d src s stride n]
+  (for j 0 n (put dst (+ d j) (get src (+ s (* j stride)))))
+  dst)
+
+(defn- la-copy-strided [dst d src s stride n]
+  # Any kinds (f32 <-> f64 converts like a store).
+  (for j 0 n (put dst (+ d j) (get src (+ s (* j stride)))))
+  dst)
+
+(defn- la-copy-rows! [dst d src s0 shape strides]
+  # Copy the strided view (src, s0, shape, strides) into dst[d ..) in
+  # row-major order: an odometer over the outer dimensions, one inner copy
+  # per row of the last dimension.
+  (def nd (length shape))
+  (if (= nd 0) (do (put dst d (get src s0)) (break dst)))
+  (def last (shape (- nd 1)))
+  (def ls (strides (- nd 1)))
+  (def rows (/ (la-numel-of shape) (max last 1)))
+  (if (= 0 (la-numel-of shape)) (break dst))
+  (def same (= (tvec/kind dst) (tvec/kind src)))
+  (def idx (array/new-filled nd 0))
+  (var so s0)
+  (var o d)
+  (for r 0 rows
+    (cond
+      (and same (= ls 1)) (tvec/copy dst o src so last)
+      (= :f64 (tvec/kind dst) (tvec/kind src)) (la-copy-strided64! dst o src so ls last)
+      (la-copy-strided dst o src so ls last))
+    (+= o last)
+    # advance the odometer over dimensions nd-2 .. 0
+    (var k (- nd 2))
+    (while (>= k 0)
+      (put idx k (+ 1 (idx k)))
+      (+= so (strides k))
+      (if (< (idx k) (shape k)) (break))
+      (-= so (* (shape k) (strides k)))
+      (put idx k 0)
+      (-- k)))
+  dst)
+
+(defn linalg/contiguous
+  "A row-major contiguous copy of t (t itself when it already is)."
+  [t]
+  (def t ((la-late :eval) t))
+  (if (and (la-contig? t) (= 0 (t :offset))) t
+    (do
+      (def out (la-new (t :dtype) (t :shape) (t :device)))
+      (la-copy-rows! (out :data) 0 (t :data) (t :offset) (t :shape) (t :strides))
+      out)))
+
+(defn linalg/to-array
+  "The elements of t as a flat array in row-major order."
+  [t]
+  (tvec/to-array ((linalg/contiguous t) :data)))
+
+(defn linalg/to-nested
+  "The elements of t as nested arrays (a number for a 0-d tensor)."
+  [t]
+  (def c (linalg/contiguous t))
+  (def d (c :data))
+  (def shape (c :shape))
+  (defn build [k o]
+    (if (= k (length shape)) (get d o)
+      (let [step (la-numel-of (tuple/slice shape (+ k 1)))]
+        (seq [i :range [0 (shape k)]] (build (+ k 1) (+ o (* i step)))))))
+  (build 0 0))
+
+(defn linalg/astype
+  "A copy of t with element type dtype (:f64 or :f32)."
+  [t dtype]
+  (la-dtype-ok dtype)
+  (def t ((la-late :eval) t))
+  (def out (la-new dtype (t :shape) (t :device)))
+  (la-copy-rows! (out :data) 0 (t :data) (t :offset) (t :shape) (t :strides))
+  out)
+
+(defn linalg/transpose
+  ``A transposed view of t (no copy). With no permutation the dimensions
+  are reversed (a matrix's rows and columns swap); `perm` lists the source
+  dimension of each result dimension.``
+  [t &opt perm]
+  (if (get t :linalg/node) (break ((la-late :node) :transpose [t] {:perm perm})))
+  (def nd (length (t :shape)))
+  (def p (or perm (reverse (range nd))))
+  (unless (= (length p) nd) (error "linalg/transpose: permutation length"))
+  (la-make (t :dtype) (t :data)
+           (tuple ;(map |((t :shape) $) p)) (tuple ;(map |((t :strides) $) p))
+           (t :offset) (t :device)))
+
+(defn linalg/t "The transpose of a matrix (alias of linalg/transpose)." [t] (linalg/transpose t))
+
+(defn linalg/reshape
+  ``(linalg/reshape t dims...) - the same elements in row-major order with a
+  new shape; a view when t is contiguous, otherwise a copy. One dimension
+  may be -1 (inferred).``
+  [t & dims]
+  (def t ((la-late :eval) t))
+  (def ds (if (and (= 1 (length dims)) (indexed? (dims 0))) (dims 0) dims))
+  (def n (la-numel-of (t :shape)))
+  (var known 1) (var hole nil)
+  (eachp [i d] ds (if (= d -1) (set hole i) (set known (* known (la-check-dim d)))))
+  (def shape (tuple ;(seq [[i d] :pairs ds] (if (= i hole) (if (= known 0) 0 (/ n known)) d))))
+  (unless (= n (la-numel-of shape)) (errorf "linalg/reshape: %v elements into shape %v" n shape))
+  (def c (linalg/contiguous t))
+  (la-make (c :dtype) (c :data) shape (la-row-major shape) (c :offset) (c :device)))
+
+(defn linalg/slice
+  ``(linalg/slice t spec...) - a view. One spec per leading dimension: an
+  integer selects (and drops) that index, [start end] or [start end step]
+  keeps a range (end exclusive, negative counts from the end), nil or :all
+  keeps the whole dimension.``
+  [t & specs]
+  (def t ((la-late :eval) t))
+  (def shape (t :shape))
+  (def st (t :strides))
+  (var off (t :offset))
+  (def nshape @[])
+  (def nst @[])
+  (for k 0 (length shape)
+    (def sp (if (< k (length specs)) (specs k) nil))
+    (def n (shape k))
+    (cond
+      (or (nil? sp) (= sp :all)) (do (array/push nshape n) (array/push nst (st k)))
+      (number? sp)
+      (do
+        (def i (if (< sp 0) (+ n sp) sp))
+        (unless (and (>= i 0) (< i n)) (errorf "linalg/slice: index %v out of range" sp))
+        (+= off (* i (st k))))
+      (indexed? sp)
+      (do
+        (def a0 (or (get sp 0) 0))
+        (def b0 (or (get sp 1) n))
+        (def step (or (get sp 2) 1))
+        (unless (> step 0) (error "linalg/slice: step must be positive"))
+        (def a (max 0 (min n (if (< a0 0) (+ n a0) a0))))
+        (def b (max a (min n (if (< b0 0) (+ n b0) b0))))
+        (+= off (* a (st k)))
+        (array/push nshape (math/ceil (/ (- b a) step)))
+        (array/push nst (* step (st k))))
+      (errorf "linalg/slice: bad spec %v" sp)))
+  (la-make (t :dtype) (t :data) (tuple ;nshape) (tuple ;nst) off (t :device)))
+
+(defn- la-promote [ts]
+  (if (some |(= :f64 ($ :dtype)) ts) :f64 :f32))
+
+(defn- la-cat [axis ts]
+  (def ts (map linalg/contiguous ts))
+  (def nd (length ((ts 0) :shape)))
+  (def shape (array ;((ts 0) :shape)))
+  (put shape axis 0)
+  (each x ts
+    (unless (= nd (length (x :shape))) (error "linalg/cat: dimension mismatch"))
+    (for k 0 nd
+      (if (= k axis) (put shape k (+ (shape k) ((x :shape) k)))
+        (unless (= (shape k) ((x :shape) k)) (error "linalg/cat: shape mismatch")))))
+  (def out (la-new (la-promote ts) (tuple ;shape) ((ts 0) :device)))
+  # Row-major: outer = product of dims before axis; each source contributes
+  # a contiguous run of (its axis extent * inner) per outer index.
+  (def outer (la-numel-of (tuple/slice shape 0 axis)))
+  (def inner (la-numel-of (tuple/slice shape (+ axis 1))))
+  (def orow (* (shape axis) inner))
+  (def od (out :data))
+  (var col 0)
+  (each x ts
+    (def run (* ((x :shape) axis) inner))
+    (def xd (x :data))
+    (def same (= (tvec/kind od) (tvec/kind xd)))
+    (for o 0 outer
+      (if same
+        (tvec/copy od (+ (* o orow) col) xd (+ (x :offset) (* o run)) run)
+        (la-copy-strided od (+ (* o orow) col) xd (+ (x :offset) (* o run)) 1 run)))
+    (+= col run))
+  out)
+
+(defn linalg/cat
+  ``(linalg/cat axis t...) - concatenate tensors along `axis`; all other
+  dimensions must agree.``
+  [axis & ts]
+  (if (some |(get $ :linalg/node) ts) (break ((la-late :node) :cat ts {:axis axis})))
+  (la-cross)
+  (la-cat axis ts))
+
+(defn linalg/hcat "(linalg/hcat a b ...) - [a b ...]: concatenate matrices side by side." [& ts] (linalg/cat 1 ;ts))
+(defn linalg/vcat "(linalg/vcat a b ...) - [a; b; ...]: stack matrices vertically." [& ts] (linalg/cat 0 ;ts))

@@ -1,0 +1,385 @@
+# AI-authored: linalg/map-eval - batched evaluation of a graph over n
+# iterations (docs/internals/linalg-design.md, "Graphs, eval, map-eval").
+#
+# A batchable graph (every node has a batched kernel) is compiled once into a
+# small register program: a flat f64 tvec of fixed-width instructions over
+# batched registers (batch.ben), plus one tvec of constants. All RNG nodes of
+# all iterations draw first, in the sequential order (iteration b, then node
+# creation order, then row-major elements), into one buffer. The program
+# then runs over the iterations in tiles of `la-btile` lanes, reusing its
+# registers from tile to tile (a working set that stays in cache); several
+# threads run disjoint iteration ranges of the same program
+# (linalg/bprog-task). Lane b performs exactly the operations of the b-th of
+# n consecutive evals, in the same order, so results are bit-identical for
+# every tiling and thread count. Other graphs loop over eval.
+
+# Lanes per tile: long enough to amortize the drivers' per-kernel-call cost,
+# short enough to keep a tile's registers in L2 (measured on matrix_statistics:
+# 128 lanes 5.8 ms, 256 4.8, 512 4.45, 1000 4.5).
+(def- la-btile 512)
+(def- la-bw 16)
+
+# Instruction opcodes (field 0; fields 1.. as listed).
+(def- BI-RNG 0)       # r e off
+(def- BI-CONST 1)     # r e coff
+(def- BI-TRANSPOSE 2) # r x m q
+(def- BI-CAT 3)       # r x outer run col orow
+(def- BI-GEMM 4)      # r x asi ask asym y bsk bsj bsym m n p sym fm
+(def- BI-TRACEMM 5)   # r x xsi xsk xsym y ysi ysk ysym m p fm
+(def- BI-TRACE 6)     # r x m
+(def- BI-EW 7)        # r op xk x yk y e   (k: 0 register, 1 number)
+(def- BI-SUM 8)       # r x e
+(def- BI-MEAN 9)      # r x e
+(def- BI-STD 10)      # r x e
+(def- BI-DOT 11)      # r x y e fm
+(def- BI-MIRROR 12)   # r n
+(def- BI-OUT 13)      # r ooff e
+
+(def- la-batched-ops
+  {:rand true :randn true :transpose true :cat true :matmul true :gram true
+   :pow true :trace true :add true :sub true :mul true :div true
+   :sum true :mean true :std true :dot true})
+
+(defn- la-batchable-node? [n]
+  (and (la-batched-ops (n :op)) (= :f64 (n :dtype))
+       (or (not= :transpose (n :op)) (= 2 (length (n :shape))))
+       (or (not= :dot (n :op))
+           (deep= (la-shape-of ((n :args) 0)) (la-shape-of ((n :args) 1))))
+       (or (not (get {:add 1 :sub 1 :mul 1 :div 1} (n :op)))
+           (all (fn [x] (or (number? x) (deep= (la-shape-of x) (n :shape)))) (n :args)))
+       (all (fn [x] (or (number? x) (x :linalg/node) (= :f64 (x :dtype)))) (n :args))))
+
+(defn- la-batchable? [order] (all la-batchable-node? order))
+
+# ------------------------------------------------------------- compiler
+# A value descriptor: {:r register :shape s :si :sk (2-D strides in
+# elements) :sym (mirror-free symmetric)}. A 2-D descriptor is either the
+# plain row-major value of its register or (strides swapped) a transpose
+# view of one: transposes are never copied until an op needs the plain
+# value (la-bc-full).
+
+(defn- la-bc-new [] @{:sizes @[] :code @[] :consts @[] :work 0 :mirrored @{}})
+
+(defn- la-bc-reg [st e]
+  (array/push (st :sizes) e)
+  (- (length (st :sizes)) 1))
+
+(defn- la-bc-emit [st & fields]
+  (def ins (array/new-filled la-bw 0))
+  (eachp [i f] fields (put ins i (if (= true f) 1 (if (= false f) 0 f))))
+  (array/push (st :code) ins))
+
+(defn- la-bc-desc [r shape &opt sym]
+  (def d @{:r r :shape shape :sym (truthy? sym)})
+  (when (= 2 (length shape)) (put d :si (shape 1)) (put d :sk 1))
+  d)
+
+(defn- la-bc-view [d]
+  # The transpose of descriptor d (no copy). A mirror-free symmetric
+  # register is its own transpose: its readers (la-bdot!) take element
+  # (i, k), i > k, from the stored upper triangle only for plain row-major
+  # strides, so it is never given swapped ones (AI-authored review fix).
+  (def s (d :shape))
+  (if (d :sym) d
+    @{:r (d :r) :shape [(s 1) (s 0)] :si (d :sk) :sk (d :si) :sym false}))
+
+(defn- la-bc-full [st d]
+  # The register of d's plain row-major value (a transposed view is copied;
+  # a mirror-free symmetric register is completed in place, once).
+  (def s (d :shape))
+  (cond
+    (and (not (d :sym)) (or (not= 2 (length s)) (and (= 1 (d :sk)) (= (d :si) (s 1))))) (d :r)
+    (d :sym)
+    (do (unless ((st :mirrored) (d :r))
+          (la-bc-emit st BI-MIRROR (d :r) ((d :shape) 0))
+          (put (st :mirrored) (d :r) true))
+        (d :r))
+    (let [m (s 0) q (s 1) r (la-bc-reg st (* m q))]
+      # d is the transpose view of a full q x m register.
+      (la-bc-emit st BI-TRANSPOSE r (d :r) q m)
+      r)))
+
+(defn- la-bc-const [st t]
+  (def c (linalg/contiguous (linalg/astype t :f64)))
+  (def e (la-numel-of (c :shape)))
+  (def off (length (st :consts)))
+  (for i 0 e (array/push (st :consts) (get (c :data) (+ (c :offset) i))))
+  (def r (la-bc-reg st e))
+  (la-bc-emit st BI-CONST r e off)
+  (la-bc-desc r (c :shape)))
+
+(defn- la-bc-gemm [st x y fm]
+  # x * y; a symmetric result when x = transpose(y) on one register (gram) or
+  # x = y symmetric (a square): C[j,i] then has C[i,j]'s terms in order.
+  (def m ((x :shape) 0)) (def p ((x :shape) 1)) (def n ((y :shape) 1))
+  (def sym (and (= m n) (= (x :r) (y :r))
+                (or (and (= (x :si) (y :sk)) (= (x :sk) (y :si)) (not= (x :si) (x :sk)))
+                    (and (x :sym) (y :sym)))))
+  (def r (la-bc-reg st (* m n)))
+  (la-bc-emit st BI-GEMM r (x :r) (x :si) (x :sk) (x :sym) (y :r) (y :si) (y :sk) (y :sym) m n p sym fm)
+  (+= (st :work) (* 2 m n p))
+  (la-bc-desc r [m n] sym))
+
+(defn- la-bc-pow [st x p fm]
+  # Binary powering, right to left (as la-pow).
+  (when (= p 0) (break (la-bc-const st (linalg/eye ((x :shape) 0)))))
+  (var result nil)
+  (var base x)
+  (var q p)
+  (while (> q 0)
+    (if (= 1 (% q 2)) (set result (if result (la-bc-gemm st result base fm) base)))
+    (set q (math/floor (/ q 2)))
+    (if (> q 0) (set base (la-bc-gemm st base base fm))))
+  result)
+
+(defn- la-bc-scalar-reg [st op x e]
+  (def r (la-bc-reg st 1))
+  (la-bc-emit st op r (la-bc-full st x) e)
+  (la-bc-desc r []))
+
+(defn- la-bc-node [st x vals fpd]
+  (cond
+    (number? x) x
+    (not (x :linalg/node)) (or (vals x) (let [v (la-bc-const st x)] (put vals x v) v))
+    (vals x) (vals x)
+    (let [n x
+          at (n :attrs)
+          fp (or (at :fp) fpd)
+          fm (= fp :fma)
+          tp (if (= :trace (n :op)) (la-rewrite-trace n) nil)
+          ev |(la-bc-node st $ vals fpd)
+          v (cond
+              (and tp (= :mm (tp 0)))
+              (let [a (ev (tp 1)) b (ev (tp 2)) r (la-bc-reg st 1) f (= :fma (or (tp 3) fpd))]
+                (la-bc-emit st BI-TRACEMM r (a :r) (a :si) (a :sk) (a :sym) (b :r) (b :si) (b :sk) (b :sym)
+                            ((a :shape) 0) ((a :shape) 1) f)
+                (la-bc-desc r []))
+              tp
+              (let [f (= :fma (or (tp 3) fpd)) h (la-bc-pow st (ev (tp 1)) (tp 2) f) r (la-bc-reg st 1)]
+                (la-bc-emit st BI-TRACEMM r (h :r) (h :si) (h :sk) (h :sym) (h :r) (h :si) (h :sk) (h :sym)
+                            ((h :shape) 0) ((h :shape) 1) f)
+                (la-bc-desc r []))
+              (let [a (map ev (n :args))]
+                (case (n :op)
+                  :transpose (la-bc-view (a 0))
+                  :cat (let [axis (at :axis) shape (n :shape)
+                             outer (la-numel-of (tuple/slice shape 0 axis))
+                             inner (la-numel-of (tuple/slice shape (+ axis 1)))
+                             orow (* (shape axis) inner)
+                             r (la-bc-reg st (la-numel-of shape))]
+                         (var col 0)
+                         (each d a
+                           (def run (* ((d :shape) axis) inner))
+                           (la-bc-emit st BI-CAT r (la-bc-full st d) outer run col orow)
+                           (+= col run))
+                         (la-bc-desc r shape))
+                  :matmul (la-bc-gemm st (a 0) (a 1) fm)
+                  :gram (la-bc-gemm st (la-bc-view (a 0)) (a 0) fm)
+                  :pow (la-bc-pow st (a 0) (at :p) fm)
+                  :sum (la-bc-scalar-reg st BI-SUM (a 0) (la-numel-of ((a 0) :shape)))
+                  :mean (la-bc-scalar-reg st BI-MEAN (a 0) (la-numel-of ((a 0) :shape)))
+                  :std (la-bc-scalar-reg st BI-STD (a 0) (la-numel-of ((a 0) :shape)))
+                  :dot (let [r (la-bc-reg st 1)]
+                         (la-bc-emit st BI-DOT r (la-bc-full st (a 0)) (la-bc-full st (a 1))
+                                     (la-numel-of ((a 0) :shape)) fm)
+                         (la-bc-desc r []))
+                  :trace (let [d (a 0) r (la-bc-reg st 1)]
+                           # The diagonal of a view or a mirror-free register is
+                           # the stored diagonal (i*si + i*sk).
+                           (la-bc-emit st BI-TRACE r (d :r) ((d :shape) 0) (+ (d :si) (d :sk)))
+                           (la-bc-desc r []))
+                  (let [op (get {:add 0 :sub 1 :mul 2 :div 3} (n :op))
+                        e (la-numel-of (n :shape))
+                        [x y] a
+                        r (la-bc-reg st e)]
+                    (la-bc-emit st BI-EW r op (if (number? x) 1 0) (if (number? x) x (la-bc-full st x))
+                                (if (number? y) 1 0) (if (number? y) y (la-bc-full st y)) e)
+                    (+= (st :work) e)
+                    (la-bc-desc r (n :shape))))))]
+      (put vals n v)
+      v)))
+
+(defn- la-bc-pack [st]
+  # Header: register count, register sizes, instruction count; then the
+  # instructions, la-bw fields each.
+  (def sizes (st :sizes)) (def code (st :code))
+  (def prog (double-array (+ 2 (length sizes) (* la-bw (length code)))))
+  (put prog 0 (length sizes))
+  (eachp [i e] sizes (put prog (+ 1 i) e))
+  (def base (+ 1 (length sizes)))
+  (put prog base (length code))
+  (eachp [j ins] code (eachp [i f] ins (put prog (+ base 1 (* j la-bw) i) f)))
+  prog)
+
+# --------------------------------------------------------------- runner
+(defn- la-bprog-run [prog consts rng total out nn t0 t1]
+  # Lanes [t0, t1) of n = nn iterations, in tiles of la-btile lanes.
+  (def nr (get prog 0))
+  (def base (+ 1 nr))
+  (def ni (get prog base))
+  (def tl (min la-btile (- t1 t0)))
+  # Registers, reused by every tile (no closure here: executor-eligible).
+  (def regs @[])
+  (for i 0 nr (array/push regs (double-array (* (get prog (+ 1 i)) tl))))
+  (def scratch (double-array tl))
+  (var sq nil)
+  (var s t0)
+  (while (< s t1)
+    (def T (min tl (- t1 s)))
+    (var j 0)
+    (while (< j ni)
+      (def o (+ base 1 (* j la-bw)))
+      (def op (get prog o))
+      (def r (regs (get prog (+ o 1))))
+      (def f2 (get prog (+ o 2))) (def f3 (get prog (+ o 3))) (def f4 (get prog (+ o 4)))
+      (cond
+        (= op BI-RNG)
+        (for k 0 f2 (la-copy-strided64! r (* k T) rng (+ (* s total) f3 k) total T))
+        (= op BI-CONST)
+        (for k 0 f2 (la-fill64! r (* k T) T (get consts (+ f3 k))))
+        (= op BI-TRANSPOSE)
+        (let [x (regs f2) m f3 q f4]
+          (for i 0 m (for jj 0 q (linalg-copy64! r (* T (+ (* jj m) i)) x (* T (+ (* i q) jj)) T))))
+        (= op BI-CAT)
+        (let [x (regs f2) outer f3 run f4 col (get prog (+ o 5)) orow (get prog (+ o 6))]
+          (for q 0 outer (linalg-copy64! r (* T (+ (* q orow) col)) x (* T q run) (* T run))))
+        (= op BI-GEMM)
+        (let [m (get prog (+ o 10)) n (get prog (+ o 11)) p (get prog (+ o 12))]
+          (la-fill64! r 0 (* m n T) 0.0)
+          (la-bgemm! r (regs f2) f3 f4 (= 1 (get prog (+ o 5)))
+                     (regs (get prog (+ o 6))) (get prog (+ o 7)) (get prog (+ o 8)) (= 1 (get prog (+ o 9)))
+                     m n p T (= 1 (get prog (+ o 13))) (= 1 (get prog (+ o 14)))))
+        (= op BI-TRACEMM)
+        (la-btrace-mm! r (regs f2) f3 f4 (= 1 (get prog (+ o 5)))
+                       (regs (get prog (+ o 6))) (get prog (+ o 7)) (get prog (+ o 8)) (= 1 (get prog (+ o 9)))
+                       (get prog (+ o 10)) (get prog (+ o 11)) T scratch (= 1 (get prog (+ o 12))))
+        (= op BI-TRACE)
+        (let [x (regs f2) step f4]
+          (la-fill64! r 0 T -0.0)
+          (for i 0 f3 (la-add64! r 0 r 0 x (* T i step) T)))
+        (= op BI-EW)
+        (let [ew f2 xk f3 x f4 yk (get prog (+ o 5)) y (get prog (+ o 6)) e (get prog (+ o 7))]
+          (cond
+            (= xk 1) ((la-ew-st ew) r 0 x (regs y) 0 (* e T))
+            (= yk 1) ((la-ew-ts ew) r 0 (regs x) 0 y (* e T))
+            ((la-ew-tt ew) r 0 (regs x) 0 (regs y) 0 (* e T))))
+        (= op BI-SUM) (la-bsum! r (regs f2) f3 T)
+        (= op BI-MEAN) (do (la-bsum! r (regs f2) f3 T) (la-divs64! r 0 r 0 f3 T))
+        (= op BI-STD)
+        (do (if (or (nil? sq) (< (length sq) (* f3 T))) (set sq (double-array (* f3 tl))))
+            (la-bstd! r (regs f2) f3 T sq))
+        (= op BI-DOT)
+        (if (= 1 (get prog (+ o 5)))
+          (la-bdot-fma! r (regs f2) (regs f3) f4 T)
+          (do (if (or (nil? sq) (< (length sq) (* f4 T))) (set sq (double-array (* f4 tl))))
+              (la-mul64! sq 0 (regs f2) 0 (regs f3) 0 (* f4 T))
+              (la-bsum! r sq f4 T)))
+        (= op BI-MIRROR) (la-bmirror! r f2 T)
+        (= op BI-OUT)
+        (for k 0 f3 (linalg-copy64! out (+ (* (+ f2 k) nn) s) r (* k T) T)))
+      (++ j))
+    (+= s T))
+  nil)
+
+(defn linalg/bprog-task
+  "Internal: one worker task of a threaded map-eval (iterations [t0, t1))."
+  [prog consts rng total out nn t0 t1]
+  (unless la-attached (la-attach))
+  (la-bprog-run prog consts rng total out nn t0 t1))
+
+(defn- la-bdraw [rngs nn]
+  # Every RNG node of every iteration in the sequential order: iteration b,
+  # then node order, then row-major elements (buf[b*total + off + k]).
+  (def sizes (map |(la-numel-of ($ :shape)) rngs))
+  (def total (sum sizes))
+  (def buf (double-array (max 1 (* total nn))))
+  (def same (and (all |(= ($ :op) ((rngs 0) :op)) rngs) (all |(= ($ :rng) ((rngs 0) :rng)) rngs)))
+  (if same
+    (if (= :randn ((rngs 0) :op))
+      (rng-fill-normal! ((rngs 0) :rng) buf 0 (* total nn) 1.0 0.0)
+      (rng-fill-uniform! ((rngs 0) :rng) buf 0 (* total nn) 1.0 0.0))
+    (for b 0 nn
+      (var o (* b total))
+      (eachp [r node] rngs
+        (if (= :randn (node :op))
+          (rng-fill-normal! (node :rng) buf o (sizes r) 1.0 0.0)
+          (rng-fill-uniform! (node :rng) buf o (sizes r) 1.0 0.0))
+        (+= o (sizes r)))))
+  [buf total sizes])
+
+(defn- la-bmap [outs nn fpd threads]
+  (def st (la-bc-new))
+  (def vals @{})
+  (def rngs (la-rng-nodes outs))
+  (def [rbuf total sizes] (if (empty? rngs) [(double-array 1) 0 @[]] (la-bdraw rngs nn)))
+  (var off 0)
+  (eachp [i node] rngs
+    (def e (sizes i))
+    (def r (la-bc-reg st e))
+    (la-bc-emit st BI-RNG r e off)
+    (put vals node (la-bc-desc r (node :shape)))
+    (+= off e))
+  # Outputs: [number] or [offset shape] in the output tvec.
+  (var ooff 0)
+  (def places
+    (seq [o :in outs]
+      (def v (la-bc-node st o vals fpd))
+      (if (number? v) [v]
+        (let [e (la-numel-of (v :shape)) at ooff]
+          (la-bc-emit st BI-OUT (la-bc-full st v) at e)
+          (+= ooff e)
+          [at (v :shape)]))))
+  (def prog (la-bc-pack st))
+  (def consts (double-array (max 1 (length (st :consts)))))
+  (eachp [i c] (st :consts) (put consts i c))
+  (def out (double-array (max 1 (* ooff nn))))
+  (def t (la-threads threads (* 4 nn (st :work)) (/ nn 4)))
+  (if (= t 1)
+    (la-bprog-run prog consts rbuf total out nn 0 nn)
+    (do
+      (def per (math/ceil (/ nn t)))
+      (def tasks (seq [s :range [0 nn per]] [prog consts rbuf total out nn s (min nn (+ s per))]))
+      (unless (linalg/parallel 'linalg/bprog-task tasks t)
+        (each tk tasks (la-bprog-run ;tk)))))
+  # Results: [n ...shape] tensors, iteration-major.
+  (seq [p :in places]
+    (if (= 1 (length p)) (linalg/fill (p 0) nn)
+      (let [[at shape] p e (la-numel-of shape) res (double-array (* e nn))]
+        (if (= e 1)
+          (tvec/copy res 0 out (* at nn) nn)
+          (for b 0 nn (la-copy-strided64! res (* b e) out (+ (* at nn) b) nn e)))
+        (la-make :f64 res [nn ;shape] (la-row-major [nn ;shape]) 0 :cpu)))))
+
+(defn- la-stack [rs nn]
+  # Per-iteration results (numbers or tensors) -> [N ...shape].
+  (if (number? (rs 0))
+    (la-make :f64 (double-array rs) [nn] [1] 0 :cpu)
+    (do
+      (def shape ((rs 0) :shape))
+      (def e (la-numel-of shape))
+      (def out (la-alloc ((rs 0) :dtype) (* e nn)))
+      (eachp [b r] rs (def c (linalg/contiguous r)) (tvec/copy out (* b e) (c :data) (c :offset) e))
+      (la-make ((rs 0) :dtype) out [nn ;shape] (la-row-major [nn ;shape]) 0 :cpu))))
+
+(defn linalg/map-eval
+  ``(linalg/map-eval graph n &keys :fp :threads) - evaluate a graph (or a
+  function, made into a graph) n times in one call. Each output becomes a
+  tensor of shape [n ...shape] (a length-n vector for scalar outputs);
+  several outputs give a tuple. Iteration b equals the b-th of n consecutive
+  linalg/eval calls (with the same :fp), bit for bit, for every thread
+  count: RNG nodes draw inside, in that order. :threads n caps the threads
+  (default automatic).``
+  [g n & opts]
+  (def o (la-opts opts))
+  (la-cross)
+  (put la-counters :map-evals (+ 1 (la-counters :map-evals)))
+  (def g (if (function? g) (linalg/graph g) g))
+  (def outs (g :outputs))
+  (def order (la-walk-all outs))
+  (def res
+    (if (and (> n 0) (la-batchable? order))
+      (la-bmap outs n (o :fp) (o :threads))
+      (do
+        (def per (seq [_ :range [0 n]] (la-eval-outs outs (o :fp))))
+        (seq [k :range [0 (length outs)]] (la-stack (map |($ k) per) n)))))
+  (if (g :tuple) (tuple ;res) (res 0)))
