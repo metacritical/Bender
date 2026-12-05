@@ -1,0 +1,30 @@
+# AI-authored: linalg devices (docs/internals/linalg-design.md, "Devices").
+#
+# Device is a property of the data and an in-code argument, never an
+# environment flag. Every device implements one interface (a table of
+# functions: :alloc :copy-in :copy-out :gemm :elementwise :reduce :sync);
+# only :cpu exists now. Metal, MPS, ANE and CUDA register here when built;
+# :auto never selects an unavailable device.
+
+(def- la-devices
+  @{:cpu {:name :cpu :available true :dtypes [:f64 :f32]
+          :precision "VM-exact IEEE: each op's documented evaluation order"}})
+
+(defn linalg/devices
+  "The devices available to linalg in this runtime, as a table name -> info."
+  []
+  (table/clone la-devices))
+
+(defn linalg/resolve-device
+  ``Resolve a :device argument: :auto picks a device by availability (only
+  :cpu is built in this runtime: small and float64 work stays on the CPU);
+  an unavailable device is an error.``
+  [dev]
+  (cond
+    (or (nil? dev) (= dev :auto)) :cpu
+    (get la-devices dev) dev
+    (= dev :metal) (error "linalg: device :metal is not available in this build")
+    (= dev :mps) (error "linalg: device :mps is not available in this build")
+    (= dev :ane) (error "linalg: device :ane is not available in this build")
+    (= dev :cuda) (error "linalg: device :cuda is not available in this build")
+    (errorf "linalg: unknown device %v" dev)))

@@ -1,0 +1,255 @@
+# AI-authored: batched evaluation for linalg/map-eval.
+#
+# A batched value holds one element of every iteration contiguously: element
+# e of iteration b is data[e*N + b] (N iterations). Every kernel then runs
+# its innermost loop over the N iterations, which the AOT compiler
+# vectorizes; lane b performs exactly the operations, in exactly the order,
+# that a single eval of iteration b performs (graph.ben), so map-eval is
+# bit-identical to N evals.
+
+# c[co+t] = (((c + a0*b0) + a1*b1) + a2*b2) + a3*b3, per lane t.
+(defn- la-bk4 {:hint {:params [:f64-array :long :f64-array :long :long :long :long :f64-array :long :long :long :long :long]}}
+  [c co a a0 a1 a2 a3 b b0 b1 b2 b3 n]
+  (for t 0 n
+    (put c (+ co t) (+ (+ (+ (+ (get c (+ co t)) (* (get a (+ a0 t)) (get b (+ b0 t))))
+                             (* (get a (+ a1 t)) (get b (+ b1 t))))
+                          (* (get a (+ a2 t)) (get b (+ b2 t))))
+                       (* (get a (+ a3 t)) (get b (+ b3 t))))))
+  c)
+(defn- la-bk1 {:hint {:params [:f64-array :long :f64-array :long :f64-array :long :long]}}
+  [c co a a0 b b0 n]
+  (for t 0 n (put c (+ co t) (+ (get c (+ co t)) (* (get a (+ a0 t)) (get b (+ b0 t))))))
+  c)
+
+(defn- la-bdot! [c co a ai ak b bk bj p nn]
+  # c[co..+nn) += sum_k A(k) * B(k) in k order, A(k) at (ai + k*ak)*nn,
+  # B(k) at (bk*k + bj)*nn (offsets in elements of the batched layout).
+  (def k4 (* 4 (math/floor (/ p 4))))
+  (var k 0)
+  (while (< k k4)
+    (la-bk4 c co a (* nn (+ ai (* k ak))) (* nn (+ ai (* (+ k 1) ak))) (* nn (+ ai (* (+ k 2) ak))) (* nn (+ ai (* (+ k 3) ak)))
+            b (* nn (+ bj (* k bk))) (* nn (+ bj (* (+ k 1) bk))) (* nn (+ bj (* (+ k 2) bk))) (* nn (+ bj (* (+ k 3) bk))) nn)
+    (+= k 4))
+  (while (< k p)
+    (la-bk1 c co a (* nn (+ ai (* k ak))) b (* nn (+ bj (* k bk))) nn)
+    (++ k))
+  c)
+
+(defn- la-bgemm [A sai sak B sbk sbj m n p nn sym]
+  # C (m x n) batched; A(i,k) at (i*sai + k*sak)*nn, B(k,j) at (k*sbk + j*sbj)*nn.
+  (def c (double-array (* m n nn)))
+  (for i 0 m
+    (for j (if sym i 0) n
+      (la-bdot! c (* nn (+ (* i n) j)) A (* i sai) sak B sbk (* j sbj) p nn)))
+  (when sym
+    (for i 1 n
+      (for j 0 i (tvec/copy c (* nn (+ (* i n) j)) c (* nn (+ (* j n) i)) nn))))
+  c)
+
+(defn- la-bval [shape data nn sym] @{:bshape shape :data data :n nn :sym sym})
+
+(defn- la-bconst [t nn]
+  # A concrete tensor repeated over the batch.
+  (def c (linalg/astype t :f64))
+  (def e (la-numel-of (c :shape)))
+  (def d (double-array (* e nn)))
+  (for i 0 e (tvec/fill d (get (c :data) i) (* i nn) (* (+ i 1) nn)))
+  (la-bval (c :shape) d nn false))
+
+(def- la-batched-ops
+  {:rand true :randn true :transpose true :cat true :matmul true :gram true
+   :pow true :trace true :add true :sub true :mul true :div true
+   :sum true :mean true :std true :dot true})
+
+(defn- la-bsum [d e nn]
+  # Per-iteration sum of the e elements of a batched value, in the sum order
+  # of elementwise.ben (sequential from -0.0 below 4096, else 256 lanes and
+  # the pairwise lane tree).
+  (if (< e 4096)
+    (do
+      (def s (double-array nn -0.0))
+      (for k 0 e (la-add64! s 0 s 0 d (* k nn) nn))
+      s)
+    (do
+      (def acc (double-array (* 256 nn) -0.0))
+      (for k 0 e (def l (% k 256)) (la-add64! acc (* l nn) acc (* l nn) d (* k nn) nn))
+      (var h 128)
+      (while (>= h 1)
+        (for l 0 h (la-add64! acc (* l nn) acc (* l nn) acc (* (+ l h) nn) nn))
+        (set h (/ h 2)))
+      (tvec/slice acc 0 nn))))
+
+(defn- la-bstd [d e nn]
+  (def mu (la-bsum d e nn))
+  (la-divs64! mu 0 mu 0 e nn)
+  (def sq (double-array (* e nn)))
+  (for k 0 e
+    (la-sub64! sq (* k nn) d (* k nn) mu 0 nn)
+    (la-mul64! sq (* k nn) sq (* k nn) sq (* k nn) nn))
+  (def s (la-bsum sq e nn))
+  (la-divs64! s 0 s 0 (- e 1) nn)
+  (for b 0 nn (put s b (math/sqrt (get s b))))
+  s)
+
+(defn- la-batchable-node? [n]
+  (and (la-batched-ops (n :op)) (= :f64 (n :dtype))
+       (or (not= :transpose (n :op)) (= 2 (length (n :shape))))
+       (or (not= :dot (n :op))
+           (deep= (la-shape-of ((n :args) 0)) (la-shape-of ((n :args) 1))))
+       (or (not (get {:add 1 :sub 1 :mul 1 :div 1} (n :op)))
+           (all (fn [x] (or (number? x) (deep= (la-shape-of x) (n :shape)))) (n :args)))
+       (all (fn [x] (or (number? x) (x :linalg/node) (= :f64 (x :dtype)))) (n :args))))
+
+(defn- la-batchable? [order] (all la-batchable-node? order))
+
+(defn- la-brng! [rngs nn vals]
+  # Draw every RNG node of every iteration in the sequential order: iteration
+  # b, then node order, then row-major elements.
+  (def sizes (map |(la-numel-of ($ :shape)) rngs))
+  (def total (sum sizes))
+  (def buf (double-array (* total nn)))
+  (def same (and (all |(= ($ :op) ((rngs 0) :op)) rngs) (all |(= ($ :rng) ((rngs 0) :rng)) rngs)))
+  (if same
+    (if (= :randn ((rngs 0) :op))
+      (rng-fill-normal! ((rngs 0) :rng) buf 0 (* total nn) 1.0 0.0)
+      (rng-fill-uniform! ((rngs 0) :rng) buf 0 (* total nn) 1.0 0.0))
+    (for b 0 nn
+      (var o (* b total))
+      (eachp [r node] rngs
+        (if (= :randn (node :op))
+          (rng-fill-normal! (node :rng) buf o (sizes r) 1.0 0.0)
+          (rng-fill-uniform! (node :rng) buf o (sizes r) 1.0 0.0))
+        (+= o (sizes r)))))
+  (var off 0)
+  (eachp [r node] rngs
+    (def e (sizes r))
+    (def d (double-array (* e nn)))
+    (for k 0 e (la-copy-strided64! d (* k nn) buf (+ off k) total nn))
+    (put vals node (la-bval (node :shape) d nn false))
+    (+= off e)))
+
+(defn- la-btrace-mm [x y nn]
+  (def m ((x :bshape) 0)) (def p ((x :bshape) 1))
+  (def tr (double-array nn -0.0))
+  (def d (double-array nn))
+  (for i 0 m
+    (tvec/fill d 0.0)
+    (if (y :sym)
+      (la-bdot! d 0 (x :data) (* i p) 1 (y :data) 1 (* i m) p nn)
+      (la-bdot! d 0 (x :data) (* i p) 1 (y :data) m i p nn))
+    (la-add64! tr 0 tr 0 d 0 nn))
+  tr)
+
+(defn- la-bmatmul [x y]
+  (def m ((x :bshape) 0)) (def p ((x :bshape) 1)) (def n ((y :bshape) 1))
+  (def sym (and (= x y) (x :sym)))
+  (la-bval [m n] (la-bgemm (x :data) p 1 (y :data) n 1 m n p (x :n) sym) (x :n) sym))
+
+(defn- la-bpow [x p]
+  (var result nil)
+  (var base x)
+  (var q p)
+  (while (> q 0)
+    (if (= 1 (% q 2)) (set result (if result (la-bmatmul result base) base)))
+    (set q (math/floor (/ q 2)))
+    (if (> q 0) (set base (la-bmatmul base base))))
+  result)
+
+(defn- la-bev [x vals nn]
+  (cond
+    (number? x) x
+    (not (x :linalg/node)) (or (vals x) (let [v (la-bconst x nn)] (put vals x v) v))
+    (vals x) (vals x)
+    (let [n x
+          at (n :attrs)
+          tp (if (= :trace (n :op)) (la-rewrite-trace n) nil)
+          v (cond
+              (and tp (= :mm (tp 0))) (la-bval [] (la-btrace-mm (la-bev (tp 1) vals nn) (la-bev (tp 2) vals nn) nn) nn false)
+              tp (let [h (la-bpow (la-bev (tp 1) vals nn) (tp 2))] (la-bval [] (la-btrace-mm h h nn) nn false))
+              (let [a (map |(la-bev $ vals nn) (n :args))]
+                (case (n :op)
+                  :transpose
+                  (let [s ((a 0) :bshape) m (s 0) q (s 1) src ((a 0) :data) d (double-array (* m q nn))]
+                    (for i 0 m (for j 0 q (tvec/copy d (* nn (+ (* j m) i)) src (* nn (+ (* i q) j)) nn)))
+                    (la-bval [q m] d nn ((a 0) :sym)))
+                  :cat
+                  (let [axis (at :axis) shape (n :shape) d (double-array (* (la-numel-of shape) nn))
+                        outer (la-numel-of (tuple/slice shape 0 axis))
+                        inner (la-numel-of (tuple/slice shape (+ axis 1)))
+                        orow (* (shape axis) inner)]
+                    (var col 0)
+                    (each x a
+                      (def run (* ((x :bshape) axis) inner))
+                      (for o 0 outer (tvec/copy d (* nn (+ (* o orow) col)) (x :data) (* nn o run) (* nn run)))
+                      (+= col run))
+                    (la-bval shape d nn false))
+                  :matmul (la-bmatmul (a 0) (a 1))
+                  :gram (let [s ((a 0) :bshape) m (s 0) q (s 1)]
+                          (la-bval [q q] (la-bgemm ((a 0) :data) 1 q ((a 0) :data) q 1 q q m nn true) nn true))
+                  :pow (la-bpow (a 0) (at :p))
+                  :sum (la-bval [] (la-bsum ((a 0) :data) (la-numel-of ((a 0) :bshape)) nn) nn false)
+                  :mean (let [e (la-numel-of ((a 0) :bshape)) s (la-bsum ((a 0) :data) e nn)]
+                          (la-divs64! s 0 s 0 e nn)
+                          (la-bval [] s nn false))
+                  :std (la-bval [] (la-bstd ((a 0) :data) (la-numel-of ((a 0) :bshape)) nn) nn false)
+                  :dot (let [e (la-numel-of ((a 0) :bshape)) d (double-array (* e nn))]
+                         (la-mul64! d 0 ((a 0) :data) 0 ((a 1) :data) 0 (* e nn))
+                         (la-bval [] (la-bsum d e nn) nn false))
+                  :trace (let [s ((a 0) :bshape) m (s 0) src ((a 0) :data) tr (double-array nn -0.0)]
+                           (for i 0 m (la-add64! tr 0 tr 0 src (* nn (+ (* i m) i)) nn))
+                           (la-bval [] tr nn false))
+                  (let [op (get {:add 0 :sub 1 :mul 2 :div 3} (n :op))
+                        e (la-numel-of (n :shape)) d (double-array (* e nn))
+                        [x y] a]
+                    (cond
+                      (number? x) ((la-ew-st op) d 0 x (y :data) 0 (* e nn))
+                      (number? y) ((la-ew-ts op) d 0 (x :data) 0 y (* e nn))
+                      ((la-ew-tt op) d 0 (x :data) 0 (y :data) 0 (* e nn)))
+                    (la-bval (n :shape) d nn false)))))]
+      (put vals n v)
+      v)))
+
+(defn- la-bout [v nn]
+  # Batched value -> tensor of shape [N ...shape], iteration-major.
+  (if (number? v) (break (linalg/fill v nn)))
+  (def shape (v :bshape))
+  (def e (la-numel-of shape))
+  (if (= e 1) (break (la-make :f64 (v :data) [nn ;shape] (la-row-major [nn ;shape]) 0 :cpu)))
+  (def out (double-array (* e nn)))
+  (for b 0 nn (la-copy-strided64! out (* b e) (v :data) b nn e))
+  (la-make :f64 out [nn ;shape] (la-row-major [nn ;shape]) 0 :cpu))
+
+(defn- la-stack [rs nn]
+  # Per-iteration results (numbers or tensors) -> [N ...shape].
+  (if (number? (rs 0))
+    (la-make :f64 (double-array rs) [nn] [1] 0 :cpu)
+    (do
+      (def shape ((rs 0) :shape))
+      (def e (la-numel-of shape))
+      (def out (la-alloc ((rs 0) :dtype) (* e nn)))
+      (eachp [b r] rs (def c (linalg/contiguous r)) (tvec/copy out (* b e) (c :data) (c :offset) e))
+      (la-make ((rs 0) :dtype) out [nn ;shape] (la-row-major [nn ;shape]) 0 :cpu))))
+
+(defn linalg/map-eval
+  ``(linalg/map-eval graph n) - evaluate a graph (or a function, made into a
+  graph) n times in one call. Each output becomes a tensor of shape
+  [n ...shape] (a length-n vector for scalar outputs); several outputs give
+  a tuple. Iteration b equals the b-th of n consecutive linalg/eval calls,
+  bit for bit (RNG nodes draw inside).``
+  [g n]
+  (la-cross)
+  (put la-counters :map-evals (+ 1 (la-counters :map-evals)))
+  (def g (if (function? g) (linalg/graph g) g))
+  (def outs (g :outputs))
+  (def order (la-walk-all outs))
+  (def res
+    (if (and (> n 0) (la-batchable? order))
+      (do
+        (def vals @{})
+        (def rngs (la-rng-nodes outs))
+        (if (> (length rngs) 0) (la-brng! rngs n vals))
+        (map |(la-bout (la-bev $ vals n) n) outs))
+      (do
+        (def per (seq [_ :range [0 n]] (la-eval-outs outs)))
+        (seq [k :range [0 (length outs)]] (la-stack (map |($ k) per) n)))))
+  (if (g :tuple) (tuple ;res) (res 0)))

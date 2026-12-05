@@ -1,0 +1,216 @@
+# AI-authored: element-wise operations with broadcasting, and reductions.
+#
+# Element-wise results are computed per element exactly as the VM computes
+# the scalar operation (one IEEE op per element). Broadcasting follows the
+# NumPy rule (trailing dimensions equal or 1). Reductions have a fixed,
+# documented order (docs/internals/linalg-design.md, "Evaluation contract"):
+# sum over n < 4096 elements runs left to right from -0.0; larger sums use
+# 256 lanes (lane l adds elements l, l+256, ... in order) then a fixed
+# pairwise tree over the lanes. trace is a left-to-right sum of the diagonal.
+
+# Contiguous f64 kernels (vectorized by the AOT compiler).
+(defn- la-add64! {:hint {:params [:f64-array :long :f64-array :long :f64-array :long :long]}}
+  [o oo a ao b bo n] (for j 0 n (put o (+ oo j) (+ (get a (+ ao j)) (get b (+ bo j))))) o)
+(defn- la-sub64! {:hint {:params [:f64-array :long :f64-array :long :f64-array :long :long]}}
+  [o oo a ao b bo n] (for j 0 n (put o (+ oo j) (- (get a (+ ao j)) (get b (+ bo j))))) o)
+(defn- la-mul64! {:hint {:params [:f64-array :long :f64-array :long :f64-array :long :long]}}
+  [o oo a ao b bo n] (for j 0 n (put o (+ oo j) (* (get a (+ ao j)) (get b (+ bo j))))) o)
+(defn- la-div64! {:hint {:params [:f64-array :long :f64-array :long :f64-array :long :long]}}
+  [o oo a ao b bo n] (for j 0 n (put o (+ oo j) (/ (get a (+ ao j)) (get b (+ bo j))))) o)
+# tensor op scalar, scalar op tensor
+(defn- la-adds64! {:hint {:params [:f64-array :long :f64-array :long :double :long]}}
+  [o oo a ao s n] (for j 0 n (put o (+ oo j) (+ (get a (+ ao j)) s))) o)
+(defn- la-subs64! {:hint {:params [:f64-array :long :f64-array :long :double :long]}}
+  [o oo a ao s n] (for j 0 n (put o (+ oo j) (- (get a (+ ao j)) s))) o)
+(defn- la-muls64! {:hint {:params [:f64-array :long :f64-array :long :double :long]}}
+  [o oo a ao s n] (for j 0 n (put o (+ oo j) (* (get a (+ ao j)) s))) o)
+(defn- la-divs64! {:hint {:params [:f64-array :long :f64-array :long :double :long]}}
+  [o oo a ao s n] (for j 0 n (put o (+ oo j) (/ (get a (+ ao j)) s))) o)
+(defn- la-sadd64! {:hint {:params [:f64-array :long :double :f64-array :long :long]}}
+  [o oo s a ao n] (for j 0 n (put o (+ oo j) (+ s (get a (+ ao j))))) o)
+(defn- la-ssub64! {:hint {:params [:f64-array :long :double :f64-array :long :long]}}
+  [o oo s a ao n] (for j 0 n (put o (+ oo j) (- s (get a (+ ao j))))) o)
+(defn- la-smul64! {:hint {:params [:f64-array :long :double :f64-array :long :long]}}
+  [o oo s a ao n] (for j 0 n (put o (+ oo j) (* s (get a (+ ao j))))) o)
+(defn- la-sdiv64! {:hint {:params [:f64-array :long :double :f64-array :long :long]}}
+  [o oo s a ao n] (for j 0 n (put o (+ oo j) (/ s (get a (+ ao j))))) o)
+
+# General strided row (any kinds): op 0 + 1 - 2 * 3 /.
+(defn- la-ew-row! [op o oo a ao as b bo bs n]
+  (case op
+    0 (for j 0 n (put o (+ oo j) (+ (get a (+ ao (* j as))) (get b (+ bo (* j bs))))))
+    1 (for j 0 n (put o (+ oo j) (- (get a (+ ao (* j as))) (get b (+ bo (* j bs))))))
+    2 (for j 0 n (put o (+ oo j) (* (get a (+ ao (* j as))) (get b (+ bo (* j bs))))))
+    (for j 0 n (put o (+ oo j) (/ (get a (+ ao (* j as))) (get b (+ bo (* j bs)))))))
+  o)
+
+(def- la-ew-tt [la-add64! la-sub64! la-mul64! la-div64!])
+(def- la-ew-ts [la-adds64! la-subs64! la-muls64! la-divs64!])
+(def- la-ew-st [la-sadd64! la-ssub64! la-smul64! la-sdiv64!])
+
+(defn- la-bshape [sa sb]
+  (def na (length sa)) (def nb (length sb))
+  (def n (max na nb))
+  (tuple ;(seq [k :range [0 n]]
+            (def da (if (< (- k (- n na)) 0) 1 (sa (- k (- n na)))))
+            (def db (if (< (- k (- n nb)) 0) 1 (sb (- k (- n nb)))))
+            (cond (= da db) da (= da 1) db (= db 1) da
+              (errorf "linalg: shapes %v and %v do not broadcast" sa sb)))))
+
+(defn- la-bstrides [t shape]
+  # Strides of t viewed at the broadcast shape (0 on broadcast dimensions).
+  (def n (length shape))
+  (def ts (t :shape)) (def tst (t :strides))
+  (def off (- n (length ts)))
+  (tuple ;(seq [k :range [0 n]]
+            (if (< k off) 0 (if (= 1 (ts (- k off))) 0 (tst (- k off)))))))
+
+(defn- la-ew-scalar [op t s scalar-first]
+  (def t (linalg/contiguous t))
+  (def dt (t :dtype))
+  (def out (la-new dt (t :shape) (t :device)))
+  (def n (la-numel-of (t :shape)))
+  (if (= dt :f64)
+    (if scalar-first
+      ((la-ew-st op) (out :data) 0 s (t :data) (t :offset) n)
+      ((la-ew-ts op) (out :data) 0 (t :data) (t :offset) s n))
+    (let [o (out :data) a (t :data) ao (t :offset)]
+      (for j 0 n
+        (def x (get a (+ ao j)))
+        (put o j (case op
+                   0 (if scalar-first (+ s x) (+ x s))
+                   1 (if scalar-first (- s x) (- x s))
+                   2 (if scalar-first (* s x) (* x s))
+                   (if scalar-first (/ s x) (/ x s)))))))
+  out)
+
+(defn- la-ew [op a b]
+  (cond
+    (and (number? a) (number? b)) (case op 0 (+ a b) 1 (- a b) 2 (* a b) (/ a b))
+    (number? b) (la-ew-scalar op a b false)
+    (number? a) (la-ew-scalar op b a true)
+    (do
+      (def shape (la-bshape (a :shape) (b :shape)))
+      (def dt (la-promote [a b]))
+      (def out (la-new dt shape (a :device)))
+      (def n (la-numel-of shape))
+      (if (= n 0) (break out))
+      (if (and (= dt :f64) (= :f64 (a :dtype)) (= :f64 (b :dtype))
+               (deep= shape (a :shape)) (deep= shape (b :shape)) (la-contig? a) (la-contig? b))
+        (do ((la-ew-tt op) (out :data) 0 (a :data) (a :offset) (b :data) (b :offset) n) (break out)))
+      (def sa (la-bstrides a shape)) (def sb (la-bstrides b shape))
+      (def nd (length shape))
+      (if (= nd 0)
+        (do (la-ew-row! op (out :data) 0 (a :data) (a :offset) 0 (b :data) (b :offset) 0 1) (break out)))
+      (def last (shape (- nd 1)))
+      (def rows (/ n last))
+      (def idx (array/new-filled nd 0))
+      (var ao (a :offset)) (var bo (b :offset)) (var o 0)
+      (def contig (and (= dt :f64) (= :f64 (a :dtype)) (= :f64 (b :dtype))
+                       (= 1 (sa (- nd 1))) (= 1 (sb (- nd 1)))))
+      (for r 0 rows
+        (if contig
+          ((la-ew-tt op) (out :data) o (a :data) ao (b :data) bo last)
+          (la-ew-row! op (out :data) o (a :data) ao (sa (- nd 1)) (b :data) bo (sb (- nd 1)) last))
+        (+= o last)
+        (var k (- nd 2))
+        (while (>= k 0)
+          (put idx k (+ 1 (idx k)))
+          (+= ao (sa k)) (+= bo (sb k))
+          (if (< (idx k) (shape k)) (break))
+          (-= ao (* (shape k) (sa k))) (-= bo (* (shape k) (sb k)))
+          (put idx k 0)
+          (-- k)))
+      out)))
+
+(defn- la-any-node [& xs] (some |(and (table? $) (get $ :linalg/node)) xs))
+
+(defn linalg/add "Element-wise a + b with broadcasting (tensors or numbers)." [a b]
+  (if (la-any-node a b) (break ((la-late :node) :add [a b] nil)))
+  (la-cross) (la-ew 0 a b))
+(defn linalg/sub "Element-wise a - b with broadcasting." [a b]
+  (if (la-any-node a b) (break ((la-late :node) :sub [a b] nil)))
+  (la-cross) (la-ew 1 a b))
+(defn linalg/mul "Element-wise a * b with broadcasting (not the matrix product)." [a b]
+  (if (la-any-node a b) (break ((la-late :node) :mul [a b] nil)))
+  (la-cross) (la-ew 2 a b))
+(defn linalg/div "Element-wise a / b with broadcasting." [a b]
+  (if (la-any-node a b) (break ((la-late :node) :div [a b] nil)))
+  (la-cross) (la-ew 3 a b))
+(defn linalg/scale "s * t for a number s (element-wise, s first)." [t s]
+  (if (la-any-node t) (break ((la-late :node) :mul [s t] nil)))
+  (la-cross) (la-ew 2 s t))
+
+# ---------------------------------------------------------------- sums ---
+(defn- la-sum-seq64 {:hint {:params [:f64-array :long :long] :returns :double}} [x o n]
+  (var s -0.0)
+  (for j 0 n (set s (+ s (get x (+ o j)))))
+  s)
+(defn- la-sum-seq [x o n]
+  (var s -0.0)
+  (for j 0 n (set s (+ s (get x (+ o j)))))
+  s)
+(defn- la-lane-acc64! {:hint {:params [:f64-array :f64-array :long :long]}} [acc x o n]
+  (for l 0 n (put acc l (+ (get acc l) (get x (+ o l)))))
+  acc)
+(defn- la-lane-half64! {:hint {:params [:f64-array :long]}} [acc h]
+  (for l 0 h (put acc l (+ (get acc l) (get acc (+ l h)))))
+  acc)
+
+(defn- la-sum-flat [x o n]
+  # The documented summation order over x[o .. o+n).
+  (cond
+    (< n 4096) (if (= :f64 (tvec/kind x)) (la-sum-seq64 x o n) (la-sum-seq x o n))
+    (do
+      (def x64 (if (= :f64 (tvec/kind x)) x (tvec/convert (tvec/slice x o (+ o n)) :f64)))
+      (def o64 (if (= :f64 (tvec/kind x)) o 0))
+      (def acc (double-array 256 -0.0))
+      (def full (* 256 (math/floor (/ n 256))))
+      (var i 0)
+      (while (< i full) (la-lane-acc64! acc x64 (+ o64 i) 256) (+= i 256))
+      (if (< full n) (la-lane-acc64! acc x64 (+ o64 full) (- n full)))
+      (var h 128)
+      (while (>= h 1) (la-lane-half64! acc h) (set h (/ h 2)))
+      (get acc 0))))
+
+(defn- la-sum [t]
+  (def c (linalg/contiguous t))
+  (la-sum-flat (c :data) (c :offset) (la-numel-of (c :shape))))
+
+(defn- la-trace [t]
+  (def shape (t :shape))
+  (unless (and (= 2 (length shape)) (= (shape 0) (shape 1)))
+    (errorf "linalg/trace: expected a square matrix, got shape %v" shape))
+  (def d (t :data))
+  (def step (+ ((t :strides) 0) ((t :strides) 1)))
+  (var s -0.0)
+  (var o (t :offset))
+  (for i 0 (shape 0) (set s (+ s (get d o))) (+= o step))
+  s)
+
+(defn- la-mean [t] (/ (la-sum t) (la-numel-of (t :shape))))
+
+(defn- la-std [t]
+  # Sample standard deviation (n - 1), two passes, both in the sum order.
+  (def c (linalg/contiguous t))
+  (def n (la-numel-of (c :shape)))
+  (def mu (la-mean c))
+  (def dev (la-ew-scalar 1 c mu false))
+  (def sq (la-ew 2 dev dev))
+  (math/sqrt (/ (la-sum sq) (- n 1))))
+
+(defn linalg/sum "Sum of all elements (fixed order, see the linalg design note)." [t]
+  (if (la-any-node t) (break ((la-late :node) :sum [t] nil)))
+  (la-cross) (la-sum t))
+(defn linalg/mean "Arithmetic mean of all elements." [t]
+  (if (la-any-node t) (break ((la-late :node) :mean [t] nil)))
+  (la-cross) (la-mean t))
+(defn linalg/std "Sample standard deviation (divides by n - 1, as Julia's std)." [t]
+  (if (la-any-node t) (break ((la-late :node) :std [t] nil)))
+  (la-cross) (la-std t))
+(defn linalg/trace "Sum of the diagonal of a square matrix, left to right." [t]
+  (if (la-any-node t) (break ((la-late :node) :trace [t] nil)))
+  (la-cross) (la-trace t))
+(defn linalg/dot "sum(x .* y) for same-shape tensors (the sum order)." [x y]
+  (if (la-any-node x y) (break ((la-late :node) :dot [x y] nil)))
+  (la-cross) (la-sum (la-ew 2 x y)))

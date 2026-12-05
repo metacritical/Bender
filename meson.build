@@ -283,7 +283,9 @@ core_src = [
   'src/core/native_inline.c',
   'src/core/native_spec.c',
   'src/core/quantum_refill.c',
-  'src/core/quantum_auto.c'
+  'src/core/quantum_auto.c',
+  'src/core/linalg_rt.c',
+  'src/core/linalg_native_gen.c'
 ]
 
 boot_src = [
