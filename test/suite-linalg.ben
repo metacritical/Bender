@@ -104,6 +104,20 @@
   (for i 0 11 (set tr (+ tr (g4 (* i 12)))))
   (assert (same? (linalg/trace (linalg/pow g 4)) tr) "trace exact"))
 
+# A forked child (os/posix-fork) has no pool workers: threaded ops still
+# finish there, with the same bits.
+(when (and (not= :windows (os/which)) (os/getenv "BENDER_LINALG_FORK_TEST" "1"))
+  (def a (rnd 256 256))
+  (def want (linalg/to-array (linalg/matmul a a :threads 4)))
+  (flush) (eflush)
+  (def p (os/posix-fork))
+  (if (nil? p)
+    (os/exit (if (all-same? want (linalg/to-array (linalg/matmul a a :threads 4))) 0 3) true)
+    (do
+      (def code (try (ev/with-deadline 60 (os/proc-wait p))
+                  ([e] (protect (os/proc-kill p true)) :timeout)))
+      (assert (= 0 code) (string "threaded matmul after os/posix-fork: " code)))))
+
 # threads: any thread count gives the same bits
 (let [a (rnd 300 300) b (rnd 300 300)
       one (linalg/to-array (linalg/matmul a b :threads 1))]

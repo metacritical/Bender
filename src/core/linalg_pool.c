@@ -168,7 +168,12 @@ static BOOL CALLBACK linalg_pool_init(PINIT_ONCE once, PVOID p, PVOID *ctx) {
     (void) once; (void) p; (void) ctx;
 #else
 static pthread_once_t linalg_pool_once = PTHREAD_ONCE_INIT;
+/* A forked child (os/posix-fork) inherits the pool's state but none of its
+ * threads (and possibly a lock another thread held at the fork): it must
+ * never wait for a worker, so it runs every task itself (same results). */
+static void linalg_pool_atfork_child(void) { linalg_pool_ok = 0; }
 static void linalg_pool_init(void) {
+    if (pthread_atfork(NULL, NULL, linalg_pool_atfork_child)) return;
 #endif
     int n = linalg_pool_cores();
     if (n > LINALG_POOL_MAX) n = LINALG_POOL_MAX;
