@@ -76,6 +76,33 @@
 (defn- finite-constant? [x]
   (if (number? x) (if (= x x) (< (math/abs x) math/inf) false) false))
 
+# AI-authored: a call of math/fma, `push3 x y z; ldc t K; call d t` with K
+# the core math/fma cfunction, is one fused op of the strip (d = fma(x, y,
+# z), C fma: the cfunction's own operation). The three PCs are entered only
+# at the push3 (no side entry), t is the call's destination or dead after
+# it (its cfunction value is then never read, so it is not tracked), and
+# JOP_CALL's one poll is charged at the push3 against the reservation; a
+# guard failure exits before the push3 and the boxed code runs all three.
+# Returns the call's PC, or nil. No gensym-producing macros.
+(defn fma-site [d rows pc]
+  (def n (length rows))
+  (if (< (+ pc 2) n)
+    (if (= 'push3 ((rows pc) :op))
+      (if (= 'ldc ((rows (+ pc 1)) :op))
+        (if (= 'call ((rows (+ pc 2)) :op))
+          (if (= (((rows (+ pc 2)) :args) 1) (((rows (+ pc 1)) :args) 0))
+            (if (= math/fma (get (d :constants) (((rows (+ pc 1)) :args) 1)))
+              (+ pc 2) nil) nil) nil) nil) nil) nil))
+
+(defn- fma-check [d rows facts live pc]
+  # The planner's conditions on a site (see fma-site).
+  (check (deep= @[pc] (array ;((facts :predecessors) (+ pc 1)))) :fma-side-entry)
+  (check (deep= @[(+ pc 1)] (array ;((facts :predecessors) (+ pc 2)))) :fma-side-entry)
+  (def t (((rows (+ pc 1)) :args) 0))
+  (def dst (((rows (+ pc 2)) :args) 0))
+  (if (= t dst) nil
+    (check (if (< (+ pc 3) (length rows)) (nil? ((live (+ pc 3)) t)) true) :fma-temp-live)))
+
 # AI-authored: slot liveness over the whole definition (live-in per pc), for
 # joins of a slot whose types differ on the incoming paths. When the slot is
 # dead at the join (every path redefines it before any read, inside or after
@@ -170,6 +197,13 @@
       (if (compare-ops op) true (compare-imm-ops op))
       (do (each u (row :uses) (need st u :num)) (set result :bool))
       (= op 'ldi) (set result :num)
+      (if (= op 'push3) (fma-site d rows pc) false)
+      (do (need st (args 0) :num) (need st (args 1) :num) (need st (args 2) :num)
+          (set result nil))
+      (if (= op 'ldc) (if (> pc h) (fma-site d rows (- pc 1)) false) false)
+      (set result :dead)
+      (if (= op 'call) (if (> pc (+ h 1)) (fma-site d rows (- pc 2)) false) false)
+      (set result :num)
       (= op 'ldc)
       (do (def x ((d :constants) (args 1)))
           (check (number? x) :op-ldc-nonnumber)
@@ -273,12 +307,26 @@
   (def solved (solve d rows h l))
   (def written @[])
   (def constants @[])
+  # AI-authored: math/fma sites, push3 PC -> [constant index, call PC].
+  (def fmas @{})
+  (var live nil)
   (var pc h)
+  (while (<= pc l)
+    (def call-pc (fma-site d rows pc))
+    (if call-pc
+      (if (<= call-pc l)
+        (do (if (nil? live) (set live (live-in rows)))
+            (fma-check d rows facts live pc)
+            (put fmas pc [(((rows (+ pc 1)) :args) 1) call-pc]))
+        (error :fma-split)))
+    (++ pc))
+  (set pc h)
   (while (<= pc l)
     (def row (rows pc))
     (each s (row :defs) (if (cfg/contains? written s) nil (array/push written s)))
     (if (= 'ldc (row :op))
-      (if (cfg/contains? constants ((row :args) 1)) nil (array/push constants ((row :args) 1))))
+      (if (fmas (- pc 1)) nil
+        (if (cfg/contains? constants ((row :args) 1)) nil (array/push constants ((row :args) 1)))))
     (++ pc))
   (def slots (distinct (array/concat (array ;written) (keys (solved :guards)))))
   (check (<= (length slots) max-slots) :resident-budget)
@@ -299,13 +347,18 @@
   (each [s t] (pairs (solved :guards))
     (if (if (= t :arr) true (if (= t :seq) true (if (= t :f64) true (= t :f32)))) (put recv s t)))
   (var calls false)
+  (var call1 false)
   (set pc h)
-  (while (<= pc l) (if (= 'call1 ((rows pc) :op)) (set calls true)) (++ pc))
-  @{:H h :L l :rows rows :guards (solved :guards) :a (solved :a) :b (solved :b)
+  (while (<= pc l) (if (= 'call1 ((rows pc) :op)) (set call1 true)) (++ pc))
+  # :calls - the strip has body polls (call1 or math/fma) and takes the fiber.
+  (set calls (if call1 true (not (empty? fmas))))
+  (def p @{:H h :L l :rows rows :guards (solved :guards) :a (solved :a) :b (solved :b)
    :written (sort written) :constants (sort constants)
    :locals (sort-by (fn [x] (string (x 1) "/" (x 0))) (values kinds))
    :lazy lazies :receivers recv :calls calls
    :name (d :name)})
+  (if (empty? fmas) nil (do (put p :fmas fmas) (put p :call1 call1)))
+  p)
 
 (def- admitted-ops (if arrays-on '[ldi ldc ldt ldf movn movf jmp jmpif jmpno call1 in get inim geti put puti]
                      '[ldi ldc ldt ldf movn movf jmp jmpif jmpno]))

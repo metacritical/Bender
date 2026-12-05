@@ -65,5 +65,43 @@
 (assert (< 11899423.08 (math/gamma 11.5) 11899423.085) "math/gamma")
 (assert (< 2605.1158 (math/log-gamma 500) 2605.1159) "math/log-gamma")
 
+# AI-authored: math/fma, the IEEE fused multiply-add (one rounding).
+(assert (= (math/fma 0.1 10 -1) 5.551115123125783e-17) "math/fma keeps the exact product")
+(assert (= (- (* 0.1 10) 1) 0) "the unfused expression rounds the product")
+(assert (= (math/fma (math/pow 2 1023) 2 (- (math/pow 2 1023))) (math/pow 2 1023))
+        "math/fma: no overflow of the intermediate product")
+(assert (= (math/fma 1e308 10 -1e308) math/inf) "math/fma: overflow of the result")
+(assert (nan? (math/fma math/inf 0 1)) "math/fma: inf * 0 is NaN")
+(assert (nan? (math/fma 1 2 math/nan)) "math/fma: NaN addend")
+(assert (= (math/fma math/inf 2 1) math/inf) "math/fma: inf")
+(assert (nan? (math/fma math/inf 1 (- math/inf))) "math/fma: inf - inf")
+(defn- bits [x] (def b @"") (buffer/push-float64 b :le x) (string b))
+(assert (= (bits (math/fma -0.0 0 -0.0)) (bits -0.0)) "math/fma: -0 * 0 + -0 is -0")
+(assert (= (bits (math/fma 0 -1 0)) (bits 0.0)) "math/fma: -0 + +0 is +0")
+(assert (= (math/fma 5e-324 0.5 0) 0) "math/fma: subnormal halfway rounds to even")
+(assert (= (math/fma 5e-324 1.5 0) 1e-323) "math/fma: subnormal rounding")
+(assert (= (math/fma 3 4 5) 17) "math/fma: small integers")
+(assert-error "math/fma arity" (math/fma 1 2))
+(assert-error "math/fma argument type" (math/fma 1 2 "3"))
+# Exactness against Dekker's error-free product (Veltkamp split, no FMA):
+# x*y = p + e exactly, so fma(x, y, -p) must be e for every x, y away from
+# overflow and underflow.
+(defn- split [a]
+  (def c (* 134217729 a))
+  (def hi (- c (- c a)))
+  [hi (- a hi)])
+(defn- two-product-error [x y]
+  (def p (* x y))
+  (def [xh xl] (split x))
+  (def [yh yl] (split y))
+  (+ (+ (+ (- (* xh yh) p) (* xh yl)) (* xl yh)) (* xl yl)))
+(def- fma-rng (math/rng 20261205))
+(var fma-bad 0)
+(repeat 20000
+  (def x (* (- (math/rng-uniform fma-rng) 0.5) (math/pow 2 (- (math/rng-int fma-rng 80) 40))))
+  (def y (* (- (math/rng-uniform fma-rng) 0.5) (math/pow 2 (- (math/rng-int fma-rng 80) 40))))
+  (unless (= (math/fma x y (- (* x y))) (two-product-error x y)) (++ fma-bad)))
+(assert (= 0 fma-bad) (string "math/fma is the exact product error (" fma-bad " mismatches)"))
+
 (end-suite)
 

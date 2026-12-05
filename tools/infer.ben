@@ -188,7 +188,9 @@
     "math/sqrt" {:c "sqrt" :params [:double] :returns :double}
     "math/abs" {:c "fabs" :params [:double] :returns :double}
     "math/pow" {:c "pow" :params [:double :double] :returns :double}
-    "math/hypot" {:c "hypot" :params [:double :double] :returns :double}})
+    "math/hypot" {:c "hypot" :params [:double :double] :returns :double}
+    # AI-authored: C99 fma, the operation of the math/fma cfunction itself.
+    "math/fma" {:c "fma" :params [:double :double :double] :returns :double}})
 
 # ---------------------------------------------------------------------------
 # Phase 5 (type-generator plan): closed-shape LOCAL table detection.

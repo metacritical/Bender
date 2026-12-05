@@ -41,7 +41,7 @@
 (def- s4b-pure-names
   {"math/floor" true "math/ceil" true "math/sqrt" true "math/sin" true "math/cos" true
    "math/tan" true "math/exp" true "math/log" true "math/abs" true "math/trunc" true
-   "math/round" true "math/pow" true "math/atan2" true "math/hypot" true})
+   "math/round" true "math/pow" true "math/atan2" true "math/hypot" true "math/fma" true})
 (defn- s4b-site? [d k c]
   (def bc (d :bytecode))
   (def prev (if (> k 0) (get bc (- k 1)) nil))

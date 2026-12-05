@@ -47,6 +47,9 @@
 
 (def- min-trip 8)
 (def chunk 4096)
+(defn chunk-of
+  "Reserved polls per chunk: 4096 iterations' worth (each fma site polls)."
+  [k] (* chunk (+ 1 (k :fmas))))
 
 (defn- typed? [p slot] (lst/typed? ((p :receivers) slot)))
 
@@ -76,7 +79,13 @@
   (def rows (p :rows))
   (def h (p :H))
   (def l (p :L))
-  (if (p :calls) (error :calls))
+  # math/fma sites (p :fmas) are body polls the kernel charges in bulk;
+  # call1 reads are not lowered.
+  (if (if (p :fmas) (p :call1) (p :calls)) (error :calls))
+  (def fmas (or (p :fmas) {}))
+  (def fma-ldc @{})
+  (def fma-call @{})
+  (eachp [pc [_ cpc]] fmas (put fma-ldc (+ pc 1) true) (put fma-call cpc pc))
   (if (< (- l h) 4) (error :short))
   (def hrow (rows h))
   (def hop (hrow :op))
@@ -104,11 +113,17 @@
     (def r (rows pc))
     (def op (r :op))
     (def args (r :args))
-    (each s (r :uses) (unless (typed? p s) (put locals s true)))
-    (each s (r :defs) (put locals s true))
+    # An fma site's ldc temp (and the call's callee use of it) is not a
+    # value of the kernel.
+    (unless (or (fma-ldc pc) (fma-call pc))
+      (each s (r :uses) (unless (typed? p s) (put locals s true))))
+    (unless (fma-ldc pc) (each s (r :defs) (put locals s true)))
     (def dst (first (r :defs)))
     (var expr nil)
     (cond
+      (fmas pc) nil
+      (fma-ldc pc) nil
+      (fma-call pc) nil
       (or (lsp/binary-ops op) (lsp/immediate-ops op)) (set expr (index-expr idx written op args))
       (= op 'ldi) (if (and (int? (args 1)) (<= (math/abs (args 1)) 1073741824)) (set expr [:k (args 1)]))
       (= op 'ldc) (put consts (args 1) true)
@@ -143,6 +158,7 @@
       (for j (+ i 1) (length es)
         (array/push disjoint [(index-of (es i) exprs) (index-of (es j) exprs)]))))
   {:iv iv :t t :bound (if (= hop 'lt) bnd nil) :imm (if (= hop 'ltim) bnd nil)
+   :fma-call fma-call :fma-ldc fma-ldc :fmas (length fmas)
    :body body :access access :exprs exprs
    :recvs (sort (distinct (map first (values access))))
    :written-recvs (sort (keys wexpr))
@@ -207,7 +223,14 @@
     (def dst (first (r :defs)))
     (def a ((k :access) pc))
     (def ix (if a (string "b" (expr-index k (a 0) (a 1)) " + t") nil))
+    (def fpc ((k :fma-call) pc))
     (cond
+      # math/fma: the C fma the cfunction computes (one rounding); a fused
+      # instruction (fmla/fmadd, vfmadd with FMA3) when the target has one.
+      fpc
+      (let [xs ((rows fpc) :args)]
+        (out "    " (v dst) " = fma(" (v (xs 0)) ", " (v (xs 1)) ", " (v (xs 2)) ");"))
+      (or ((k :fma-ldc) pc) (= op 'push3)) nil
       (lsp/binary-ops op)
       (out "    " (v dst) " = " (v (args 1)) " " (lsp/binary-ops op) " " (v (args 2)) ";")
       (lsp/immediate-ops op)
@@ -246,7 +269,11 @@
   (out "    double nxlv_lim_ = __builtin_isless(nxlv_bd_, 4294967296.0) ? nxlv_bd_ : 4294967296.0;")
   (out "    int64_t nxlv_m_ = (int64_t)__builtin_ceil(nxlv_lim_ - nxlv_j_);")
   (out "    while (nxlv_m_ > 0 && !__builtin_isless((double)(nxlv_j0_ + nxlv_m_ - 1), nxlv_bd_)) nxlv_m_--;")
-  (out "    int64_t nxlv_room_ = (int64_t)nxls_cap_ - (int64_t)nxls_done_;")
+  (if (> (k :fmas) 0)
+    # Every iteration charges its fma polls and its latch poll against the
+    # reservation (the calls protocol of tools/native-loop-strip.ben).
+    (out "    int64_t nxlv_room_ = ((int64_t)nxls_cap_ - (int64_t)nxls_last_ - (int64_t)nxls_done_) / " (+ 1 (k :fmas)) ";")
+    (out "    int64_t nxlv_room_ = (int64_t)nxls_cap_ - (int64_t)nxls_done_;"))
   (out "    if (nxlv_m_ > nxlv_room_) nxlv_m_ = nxlv_room_;")
   # Plain loads need receivers without foreign NaN bits (tvec_foreign.h).
   (out "    int nxlv_ok_ = nxlv_m_ >= " (string min-trip)
@@ -283,7 +310,9 @@
        (string/join (map |(string ", nxls_e" $ "_") (k :recvs)))
        (string/join (map |(string ", nxlv_b" $ "_") (range (length (k :exprs))))) ");")
   (eachp [i s] (k :locals) (if (index-of s (k :defined)) (out "      " (slot-local s) " = nxlv_loc_[" i "];")))
-  (out "      nxls_done_ += (int32_t)nxlv_m_;")
+  (if (> (k :fmas) 0)
+    (out "      nxls_done_ += (int32_t)nxlv_m_ * " (+ 1 (k :fmas)) ";")
+    (out "      nxls_done_ += (int32_t)nxlv_m_;"))
   (out "      nxls_it_ = 1; nxls_b" (k :t) "_ = 1;")
   (each s (k :lazy) (out "      nxls_w" s "_ = 1;"))
   (out "#if BENDER_NATIVE_TELEMETRY")
@@ -294,7 +323,7 @@
   (out "#endif")
   # The m-th crossing was the chunk's last reserved one (or the quantum's
   # final poll): continue exactly where the scalar latch would after it.
-  (out "      if (nxls_done_ >= nxls_cap_) goto nxls_chunk_end_" (p :H) "_;")
+  (if (= 0 (k :fmas)) (out "      if (nxls_done_ >= nxls_cap_) goto nxls_chunk_end_" (p :H) "_;"))
   (out "    }")
   (out "  }")
   (out "}")
