@@ -29,7 +29,8 @@ sections from "REVISED DIRECTION" on, and "Devices", "Multi-core CPU" and
 | `src/linalg/elementwise.ben` | Element-wise ops with broadcasting; `sum`, `mean`, `std`, `trace`, `dot`. |
 | `src/linalg/gemm.ben` | GEMM kernels and driver, `gram`, matrix `pow`. |
 | `src/linalg/graph.ben` | Lazy graphs, rewrites, `eval`. |
-| `src/linalg/batch.ben` | Batched kernels and `map-eval`. |
+| `src/linalg/batch.ben` | Batched kernels (lanes = iterations). |
+| `src/linalg/bprog.ben` | `map-eval`: graph -> register program, tiles, threads (Phase 2b). |
 | `src/linalg/linalg.ben` | Wiring (late bindings, `stats`, the attach roots). |
 | `src/core/linalg_rt.c` | The thin C bridge: `linalg/native-attach`, `linalg/cpu-info` (OS helpers). |
 | `src/core/linalg_native_gen.c` | Generated: the library compiled by Bender's AOT compiler. |
@@ -96,8 +97,8 @@ call the same core functions, so both produce identical bits (checked by
   `std` is the sample deviation (n − 1, as Julia): `sqrt(sum((x-mean)^2)/(n-1))`
   in the same order; `dot = sum(x .* y)`; `trace` is a left-to-right sum of
   the diagonal from `-0.0`.
-- An opt-in FMA mode (`:fp :fma`) is reserved; this build accepts only
-  `:fp :exact` and raises otherwise.
+- Opt-in FMA mode (`:fp :fma`, Phase 2b; `:fp :exact` stays the default):
+  see "Evaluation contract (:fp :fma)" below.
 
 ### Kernels (`gemm.ben`)
 
@@ -227,9 +228,7 @@ noise, and their check values and print bytes are identical to master.
 
 ### Not done yet (Phase 2 part 1)
 
-- The opt-in FMA contract (`:fp :fma`): needs a `math/fma` primitive and its
-  lowering in vectorizable strip kernels; without FMA the exact kernels
-  peak at about half of Julia's BLAS.
+- The opt-in FMA contract (`:fp :fma`): done in Phase 2b (below).
 - Metal, MPS, ANE and CUDA backends (only the device table and `:auto`
   exist); x86 SIMD dispatch (the kernels are plain C that compilers
   vectorize, so x86 gets SSE2/AVX through the compiler only).
@@ -239,10 +238,143 @@ noise, and their check values and print bytes are identical to master.
   sum/mean/std/dot; other graphs fall back to repeated `eval` (same bits).
 - f32 GEMM stores after every k (exact) and is therefore slower than f64;
   f32 element-wise ops use the general (unvectorized) strip.
-- Reductions along an axis, and threads for map-eval.
+- Reductions along an axis (threads for map-eval: done in Phase 2b).
 - The AOT same-file-macro issue found on the way (a macro defined and used in
   one file compiles to a plain call in plain AOT images) is pre-existing and
   not fixed here; linalg sources use no macros.
+
+## Phase 2b (AI-authored, 2026-12-05): FMA mode, faster kernels, threaded map-eval
+
+Written by an AI agent under the user's direction; it extends the Phase 2
+part 1 section above and supersedes it where they disagree.
+
+### Evaluation contract (`:fp :fma`)
+
+`:fp` is an in-code argument with the default `:exact`; `:fma` is opt-in, per
+call (`(linalg/matmul a b :fp :fma)`, `gram`, `pow`, `dot`) or per graph
+(`(linalg/eval g :fp :fma)`, `(linalg/map-eval g n :fp :fma)`; a node's own
+`:fp` wins). It is deterministic: fixed order, identical bits for every
+blocking, tiling and thread count, and interpreter = AOT image.
+
+- `matmul`, `gram`, every product of `pow`, and fused traces: `C[i,j]` is the
+  left fold over `k = 0, 1, ...` of `acc = (math/fma A[i,k] B[k,j] acc)` from
+  `+0.0`, i.e. a naive triple loop with one fused multiply-add (one
+  rounding) per k. Symmetric products (gram, squares of symmetric values)
+  still compute one triangle: `fma` is commutative in its two factors, so
+  `C[j,i]` has the same terms in the same order.
+- `dot` (f64): the sum order of `sum` with each product fused into its
+  accumulator: below 4096 elements `s = fma(x_k, y_k, s)` from `-0.0`; from
+  4096 on, lane `l` of each 65536-element block accumulates
+  `fma(x, y, acc[l])` from `-0.0`, then the same pairwise lane tree and the
+  block sums left to right.
+- f32: an f32 product is exact in f64, so `fma` equals `a*b + acc` there and
+  `:fma` gives the `:exact` bits (same kernels). A `dot` of f32 operands is
+  `:exact`.
+- `(math/fma x y z)` is the IEEE fused multiply-add (C99 `fma`, correctly
+  rounded), a core math function usable anywhere.
+
+### `math/fma` in compiled code
+
+The AOT loop strips treat a call site of the core `math/fma`
+(`push3 x y z; ldc t K; call d t`) as one fused op (tools/native-loop-strip-plan.ben
+`fma-site`). The general strip keeps JOP_CALL's semantics: at the `push3` it
+checks the native-stack flag, no pending argument and room for three pushes,
+and charges the call's one poll against the chunk reservation; any failure
+exits before the `push3` and the boxed code performs the call. The live
+constant is checked to be `math/fma` at entry. Vectorizable kernels admit
+such sites and charge `1 + sites` polls per iteration in bulk; a strip with
+only fma sites continues a chunk while a whole further iteration fits.
+The emitted operation is C `fma()`, which clang/GCC lower to one fused
+instruction where the target has it (arm64 always; x86 with FMA3 enabled at
+compile time) and to libm `fma` otherwise, so every path computes the same
+correctly rounded value. As with `*` and `+`, two NaN operands with
+different payloads propagate in the order the C compiler picks. Boxed
+executors call `math/fma` directly (`bender_native_pure_math_cfun` arity 3);
+Tier-A kernels call C `fma`.
+
+Assembly of the `la-k44f` vector kernel (arm64, `build/bender`):
+
+```
+fmla.2d v28, v27, v1[0]
+fmla.2d v28, v26, v2[0]
+fmla.2d v28, v30, v3[0]
+fmla.2d v28, v25, v4[0]
+str     q28, [x12, x17]
+```
+
+against the exact `la-k44`: `fmul.2d v27, v26, v1[0]; fadd.2d v25, v25, v27; ...`.
+
+### Kernels and generator settings
+
+- `la-k44f`, `la-k14f`, `la-k11f` are `la-k44`/`la-k14`/`la-k11` with fused
+  steps (4 rows of C x 4 k per pass, j innermost). Measured alternatives on
+  this host (kernel alone, n = 960): 4x4 37.9 GFLOP/s, 4x3 35.3, 3x4 34.7,
+  8x2 29.1, 4x8 / 8x4 lower (the 32 A values spill); clang interleave 2
+  adds about 4%.
+- The generator (tools/linalg-native-gen.ben) now compiles the library with
+  two settings of its own (not user flags): `BENDER_NATIVE_TVEC=1` (boxed
+  executor code reads and writes tvec elements inline; before, every read of
+  an A value in the per-k driver left the executor, about 1 us per k step)
+  and `BENDER_NATIVE_CONT_STATIC=1` (new: native-to-native continuation at
+  every statically resolved executor-to-executor call;
+  tools/callgraph-executors.ben). The shared tvec helpers it embeds are
+  renamed with the `la` prefix, as core sources define them too.
+
+### map-eval (bprog.ben)
+
+A batchable graph is compiled once per call into a register program (a
+flat f64 tvec of 16-field instructions over batched registers, plus a tvec
+of constants). Transposes are strided views (never copied unless an op needs
+the plain value); gram and squares of symmetric values are computed
+mirror-free (upper triangle; readers map `(i,k)` with `i > k` to `(k,i)`;
+a `MIRROR` op completes one only when an output or element-wise op needs
+it). All RNG draws happen first on the caller, in the sequential order. The
+program runs over tiles of 512 iterations with its registers allocated once
+and reused; with several threads each pool worker runs it on a disjoint
+iteration range (`linalg/bprog-task`; automatic above the usual work
+threshold, `:threads n` caps it). Every lane performs the single eval's
+operations in order, so results are bit-identical for every tile size and
+thread count (tested 1, 2, 3, 4, 8 threads and automatic).
+
+### Measurements (2026-12-05, Apple M2 Pro, AI-run)
+
+GEMM `linalg/matmul` on `rand(n,n)` f64, best of 5, interpreter with the
+precompiled kernels:
+
+| n | exact 1 thread | exact auto | fma 1 thread | fma auto |
+|---|---|---|---|---|
+| 256 | 20.3 GFLOP/s (was 12.6-14.2) | 76.6 | 26.0 | 113.4 |
+| 512 | 22.1 (was 18.2) | 126.7 | 31.6 | 194.7 |
+| 1000 | 23.7 (was 21.4) | 167.4 | 38.9 | 259.1 |
+
+Julia's single-thread OpenBLAS: 46.7 / 51.5 / 52.5.
+
+`perf.ben` AOT `--native` images, 5 alternating blocks after a 400 ms spin,
+medians [ranges], ms. The port is unchanged (`:exact`, automatic threads);
+the other columns are scratch copies with `:fp :fma` and/or `:threads 1`
+on both rows:
+
+| Row | exact, auto | fma, auto | exact, 1 thread | fma, 1 thread | Julia |
+|---|---|---|---|---|---|
+| matrix_statistics | 2.81 [2.75-3.09] (was 5.68) | 2.77 [2.69-2.80] | 4.58 [4.48-4.73] (was 5.64) | 4.67 [4.45-5.20] | ~3.1 (1 thread) |
+| matrix_multiply | 20.28 [19.42-20.93] | 15.64 [15.37-16.09] | 91.49 [89.33-92.45] (was 103.9) | 61.48 [58.67-61.92] | ~39 (1 thread) |
+
+`matrix_multiply` includes drawing the two 1000x1000 uniform matrices.
+Single-thread `matrix_statistics` profile: batched GEMM kernels ~25%, RNG
+(normals) ~25%, register clears ~8%, the rest driver and call overhead.
+
+### Not done yet (Phase 2b)
+
+- A register-resident micro-kernel (C tile in registers across k, packed A
+  and B panels). The j-innermost kernels plateau near 38-40 GFLOP/s with
+  FMA (C rows are loaded and stored every 4 k; 32 A values spill); BLAS-class
+  speed needs a k-innermost kernel, which needs strided (non-unit,
+  loop-variant) keys in vectorizable strips.
+- Executor-to-executor calls and strip entries cost ~0.1-0.3 us each, which
+  dominates small batched products; the RNG's normals (~11 ns each) are a
+  quarter of single-thread `matrix_statistics`.
+- x86: the strips are emitted for arm64/clang only (as before); FMA3
+  dispatch on x86 therefore has no compiled path yet beyond C `fma()`.
 
 ## REVISED DIRECTION (user decision, 2026-12-05): `linalg` is written in Bender
 
