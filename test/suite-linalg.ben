@@ -370,6 +370,27 @@
     (def flat (linalg/to-array o))
     (def want (mapcat |(let [x ($ k)] (if (number? x) [x] (linalg/to-array x))) ev))
     (assert (all-same? flat want) (string "map-eval batched output " k " = evals"))))
+# AI-authored review regression: a product reading the transpose of a
+# mirror-free symmetric register (gram, symmetric square) must read the
+# stored upper triangle, not the unwritten lower one.
+(let [mk (fn [seed] (def r (linalg/rng seed))
+           (linalg/graph (fn []
+             (def a (linalg/randn 4 6 :rng r))
+             (def b (linalg/randn 6 3 :rng r))
+             (def g (linalg/gram a))
+             (def s (linalg/pow g 2))
+             [(linalg/matmul (linalg/transpose g) b)
+              (linalg/matmul (linalg/transpose b) (linalg/transpose g))
+              (linalg/trace (linalg/matmul (linalg/transpose g) g))
+              (linalg/matmul (linalg/transpose s) (linalg/transpose g) :fp :fma)
+              (linalg/gram (linalg/transpose s))])))]
+  (def outs (linalg/map-eval (mk 5) 9))
+  (def gg (mk 5))
+  (def ev (seq [_ :range [0 9]] (linalg/eval gg)))
+  (eachp [k o] outs
+    (def flat (linalg/to-array o))
+    (def want (mapcat |(let [x ($ k)] (if (number? x) [x] (linalg/to-array x))) ev))
+    (assert (all-same? flat want) (string "map-eval transposed symmetric operand " k " = evals"))))
 
 # --------------------------------------------- interpreter vs AOT image ---
 (def interp (do

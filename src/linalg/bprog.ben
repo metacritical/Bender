@@ -75,9 +75,13 @@
   d)
 
 (defn- la-bc-view [d]
-  # The transpose of descriptor d (no copy).
+  # The transpose of descriptor d (no copy). A mirror-free symmetric
+  # register is its own transpose: its readers (la-bdot!) take element
+  # (i, k), i > k, from the stored upper triangle only for plain row-major
+  # strides, so it is never given swapped ones (AI-authored review fix).
   (def s (d :shape))
-  @{:r (d :r) :shape [(s 1) (s 0)] :si (d :sk) :sk (d :si) :sym (d :sym)})
+  (if (d :sym) d
+    @{:r (d :r) :shape [(s 1) (s 0)] :si (d :sk) :sk (d :si) :sym false}))
 
 (defn- la-bc-full [st d]
   # The register of d's plain row-major value (a transposed view is copied;
