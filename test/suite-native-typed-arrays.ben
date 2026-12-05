@@ -94,6 +94,21 @@
         (string "strip and no-strip images print identical bits" (first-diff (common-part oon) (common-part ooff))))
 (assert (= oon ovm) (string "strip image and interpreter print identical bits" (first-diff oon ovm)))
 
+# In-place quantum refills (tools/native-loop-strip.ben emit-expiry): the
+# strip image keeps the no-strip image's scheduler counters exactly, with the
+# refill on and with BENDER_QUANTUM_REFILL=0, and prints the same bits.
+(defn lane-stats [e] (peg/match ~(* (thru "lane-stats ") (<- (to "\n"))) e))
+(def norefill (merge run-env {"BENDER_QUANTUM_REFILL" "0"}))
+(def [con0 oon0 eon0] (sh-run [(on :bin)] norefill "on-run-norefill"))
+(def [coff0 ooff0 eoff0] (sh-run [(off :bin)] norefill "off-run-norefill"))
+(assert (and (= 0 con0) (= 0 coff0)) "images run with BENDER_QUANTUM_REFILL=0")
+(assert (= oon oon0) "strip image output does not depend on the refill")
+(assert (= (common-part ooff) (common-part ooff0)) "no-strip image output does not depend on the refill")
+(assert (lane-stats eon) "lane counters printed")
+(assert (deep= (lane-stats eon) (lane-stats eoff)) (string "lane counters, refill on: " (lane-stats eon) " vs " (lane-stats eoff)))
+(assert (deep= (lane-stats eon0) (lane-stats eoff0)) (string "lane counters, refill off: " (lane-stats eon0) " vs " (lane-stats eoff0)))
+(assert (peg/find "quantum-refills=0 " (first (lane-stats eon0))) "no refills with BENDER_QUANTUM_REFILL=0")
+
 # Probes (only where the strips compile, i.e. clang on arm64).
 (def executors-live (peg/find ~(* "available " (range "19") :d* " frame executors") eon))
 (defn id-of [name]
@@ -114,7 +129,14 @@
   (def strip-axpy (find |(string/has-prefix? (string "loop-strip-probe nxls_nx_" (id-of "axpy") "_") $)
                         (string/split "\n" eon)))
   (assert (not (peg/find " interrupts=0" strip-axpy)) (string "quantum expiry interrupted axpy: " strip-axpy))
-  (assert (not (peg/find " refused=0 " strip-axpy)) (string "wrong-typed arguments fell back: " strip-axpy)))
+  (assert (not (peg/find " refused=0 " strip-axpy)) (string "wrong-typed arguments fell back: " strip-axpy))
+  # Uncontested expiries continue in place: fewer strip interrupt exits than
+  # with every expiry parked.
+  (defn interrupts [e]
+    (def l (find |(string/has-prefix? (string "loop-strip-probe nxls_nx_" (id-of "axpy") "_") $) (string/split "\n" e)))
+    (first (peg/match ~(* (thru "interrupts=") (number :d+)) l)))
+  (assert (< (interrupts eon) (interrupts eon0))
+          (string "in-place refills in the axpy strip: " (interrupts eon) " vs " (interrupts eon0))))
 (assert (not (string/find "loop-vector-probe" eoff)) "no kernel probe without the strips")
 
 (os/execute ["/bin/rm" "-rf" root] :p)

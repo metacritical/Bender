@@ -60,10 +60,13 @@ here.
      single index expression (checked at compile time). On overlap the kernel
      is skipped and the guarded strip runs the iterations in order;
    - no receiver may hold foreign NaN bits (below), so loads are plain;
-   - **polls**: `m <= cap - 1 - done` of the strip's current reservation; the
-     `m` latch crossings are charged to it (`done += m`), so quantum polls,
-     parks and interrupts land on exactly the same back edge as in the VM.
-     Strips with a kernel reserve up to 4096 polls per chunk instead of 128.
+   - **polls**: `m <= cap - done` of the strip's current chunk; the `m` latch
+     crossings are charged to it (`done += m`), so quantum polls, parks and
+     interrupts land on exactly the same back edge as in the VM. When the
+     `m`-th crossing is the chunk's last, the strip joins the scalar latch's
+     chunk end (the quantum's final poll is performed there for real, with
+     the frame published). Strips with a kernel reserve up to 4096 polls per
+     chunk instead of 128.
    After the kernel every written local holds its last-iteration value (iv is
    `j0 + m`), lazy written-flags are set and telemetry counts `m` iterations.
 
@@ -120,8 +123,32 @@ let NaNs meet only canonical NaNs.
 - Outer loops of a nest (GEMM's i and k loops) stay in the boxed frame
   executor; only innermost loops are strips.
 - Under the default timeslice quantum (`BENDER_QUANTUM_BUDGET` = 200 polls)
-  a strip parks every ~200 back edges even with no peer task, which caps
-  kernel runs at ~200 iterations; see the measurements.
+  a kernel run still ends every 200 back edges at the quantum's final poll.
+  Since the follow-up below, an uncontested expiry no longer leaves the
+  strip, but the refill decision and the next chunk's checks cost about
+  20 ns per 200 iterations.
+
+## In-place quantum refill in strips (AI-authored follow-up)
+
+At the quantum's final latch poll the general loop strip
+(`tools/native-loop-strip.ben`, `emit-expiry`) and the scalar strip
+(`tools/native-scalar-strip.ben`) now call
+`bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)`
+(`src/include/bender-native-poll.h`) instead of returning
+`BENDER_NATIVE_INTERRUPT` straight away. The frame is already published
+there, exactly as for that exit. A zero return (contested: a peer task, a
+timer, a lane inbox, a due fairness poll, `auto_suspend`, nested fibers,
+`BENDER_QUANTUM_REFILL=0`) exits as before. A non-zero return means the
+runtime has applied the park/turn/resume bookkeeping; the strip then does
+what the resumed executor would: it re-executes the latch `jmp` (executor
+entry, tick and edge telemetry, and its poll, which debits the fresh budget;
+a poll that trips again repeats the request) and starts the next chunk at the
+header. The retire census build keeps the exit. Evidence: lane counters
+(`:quantum-refills`, `:tasks-run`, `:wakes`), the deterministic work-profile
+counters (native entries, ops) and all outputs, including contested
+run-length logs at every quantum phase 0..300, are identical between the
+strip image, the strip-disabled image and (outputs) the interpreter, with the
+refill on and with `BENDER_QUANTUM_REFILL=0`.
 
 ## Vectorization evidence
 
@@ -152,6 +179,14 @@ Three alternating blocks; ranges shown.
 | GEMM n=512 | 13.7-14.0 GFLOP/s | 3.00-3.22 | 6.17-8.80 |
 | GEMM n=1000 | 13.1-13.6 GFLOP/s | 3.38-3.64 | 10.05-10.15 |
 
+With the in-place refill (default quantum, same machine, three blocks,
+AI-run; see the follow-up section): axpy 1e6 0.370-0.408 ms, dot 0.909-0.912
+ms, GEMM n=1000 5.57-5.66 GFLOP/s (`BENDER_TIMESLICE=0`: 0.250-0.260 ms,
+0.859-0.861 ms, 10.41-10.50; C: 0.249-0.251 ms, 0.857 ms, 13.3-13.6). In the
+JuliaLang perf.ben image, iteration_pi_sum went from 5.21-5.33 ms to
+4.43-4.48 ms and matrix_statistics from 201-203 ms to 196-199 ms; check lines
+and print bytes are identical.
+
 Interpreter (same tvec code, 1e6 axpy): 21.8 ms, versus 23.1 ms for the same
 loop over boxed arrays.
 
@@ -165,8 +200,10 @@ which costs about 50-80 ns per park and dominates: element-wise is 2.1x C.
 
 ## Next steps
 
-1. Quantum cost for native strips: a cheap "no runnable peer, no due timer"
-   continuation, or a time-based quantum, so vector kernels run whole rows.
+1. Quantum cost for native strips: the in-place refill removed the exit and
+   re-entry; what remains per 200 back edges is the refill predicate (several
+   thread-local lookups) and the next chunk's guards. A time-based quantum
+   would let vector kernels run whole rows.
 2. Strip nests (two-level kernels) or native outer loops for typed arrays,
    and enabling the tvec access lowering for definitions with inferred kinds.
 3. Phase 2: matrices over typed arrays (gram, matmul with tiling, power,

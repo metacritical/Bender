@@ -237,6 +237,11 @@
   (line :negscale (negscale (double-array 24) cnan 24) (negscale (double-array 24) snan 24))
   (def ic (double-array 24))
   (line :idops (idops (double-array 24) ic snan 24) ic)
-  (line :neg32 (neg32 (float-array 24) (float-array cnan) 24)))
+  (line :neg32 (neg32 (float-array 24) (float-array cnan) 24))
+  # Scheduler counters (stderr; the suite compares the images' counters):
+  # in-place quantum refills inside strips must account exactly like the
+  # VM's own refill and park paths.
+  (def ls (first ((proc/lanes-stats) :lanes)))
+  (eprint "lane-stats " (string/join (map |(string $ "=" (ls $)) [:quantum-refills :tasks-run :wakes]) " ")))
 
 (run)

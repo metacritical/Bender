@@ -124,7 +124,13 @@ again at the same `pc`, as the resume would (with full revalidation, since
 `bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)`
 (`bender-native-poll.h`): it returns 0 (suspend as before) or the fresh budget
 after applying the same bookkeeping; the caller then re-executes the polling
-instruction including its poll. Existing executors are unchanged.
+instruction including its poll. The general loop strips
+(`tools/native-loop-strip.ben`, `emit-expiry`) and the scalar strips (`tools/native-scalar-strip.ben`) call it at their final
+latch poll (frame published) and, on success, re-execute the latch jump as
+the resumed executor would (entry/tick/edge telemetry and its poll), so an
+uncontested strip keeps running without leaving native code (AI-authored
+follow-up; see `docs/internals/typed-arrays.md`). Other executors are
+unchanged.
 
 ## Observability
 

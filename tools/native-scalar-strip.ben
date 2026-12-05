@@ -216,7 +216,20 @@
   # published, but the backedge is still unexecuted, exactly as in the VM.
   (out "bender_native_poll_consume_visible(&nxss_view_, nxss_done_ - nxss_poll_last_);")
   (out "if (nxss_poll_last_) {")
-  (out "  if (bender_native_poll_visible(&nxss_view_, 1)) NX_EXIT(" (string latch) ",BENDER_NATIVE_INTERRUPT);")
+  # AI-authored: an uncontested expiry is refilled in place
+  # (bender-native-poll.h); the strip then re-executes the boxed latch as the
+  # resumed executor would (entry, tick, edge and its poll) and continues.
+  # A declined refill exits exactly as before; the census build always exits.
+  (out "  if (bender_native_poll_visible(&nxss_view_, 1)) {")
+  (out "#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)")
+  (out "    do {")
+  (out "      if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) NX_EXIT(" (string latch) ",BENDER_NATIVE_INTERRUPT);")
+  (out "      NX_ENTRY(); NX_TICK(); NX_EDGE();")
+  (out "    } while (bender_native_poll_visible(&nxss_view_, 1));")
+  (out "#else")
+  (out "    NX_EXIT(" (string latch) ",BENDER_NATIVE_INTERRUPT);")
+  (out "#endif")
+  (out "  }")
   (out "  NX_RETIRE(" (string latch) ");")
   (out "}")
   # Only the sum can leave its admitted input range. The counter moves by

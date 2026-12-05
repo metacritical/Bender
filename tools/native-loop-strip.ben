@@ -238,17 +238,35 @@
   (out "#define NXLS_PROBE(R) (" (fname p tag) "_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)")
   (out "#else\n#define NXLS_PROBE(R) ((void)0)\n#endif")
   (out "#if BENDER_NATIVE_TELEMETRY")
-  (out "uint64_t nxls_ops_ = 0, nxls_edges_ = 0;")
-  (out "#define NXLS_TICK() (nxls_ops_++)\n#define NXLS_EDGE() (nxls_edges_++)")
-  (out "#define NXLS_RETURN(R) do { NXLS_PROBE(R); nxls_counts_[0] += nxls_ops_; nxls_counts_[1] += nxls_edges_; return (R); } while (0)")
+  (out "uint64_t nxls_ops_ = 0, nxls_edges_ = 0, nxls_entries_ = 0;")
+  (out "#define NXLS_TICK() (nxls_ops_++)\n#define NXLS_EDGE() (nxls_edges_++)\n#define NXLS_ENTRY() (nxls_entries_++)")
+  (out "#define NXLS_RETURN(R) do { NXLS_PROBE(R); nxls_counts_[0] += nxls_ops_; nxls_counts_[1] += nxls_edges_; nxls_counts_[2] += nxls_entries_; return (R); } while (0)")
   (out "#else")
-  (out "#define NXLS_TICK() ((void)0)\n#define NXLS_EDGE() ((void)0)\n#define NXLS_RETURN(R) do { NXLS_PROBE(R); return (R); } while (0)")
+  (out "#define NXLS_TICK() ((void)0)\n#define NXLS_EDGE() ((void)0)\n#define NXLS_ENTRY() ((void)0)\n#define NXLS_RETURN(R) do { NXLS_PROBE(R); return (R); } while (0)")
   (out "(void)nxls_counts_;")
   (out "#endif")
   (if (empty? (p :receivers)) nil (lsa/macros out))
   (out "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS")
   (out "#define NXLS_RETIRE(K) do { if (" tag "_retired[K] == UINT64_MAX) " tag "_retired_overflow[K] = 1; else " tag "_retired[K]++; } while (0)")
   (out "#else\n#define NXLS_RETIRE(K) ((void)0)\n#endif"))
+
+# The quantum's final latch poll tripped with the frame published (the boxed
+# jmp's poll, state as for its BENDER_NATIVE_INTERRUPT exit). An uncontested
+# expiry is refilled in place (bender-native-poll.h): the runtime applies the
+# park/turn/resume bookkeeping and the strip re-executes the latch jmp as the
+# resumed executor would (its tick, edge and poll, debiting the fresh budget),
+# then starts a new chunk at the header. A declined refill (contested, or
+# BENDER_QUANTUM_REFILL=0) returns -2 exactly as before. The retire census
+# build keeps the exit path.
+(defn- emit-expiry [out]
+  (out "#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)")
+  (out "  do {")
+  (out "    if (!bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION)) NXLS_RETURN(-2);")
+  (out "    NXLS_ENTRY(); NXLS_EDGE(); NXLS_TICK();")
+  (out "  } while (bender_native_poll_visible(&nxls_view_, 1));")
+  (out "#else")
+  (out "  NXLS_RETURN(-2);")
+  (out "#endif"))
 
 (defn- emit-function [out p tag]
   (def h (p :H))
@@ -316,16 +334,22 @@
       (out "if (nxls_done_ < nxls_cap_ - nxls_last_) { nxls_done_++; NXLS_RETIRE(" (string l) "); goto " iter "; }")
       (publish out p latch latch)
       (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_);")
-      (out "if (bender_native_poll_visible(&nxls_view_, 1)) NXLS_RETURN(-2);"))
+      (out "if (bender_native_poll_visible(&nxls_view_, 1)) {")
+      (emit-expiry out)
+      (out "}"))
     (do
       (out "if (++nxls_done_ < nxls_cap_) { NXLS_RETIRE(" (string l) "); goto " iter "; }")
+      # A kernel whose m-th crossing is the chunk's cap-th joins here.
+      (if (p :vector) (out "nxls_chunk_end_" (string h) "_:;"))
       (publish out p latch latch)
       (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_ - nxls_last_);")
-      (out "if (nxls_last_ && bender_native_poll_visible(&nxls_view_, 1)) NXLS_RETURN(-2);")))
+      (out "if (nxls_last_ && bender_native_poll_visible(&nxls_view_, 1)) {")
+      (emit-expiry out)
+      (out "}")))
   (out "NXLS_RETIRE(" (string l) ");")
   (out "goto " top ";")
   (each k (p :cold) (emit-exit-before out p k))
-  (out "#undef NXLS_TICK\n#undef NXLS_EDGE\n#undef NXLS_RETURN\n#undef NXLS_RETIRE\n#undef NXLS_PROBE")
+  (out "#undef NXLS_TICK\n#undef NXLS_EDGE\n#undef NXLS_ENTRY\n#undef NXLS_RETURN\n#undef NXLS_RETIRE\n#undef NXLS_PROBE")
   (if (empty? (p :receivers)) nil (out "#undef NXLS_ARRAY_PUT"))
   (out "}"))
 
@@ -360,9 +384,11 @@
   "Call site at the header label inside the executor."
   [out p tag]
   (out guard-condition)
-  (out "{ uint64_t nxls_c_[2] = {0, 0};")
+  (out "{ uint64_t nxls_c_[3] = {0, 0, 0};")
   (out "int32_t nxls_r_ = " (fname p tag) "(s, d, nxls_c_" (if (p :calls) ", f" "") ");")
-  (out "#if BENDER_NATIVE_TELEMETRY\nnxl_ops_ += nxls_c_[0]; nxl_edges_ += nxls_c_[1];\n#else\n(void)nxls_c_;\n#endif")
+  # nxls_c_[2]: executor entries of in-place quantum refills (the resumed
+  # executor's NX_ENTRY in the exit path).
+  (out "#if BENDER_NATIVE_TELEMETRY\nnxl_ops_ += nxls_c_[0]; nxl_edges_ += nxls_c_[1]; " tag "_entries += nxls_c_[2];\n#else\n(void)nxls_c_;\n#endif")
   (out "switch (nxls_r_) {")
   (out "case -1: break;")
   (out "case -2: NX_EXIT(" (string (p :L)) ",BENDER_NATIVE_INTERRUPT);")

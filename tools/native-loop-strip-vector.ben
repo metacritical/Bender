@@ -24,8 +24,10 @@
 #    otherwise the per-iteration strip runs the loop in order (scalar
 #    fallback). A receiver read and written in the body must use one index
 #    expression, so each iteration touches only its own elements;
-#  - the m latch crossings fit in the strip's current poll reservation
-#    (m <= cap - 1 - done), so polls stay exact.
+#  - the m latch crossings fit in the strip's current chunk (m <= cap - done),
+#    so polls stay exact; when the m-th crossing is the chunk's last one the
+#    strip continues at its chunk end exactly as after the scalar latch (the
+#    quantum's final poll, performed for real, or the next reservation).
 # The kernel computes every value with the same IEEE operations in the same
 # order on C doubles (FP_CONTRACT OFF; no fast-math) and stores like the tvec
 # store helper. It runs only when no receiver may hold foreign NaN bits
@@ -229,7 +231,7 @@
   (out "    double nxlv_lim_ = __builtin_isless(nxlv_bd_, 4294967296.0) ? nxlv_bd_ : 4294967296.0;")
   (out "    int64_t nxlv_m_ = (int64_t)__builtin_ceil(nxlv_lim_ - nxlv_j_);")
   (out "    while (nxlv_m_ > 0 && !__builtin_isless((double)(nxlv_j0_ + nxlv_m_ - 1), nxlv_bd_)) nxlv_m_--;")
-  (out "    int64_t nxlv_room_ = (int64_t)nxls_cap_ - 1 - (int64_t)nxls_done_;")
+  (out "    int64_t nxlv_room_ = (int64_t)nxls_cap_ - (int64_t)nxls_done_;")
   (out "    if (nxlv_m_ > nxlv_room_) nxlv_m_ = nxlv_room_;")
   # Plain loads need receivers without foreign NaN bits (tvec_foreign.h).
   (out "    int nxlv_ok_ = nxlv_m_ >= " (string min-trip)
@@ -273,6 +275,9 @@
   (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
   (out "      " f "_probe_[0]++; " f "_probe_[1] += (unsigned long)nxlv_m_;")
   (out "#endif")
+  # The m-th crossing was the chunk's last reserved one (or the quantum's
+  # final poll): continue exactly where the scalar latch would after it.
+  (out "      if (nxls_done_ >= nxls_cap_) goto nxls_chunk_end_" (p :H) "_;")
   (out "    }")
   (out "  }")
   (out "}")
