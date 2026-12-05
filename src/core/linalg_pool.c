@@ -262,7 +262,7 @@ BENDER_CORE_FN(cfun_linalg_parallel,
         bender_panic("linalg/parallel: entry name too long");
     {
         /* Only the linalg worker task entry points may run on pool threads. */
-        static const char *const allowed[] = {"linalg/gemm-task", "linalg/ew-task", "linalg/sum-task"};
+        static const char *const allowed[] = {"linalg/gemm-task", "linalg/ew-task", "linalg/sum-task", "linalg/bprog-task"};
         int ok = 0;
         for (size_t k = 0; k < sizeof(allowed) / sizeof(allowed[0]); k++)
             if (strcmp((const char *) entry, allowed[k]) == 0) ok = 1;

@@ -259,6 +259,45 @@
 (defn linalg/trace "Sum of the diagonal of a square matrix, left to right." [t]
   (if (la-any-node t) (break ((la-late :node) :trace [t] nil)))
   (la-cross) (la-trace t))
-(defn linalg/dot "sum(x .* y) for same-shape tensors (the sum order)." [x y]
-  (if (la-any-node x y) (break ((la-late :node) :dot [x y] nil)))
-  (la-cross) (la-sum (la-ew 2 x y)))
+# :fp :fma dot (f64): the sum order above with each product fused into the
+# accumulation - below 4096 elements s = fma(x_k, y_k, s) from -0.0; from
+# 4096 on, lane l of a 65536-element block accumulates fma(x, y, acc[l])
+# from -0.0, then the same pairwise lane tree and left-to-right block sums.
+(defn- la-dotseq64f {:hint {:params [:f64-array :long :f64-array :long :long] :returns :double}} [x xo y yo n]
+  (var s -0.0)
+  (for j 0 n (set s (math/fma (get x (+ xo j)) (get y (+ yo j)) s)))
+  s)
+(defn- la-lane-fma64! {:hint {:params [:f64-array :f64-array :long :f64-array :long :long]}} [acc x xo y yo n]
+  (for l 0 n (put acc l (math/fma (get x (+ xo l)) (get y (+ yo l)) (get acc l))))
+  acc)
+(defn- la-dot-fma [x y]
+  (def n (la-numel-of (x :shape)))
+  (def xd (x :data)) (def xo (x :offset)) (def yd (y :data)) (def yo (y :offset))
+  (if (< n 4096) (break (la-dotseq64f xd xo yd yo n)))
+  (var s -0.0)
+  (var b0 0)
+  (while (< b0 n)
+    (def b1 (min n (+ b0 65536)))
+    (def acc (double-array 256 -0.0))
+    (var i b0)
+    (while (< (+ i 256) b1) (la-lane-fma64! acc xd (+ xo i) yd (+ yo i) 256) (+= i 256))
+    (la-lane-fma64! acc xd (+ xo i) yd (+ yo i) (- b1 i))
+    (var h 128)
+    (while (>= h 1) (la-lane-half64! acc h) (set h (/ h 2)))
+    (set s (+ s (get acc 0)))
+    (set b0 b1))
+  s)
+
+(defn- la-dot [x y &opt fp]
+  # :fma applies to f64 operands of equal shape; otherwise sum(x .* y).
+  (if (and (= fp :fma) (= :f64 (x :dtype)) (= :f64 (y :dtype)) (deep= (x :shape) (y :shape)))
+    (la-dot-fma (linalg/contiguous x) (linalg/contiguous y))
+    (la-sum (la-ew 2 x y))))
+
+(defn linalg/dot
+  ``(linalg/dot x y &keys :fp) - sum(x .* y) for same-shape tensors (the sum
+  order); :fp :fma fuses each product into the accumulation (f64).``
+  [x y & opts]
+  (def o (la-opts opts))
+  (if (la-any-node x y) (break ((la-late :node) :dot [x y] o)))
+  (la-cross) (la-dot x y (o :fp)))

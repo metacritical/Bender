@@ -26,6 +26,16 @@
   (if (string/has-prefix? "BENDER_NATIVE_" (string k)) (put env k nil)))
 (put env "BENDER_TOOLS" (string (os/cwd) "/tools"))
 (put env "BENDER_NATIVE_EXECUTORS" "1")
+# Boxed tvec reads and writes inline in the executors (tools/loop-executor-tvec.ben):
+# the per-k / per-row driver code around the vector kernels reads matrix
+# elements, and without this every such read leaves the executor. This is
+# the generator's own build setting (the generated file is checked in), not
+# a user flag.
+(put env "BENDER_NATIVE_TVEC" "1")
+# Native-to-native continuation at every statically resolved call of one
+# executor into another (tools/callgraph-executors.ben): the drivers call
+# their kernels without a round trip through the interpreter.
+(put env "BENDER_NATIVE_CONT_STATIC" "1")
 (put env :out :pipe)
 (put env :err :pipe)
 (def self (dyn :executable))
@@ -69,7 +79,11 @@
 (def renames ["k_band32" "k_bor32" "k_bxor32" "k_sl32" "k_sr32" "k_sru32"
               "cfun_executor_register" "cfun_executor_stats" "cfun_executor_global_stats"
               "cfun_executor_exit_stat" "bender_work_json_string" "bender_work_report"
-              "native_telemetry_report_all" "BenderWorkRow" "WORK_FIELD"])
+              "native_telemetry_report_all" "BenderWorkRow" "WORK_FIELD"
+              # the shared tvec access helpers (tvec_index.h, tvec_load.h,
+              # tvec_store.h, tvec_inline.h), which core sources also define
+              "tv_fast_index" "tv_try_load" "tv_try_store_integer" "tv_try_store"
+              "tv_inline_get_receiver" "tv_inline_get"])
 (defn ident-char? [c] (or (and (>= c 48) (<= c 57)) (and (>= c 65) (<= c 90))
                           (and (>= c 97) (<= c 122)) (= c 95)))
 (defn prefix-identifiers [text]

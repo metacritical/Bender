@@ -276,6 +276,101 @@
   (def m (linalg/map-eval g 5))
   (assert (deep= [5 3 2] (linalg/shape m)) "map-eval stacks tensor outputs"))
 
+# ------------------------------------------- :fp :fma (AI-authored) ---
+(defn ref-matmul-fma [a m p b n]
+  # C[i,j] = the fold over k of (math/fma A[i,k] B[k,j] acc) from +0.0.
+  (def c (array/new-filled (* m n) 0.0))
+  (for i 0 m
+    (for j 0 n
+      (var s 0.0)
+      (for k 0 p (set s (math/fma (a (+ (* i p) k)) (b (+ (* k n) j)) s)))
+      (put c (+ (* i n) j) s)))
+  c)
+(defn ref-dot-fma [xs ys]
+  # The sum order with each product fused into the accumulation.
+  (def n (length xs))
+  (if (< n 4096)
+    (do (var s -0.0) (for i 0 n (set s (math/fma (xs i) (ys i) s))) s)
+    (do
+      (var total -0.0)
+      (var b0 0)
+      (while (< b0 n)
+        (def b1 (min n (+ b0 65536)))
+        (def acc (array/new-filled 256 -0.0))
+        (for i b0 b1 (def l (% (- i b0) 256)) (put acc l (math/fma (xs i) (ys i) (acc l))))
+        (var h 128)
+        (while (>= h 1) (for l 0 h (put acc l (+ (acc l) (acc (+ l h))))) (set h (/ h 2)))
+        (set total (+ total (acc 0)))
+        (set b0 b1))
+      total)))
+(each [m p n] [[1 1 1] [1 7 1] [3 3 3] [4 4 4] [5 5 5] [7 3 5] [9 13 7] [17 4 23]
+               [31 29 37] [64 64 64] [97 31 101] [3 300 2] [300 4 7]]
+  (def a (rnd m p))
+  (def b (rnd p n))
+  (def want (ref-matmul-fma (linalg/to-array a) m p (linalg/to-array b) n))
+  (def one (linalg/to-array (linalg/matmul a b :fp :fma :threads 1)))
+  (assert (all-same? want one) (string "matmul :fp :fma = naive fma loop " m "x" p "x" n))
+  (each t [2 3 8]
+    (assert (all-same? one (linalg/to-array (linalg/matmul a b :fp :fma :threads t)))
+            (string "matmul :fp :fma :threads " t " identical " m "x" p "x" n)))
+  (def at (linalg/to-array (linalg/transpose a)))
+  (assert (all-same? (ref-matmul-fma at p m (linalg/to-array a) p) (linalg/to-array (linalg/gram a :fp :fma)))
+          (string "gram :fp :fma = naive fma loop " m "x" p)))
+(let [a (rnd 40 40) b (rnd 40 40)]
+  (def e (linalg/to-array (linalg/matmul a b)))
+  (def f (linalg/to-array (linalg/matmul a b :fp :fma)))
+  (assert (not (all-same? e f)) ":fp :fma differs from :exact (fused rounding)")
+  (def a32 (linalg/astype a :f32))
+  (assert (all-same? (linalg/to-array (linalg/matmul a32 a32)) (linalg/to-array (linalg/matmul a32 a32 :fp :fma)))
+          "f32 :fp :fma equals :exact (products exact in f64)"))
+(let [s (rnd 9 9) g (linalg/gram (rnd 9 9))]
+  (def sa (linalg/to-array s))
+  (def s2 (ref-matmul-fma sa 9 9 sa 9))
+  (def s4 (ref-matmul-fma s2 9 9 s2 9))
+  (def s5 (ref-matmul-fma sa 9 9 s4 9))
+  (assert (all-same? s5 (linalg/to-array (linalg/pow s 5 :fp :fma))) "pow :fp :fma = binary powering of fma products")
+  (def ga (linalg/to-array g))
+  (def g2 (ref-matmul-fma ga 9 9 ga 9))
+  (var tr -0.0)
+  (def g4 (ref-matmul-fma g2 9 9 g2 9))
+  (for i 0 9 (set tr (+ tr (g4 (+ (* i 9) i)))))
+  (assert (same? tr (linalg/eval (linalg/graph (fn [] (linalg/trace (linalg/pow g 4 :fp :fma))))))
+          "fused trace(pow) :fp :fma = trace of the fma products"))
+(each n [0 1 7 4095 4096 70000]
+  (def x (linalg/randn n :rng rg)) (def y (linalg/randn n :rng rg))
+  (assert (same? (ref-dot-fma (linalg/to-array x) (linalg/to-array y)) (linalg/dot x y :fp :fma))
+          (string "dot :fp :fma = reference " n)))
+(assert-error "bad :fp" (linalg/matmul (rnd 2 2) (rnd 2 2) :fp :fast))
+# map-eval: :fp :fma and thread counts
+(let [g1 (mkgraph 21) g2 (mkgraph 21)]
+  (def [v w] (linalg/map-eval g1 40 :fp :fma))
+  (def ev (seq [_ :range [0 40]] (linalg/eval g2 :fp :fma)))
+  (assert (all-same? (linalg/to-array v) (map |($ 0) ev)) "map-eval :fp :fma = repeated eval :fp :fma (v)")
+  (assert (all-same? (linalg/to-array w) (map |($ 1) ev)) "map-eval :fp :fma = repeated eval :fp :fma (w)"))
+(each fp [:exact :fma]
+  (def one (linalg/map-eval (mkgraph 31) 1000 :fp fp :threads 1))
+  (each t [2 3 4 8]
+    (def r (linalg/map-eval (mkgraph 31) 1000 :fp fp :threads t))
+    (for k 0 3
+      (assert (all-same? (linalg/to-array (one k)) (linalg/to-array (r k)))
+              (string "map-eval " fp " :threads " t " identical (output " k ")"))))
+  (def auto (linalg/map-eval (mkgraph 31) 1000 :fp fp))
+  (assert (all-same? (linalg/to-array (one 0)) (linalg/to-array (auto 0))) (string "map-eval " fp " automatic threads identical")))
+# Graph shapes the batched compiler handles: views, sym squares, mirrors.
+(let [mk (fn [seed] (def r (linalg/rng seed))
+           (linalg/graph (fn []
+             (def a (linalg/randn 4 6 :rng r))
+             (def g (linalg/gram a))
+             [(linalg/pow g 3) (linalg/transpose (linalg/matmul g g)) (linalg/matmul (linalg/transpose a) (linalg/transpose (linalg/transpose a)))
+              (linalg/add g 1) (linalg/dot g g) (linalg/trace (linalg/matmul (linalg/transpose a) a :fp :fma)) (linalg/pow g 0)])))]
+  (def outs (linalg/map-eval (mk 3) 20))
+  (def gg (mk 3))
+  (def ev (seq [_ :range [0 20]] (linalg/eval gg)))
+  (eachp [k o] outs
+    (def flat (linalg/to-array o))
+    (def want (mapcat |(let [x ($ k)] (if (number? x) [x] (linalg/to-array x))) ev))
+    (assert (all-same? flat want) (string "map-eval batched output " k " = evals"))))
+
 # --------------------------------------------- interpreter vs AOT image ---
 (def interp (do
   (def p (os/spawn [(dyn :executable) "test/fixtures/linalg-diff.ben"] :p {:out :pipe}))

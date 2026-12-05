@@ -217,7 +217,23 @@ BENDER_CORE_FN(tv_cfill,"(tvec/fill v x &opt start end)","Fill a range.") {
     BenderTVec dummy = *v; dummy.data = &scratch;
     tv_store(&dummy, 0, argv[1]);
     size_t z = tv_sizes[v->kind];
-    for (int64_t i = a; i < b; i++) memcpy((char *)v->data + (size_t)i * z, &scratch, z);
+    /* AI-authored: one typed store per element (the per-element memcpy call
+     * dominated batched linalg's register clears); the bits are the same. */
+    if (z == 8) {
+        uint64_t x; memcpy(&x, &scratch, 8);
+        uint64_t *p = (uint64_t *)v->data;
+        for (int64_t i = a; i < b; i++) p[i] = x;
+    } else if (z == 4) {
+        uint32_t x; memcpy(&x, &scratch, 4);
+        uint32_t *p = (uint32_t *)v->data;
+        for (int64_t i = a; i < b; i++) p[i] = x;
+    } else if (z == 2) {
+        uint16_t x; memcpy(&x, &scratch, 2);
+        uint16_t *p = (uint16_t *)v->data;
+        for (int64_t i = a; i < b; i++) p[i] = x;
+    } else {
+        for (int64_t i = a; i < b; i++) memcpy((char *)v->data + (size_t)i * z, &scratch, z);
+    }
     return argv[0];
 }
 BENDER_CORE_FN(tv_ccopy,"(tvec/copy dst dpos src spos n)","Copy elements with overlap support.") {

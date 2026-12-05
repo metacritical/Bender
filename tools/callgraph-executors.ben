@@ -271,6 +271,33 @@
                            (string "native-continuation " id " " pc " "
                                    cname " " (slot 1)))))))
       (unless (empty? pcs) (put cont-by-id id pcs))))
+  # AI-authored: static continuation edges for a library build. With
+  # BENDER_NATIVE_CONT_STATIC=1 in the compiler's environment (set by
+  # tools/linalg-native-gen.ben for the precompiled linalg executors, whose
+  # drivers call their kernels from loops), every call PC that the static
+  # call graph resolves to another executor gets the attempt, profile or
+  # not. Selection only: bender_native_call_enter still proves every call at
+  # run time. Written without gensym-producing macros.
+  (if (= "1" (os/getenv "BENDER_NATIVE_CONT_STATIC"))
+    (do
+      (var ei 0)
+      (while (< ei (length executors))
+        (def sid (executors ei))
+        (def scmap (get call-map sid))
+        (if scmap
+          (do
+            (def spcs (or (get cont-by-id sid) @{}))
+            (def ks (keys scmap))
+            (var ki 0)
+            (while (< ki (length ks))
+              (if (get executor-set (get scmap (ks ki)))
+                (if (get spcs (ks ki)) nil
+                  (do (put spcs (ks ki) true)
+                      (array/push continuation-lines
+                                  (string "native-continuation " sid " " (ks ki) " static")))))
+              (++ ki))
+            (if (empty? spcs) nil (put cont-by-id sid spcs))))
+        (++ ei))))
   # Structurally identical descriptors are emitted ONCE and attach to every
   # matching definition at run time, so the selected PC set must be a
   # function of the structural key alone -- not of the id that happened to

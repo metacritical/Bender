@@ -1,5 +1,5 @@
 # AI-authored: linalg wiring, loaded last (after device, rng, tensor, shape,
-# elementwise, gemm, graph, batch). See docs/internals/linalg-design.md.
+# elementwise, gemm, graph, batch, bprog). See docs/internals/linalg-design.md.
 
 (put la-late :eval linalg/eval)
 (put la-late :node la-node)
