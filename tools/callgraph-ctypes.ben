@@ -46,7 +46,11 @@
     # is a contract; the emitted wrapper guards it and panics loudly.
     :tuple true :pointer true :string true :keyword true :symbol true
     :bool true :table true :struct true :buffer true :fiber true
-    :function true :cfunction true :abstract true})
+    :function true :cfunction true :abstract true
+    # AI-authored: typed float arrays (core/tvec f64/f32). Not a Tier-A ABI
+    # type (inference sees :unknown); frame-executor loop strips specialize
+    # on them behind a run-time kind check (tools/native-typed-arrays.ben).
+    :f64-array true :f32-array true})
 # Full C primitive width set (step 13/width): 64-bit is the default
 # integer (:long); narrower widths are opt-in contracts honored at the
 # FFI boundary; casts are automatic (C implicit conversion).
@@ -63,7 +67,8 @@
     :u32 :u32 :uint32 :u32
     :u16 :u16 :uint16 :u16
     :u8 :u8 :uint8 :u8
-    :f64 :double :f32 :float})
+    :f64 :double :f32 :float
+    :double-array :f64-array :float-array :f32-array})
 (def int-hints
   @{:long true :i32 true :i16 true :i8 true
     :u64 true :u32 true :u16 true :u8 true})

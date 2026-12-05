@@ -162,6 +162,33 @@
     (++ pc))
   {:optypes optypes :before before :after after :exits exits :latch (after l)})
 
+# AI-authored typed float array receivers: a receiver slot that
+# tools/native-typed-arrays.ben expects to hold an f64/f32 core/tvec (dynamic
+# :native-typed-array-slots: pc -> slot -> kind, bound per definition by
+# callgraph-executors; the header pc's state applies, as receivers are never
+# written in the region)
+# takes that kind instead of :seq/:arr, unless a call1 uses it (a tvec callee
+# is a real call, not the container fast path). Written without
+# gensym-producing macros: this module is loaded for every strip.
+(defn- typed-receivers [rows h l out]
+  (def typed-at (dyn :native-typed-array-slots))
+  (def typed (if typed-at (typed-at h) nil))
+  (if (nil? typed) out
+    (do
+      (def called @{})
+      (var pc h)
+      (while (<= pc l)
+        (if (= 'call1 ((rows pc) :op)) (put called (((rows pc) :args) 1) true))
+        (++ pc))
+      (def ks (keys out))
+      (var i 0)
+      (while (< i (length ks))
+        (def s (ks i))
+        (def k (typed s))
+        (if (if (if (= k :f64) true (= k :f32)) (nil? (called s)) false) (put out s k))
+        (++ i))
+      out)))
+
 (defn- receivers [rows h l]
   # Container slots of the region's array ops (:arr wins over :seq).
   (def out @{})
@@ -177,7 +204,7 @@
   (while (<= pc l)
     (each s ((rows pc) :defs) (check (nil? (out s)) :receiver-written))
     (++ pc))
-  out)
+  (typed-receivers rows h l out))
 
 (defn- solve [d rows h l]
   (def guards (receivers rows h l))
@@ -225,7 +252,8 @@
     (each e (pass :exits) (each [s t] (pairs (e 2)) (note s t))))
   (each [s t] (pairs (solved :guards)) (note s t))
   (def recv @{})
-  (each [s t] (pairs (solved :guards)) (if (if (= t :arr) true (= t :seq)) (put recv s t)))
+  (each [s t] (pairs (solved :guards))
+    (if (if (= t :arr) true (if (= t :seq) true (if (= t :f64) true (= t :f32)))) (put recv s t)))
   (var calls false)
   (set pc h)
   (while (<= pc l) (if (= 'call1 ((rows pc) :op)) (set calls true)) (++ pc))

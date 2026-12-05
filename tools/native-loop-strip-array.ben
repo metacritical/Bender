@@ -37,12 +37,14 @@
   "Receiver guards and element pointer/count setup (after the slot guards)."
   [out p]
   (def recv (p :receivers))
-  (each slot (sort (keys recv))
+  # Typed (:f64/:f32) receivers are set up by tools/native-loop-strip-typed.ben.
+  (def boxed (sort (filter (fn [slot] (if (= :arr (recv slot)) true (= :seq (recv slot)))) (keys recv))))
+  (each slot boxed
     (def v (string "s[" slot "]"))
     (if (= :arr (recv slot))
       (out "if (!bender_checktype(" v ", BENDER_ARRAY)) NXLS_RETURN(-1);")
       (out "if (!bender_checktype(" v ", BENDER_ARRAY) && !bender_checktype(" v ", BENDER_TUPLE)) NXLS_RETURN(-1);")))
-  (each slot (sort (keys recv))
+  (each slot boxed
     (def v (string "s[" slot "]"))
     (out "const Bender *" (elems slot) "; int32_t " (cnt slot) ";")
     (out "if (bender_checktype(" v ", BENDER_ARRAY)) { " (elems slot) " = bender_unwrap_array(" v ")->data; "

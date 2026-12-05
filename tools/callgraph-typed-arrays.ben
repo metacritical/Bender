@@ -1,0 +1,48 @@
+# tools/callgraph-typed-arrays.ben -- AI-authored hook from the executor tier
+# (tools/callgraph-executors.ben) to the typed float array kind analysis
+# (tools/native-typed-arrays.ben), whose results steer the loop strips'
+# typed-receiver specialization (docs/internals/typed-arrays.md).
+#
+# The analysis module is loaded only when some definition carries a
+# :f64-array/:f32-array hint or calls double-array/float-array. This module is
+# loaded for every program, so it avoids gensym-producing macros: other
+# programs keep every emitted byte (test-callgraph-golden).
+
+(defn- typed-kw? [k] (if (= k :f64-array) true (= k :f32-array)))
+
+(defn- wanted? [defs name-maps]
+  (var want false)
+  (var i 0)
+  (while (< i (length defs))
+    (def h (get (get defs i) :hint))
+    (if (dictionary? h)
+      (do
+        (if (typed-kw? (get h :returns)) (set want true))
+        (def ps (get h :params))
+        (if (indexed? ps)
+          (do (var j 0)
+            (while (< j (length ps)) (if (typed-kw? (get ps j)) (set want true)) (++ j))))))
+    (++ i))
+  (var m 0)
+  (while (< m (length name-maps))
+    (def vs (values (get name-maps m)))
+    (var j 0)
+    (while (< j (length vs))
+      (def names (values (get vs j)))
+      (var q 0)
+      (while (< q (length names))
+        (if (= (get names q) "double-array") (set want true))
+        (if (= (get names q) "float-array") (set want true))
+        (++ q))
+      (++ j))
+    (++ m))
+  want)
+
+(defn kinds
+  `Definition id -> pc -> slot -> :f64|:f32, or nil when the program has no
+  typed float arrays. name-maps: id -> {pc -> core/extern cfunction name}
+  tables; load: (load "file.ben") -> module env.`
+  [defs call-map name-maps load]
+  (if (wanted? defs name-maps)
+    ((((load "native-typed-arrays.ben") 'analyze) :value) defs call-map name-maps)
+    nil))

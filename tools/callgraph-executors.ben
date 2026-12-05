@@ -10,6 +10,7 @@
 (import ./callgraph-ctypes :prefix "")
 (import ./loop-executor :as loop-executor)
 (import ./loop-executor-call :as call-ladder)
+(import ./callgraph-typed-arrays :as typed-arrays)
 
 # AI-authored: mutable captured-state plan loads only on explicit opt-in.
 (def- captured-source-file (dyn :current-file))
@@ -93,7 +94,6 @@
       (set s4c-env (dofile (string dir "native-spec-cfun.ben")))
       s4c-env)))
 (defn- s4c-fn [sym] (get (get (s4c-module) sym) :value))
-
 (defn emit-executors
   `With BENDER_NATIVE_EXECUTORS=1, select and emit Tier-B executors into
   cout and write their manifests under outdir. Returns the emitted ids.`
@@ -432,6 +432,8 @@
              (string (if prev-deferred2 (prev-deferred2 linked) "")
                      (s4c-deferred s4c-kernels linked)))))
     nil)
+  (def typed-kinds (typed-arrays/kinds defs call-map [core-call-map extern-call-map]
+                                       array-region-module))
   (each id executors
     (def info (get defs id))
     (def bucket (if profile-index (get profile-index (info :name)) nil))
@@ -452,7 +454,8 @@
                     (if fusion-site?
                       (((format-fusion 'combined) :value)
                         (if fill-site? ((fill 'emit-site) :value)))
-                      (if fill-site? ((fill 'emit-site) :value)))]
+                      (if fill-site? ((fill 'emit-site) :value)))
+                    :native-typed-array-slots (if typed-kinds (get typed-kinds id) nil)]
           (loop-executor/emit id (info :d)
                             (get cont-by-key (get executor-keys id))
                             (if bucket (fold-receivers bucket)

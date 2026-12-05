@@ -1,0 +1,174 @@
+# AI-authored typed float array kinds for the AOT frame-executor tier.
+#
+# A typed float array is a core/tvec of kind f64 or f32 (double-array,
+# float-array, tvec/new :f64 ...): raw contiguous elements, no boxing. This
+# module only decides WHERE the native loop strips specialize on such arrays;
+# it never proves anything. Every specialization re-checks the receiver's
+# abstract type and element kind at strip entry and falls back to the boxed
+# path when the check fails, so a wrong kind here only costs speed.
+#
+# Sources of a slot's element kind, per definition id:
+#  - hints: (defn f {:hint {:params [:f64-array :long] :returns :f64-array}} ...)
+#    (:f32-array likewise; :double-array / :float-array are aliases);
+#  - constructor calls: double-array, float-array (core cfunctions);
+#  - moves (movn) of a typed slot;
+#  - calls between compiled definitions: an unhinted parameter takes the kind
+#    every known call site passes; a call's result takes the callee's return
+#    kind (its hint, or the kind every `ret` agrees on, through tail calls).
+# A slot is typed only if every definition of it in the function agrees
+# (flow-insensitive; a parameter's entry value counts as a definition).
+(import ./native-tvec-decode :as dec)
+
+(def hint-kinds {:f64-array :f64 :f32-array :f32})
+(def constructor-kinds {"double-array" :f64 "float-array" :f32})
+
+(defn- param-hints [h]
+  (def out @[])
+  (if (dictionary? h)
+    (if (indexed? (h :params))
+      (each p (h :params) (array/push out (hint-kinds p)))))
+  out)
+
+(defn- rows-of [d]
+  (def n (length (or (d :bytecode) [])))
+  (def rows @[])
+  (var ok true)
+  (var pc 0)
+  (while (and ok (< pc n))
+    (def r (try (dec/decode d pc) ([_] nil)))
+    (if r (array/push rows r) (set ok false))
+    (++ pc))
+  (if ok rows nil))
+
+(defn- push-args [rows pc]
+  # Slots pushed for the call at pc (push/push2/push3 since the previous
+  # call); nil when the arguments cannot be read (pusha, a jump target).
+  (def args @[])
+  (var k (- pc 1))
+  (var done false)
+  (var ok true)
+  (while (and (not done) (>= k 0))
+    (def op ((rows k) :op))
+    (case op
+      'push (array/insert args 0 ;((rows k) :args))
+      'push2 (array/insert args 0 ;((rows k) :args))
+      'push3 (array/insert args 0 ;((rows k) :args))
+      'pusha (do (set ok false) (set done true))
+      (if (or (= op 'call) (= op 'tcall) (= op 'call1) (= op 'callk) (= op 'calli))
+        (set done true)))
+    (-- k))
+  (if ok args nil))
+
+(defn analyze
+  `Map definition id -> @{pc @{slot :f64|:f32}}: before pc, the slot holds
+  that typed float array kind on every path. defs: id -> @{:d :hint};
+  call-map: id -> {pc -> callee id}; extern-maps: tables id -> {pc -> core
+  or extern cfunction name}.`
+  [defs call-map extern-maps]
+  (def n (length defs))
+  (def rows (map (fn [info] (rows-of (info :d))) defs))
+  (def hinted-params (map (fn [info] (param-hints (info :hint))) defs))
+  (def hinted-rets (map (fn [info] (if (dictionary? (info :hint)) (hint-kinds ((info :hint) :returns)) nil)) defs))
+  (def params (map (fn [h] (array/slice h)) hinted-params))
+  (def rets (array/slice hinted-rets))
+  (def kinds (array/new-filled n nil))
+  (defn callee-name [id pc]
+    (var nm nil)
+    (each m extern-maps (if (nil? nm) (set nm (get (get m id) pc))))
+    nm)
+  (defn call-kind [id pc]
+    (def tid (get (get call-map id) pc))
+    (if tid (rets tid) (constructor-kinds (callee-name id pc))))
+  (defn slot-kinds [id]
+    # Forward dataflow: pc -> {slot kind} before the pc; a join keeps a slot
+    # only where both sides agree.
+    (def rs (rows id))
+    (def at @{})
+    (when rs
+      (def entry @{})
+      (def arity (or (get-in defs [id :d :arity]) 0))
+      (for i 0 arity (if (get (params id) i) (put entry i (get (params id) i))))
+      (put at 0 entry)
+      (var changed true)
+      (var rounds 0)
+      (while (and changed (< rounds 64))
+        (set changed false)
+        (++ rounds)
+        (each r rs
+          (def st (at (r :pc)))
+          (when st
+            (def out (table/clone st))
+            (def op (r :op))
+            (each s (r :defs)
+              (def k (case op
+                       'movn (st ((r :uses) 0))
+                       'call (call-kind id (r :pc))
+                       'call1 (call-kind id (r :pc))
+                       'callk (call-kind id (r :pc))
+                       'calli (call-kind id (r :pc))
+                       nil))
+              (put out s k))
+            (each s (r :may-defs) (put out s nil))
+            (each succ (r :successors)
+              (def old (at succ))
+              (def new (if old
+                         (do (def j @{})
+                           (eachp [s k] old (if (= k (out s)) (put j s k)))
+                           j)
+                         out))
+              (unless (and old (deep= old new))
+                (put at succ new)
+                (set changed true)))))))
+    at)
+  (var changed true)
+  (var rounds 0)
+  (while (and changed (< rounds 32))
+    (set changed false)
+    (++ rounds)
+    (def seen-args (map (fn [_] @{}) defs))
+    (for id 0 n
+      (def k (slot-kinds id))
+      (put kinds id k)
+      (def rs (rows id))
+      (when rs
+        (var rk :none)
+        (each r rs
+          (def op (r :op))
+          (def pc (r :pc))
+          (def tid (get (get call-map id) pc))
+          (when tid
+            # callk/calli take a constant/immediate argument: no kind.
+            (def args (if (= op 'call1) [((r :args) 2)]
+                        (if (or (= op 'call) (= op 'tcall)) (push-args rs pc) nil)))
+            (if args
+              (for i 0 (length args)
+                (def t (seen-args tid))
+                (def ak (get (k pc) (args i)))
+                (put t i (if (has-key? t i) (if (= (t i) ak) ak nil) ak)))
+              (put (seen-args tid) :opaque true)))
+          (def rv (case op 'ret (get (k pc) ((r :args) 0)) 'retn nil 'tcall (if tid (rets tid) nil) :skip))
+          (if (not= rv :skip) (set rk (if (= rk :none) rv (if (= rk rv) rk nil)))))
+        (when (nil? (hinted-rets id))
+          (def nr (if (= rk :none) nil rk))
+          (when (not= nr (rets id)) (put rets id nr) (set changed true)))))
+    # Unhinted parameters: the kind every known call site passes. A function
+    # with no known call site keeps its hints only.
+    (for tid 0 n
+      (def t (seen-args tid))
+      (def arity (or (get-in defs [tid :d :arity]) 0))
+      (def np (array/slice (hinted-params tid)))
+      (for i 0 arity
+        (if (nil? (get np i))
+          (put np i (if (or (t :opaque) (not (has-key? t i))) nil (t i)))))
+      (unless (deep= np (params tid)) (put params tid np) (set changed true))))
+  (def out @{})
+  (def log (= "1" (os/getenv "BENDER_NATIVE_LOOP_STRIP_LOG")))
+  (for id 0 n
+    (def at (kinds id))
+    (def typed @{})
+    (if at (eachp [pc st] at (eachp [s k] st (if k (put typed s k)))))
+    (unless (empty? typed)
+      (put out id at)
+      (if log (eprint "typed-array " (or (get-in defs [id :d :name]) "<anonymous>") " "
+                      (string/join (map |(string $ ":" (typed $)) (sort (keys typed))) " ")))))
+  out)

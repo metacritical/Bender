@@ -39,6 +39,7 @@ static void *tv_unmarshal(BenderMarshalContext *ctx) {
     if (bytes) {
         tv_bytes_copy(v->data, ctx->data, (size_t)length, z);
         ctx->data += bytes;
+        tv_foreign_note(v);
     }
     return v;
 }

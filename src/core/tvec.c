@@ -92,7 +92,7 @@ static BenderTVec *tv_new(int kind, int64_t n) {
 #endif
     if (!b->base) { bender_free(b); bender_panicf("tvec: cannot allocate %u bytes", (uint64_t)bytes); }
     v->block = b; v->data = (void *)(((uintptr_t)b->base + 63) & ~(uintptr_t)63);
-    v->length = n; v->kind = (uint8_t)kind;
+    v->length = n; v->kind = (uint8_t)kind; v->foreign_nan = 0;
     bender_gcpressure(bytes);
     return v;
 }
@@ -102,6 +102,7 @@ static BenderTVec *tv_new(int kind, int64_t n) {
 #define TV_WIDE_ADVICE "; cannot represent exactly as a number"
 #endif
 #include "tvec_load.h"
+#include "tvec_foreign.h"
 static Bender tv_load(BenderTVec *v, int64_t i, int boxed) {
     Bender out;
     if (!boxed && tv_try_load(v, i, &out)) return out;
@@ -201,7 +202,7 @@ BENDER_CORE_FN(tv_cfill,"(tvec/fill v x &opt start end)","Fill a range.") {
 BENDER_CORE_FN(tv_ccopy,"(tvec/copy dst dpos src spos n)","Copy elements with overlap support.") {
     bender_fixarity(argc,5); BenderTVec *d=TV(0), *s=TV(2); int64_t di=tv_integer(argv[1]), si=tv_integer(argv[3]), n=tv_integer(argv[4]);
     if(d->kind!=s->kind || di<0 || si<0 || n<0 || di>d->length || si>s->length || n>d->length-di || n>s->length-si) bender_panic("tvec/copy: incompatible kind or invalid bounds");
-    size_t z=tv_sizes[d->kind]; memmove((char *)d->data+(size_t)di*z,(char *)s->data+(size_t)si*z,(size_t)n*z); return argv[0];
+    size_t z=tv_sizes[d->kind]; memmove((char *)d->data+(size_t)di*z,(char *)s->data+(size_t)si*z,(size_t)n*z); if(n) tv_foreign_inherit(d,s); return argv[0];
 }
 static BenderTVec *tv_convert(BenderTVec *v,int k);
 BENDER_CORE_FN(tv_cfrom,"(tvec/from kind xs)","Copy an array, tuple or typed vector using store conversion rules.") {

@@ -1,0 +1,215 @@
+# AI-authored differential workload for typed float array loop strips and
+# their vectorizable kernels (tools/native-loop-strip-typed.ben,
+# tools/native-loop-strip-vector.ben, tools/native-typed-arrays.ben). The
+# strip image, the strip-disabled image and the interpreter must print
+# byte-identical output: doubles as raw IEEE bits, errors as messages.
+#
+# NaN note: when BOTH operands of one operation are NaNs with different bits,
+# which one propagates follows the C compiler's operand order (AArch64
+# returns the first), in the VM as in native code; such pairs are avoided.
+# Every NaN that meets another NaN below is the canonical quiet NaN.
+
+(defn bits [x]
+  (def b @"")
+  (buffer/push-float64 b :le x)
+  (string/join (map |(string/format "%02x" $) (reverse b)) ""))
+
+(defn show [x]
+  (cond
+    (number? x) (bits x)
+    (= :core/tvec (type x)) (string (tvec/kind x) "[" (string/join (map show (tvec/to-array x)) " ") "]")
+    (indexed? x) (string "[" (string/join (map show x) " ") "]")
+    (string/format "%q" x)))
+
+(defn line [& xs] (print (string/join (map show xs) " ")))
+
+(defn outcome [f & args]
+  (try (f ;args)
+    ([e] [:error (string (peg/replace-all ~(* "0x" (some (range "09" "AF" "af"))) "0x?" (string e)))])))
+
+# --- kernels -------------------------------------------------------------
+(defn axpy {:hint {:params [:f64-array :f64-array :f64-array :double :long]}} [a b d c n]
+  (for i 0 n (put a i (+ (* (get b i) c) (get d i))))
+  a)
+
+(defn gemm {:hint {:params [:f64-array :f64-array :f64-array :long]}} [cm am bm n]
+  (for i 0 n
+    (def ci (* i n))
+    (for k 0 n
+      (def aik (get am (+ ci k)))
+      (def bk (* k n))
+      (for j 0 n
+        (def idx (+ ci j))
+        (put cm idx (+ (get cm idx) (* aik (get bm (+ bk j))))))))
+  cm)
+
+(defn dot {:hint {:params [:f64-array :f64-array :long] :returns :double}} [a b n]
+  (var s 0)
+  (for i 0 n (set s (+ s (* (get a i) (get b i)))))
+  s)
+
+(defn mul32 {:hint {:params [:f32-array :f32-array :f32-array :long]}} [a b c n]
+  (for i 0 n (put a i (* (get b i) (get c i))))
+  a)
+
+(defn axpy32 {:hint {:params [:f32-array :f32-array :f32-array :double :long]}} [a b d c n]
+  (for i 0 n (put a i (+ (* (get b i) c) (get d i))))
+  a)
+
+(defn gemm32 {:hint {:params [:f32-array :f32-array :f32-array :long]}} [cm am bm n]
+  (for i 0 n
+    (def ci (* i n))
+    (for k 0 n
+      (def aik (get am (+ ci k)))
+      (def bk (* k n))
+      (for j 0 n
+        (def idx (+ ci j))
+        (put cm idx (+ (get cm idx) (* aik (get bm (+ bk j))))))))
+  cm)
+
+# f64 destination from an f32 source, iv used as a value, an immediate offset.
+(defn mixed {:hint {:params [:f64-array :f32-array :long]}} [a b n]
+  (for i 0 n (put a i (+ (* i 0.5) (get b (+ i 1)))))
+  a)
+
+# Shifted copy within possibly the same array: different index expressions.
+(defn shift! {:hint {:params [:f64-array :f64-array :long :long]}} [dst src off n]
+  (for i 0 n (put dst (+ off i) (* 2 (get src i))))
+  dst)
+
+# Unhinted: kinds come from the constructor calls in the caller.
+(defn scale! [a b s n]
+  (for i 0 n (put a i (/ (get b i) s)))
+  a)
+(defn scaled [n s]
+  (def a (double-array n))
+  (def b (double-array n))
+  (for i 0 n (put b i (- (* i 3) 7)))
+  (scale! a b s n))
+
+# A while loop from an arbitrary start (fractional, negative, -0.0, NaN).
+(defn from-k {:hint {:params [:f64-array :f64-array :double :double]}} [a b k0 n]
+  (var i k0)
+  (while (< i n) (put a i (* 2 (get b i))) (++ i))
+  [a i])
+
+(defn specials []
+  (def nan (/ 0 0))
+  (def inf (/ 1 0))
+  (def ninf (/ -1 0))
+  (def nz (/ -1 inf))
+  (def sub (* 4.9406564584124654e-324 3))
+  (def nsub (- 0 (* 4.9406564584124654e-324 7)))
+  @[nz nan inf ninf sub nsub 1e308 -1e308 0.1 -3.5 1e-310 2.2250738585072014e-308])
+
+(defn filled [n f] (def a (double-array n)) (for i 0 n (put a i (f i))) a)
+(defn filled32 [n f] (def a (float-array n)) (for i 0 n (put a i (f i))) a)
+
+(defn run []
+  (def sp (specials))
+  (def ns (length sp))
+  (defn val [i salt] (if (= 0 (% (+ i salt) 5)) (sp (% (+ i salt) ns)) (- (* (% (* i 37) 101) 0.37) 11)))
+  # Element-wise, odd lengths, specials (NaN partner of a NaN is canonical).
+  (each n [0 1 3 7 8 9 31 1001 10007]
+    (def b (filled n |(val $ 0)))
+    (def d (filled n |(val $ 2)))
+    (def a (double-array n))
+    (line :axpy n (axpy a b d 2.5 n))
+    (line :axpy-neg n (axpy a b d -0.0 n))
+    (line :axpy-nan n (axpy a b d (sp 1) n))
+    (line :dot n (dot b d n))
+    (def b32 (filled32 n |(val $ 1)))
+    (def c32 (filled32 n |(val $ 3)))
+    (def a32 (float-array n))
+    (line :mul32 n (mul32 a32 b32 c32 n))
+    (line :axpy32 n (axpy32 a32 b32 c32 1.1 n))
+    (def m (double-array n))
+    (line :mixed n (outcome mixed m b32 (max 0 (- n 1))))
+    (line :scaled n (scaled n 3) (scaled n -0.0)))
+  # GEMM i-k-j (n odd and even, specials in both operands).
+  (each n [0 1 3 7 16 33]
+    (def am (filled (* n n) |(val $ 1)))
+    (def bm (filled (* n n) |(val $ 4)))
+    (line :gemm n (gemm (double-array (* n n)) am bm n))
+    (def am32 (filled32 (* n n) |(val $ 1)))
+    (def bm32 (filled32 (* n n) |(val $ 4)))
+    (line :gemm32 n (gemm32 (float-array (* n n)) am32 bm32 n)))
+  # Aliasing: the same tvec as several params, and shifted self copies.
+  (def base (filled 40 |(- (* $ 1.5) 9)))
+  (def x (tvec/slice base))
+  (line :alias-aaa (axpy x x x 0.5 40))
+  (def y (tvec/slice base))
+  (line :alias-aba (axpy y base y 3 40))
+  (each off [-3 -1 0 1 2 5]
+    (def z (tvec/slice base))
+    (line :shift off (outcome shift! z z (max 0 off) (- 40 (math/abs off)))))
+  (line :shift-other (shift! (double-array 50) base 3 40) (shift! (double-array 50) base 9.0 30))
+  (def z2 (tvec/slice base))
+  (line :shift-up (outcome shift! z2 z2 1 39))
+  (line :gemm-alias (outcome gemm (filled 16 |(* $ 0.25)) (filled 16 |(- $ 3)) (filled 16 |(* $ $)) 4))
+  (def sq (filled 16 |(* $ 0.5)))
+  (line :gemm-self (outcome gemm sq sq sq 4))
+  # Out-of-range and bad keys: exact errors, partial writes.
+  (each n [41 45 100]
+    (def a (double-array 40))
+    (line :oob n (outcome axpy a base base 1 n) a))
+  (line :oob-dst (outcome axpy (double-array 20) base base 1 40))
+  (each k0 [0 (sp 0) -1 -3 0.5 2.5 (sp 1) 38 39 40]
+    (each n [10 40 40.5 41 (sp 2) (sp 1)]
+      (def a (double-array 40))
+      (line :from-k k0 n (outcome from-k a base k0 n))))
+  (line :shift-oob (outcome shift! (double-array 10) base 5 10))
+  (line :shift-neg (outcome shift! (double-array 10) base -2 10))
+  # Wrong-typed arguments: the boxed path handles them.
+  (def arr (map |(- (* $ 1.5) 9) (range 12)))
+  (line :wrong-array (outcome axpy (array/new-filled 12 0) arr arr 2 12))
+  (line :wrong-tuple (outcome axpy (double-array 12) (tuple ;arr) (double-array arr) 2 12))
+  (line :wrong-kind (outcome axpy (double-array 12) (float-array arr) (double-array arr) 2 12))
+  (line :wrong-kind32 (outcome mul32 (float-array 12) (double-array arr) (float-array arr) 12))
+  (line :wrong-int (outcome axpy (long-array 12) (double-array arr) (double-array arr) 2 12))
+  (line :wrong-elem (outcome axpy @[1 2 3 4 5 6 7 8 9 10] @[1 2 3 "x" 5 6 7 8 9 10] (double-array 10) 2 10))
+  (line :wrong-scalar (outcome axpy (double-array 12) (double-array arr) (double-array arr) "s" 12))
+  # Foreign NaN bits (from raw bytes): loads canonicalize, kernels step aside.
+  (defn push32 [buf u] (for k 0 4 (buffer/push-byte buf (% (math/floor (/ u (math/pow 256 k))) 256))))
+  (def raw @"")
+  (each [hi lo] [[0x7FF40000 1] [0x7FF00000 1] [0xFFF80000 0] [0x7FF80000 0] [0x3FF00000 0]]
+    (push32 raw lo) (push32 raw hi))
+  (def fb (tvec/from-buffer :f64 raw))
+  (def fbs (tvec/slice (tvec/from-buffer :f64 (buffer (string/repeat raw 4)))))
+  (line :foreign (axpy (double-array 5) fb (double-array 5) 1 5) (axpy (double-array 20) fbs (double-array 20 1) 1 20))
+  (line :foreign-copy (axpy (double-array 20) (filled 20 |(* $ 1)) fbs 0 20))
+  (def raw32 @"")
+  (each u [0x7FA00001 0x7FC40000 0xFFC00000 0x7F800001 0x3F800000 0x00000001]
+    (push32 raw32 u))
+  (def f32s (tvec/from-buffer :f32 (buffer (string/repeat raw32 3))))
+  (line :foreign32 (mul32 (float-array 18) f32s (float-array 18 1) 18)
+        (axpy32 (float-array 18) f32s (float-array 18 2) 1 18))
+  # Quantum parks inside kernels and strips: two ev tasks, timeslice on.
+  (ev/timeslice true)
+  (def log @[])
+  (defn note [id]
+    (if (= (get (last log) 0) id)
+      (put (last log) 1 (+ 1 ((last log) 1)))
+      (array/push log @[id 1])))
+  (def done (ev/chan 4))
+  (def big (filled 30011 |(- (* (% (* $ 37) 101) 0.37) 11)))
+  (def big2 (filled 30011 |(/ (% (* $ 13) 31) 7)))
+  (ev/go (fn []
+    (var acc 0)
+    (for j 0 12
+      (note :a)
+      (def out (double-array 30011))
+      (axpy out big big2 (+ 0.5 j) (- 30011 (* j 977)))
+      (+= acc (out (* j 1000)))
+      (+= acc (dot big2 out (+ 5000 (* j 2000))))
+      (def m (+ 20 j))
+      (def cm (gemm (double-array (* m m)) big big2 m))
+      (+= acc (get cm (- (* m m) 1))))
+    (ev/give done [:a acc])))
+  (ev/go (fn []
+    (for i 0 50000 (note :b))
+    (ev/give done [:b 50000])))
+  (def finished @[(ev/take done) (ev/take done)])
+  (line :quantum finished (length log) log))
+
+(run)

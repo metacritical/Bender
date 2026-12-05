@@ -16,6 +16,7 @@ BENDER_CORE_FN(tv_cslice,"(tvec/slice v &opt start end)","Copy using array/slice
     BenderTVec *r = tv_new(v->kind, b - a);
     size_t z = tv_sizes[v->kind];
     memcpy(r->data, (char *)v->data + (size_t)a * z, (size_t)(b - a) * z);
+    tv_foreign_inherit(r, v);
     return bender_wrap_abstract(r);
 }
 BENDER_CORE_FN(tv_creverse,"(tvec/reverse! v)","Reverse in place and return v.") {
@@ -152,6 +153,7 @@ static BenderTVec *tv_convert(BenderTVec *v, int k) {
     BenderTVec *r = tv_new(k, v->length);
     if (k == v->kind) {
         memcpy(r->data, v->data, (size_t)v->length * tv_sizes[k]);
+        tv_foreign_inherit(r, v);
     } else {
         for (int64_t i = 0; i < v->length; i++) {
             if (v->kind < TV_F32 && k < TV_F32) tv_convert_integer(r, v, i);
@@ -194,6 +196,7 @@ BENDER_CORE_FN(tv_cfrombuffer,"(tvec/from-buffer kind buf)","Copy raw little-end
     if ((size_t)b->count % z) bender_panic("tvec/from-buffer: invalid byte length");
     BenderTVec *v = tv_new(k, b->count / z);
     tv_bytes_copy(v->data, b->data, (size_t)v->length, z);
+    tv_foreign_note(v);
     return bender_wrap_abstract(v);
 }
 static Bender tv_constructor(int argc, Bender *argv, int kind) {

@@ -1,0 +1,114 @@
+# AI-authored differential suite for typed float arrays in the AOT loop
+# strips: typed receivers (tools/native-loop-strip-typed.ben), vectorizable
+# kernels (tools/native-loop-strip-vector.ben) and the kind analysis
+# (tools/native-typed-arrays.ben). Design: docs/internals/typed-arrays.md.
+#
+# The workload test/fixtures/native-typed-arrays.ben runs element-wise loops,
+# GEMM in i-k-j order and dot products over f64/f32 typed arrays with NaN,
+# inf, -0.0 and subnormal values, lengths 0, 1, 3, 7, ... 10007, aliasing
+# arguments, out-of-range keys, wrong-typed arguments, foreign NaN bits and
+# quantum parks inside kernels (two ev tasks, timeslice on). It prints
+# doubles as raw IEEE bits. Three runs must print byte-identical output: an
+# AOT image with the strips, one emitted with BENDER_NATIVE_LOOP_STRIP=0 and
+# the interpreter. Where the strips compile (clang, arm64) a test-only probe
+# also proves that the kernels ran and that quanta interrupted them.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def root (scratch-dir (string (or (os/getenv "BENDER_AOT_TEST_ROOT")
+                                   (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
+                               "/bender-native-typed-arrays-" (os/getpid))))
+(def fixture "test/fixtures/native-typed-arrays.ben")
+(def cc (os/getenv "CC" "cc"))
+(def run-env (merge @{} (os/environ)
+                    {"BENDER_NO_PROFILE" "1" "BENDER_SCHED_FAIRTICK" "0"
+                     "XDG_CACHE_HOME" (or (os/getenv "XDG_CACHE_HOME") root)}))
+
+(defn sh-run
+  "Run argv with env, stdout/stderr to files; return [code stdout stderr]."
+  [argv env tag]
+  (def out (string root "/" tag ".out"))
+  (def err (string root "/" tag ".err"))
+  (def fout (file/open out :w))
+  (def ferr (file/open err :w))
+  (def code (os/execute argv :ep (merge env {:out fout :err ferr})))
+  (file/close fout)
+  (file/close ferr)
+  [code (string (slurp out)) (string (slurp err))])
+
+(defn build [arm switch]
+  (def base (string root "/" arm))
+  (def env (merge run-env {"BENDER_NATIVE_EXECUTORS" "1"
+                           "BENDER_NATIVE_LOOP_STRIP" switch
+                           "BENDER_NATIVE_LOOP_STRIP_LOG" "1"}))
+  (def [code _ log] (sh-run ["./build/bender" "--aot" fixture "--native" "--no-auto-pgo"
+                             "--no-jit" "-c" "-o" base] env (string arm "-aot")))
+  (assert (= 0 code) (string arm ": AOT C emission succeeds\n" log))
+  (def [ccode _ cerr]
+    (sh-run [cc "-std=c99" "-O2" "-fno-fast-math" "-ffp-contract=off"
+             "-DBENDER_NATIVE_EXECUTORS" "-DBENDER_AOT_NATIVE_INIT"
+             "-DBENDER_NATIVE_LOOP_STRIP_PROBE"
+             "-Ibuild" "-Isrc/include" "-iquote" "src/core" "-Isrc/conf"
+             (string base ".c") (string base "-native/native.c") "build/libbender.a"
+             "-lm" "-ldl" "-lpthread" "-o" (string base "-bin")]
+            run-env (string arm "-cc")))
+  (assert (= 0 ccode) (string arm ": image compiles\n" cerr))
+  {:log log :c (string (slurp (string base "-native/native.c"))) :bin (string base "-bin")
+   :executors (string (slurp (string base "-native/native-executors.txt")))})
+
+(def on (build "on" "1"))
+(def off (build "off" "0"))
+
+# Kind analysis and planner verdicts are platform independent.
+(each [name slots] [["axpy" "0:f64 1:f64 2:f64"] ["gemm32" "0:f32 1:f32 2:f32"]
+                    ["mixed" "0:f64 1:f32"] ["scale!" "0:f64 1:f64"] ["scaled" "2:f64 3:f64"]]
+  (assert (string/find (string "typed-array " name " " slots "\n") (on :log))
+          (string "typed-array kinds of " name)))
+(each name ["axpy" "gemm" "dot" "mul32" "axpy32" "gemm32" "mixed" "shift!" "scale!" "scaled" "from-k"]
+  (assert (peg/find ~(* "loop-vector " ,name " " :d+ ".." :d+ " admitted") (on :log))
+          (string "kernel admitted for " name)))
+(assert (= 11 (length (string/find-all "Vectorizable kernel of the typed loop strip" (on :c))))
+        "eleven kernels emitted")
+(assert (empty? (string/find-all "nxls_tv_(" (off :c))) "BENDER_NATIVE_LOOP_STRIP=0 emits no typed strip")
+
+(def [con oon eon] (sh-run [(on :bin)] run-env "on-run"))
+(def [coff ooff eoff] (sh-run [(off :bin)] run-env "off-run"))
+(def [cvm ovm evm] (sh-run ["./build/bender" fixture] run-env "vm-run"))
+(assert (= 0 con) (string "strip image runs\n" eon))
+(assert (= 0 coff) (string "no-strip image runs\n" eoff))
+(assert (= 0 cvm) (string "interpreter runs\n" evm))
+(assert (> (length oon) 1000000) "workload printed its results")
+
+(defn first-diff [a b]
+  (def la (string/split "\n" a))
+  (def lb (string/split "\n" b))
+  (def i (find |(not= (get la $) (get lb $)) (range (max (length la) (length lb)))))
+  (if i (string "\n  line " (+ i 1) "\n  a: " (string/slice (get la i "") 0 (min 400 (length (get la i ""))))
+                "\n  b: " (string/slice (get lb i "") 0 (min 400 (length (get lb i ""))))) ""))
+(assert (= oon ooff) (string "strip and no-strip images print identical bits" (first-diff oon ooff)))
+(assert (= oon ovm) (string "strip image and interpreter print identical bits" (first-diff oon ovm)))
+
+# Probes (only where the strips compile, i.e. clang on arm64).
+(def executors-live (peg/find ~(* "available " (range "19") :d* " frame executors") eon))
+(defn id-of [name]
+  (def row (find |(= $ (string (first (string/split " " $)) " " name))
+                 (string/split "\n" (on :executors))))
+  (if row (first (string/split " " row)) nil))
+(defn probe [prefix name]
+  (def id (id-of name))
+  (def l (if id (find |(string/has-prefix? (string prefix id "_") $) (string/split "\n" eon)) nil))
+  (if l (let [m (peg/match ~(* (thru "calls=") (number :d+) (thru "iterations=") (number :d+)) l)] m) nil))
+(when (and (= :macos (os/which)) (= :aarch64 (os/arch)) executors-live)
+  (each name ["axpy" "gemm" "dot" "mul32" "axpy32" "gemm32" "mixed" "shift!" "scale!" "scaled" "from-k"]
+    (def p (probe "loop-vector-probe nxlv_nx_" name))
+    (assert p (string name ": kernel probe reported"))
+    (assert (> (p 0) 0) (string name ": kernel ran " (p 0)))
+    (assert (>= (p 1) (* 8 (p 0))) (string name ": kernel iterations " (p 1))))
+  (def strip-axpy (find |(string/has-prefix? (string "loop-strip-probe nxls_nx_" (id-of "axpy") "_") $)
+                        (string/split "\n" eon)))
+  (assert (not (peg/find " interrupts=0" strip-axpy)) (string "quantum expiry interrupted axpy: " strip-axpy))
+  (assert (not (peg/find " refused=0 " strip-axpy)) (string "wrong-typed arguments fell back: " strip-axpy)))
+(assert (not (string/find "loop-vector-probe" eoff)) "no kernel probe without the strips")
+
+(os/execute ["/bin/rm" "-rf" root] :p)
+(end-suite)

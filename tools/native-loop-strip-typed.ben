@@ -1,0 +1,132 @@
+# AI-authored typed float array receivers for the general unboxed loop strip
+# (tools/native-loop-strip.ben; planner tools/native-loop-strip-plan.ben).
+# Loaded only when a plan has a receiver of kind :f64 or :f32, i.e. a slot
+# that tools/native-typed-arrays.ben expects to hold a core/tvec of that
+# element kind.
+#
+# VM semantics reproduced (src/core/vm.c vm_tvec_read / vm_tvec_write,
+# src/core/tvec_index.h, tvec_load.h, tvec_store.h):
+#  - in / get / inim / geti on a tvec: the key must be a number that is an
+#    exact integer in [0, length); the element is loaded with
+#    bender_wrap_number_safe (f32 widened first), i.e. a NaN whose bits 47..50
+#    are not all zero becomes the canonical quiet NaN 0x7FF8000000000000.
+#  - put / puti: same key rule; an f64 element stores the number's bits, an f32
+#    element stores (float)x (round to nearest; the store helper's explicit
+#    overflow branches give the same results as IEEE conversion).
+#  Anything else (bad key, wrong value type, a raise or nil) is left to the
+#  boxed op: the access exits before its PC, publishing the state.
+#
+# Entry: the receiver must be a core/tvec of exactly the planned kind, else
+# the strip is refused (-1) and the boxed path runs. The tvec's data pointer
+# and length are fixed for its lifetime and the receiver slot is never
+# written in the region, so both are read once at entry.
+
+(def- source-file (dyn :current-file))
+
+(defn- layout-text []
+  (def path (with-dyns [:current-file source-file]
+              (module/expand-path "../src/core/tvec_layout.h" ":cur:/:all:")))
+  (try (slurp (string path))
+    ([_] (slurp (string (with-dyns [:current-file source-file]
+                          (module/expand-path "tvec_layout.h" ":cur:/:all:")))))))
+
+(defn typed? [kind] (or (= kind :f64) (= kind :f32)))
+(defn- ctype [kind] (if (= kind :f64) "double" "float"))
+(defn- tvkind [kind] (if (= kind :f64) "TV_F64" "TV_F32"))
+(defn- elems [slot] (string "nxls_e" slot "_"))
+(defn- cnt [slot] (string "nxls_n" slot "_"))
+
+(defn support
+  "File-scope helpers, once per native.c."
+  [out0]
+  (defn out [& xs] (out0 ;(map string xs)))
+  (out "#ifndef NXLS_TYPED_SUPPORT\n#define NXLS_TYPED_SUPPORT\n#include <string.h>\n#include <stdint.h>")
+  (out (layout-text))
+  (out "extern const BenderAbstractType bender_tvec_type;")
+  (out "static inline BenderTVec *nxls_tv_(Bender x, int kind) {")
+  (out "  if (!bender_checktype(x, BENDER_ABSTRACT)) return 0;")
+  (out "  void *p = bender_unwrap_abstract(x);")
+  (out "  if (bender_abstract_type(p) != &bender_tvec_type) return 0;")
+  (out "  return ((BenderTVec *)p)->kind == kind ? (BenderTVec *)p : 0;")
+  (out "}")
+  (out "/* bender_wrap_number_safe of the element (tvec_load.h). */")
+  (out "static inline double nxls_ld_f64_(const double *p, int64_t i) {")
+  (out "  uint64_t u; memcpy(&u, p + i, 8);")
+  (out "  if ((u & 0x7FF7800000000000ull) > 0x7FF0000000000000ull) u = 0x7FF8000000000000ull;")
+  (out "  double x; memcpy(&x, &u, 8); return x;")
+  (out "}")
+  (out "/* Same, for (double)f: quiet the NaN, then canonicalize in float bits. */")
+  (out "static inline double nxls_ld_f32_(const float *p, int64_t i) {")
+  (out "  uint32_t u; memcpy(&u, p + i, 4);")
+  (out "  if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }")
+  (out "  float f; memcpy(&f, &u, 4); return (double)f;")
+  (out "}")
+  (out "#endif"))
+
+(defn entry
+  "Typed receiver guards and data pointer/length setup."
+  [out0 p]
+  (defn out [& xs] (out0 ;(map string xs)))
+  (def recv (p :receivers))
+  (each slot (sort (keys recv))
+    (def kind (recv slot))
+    (when (typed? kind)
+      (def tv (string "nxls_tv" slot "_"))
+      (out "BenderTVec *" tv " = nxls_tv_(s[" slot "], " (tvkind kind) ");")
+      (out "if (!" tv ") NXLS_RETURN(-1);")
+      (out (ctype kind) " *" (elems slot) " = (" (ctype kind) " *)" tv "->data; int64_t "
+           (cnt slot) " = " tv "->length;")
+      (out "(void)" (elems slot) "; (void)" (cnt slot) ";"))))
+
+(defn- index-guard [out key-local recv xb]
+  # tv_fast_index: a number, an exact integer, 0 <= key < length. Quiet
+  # compares fail on NaN; then the int64 conversion is defined.
+  (out "  double nxls_ky_ = " key-local ";")
+  (out "  if (!(__builtin_isgreaterequal(nxls_ky_, 0.0) && __builtin_isless(nxls_ky_, (double)" (cnt recv) "))) goto " xb ";")
+  (out "  int64_t nxls_ix_ = (int64_t)nxls_ky_;")
+  (out "  if ((double)nxls_ix_ != nxls_ky_) goto " xb ";"))
+
+(defn load-expr [kind ptr ix]
+  (string "nxls_ld_" (if (= kind :f64) "f64" "f32") "_(" ptr ", " ix ")"))
+
+(defn plain-load-expr
+  "A load from a receiver without foreign NaN bits (BenderTVec.foreign_nan
+  clear): canonicalization is the identity there."
+  [kind ptr ix]
+  (if (= kind :f64) (string ptr "[" ix "]") (string "(double)" ptr "[" ix "]")))
+
+(defn store-stmt [kind ptr ix val]
+  (if (= kind :f64)
+    (string ptr "[" ix "] = " val ";")
+    (string ptr "[" ix "] = (float)" val ";")))
+
+(defn emit-read
+  "in/get (slot key) or inim/geti (immediate key) from a typed receiver."
+  [out0 p pc row local xb]
+  (defn out [& xs] (out0 ;(map string xs)))
+  (def op (row :op))
+  (def args (row :args))
+  (def recv (args 1))
+  (def kind ((p :receivers) recv))
+  (out "{")
+  (if (or (= op 'inim) (= op 'geti))
+    (do (out "  if ((int64_t)" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
+        (out "  " (local (args 0) :num) " = " (load-expr kind (elems recv) (string (args 2))) ";"))
+    (do (index-guard out (local (args 2) :num) recv xb)
+        (out "  " (local (args 0) :num) " = " (load-expr kind (elems recv) "nxls_ix_") ";")))
+  (out "}"))
+
+(defn emit-write
+  "put (slot key) or puti (immediate key) of a :num value into a typed receiver."
+  [out0 p pc row local xb]
+  (defn out [& xs] (out0 ;(map string xs)))
+  (def args (row :args))
+  (def recv (args 0))
+  (def kind ((p :receivers) recv))
+  (out "{")
+  (if (= 'put (row :op))
+    (do (index-guard out (local (args 1) :num) recv xb)
+        (out "  " (store-stmt kind (elems recv) "nxls_ix_" (local (args 2) :num))))
+    (do (out "  if ((int64_t)" (string (args 2)) " >= " (cnt recv) ") goto " xb ";")
+        (out "  " (store-stmt kind (elems recv) (string (args 2)) (local (args 1) :num)))))
+  (out "}"))

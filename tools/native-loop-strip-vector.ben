@@ -1,0 +1,267 @@
+# AI-authored vectorizable kernels for typed float array loop strips
+# (tools/native-loop-strip.ben). Loaded only for plans with :f64/:f32
+# receivers (tools/native-loop-strip-typed.ben). Design notes:
+# docs/internals/typed-arrays.md.
+#
+# Shape: a counted innermost loop over typed arrays,
+#     H:   lt t iv bound | ltim t iv imm
+#     H+1: jmpno t -> exit
+#     body: straight-line double arithmetic, constants, moves, element reads
+#           (in/get) and writes (put) whose key is iv, or invariant + iv
+#           (+ immediates), on typed receivers
+#     L-1: addim iv iv 1
+#     L:   jmp H
+# At the start of an iteration the strip may run m whole iterations through an
+# outlined kernel instead of its guarded per-iteration code, when it proves at
+# run time, once per call:
+#  - iv is an integer in [-2^31, 2^31) and not -0.0, the bound holds for all m
+#    iterations, and every invariant index base is an integer of magnitude
+#    <= 2^40, so every key the VM would compute is the exact integer base+t;
+#  - every access range [base, base+m) lies in [0, length) (bounds hoisting:
+#    no per-access check, no exit inside the kernel);
+#  - no array written by the kernel overlaps another receiver's accessed
+#    range (byte ranges, so views and the same tvec passed twice are caught);
+#    otherwise the per-iteration strip runs the loop in order (scalar
+#    fallback). A receiver read and written in the body must use one index
+#    expression, so each iteration touches only its own elements;
+#  - the m latch crossings fit in the strip's current poll reservation
+#    (m <= cap - 1 - done), so polls stay exact.
+# The kernel computes every value with the same IEEE operations in the same
+# order on C doubles (FP_CONTRACT OFF; no fast-math) and stores like the tvec
+# store helper. It runs only when no receiver may hold foreign NaN bits
+# (BenderTVec.foreign_nan, src/core/tvec_foreign.h), so the VM's load
+# canonicalization is the identity and loads are plain. It is compiled
+# without strict FP exceptions (unobservable to Bender programs) so clang can
+# vectorize it. A loop-carried value (a sum) stays an in-order scalar
+# recurrence: clang will not reassociate it, so such kernels stay scalar.
+
+(import ./native-loop-strip-plan :as lsp)
+(import ./native-loop-strip-typed :as lst)
+
+(def- min-trip 8)
+(def chunk 4096)
+
+(defn- typed? [p slot] (lst/typed? ((p :receivers) slot)))
+
+(defn- written-in [rows h l]
+  (def out @{})
+  (for pc h (+ l 1) (each s ((rows pc) :defs) (put out s true)))
+  out)
+
+(defn- index-expr [idx written op args]
+  # Affine iv expressions: [invariant-slot-or-nil offset].
+  (def a (idx (args 1)))
+  (cond
+    (= op 'add)
+    (do (def b (idx (args 2)))
+      (cond
+        (and a (nil? (a 0)) (not (written (args 2)))) [(args 2) (a 1)]
+        (and b (nil? (b 0)) (not (written (args 1)))) [(args 1) (b 1)]
+        nil))
+    (= op 'addim) (if a [(a 0) (+ (a 1) (args 2))] nil)
+    nil))
+
+(defn- analyze [p]
+  (def rows (p :rows))
+  (def h (p :H))
+  (def l (p :L))
+  (if (p :calls) (error :calls))
+  (if (< (- l h) 4) (error :short))
+  (def hrow (rows h))
+  (def hop (hrow :op))
+  (unless (or (= hop 'lt) (= hop 'ltim)) (error :header))
+  (def [t iv bnd] (hrow :args))
+  (def jrow (rows (+ h 1)))
+  (unless (and (= 'jmpno (jrow :op)) (= t ((jrow :args) 0))
+               (> (+ h 1 ((jrow :args) 1)) l)) (error :header-exit))
+  (def arow (rows (- l 1)))
+  (unless (and (= 'addim (arow :op)) (deep= (tuple ;(arow :args)) [iv iv 1])) (error :step))
+  (unless (= 'jmp ((rows l) :op)) (error :latch))
+  (def written (written-in rows h l))
+  (if (and (= hop 'lt) (written bnd)) (error :bound-written))
+  (def body (range (+ h 2) (- l 1)))
+  (each pc body
+    (def r (rows pc))
+    (each s (r :defs) (if (or (= s iv) (= s t)) (error :iv-written)))
+    (each s (r :uses) (if (= s t) (error :cond-used))))
+  (def idx @{iv [nil 0]})
+  (def access @{})              # pc -> [receiver expr mode]
+  (def locals @{iv true})
+  (def consts @{})
+  (if (= hop 'lt) (put locals bnd true))
+  (each pc body
+    (def r (rows pc))
+    (def op (r :op))
+    (def args (r :args))
+    (each s (r :uses) (unless (typed? p s) (put locals s true)))
+    (each s (r :defs) (put locals s true))
+    (def dst (first (r :defs)))
+    (var expr nil)
+    (cond
+      (or (lsp/binary-ops op) (lsp/immediate-ops op)) (set expr (index-expr idx written op args))
+      (= op 'ldi) nil
+      (= op 'ldc) (put consts (args 1) true)
+      (= op 'movn)
+      (do (unless (= :num ((((p :a) :optypes) pc) 0)) (error :move-type))
+        (set expr (idx (args 1))))
+      (or (= op 'get) (= op 'in))
+      (do (unless (typed? p (args 1)) (error :receiver))
+        (def e (idx (args 2)))
+        (unless e (error :key))
+        (put access pc [(args 1) e :read]))
+      (= op 'put)
+      (do (unless (typed? p (args 0)) (error :receiver))
+        (def e (idx (args 1)))
+        (unless e (error :key))
+        (put access pc [(args 0) e :write]))
+      (error (keyword "op-" op)))
+    (if dst (put idx dst expr)))
+  (if (empty? access) (error :no-access))
+  (def wexpr @{})
+  (eachp [_ [rc e mode]] access (if (= mode :write) (put wexpr rc e)))
+  (eachp [_ [rc e _]] access
+    (if (wexpr rc) (unless (deep= (wexpr rc) e) (error :write-dependence))))
+  (def exprs (sort (distinct (map (fn [[rc e _]] [rc ;e]) (values access)))))
+  {:iv iv :t t :bound (if (= hop 'lt) bnd nil) :imm (if (= hop 'ltim) bnd nil)
+   :body body :access access :exprs exprs
+   :recvs (sort (distinct (map first (values access))))
+   :written-recvs (sort (keys wexpr))
+   :locals (sort (keys locals))
+   :defined (sort (filter |(written $) (keys locals)))
+   :consts (sort (keys consts))
+   :lazy (sort (filter |((p :lazy) $) (keys written)))
+   :ticks (+ 1 (- l h))})
+
+(defn plan
+  "Kernel description for plan p, or nil (logged with the strip log)."
+  [p]
+  (def r (try [:ok (analyze p)] ([e] [:no e])))
+  (if (= "1" (os/getenv "BENDER_NATIVE_LOOP_STRIP_LOG"))
+    (eprint "loop-vector " (or (p :name) "<anonymous>") " " (p :H) ".." (p :L) " "
+            (if (= :ok (r 0)) "admitted" (string "refused " (r 1)))))
+  (if (= :ok (r 0)) (r 1) nil))
+
+(defn- kname [p tag] (string "nxlv_" tag "_" (p :H)))
+(defn- v [slot] (string "v" slot))
+(defn- ptr [slot] (string "p" slot))
+(defn- expr-index [k rc e] (find-index |(deep= $ [rc ;e]) (k :exprs)))
+(defn- slot-local [slot] (string "nxls_d" slot "_"))
+
+(defn emit-kernel
+  "The outlined kernel and its probe (file scope, before the strip function)."
+  [out0 p k tag]
+  (defn out [& xs] (out0 ;(map string xs)))
+  (def rows (p :rows))
+  (def recv (p :receivers))
+  (def params @["int64_t m" "int64_t j0" "double *loc" "const double *kc"])
+  (each rc (k :recvs)
+    (array/push params (string (if (= :f64 (recv rc)) "double" "float") " *restrict " (ptr rc))))
+  (for i 0 (length (k :exprs)) (array/push params (string "int64_t b" i)))
+  (def f (kname p tag))
+  (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
+  (out "static unsigned long " f "_probe_[2];")
+  (out "static void __attribute__((destructor)) " f "_report(void) {")
+  (out "  fprintf(stderr, \"loop-vector-probe " f " calls=%lu iterations=%lu\\n\", " f "_probe_[0], " f "_probe_[1]);")
+  (out "}\n#endif")
+  (out "/* Vectorizable kernel of the typed loop strip at pc " (string (p :H)) ". */")
+  (out "static __attribute__((noinline)) void " f "(" (string/join params ", ") ") {")
+  (out "#pragma STDC FP_CONTRACT OFF")
+  (out "  (void)kc;")
+  (eachp [i s] (k :locals) (out "  double " (v s) " = loc[" i "];"))
+  (eachp [i c] (k :consts) (out "  const double k" c " = kc[" i "];"))
+  (out "  for (int64_t t = 0; t < m; t++) {")
+  (out "    " (v (k :iv)) " = (double)(j0 + t);")
+  (each pc (k :body)
+    (def r (rows pc))
+    (def op (r :op))
+    (def args (r :args))
+    (def dst (first (r :defs)))
+    (def a ((k :access) pc))
+    (def ix (if a (string "b" (expr-index k (a 0) (a 1)) " + t") nil))
+    (cond
+      (lsp/binary-ops op)
+      (out "    " (v dst) " = " (v (args 1)) " " (lsp/binary-ops op) " " (v (args 2)) ";")
+      (lsp/immediate-ops op)
+      (out "    " (v dst) " = " (v (args 1)) " " (lsp/immediate-ops op) " " (string (args 2)) ".0;")
+      (= op 'ldi) (out "    " (v dst) " = " (string (args 1)) ".0;")
+      (= op 'ldc) (out "    " (v dst) " = k" (string (args 1)) ";")
+      (= op 'movn) (out "    " (v dst) " = " (v (args 1)) ";")
+      (= op 'put) (out "    " (lst/store-stmt (recv (args 0)) (ptr (args 0)) ix (v (args 2))))
+      (out "    " (v dst) " = " (lst/plain-load-expr (recv (args 1)) (ptr (args 1)) ix) ";")))
+  (out "  }")
+  (out "  " (v (k :iv)) " = (double)(j0 + m);")
+  (eachp [i s] (k :locals) (if (index-of s (k :defined)) (out "  loc[" i "] = " (v s) ";")))
+  (out "}"))
+
+(defn- span [k rc]
+  # Element range [lo, hi) accessed through receiver rc: min/max of its bases.
+  (def bs (filter identity (map (fn [e] (if (= (e 0) rc) (string "nxlv_b" (index-of e (k :exprs)) "_") nil))
+                                (k :exprs))))
+  [(reduce (fn [a b] (string "(" a " < " b " ? " a " : " b ")")) (first bs) (slice bs 1))
+   (string "(" (reduce (fn [a b] (string "(" a " > " b " ? " a " : " b ")")) (first bs) (slice bs 1)) " + nxlv_m_)")])
+
+(defn emit-call
+  "Kernel attempt at the start of an iteration (the strip's iter label)."
+  [out0 p k tag]
+  (defn out [& xs] (out0 ;(map string xs)))
+  (def recv (p :receivers))
+  (def f (kname p tag))
+  (out "#if !(defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS)")
+  (out "{")
+  (out "  double nxlv_j_ = " (slot-local (k :iv)) ";")
+  (out "  double nxlv_bd_ = " (if (k :bound) (slot-local (k :bound)) (string (k :imm) ".0")) ";")
+  (out "  if (__builtin_isgreaterequal(nxlv_j_, -2147483648.0) && __builtin_isless(nxlv_j_, 2147483648.0)")
+  (out "      && (double)(int64_t)nxlv_j_ == nxlv_j_ && !(nxlv_j_ == 0.0 && __builtin_signbit(nxlv_j_))")
+  (out "      && __builtin_isgreater(nxlv_bd_, nxlv_j_)) {")
+  (out "    int64_t nxlv_j0_ = (int64_t)nxlv_j_;")
+  (out "    double nxlv_lim_ = __builtin_isless(nxlv_bd_, 4294967296.0) ? nxlv_bd_ : 4294967296.0;")
+  (out "    int64_t nxlv_m_ = (int64_t)__builtin_ceil(nxlv_lim_ - nxlv_j_);")
+  (out "    while (nxlv_m_ > 0 && !__builtin_isless((double)(nxlv_j0_ + nxlv_m_ - 1), nxlv_bd_)) nxlv_m_--;")
+  (out "    int64_t nxlv_room_ = (int64_t)nxls_cap_ - 1 - (int64_t)nxls_done_;")
+  (out "    if (nxlv_m_ > nxlv_room_) nxlv_m_ = nxlv_room_;")
+  # Plain loads need receivers without foreign NaN bits (tvec_foreign.h).
+  (out "    int nxlv_ok_ = nxlv_m_ >= " (string min-trip)
+       (string/join (map |(string " && !nxls_tv" $ "_->foreign_nan") (k :recvs))) ";")
+  (eachp [i e] (k :exprs)
+    (def [rc base c] e)
+    (def b (string "nxlv_b" i "_"))
+    (out "    int64_t " b " = 0;")
+    (if base
+      (do
+        (out "    if (nxlv_ok_) { double nxlv_x_ = " (slot-local base) ";")
+        (out "      if (__builtin_isgreaterequal(nxlv_x_, -1099511627776.0) && __builtin_islessequal(nxlv_x_, 1099511627776.0) && (double)(int64_t)nxlv_x_ == nxlv_x_)")
+        (out "        " b " = (int64_t)nxlv_x_ + nxlv_j0_ + (" (string c) "); else nxlv_ok_ = 0; }"))
+      (out "    " b " = nxlv_j0_ + (" (string c) ");"))
+    (out "    if (nxlv_ok_ && !(" b " >= 0 && " b " + nxlv_m_ <= nxls_n" rc "_)) nxlv_ok_ = 0;"))
+  # Aliasing: a written receiver's range must not overlap any other
+  # receiver's accessed range (compared as byte addresses).
+  (each w (k :written-recvs)
+    (def [wlo whi] (span k w))
+    (def wsz (if (= :f64 (recv w)) "8" "4"))
+    (each o (k :recvs)
+      (when (not= o w)
+        (def [olo ohi] (span k o))
+        (def osz (if (= :f64 (recv o)) "8" "4"))
+        (out "    if (nxlv_ok_ && (uintptr_t)nxls_e" w "_ + (uintptr_t)" wlo " * " wsz " < (uintptr_t)nxls_e" o "_ + (uintptr_t)" ohi " * " osz)
+        (out "        && (uintptr_t)nxls_e" o "_ + (uintptr_t)" olo " * " osz " < (uintptr_t)nxls_e" w "_ + (uintptr_t)" whi " * " wsz ") nxlv_ok_ = 0;"))))
+  (out "    if (nxlv_ok_) {")
+  (out "      double nxlv_loc_[" (length (k :locals)) "] = {" (string/join (map slot-local (k :locals)) ", ") "};")
+  (out "      const double nxlv_kc_[" (max 1 (length (k :consts))) "] = {"
+       (if (empty? (k :consts)) "0" (string/join (map |(string "nxls_k" $ "_") (k :consts)) ", ")) "};")
+  (out "      " f "(nxlv_m_, nxlv_j0_, nxlv_loc_, nxlv_kc_"
+       (string/join (map |(string ", nxls_e" $ "_") (k :recvs)))
+       (string/join (map |(string ", nxlv_b" $ "_") (range (length (k :exprs))))) ");")
+  (eachp [i s] (k :locals) (if (index-of s (k :defined)) (out "      " (slot-local s) " = nxlv_loc_[" i "];")))
+  (out "      nxls_done_ += (int32_t)nxlv_m_;")
+  (out "      nxls_it_ = 1; nxls_b" (k :t) "_ = 1;")
+  (each s (k :lazy) (out "      nxls_w" s "_ = 1;"))
+  (out "#if BENDER_NATIVE_TELEMETRY")
+  (out "      nxls_ops_ += (uint64_t)nxlv_m_ * " (k :ticks) "u; nxls_edges_ += (uint64_t)nxlv_m_;")
+  (out "#endif")
+  (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
+  (out "      " f "_probe_[0]++; " f "_probe_[1] += (unsigned long)nxlv_m_;")
+  (out "#endif")
+  (out "    }")
+  (out "  }")
+  (out "}")
+  (out "#endif"))

@@ -130,6 +130,7 @@ core_headers = [
   'src/core/tvec.h',
   'src/core/tvec_fast.h',
   'src/core/tvec_layout.h',
+  'src/core/tvec_foreign.h',
   'src/core/tvec_load.h',
   'src/core/tvec_index.h',
   'src/core/tvec_inline.h',
@@ -489,6 +490,10 @@ install_data(
   'tools/native-loop-strip.ben',
   'tools/native-loop-strip-plan.ben',
   'tools/native-loop-strip-array.ben',
+  'tools/native-loop-strip-typed.ben',
+  'tools/native-loop-strip-vector.ben',
+  'tools/native-typed-arrays.ben',
+  'tools/callgraph-typed-arrays.ben',
   'tools/native-tvec-decode.ben',
   'tools/native-tvec-cfg.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools')

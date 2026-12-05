@@ -41,6 +41,28 @@
 
 (defn plan [d eligible skip] (lsp/plan d eligible skip))
 
+# AI-authored typed float array receivers (:f64/:f32) and their vectorizable
+# kernels live in native-loop-strip-typed.ben / native-loop-strip-vector.ben,
+# loaded only for plans that have such receivers. Gensym-free on purpose:
+# this module is loaded for every strip.
+(def- strip-source (dyn :current-file))
+(def- typed-envs @{})
+(defn- typed-fn [file sym]
+  (if (nil? (typed-envs file))
+    (do
+      (def slashes (string/find-all "/" strip-source))
+      (put typed-envs file
+           (require (string (if (empty? slashes) "./" (string/slice strip-source 0 (+ (last slashes) 1)))
+                            file)))))
+  (((typed-envs file) sym) :value))
+(defn- typed-kind? [k] (if (= k :f64) true (= k :f32)))
+(defn- typed-plan? [p]
+  (var found false)
+  (def vs (values (p :receivers)))
+  (var i 0)
+  (while (< i (length vs)) (if (typed-kind? (vs i)) (set found true)) (++ i))
+  found)
+
 (def- chunk 128)
 
 (defn- local [slot type] (string (if (= type :num) "nxls_d" "nxls_b") slot "_"))
@@ -158,9 +180,15 @@
     (= op 'ldt) (out (local dst :bool) " = 1;")
     (= op 'ldf) (out (local dst :bool) " = 0;")
     (lsp/read-ops op)
-    (do (array/push (p :cold) pc) (lsa/emit-read out p pc row local (xb-label p pc)))
+    (do (array/push (p :cold) pc)
+        (if (typed-kind? ((p :receivers) (args 1)))
+          ((typed-fn "native-loop-strip-typed.ben" 'emit-read) out p pc row local (xb-label p pc))
+          (lsa/emit-read out p pc row local (xb-label p pc))))
     (lsp/write-ops op)
-    (do (array/push (p :cold) pc) (lsa/emit-write out p pc row local (xb-label p pc)))
+    (do (array/push (p :cold) pc)
+        (if (typed-kind? ((p :receivers) (args 0)))
+          ((typed-fn "native-loop-strip-typed.ben" 'emit-write) out p pc row local (xb-label p pc))
+          (lsa/emit-write out p pc row local (xb-label p pc))))
     (do
       # movn/movf: the planner proved one source type in both passes.
       (def t ((((p :a) :optypes) pc) 0))
@@ -186,6 +214,7 @@
       :bool (out "if (s[" id "].u64 != bender_wrap_true().u64 && s[" id "].u64 != bender_wrap_false().u64) NXLS_RETURN(-1);")
       nil))
   (lsa/entry out p)
+  (if (typed-plan? p) ((typed-fn "native-loop-strip-typed.ben" 'entry) out p))
   (each slot (sort (keys (p :lazy))) (out "int nxls_w" (string slot) "_ = 0;"))
   (each k (p :constants)
     (out "if (!bender_checktype(d->constants[" (string k) "], BENDER_NUMBER)) NXLS_RETURN(-1);"))
@@ -249,7 +278,7 @@
   (out "(void)d;")
   (emit-entry out p)
   (out top ":;")
-  (out "nxls_cap_ = " (string chunk) "; nxls_last_ = 0;")
+  (out "nxls_cap_ = " (string (if (p :vector) (typed-fn "native-loop-strip-vector.ben" 'chunk) chunk)) "; nxls_last_ = 0;")
   (out "if (*nxls_view_.quantum) {")
   (out "  int32_t nxls_rem_ = *nxls_view_.remaining;")
   (out "  if (nxls_rem_ < 1) NXLS_RETURN(-1);")
@@ -260,6 +289,7 @@
   (out "if (!bender_native_poll_room_visible(&nxls_view_, nxls_cap_ - nxls_last_)) NXLS_RETURN(-1);")
   (out "nxls_done_ = 0;")
   (out iter ":;")
+  (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-call) out p (p :vector) tag))
   (set pc h)
   (while (< pc l)
     (def row (rows pc))
@@ -312,6 +342,17 @@
     (out "  fprintf(stderr, \"loop-strip-probe " f " refused=%lu exits=%lu interrupts=%lu\\n\", "
          f "_probe_[0], " f "_probe_[1], " f "_probe_[2]);"))
   (out "}\n#endif")
+  (var typed false)
+  (var i 0)
+  (while (< i (length hs))
+    (def p (plans (hs i)))
+    (if (typed-plan? p)
+      (do
+        (if typed nil ((typed-fn "native-loop-strip-typed.ben" 'support) out))
+        (set typed true)
+        (put p :vector ((typed-fn "native-loop-strip-vector.ben" 'plan) p))
+        (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-kernel) out p (p :vector) tag))))
+    (++ i))
   (each h hs (emit-function out (plans h) tag))
   (out "#endif"))
 
