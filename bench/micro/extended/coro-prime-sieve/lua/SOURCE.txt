@@ -1,6 +1,1 @@
-Vendored (unmodified) from hanabi1224/Programming-Language-Benchmarks
-  path: bench/algorithm/coro-prime-sieve/1.lua
-  commit: ad18b203dd1769724f4eea94fc3ac1e99f6593e0
-  license: MIT, Copyright (c) 2021 hanabi1224 (see ../../LICENSE-PLB)
-Individual files may carry their own header (e.g. Computer Language Benchmarks
-Game 3-clause BSD, retained in the file itself).
+AI-authored (agent-generated) Lua translation for this suite, replacing the vendored PLB program (nested coroutine.resume chain overflows the Lua C-stack limit of ~195 nested coroutines). Flat-driver variant; no third-party source included; see header comment.

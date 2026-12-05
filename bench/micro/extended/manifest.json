@@ -122,12 +122,12 @@
     "4"
    ],
    "bench": [
-    "10"
+    "11"
    ],
    "cmp": "exact",
    "expected": {
     "check": "nsieve/expected/4_out",
-    "bench": "nsieve/expected/10_out"
+    "bench": "nsieve/expected/11_out"
    }
   },
   "lru": {
@@ -138,12 +138,12 @@
    ],
    "bench": [
     "1000",
-    "3000000"
+    "6000000"
    ],
    "cmp": "exact",
    "expected": {
     "check": "lru/expected/100_10000_out",
-    "bench": "lru/expected/1000_3000000_out"
+    "bench": "lru/expected/1000_6000000_out"
    }
   },
   "coro-prime-sieve": {
@@ -152,12 +152,12 @@
     "100"
    ],
    "bench": [
-    "1000"
+    "1500"
    ],
    "cmp": "exact",
    "expected": {
     "check": "coro-prime-sieve/expected/100_out",
-    "bench": "coro-prime-sieve/expected/1000_out"
+    "bench": "coro-prime-sieve/expected/1500_out"
    }
   },
   "json-serde": {
@@ -183,13 +183,13 @@
     "2"
    ],
    "bench": [
-    "1000"
+    "400"
    ],
    "cmp": "exact",
    "cwd": "data",
    "expected": {
     "check": "sha256/expected/2_out",
-    "bench": "sha256/expected/1000_out"
+    "bench": "sha256/expected/400_out"
    }
   },
   "opensimplex": {
@@ -3115,10 +3115,10 @@
    "benchmark": "coro-prime-sieve",
    "lang": "lua",
    "id": "coro-prime-sieve/lua",
-   "status": "vendored",
+   "status": "ai-authored",
    "src_dir": "coro-prime-sieve/lua",
    "files": [
-    "1.lua"
+    "sieve.lua"
    ],
    "env": {
     "OMP_NUM_THREADS": "1",
@@ -3132,7 +3132,7 @@
    "cwd": "{out}",
    "build": [],
    "run": "lua {srcs} {args}",
-   "srcs": "{src}/1.lua",
+   "srcs": "{src}/sieve.lua",
    "note": "Lua 5.5.1 (the installed version); sources need Lua 5.3+ integer semantics only where noted in the file header",
    "single_thread": true
   },
