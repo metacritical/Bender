@@ -932,6 +932,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "merkletrees",
+   "lang": "swift",
+   "id": "merkletrees/swift",
+   "status": "ai-authored",
+   "src_dir": "merkletrees/swift",
+   "files": [
+    "merkletrees.swift"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/sw && cp {srcs} {out}/sw/main.swift && swiftc -Ounchecked -o {bin} {out}/sw/main.swift"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/merkletrees.swift",
+   "single_thread": true
+  },
+  {
    "benchmark": "nbody",
    "lang": "c",
    "id": "nbody/c",
@@ -1736,6 +1762,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "spectral-norm",
+   "lang": "swift",
+   "id": "spectral-norm/swift",
+   "status": "ai-authored",
+   "src_dir": "spectral-norm/swift",
+   "files": [
+    "spectral.swift"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/sw && cp {srcs} {out}/sw/main.swift && swiftc -Ounchecked -o {bin} {out}/sw/main.swift"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/spectral.swift",
+   "single_thread": true
+  },
+  {
    "benchmark": "fannkuch-redux",
    "lang": "c",
    "id": "fannkuch-redux/c",
@@ -2488,6 +2540,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "nsieve",
+   "lang": "swift",
+   "id": "nsieve/swift",
+   "status": "ai-authored",
+   "src_dir": "nsieve/swift",
+   "files": [
+    "nsieve.swift"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/sw && cp {srcs} {out}/sw/main.swift && swiftc -Ounchecked -o {bin} {out}/sw/main.swift"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/nsieve.swift",
+   "single_thread": true
+  },
+  {
    "benchmark": "lru",
    "lang": "c",
    "id": "lru/c",
@@ -2823,6 +2901,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "lru",
+   "lang": "swift",
+   "id": "lru/swift",
+   "status": "ai-authored",
+   "src_dir": "lru/swift",
+   "files": [
+    "lru.swift"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/sw && cp {srcs} {out}/sw/main.swift && swiftc -Ounchecked -o {bin} {out}/sw/main.swift"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/lru.swift",
+   "single_thread": true
+  },
+  {
    "benchmark": "coro-prime-sieve",
    "lang": "rust",
    "id": "coro-prime-sieve/rust",
@@ -3105,6 +3209,32 @@
    ],
    "run": "{bin} {args}",
    "srcs": "{src}/sieve.c",
+   "single_thread": true
+  },
+  {
+   "benchmark": "coro-prime-sieve",
+   "lang": "swift",
+   "id": "coro-prime-sieve/swift",
+   "status": "ai-authored",
+   "src_dir": "coro-prime-sieve/swift",
+   "files": [
+    "sieve.swift"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/sw && cp {srcs} {out}/sw/main.swift && swiftc -Ounchecked -o {bin} {out}/sw/main.swift"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/sieve.swift",
    "single_thread": true
   },
   {
@@ -3441,6 +3571,32 @@
    ],
    "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
    "srcs": "{src}/json_serde.java",
+   "single_thread": true
+  },
+  {
+   "benchmark": "json-serde",
+   "lang": "swift",
+   "id": "json-serde/swift",
+   "status": "ai-authored",
+   "src_dir": "json-serde/swift",
+   "files": [
+    "json_serde.swift"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/json-serde/data",
+   "build": [
+    "mkdir -p {out}/sw && cp {srcs} {out}/sw/main.swift && swiftc -Ounchecked -o {bin} {out}/sw/main.swift"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/json_serde.swift",
    "single_thread": true
   },
   {
@@ -3781,6 +3937,32 @@
    "single_thread": true
   },
   {
+   "benchmark": "sha256",
+   "lang": "swift",
+   "id": "sha256/swift",
+   "status": "ai-authored",
+   "src_dir": "sha256/swift",
+   "files": [
+    "sha256.swift"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{ext}/sha256/data",
+   "build": [
+    "mkdir -p {out}/sw && cp {srcs} {out}/sw/main.swift && swiftc -Ounchecked -o {bin} {out}/sw/main.swift"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/sha256.swift",
+   "single_thread": true
+  },
+  {
    "benchmark": "opensimplex",
    "lang": "c",
    "id": "opensimplex/c",
@@ -4115,6 +4297,32 @@
    ],
    "run": "{java_home}/bin/java -XX:ActiveProcessorCount=1 -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -cp {out}/j app {args}",
    "srcs": "{src}/opensimplex.java",
+   "single_thread": true
+  },
+  {
+   "benchmark": "opensimplex",
+   "lang": "swift",
+   "id": "opensimplex/swift",
+   "status": "ai-authored",
+   "src_dir": "opensimplex/swift",
+   "files": [
+    "opensimplex.swift"
+   ],
+   "env": {
+    "OMP_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "GOMAXPROCS": "1",
+    "JULIA_NUM_THREADS": "1",
+    "RAYON_NUM_THREADS": "1"
+   },
+   "cwd": "{out}",
+   "build": [
+    "mkdir -p {out}/sw && cp {srcs} {out}/sw/main.swift && swiftc -Ounchecked -o {bin} {out}/sw/main.swift"
+   ],
+   "run": "{bin} {args}",
+   "srcs": "{src}/opensimplex.swift",
    "single_thread": true
   }
  ],
