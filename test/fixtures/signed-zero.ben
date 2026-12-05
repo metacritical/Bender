@@ -132,3 +132,30 @@
   (each b [2 -2 0.5 1]
     (show "dleaf2" (apply2 leaf2 a b))
     (show "dleaf3" (apply2 leaf3 a b))))
+
+# Thread VMs: kernels whose int-family params are inferred from static call
+# sites only fall back to the boxed body for other arguments. The fallback
+# is the wrapper's VM-owned original, so an ev/thread VM (separate heap)
+# must receive its own copy along with the wrapper.
+(defn thr-tri [x] (* 3 x))
+(defn thr-inc [x] (+ x 1))
+(defn thr-mix [a b] (- (* a 2) b))
+(show "thr-tri" (thr-tri 5))
+(show "thr-inc" (thr-inc 6))
+(show "thr-mix" (thr-mix 7 3))
+(def thr-vals [1.5 -0.0 3e9 (/ 0 0) 0 -4 5e-324])
+(def thr-chan (ev/thread-chan 1))
+(defn thr-body []
+  (def out @[])
+  (each v thr-vals
+    (array/push out (string "thread-tri " (bits (thr-tri v))))
+    (array/push out (string "thread-inc " (bits (thr-inc v))))
+    (array/push out (string "thread-mix " (bits (thr-mix v -0.0)))))
+  (each v (map thr-tri thr-vals) (array/push out (string "thread-map " (bits v))))
+  (var acc 0)
+  (repeat 20000 (each v thr-vals (unless (nan? v) (+= acc (thr-tri v)))))
+  (array/push out (string "thread-loop " (bits acc)))
+  (string/join out "\n"))
+# A failing thread must fail the comparison, not hang the main VM.
+(ev/thread (fn [] (ev/give thr-chan (try (thr-body) ([err] (string "thread-error " err))))))
+(print (ev/take thr-chan))

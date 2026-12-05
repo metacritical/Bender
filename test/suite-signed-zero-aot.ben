@@ -15,7 +15,10 @@
 # -0.0 to an integer immediate (ldi, calli, mulim/addim immediates,
 # constant-pool sharing, LVN integer folding of (* -1 0)); native kernels
 # lowered (* -1 x) to int64 (+0 instead of -0) and an inferred :long param
-# truncated non-integral arguments.
+# truncated non-integral arguments; a kernel's boxed fallback was one
+# process-wide table owned by the main VM, so an ev/thread VM calling such a
+# kernel with 1.5, -0.0, 3e9 or NaN panicked (the fallback is now the
+# wrapper's VM-owned original, copied along when the wrapper is marshalled).
 (import ./helper :prefix "" :exit true)
 (start-suite)
 

@@ -301,39 +301,6 @@ static int bender_equals_containers(Bender x, Bender y) {
     return 1;
 }
 
-static int bender_has_negzero_depth(Bender x, int depth) {
-    if (depth > 16) return 1;
-    switch (bender_type(x)) {
-        default:
-            return 0;
-        case BENDER_NUMBER:
-            return bender_is_negzero(bender_unwrap_number(x));
-        case BENDER_TUPLE: {
-            const Bender *t = bender_unwrap_tuple(x);
-            for (int32_t i = 0; i < bender_tuple_length(t); i++)
-                if (bender_has_negzero_depth(t[i], depth + 1)) return 1;
-            return 0;
-        }
-        case BENDER_STRUCT: {
-            const BenderKV *kvs = bender_unwrap_struct(x);
-            if (bender_struct_proto(kvs) &&
-                    bender_has_negzero_depth(bender_wrap_struct(bender_struct_proto(kvs)), depth + 1))
-                return 1;
-            for (int32_t i = 0; i < bender_struct_capacity(kvs); i++) {
-                if (bender_checktype(kvs[i].key, BENDER_NIL)) continue;
-                if (bender_has_negzero_depth(kvs[i].key, depth + 1) ||
-                        bender_has_negzero_depth(kvs[i].value, depth + 1))
-                    return 1;
-            }
-            return 0;
-        }
-    }
-}
-
-int bender_has_negzero(Bender x) {
-    return bender_has_negzero_depth(x, 0);
-}
-
 BENDER_HOT int bender_equals(Bender x, Bender y) {
     if (bender_type(x) != bender_type(y)) return 0;
     if (bender_checktypes(x, BENDER_TFLAG_TUPLE | BENDER_TFLAG_STRUCT)) return bender_equals_containers(x, y);

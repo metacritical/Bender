@@ -62,8 +62,9 @@
   # fallback: the definition is unhinted, so its int-family params are
   # inferred from the static call sites only. Dynamic callers (a function
   # value passed to map/apply) can pass anything, so a guard failure
-  # calls the boxed original (kept as <name>%boxed and registered in
-  # n_disp_boxed, as for dispatch wrappers) instead of panicking. Hinted
+  # calls the boxed original (kept as <name>%boxed and registered as the
+  # wrapper's VM-owned original, as for dispatch wrappers; it travels
+  # with the wrapper to thread VMs) instead of panicking. Hinted
   # int params are the user's contract: a violation panics.
   (def cn (emit-c-name nm))
   (def fail-action
@@ -174,9 +175,7 @@
   (def fallback-tail
     (if fallback
       (string cn "_boxed_fallback: {\n"
-              "    Bender fb = (NULL != n_disp_boxed)\n"
-              "        ? bender_table_get(n_disp_boxed, bender_ckeywordv(\"" nm "\"))\n"
-              "        : bender_wrap_nil();\n"
+              "    Bender fb = bender_native_leaf_original(" cn "_wrapper);\n"
               "    if (!bender_checktype(fb, BENDER_FUNCTION))\n"
               "        bender_panicf(\"native " cn ": argument outside the inferred integer domain and no boxed fallback registered\");\n"
               "    return bender_call(bender_unwrap_function(fb), argc, argv);\n"

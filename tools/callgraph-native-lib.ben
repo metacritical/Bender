@@ -383,24 +383,6 @@
     (buffer/push-string cout (string "static " (emit-c-type (key 0)) " "
                                       (get atom-const-ids key) ";\n")))
   (when (> (length atom-const-order) 0) (buffer/push-string cout "\n"))
-  # Phase 4: boxed-fallback registry for dispatch wrappers. The AOT
-  # image keeps the original (boxed) defn of every dispatch function
-  # under <name>%boxed (mkimage rename, see native-dispatch.txt); the
-  # image prelude registers it here right after the defn runs, before
-  # any call site can reach the dispatcher. GC-rooted once, on first
-  # registration.
-  (when (not (empty? (filter |(or (get $0 :dispatch) (get $0 :fallback)) kernels)))
-    (buffer/push-string cout
-      "static BenderTable *n_disp_boxed = NULL;\n"
-      "static Bender cfun_disp_set_boxed(int32_t argc, Bender *argv) {\n"
-      "    bender_fixarity(argc, 2);\n"
-      "    if (NULL == n_disp_boxed) {\n"
-      "        n_disp_boxed = bender_table(4);\n"
-      "        bender_gcroot(bender_wrap_table(n_disp_boxed));\n"
-      "    }\n"
-      "    bender_table_put(n_disp_boxed, argv[0], argv[1]);\n"
-      "    return bender_wrap_nil();\n"
-      "}\n\n"))
   # extern C declarations used by the emitted kernels (raylib story)
   (each k kernels
     (each en (k :externs)
@@ -415,6 +397,34 @@
     (buffer/push-string cout "\n")
     (buffer/push-string cout (k :wrapper))
     (buffer/push-string cout "\n"))
+  # Phase 4: boxed-fallback registration for dispatch and fallback
+  # wrappers. The AOT image keeps the original (boxed) defn of each such
+  # function under <name>%boxed (mkimage rename, see native-dispatch.txt);
+  # the image prelude registers it right after the defn runs, before any
+  # call site can reach the wrapper. It is stored as the VM-owned original
+  # keyed by the wrapper (bender_native_leaf_install): per VM, GC-rooted
+  # with that VM's heap, and carried along when the wrapper is marshalled
+  # to another VM (ev/thread, threaded channels), so a thread VM never
+  # reaches an object of another VM's heap.
+  (def boxed-kernels (filter |(or (get $0 :dispatch) (get $0 :fallback)) kernels))
+  (unless (empty? boxed-kernels)
+    (buffer/push-string cout
+      (string
+        "static Bender cfun_disp_set_boxed(int32_t argc, Bender *argv) {\n"
+        "    bender_fixarity(argc, 2);\n"
+        "    const uint8_t *k = bender_getkeyword(argv, 0);\n"
+        "    bender_getfunction(argv, 1);\n"
+        "    BenderCFunction w = NULL;\n"
+        (string/join
+          (seq [k :in boxed-kernels]
+            (string "    if (!bender_cstrcmp(k, \"" (emit-c-string-literal (k :name)) "\")) w = "
+                    (emit-c-name (k :name)) "_wrapper;\n")) "")
+        "    if (NULL == w) bender_panicf(\"native: no boxed-fallback wrapper named %S\", k);\n"
+        # A refusal (strict/isolated heap) leaves the wrapper without a
+        # fallback: it then panics only if a guard ever fails.
+        "    (void) bender_native_leaf_install(w, argv[1]);\n"
+        "    return bender_wrap_nil();\n"
+        "}\n\n")))
   (def linked (emit-linked-kernels cout kernels))
   # AI-authored (S1-b): inline bodies that may call linked wrappers.
   (if native-inline-deferred (buffer/push-string cout (native-inline-deferred linked)) nil)
@@ -485,7 +495,7 @@
     (unless (k :protected)
       (buffer/push-string cout
         (string "    { \"" (k :name) "\", " (emit-c-name (k :name)) "_wrapper, NULL },\n"))))
-  (when (not (empty? (filter |(or (get $0 :dispatch) (get $0 :fallback)) kernels)))
+  (unless (empty? boxed-kernels)
     (buffer/push-string cout "    { \"dispatch-set-boxed\", cfun_disp_set_boxed, NULL },\n"))
   (when (not (empty? alias-plans))
     (buffer/push-string cout "    { \"ffi-alias-install\", cfun_ffi_alias_install, NULL },\n"))
@@ -583,7 +593,7 @@
   (spit (string outdir "/native-names.txt") nl)
   # Phase 4: dispatch function names -- mkimage keeps (rather than
   # strips) these defns, renamed to <name>%boxed, and registers them
-  # into n_disp_boxed from the image prelude.
+  # as the wrapper's VM-owned original from the image prelude.
   (when (not (empty? disp-names))
     (def dnl @"")
     (each n2 disp-names (buffer/push-string dnl n2) (buffer/push-string dnl "\n"))

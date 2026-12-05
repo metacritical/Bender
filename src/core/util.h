@@ -91,11 +91,15 @@ static inline int64_t bender_shr64(int64_t x, int64_t n) {
 static inline int bender_is_negzero(double x) {
     return x == 0.0 && signbit(x);
 }
-/* Does x, or any element/key/value of a tuple or struct nested in x,
- * hold -0.0? bender_equals and value-keyed tables treat -0.0 as 0, so
- * constant-pool sharing and marshal reference sharing must not merge such
- * values with merely equal ones. Deep nesting conservatively reports 1. */
-int bender_has_negzero(Bender x);
+/* Sign-exact value identity (signed_zero.c). bender_equals and value-keyed
+ * tables treat -0.0 as 0, so constant-pool sharing and marshal reference
+ * sharing must not merge [0 -0.0] with [-0.0 0]. bender_signed_same: equal
+ * and the same in every nested zero sign. bender_signed_table_find: the
+ * bucket of a value-keyed table holding a key equal to x (NULL if none),
+ * *same = 1 when that key is also sign-exact. Both are linear in the
+ * unshared part of the values; pointer-equal sub-structure is not walked. */
+int bender_signed_same(Bender x, Bender y);
+const BenderKV *bender_signed_table_find(const BenderTable *t, Bender x, int *same);
 /* Java's >>> on long: a logical right shift of the int64 bit pattern, so a
  * negative x gives a nonnegative result for any masked count 1..63. */
 static inline int64_t bender_lshr64(int64_t x, int64_t n) {

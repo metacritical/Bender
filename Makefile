@@ -359,6 +359,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/tuple.c \
 				   src/core/util.c \
 				   src/core/value.c \
+				   src/core/signed_zero.c \
 				   src/core/vector.c \
 				   src/core/vm.c \
 				   src/core/vm_site_profile.c \

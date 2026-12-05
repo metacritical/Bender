@@ -406,4 +406,32 @@ neldb\0\0\0\xD8\x05printG\x01\0\xDE\xDE\xDE'\x03\0marshal_tes/\x02
 (assert (deep= (getproto t) (getproto tclone)) "marsh weak tables with prototypes 5")
 ))
 
+# AI-authored: reference sharing must keep zero signs exact ([0 -0.0] is
+# bender_equals to [-0.0 0]) and stay linear in distinct objects for shared
+# DAGs (a per-object deep scan made this exponential in depth).
+(defn- zsigns [tup] (map |(if (= $ 0) (if (neg? (/ 1 $)) :n :p) $) tup))
+((fn []
+(def za [-0.0 0])
+(def zb [0 -0.0])
+(def s1 {:x -0.0 :y [zb]})
+(def s2 {:x 0 :y [za]})
+(def u (unmarshal (marshal [za zb za zb [[za]] [[zb]] s1 s2])))
+(assert (deep= (map zsigns (slice u 0 4)) @[@[:n :p] @[:p :n] @[:n :p] @[:p :n]])
+        "marsh signed zeros in value-equal tuples")
+(assert (and (= (u 0) (u 2)) (= (u 1) (u 3))) "marsh signed zeros keep sharing")
+(assert (deep= (zsigns (((u 4) 0) 0)) @[:n :p]) "marsh signed zeros nested 1")
+(assert (deep= (zsigns (((u 5) 0) 0)) @[:p :n]) "marsh signed zeros nested 2")
+(assert (and (neg? (/ 1 ((u 6) :x))) (pos? (/ 1 ((u 7) :x)))) "marsh signed zeros in structs")
+(assert (deep= (zsigns (((u 6) :y) 0)) @[:p :n]) "marsh signed zeros struct nested 1")
+(assert (deep= (zsigns (((u 7) :y) 0)) @[:n :p]) "marsh signed zeros struct nested 2")
+))
+((fn []
+(var x [1 2])
+(repeat 9 (set x (tuple ;(array/new-filled 10 x))))
+(def t0 (os/clock))
+(def m (marshal x))
+(assert (< (length m) 300) "marsh shared DAG is reference-shared")
+(assert (< (- (os/clock) t0) 1) "marsh shared DAG is linear in distinct objects")
+))
+
 (end-suite)

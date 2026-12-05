@@ -49,6 +49,9 @@
 (defn- native-unwrap-expr [t i]
   # One argument's unbox expression (mirrors wrapper-for's ps logic;
   # factored out so the dispatcher can build per-branch arg lists).
+  # The int32 bender_unwrap_integer is safe here: every int-family arm is
+  # entered only after dispatch-int-guard proved the value integral and
+  # inside [-2^31, 2^31-1] (and the narrower width bounds).
   (cond (get int-hints t)
         (string "bender_unwrap_integer(argv[" i "])")
         (= t :array)
@@ -105,8 +108,10 @@
   (def tid (string/format "%08X" telemetry-id))
   (def rv (cond (= rt :nil) nil
                 (= rt :array) "bender_wrap_array"
+                # int64-wide returns rebox via double (boundary-wrap-int),
+                # never through the int32 bender_wrap_integer.
                 (and (get int-hints rt) (not= int-policy :promote))
-                "bender_wrap_integer"
+                (boundary-wrap-int rt)
                 "bender_wrap_number"))
   (def arms
     (string/join
@@ -146,12 +151,11 @@
           "    /* Phase 4: out-of-sample type at runtime -- fall back to the\n"
           "     * fully boxed interpreter definition (kept in the image under\n"
           "     <name>%boxed and registered from the mkimage prelude via\n"
-          "     native/dispatch-set-boxed). Correctness here is the safety\n"
-          "     property this whole tier rests on. */\n"
+          "     native/dispatch-set-boxed as this wrapper's VM-owned original,\n"
+          "     which travels with the wrapper to thread VMs). Correctness\n"
+          "     here is the safety property this whole tier rests on. */\n"
           "    " cn "_TELEMETRY_FALLBACK();\n"
-          "    Bender fb = (NULL != n_disp_boxed)\n"
-          "        ? bender_table_get(n_disp_boxed, bender_ckeywordv(\"" nm "\"))\n"
-          "        : bender_wrap_nil();\n"
+          "    Bender fb = bender_native_leaf_original(" cn "_wrapper);\n"
           "    if (!bender_checktype(fb, BENDER_FUNCTION))\n"
           "        bender_panicf(\"native " cn ": untrained argument type and no boxed fallback registered\");\n"
           "    return bender_call(bender_unwrap_function(fb), argc, argv);\n"
@@ -162,7 +166,7 @@
   (def cn (emit-c-name nm))
   (def tid (string/format "%08X" telemetry-id))
   (def rv (cond (= rt :nil) nil (= rt :array) "bender_wrap_array"
-                (and (get int-hints rt) (not= int-policy :promote)) "bender_wrap_integer"
+                (and (get int-hints rt) (not= int-policy :promote)) (boundary-wrap-int rt)
                 "bender_wrap_number"))
   (def arms (string/join
     (seq [b :in branches]
@@ -202,8 +206,7 @@
           " called with %d arguments, expected " arity "\", argc); }\n"
           arms
           "    " cn "_FALLBACK();\n"
-          "    Bender fb = (NULL != n_disp_boxed) ? bender_table_get(n_disp_boxed, "
-          "bender_ckeywordv(\"" nm "\")) : bender_wrap_nil();\n"
+          "    Bender fb = bender_native_leaf_original(" cn "_wrapper);\n"
           "    if (!bender_checktype(fb, BENDER_FUNCTION))\n"
           "        bender_panicf(\"native " cn ": no boxed fallback registered\");\n"
           "    return bender_call(bender_unwrap_function(fb), argc, argv);\n}\n"))
