@@ -94,7 +94,7 @@
   (check (<= (length residents) 32) :resident-budget)
   {:H h :L l :E e :entry-guards guards :resident-after after :p (length polls)
    :decoded-pcs (* 2 (+ 1 (- l h))) :decoded rows})
-(defn analyze [d executor-eligible]
+(defn analyze-1 [d executor-eligible]
   (if (not executor-eligible) {:ok false :reason :executor-ineligible :regions []}
     (attempt (fn []
       (check (<= (length (d :bytecode-words)) 4096) :function-pc-budget)
@@ -120,4 +120,15 @@
             (do (set budget (+ budget ((r :value) :decoded-pcs))) (array/push regions (r :value)))
             (array/push rejected {:H h :L l :reason :function-copy-budget}))
           (array/push rejected {:H h :L l :reason (r :reason)})))
-      {:regions regions :rejections rejected :facts facts}))))
+      {:regions regions :rejections rejected :facts facts :rows rows :backedges backedges}))))
+# AI-authored: the scalar strip and the general loop strip
+# (native-loop-strip-plan.ben) analyze the same definition back to back; keep
+# the last result so the whole-function dataflow runs once per definition.
+(def- memo @{})
+(defn analyze [d executor-eligible]
+  (if (if (= d (memo :d)) (= executor-eligible (memo :eligible)) false)
+    (memo :value)
+    (do
+      (def value (analyze-1 d executor-eligible))
+      (put memo :d d) (put memo :eligible executor-eligible) (put memo :value value)
+      value)))

@@ -1,0 +1,204 @@
+# AI-authored planner for the general unboxed loop strip (emitted by
+# tools/native-loop-strip.ben). It admits an innermost natural loop whose ops
+# are pure double/bool computation with forward control flow and arbitrary
+# early exits. No interval proof is needed: every value stays the IEEE double
+# (or boolean) the VM would have computed, so the strip only has to prove
+# operand types, never ranges.
+#
+# Slot states inside the region: :num, :bool, or absent ("orig": not yet
+# written by the strip, the frame slot still holds its entry value). A use of
+# an orig slot, or a join of orig with a written type, becomes an entry guard
+# (the entry value must already have that type, so orig and the type agree).
+# Two passes describe the two run-time cases at every point: pass A is the
+# first iteration (header state = guards only), pass B every later iteration
+# (header state = latch state). The latch state must be the same after both.
+(import ./native-scalar-plan :as planner)
+(import ./native-tvec-cfg :as cfg)
+
+(def binary-ops {'add "+" 'addd "+" 'sub "-" 'subd "-" 'mul "*" 'muld "*" 'div "/" 'divd "/"})
+(def immediate-ops {'addim "+" 'subim "-" 'mulim "*" 'divim "/"})
+# Quiet IEEE predicates: identical truth values to the VM's C <, >, <=, >=
+# (false on NaN), without the signaling compare strict mode would select.
+(def compare-ops {'lt "isless" 'gt "isgreater" 'lte "islessequal" 'gte "isgreaterequal"})
+(def compare-imm-ops {'ltim "isless" 'gtim "isgreater" 'eqim "==" 'neqim "!="})
+(def- max-pcs 256)
+(def- max-slots 64)
+
+(defn- check [x reason] (planner/check x reason))
+
+(defn- structure [rows facts h l backedges]
+  (check (< h l) :self-loop)
+  (check (<= (+ 1 (- l h)) max-pcs) :region-pc-budget)
+  # The latch is jmp, or jmpif/jmpno whose fallthrough (l + 1) is an exit.
+  (def latch (rows l))
+  (def lop (latch :op))
+  (check (if (= 'jmp lop) true (if (= 'jmpif lop) true (= 'jmpno lop))) :latch-op)
+  (check (= h (+ l ((latch :args) (if (= 'jmp lop) 0 1)))) :latch-target)
+  # Innermost with a single latch: no other back edge starts in the region.
+  (each edge backedges
+    (if (<= h (edge 0) l) (if (= (edge 0) l) nil (error :nested-cycle))))
+  # The natural loop must lie in [h, l]; region PCs outside it only lead to
+  # exits (a break), which is allowed.
+  (each pc (cfg/natural facts h l) (check (<= h pc l) :noncontiguous-loop))
+  (var pc h)
+  (while (<= pc l)
+    (check (cfg/contains? (facts :reachable) pc) :unreachable)
+    (check (cfg/contains? ((facts :dominators) pc) h) :dominance)
+    (each p ((facts :predecessors) pc)
+      (if (<= h p l) nil (check (= pc h) :alternate-entry)))
+    # Inside the region every edge is forward (the latch alone returns to
+    # the header); an edge leaving [h, l] is an exit, wherever it lands.
+    (if (< pc l)
+      (each s ((rows pc) :successors)
+        (if (<= h s l) (check (> s pc) :backward-inner-edge))))
+    (++ pc)))
+
+(defn- finite-constant? [x]
+  (if (number? x) (if (= x x) (< (math/abs x) math/inf) false) false))
+
+(defn- run-pass [d rows h l guards header-in fresh]
+  (def incoming @{h (table/clone header-in)})
+  (def optypes @{})
+  (def after @{})
+  (def exits @[])
+  (defn guard [slot type]
+    (def old (if (guards slot) (guards slot) (fresh slot)))
+    (if old (check (= old type) :guard-conflict) (put fresh slot type)))
+  (defn need [st slot type]
+    (def cur (st slot))
+    (if cur (check (= cur type) :operand-type)
+      (do (guard slot type) (put st slot type))))
+  (defn join [old new]
+    (def out @{})
+    (each slot (distinct (array/concat (keys old) (keys new)))
+      (def a (old slot))
+      (def b (new slot))
+      (cond
+        (= a b) (put out slot a)
+        (if a b false) (error :type-join)
+        (do (guard slot (if a a b)) (put out slot (if a a b)))))
+    out)
+  (var pc h)
+  (while (<= pc l)
+    (def row (rows pc))
+    (def op (row :op))
+    (def args (row :args))
+    (def state (incoming pc))
+    (check state :unreachable-region-pc)
+    (def st (table/clone state))
+    (var result nil)
+    (cond
+      (if (binary-ops op) true (immediate-ops op))
+      (do (each u (row :uses) (need st u :num)) (set result :num))
+      (if (compare-ops op) true (compare-imm-ops op))
+      (do (each u (row :uses) (need st u :num)) (set result :bool))
+      (= op 'ldi) (set result :num)
+      (= op 'ldc)
+      (do (def x ((d :constants) (args 1)))
+          (check (number? x) :op-ldc-nonnumber)
+          (check (finite-constant? x) :nonfinite-constant)
+          (set result :num))
+      (if (= op 'ldt) true (= op 'ldf)) (set result :bool)
+      (if (= op 'movn) true (= op 'movf))
+      (do (def u ((row :uses) 0))
+          (if (st u) nil (need st u :num))
+          (set result (st u)))
+      (if (= op 'jmpif) true (= op 'jmpno)) (need st (args 0) :bool)
+      (= op 'jmp) nil
+      (error (keyword "op-" op)))
+    (put optypes pc (map (fn [u] (st u)) (row :uses)))
+    (each s (row :defs) (put st s result))
+    (put after pc st)
+    (each target (row :successors)
+      (cond
+        (= pc l) (if (= target h) nil (array/push exits [pc target st]))
+        (<= h target l)
+        (put incoming target (if (incoming target) (join (incoming target) st) (table/clone st)))
+        (array/push exits [pc target st])))
+    (++ pc))
+  {:optypes optypes :after after :exits exits :latch (after l)})
+
+(defn- solve [d rows h l]
+  (def guards @{})
+  (var result nil)
+  (var rounds 0)
+  (while (nil? result)
+    (++ rounds)
+    (check (<= rounds 80) :guard-nonconvergence)
+    (def fresh @{})
+    (def a (run-pass d rows h l guards (table/clone guards) fresh))
+    (def b (if (empty? fresh) (run-pass d rows h l guards (a :latch) fresh) nil))
+    (if (empty? fresh)
+      (do
+        (check (deep= (a :latch) (b :latch)) :loop-state-unstable)
+        (check (deep= (a :optypes) (b :optypes)) :pass-type-mismatch)
+        (set result {:guards guards :a a :b b}))
+      (merge-into guards fresh)))
+  result)
+
+(defn- region [d rows facts h l backedges]
+  (structure rows facts h l backedges)
+  (def solved (solve d rows h l))
+  (def written @[])
+  (def constants @[])
+  (var pc h)
+  (while (<= pc l)
+    (def row (rows pc))
+    (each s (row :defs) (if (cfg/contains? written s) nil (array/push written s)))
+    (if (= 'ldc (row :op))
+      (if (cfg/contains? constants ((row :args) 1)) nil (array/push constants ((row :args) 1))))
+    (++ pc))
+  (def slots (distinct (array/concat (array ;written) (keys (solved :guards)))))
+  (check (<= (length slots) max-slots) :resident-budget)
+  # Every local type a slot ever takes, so the emitter can declare it.
+  (def kinds @{})
+  (each pass [(solved :a) (solved :b)]
+    (each [_ st] (pairs (pass :after))
+      (each [s t] (pairs st) (put kinds (string t s) [s t]))))
+  (each [s t] (pairs (solved :guards)) (put kinds (string t s) [s t]))
+  @{:H h :L l :rows rows :guards (solved :guards) :a (solved :a) :b (solved :b)
+   :written (sort written) :constants (sort constants)
+   :locals (sort-by (fn [x] (string (x 1) "/" (x 0))) (values kinds))
+   :name (d :name)})
+
+(def- admitted-ops '[ldi ldc ldt ldf movn movf jmp jmpif jmpno])
+(defn- unsupported-ops [rows h l]
+  # Diagnostics only: every op in [h, l] outside the admitted set.
+  (def found @[])
+  (var pc h)
+  (while (<= pc l)
+    (def op ((rows pc) :op))
+    (if (if (binary-ops op) true (if (immediate-ops op) true (if (compare-ops op) true
+          (if (compare-imm-ops op) true (cfg/contains? admitted-ops op))))) nil
+      (if (cfg/contains? found op) nil (array/push found op)))
+    (++ pc))
+  (if (empty? found) "" (string " ops=" (string/join (map string found) ","))))
+
+(defn- log [d h l verdict]
+  (if (= "1" (os/getenv "BENDER_NATIVE_LOOP_STRIP_LOG"))
+    (eprint "loop-strip " (or (d :name) "<anonymous>") " " h ".." l " " verdict)))
+
+(defn plan
+  "Map header PC -> plan for loops the general strip admits. Headers in
+  `skip` (the bounded-sum strip's plans) are left to that strip."
+  [d eligible skip]
+  (def plans @{})
+  (def checked (planner/analyze d eligible))
+  (if (checked :ok)
+    (do
+      (def info (checked :value))
+      (def rows (info :rows))
+      (def facts (info :facts))
+      (def backedges (info :backedges))
+      (each edge backedges
+        (def l (edge 0))
+        (def h (edge 1))
+        (if (skip h)
+          (log d h l "narrow-strip")
+          (do
+            (def r (planner/attempt (fn [] (region d rows facts h l backedges))))
+            (if (r :ok)
+              (do (put plans h (r :value)) (log d h l "admitted"))
+              (log d h l (string "refused " (r :reason) (unsupported-ops rows h l))))))))
+    (if eligible (log d -1 -1 (string "function-refused " (checked :reason)))))
+  plans)

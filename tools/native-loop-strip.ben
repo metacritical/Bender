@@ -1,0 +1,284 @@
+# AI-authored general unboxed loop strip for frame executors. Emitted at an
+# original loop header (before the boxed code of that PC) for innermost loops
+# the planner in native-loop-strip-plan.ben admits: double/bool arithmetic,
+# comparisons, moves, constants, forward branches and early exits.
+#
+# Exactness:
+#  - Values: each slot lives in a C double (or int for booleans) holding the
+#    exact bits the VM would store; publishing uses the VM's own wrappers.
+#    The strip is an outlined static function compiled with FP_CONTRACT OFF
+#    and `#pragma clang fp exceptions(strict)` (kept out of the executor so
+#    its boxed code is compiled exactly as before), so clang may not fuse, fold,
+#    reassociate or speculate the IEEE operations. Comparisons use the quiet
+#    __builtin_is* predicates (strict mode would turn C < into a signaling
+#    compare; the VM's is quiet). Divisors pass a register barrier, as in the
+#    VM's shared divide, so no constant division is folded.
+#  - Entry: the FP control register must be default and every slot read
+#    before written must already hold its type (number check, or an exact
+#    canonical boolean), otherwise control falls through to the boxed code.
+#  - Polls: the latch is the region's only back edge. Polls are reserved in
+#    chunks with the bounded-sum strip's protocol: the first cap-last polls of
+#    a chunk are proven not to trip; a chunk that reaches the quantum's last
+#    poll publishes the frame and performs that poll for real, exiting at the
+#    latch with BENDER_NATIVE_INTERRUPT exactly as the boxed jmp would.
+#  - Exits: every edge out of [H, L] publishes every slot written so far (the
+#    state is static per edge, split on whether the latch was crossed) and
+#    returns the PC at which the executor continues: the boxed label of the
+#    target (forward exit) or of the exiting jump itself (backward exit, so
+#    the boxed jump performs its poll). -1 = not entered (boxed header),
+#    -2 = the quantum's last latch poll tripped (interrupt at the latch).
+(import ./native-loop-strip-plan :as lsp)
+
+(defn plan [d eligible skip] (lsp/plan d eligible skip))
+
+(def- chunk 128)
+
+(defn- local [slot type] (string (if (= type :num) "nxls_d" "nxls_b") slot "_"))
+(defn- lit [x] (string x ".0"))
+(defn- pc-label [p pc] (string "nxls_" (p :H) "_pc" pc "_"))
+
+(defn- publish-lines [p st]
+  (def lines @[])
+  (each slot (p :written)
+    (def t (st slot))
+    (if t (array/push lines (string "s[" slot "] = "
+                                    (if (= t :num) "bender_wrap_number(" "bender_wrap_boolean(")
+                                    (local slot t) ");"))))
+  lines)
+
+(defn- publish [out p sa sb]
+  (def la (publish-lines p sa))
+  (def lb (publish-lines p sb))
+  (if (deep= la lb)
+    (each x la (out x))
+    (do
+      (out "if (nxls_it_) {")
+      (each x lb (out "  " x))
+      (out "} else {")
+      (each x la (out "  " x))
+      (out "}"))))
+
+(defn- exit-states [p pc target]
+  (def ea ((p :a) :exits))
+  (def eb ((p :b) :exits))
+  (var found nil)
+  (var i 0)
+  (while (< i (length ea))
+    (def e (ea i))
+    (if (= (e 0) pc) (if (= (e 1) target) (set found [(e 2) ((eb i) 2)])))
+    (++ i))
+  (assert found "loop strip: unplanned exit edge")
+  found)
+
+(defn- emit-exit [out p pc target]
+  (def [sa sb] (exit-states p pc target))
+  (def forward (> target pc))
+  (def resume (if forward target pc))
+  (put (p :resume) resume true)
+  (if forward (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
+  (publish out p sa sb)
+  (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_);")
+  (out "NXLS_RETURN(" (string resume) ");"))
+
+(defn- jump? [row]
+  (def op (row :op))
+  (if (= op 'jmp) true (if (= op 'jmpif) true (= op 'jmpno))))
+
+(defn- inside? [p pc] (<= (p :H) pc (p :L)))
+
+(defn- emit-jump [out p pc row]
+  (def op (row :op))
+  (def args (row :args))
+  (def target (+ pc (if (= op 'jmp) (args 0) (args 1))))
+  (def taken (if (= op 'jmp) nil
+               (string (if (= op 'jmpno) "!" "") (local (args 0) :bool))))
+  (cond
+    (inside? p target)
+    (do (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");")
+        (out (if taken (string "if (" taken ") ") "") "goto " (pc-label p target) ";"))
+    taken
+    (do (out "if (" taken ") {")
+        (emit-exit out p pc target)
+        (out "}")
+        (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
+    (emit-exit out p pc target)))
+
+(defn- emit-op [out p pc row]
+  (def op (row :op))
+  (def args (row :args))
+  (def uses (row :uses))
+  (def dst (first (row :defs)))
+  (cond
+    (if (lsp/binary-ops op) true (lsp/immediate-ops op))
+    (do
+      (def sym (if (lsp/binary-ops op) (lsp/binary-ops op) (lsp/immediate-ops op)))
+      (def lhs (local (uses 0) :num))
+      (def rhs (if (lsp/binary-ops op) (local (uses 1) :num) (lit (args 2))))
+      (if (= sym "/")
+        (do (out "{ double nxls_q_ = " rhs ";")
+            (out "__asm__ volatile(\"\" : \"+w\"(nxls_q_));")
+            (out (local dst :num) " = " lhs " / nxls_q_; }"))
+        (out (local dst :num) " = " lhs " " sym " " rhs ";")))
+    (lsp/compare-ops op)
+    (out (local dst :bool) " = __builtin_" (lsp/compare-ops op) "("
+         (local (uses 0) :num) ", " (local (uses 1) :num) ");")
+    (lsp/compare-imm-ops op)
+    (do
+      (def f (lsp/compare-imm-ops op))
+      (def x (local (uses 0) :num))
+      (if (if (= f "==") true (= f "!="))
+        # Quiet IEEE equality: -0.0 == 0, NaN != c, as the VM's C == / !=.
+        (out (local dst :bool) " = (" x " " f " " (lit (args 2)) ");")
+        (out (local dst :bool) " = __builtin_" f "(" x ", " (lit (args 2)) ");")))
+    (= op 'ldi) (out (local dst :num) " = " (lit (args 1)) ";")
+    (= op 'ldc) (out (local dst :num) " = nxls_k" (string (args 1)) "_;")
+    (= op 'ldt) (out (local dst :bool) " = 1;")
+    (= op 'ldf) (out (local dst :bool) " = 0;")
+    (do
+      # movn/movf: the planner proved one source type in both passes.
+      (def t ((((p :a) :optypes) pc) 0))
+      (out (local dst t) " = " (local (uses 0) t) ";")))
+  (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");"))
+
+(def- guard-condition
+  "#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && (!defined(BENDER_NATIVE_LOOP_STRIPS) || BENDER_NATIVE_LOOP_STRIPS)")
+
+(defn- fname [p tag] (string "nxls_" tag "_" (p :H)))
+
+(defn- emit-entry [out p]
+  (out "uint64_t nxls_fpcr_;")
+  (out "__asm__ volatile(\"mrs %0, fpcr\" : \"=r\"(nxls_fpcr_));")
+  (out "if (nxls_fpcr_ != 0) NXLS_RETURN(-1);")
+  (def guards (p :guards))
+  (each slot (sort (keys guards))
+    (def id (string slot))
+    (if (= (guards slot) :num)
+      (out "if (!bender_checktype(s[" id "], BENDER_NUMBER)) NXLS_RETURN(-1);")
+      # Only the canonical boolean words, so a republished slot is unchanged.
+      (out "if (s[" id "].u64 != bender_wrap_true().u64 && s[" id "].u64 != bender_wrap_false().u64) NXLS_RETURN(-1);")))
+  (each k (p :constants)
+    (out "if (!bender_checktype(d->constants[" (string k) "], BENDER_NUMBER)) NXLS_RETURN(-1);"))
+  (each [slot t] (p :locals)
+    (def init (if (= (guards slot) t)
+                (if (= t :num) (string "bender_unwrap_number(s[" slot "])")
+                  (string "(int)bender_unwrap_boolean(s[" slot "])"))
+                "0"))
+    (out (if (= t :num) "double " "int ") (local slot t) " = " init ";"))
+  (each k (p :constants)
+    (out "const double nxls_k" (string k) "_ = bender_unwrap_number(d->constants[" (string k) "]);"))
+  (out "BenderNativePollView nxls_view_ = {0};")
+  (out "if (!bender_native_poll_view(1u, sizeof nxls_view_, &nxls_view_) || !nxls_view_.auto_suspend || !nxls_view_.quantum || !nxls_view_.remaining) NXLS_RETURN(-1);")
+  (out "int nxls_it_ = 0, nxls_last_;")
+  (out "int32_t nxls_cap_, nxls_done_;"))
+
+(defn- emit-macros [out p tag]
+  (out "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif")
+  # Test-only probe (differential suite): count refusals, exits, interrupts.
+  (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
+  (out "#define NXLS_PROBE(R) (" (fname p tag) "_probe_[(R) == -1 ? 0 : (R) == -2 ? 2 : 1]++)")
+  (out "#else\n#define NXLS_PROBE(R) ((void)0)\n#endif")
+  (out "#if BENDER_NATIVE_TELEMETRY")
+  (out "uint64_t nxls_ops_ = 0, nxls_edges_ = 0;")
+  (out "#define NXLS_TICK() (nxls_ops_++)\n#define NXLS_EDGE() (nxls_edges_++)")
+  (out "#define NXLS_RETURN(R) do { NXLS_PROBE(R); nxls_counts_[0] += nxls_ops_; nxls_counts_[1] += nxls_edges_; return (R); } while (0)")
+  (out "#else")
+  (out "#define NXLS_TICK() ((void)0)\n#define NXLS_EDGE() ((void)0)\n#define NXLS_RETURN(R) do { NXLS_PROBE(R); return (R); } while (0)")
+  (out "(void)nxls_counts_;")
+  (out "#endif")
+  (out "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS")
+  (out "#define NXLS_RETIRE(K) do { if (" tag "_retired[K] == UINT64_MAX) " tag "_retired_overflow[K] = 1; else " tag "_retired[K]++; } while (0)")
+  (out "#else\n#define NXLS_RETIRE(K) ((void)0)\n#endif"))
+
+(defn- emit-function [out p tag]
+  (def h (p :H))
+  (def l (p :L))
+  (def rows (p :rows))
+  (def top (string "nxls_top_" h "_"))
+  (def iter (string "nxls_iter_" h "_"))
+  (put p :resume @{})
+  # Forward targets inside the region need C labels.
+  (def targets @{})
+  (var pc h)
+  (while (< pc l)
+    (def row (rows pc))
+    (if (jump? row)
+      (do (def t (+ pc (if (= 'jmp (row :op)) ((row :args) 0) ((row :args) 1))))
+          (if (inside? p t) (put targets t true))))
+    (++ pc))
+  (out "/* General unboxed loop strip at an original bytecode loop header (pcs "
+       (string h) ".." (string l) "). */")
+  (out "static __attribute__((noinline)) int32_t " (fname p tag)
+       "(Bender *s, BenderFuncDef *d, uint64_t *nxls_counts_) {")
+  (out "#pragma STDC FP_CONTRACT OFF")
+  (out "#pragma clang fp exceptions(strict)")
+  (emit-macros out p tag)
+  (out "(void)d;")
+  (emit-entry out p)
+  (out top ":;")
+  (out "nxls_cap_ = " (string chunk) "; nxls_last_ = 0;")
+  (out "if (*nxls_view_.quantum) {")
+  (out "  int32_t nxls_rem_ = *nxls_view_.remaining;")
+  (out "  if (nxls_rem_ < 1) NXLS_RETURN(-1);")
+  (out "  if (nxls_cap_ >= nxls_rem_) { nxls_cap_ = nxls_rem_; nxls_last_ = 1; }")
+  (out "}")
+  # The frame is current here (entry, or published at the previous chunk's
+  # latch), so a refused reservation simply continues in the boxed header.
+  (out "if (!bender_native_poll_room_visible(&nxls_view_, nxls_cap_ - nxls_last_)) NXLS_RETURN(-1);")
+  (out "nxls_done_ = 0;")
+  (out iter ":;")
+  (set pc h)
+  (while (< pc l)
+    (def row (rows pc))
+    (if (targets pc) (out (pc-label p pc) ":;"))
+    (if (jump? row) (emit-jump out p pc row) (emit-op out p pc row))
+    (++ pc))
+  # A conditional latch leaves the loop on its fallthrough without a poll.
+  (def lrow (rows l))
+  (if (= 'jmp (lrow :op)) nil
+    (do (out "if (" (if (= 'jmpno (lrow :op)) "" "!") (local ((lrow :args) 0) :bool) ") {")
+        (emit-exit out p l (+ l 1))
+        (out "}")))
+  # Latch: one poll per crossing. Crossings 1..cap-last of a chunk were
+  # reserved; the cap-th with nxls_last_ set is the quantum's final poll,
+  # performed for real with the frame published (the boxed jmp's poll).
+  (out "NXLS_EDGE(); NXLS_TICK(); nxls_it_ = 1;")
+  (out "if (++nxls_done_ < nxls_cap_) { NXLS_RETIRE(" (string l) "); goto " iter "; }")
+  (def latch ((p :a) :latch))
+  (publish out p latch latch)
+  (out "bender_native_poll_consume_visible(&nxls_view_, nxls_done_ - nxls_last_);")
+  (out "if (nxls_last_ && bender_native_poll_visible(&nxls_view_, 1)) NXLS_RETURN(-2);")
+  (out "NXLS_RETIRE(" (string l) ");")
+  (out "goto " top ";")
+  (out "#undef NXLS_TICK\n#undef NXLS_EDGE\n#undef NXLS_RETURN\n#undef NXLS_RETIRE\n#undef NXLS_PROBE")
+  (out "}"))
+
+(defn emit-functions
+  "Outlined strip functions for every plan; emit before the executor."
+  [out plans tag]
+  (out guard-condition)
+  (def hs (sort (keys plans)))
+  (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n#include <stdio.h>")
+  (each h hs (out "static unsigned long " (fname (plans h) tag) "_probe_[3];"))
+  (out "static void __attribute__((destructor)) nxls_" tag "_probe_report(void) {")
+  (each h hs
+    (def f (fname (plans h) tag))
+    (out "  fprintf(stderr, \"loop-strip-probe " f " refused=%lu exits=%lu interrupts=%lu\\n\", "
+         f "_probe_[0], " f "_probe_[1], " f "_probe_[2]);"))
+  (out "}\n#endif")
+  (each h hs (emit-function out (plans h) tag))
+  (out "#endif"))
+
+(defn emit
+  "Call site at the header label inside the executor."
+  [out p tag]
+  (out guard-condition)
+  (out "{ uint64_t nxls_c_[2] = {0, 0};")
+  (out "int32_t nxls_r_ = " (fname p tag) "(s, d, nxls_c_);")
+  (out "#if BENDER_NATIVE_TELEMETRY\nnxl_ops_ += nxls_c_[0]; nxl_edges_ += nxls_c_[1];\n#else\n(void)nxls_c_;\n#endif")
+  (out "switch (nxls_r_) {")
+  (out "case -1: break;")
+  (out "case -2: NX_EXIT(" (string (p :L)) ",BENDER_NATIVE_INTERRUPT);")
+  (each k (sort (keys (p :resume))) (out "case " (string k) ": goto L" (string k) ";"))
+  (out "default: __builtin_trap();")
+  (out "} }")
+  (out "#endif"))

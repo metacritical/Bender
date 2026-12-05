@@ -264,6 +264,11 @@ static inline int nx_checkint(Bender x) {
           (put pc0-env :value (require (string path)))))
       (pc0-env :value))))
 
+(defn loop-strip-load []
+  (def slashes (string/find-all "/" scalar-loop-source))
+  (require (string (if (empty? slashes) "./" (string/slice scalar-loop-source 0 (+ (last slashes) 1)))
+                   "native-loop-strip.ben")))
+
 (defn emit [id d &opt cont-pcs receivers inline-sites]
   (def b @"")
   (defn out [& xs] (buffer/push-string b ;xs) (buffer/push-string b "\n"))
@@ -294,6 +299,12 @@ static inline int nx_checkint(Bender x) {
                      (string/slice scalar-loop-source 0 (+ (last slashes) 1))))
           (require (string dir "native-scalar-strip.ben"))))))
   (def strips (if strip-module (((strip-module 'plan) :value) d (base-eligible? d)) @{}))
+  # AI-authored: general unboxed loop strip for the loops the bounded-sum
+  # strip leaves boxed. BENDER_NATIVE_LOOP_STRIP=0 never loads it.
+  (def loop-strip-module
+    (if strip-module (if (= "0" (os/getenv "BENDER_NATIVE_LOOP_STRIP")) nil
+                       (loop-strip-load)) nil))
+  (def loop-strips (if loop-strip-module (((loop-strip-module 'plan) :value) d (base-eligible? d) strips) @{}))
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
   (def s3-used (if has-eq true (not (empty? field-pcs))))
@@ -305,7 +316,7 @@ static inline int nx_checkint(Bender x) {
   (if tuple-read? (out "#if !defined(BENDER_NATIVE_TUPLE_READ) || BENDER_NATIVE_TUPLE_READ\n#include <float.h>\n#include <math.h>\n#endif"))
   (if tuple-dot? (out "#if !defined(BENDER_NATIVE_TUPLE_DOT) || BENDER_NATIVE_TUPLE_DOT\n#include <float.h>\n#include <math.h>\n#endif"))
   (when scalar-region (out "#include <float.h>\n#include <math.h>"))
-  (if (not (empty? strips)) (out "#include <float.h>\n#include <math.h>\n#include <bender-native-poll.h>"))
+  (if (if (empty? strips) (not (empty? loop-strips)) true) (out "#include <float.h>\n#include <math.h>\n#include <bender-native-poll.h>"))
   (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
@@ -328,6 +339,7 @@ static inline int nx_checkint(Bender x) {
     (out "static const uint64_t " tag "_mask[] = {"
          (string/join mask ",") "};"))
   (if main (((main 'capture-decl) :value) out tag main-plan (length (d :bytecode))))
+  (if (empty? loop-strips) nil (((loop-strip-module 'emit-functions) :value) out loop-strips tag))
   (def function-start (length b))
   (def function-head (string "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"))
   (def body-start (+ function-start (length function-head)))
@@ -459,6 +471,7 @@ static inline int nx_checkint(Bender x) {
     (when (if scalar-region (= k ((scalar-region :contract) :header)) false)
       (out (((scalar-module 'emit-head) :value) d scalar-region)))
     (if (strips k) (((strip-module 'emit) :value) out (strips k)))
+    (if (loop-strips k) (((loop-strip-module 'emit) :value) out (loop-strips k) tag))
     (tvec-lower/emit out k op a c z tvec-cache)
     (def fill-step (dyn :native-linked-fill-site))
     (if fill-step (fill-step out d k ins))

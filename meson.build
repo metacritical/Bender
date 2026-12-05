@@ -479,6 +479,8 @@ install_data(
   'tools/native-tuple-dot.ben',
   'tools/native-scalar-strip.ben',
   'tools/native-scalar-plan.ben',
+  'tools/native-loop-strip.ben',
+  'tools/native-loop-strip-plan.ben',
   'tools/native-tvec-decode.ben',
   'tools/native-tvec-cfg.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools')
