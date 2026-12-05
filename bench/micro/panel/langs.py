@@ -5,11 +5,12 @@ BuildError (toolchain present but build failed). Sources are copied from
 bench/micro/upstream/<lang> into <out>/build/<lang>, then patches/<lang>/*.patch are applied.
 """
 import glob, os, shutil, subprocess, sys
+import bender_modes
 
 DARWIN = sys.platform == 'darwin'
 # Default panel (Fortran is vendored and buildable but only runs when requested).
 DEFAULT_LANGS = ['julia', 'c', 'rust', 'zig', 'go', 'swift', 'sbcl', 'javascript', 'luajit', 'lua',
-                 'python', 'java', 'haxe', 'bender']
+                 'python', 'java', 'haxe'] + bender_modes.NAMES
 # Languages with no eight-row port: they run in the extended suite only (plain Lua: the installed 5.5.1).
 EXTENDED_ONLY = ['lua']
 ALL_LANGS = DEFAULT_LANGS + ['fortran']
@@ -34,6 +35,7 @@ class Ctx:
         self.deps = os.path.join(out, 'deps')
         self.spin_bin = os.path.join(out, 'build/spin')
         self.build_bender = True
+        self.build_cmds = {}
         self._blas = None
 
     def tool(self, name):
@@ -172,7 +174,10 @@ def b_java(c):
     return [java, '-XX:+UseSerialGC', '-cp', classpath, 'PerfPure'], env
 
 
-def b_bender(c):
+def _bender_prep(c):
+    """Build build/bender once and the ILP64 OpenBLAS adapter; returns (bender, adapter, out_dir)."""
+    if getattr(c, '_bender_prep', None):
+        return c._bender_prep
     cc = c.tool('cc'); julia = c.tool('julia')
     repo = c.repo
     if c.build_bender:
@@ -187,13 +192,27 @@ def b_bender(c):
     out = os.path.join(c.build, 'bender'); os.makedirs(out, exist_ok=True)
     adapter = os.path.join(out, f'openblas64-adapter.{ext}')
     c.sh([cc, '-shared', '-fPIC', '-O2', '-o', adapter, os.path.join(c.panel, 'openblas64-adapter.c'), jl], what='adapter')
-    exe = os.path.join(out, 'bender-perf')
-    env = {'BENDER_NO_PROFILE': '1', 'BENDER_NATIVE_EXECUTORS': '1'}
-    c.sh([bender, '--aot', os.path.join(c.up, 'bender/perf.ben'), '--native', '--no-auto-pgo', '-o', exe],
-         cwd=out, env=env, what='bender --aot --native')
-    run_env = {'BENDER_NO_PROFILE': '1', 'BENDER_LANES': '0', 'BENDER_JIT': 'off',
-               'BENDER_ROOT_TURN_REUSE': '1', 'BENDER_BLAS_LIB': adapter}
-    return [exe], run_env
+    c._bender_prep = (bender, adapter, out)
+    return c._bender_prep
+
+
+def b_bender_variant(c, name):
+    """One Bender execution configuration (see bender_modes.py). Records build commands in c.build_cmds."""
+    bender, adapter, out = _bender_prep(c)
+    v = bender_modes.VARIANTS[name]
+    src = os.path.join(c.up, 'bender/perf.ben')
+    env = bender_modes.run_env(name)
+    env['BENDER_BLAS_LIB'] = adapter
+    if v['kind'] == 'interp':
+        cmd = [bender] + bender_modes.interp_prefix(name) + [src]
+        c.build_cmds[name] = []
+    else:
+        exe = os.path.join(out, name + '-perf')
+        cmd = [bender, '--aot', src] + bender_modes.aot_flags(name) + ['-o', exe]
+        c.sh(cmd, cwd=out, env=dict(bender_modes.build_env(name), BENDER_NO_PROFILE='1'), what=f'bender --aot ({name})')
+        c.build_cmds[name] = [{'argv': cmd, 'env': dict(bender_modes.build_env(name), BENDER_NO_PROFILE='1'), 'cwd': out}]
+        cmd = [exe]
+    return cmd, env
 
 
 def b_lua(c):
@@ -202,7 +221,9 @@ def b_lua(c):
 
 BUILDERS = {'lua': b_lua, 'c': b_c, 'fortran': b_fortran, 'rust': b_rust, 'go': b_go, 'swift': b_swift, 'zig': b_zig,
             'haxe': b_haxe, 'julia': b_julia, 'sbcl': b_sbcl, 'javascript': b_javascript,
-            'python': b_python, 'luajit': b_luajit, 'java': b_java, 'bender': b_bender}
+            'python': b_python, 'luajit': b_luajit, 'java': b_java}
+for _n in bender_modes.NAMES:
+    BUILDERS[_n] = (lambda n: lambda c: b_bender_variant(c, n))(_n)
 
 VERSION_CMDS = {'c': ['cc', '--version'], 'fortran': ['gfortran', '--version'], 'rust': ['rustc', '--version'],
                 'go': ['go', 'version'], 'swift': ['swift', '--version'], 'zig': ['zig', 'version'],
@@ -212,9 +233,9 @@ VERSION_CMDS = {'c': ['cc', '--version'], 'fortran': ['gfortran', '--version'], 
 
 
 def version(lang, repo):
-    if lang == 'bender':
+    if lang.startswith('bender'):
         r = subprocess.run(['git', '-C', repo, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True)
-        return 'bender (repo build) ' + r.stdout.strip()
+        return 'bender (repo build) ' + r.stdout.strip() + (f' [{lang}]' if lang != 'bender' else '')
     cmd = list(VERSION_CMDS.get(lang) or [])
     if lang == 'java':
         jh = os.environ.get('JAVA_HOME', '')

@@ -113,7 +113,7 @@ network for hashbrown/serde_json/md5/async-std); zig: `zig build-exe -O ReleaseF
 java: `javac` + `java -XX:ActiveProcessorCount=1`; julia/node/python/luajit/lua run directly (Julia timing includes JIT);
 haxe HL/C: `haxe -m App -lib hashlink --hl c/main.c` + `cc ... -lhl` (verified for opensimplex); haxe HL/JIT: same `.hl` run by
 the `hl` VM, which Homebrew does not ship -> the manifest `setup` step clones HashLink 1.16 and runs `make hl`; it runs only with `--build-hl` (or `BENDER_EXT_BUILD_HL=1`) and has not been run yet, so the `haxe-jit` column is skipped until then;
-Bender: AOT native image with the commands from the task (`{bender}` is the single variable selecting the Bender build).
+Bender: AOT native image with the commands from the task (`{bender}` is the single variable selecting the Bender build). The manifest's `bender` entries are templates: `suite.py` expands each into six columns (`bender-interp`, `bender-jit`, `bender-aot`, `bender-aot-jit`, `bender-aot-native`, `bender-aot-native-jit`; definitions in `panel/bender_modes.py`, commands and env in results.json `bender_modes`, explanation in `panel/README.md`).
 `haxelib install hashlink` into `{haxelib}` runs automatically (required) (Haxe refuses `--hl` output otherwise).
 Lua: the installed Lua, 5.5.1, is what the `lua` column measures (it is not labelled 5.4); sources use no 5.5-only features, except `sha256/lua` and `opensimplex/lua`
 which need 5.3+ integer operators.  First execution of a freshly built binary on macOS takes ~0.5 s (signature scan): `suite.py`

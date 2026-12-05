@@ -9,7 +9,7 @@ import argparse, datetime, importlib.util, json, os, platform, subprocess, sys, 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import analyze, langs, measure  # noqa: E402
+import analyze, bender_modes, langs, measure  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, '../../..'))
 
@@ -36,6 +36,9 @@ def prepare(ctx, wanted, results):
             results['versions'][l] = langs.version(l, ctx.repo)
             results['commands'][l] = cmd
             results['lang_env'][l] = env
+            if l in bender_modes.VARIANTS:
+                results['bender_modes'][l] = {'description': bender_modes.VARIANTS[l]['desc'], 'jit': bender_modes.VARIANTS[l]['jit'],
+                                              'eight_row_build': ctx.build_cmds.get(l), 'eight_row_run': {'argv': cmd, 'env': env}}
         except langs.Skip as e:
             results['status'][l] = f'skipped: {e}'
             log(f'  skipped: {e}')
@@ -87,7 +90,7 @@ def main():
     ap.add_argument('--out', default=os.path.join(os.environ.get('TMPDIR', tempfile.gettempdir()), 'bender-micro-panel'),
                     help='scratch/build/results directory (default $TMPDIR/bender-micro-panel)')
     ap.add_argument('--blocks', type=int, default=5)
-    ap.add_argument('--langs', help='comma list (default: %s)' % ','.join(langs.DEFAULT_LANGS))
+    ap.add_argument('--langs', help='comma list; group alias bender-all = the six Bender variants (default: %s)' % ','.join(langs.DEFAULT_LANGS))
     ap.add_argument('--all-langs', action='store_true', help='also run non-default languages (fortran)')
     ap.add_argument('--suites', default='eight-row,extended',
                     help='comma list: eight-row, extended (default: both)')
@@ -100,17 +103,18 @@ def main():
     a = ap.parse_args()
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
-    wanted = a.langs.split(',') if a.langs else (langs.ALL_LANGS if a.all_langs else langs.DEFAULT_LANGS)
+    wanted = bender_modes.expand(a.langs.split(',') if a.langs else (langs.ALL_LANGS if a.all_langs else langs.DEFAULT_LANGS))
     for l in wanted:
         if l not in langs.BUILDERS:
-            sys.exit(f'unknown language {l}; known: {",".join(langs.ALL_LANGS)}')
+            sys.exit(f'unknown language {l}; known: {",".join(langs.ALL_LANGS)} (group: bender-all)')
     blocks = 1 if a.smoke else a.blocks
     ctx = langs.Ctx(REPO, out, log)
     ctx.build_bender = not a.no_build_bender
     ctx.include_mt, ctx.build_hl = a.include_mt, a.build_hl
     ctx.blocks, ctx.smoke, ctx.langs, ctx.measure, ctx.analyze = blocks, a.smoke, wanted, measure, analyze
     results = {'host': host_info(), 'env': measure.SINGLE_THREAD_ENV, 'blocks': blocks, 'smoke': a.smoke,
-               'status': {}, 'versions': {}, 'commands': {}, 'lang_env': {}, 'suites': {}}
+               'status': {}, 'versions': {}, 'commands': {}, 'lang_env': {}, 'suites': {},
+               'bender_modes': {}}
     suites = a.suites.split(',')
     if 'eight-row' in suites:
         ready = prepare(ctx, [l for l in wanted if l not in langs.EXTENDED_ONLY], results)
@@ -130,6 +134,8 @@ def main():
         else:
             sys.exit(f'unknown suite {s}')
         results['suites'][s] = res
+        for v, d in (res.get('bender_commands') or {}).items():
+            results['bender_modes'].setdefault(v, {})['extended'] = d
         md_all.append(md)
     notes = ['## Build status', ''] + [f'- {l}: {results["status"].get(l, "extended suite only (see its status section)")}' for l in wanted] + ['']
     notes += ['## Versions', ''] + [f'- {l}: {v}' for l, v in results['versions'].items()] + ['']

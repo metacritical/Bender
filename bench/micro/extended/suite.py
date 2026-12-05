@@ -15,15 +15,48 @@ not match the expected output invalidates the sample.  Entries with single_threa
 """
 import hashlib, json, math, os, re, shlex, shutil, statistics, subprocess, sys, time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'panel'))
+import bender_modes  # noqa: E402
+
 EXT = os.path.dirname(os.path.abspath(__file__))
 
 # panel language name -> manifest language keys
 LANG_KEYS = {'c': ['c'], 'rust': ['rust'], 'zig': ['zig'], 'go': ['go'], 'swift': ['swift'], 'sbcl': ['sbcl'],
              'javascript': ['js'], 'luajit': ['luajit'], 'lua': ['lua'], 'python': ['python'], 'java': ['java'],
-             'julia': ['julia'], 'haxe': ['haxe_hlc', 'haxe_hl'], 'bender': ['bender'], 'fortran': ['fortran']}
+             'julia': ['julia'], 'haxe': ['haxe_hlc', 'haxe_hl'], 'fortran': ['fortran']}
+LANG_KEYS.update({n: [n] for n in bender_modes.NAMES})   # six Bender configurations, one column each
 KEY_LABEL = {'js': 'javascript', 'haxe_hlc': 'haxe', 'haxe_hl': 'haxe-jit'}   # column label per manifest key
 KEY_PANEL = {k: p for p, ks in LANG_KEYS.items() for k in ks}
-BENDER_RUN_ENV = {'BENDER_NO_PROFILE': '1', 'BENDER_LANES': '0', 'BENDER_JIT': 'off', 'BENDER_ROOT_TURN_REUSE': '1'}
+
+
+def expand_bender(man):
+    """Replace each template entry with lang 'bender' by one entry per Bender variant (bender_modes.VARIANTS).
+    Returns {variant: {build, run, env}} command templates for results.json."""
+    new, cmds = [], {}
+    for e in man['entries']:
+        if e['lang'] != 'bender':
+            new.append(e)
+            continue
+        for n in bender_modes.NAMES:
+            v = bender_modes.VARIANTS[n]
+            d = dict(e, lang=n, id=f"{e['benchmark']}/{n}")
+            d['note'] = f'{n}: {v["desc"]}'
+            flags = ' '.join(bender_modes.aot_flags(n))
+            if v['kind'] == 'interp':
+                d['build'] = []
+                d['run'] = '{bender}/build/bender ' + ''.join(a + ' ' for a in bender_modes.interp_prefix(n)) + '{srcs} {args}'
+            elif v['kind'] == 'aot':
+                d['build'] = [f'(builtin cd {{bender}} && BENDER_TOOLS={{bender}}/tools ./build/bender --aot {{srcs}} {flags} -o {{bin}})']
+                d['run'] = '{bin} {args}'
+            else:
+                d['build'] = [f'(builtin cd {{bender}} && BENDER_TOOLS={{bender}}/tools BENDER_NATIVE_EXECUTORS=1 ./build/bender --aot {{srcs}} {flags} -c -o {{out}}/img)',
+                              e['build'][1]]
+                d['run'] = '{bin} {args}'
+            d['bender_env'] = bender_modes.run_env(n)
+            new.append(d)
+            cmds[n] = {'build': d['build'], 'run': d['run'], 'env': {**e['env'], **d['bender_env']}}
+    man['entries'] = new
+    return cmds
 
 
 def label(key):
@@ -71,7 +104,7 @@ def tool_missing(x, key):
     """Return a reason string if the toolchain for manifest language `key` is not available."""
     need = {'c': ['cc'], 'rust': ['cargo'], 'zig': ['zig'], 'go': ['go'], 'swift': ['swiftc'], 'sbcl': ['sbcl'],
             'js': ['node'], 'luajit': ['luajit'], 'lua': ['lua'], 'python': ['python3'], 'julia': ['julia'],
-            'haxe_hlc': ['haxe', 'cc'], 'haxe_hl': ['haxe'], 'fortran': ['gfortran'], 'java': [], 'bender': []}[key]
+            'haxe_hlc': ['haxe', 'cc'], 'haxe_hl': ['haxe'], 'fortran': ['gfortran'], 'java': []}.get(key, [])
     for t in need:
         if not shutil.which(t):
             return f'{t} not found'
@@ -83,7 +116,7 @@ def tool_missing(x, key):
         return 'hl.h not found (install HashLink / set EXT_HL_INCLUDE)'
     if key == 'haxe_hl' and not os.path.exists(x.sub('{hl}')):
         return 'hl VM not built (run with --build-hl; HashLink is built from source)'
-    if key == 'bender' and not os.path.exists(os.path.join(x.ctx.repo, 'build/bender')):
+    if key.startswith('bender') and not os.path.exists(os.path.join(x.ctx.repo, 'build/bender')):
         return 'build/bender missing'
     return None
 
@@ -115,7 +148,7 @@ def geomean(xs):
     return math.exp(sum(map(math.log, xs)) / len(xs)) if xs else None
 
 
-def tables(med, benches, cols, smoke):
+def tables(med, benches, cols, smoke, analyze=None):
     def f(v, kind):
         if v is None:
             return '-'
@@ -162,12 +195,15 @@ def tables(med, benches, cols, smoke):
                     row.append('-')
             lines.append(f'| {b} | ' + ' | '.join(row) + ' |')
         lines += ['| **geomean** | ' + ' | '.join(('%.2f' % geomean(gm[c])) if gm[c] else '-' for c in cols) + ' |', '']
+    if analyze:
+        lines += analyze.modes_table('Extended suite', lambda b, c: med['ms'].get((b, c)), benches, cols)
     return lines
 
 
 def run(ctx):
     log, M = ctx.log, ctx.measure
     man = json.load(open(os.path.join(EXT, 'manifest.json')))
+    bender_cmds = expand_bender(man)
     out_root = os.path.join(ctx.out, 'extended')
     os.makedirs(out_root, exist_ok=True)
     x = X(ctx, man, out_root)
@@ -189,7 +225,7 @@ def run(ctx):
             log(f'[ext] setup (builds HashLink hl from source): {cmd}')
             subprocess.run(['/bin/bash', '-c', cmd])
             x.vars['hl'] = x.sub('{hl}')
-    if 'bender' in wanted and getattr(ctx, 'build_bender', True):
+    if any(l.startswith('bender') for l in wanted) and getattr(ctx, 'build_bender', True):
         log('[ext] make -C repo NATIVE_EXECUTORS=1 (no-op when up to date)')
         r = subprocess.run(['make', '-C', ctx.repo, 'NATIVE_EXECUTORS=1', '-j2'], capture_output=True, text=True)
         if r.returncode:
@@ -235,8 +271,7 @@ def run(ctx):
         cwd = x.sub(e['cwd'], **v)
         os.makedirs(cwd, exist_ok=True)
         env = {k: x.sub(val, **v) for k, val in e['env'].items()}
-        if e['lang'] == 'bender':
-            env.update(BENDER_RUN_ENV)
+        env.update(e.get('bender_env') or {})   # None value = variable removed (JIT on)
         r = M.run_once(shlex.split(cmd), env, spin, cwd=cwd, timeout=1800)
         ok = r['rc'] == 0 and verify(man, e, size, r['stdout'])
         return {'ms': r['wall_s'] * 1000.0, 'rss_mb': (r['rss_bytes'] or 0) / 2**20, 'ok': ok, 'rc': r['rc'],
@@ -287,7 +322,7 @@ def run(ctx):
           'Single thread; wall time of the whole process (includes runtime start-up and, for Julia, JIT compilation); '
           'median over blocks; peak RSS from wait4 ru_maxrss. `-` = not run (no implementation, skipped toolchain, '
           'build failure or wrong output). Lua = the installed Lua (see versions below). Fortran runs only on request.', '']
-    md += tables(med, benches, cols, ctx.smoke)
+    md += tables(med, benches, cols, ctx.smoke, ctx.analyze)
     md += ['### Extended suite: status', '']
     for k in keys:
         if status.get(label(k)) != 'ok':
@@ -311,7 +346,7 @@ def run(ctx):
             if g:
                 md.append(f'- {c}: ' + ', '.join(g))
         md.append('')
-    res = {'size': size, 'columns': cols, 'status': status, 'results': results, 'gaps': gaps, 'versions': versions,
+    res = {'bender_commands': {k: v for k, v in bender_cmds.items() if k in cols}, 'size': size, 'columns': cols, 'status': status, 'results': results, 'gaps': gaps, 'versions': versions,
            'median_ms': {f'{b}/{c}': v for (b, c), v in med['ms'].items()},
            'median_rss_mib': {f'{b}/{c}': v for (b, c), v in med['rss'].items()}}
     return res, '\n'.join(md) + '\n'

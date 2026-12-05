@@ -33,7 +33,7 @@ the "Build status" section; they do not fail the run.
   repetitions); a non-zero exit (failed check) invalidates the run.
 - Single thread: `JULIA_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`,
   `GOMAXPROCS` and friends are 1; `LC_ALL=C`; Bender additionally runs with its serial settings
-  (`BENDER_LANES=0`, `BENDER_JIT=off`, `BENDER_NO_PROFILE=1`, `BENDER_ROOT_TURN_REUSE=1`).
+  (`BENDER_LANES=0`, `BENDER_NO_PROFILE=1`, `BENDER_ROOT_TURN_REUSE=1`; `BENDER_JIT=off` except in the `-jit` variants, where it is removed from the environment).
 - Warm start: a 400 ms busy spin (`spin.c`, compiled by the runner) precedes every process so every
   language starts from the same CPU clock state.
 - Alternating blocks: each block runs every language once; the starting language rotates and every
@@ -42,8 +42,30 @@ the "Build status" section; they do not fail the run.
   (`OPENBLAS_PREFIX` overrides); Julia uses its own ILP64 OpenBLAS; Bender reaches that same Julia
   OpenBLAS through `openblas64-adapter.c` (LP64 `cblas_dgemm` forwarding to ILP64 `cblas_dgemm64_`),
   built by the runner. Haxe and Bender's scalar rows use no BLAS (see the Haxe README).
-- Bender: the repo's own `build/bender` (built with `NATIVE_EXECUTORS=1`), AOT `--native` image of
-  `upstream/bender/perf.ben`.
+- Bender: the repo's own `build/bender` (built with `NATIVE_EXECUTORS=1`), measured in six execution configurations,
+  each its own column in both suites (`--langs bender-all` selects all six; the old name `bender` means
+  `bender-aot-native`; all six are in the default set). AI-authored definitions: `panel/bender_modes.py`; the exact
+  build/run commands and environment of every variant are recorded per suite in `results.json` under `bender_modes`.
+  "JIT on" means Bender's automatic arm64 tier (`src/include/bender-auto-jit.h`, docs/internals/auto-jit.md): it is
+  compiled into the default build on arm64 macOS and into every `--aot` image unless built with `--no-jit`, and is on
+  unless `BENDER_JIT=off`. It only specialises hot fixed-arity straight-line arithmetic leaves (8-32 add/sub/mul,
+  256 qualifying entries) still running in the VM: no loops, and it never replaces AOT-native code. Expect small or
+  no differences; the columns are still distinct configurations (different launcher/emitter, `--no-jit` also forbids
+  executable memory process-wide). Where a JIT variant is not faster the table shows it; nothing is merged.
+
+  | column | build | run env (besides common `BENDER_NO_PROFILE=1 BENDER_LANES=0 BENDER_ROOT_TURN_REUSE=1`) |
+  |---|---|---|
+  | `bender-interp` | none; `build/bender --no-jit FILE.ben` | `BENDER_JIT=off` |
+  | `bender-jit` | none; `build/bender FILE.ben` | `BENDER_JIT` unset |
+  | `bender-aot` | `build/bender --aot FILE.ben --no-auto-pgo --no-jit -o EXE` (plain VM image, no `--native`; `-o` without `-c` lets the CLI compile and link it) | `BENDER_JIT=off` |
+  | `bender-aot-jit` | `build/bender --aot FILE.ben --no-auto-pgo -o EXE` | `BENDER_JIT` unset |
+  | `bender-aot-native` | `BENDER_NATIVE_EXECUTORS=1 build/bender --aot FILE.ben --native --no-auto-pgo --no-jit [-c -o IMG + cc link in the extended suite]` | `BENDER_JIT=off` |
+  | `bender-aot-native-jit` | same without `--no-jit` | `BENDER_JIT` unset |
+
+  Eight-row runs also set `BENDER_BLAS_LIB` (ILP64 adapter, see above). The analysis adds a compact "Bender modes"
+  table per suite (rows x variants, plus ratios to `bender-interp` and to Julia). Smoke check, one variant combination
+  confirmed distinct by `BENDER_JIT_REPORT=1`: the JIT variants report `auto-jit: ... backend=arm64`, the `-jit`-off ones
+  print nothing.
 - Versions of every toolchain are recorded in `results.json`; memory is the child's peak RSS
   (`wait4` rusage `ru_maxrss`, the counter `/usr/bin/time -l` / `-v` print; a wrapper is avoided because
   macOS `/usr/bin/time` strips `DYLD_*`). It is whole-process, including runtime start-up.

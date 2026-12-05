@@ -1,0 +1,80 @@
+"""AI-authored definitions of the Bender execution configurations measured as separate columns.
+
+One table drives both suites (eight-row builder in langs.py, extended manifest expansion in
+extended/suite.py), the results.json "bender_modes" record and the README.
+
+Facts established from the sources (src/mainclient/shell.c, tools/mkimage.ben, src/include/bender-auto-jit.h,
+docs/internals/auto-jit.md):
+ * "JIT on" = Bender's automatic arm64 tier ("auto-JIT"). It is compiled into the default `make` build
+   on arm64 macOS and into every `--aot` image unless the image is built with `--no-jit`.  It is
+   on by default; it only specialises hot, fixed-arity straight-line arithmetic leaves (8-32 add/sub/mul,
+   <= 8 slots, 256 qualifying entries) that still run in the VM, never loops, never AOT-native code.
+ * `build/bender --no-jit file.ben` forbids executable memory for the whole process (hard off);
+   `BENDER_JIT=off` (or 0) is the soft run-time switch of the same tier; BENDER_JIT unset = on.
+   `--no-jit` at AOT build time omits the emitter from the image and sets the same hard policy at run time.
+ * `--aot` without `--native` builds a plain VM image: the bytecode image is embedded in generated C and
+   run by the bytecode VM (no native executors); `-o` makes the CLI compile and link it itself.
+"""
+
+# Environment common to every Bender run (single thread, no profiling, no lanes).
+COMMON_ENV = {'BENDER_NO_PROFILE': '1', 'BENDER_LANES': '0', 'BENDER_ROOT_TURN_REUSE': '1'}
+
+# name -> spec.  kind: interp | aot | aot-native.  jit: JIT enabled at run time.
+VARIANTS = {
+    'bender-interp': dict(
+        kind='interp', jit=False,
+        desc='bytecode VM from source, JIT hard-disabled (`--no-jit`, BENDER_JIT=off)'),
+    'bender-jit': dict(
+        kind='interp', jit=True,
+        desc='bytecode VM from source with the automatic arm64 JIT (default of build/bender; BENDER_JIT unset)'),
+    'bender-aot': dict(
+        kind='aot', jit=False,
+        desc='plain AOT VM image (no --native), built with --no-jit, run with BENDER_JIT=off'),
+    'bender-aot-jit': dict(
+        kind='aot', jit=True,
+        desc='plain AOT VM image (no --native), JIT emitter included, BENDER_JIT unset'),
+    'bender-aot-native': dict(
+        kind='aot-native', jit=False,
+        desc='native-executor AOT image (--native), built with --no-jit, run with BENDER_JIT=off (earlier "bender" column)'),
+    'bender-aot-native-jit': dict(
+        kind='aot-native', jit=True,
+        desc='native-executor AOT image (--native), JIT emitter included, BENDER_JIT unset'),
+}
+NAMES = list(VARIANTS)
+ALIASES = {'bender-all': NAMES, 'bender': ['bender-aot-native']}   # `bender` kept for old command lines
+
+
+def expand(names):
+    """Expand group aliases (bender-all, bender) in a --langs list, preserving order, no duplicates."""
+    out = []
+    for n in names:
+        for m in ALIASES.get(n, [n]):
+            if m not in out:
+                out.append(m)
+    return out
+
+
+def run_env(name):
+    """Run-time env; a None value means the variable is removed from the environment."""
+    env = dict(COMMON_ENV)
+    env['BENDER_JIT'] = None if VARIANTS[name]['jit'] else 'off'
+    return env
+
+
+def build_env(name):
+    return {'BENDER_NATIVE_EXECUTORS': '1'} if VARIANTS[name]['kind'] == 'aot-native' else {}
+
+
+def aot_flags(name):
+    v = VARIANTS[name]
+    fl = ['--no-auto-pgo']
+    if v['kind'] == 'aot-native':
+        fl.insert(0, '--native')
+    if not v['jit']:
+        fl.append('--no-jit')
+    return fl
+
+
+def interp_prefix(name):
+    """argv between build/bender and the source file for interpreter variants."""
+    return [] if VARIANTS[name]['jit'] else ['--no-jit']

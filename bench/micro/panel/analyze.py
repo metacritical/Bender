@@ -12,6 +12,41 @@ def fmt(x):
     return f'{x:.1f}' if x >= 100 else f'{x:.3f}' if x >= 1 else f'{x:.4f}'
 
 
+def modes_table(title, get, rows, cols, unit='ms'):
+    """Compact Bender-modes comparison. get(row, col) -> value or None. Rows x Bender variants, then ratios
+    to bender-interp and to Julia (<1 faster). Returns markdown lines ([] if no Bender variant ran)."""
+    bc = [c for c in cols if c.startswith('bender')]
+    if not bc:
+        return []
+
+    def f(v):
+        return '-' if v is None else (f'{v:.1f}' if v >= 100 else f'{v:.2f}')
+
+    def table(name, cell):
+        out = [f'### {name}', '', '| row | ' + ' | '.join(bc) + ' |', '|---|' + '---:|' * len(bc)]
+        return out + [f'| {r} | ' + ' | '.join(cell(r, c) for c in bc) + ' |' for r in rows] + ['']
+
+    def rat(base):
+        def cell(r, c):
+            a, b = get(r, c), get(r, base)
+            return '-' if not a or not b else f'{a / b:.2f}'
+        return cell
+
+    def gm(base):
+        out = []
+        for c in bc:
+            xs = [get(r, c) / get(r, base) for r in rows if get(r, c) and get(r, base)]
+            out.append(f'{math.exp(sum(map(math.log, xs)) / len(xs)):.2f}' if xs else '-')
+        return '| **geomean** | ' + ' | '.join(out) + ' |'
+
+    lines = table(f'{title}: Bender modes ({unit}, median)', lambda r, c: f(get(r, c)))
+    for base, label in (('bender-interp', 'bender-interp'), ('julia', 'Julia')):
+        if base in cols:
+            t = table(f'{title}: Bender modes, ratio to {label} (<1 faster)', rat(base))
+            lines += t[:-1] + [gm(base), '']
+    return lines
+
+
 def analyze(samples, order, rows=ROWS, title='Julia micro-benchmark language panel'):
     """samples: {lang: [{'rc','rows','rss_bytes'}...]}. Returns (markdown, analysis dict)."""
     med, raw, flags, rss, failed = {}, {}, [], {}, {}
@@ -70,6 +105,7 @@ def analyze(samples, order, rows=ROWS, title='Julia micro-benchmark language pan
         gm[l] = (gc, gj)
         s = lambda x: 'n/a' if x is None else f'{x:.2f}'
         lines.append(f'| {l} | {nc} | {s(gc)} | {s(gj)} |')
+    lines += [''] + modes_table('Eight-row suite', lambda r, c: med.get(c, {}).get(r), rows, langs)
     lines += ['', '### Peak resident set size (MiB, median over runs; whole process incl. runtime)', '',
               '| language | peak RSS MiB |', '|---|---|']
     lines += [f'| {l} | {"n/a" if rss[l] is None else f"{rss[l]:.1f}"} |' for l in langs]

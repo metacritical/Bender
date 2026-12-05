@@ -29,6 +29,8 @@ def run_once(cmd, env, spin_bin, cwd=None, timeout=600):
     e = dict(os.environ)
     e.update(SINGLE_THREAD_ENV)
     e.update(env)
+    for k in [k for k, v in e.items() if v is None]:   # None = remove from the environment
+        del e[k]
     with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
         t0 = time.time()
         p = subprocess.Popen(list(cmd), env=e, stdout=fo, stderr=fe, cwd=cwd)
